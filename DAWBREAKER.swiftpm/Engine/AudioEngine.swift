@@ -81,6 +81,8 @@ final class AudioEngine {
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
+    /// The clock built-in instruments read (written on the audio thread before each render).
+    let hostClock = HostClockBox()
     /// One roll engine per MIDI track (keyed by track ID), made on the main thread when the
     /// session asks and carried from snapshot to snapshot.
     private var rolls: [UUID: RollEngine] = [:]
@@ -173,6 +175,8 @@ final class AudioEngine {
             }
             if let inst = t.instrument, let u = units[inst.instanceID] {
                 t.instrument?.auState = u.currentStateData() ?? inst.auState
+            } else if let inst = t.instrument, let si = stockInstances[inst.instanceID] {
+                t.instrument?.auState = si.stateData() ?? inst.auState
             }
         }
         for i in project.tracks.indices { visit(&project.tracks[i]) }
@@ -440,17 +444,29 @@ final class AudioEngine {
             }
 
             var instrument: AUv3Unit? = nil
-            if let inst = track.instrument, let component = inst.source.auv3Component {
-                liveInstances.insert(inst.instanceID)
-                instrument = unit(for: inst.instanceID, component: component, kind: .instrument, savedState: inst.auState)
-                instrumentIDs[n.id] = inst.instanceID
+            var stockInstrument: StockInstrument? = nil
+            if let inst = track.instrument {
+                if let component = inst.source.auv3Component {
+                    liveInstances.insert(inst.instanceID)
+                    instrument = unit(for: inst.instanceID, component: component, kind: .instrument, savedState: inst.auState)
+                    instrumentIDs[n.id] = inst.instanceID
+                } else if let typeID = inst.source.internalTypeID, let stock = StockCatalog.descriptor(for: typeID), stock.kind == .instrument {
+                    liveInstances.insert(inst.instanceID)
+                    let wasNew = stockInstances[inst.instanceID] == nil
+                    let si = stockInstance(for: inst.instanceID, descriptor: stock, savedState: inst.auState)
+                    if wasNew { si.instrument?.prepare(sampleRate: sampleRate, maximumFrames: maxFrames, clock: hostClock) }
+                    stockInstrument = si.instrument
+                    instrumentIDs[n.id] = inst.instanceID
+                }
             }
 
             let roll = track.kind == .midi ? rolls[track.id] : nil
+            let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the roll.
-            let preview = (roll != nil && instrument == nil) ? previews[track.id] : nil
-            if roll != nil && instrument == nil { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
-            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, roll: roll, preview: preview)
+            let preview = (roll != nil && !hasInstrument) ? previews[track.id] : nil
+            if roll != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
+            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, stockInstrument: stockInstrument,
+                                roll: roll, preview: preview)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -712,7 +728,13 @@ final class AudioEngine {
 
     /// Audio thread. The DAW's clock as the roll engines see it.
     @inline(__always) private func hostTiming() -> HostTiming {
-        HostTiming(tempo: tempo, beat: Double(positionFrames) / sampleRate * tempo / 60, playing: playing, valid: true)
+        let beat = Double(positionFrames) / sampleRate * tempo / 60
+        hostClock.tempo = tempo
+        hostClock.beat = beat
+        hostClock.playing = playing
+        hostClock.beatsPerBar = Double(beatsPerBar)
+        hostClock.sampleRate = sampleRate
+        return HostTiming(tempo: tempo, beat: beat, playing: playing, valid: true)
     }
 
     /// Audio thread. A click on every beat crossed in this block, added after the master.

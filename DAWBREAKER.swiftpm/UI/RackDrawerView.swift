@@ -169,10 +169,10 @@ struct RackDrawerView: View {
             if let inst {
                 Text(inst.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream)
                 EngravedLabel(text: inst.source.companyName.uppercased(), size: 8, color: Hardware.dim)
-                PluginStateBadge(unit: unit)
+                if inst.source.isExternal { PluginStateBadge(unit: unit) } else { EngravedLabel(text: "BUILT IN", size: 8, color: Hardware.ledGreen) }
                 InstrumentLamp(meter: clock.meter(module: inst.instanceID))
                 Spacer()
-                if inst.source.isExternal {
+                if inst.source.isExternal || inst.source.internalTypeID.flatMap({ StockCatalog.descriptor(for: $0) }) != nil {
                     HardwareKey(title: "OPEN UI", icon: "macwindow", height: 24) { session.openPluginWindow(inst.instanceID) }
                 }
                 HardwareKey(title: "REPLACE", height: 24) { openBrowser(kind: .instrument, slot: nil) }

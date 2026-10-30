@@ -172,7 +172,7 @@ struct Rack: Codable, Equatable {
             if let d = EffectCatalog.descriptor(for: typeID) {
                 parameters = d.defaults
             } else if let stock = StockCatalog.descriptor(for: typeID) {
-                guard stock.kind == .audioEffect else { throw RackError.unknownEffect }
+                guard stock.kind == .audioEffect else { throw RackError.unknownEffect }   // instruments go in the instrument slot
             } else {
                 throw RackError.unknownEffect
             }

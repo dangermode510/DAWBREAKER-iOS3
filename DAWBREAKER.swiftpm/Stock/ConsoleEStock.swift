@@ -24,6 +24,7 @@ final class ConsoleEInstance: StockInstance {
     }
 
     var audioProcessor: AudioProcessor? { processor }
+    var instrument: StockInstrument? { nil }
 
     func stateData() -> Data? {
         MainActor.assumeIsolated { try? JSONEncoder().encode(model.currentPreset) }

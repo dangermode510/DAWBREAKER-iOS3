@@ -18,6 +18,7 @@ final class RedClipInstance: StockInstance {
     }
 
     var audioProcessor: AudioProcessor? { processor }
+    var instrument: StockInstrument? { nil }
 
     func stateData() -> Data? {
         let values = face.params.values

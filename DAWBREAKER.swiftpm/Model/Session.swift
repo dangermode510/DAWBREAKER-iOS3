@@ -450,6 +450,7 @@ final class Session: ObservableObject {
         edit(bypassed ? "Bypass MIDI FX" : "Enable MIDI FX") { p in p.update(channelID) { $0.midiRack.slots[index]?.bypassed = bypassed } }
     }
 
+    /// Built-in instruments are `.internalModule(typeID)`; AUv3 instruments are `.auv3`.
     func setInstrument(_ source: PluginSource?, channelID: UUID) {
         edit(source == nil ? "Remove instrument" : "Load \(source!.displayName)") { p in
             p.update(channelID) { t in

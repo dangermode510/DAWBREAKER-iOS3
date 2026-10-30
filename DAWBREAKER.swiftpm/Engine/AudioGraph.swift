@@ -237,6 +237,24 @@ final class ChannelNode {
             inCount = 0
         }
 
+        if let synth = entry.stockInstrument {
+            // Built-in instrument: the MIDI after the MIDI FX chain, or the roll's output.
+            if let previous = lastStage {
+                var n = 0
+                let out = rollEvents
+                previous.drainMIDIOutput { e in
+                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
+                }
+                synth.render(block, midi: UnsafePointer(out), midiCount: n)
+            } else {
+                synth.render(block, midi: midi, midiCount: inCount)
+            }
+            var pk: Float = 0
+            for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
+            instrumentPeak = max(instrumentPeak, pk)
+            return
+        }
+
         if let inst = entry.instrument, inst.isReadyForAudio {
             if let previous = lastStage {
                 previous.drainMIDIOutput { e in inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
@@ -352,8 +370,10 @@ struct ChannelEntry {
     let slots: [SlotNode?]
     /// Green slots (MIDI processors), bypassed ones already nil.
     let midiUnits: [AUv3Unit?]
-    /// The instrument, when the track has one.
+    /// The instrument, when the track has an AUv3 one.
     let instrument: AUv3Unit?
+    /// The instrument, when the track has a built-in one (MS26, BreakBoss).
+    let stockInstrument: StockInstrument?
     /// The piano roll's engine (MIDI tracks): plays the track's clip in time with the DAW,
     /// remaps live keys through Scale Lock and records them.
     let roll: RollEngine?

@@ -1,0 +1,647 @@
+{
+ "sizes": {
+  "section": 20.5,
+  "group": 15.5,
+  "control": 14.0,
+  "jack": 11.5
+ },
+ "labels": [
+  {
+   "text": "OSCILLATOR A",
+   "role": "section",
+   "x": 98.5,
+   "y": 115.5,
+   "width": 113
+  },
+  {
+   "text": "OSCILLATOR B",
+   "role": "section",
+   "x": 98.5,
+   "y": 383.5,
+   "width": 113
+  },
+  {
+   "text": "MIXER",
+   "role": "section",
+   "x": 444.0,
+   "y": 116.0,
+   "width": 46
+  },
+  {
+   "text": "FILTER",
+   "role": "section",
+   "x": 444.5,
+   "y": 260.5,
+   "width": 47
+  },
+  {
+   "text": "HIGH PASS",
+   "role": "group",
+   "x": 499.5,
+   "y": 289.5,
+   "width": 59
+  },
+  {
+   "text": "LOW PASS",
+   "role": "group",
+   "x": 701.0,
+   "y": 289.5,
+   "width": 58
+  },
+  {
+   "text": "MODULATION",
+   "role": "section",
+   "x": 897.0,
+   "y": 115.5,
+   "width": 96
+  },
+  {
+   "text": "ENV 1  (AMP)",
+   "role": "section",
+   "x": 1077.5,
+   "y": 117.0,
+   "width": 93
+  },
+  {
+   "text": "ENV 2  (MOD)",
+   "role": "section",
+   "x": 1078.0,
+   "y": 342.0,
+   "width": 94
+  },
+  {
+   "text": "FOLLOW / INPUT",
+   "role": "section",
+   "x": 1316.0,
+   "y": 116.0,
+   "width": 122
+  },
+  {
+   "text": "INPUT LEVEL",
+   "role": "group",
+   "x": 1439.5,
+   "y": 152.0,
+   "width": 65
+  },
+  {
+   "text": "PATCH ROUTER",
+   "role": "section",
+   "x": 486.0,
+   "y": 556.0,
+   "width": 130
+  },
+  {
+   "text": "SOURCES",
+   "role": "group",
+   "x": 434.0,
+   "y": 588.0,
+   "width": 54
+  },
+  {
+   "text": "DESTINATIONS",
+   "role": "group",
+   "x": 1003.0,
+   "y": 583.5,
+   "width": 146
+  },
+  {
+   "text": "FOLLOW",
+   "role": "group",
+   "x": 1297.0,
+   "y": 259.5,
+   "width": 80
+  },
+  {
+   "text": "WAVE",
+   "role": "control",
+   "x": 84.5,
+   "y": 243.0,
+   "width": 33
+  },
+  {
+   "text": "OCTAVE",
+   "role": "control",
+   "x": 202.0,
+   "y": 234.0,
+   "width": 44
+  },
+  {
+   "text": "TUNE",
+   "role": "control",
+   "x": 309.0,
+   "y": 235.5,
+   "width": 26
+  },
+  {
+   "text": "PW",
+   "role": "control",
+   "x": 78.0,
+   "y": 348.5,
+   "width": 16
+  },
+  {
+   "text": "PWM AMOUNT",
+   "role": "control",
+   "x": 187.5,
+   "y": 347.0,
+   "width": 71
+  },
+  {
+   "text": "PWM SOURCE",
+   "role": "control",
+   "x": 300.0,
+   "y": 348.0,
+   "width": 68
+  },
+  {
+   "text": "WAVE",
+   "role": "control",
+   "x": 84.5,
+   "y": 509.0,
+   "width": 33
+  },
+  {
+   "text": "OCTAVE",
+   "role": "control",
+   "x": 202.0,
+   "y": 500.5,
+   "width": 44
+  },
+  {
+   "text": "TUNE",
+   "role": "control",
+   "x": 309.5,
+   "y": 501.5,
+   "width": 27
+  },
+  {
+   "text": "PW",
+   "role": "control",
+   "x": 78.5,
+   "y": 615.0,
+   "width": 17
+  },
+  {
+   "text": "PWM AMOUNT",
+   "role": "control",
+   "x": 187.5,
+   "y": 614.0,
+   "width": 71
+  },
+  {
+   "text": "PWM SOURCE",
+   "role": "control",
+   "x": 300.0,
+   "y": 614.0,
+   "width": 68
+  },
+  {
+   "text": "OSC A",
+   "role": "control",
+   "x": 450.0,
+   "y": 223.5,
+   "width": 32
+  },
+  {
+   "text": "OSC B",
+   "role": "control",
+   "x": 551.5,
+   "y": 223.5,
+   "width": 33
+  },
+  {
+   "text": "NOISE",
+   "role": "control",
+   "x": 649.0,
+   "y": 223.5,
+   "width": 32
+  },
+  {
+   "text": "EXT IN",
+   "role": "control",
+   "x": 745.5,
+   "y": 223.5,
+   "width": 35
+  },
+  {
+   "text": "CUTOFF",
+   "role": "control",
+   "x": 452.5,
+   "y": 405.5,
+   "width": 39
+  },
+  {
+   "text": "RESONANCE",
+   "role": "control",
+   "x": 550.0,
+   "y": 405.5,
+   "width": 64
+  },
+  {
+   "text": "CUTOFF",
+   "role": "control",
+   "x": 654.5,
+   "y": 405.5,
+   "width": 39
+  },
+  {
+   "text": "RESONANCE",
+   "role": "control",
+   "x": 750.5,
+   "y": 405.5,
+   "width": 63
+  },
+  {
+   "text": "KEY TRACK",
+   "role": "control",
+   "x": 452.0,
+   "y": 506.0,
+   "width": 58
+  },
+  {
+   "text": "ENV AMT",
+   "role": "control",
+   "x": 549.5,
+   "y": 506.0,
+   "width": 47
+  },
+  {
+   "text": "MOD AMT",
+   "role": "control",
+   "x": 648.0,
+   "y": 506.0,
+   "width": 50
+  },
+  {
+   "text": "DRIVE",
+   "role": "control",
+   "x": 746.0,
+   "y": 506.0,
+   "width": 30
+  },
+  {
+   "text": "LFO RATE",
+   "role": "control",
+   "x": 871.5,
+   "y": 233.5,
+   "width": 49
+  },
+  {
+   "text": "LFO SHAPE",
+   "role": "control",
+   "x": 957.5,
+   "y": 234.0,
+   "width": 53
+  },
+  {
+   "text": "FADE",
+   "role": "control",
+   "x": 871.5,
+   "y": 339.0,
+   "width": 25
+  },
+  {
+   "text": "RETRIG",
+   "role": "control",
+   "x": 951.5,
+   "y": 271.0,
+   "width": 31
+  },
+  {
+   "text": "SYNC",
+   "role": "control",
+   "x": 911.5,
+   "y": 366.5,
+   "width": 23
+  },
+  {
+   "text": "GLIDE",
+   "role": "control",
+   "x": 871.5,
+   "y": 510.0,
+   "width": 29
+  },
+  {
+   "text": "DRONE",
+   "role": "control",
+   "x": 952.0,
+   "y": 510.0,
+   "width": 32
+  },
+  {
+   "text": "ATTACK",
+   "role": "control",
+   "x": 1051.0,
+   "y": 211.0,
+   "width": 38
+  },
+  {
+   "text": "DECAY",
+   "role": "control",
+   "x": 1120.5,
+   "y": 211.0,
+   "width": 31
+  },
+  {
+   "text": "SUSTAIN",
+   "role": "control",
+   "x": 1190.5,
+   "y": 211.0,
+   "width": 41
+  },
+  {
+   "text": "SUS TIME",
+   "role": "control",
+   "x": 1049.5,
+   "y": 302.0,
+   "width": 45
+  },
+  {
+   "text": "RELEASE",
+   "role": "control",
+   "x": 1121.0,
+   "y": 301.5,
+   "width": 42
+  },
+  {
+   "text": "ATTACK",
+   "role": "control",
+   "x": 1051.0,
+   "y": 435.0,
+   "width": 38
+  },
+  {
+   "text": "DECAY",
+   "role": "control",
+   "x": 1120.5,
+   "y": 435.0,
+   "width": 31
+  },
+  {
+   "text": "SUSTAIN",
+   "role": "control",
+   "x": 1190.5,
+   "y": 435.0,
+   "width": 41
+  },
+  {
+   "text": "SUS TIME",
+   "role": "control",
+   "x": 1050.0,
+   "y": 521.0,
+   "width": 44
+  },
+  {
+   "text": "RELEASE",
+   "role": "control",
+   "x": 1121.0,
+   "y": 521.5,
+   "width": 40
+  },
+  {
+   "text": "INPUT GAIN",
+   "role": "control",
+   "x": 1308.5,
+   "y": 235.0,
+   "width": 59
+  },
+  {
+   "text": "SENSITIVITY",
+   "role": "control",
+   "x": 1293.5,
+   "y": 362.0,
+   "width": 59
+  },
+  {
+   "text": "FOLLOW",
+   "role": "control",
+   "x": 1378.5,
+   "y": 271.0,
+   "width": 43
+  },
+  {
+   "text": "RELEASE",
+   "role": "control",
+   "x": 1468.0,
+   "y": 362.0,
+   "width": 42
+  },
+  {
+   "text": "THRESHOLD",
+   "role": "control",
+   "x": 1297.5,
+   "y": 481.0,
+   "width": 55
+  },
+  {
+   "text": "GATE",
+   "role": "control",
+   "x": 1382.0,
+   "y": 405.5,
+   "width": 24
+  },
+  {
+   "text": "ENV OUT",
+   "role": "control",
+   "x": 1462.0,
+   "y": 488.0,
+   "width": 42
+  },
+  {
+   "text": "OSC A",
+   "role": "jack",
+   "x": 419.5,
+   "y": 613.5,
+   "width": 23
+  },
+  {
+   "text": "OSC B",
+   "role": "jack",
+   "x": 456.5,
+   "y": 613.5,
+   "width": 23
+  },
+  {
+   "text": "NOISE",
+   "role": "jack",
+   "x": 494.5,
+   "y": 613.5,
+   "width": 23
+  },
+  {
+   "text": "EXT IN",
+   "role": "jack",
+   "x": 532.0,
+   "y": 613.5,
+   "width": 24
+  },
+  {
+   "text": "LFO",
+   "role": "jack",
+   "x": 569.0,
+   "y": 613.5,
+   "width": 14
+  },
+  {
+   "text": "ENV 1",
+   "role": "jack",
+   "x": 606.0,
+   "y": 613.5,
+   "width": 22
+  },
+  {
+   "text": "ENV 2",
+   "role": "jack",
+   "x": 642.5,
+   "y": 613.5,
+   "width": 23
+  },
+  {
+   "text": "FOLLOW",
+   "role": "jack",
+   "x": 680.0,
+   "y": 613.5,
+   "width": 32
+  },
+  {
+   "text": "GATE",
+   "role": "jack",
+   "x": 716.0,
+   "y": 613.5,
+   "width": 20
+  },
+  {
+   "text": "SEQ CV",
+   "role": "jack",
+   "x": 751.5,
+   "y": 613.5,
+   "width": 29
+  },
+  {
+   "text": "VEL",
+   "role": "jack",
+   "x": 787.0,
+   "y": 613.5,
+   "width": 14
+  },
+  {
+   "text": "KB",
+   "role": "jack",
+   "x": 821.5,
+   "y": 613.5,
+   "width": 11
+  },
+  {
+   "text": "MW",
+   "role": "jack",
+   "x": 855.0,
+   "y": 614.0,
+   "width": 14
+  },
+  {
+   "text": "AT",
+   "role": "jack",
+   "x": 886.5,
+   "y": 613.5,
+   "width": 9
+  },
+  {
+   "text": "RND",
+   "role": "jack",
+   "x": 919.0,
+   "y": 613.5,
+   "width": 16
+  },
+  {
+   "text": "A PITCH",
+   "role": "jack",
+   "x": 976.5,
+   "y": 613.5,
+   "width": 31
+  },
+  {
+   "text": "B PITCH",
+   "role": "jack",
+   "x": 1020.5,
+   "y": 613.5,
+   "width": 31
+  },
+  {
+   "text": "PWM A",
+   "role": "jack",
+   "x": 1062.0,
+   "y": 613.5,
+   "width": 28
+  },
+  {
+   "text": "PWM B",
+   "role": "jack",
+   "x": 1104.5,
+   "y": 613.5,
+   "width": 29
+  },
+  {
+   "text": "HP\nCUTOFF",
+   "role": "jack",
+   "x": 1148.0,
+   "y": 607.0,
+   "width": 32
+  },
+  {
+   "text": "LP\nCUTOFF",
+   "role": "jack",
+   "x": 1193.0,
+   "y": 607.0,
+   "width": 32
+  },
+  {
+   "text": "HP\nRES",
+   "role": "jack",
+   "x": 1236.5,
+   "y": 607.0,
+   "width": 15
+  },
+  {
+   "text": "LP\nRES",
+   "role": "jack",
+   "x": 1279.5,
+   "y": 607.0,
+   "width": 15
+  },
+  {
+   "text": "FILTER\nDRIVE",
+   "role": "jack",
+   "x": 1321.0,
+   "y": 607.0,
+   "width": 28
+  },
+  {
+   "text": "AMP",
+   "role": "jack",
+   "x": 1363.0,
+   "y": 613.5,
+   "width": 18
+  },
+  {
+   "text": "PAN",
+   "role": "jack",
+   "x": 1404.0,
+   "y": 613.5,
+   "width": 16
+  },
+  {
+   "text": "ENV 1\nTRIG",
+   "role": "jack",
+   "x": 1445.5,
+   "y": 607.0,
+   "width": 23
+  },
+  {
+   "text": "ENV 2\nTRIG",
+   "role": "jack",
+   "x": 1487.0,
+   "y": 607.0,
+   "width": 24
+  }
+ ]
+}

@@ -16,11 +16,33 @@ import SwiftUI
 protocol StockInstance: AnyObject {
     /// Audio effects: the rack processor. nil for instruments (which render MIDI instead).
     var audioProcessor: AudioProcessor? { get }
+    /// Instruments: the synth renderer. nil for effects.
+    var instrument: StockInstrument? { get }
     /// Saved with the project, restored on load (the app's own preset format).
     func stateData() -> Data?
     func restore(_ data: Data)
     /// The plug-in's own face, shown in the plug-in window.
     @MainActor func makeFace() -> AnyView
+}
+
+/// A built-in instrument as the engine drives it: MIDI in with sample offsets, audio out.
+protocol StockInstrument: AnyObject {
+    /// Main thread, before the first render and after a sample-rate change.
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox)
+    /// Audio thread. Writes `frames` of stereo into the block.
+    func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int)
+    /// Audio thread. Every voice off (track removed, transport panic).
+    func allNotesOff()
+}
+
+/// The DAW's clock as a built-in instrument reads it on the audio thread (written by the
+/// engine just before each render; whole-word fields, no lock).
+final class HostClockBox {
+    var tempo: Double = 120
+    var beat: Double = 0           // quarter notes from song start at the block's first frame
+    var playing = false
+    var beatsPerBar: Double = 4
+    var sampleRate: Double = 48000
 }
 
 struct StockDescriptor {
@@ -38,7 +60,8 @@ struct StockDescriptor {
 enum StockCatalog {
     static let all: [StockDescriptor] = [
         RedClipStock.descriptor,
-        ConsoleEStock.descriptor
+        ConsoleEStock.descriptor,
+        MS26Stock.descriptor
     ]
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
