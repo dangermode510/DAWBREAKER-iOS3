@@ -102,6 +102,9 @@ struct Track: Codable, Equatable, Identifiable {
     var instrument: InstrumentSlot? = nil
     /// Blue slots: the eight audio inserts, after the instrument / recording.
     var rack: Rack = Rack()
+    /// The piano roll's state (clips, lanes, scale, stamps, generator, view) on MIDI tracks,
+    /// as the roll's own JSON. Collected on save; nil until the roll is first opened.
+    var rollData: Data? = nil
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
     /// the inspector shows it as TEST SIGNAL in amber while active.

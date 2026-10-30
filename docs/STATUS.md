@@ -3,7 +3,7 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1.5 (plug-in slots, AUv3 hosting, browser, shortcuts).
+Last updated: Milestone 1.6 (Piano Roll Editor from CPTP, metronome, record arm).
 
 ## Milestones (from the handoff brief, section I)
 
@@ -53,11 +53,23 @@ Last updated: Milestone 1.5 (plug-in slots, AUv3 hosting, browser, shortcuts).
 | AUv3 custom UI window (OPEN UI, V hides all) | Written | Shown as a sheet; one window at a time. |
 | LOADING / READY / MISSING / FAILED shown on every AUv3 face | Working | A missing plug-in never pretends to be a working module. |
 | Keyboard shortcuts (full list in ⚙ › Keyboard shortcuts) | Working | Keys for unbuilt features say so on screen. |
-| ARRANGE / PIANO ROLL / STEP / CLIPS / LIBRARY | Placeholder | Labelled "NOT BUILT YET", no imitation controls. |
+| Editors pane (E): Piano Roll Editor on MIDI tracks | Working | CPTP's roll, control for control (`Editors/PianoRoll/`), driven by the DAW transport. Scale lock, chord mode, chord stamps, generators, expression, lanes, typing keyboard (TYPING key), pinch/trackpad zoom, drag/export MIDI, presets. |
+| Roll playback: each MIDI track's clip loops from song start in time with the transport | Working | Regions on a timeline (ARRANGE) are Milestone 4; until then a track plays its clip. |
+| Preview synth sounds a MIDI track with no instrument | Working | Labelled; MIDI FX chain is not applied to the preview synth. |
+| Record (R) into the selected MIDI track's roll from a MIDI keyboard or musical typing | Written | Arms the roll; recording runs while the transport plays. Count-in is Milestone 4. |
+| Metronome (K / CLICK key) | Working | Accent on beat one; added after the master, not in any render. |
+| Audio Editor (audio tracks) | Placeholder | Milestone 4 with recording. |
+| ARRANGE / STEP / CLIPS / LIBRARY | Placeholder | Labelled "NOT BUILT YET", no imitation controls. |
 | Record button, EXPORT | Disabled | Milestone 4. |
 | Input trim knob on the strip | In inspector | The approved strip art has no trim knob; it lives behind the track name. |
 
 ## Known limitations in this commit
+
+- Shortcut keys follow the agreed map: R record, K metronome, E editor, Cmd-X mixer, Cmd-M
+  mute, Cmd-S solo, Shift-Cmd-S save, Cmd-C/V/Delete act on notes while the editor is open.
+  While TYPING is on in the editor, single-letter DAW keys stand aside (they are piano keys).
+- Piano roll state is saved as the roll's own JSON inside the track (`rollData`) and
+  autosaved 1.5 s after the last note edit.
 
 - AUv3 hosting has not been exercised on hardware yet. Instantiation, format negotiation
   (mono-only units are summed to stereo input), latency and `fullState` restore all need a

@@ -30,13 +30,17 @@ struct RootView: View {
                         .transition(.move(edge: .leading))
                 }
                 Group {
-                    switch page {
-                    case .mixer: MixerView()
-                    case .arrange: PageShell(page: .arrange)
-                    case .pianoRoll: PageShell(page: .pianoRoll)
-                    case .step: PageShell(page: .step)
-                    case .clips: PageShell(page: .clips)
-                    case .library: PageShell(page: .library)
+                    if session.editorOpen {
+                        EditorPaneView()
+                    } else {
+                        switch page {
+                        case .mixer: MixerView()
+                        case .arrange: PageShell(page: .arrange)
+                        case .pianoRoll: EditorPaneView()
+                        case .step: PageShell(page: .step)
+                        case .clips: PageShell(page: .clips)
+                        case .library: PageShell(page: .library)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -109,6 +113,11 @@ private struct TransportBar: View {
             TransportButtons()
 
             PositionReadout()
+
+            SquareSwitch(title: "CLICK", isOn: session.metronomeOn, onColor: Hardware.capAmber, width: 54, height: 30) { session.toggleMetronome() }
+                .accessibilityLabel("Metronome (K)")
+            SquareSwitch(title: "EDITOR", isOn: session.editorOpen, onColor: Hardware.capGreen, width: 64, height: 30) { session.editorOpen.toggle() }
+                .accessibilityLabel("Editor (E)")
 
             Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
                 readoutBox(String(format: "%.0f BPM", session.project.tempo), width: 120)
@@ -192,8 +201,7 @@ private struct TransportButtons: View {
         HStack(spacing: 2) {
             transportKey("stop.fill", color: Hardware.ivory, lit: !clock.transport.playing) { session.stop(); session.returnToStart() }
             transportKey("play.fill", color: Hardware.ledGreen, lit: clock.transport.playing) { session.togglePlay(isPlaying: clock.transport.playing) }
-            transportKey("record.circle", color: Hardware.ledRed, lit: false) {}   // Milestone 4: recording
-                .disabled(true).opacity(0.5)
+            transportKey("record.circle", color: Hardware.ledRed, lit: false) { session.toggleRecord() }   // R: the selected MIDI track's roll
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.bevel)))

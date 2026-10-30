@@ -79,6 +79,16 @@ final class AudioEngine {
     /// can re-apply the project and the faces can update.
     var pluginStateChanged: (() -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
+    /// One roll engine per MIDI track (keyed by track ID), made on the main thread when the
+    /// session asks and carried from snapshot to snapshot.
+    private var rolls: [UUID: RollEngine] = [:]
+    private var previews: [UUID: PreviewSynth] = [:]
+    // The DAW's metronome: a click on every beat while playing, mixed after the master.
+    private let clickSynth = PreviewSynth()
+    private let clickCarrier = RollEngine()     // an empty engine, so the synth's render has no MIDI
+    private let clickL = SampleBuffer(capacity: AudioEngine.maximumFrames)
+    private let clickR = SampleBuffer(capacity: AudioEngine.maximumFrames)
+    private var metronomeOn = false
     private var blockMIDI: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     private let blockMIDICapacity = 256
     private var midiTarget: UUID? = nil
@@ -100,6 +110,23 @@ final class AudioEngine {
     }
 
     deinit { blockMIDI.deallocate() }
+
+    // MARK: Roll engines (main thread)
+
+    /// The roll engine for a MIDI track, made the first time it is asked for. The next
+    /// `apply` puts it in the graph.
+    func roll(for trackID: UUID) -> RollEngine {
+        if let r = rolls[trackID] { return r }
+        let r = RollEngine()
+        r.prepare(sampleRate: sampleRate)
+        rolls[trackID] = r
+        let p = PreviewSynth()
+        p.prepare(sampleRate: sampleRate)
+        previews[trackID] = p
+        return r
+    }
+
+    func setMetronome(_ on: Bool) { post(.metronome(on)) }
 
     // MARK: Plug-in units (main thread)
 
@@ -166,6 +193,9 @@ final class AudioEngine {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
         sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
+        clickSynth.prepare(sampleRate: sampleRate)
+        for r in rolls.values { r.prepare(sampleRate: sampleRate) }
+        for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
     }
 
@@ -220,6 +250,9 @@ final class AudioEngine {
         let rateChanged = abs(newRate - sampleRate) > 0.5
         if rateChanged {
             sampleRate = newRate
+            clickSynth.prepare(sampleRate: newRate)
+            for r in rolls.values { r.prepare(sampleRate: newRate) }      // whole-word writes the engine reads next block
+            for p in previews.values { p.prepare(sampleRate: newRate) }
             // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
             // brand-new snapshot; nothing the audio thread holds is touched in place.
             rebuildProcessorsOnNextApply = true
@@ -391,7 +424,11 @@ final class AudioEngine {
                 instrumentIDs[n.id] = inst.instanceID
             }
 
-            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument)
+            let roll = track.kind == .midi ? rolls[track.id] : nil
+            // The preview synth only when there is nothing else to sound the roll.
+            let preview = (roll != nil && instrument == nil) ? previews[track.id] : nil
+            if roll != nil && instrument == nil { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
+            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, roll: roll, preview: preview)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -437,6 +474,19 @@ final class AudioEngine {
         health.snapshotGeneration = generation
     }
 
+    /// A stable telemetry key for a track's preview synth (so its lamp can be watched).
+    static func previewInstanceID(for trackID: UUID) -> UUID {
+        var bytes = trackID.uuid
+        bytes.0 ^= 0x5A
+        return UUID(uuid: bytes)
+    }
+
+    /// Main thread. Roll engines for tracks that no longer exist are dropped (the retired
+    /// snapshot keeps them alive until the audio thread lets go).
+    func pruneRolls(keeping ids: Set<UUID>) {
+        for id in rolls.keys where !ids.contains(id) { rolls[id] = nil; previews[id] = nil }
+    }
+
     static func processorTypeID(for source: PluginSource) -> String {
         switch source {
         case .internalModule(let t): return t
@@ -469,6 +519,7 @@ final class AudioEngine {
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
         case midiTarget(UUID?)
+        case metronome(Bool)
         case play, stop, returnToStart
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
@@ -533,6 +584,8 @@ final class AudioEngine {
             c.testToneLevel.set(enabled ? Gain.linear(fromDecibels: dB) : 0)
         case let .midiTarget(id):
             midiTarget = id
+        case let .metronome(on):
+            metronomeOn = on
         case .play:
             playing = true
         case .stop:
@@ -576,9 +629,10 @@ final class AudioEngine {
         var offset = 0
         while offset < frameCount {
             let n = min(frameCount - offset, snap.maximumFrames)
-            snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel,
+            snap.render(frames: n, playing: playing, host: hostTiming(), monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         outL: outL + offset, outR: outR + offset)
+            renderMetronome(frames: n, outL: outL + offset, outR: outR + offset)
             advanceTransport(frames: n)
             offset += n
         }
@@ -595,7 +649,7 @@ final class AudioEngine {
             drainMailbox()
             let n = min(frames - offset, AudioEngine.maximumFrames)
             if let snap = current {
-                snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel,
+                snap.render(frames: n, playing: playing, host: hostTiming(), monitorLevel: &monitorLevel,
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             outL: outL + offset, outR: outR + offset)
                 advanceTransport(frames: n)
@@ -632,6 +686,40 @@ final class AudioEngine {
         }
         snapshotLock.unlock()
     }
+
+    /// Audio thread. The DAW's clock as the roll engines see it.
+    @inline(__always) private func hostTiming() -> HostTiming {
+        HostTiming(tempo: tempo, beat: Double(positionFrames) / sampleRate * tempo / 60, playing: playing, valid: true)
+    }
+
+    /// Audio thread. A click on every beat crossed in this block, added after the master.
+    @inline(__always) private func renderMetronome(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+        guard metronomeOn, playing else { return }
+        let framesPerBeat = sampleRate * 60 / tempo
+        let startBeat = Double(positionFrames) / framesPerBeat
+        let endBeat = Double(positionFrames + Int64(frames)) / framesPerBeat
+        var beat = startBeat.rounded(.up)
+        if beat < startBeat { beat += 1 }
+        var any = false
+        while beat < endBeat {
+            let frame = Int(((beat - startBeat) * framesPerBeat).rounded())
+            let index = Int(beat) % max(beatsPerBar, 1)
+            clickSynth.click(frame: max(0, min(frames - 1, frame)), accent: index == 0)
+            any = true
+            beat += 1
+        }
+        guard any || clickSynthBusy else { return }
+        clickSynth.render(frames: frames, left: clickL.pointer, right: clickR.pointer, engine: clickCarrier)
+        let cl = clickL.pointer, cr = clickR.pointer
+        var energy: Float = 0
+        for i in 0..<frames {
+            outL[i] += cl[i]
+            outR[i] += cr[i]
+            energy += abs(cl[i])
+        }
+        clickSynthBusy = energy > 1e-6
+    }
+    private var clickSynthBusy = false
 
     /// Audio thread. Position advances only while playing; monitoring and tails keep rendering
     /// regardless (the graph renders every block whether or not the transport runs).

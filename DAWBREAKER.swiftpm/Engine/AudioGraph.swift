@@ -150,13 +150,20 @@ final class ChannelNode {
     var telemetry = ChannelTelemetry()
     /// Peak of the instrument's output since the last publish (audio thread).
     var instrumentPeak: Float = 0
+    /// This block's MIDI after the roll (its clip + live keys), before the MIDI FX chain.
+    let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    static let rollEventCapacity = 4096
 
     init(id: UUID, kind: TrackKind, maximumFrames: Int) {
         self.id = id
         self.kind = kind
         left = SampleBuffer(capacity: maximumFrames)
         right = SampleBuffer(capacity: maximumFrames)
+        rollEvents = .allocate(capacity: ChannelNode.rollEventCapacity)
+        rollEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.rollEventCapacity)
     }
+
+    deinit { rollEvents.deallocate() }
 
     func configureSmoothing(sampleRate: Double) {
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -174,14 +181,46 @@ final class ChannelNode {
     /// Fill this channel's buffers with its source for the block. Milestone 1.5: the
     /// instrument (an AUv3 played from MIDI input, through the track's MIDI FX chain), or
     /// the labelled test tone, or silence. Regions arrive with ARRANGE.
-    @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool,
-                                        midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiIsForThisTrack: Bool) {
+    @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming,
+                                        midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool) {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
 
+        // The roll: live keys go in (Scale Lock, chord mode, recording), the clip's notes
+        // and the remapped keys come out, all with sample offsets.
+        var midi: UnsafePointer<AUv3Unit.MIDIEventBytes> = UnsafePointer(rollEvents)
+        var inCount = 0
+        if let roll = entry.roll {
+            roll.beginBlock()
+            if midiIsForThisTrack {
+                for i in 0..<incomingCount {
+                    let e = incoming[i]
+                    roll.hostMIDI(frame: Int(e.sampleOffset), status: e.b0, data1: e.b1, data2: e.b2)
+                }
+            }
+            roll.process(frames: frames, host: host)
+            roll.sortMIDIOut()
+            var n = 0
+            let cap = ChannelNode.rollEventCapacity
+            let out = rollEvents
+            roll.forEachMIDIOut { f, status, d1, d2 in
+                guard n < cap else { return }
+                let command = status & 0xF0
+                var e = AUv3Unit.MIDIEventBytes()
+                e.sampleOffset = Int32(f)
+                e.length = (command == 0xC0 || command == 0xD0) ? 2 : 3
+                e.b0 = status; e.b1 = d1; e.b2 = d2
+                out[n] = e
+                n += 1
+            }
+            inCount = n
+        } else if midiIsForThisTrack {
+            midi = incoming
+            inCount = incomingCount
+        }
+
         // MIDI FX chain: events in, events out, in slot order. A unit that is not ready is
         // skipped (events pass straight through it).
-        var inCount = midiIsForThisTrack ? midiCount : 0
         var lastStage: AUv3Unit? = nil
         for unit in entry.midiUnits {
             guard let unit, unit.isReadyForAudio else { continue }
@@ -213,6 +252,16 @@ final class ChannelNode {
             }
             var pk: Float = 0
             for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
+            instrumentPeak = max(instrumentPeak, pk)
+            return
+        }
+
+        // No instrument: the preview synth sounds the roll (clip and live keys, MIDI FX
+        // chain not applied), so a MIDI track is audible the moment it exists.
+        if let roll = entry.roll, let preview = entry.preview {
+            preview.render(frames: frames, left: l, right: r, engine: roll)
+            var pk: Float = 0
+            for i in 0..<frames { let a = abs(l[i]); if a > pk { pk = a } }
             instrumentPeak = max(instrumentPeak, pk)
             return
         }
@@ -305,6 +354,11 @@ struct ChannelEntry {
     let midiUnits: [AUv3Unit?]
     /// The instrument, when the track has one.
     let instrument: AUv3Unit?
+    /// The piano roll's engine (MIDI tracks): plays the track's clip in time with the DAW,
+    /// remaps live keys through Scale Lock and records them.
+    let roll: RollEngine?
+    /// Sounds the roll when the track has no instrument loaded (labelled PREVIEW SYNTH).
+    let preview: PreviewSynth?
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -345,7 +399,7 @@ final class GraphSnapshot {
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
     /// routed to the track whose ID is `midiTarget`.
-    func render(frames: Int, playing: Bool, monitorLevel: inout SmoothedValue,
+    func render(frames: Int, playing: Bool, host: HostTiming, monitorLevel: inout SmoothedValue,
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         var soloActive = false
@@ -362,7 +416,7 @@ final class GraphSnapshot {
 
         for t in tracks {
             let n = t.node
-            n.renderSource(entry: t, frames: frames, playing: playing, midi: midi, midiCount: midiCount,
+            n.renderSource(entry: t, frames: frames, playing: playing, host: host, midi: midi, midiCount: midiCount,
                            midiIsForThisTrack: midiTarget == n.id)
             n.renderRack(slots: t.slots, frames: frames)
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)

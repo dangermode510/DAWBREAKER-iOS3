@@ -38,7 +38,12 @@ final class Session: ObservableObject {
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
     @Published var transientMessage: String? = nil
+    /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
+    @Published var editorOpen = false
+    @Published private(set) var metronomeOn = false
     let plugins = PluginRegistry()
+    private var rollControllers: [UUID: RollController] = [:]
+    private var rollSubscriptions: [UUID: AnyCancellable] = [:]
     @Published private(set) var recoveryOffer: Project?
     @Published private(set) var lastSaveError: String?
 
@@ -62,6 +67,7 @@ final class Session: ObservableObject {
             self.engine.apply(self.project)
             self.structureVersion += 1
         }
+        ensureRolls()
         engine.apply(project)
         rebuildLives()
         pushMIDITarget()
@@ -101,6 +107,73 @@ final class Session: ObservableObject {
         return 0
     }
 
+    // MARK: Piano rolls (one per MIDI track)
+
+    /// The roll controller for a MIDI track, made and restored from the track's saved roll
+    /// state the first time. nil for anything that is not a MIDI track.
+    func rollController(for trackID: UUID) -> RollController? {
+        guard let t = project.track(trackID), t.kind == .midi else { return nil }
+        if let c = rollControllers[trackID] { return c }
+        let c = RollController(engine: engine.roll(for: trackID), isPlugin: true)
+        if let data = t.rollData { c.restore(data) }
+        rollControllers[trackID] = c
+        // Note edits are the roll's own undo; the project autosaves them a moment after they
+        // settle, like any other edit.
+        rollSubscriptions[trackID] = c.$state
+            .dropFirst()
+            .debounce(for: .seconds(1.5), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in self?.autosaveRolls() }
+        return c
+    }
+
+    /// Every MIDI track gets its engine before the graph is built, so the snapshot has it.
+    private func ensureRolls() {
+        var keep = Set<UUID>()
+        for t in project.tracks where t.kind == .midi {
+            keep.insert(t.id)
+            _ = rollController(for: t.id)
+        }
+        for id in rollControllers.keys where !keep.contains(id) {
+            rollControllers[id] = nil
+            rollSubscriptions[id] = nil
+        }
+        engine.pruneRolls(keeping: keep)
+    }
+
+    /// Writes each roll's state into its track (before save / autosave).
+    private func collectRollStates() {
+        for (id, c) in rollControllers {
+            let data = c.stateData()
+            project.update(id) { $0.rollData = data }
+        }
+    }
+
+    private func autosaveRolls() {
+        collectRollStates()
+        store.scheduleAutosave(project)
+    }
+
+    func toggleMetronome() {
+        metronomeOn.toggle()
+        engine.setMetronome(metronomeOn)
+        flash(metronomeOn ? "METRONOME ON" : "METRONOME OFF")
+    }
+
+    /// R: arm / disarm recording on the selected MIDI track's roll. Recording runs while the
+    /// DAW transport plays; audio-track recording arrives in Milestone 4.
+    func toggleRecord() {
+        guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
+        guard t.kind == .midi, let c = rollController(for: id) else { flash("AUDIO RECORDING — NOT BUILT YET (MILESTONE 4)"); return }
+        c.toggleRecord()
+        flash(c.recordArmed || c.isRecording ? "\(t.name): RECORD ARMED — PRESS PLAY" : "\(t.name): RECORD OFF")
+    }
+
+    /// True while a roll's musical typing owns the letter keys.
+    var typingOwnsKeys: Bool {
+        guard editorOpen, let id = selectedChannelID, let c = rollControllers[id] else { return false }
+        return c.typingEnabled && c.panel == nil
+    }
+
     private func rebuildLives() {
         for c in project.allChannels {
             live(c.id).update(from: c)
@@ -128,7 +201,8 @@ final class Session: ObservableObject {
 
     private func commit(_ newProject: Project) {
         project = newProject
-        engine.apply(newProject)
+        ensureRolls()
+        engine.apply(project)
         store.scheduleAutosave(newProject)
         rebuildLives()
         structureVersion += 1
@@ -499,6 +573,7 @@ final class Session: ObservableObject {
 
     func save() {
         engine.collectPluginStates(into: &project)
+        collectRollStates()
         do {
             try store.save(project)
             lastSaveError = nil
@@ -511,6 +586,8 @@ final class Session: ObservableObject {
         do {
             let p = try store.load(url)
             history.clear()
+            rollControllers.removeAll()
+            rollSubscriptions.removeAll()
             commit(p)
             select(p.tracks.first?.id)
             openRackChannelID = nil
@@ -521,6 +598,8 @@ final class Session: ObservableObject {
 
     func newProject() {
         history.clear()
+        rollControllers.removeAll()
+        rollSubscriptions.removeAll()
         commit(Project.new())
         select(project.tracks.first?.id)
         openRackChannelID = nil
@@ -530,6 +609,8 @@ final class Session: ObservableObject {
         guard let p = recoveryOffer else { return }
         recoveryOffer = nil
         history.clear()
+        rollControllers.removeAll()
+        rollSubscriptions.removeAll()
         commit(p)
         select(p.tracks.first?.id)
     }
