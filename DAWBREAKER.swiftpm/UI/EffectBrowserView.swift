@@ -120,6 +120,14 @@ struct PluginListView: View {
             : []
 
         sectionHeader("INTERNAL — DANGER AUDIO", color: Hardware.amber)
+        // Danger Audio's own apps, while they are hosted as AUv3s rather than compiled in.
+        let stock = registry.stock(for: kind).filter { matches($0.component.name) }
+        ForEach(stock) { plugin in
+            Button { onPick(.auv3(plugin.component)) } label: {
+                row(name: plugin.component.name, subtitle: "Danger Audio · installed as AUv3", tag: "STOCK", enabled: true)
+            }
+            .buttonStyle(.plain)
+        }
         if !ready.isEmpty {
             ForEach(ready, id: \.typeID) { d in
                 Button { onPick(.internalModule(typeID: d.typeID)) } label: {
@@ -145,7 +153,7 @@ struct PluginListView: View {
     // EXTERNAL
     @ViewBuilder private var externalSection: some View {
         let companies = registry.companies(for: kind)
-            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { matches($0.component.name) || matches($0.component.manufacturerName) }) }
+            .map { PluginCompany(name: $0.name, plugins: $0.plugins.filter { !PluginRegistry.isDangerAudio($0.component) && (matches($0.component.name) || matches($0.component.manufacturerName)) }) }
             .filter { !$0.plugins.isEmpty }
         sectionHeader("EXTERNAL — AUv3 ON THIS iPAD, BY COMPANY", color: Hardware.capBlue)
             .padding(.top, 10)

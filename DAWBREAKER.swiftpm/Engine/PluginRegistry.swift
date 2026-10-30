@@ -38,6 +38,16 @@ final class PluginRegistry: ObservableObject {
         ) { [weak self] _ in self?.rescan() }
     }
 
+    /// Danger Audio's own apps installed as AUv3s (MS26, BreakBoss, Red Clip, Console E, CPTP).
+    /// They are shown as stock, ahead of other companies, until each is compiled into the DAW.
+    static func isDangerAudio(_ c: AUv3Component) -> Bool {
+        c.manufacturerName.lowercased().contains("danger") || AUv3Component.fourCC(c.manufacturer) == "Tdgr"
+    }
+
+    func stock(for kind: PluginKind) -> [InstalledPlugin] {
+        companies(for: kind).flatMap { $0.plugins }.filter { PluginRegistry.isDangerAudio($0.component) }
+    }
+
     func companies(for kind: PluginKind) -> [PluginCompany] {
         switch kind {
         case .instrument: return instruments
