@@ -212,6 +212,7 @@ struct RackDrawerView: View {
         let company: String
         let bypassed: Bool
         let isExternal: Bool
+        var isStock = false
     }
 
     private func summary(_ i: Int) -> SlotSummary? {
@@ -221,7 +222,7 @@ struct RackDrawerView: View {
             return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal)
         }
         guard t.rack.slots.indices.contains(i), let s = t.rack.slots[i] else { return nil }
-        return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal)
+        return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal, isStock: s.isStock)
     }
 
     private func slotCard(_ i: Int) -> some View {
@@ -274,7 +275,7 @@ struct RackDrawerView: View {
                     if isMidi { session.setMidiBypass(channelID: channelID, at: i, !slot.bypassed) }
                     else { session.setBypass(channelID: channelID, at: i, !slot.bypassed) }
                 }
-                if slot.isExternal {
+                if slot.isExternal || slot.isStock {
                     Button("Open plug-in window") { session.openPluginWindow(slot.instanceID) }
                 }
                 if !isMidi {
@@ -438,6 +439,8 @@ struct ModuleFaceView: View {
             switch slot.source {
             case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID:
                 TrimFaceView(instanceID: slot.instanceID)
+            case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
+                StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):
@@ -587,6 +590,29 @@ struct AUv3Face: View {
             HardwareKey(title: "OPEN PLUG-IN UI", icon: "macwindow", height: 26) { session.openPluginWindow(instanceID) }
                 .disabled(unit?.state != .ready)
                 .opacity(unit?.state == .ready ? 1 : 0.5)
+        }
+    }
+}
+
+/// The rack-slot face of a built-in stock plug-in: its full face opens in the plug-in window.
+struct StockFace: View {
+    let instanceID: UUID
+    let descriptor: StockDescriptor
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    EngravedLabel(text: "DANGER AUDIO · BUILT IN", size: 8, color: Hardware.amber)
+                    EngravedLabel(text: descriptor.subtitle.uppercased(), size: 7, color: Hardware.dim)
+                }
+                Spacer()
+            }
+            ModuleLevelLamp(meter: clock.meter(module: instanceID))
+            Spacer(minLength: 0)
+            HardwareKey(title: "OPEN \(descriptor.displayName)", icon: "macwindow", height: 26) { session.openPluginWindow(instanceID) }
         }
     }
 }

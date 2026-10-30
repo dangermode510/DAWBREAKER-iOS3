@@ -79,6 +79,8 @@ final class AudioEngine {
     /// can re-apply the project and the faces can update.
     var pluginStateChanged: (() -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
+    /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
+    private var stockInstances: [UUID: StockInstance] = [:]
     /// One roll engine per MIDI track (keyed by track ID), made on the main thread when the
     /// session asks and carried from snapshot to snapshot.
     private var rolls: [UUID: RollEngine] = [:]
@@ -133,6 +135,17 @@ final class AudioEngine {
     /// The loaded unit behind a slot, for the plug-in window and state saving.
     func unit(for instanceID: UUID) -> AUv3Unit? { units[instanceID] }
 
+    /// The built-in plug-in behind a slot, for its face and state saving.
+    func stockInstance(for instanceID: UUID) -> StockInstance? { stockInstances[instanceID] }
+
+    private func stockInstance(for instanceID: UUID, descriptor: StockDescriptor, savedState: Data?) -> StockInstance {
+        if let i = stockInstances[instanceID] { return i }
+        let i = descriptor.make()
+        if let savedState { i.restore(savedState) }
+        stockInstances[instanceID] = i
+        return i
+    }
+
     private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
         if let u = units[instanceID], u.component == component { return u }
         let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames)
@@ -149,6 +162,8 @@ final class AudioEngine {
             for i in t.rack.slots.indices {
                 if let slot = t.rack.slots[i], slot.source.isExternal, let u = units[slot.instanceID] {
                     t.rack.slots[i]?.auState = u.currentStateData() ?? slot.auState
+                } else if let slot = t.rack.slots[i], let inst = stockInstances[slot.instanceID] {
+                    t.rack.slots[i]?.auState = inst.stateData() ?? slot.auState
                 }
             }
             for i in t.midiRack.slots.indices {
@@ -301,6 +316,7 @@ final class AudioEngine {
             var saved = project
             collectPluginStates(into: &saved)
             units.removeAll()
+            stockInstances.removeAll()
             applyInternal(saved, rebuildingAll: true)
             return
         }
@@ -385,9 +401,15 @@ final class AudioEngine {
                     let correlated: Bool
                     switch slot.source {
                     case .internalModule(let typeID):
-                        guard let d = EffectCatalog.descriptor(for: typeID) else { continue }
-                        processor = d.make()
-                        correlated = d.dryWetIsCorrelated
+                        if let d = EffectCatalog.descriptor(for: typeID) {
+                            processor = d.make()
+                            correlated = d.dryWetIsCorrelated
+                        } else if let stock = StockCatalog.descriptor(for: typeID) {
+                            let instance = stockInstance(for: slot.instanceID, descriptor: stock, savedState: slot.auState)
+                            guard let p = instance.audioProcessor else { continue }
+                            processor = p
+                            correlated = true   // Red Clip / Console E: wet is in phase with dry
+                        } else { continue }
                     case .auv3(let component):
                         let u = unit(for: slot.instanceID, component: component, kind: .audioEffect, savedState: slot.auState)
                         processor = AUv3EffectProcessor(unit: u)
@@ -470,6 +492,7 @@ final class AudioEngine {
         // Units for slots that no longer exist are dropped from the dictionary; the retired
         // snapshot still holds them until the audio thread has let go.
         for id in units.keys where !liveInstances.contains(id) { units[id] = nil }
+        for id in stockInstances.keys where !liveInstances.contains(id) { stockInstances[id] = nil }
         drainRetired()
         health.snapshotGeneration = generation
     }

@@ -120,8 +120,19 @@ struct PluginListView: View {
             : []
 
         sectionHeader("INTERNAL — DANGER AUDIO", color: Hardware.amber)
-        // Danger Audio's own apps, while they are hosted as AUv3s rather than compiled in.
-        let stock = registry.stock(for: kind).filter { matches($0.component.name) }
+        // Built in: Danger Audio's apps compiled into DAWBREAKER.
+        let builtIn = StockCatalog.stock(of: kind).filter { d in
+            (kind != .audioEffect || audioCategory == nil || d.category == audioCategory) && (matches(d.displayName) || d.searchTags.contains { matches($0) })
+        }
+        ForEach(builtIn, id: \.typeID) { d in
+            Button { onPick(.internalModule(typeID: d.typeID)) } label: {
+                row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · BUILT IN", enabled: true)
+            }
+            .buttonStyle(.plain)
+        }
+        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
+        let builtInNames = Set(builtIn.map { $0.displayName.lowercased() })
+        let stock = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
         ForEach(stock) { plugin in
             Button { onPick(.auv3(plugin.component)) } label: {
                 row(name: plugin.component.name, subtitle: "Danger Audio · installed as AUv3", tag: "STOCK", enabled: true)

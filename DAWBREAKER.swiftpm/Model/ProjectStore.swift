@@ -12,6 +12,8 @@ final class ProjectStore {
     let documents: URL
     let autosaveFolder: URL
     let chainsFolder: URL
+    /// Imported audio lives here, one file per AudioClip (copied in on import).
+    let audioFolder: URL
     private var autosaveWork: DispatchWorkItem?
 
     init() {
@@ -19,7 +21,8 @@ final class ProjectStore {
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
         autosaveFolder = documents.appendingPathComponent("Autosave", isDirectory: true)
         chainsFolder = documents.appendingPathComponent("Chains", isDirectory: true)
-        for folder in [autosaveFolder, chainsFolder] {
+        audioFolder = documents.appendingPathComponent("Audio", isDirectory: true)
+        for folder in [autosaveFolder, chainsFolder, audioFolder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
     }
@@ -132,7 +135,8 @@ final class ProjectStore {
             // Drop internal modules whose effect no longer exists rather than loading a
             // pass-through. AUv3 slots stay: a missing plug-in is shown as MISSING.
             for i in t.rack.slots.indices {
-                if let s = t.rack.slots[i], let typeID = s.source.internalTypeID, EffectCatalog.descriptor(for: typeID) == nil {
+                if let s = t.rack.slots[i], let typeID = s.source.internalTypeID,
+                   EffectCatalog.descriptor(for: typeID) == nil, StockCatalog.descriptor(for: typeID) == nil {
                     t.rack.slots[i] = nil
                 }
             }

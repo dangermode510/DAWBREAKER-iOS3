@@ -24,6 +24,10 @@ struct Project: Codable, Equatable {
     var master: Track = Track(name: "MASTER", kind: .master)
     var transport: TransportState = TransportState()
     var monitorLevel: Double = 0.9
+    /// Imported audio files (the samples are on disk; see ProjectStore.audioFolder).
+    var audioClips: [AudioClip] = []
+    /// Song length shown on the ruler, bars. Grows as regions are placed.
+    var lengthBars: Int = 32
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -34,6 +38,8 @@ struct Project: Codable, Equatable {
             Track(name: "KEYS", kind: .midi), Track(name: "PAD", kind: .midi),
             Track(name: "LEAD VOX", kind: .audio), Track(name: "DOUBLES", kind: .audio)
         ]
+        let colors = TrackColor.allCases
+        for i in p.tracks.indices { p.tracks[i].color = colors[i % colors.count] }
         p.buses = [Track(name: "BUS A", kind: .bus), Track(name: "BUS B", kind: .bus), Track(name: "BUS C", kind: .bus)]
         return p
     }
@@ -53,6 +59,10 @@ struct Project: Codable, Equatable {
         if let i = tracks.firstIndex(where: { $0.id == id }) { edit(&tracks[i]); return }
         if let i = buses.firstIndex(where: { $0.id == id }) { edit(&buses[i]) }
     }
+}
+
+enum TrackColor: String, Codable, CaseIterable {
+    case amber, blue, green, red, violet, teal, orange, grey
 }
 
 struct TimeSignature: Codable, Equatable {
@@ -105,6 +115,11 @@ struct Track: Codable, Equatable, Identifiable {
     /// The piano roll's state (clips, lanes, scale, stamps, generator, view) on MIDI tracks,
     /// as the roll's own JSON. Collected on save; nil until the roll is first opened.
     var rollData: Data? = nil
+    /// The track's regions on the Tracks Area (ARRANGE).
+    var regions: [Region] = []
+    /// Lane height on the Tracks Area, points (pinch vertically to change).
+    var laneHeight: Double = 64
+    var color: TrackColor = .amber
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
     /// the inspector shows it as TEST SIGNAL in amber while active.
@@ -154,8 +169,13 @@ struct Rack: Codable, Equatable {
         guard slots.indices.contains(index) else { throw RackError.badIndex }
         var parameters = ParameterValues()
         if case .internalModule(let typeID) = source {
-            guard let d = EffectCatalog.descriptor(for: typeID) else { throw RackError.unknownEffect }
-            parameters = d.defaults
+            if let d = EffectCatalog.descriptor(for: typeID) {
+                parameters = d.defaults
+            } else if let stock = StockCatalog.descriptor(for: typeID) {
+                guard stock.kind == .audioEffect else { throw RackError.unknownEffect }
+            } else {
+                throw RackError.unknownEffect
+            }
         } else if let c = source.auv3Component, c.kind != .audioEffect {
             throw RackError.unknownEffect   // an instrument or MIDI processor is not an audio insert
         }
@@ -237,6 +257,8 @@ struct RackSlot: Codable, Equatable, Identifiable {
     /// Internal modules only; nil for an AUv3.
     var processorType: String { source.internalTypeID ?? "auv3" }
     var descriptor: ProcessorDescriptor? { source.internalTypeID.flatMap { EffectCatalog.descriptor(for: $0) } }
+    var stockDescriptor: StockDescriptor? { source.internalTypeID.flatMap { StockCatalog.descriptor(for: $0) } }
+    var isStock: Bool { stockDescriptor != nil }
     var displayName: String { source.displayName }
 }
 

@@ -17,7 +17,7 @@ enum PluginSource: Codable, Equatable, Hashable {
     var displayName: String {
         switch self {
         case .internalModule(let typeID):
-            return EffectCatalog.descriptor(for: typeID)?.displayName ?? typeID
+            return EffectCatalog.descriptor(for: typeID)?.displayName ?? StockCatalog.descriptor(for: typeID)?.displayName ?? typeID
         case .auv3(let c):
             return c.name
         }

@@ -480,6 +480,15 @@ final class Session: ObservableObject {
 
     // MARK: Plug-in windows
 
+    /// The stock descriptor behind a slot or instrument instance, if it is a built-in.
+    func stockDescriptor(for instanceID: UUID) -> StockDescriptor? {
+        for c in project.allChannels {
+            if let found = c.rack.slot(withInstance: instanceID) { return found.slot.stockDescriptor }
+            if let inst = c.instrument, inst.instanceID == instanceID, let t = inst.source.internalTypeID { return StockCatalog.descriptor(for: t) }
+        }
+        return nil
+    }
+
     func openPluginWindow(_ instanceID: UUID) {
         if !openPluginWindows.contains(instanceID) { openPluginWindows.append(instanceID) }
     }

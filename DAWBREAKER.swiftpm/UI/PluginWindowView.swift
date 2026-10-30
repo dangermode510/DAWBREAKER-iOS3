@@ -15,17 +15,22 @@ struct PluginWindowView: View {
 
     var body: some View {
         let unit = session.engine.unit(for: instanceID)
+        let stock = session.engine.stockInstance(for: instanceID)
+        let stockName = session.stockDescriptor(for: instanceID)?.displayName
         VStack(spacing: 0) {
             HStack {
-                Text(unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(1)
-                EngravedLabel(text: unit?.component.manufacturerName.uppercased() ?? "", size: 9, color: Hardware.dim)
+                Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(1)
+                EngravedLabel(text: stock != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
                 Spacer()
-                PluginStateBadge(unit: unit)
+                if stock == nil { PluginStateBadge(unit: unit) }
                 Button("Done") { session.closePluginWindow(instanceID); dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
             }
             .padding(12)
             .background(Hardware.rail)
-            if let unit, unit.state == .ready {
+            if let stock {
+                stock.makeFace()
+                    .background(Color.black)
+            } else if let unit, unit.state == .ready {
                 AUViewControllerHost(unit: unit)
                     .background(Color.black)
             } else {

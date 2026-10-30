@@ -28,14 +28,23 @@ let package = Package(
             additionalInfoPlistContentFilePath: "Info.plist"
         )
     ],
+    dependencies: [
+        // Lock-free shared memory for the stock plug-ins (Red Clip's SharedMemory).
+        .package(url: "https://github.com/apple/swift-atomics.git", "1.2.0"..<"2.0.0")
+    ],
     targets: [
         .executableTarget(
             name: "AppModule",
+            dependencies: [
+                .product(name: "Atomics", package: "swift-atomics")
+            ],
             path: ".",
             exclude: [
                 "CODE_GUIDE.md",
-                "Info.plist"
-            ]
+                "Info.plist",
+                "Stock/RedClip/PORT_NOTES.md"
+            ],
+            resources: [.process("Resources")]
         )
     ]
 )
