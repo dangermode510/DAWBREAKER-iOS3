@@ -61,7 +61,8 @@ enum StockCatalog {
     static let all: [StockDescriptor] = [
         RedClipStock.descriptor,
         ConsoleEStock.descriptor,
-        MS26Stock.descriptor
+        MS26Stock.descriptor,
+        BreakBossStock.descriptor
     ]
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }

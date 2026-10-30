@@ -29,6 +29,10 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
 | `UI/PluginWindowView.swift` | An AUv3's own view, in a sheet. |
 | `UI/Shortcuts.swift` | The keyboard-shortcut table, the hidden key layer, the list in Settings. |
+| `Stock/StockPlugins.swift` | The built-in plug-in layer: `StockInstance`, `StockInstrument`, the catalog. |
+| `Stock/RedClipStock.swift`, `ConsoleEStock.swift`, `MS26Stock.swift`, `BreakBossStock.swift` | Each app as a built-in: DSP driven from the engine, face in the plug-in window, state with the project. |
+| `Stock/<Name>/` | The app's own sources, ported by `tools/port_app.py`; `PORT_NOTES.md` lists the renamed names. Do not edit these by hand: fix in the app's repo and re-run the port. |
+| `Editors/PianoRoll/` | CPTP's piano roll, ported file for file. |
 | `Tests/SelfTest.swift` | Checks the core rules at launch in debug builds. |
 
 ## The rules that keep it fast and honest

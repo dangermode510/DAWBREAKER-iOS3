@@ -3,7 +3,7 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1.6 (Piano Roll Editor from CPTP, metronome, record arm).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
 ## Milestones (from the handoff brief, section I)
 
@@ -53,6 +53,7 @@ Last updated: Milestone 1.6 (Piano Roll Editor from CPTP, metronome, record arm)
 | AUv3 custom UI window (OPEN UI, V hides all) | Written | Shown as a sheet; one window at a time. |
 | LOADING / READY / MISSING / FAILED shown on every AUv3 face | Working | A missing plug-in never pretends to be a working module. |
 | Keyboard shortcuts (full list in ⚙ › Keyboard shortcuts) | Working | Keys for unbuilt features say so on screen. |
+| Built-in stock plug-ins: RED CLIP (audio FX), CONSOLE E (audio FX), MS26 (instrument), BREAKBOSS (instrument, full 155 MB sample library bundled) | Written | Each is the app's own DSP, controller and face under `Stock/<Name>/`, ported by `tools/port_app.py` (colliding names prefixed; see each PORT_NOTES.md). Faces open in the plug-in window; state saved per slot/track. Needs its first compile. |
 | Editors pane (E): Piano Roll Editor on MIDI tracks | Working | CPTP's roll, control for control (`Editors/PianoRoll/`), driven by the DAW transport. Scale lock, chord mode, chord stamps, generators, expression, lanes, typing keyboard (TYPING key), pinch/trackpad zoom, drag/export MIDI, presets. |
 | Roll playback: each MIDI track's clip loops from song start in time with the transport | Working | Regions on a timeline (ARRANGE) are Milestone 4; until then a track plays its clip. |
 | Preview synth sounds a MIDI track with no instrument | Working | Labelled; MIDI FX chain is not applied to the preview synth. |
