@@ -1,0 +1,97 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - What every rack effect looks like to the engine
+//
+// One `AudioProcessor` is one loaded module in one slot of one track. It is created on the
+// main thread, prepared once with the sample rate and the biggest block it will ever see,
+// and after that only the audio thread touches it. Parameters arrive through
+// `setParameter`, which the engine calls on the audio thread between blocks (the UI posts
+// changes to a mailbox, see `ParameterMailbox` in AudioEngine.swift); the processor stores
+// the target and glides to it inside `process` (see `SmoothedValue`). Nothing in `process`
+// may allocate, lock, print or touch the UI.
+
+/// Stereo audio for one block. Both channels always exist; a mono track still fills both.
+struct StereoBlock {
+    let left: UnsafeMutablePointer<Float>
+    let right: UnsafeMutablePointer<Float>
+    let frames: Int
+}
+
+protocol AudioProcessor: AnyObject {
+    /// Which catalog entry made this (stable, saved in the project).
+    var typeID: String { get }
+
+    /// Called once on the main thread before the first `process`, and again after a
+    /// sample-rate change. Allocate everything here.
+    func prepare(sampleRate: Double, maximumFrames: Int)
+
+    /// Clear delay lines and envelopes without changing parameters (after a seek, or when a
+    /// module is re-inserted after being bypassed for a long time).
+    func reset()
+
+    /// Audio thread, at a block boundary, delivered by the engine's parameter mailbox (the
+    /// UI never calls this directly). Store the target; glide to it in `process`.
+    func setParameter(_ id: ParameterID, value: Double)
+
+    /// How many samples later the output arrives than the input. The rack delays the dry
+    /// path by this much so Dry/Wet never comb-filters. Must be constant between `prepare`s.
+    var latencySamples: Int { get }
+
+    /// Audio thread. Process in place.
+    func process(_ block: StereoBlock)
+
+    /// Audio thread. A snapshot of the numbers this module's face shows (gain reduction,
+    /// output level...). Written into the telemetry slot the engine hands over; the
+    /// processor must not keep the pointer.
+    func publishTelemetry(into slot: inout ModuleTelemetry)
+}
+
+// MARK: - A value that glides
+
+/// One-pole smoothing for a parameter: `a = exp(-1/(tau*sr))`, `y = target + a*(y - target)`.
+/// `step()` is called once per sample (or once per block for things that only need block
+/// accuracy). Switches use `smoothing = 0` and jump.
+struct SmoothedValue {
+    private(set) var current: Float
+    private var target: Float
+    private var coefficient: Float = 0
+    private var settled = true
+
+    init(_ value: Double) {
+        current = Float(value)
+        target = Float(value)
+    }
+
+    mutating func configure(smoothingSeconds: Double, sampleRate: Double) {
+        if smoothingSeconds <= 0 || sampleRate <= 0 {
+            coefficient = 0
+        } else {
+            coefficient = Float(exp(-1.0 / (smoothingSeconds * sampleRate)))
+        }
+    }
+
+    mutating func set(_ value: Double) {
+        target = Float(value)
+        settled = coefficient == 0
+        if settled { current = target }
+    }
+
+    /// Jump straight to the target (after `reset`).
+    mutating func snap() {
+        current = target
+        settled = true
+    }
+
+    @inline(__always) mutating func step() -> Float {
+        if settled { return current }
+        current = target + coefficient * (current - target)
+        if abs(current - target) < 1e-6 {
+            current = target
+            settled = true
+        }
+        return current
+    }
+
+    var isSettled: Bool { settled }
+}

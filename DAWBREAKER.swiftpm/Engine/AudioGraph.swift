@@ -1,0 +1,341 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The realtime graph
+//
+// A `GraphSnapshot` is the audio thread's whole world for one block: the channels in order,
+// their racks, the buses and the master. The main thread builds a new snapshot whenever the
+// project's STRUCTURE changes (a module added, a track reordered) and hands it over; the
+// audio thread adopts it at the start of a block. Parameter CHANGES do not build a snapshot;
+// they go through the mailbox (AudioEngine.swift) straight to the node.
+//
+// Nodes (`ChannelNode`, `SlotNode`) are classes keyed by the project's UUIDs, and a new
+// snapshot reuses the existing node for any UUID it already has. That is what keeps a
+// reverb tail alive through a reorder and keeps two PRESS modules on one track separate.
+//
+// Signal path (documented tap points, see docs/SIGNAL_PATH.md):
+//   source -> input trim -> rack slot 1..8 -> fader -> pan -> mute/solo -> (post-fader sends)
+//   -> master bus.  Buses: send sum -> rack -> fader -> pan -> master.
+//   Master: sum -> rack -> fader -> monitor level -> output.
+
+/// One loaded module in one slot.
+final class SlotNode {
+    let instanceID: UUID
+    let processor: AudioProcessor
+    let correlated: Bool
+    private(set) var dryDelay: SampleDelay
+    private let dryL: SampleBuffer
+    private let dryR: SampleBuffer
+
+    /// User Dry/Wet (0…1), smoothed.
+    var dryWet = SmoothedValue(1)
+    /// 1 when the module is in, 0 when bypassed; smoothed so bypass never clicks.
+    var inCircuit = SmoothedValue(1)
+    var isBypassed = false
+    var telemetry = ModuleTelemetry()
+
+    // Main-thread mirrors of what was last sent (see ChannelNode.Applied).
+    var appliedParameters = ParameterValues()
+    var appliedDryWet = 1.0
+    var appliedBypass = false
+
+    init(instanceID: UUID, processor: AudioProcessor, correlated: Bool, maximumFrames: Int) {
+        self.instanceID = instanceID
+        self.processor = processor
+        self.correlated = correlated
+        dryDelay = SampleDelay(delaySamples: processor.latencySamples)
+        dryL = SampleBuffer(capacity: maximumFrames)
+        dryR = SampleBuffer(capacity: maximumFrames)
+    }
+
+    /// Main thread, after `prepare`, so the dry path matches the reported latency.
+    func refreshLatency() {
+        if dryDelay.delay != processor.latencySamples {
+            dryDelay = SampleDelay(delaySamples: processor.latencySamples)
+        }
+    }
+
+    func configureSmoothing(sampleRate: Double) {
+        dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
+        inCircuit.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
+    }
+
+    func setBypassed(_ bypassed: Bool) {
+        isBypassed = bypassed
+        inCircuit.set(bypassed ? 0 : 1)
+    }
+
+    /// Audio thread. Mixes dry (delayed by the module's latency) with wet according to
+    /// Dry/Wet × in-circuit. While a bypassed module has finished fading out, its DSP is
+    /// skipped and only the delayed dry passes, so bypass never shifts time.
+    func process(_ block: StereoBlock) {
+        let n = block.frames
+        // Keep the dry copy, time-aligned.
+        dryDelay.process(input: block.left, output: dryL.pointer, frames: n)
+        dryDelay.process(input: block.right, output: dryR.pointer, frames: n)
+
+        let fullyOut = isBypassed && inCircuit.isSettled
+        if fullyOut {
+            block.left.update(from: dryL.pointer, count: n)
+            block.right.update(from: dryR.pointer, count: n)
+            telemetry.effectiveWet = 0
+            return
+        }
+
+        processor.process(block)
+
+        let l = block.left, r = block.right, dl = dryL.pointer, dr = dryR.pointer
+        var lastWet: Float = 1
+        if correlated {
+            // Linear law: correct for signals that are in phase with their dry input.
+            for i in 0..<n {
+                let w = dryWet.step() * inCircuit.step()
+                let d = 1 - w
+                l[i] = l[i] * w + dl[i] * d
+                r[i] = r[i] * w + dr[i] * d
+                lastWet = w
+            }
+        } else {
+            // Equal-power law for decorrelated wet signals (reverb, long delay).
+            for i in 0..<n {
+                let w = dryWet.step() * inCircuit.step()
+                let theta = w * 0.5 * Float.pi
+                let gw = sinf(theta), gd = cosf(theta)
+                l[i] = l[i] * gw + dl[i] * gd
+                r[i] = r[i] * gw + dr[i] * gd
+                lastWet = w
+            }
+        }
+        telemetry.effectiveWet = lastWet
+    }
+}
+
+/// One mixer channel: a track, a bus or the master.
+final class ChannelNode {
+    let id: UUID
+    let kind: TrackKind
+    let left: SampleBuffer
+    let right: SampleBuffer
+    var chainBypassed = false
+
+    /// Main-thread mirror of the values last sent to this node, so `AudioEngine.apply` can
+    /// post only what changed. Never read on the audio thread.
+    struct Applied: Equatable {
+        var trimDecibels = 0.0
+        var faderDecibels = 0.0
+        var pan = 0.0
+        var sends = [0.0, 0.0, 0.0]
+        var mute = false
+        var solo = false
+        var testSignal: TestSignal? = nil
+    }
+    var applied = Applied()
+
+    var trim = SmoothedValue(1)
+    var fader = SmoothedValue(1)
+    var pan = SmoothedValue(0)
+    var sendA = SmoothedValue(0)
+    var sendB = SmoothedValue(0)
+    var sendC = SmoothedValue(0)
+    var mute = false
+    var solo = false
+    /// Combined mute/solo result as a smoothed gain so toggling never clicks.
+    var audible = SmoothedValue(1)
+
+    // Labelled TEST SIGNAL (design-preview only). Never on in a saved production mix.
+    var testToneEnabled = false
+    var testTonePhase: Double = 0
+    var testToneIncrement: Double = 0
+    var testToneLevel = SmoothedValue(0)
+
+    var telemetry = ChannelTelemetry()
+
+    init(id: UUID, kind: TrackKind, maximumFrames: Int) {
+        self.id = id
+        self.kind = kind
+        left = SampleBuffer(capacity: maximumFrames)
+        right = SampleBuffer(capacity: maximumFrames)
+    }
+
+    func configureSmoothing(sampleRate: Double) {
+        trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        sendA.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        sendB.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        sendC.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
+        testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+    }
+
+    // MARK: Audio thread
+
+    /// Fill this channel's buffers with its source for the block. Milestone 1 has no regions
+    /// yet: the source is silence, or the labelled test tone when the user switched it on.
+    @inline(__always) func renderSource(frames: Int, playing: Bool) {
+        let l = left.pointer, r = right.pointer
+        if testToneEnabled || !testToneLevel.isSettled {
+            var phase = testTonePhase
+            let inc = testToneIncrement
+            for i in 0..<frames {
+                let g = testToneLevel.step()
+                let s = Float(sin(phase)) * g
+                l[i] = s
+                r[i] = s
+                phase += inc
+                if phase >= 2 * Double.pi { phase -= 2 * Double.pi }
+            }
+            testTonePhase = phase
+        } else {
+            left.clear(frames)
+            right.clear(frames)
+        }
+    }
+
+    /// Input trim, then the rack in slot order. Empty slots pass through. Chain bypass is
+    /// not a separate switch here: the engine folds it into every slot's own in-circuit
+    /// fade (`effective bypass = slot bypassed OR chain bypassed`), so it is click-free and
+    /// latency-aligned for free.
+    @inline(__always) func renderRack(slots: [SlotNode?], frames: Int) {
+        let l = left.pointer, r = right.pointer
+        for i in 0..<frames {
+            let g = trim.step()
+            l[i] *= g
+            r[i] *= g
+        }
+        let block = StereoBlock(left: l, right: r, frames: frames)
+        for s in slots {
+            guard let s else { continue }
+            s.process(block)
+        }
+    }
+
+    /// Fader, pan, mute/solo. Returns nothing; buffers now hold the post-fader signal that
+    /// the master and the sends read.
+    @inline(__always) func renderFaderAndPan(frames: Int, soloActive: Bool) {
+        let l = left.pointer, r = right.pointer
+        let shouldSound = !mute && (!soloActive || solo || kind == .master)
+        audible.set(shouldSound ? 1 : 0)
+        for i in 0..<frames {
+            let g = fader.step() * audible.step()
+            let p = pan.step()
+            let angle = (p + 1) * 0.25 * Float.pi
+            let gL = cosf(angle) * 1.41421356
+            let gR = sinf(angle) * 1.41421356
+            let a = l[i] * g * gL
+            let b = r[i] * g * gR
+            l[i] = a
+            r[i] = b
+            telemetry.accumulate(a, b)
+        }
+        telemetry.finishBlock()
+    }
+
+    @inline(__always) func mix(into target: ChannelNode, frames: Int) {
+        let tl = target.left.pointer, tr = target.right.pointer
+        let l = left.pointer, r = right.pointer
+        for i in 0..<frames {
+            tl[i] += l[i]
+            tr[i] += r[i]
+        }
+    }
+
+    @inline(__always) func send(into target: ChannelNode, level: inout SmoothedValue, frames: Int) {
+        let tl = target.left.pointer, tr = target.right.pointer
+        let l = left.pointer, r = right.pointer
+        for i in 0..<frames {
+            let g = level.step()
+            tl[i] += l[i] * g
+            tr[i] += r[i] * g
+        }
+    }
+}
+
+/// One channel and the rack it had when the snapshot was built. The node is shared between
+/// snapshots (so its smoothers and meters carry on); the slot array belongs to the snapshot
+/// (so a reorder on the main thread never changes an array the audio thread is reading).
+struct ChannelEntry {
+    let node: ChannelNode
+    let slots: [SlotNode?]
+
+    var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
+}
+
+/// Everything the audio thread needs for one block. Immutable structure; mutable node state.
+final class GraphSnapshot {
+    let generation: Int
+    let tracks: [ChannelEntry]
+    let buses: [ChannelEntry]       // exactly three in Milestone 1: sends A, B, C
+    let master: ChannelEntry
+    let maximumFrames: Int
+
+    init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int) {
+        self.generation = generation
+        self.tracks = tracks
+        self.buses = buses
+        self.master = master
+        self.maximumFrames = maximumFrames
+    }
+
+    var allEntries: [ChannelEntry] { tracks + buses + [master] }
+
+    func channel(_ id: UUID) -> ChannelNode? {
+        if master.node.id == id { return master.node }
+        for t in tracks where t.node.id == id { return t.node }
+        for b in buses where b.node.id == id { return b.node }
+        return nil
+    }
+
+    func slot(_ instanceID: UUID) -> SlotNode? {
+        for e in allEntries {
+            for s in e.slots {
+                if let s, s.instanceID == instanceID { return s }
+            }
+        }
+        return nil
+    }
+
+    /// Audio thread. One block, end to end.
+    func render(frames: Int, playing: Bool, monitorLevel: inout SmoothedValue, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+        var soloActive = false
+        for t in tracks where t.node.solo { soloActive = true; break }
+        for b in buses where b.node.solo { soloActive = true; break }
+
+        let m = master.node
+        m.left.clear(frames)
+        m.right.clear(frames)
+        for b in buses {
+            b.node.left.clear(frames)
+            b.node.right.clear(frames)
+        }
+
+        for t in tracks {
+            let n = t.node
+            n.renderSource(frames: frames, playing: playing)
+            n.renderRack(slots: t.slots, frames: frames)
+            n.renderFaderAndPan(frames: frames, soloActive: soloActive)
+            n.mix(into: m, frames: frames)
+            if buses.count >= 3 {
+                n.send(into: buses[0].node, level: &n.sendA, frames: frames)
+                n.send(into: buses[1].node, level: &n.sendB, frames: frames)
+                n.send(into: buses[2].node, level: &n.sendC, frames: frames)
+            }
+        }
+
+        for b in buses {
+            b.node.renderRack(slots: b.slots, frames: frames)
+            b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
+            b.node.mix(into: m, frames: frames)
+        }
+
+        m.renderRack(slots: master.slots, frames: frames)
+        m.renderFaderAndPan(frames: frames, soloActive: false)
+
+        let ml = m.left.pointer, mr = m.right.pointer
+        for i in 0..<frames {
+            let g = monitorLevel.step()
+            outL[i] = ml[i] * g
+            outR[i] = mr[i] * g
+        }
+    }
+}

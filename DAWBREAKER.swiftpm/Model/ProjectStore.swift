@@ -1,0 +1,195 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Files: save, load, autosave, recovery
+//
+// Projects live in the app's Documents folder (visible in Files as "On My iPad › DAWBREAKER")
+// as `<name>.dawbreaker`, JSON inside. Autosave writes `Autosave/<id>.dawbreaker` a second
+// after the last edit, to a temporary file first and then an atomic rename, so a crash mid-
+// write never leaves a half project. On launch the newest autosave is offered as recovery.
+
+final class ProjectStore {
+    let documents: URL
+    let autosaveFolder: URL
+    let chainsFolder: URL
+    private var autosaveWork: DispatchWorkItem?
+
+    init() {
+        documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        autosaveFolder = documents.appendingPathComponent("Autosave", isDirectory: true)
+        chainsFolder = documents.appendingPathComponent("Chains", isDirectory: true)
+        for folder in [autosaveFolder, chainsFolder] {
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }()
+    private static let decoder = JSONDecoder()
+
+    // MARK: Projects
+
+    func url(for project: Project) -> URL {
+        let safe = project.name.replacingOccurrences(of: "/", with: "-")
+        return documents.appendingPathComponent("\(safe.isEmpty ? "Untitled" : safe).dawbreaker")
+    }
+
+    func save(_ project: Project) throws {
+        try write(project, to: url(for: project))
+    }
+
+    func load(_ url: URL) throws -> Project {
+        let data = try Data(contentsOf: url)
+        return try ProjectStore.migrate(try ProjectStore.decoder.decode(Project.self, from: data))
+    }
+
+    func listProjects() -> [URL] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        return items.filter { $0.pathExtension == "dawbreaker" }
+            .sorted { (modified($0) ?? .distantPast) > (modified($1) ?? .distantPast) }
+    }
+
+    // MARK: Autosave
+
+    func scheduleAutosave(_ project: Project) {
+        autosaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            let target = self.autosaveFolder.appendingPathComponent("\(project.id.uuidString).dawbreaker")
+            try? self.write(project, to: target)
+        }
+        autosaveWork = work
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1.0, execute: work)
+    }
+
+    /// The newest autosave, if any, for the recovery prompt.
+    func newestAutosave() -> (url: URL, project: Project)? {
+        let items = (try? FileManager.default.contentsOfDirectory(at: autosaveFolder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let sorted = items.filter { $0.pathExtension == "dawbreaker" }
+            .sorted { (modified($0) ?? .distantPast) > (modified($1) ?? .distantPast) }
+        for url in sorted {
+            guard let p = try? load(url) else { continue }
+            // Only offer it when it holds work newer than the project's own saved file.
+            let saved = self.url(for: p)
+            if let savedDate = modified(saved), let autoDate = modified(url), savedDate >= autoDate {
+                continue
+            }
+            return (url, p)
+        }
+        return nil
+    }
+
+    // MARK: Chains
+
+    func saveChain(_ chain: ChainPreset) throws {
+        let safe = chain.name.replacingOccurrences(of: "/", with: "-")
+        try write(chain, to: chainsFolder.appendingPathComponent("\(safe).dbchain"))
+    }
+
+    func listChains() -> [ChainPreset] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: chainsFolder, includingPropertiesForKeys: nil)) ?? []
+        return items.filter { $0.pathExtension == "dbchain" }.compactMap { url in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? ProjectStore.decoder.decode(ChainPreset.self, from: data)
+        }.sorted { $0.name < $1.name }
+    }
+
+    // MARK: Helpers
+
+    private func write<T: Encodable>(_ value: T, to url: URL) throws {
+        let data = try ProjectStore.encoder.encode(value)
+        let temp = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).tmp")
+        try data.write(to: temp, options: .atomic)
+        if FileManager.default.fileExists(atPath: url.path) {
+            _ = try FileManager.default.replaceItemAt(url, withItemAt: temp)
+        } else {
+            try FileManager.default.moveItem(at: temp, to: url)
+        }
+    }
+
+    private func modified(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Older formats are brought up to date here. Version 1 is the first, so there is nothing
+    /// to do yet; the hook exists so the day the format changes, the old files keep opening.
+    static func migrate(_ project: Project) throws -> Project {
+        var p = project
+        guard p.formatVersion <= Project.currentFormatVersion else {
+            throw NSError(domain: "DAWBREAKER", code: 1, userInfo: [NSLocalizedDescriptionKey: "This project was saved by a newer DAWBREAKER."])
+        }
+        // Repair rule: every channel has exactly eight slots, whatever the file said.
+        func repair(_ t: inout Track) {
+            if t.rack.slots.count != Rack.slotCount {
+                var slots = Array(t.rack.slots.prefix(Rack.slotCount))
+                while slots.count < Rack.slotCount { slots.append(nil) }
+                t.rack.slots = slots
+            }
+            // Drop modules whose effect no longer exists rather than loading a pass-through.
+            for i in t.rack.slots.indices {
+                if let s = t.rack.slots[i], EffectCatalog.descriptor(for: s.processorType) == nil {
+                    t.rack.slots[i] = nil
+                }
+            }
+        }
+        for i in p.tracks.indices { repair(&p.tracks[i]) }
+        for i in p.buses.indices { repair(&p.buses[i]) }
+        repair(&p.master)
+        p.formatVersion = Project.currentFormatVersion
+        return p
+    }
+}
+
+// MARK: - Undo
+//
+// Whole-project snapshots. A project is small (no audio inside it), so copying it is cheap
+// and every edit — add a module, reorder, a knob gesture, a fader move — is one entry.
+
+final class UndoHistory: ObservableObject {
+    @Published private(set) var canUndo = false
+    @Published private(set) var canRedo = false
+    @Published private(set) var undoLabel = ""
+    @Published private(set) var redoLabel = ""
+
+    private var undoStack: [(label: String, project: Project)] = []
+    private var redoStack: [(label: String, project: Project)] = []
+    private let limit = 200
+
+    func push(_ before: Project, label: String) {
+        undoStack.append((label, before))
+        if undoStack.count > limit { undoStack.removeFirst() }
+        redoStack.removeAll()
+        refresh()
+    }
+
+    func undo(current: Project) -> Project? {
+        guard let entry = undoStack.popLast() else { return nil }
+        redoStack.append((entry.label, current))
+        refresh()
+        return entry.project
+    }
+
+    func redo(current: Project) -> Project? {
+        guard let entry = redoStack.popLast() else { return nil }
+        undoStack.append((entry.label, current))
+        refresh()
+        return entry.project
+    }
+
+    func clear() {
+        undoStack.removeAll()
+        redoStack.removeAll()
+        refresh()
+    }
+
+    private func refresh() {
+        canUndo = !undoStack.isEmpty
+        canRedo = !redoStack.isEmpty
+        undoLabel = undoStack.last?.label ?? ""
+        redoLabel = redoStack.last?.label ?? ""
+    }
+}

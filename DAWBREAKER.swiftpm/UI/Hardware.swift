@@ -1,0 +1,533 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - The hardware family
+//
+// Colors and the reusable controls every panel is built from: knobs, the long fader, the
+// LED ladder, the analog VU, square switches and the engraved label style. Materials follow
+// the brief: matte charcoal surround, satin grey strips, ivory fader caps, restrained
+// red / blue / green caps, warm amber meters. Light from the upper left, soft shadow lower
+// right, mostly square edges.
+
+enum Hardware {
+    // Surfaces
+    static let surround = Color(red: 0.10, green: 0.10, blue: 0.105)
+    static let panel = Color(red: 0.16, green: 0.165, blue: 0.17)
+    static let panelLight = Color(red: 0.22, green: 0.225, blue: 0.23)
+    static let strip = Color(red: 0.19, green: 0.195, blue: 0.20)
+    static let rail = Color(red: 0.07, green: 0.07, blue: 0.075)
+    static let glass = Color(red: 0.05, green: 0.05, blue: 0.055)
+    static let seam = Color.black.opacity(0.55)
+    static let bevel = Color.white.opacity(0.07)
+
+    // Caps
+    static let capRed = Color(red: 0.78, green: 0.18, blue: 0.16)
+    static let capBlue = Color(red: 0.18, green: 0.42, blue: 0.72)
+    static let capGreen = Color(red: 0.22, green: 0.52, blue: 0.32)
+    static let capAmber = Color(red: 0.93, green: 0.62, blue: 0.16)
+    static let capBlack = Color(red: 0.12, green: 0.12, blue: 0.125)
+    static let ivory = Color(red: 0.90, green: 0.87, blue: 0.80)
+
+    // Text and lamps
+    static let cream = Color(red: 0.88, green: 0.85, blue: 0.78)
+    static let dim = Color(red: 0.55, green: 0.54, blue: 0.50)
+    static let amber = Color(red: 0.98, green: 0.70, blue: 0.22)
+    static let ledGreen = Color(red: 0.35, green: 0.90, blue: 0.35)
+    static let ledYellow = Color(red: 0.95, green: 0.85, blue: 0.25)
+    static let ledRed = Color(red: 0.95, green: 0.25, blue: 0.20)
+    static let vuFace = Color(red: 0.93, green: 0.80, blue: 0.50)
+
+    static func label(_ size: CGFloat = 10) -> Font {
+        .system(size: size, weight: .semibold, design: .monospaced)
+    }
+    static func readout(_ size: CGFloat = 12) -> Font {
+        .system(size: size, weight: .medium, design: .monospaced)
+    }
+}
+
+/// Engraved cream caption.
+struct EngravedLabel: View {
+    let text: String
+    var size: CGFloat = 9
+    var color: Color = Hardware.cream
+    var body: some View {
+        Text(text)
+            .font(Hardware.label(size))
+            .foregroundStyle(color)
+            .kerning(0.8)
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+    }
+}
+
+/// A panel with a thin bevel and seam, the enclosure every module and strip sits in.
+struct PanelBackground: View {
+    var fill: Color = Hardware.panel
+    var corner: CGFloat = 3
+    var body: some View {
+        RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(
+                LinearGradient(colors: [fill.opacity(1.0), fill.opacity(0.92)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: corner, style: .continuous)
+                    .strokeBorder(Hardware.bevel, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.5), radius: 2, x: 1, y: 1)
+    }
+}
+
+// MARK: - Knob
+
+/// A machined knob with a fixed skirt (labels never rotate) and a rotating cap + pointer.
+/// Vertical drag, 270° sweep, value shown while editing. Double-tap returns the default.
+struct HardwareKnob: View {
+    @Binding var value: Double          // raw value in the parameter's units
+    let spec: ParameterSpec
+    var cap: Color = Hardware.capBlack
+    var diameter: CGFloat = 34
+    var showLabel = true
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+
+    @State private var dragStartNormalized: Double?
+    @State private var editing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var normalized: Double { spec.normalized(value) }
+    private var angle: Angle { .degrees(-135 + normalized * 270) }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                // Skirt with tick marks (static).
+                Circle()
+                    .fill(Hardware.rail)
+                    .frame(width: diameter + 8, height: diameter + 8)
+                ForEach(0..<11, id: \.self) { i in
+                    Rectangle()
+                        .fill(Hardware.dim.opacity(0.7))
+                        .frame(width: 1, height: i % 5 == 0 ? 4 : 2.5)
+                        .offset(y: -(diameter / 2 + 2))
+                        .rotationEffect(.degrees(-135 + Double(i) * 27))
+                }
+                // Cap (rotates) with pointer.
+                Circle()
+                    .fill(
+                        RadialGradient(colors: [cap.opacity(1.0), cap.opacity(0.75)],
+                                       center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: diameter / 2)
+                    )
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                    .frame(width: diameter, height: diameter)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 1.5, y: 2)
+                    .overlay(
+                        Capsule()
+                            .fill(Hardware.ivory)
+                            .frame(width: 3, height: diameter * 0.36)
+                            .offset(y: -diameter * 0.26)
+                            .rotationEffect(angle)
+                    )
+            }
+            .frame(width: diameter + 8, height: diameter + 8)
+            .contentShape(Rectangle())
+            .gesture(drag)
+            .onTapGesture(count: 2) {
+                onBegin()
+                value = spec.defaultValue
+                onEnd()
+            }
+            .accessibilityElement()
+            .accessibilityLabel(spec.label)
+            .accessibilityValue(spec.formatted(value))
+            .accessibilityAdjustableAction { direction in
+                let step = (spec.maximum - spec.minimum) / 50
+                onBegin()
+                value = spec.clamped(value + (direction == .increment ? step : -step))
+                onEnd()
+            }
+
+            if showLabel {
+                EngravedLabel(text: editing ? spec.formatted(value) : spec.label,
+                              size: 8, color: editing ? Hardware.amber : Hardware.cream)
+                    .frame(height: 10)
+            }
+        }
+    }
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 1)
+            .onChanged { g in
+                if dragStartNormalized == nil {
+                    dragStartNormalized = normalized
+                    editing = true
+                    onBegin()
+                }
+                let travel = 160.0   // points of drag for the full sweep
+                let delta = -Double(g.translation.height) / travel
+                value = spec.denormalized((dragStartNormalized ?? 0) + delta)
+            }
+            .onEnded { _ in
+                dragStartNormalized = nil
+                editing = false
+                onEnd()
+            }
+    }
+}
+
+// MARK: - Long fader
+
+/// The console fader: an ivory cap on a dark slot, dB scale beside it. Drag moves the cap;
+/// double-tap returns to 0 dB. Travel is the SSL-style curve: 0 dB sits at ~75 % of the
+/// slot, +6 at the top, -inf at the bottom.
+struct LongFader: View {
+    @Binding var decibels: Double
+    var height: CGFloat = 180
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+
+    @State private var dragStart: Double?
+
+    static func position(forDecibels dB: Double) -> Double {
+        // Piecewise: [-120,-60] -> [0, 0.05], [-60,-12] -> [0.05, 0.45], [-12, 0] -> [0.45, 0.75], [0, 6] -> [0.75, 1]
+        if dB <= -60 { return max(0, (dB + 120) / 60 * 0.05) }
+        if dB <= -12 { return 0.05 + (dB + 60) / 48 * 0.40 }
+        if dB <= 0 { return 0.45 + (dB + 12) / 12 * 0.30 }
+        return 0.75 + min(dB, 6) / 6 * 0.25
+    }
+
+    static func decibels(forPosition p: Double) -> Double {
+        let t = min(max(p, 0), 1)
+        if t <= 0.05 { return t <= 0.002 ? -120 : -120 + t / 0.05 * 60 }
+        if t <= 0.45 { return -60 + (t - 0.05) / 0.40 * 48 }
+        if t <= 0.75 { return -12 + (t - 0.45) / 0.30 * 12 }
+        return (t - 0.75) / 0.25 * 6
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let capH: CGFloat = 30
+            let travel = h - capH
+            let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            ZStack(alignment: .top) {
+                // Slot
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color.black)
+                    .frame(width: 5)
+                    .padding(.vertical, capH / 2)
+                    .frame(maxWidth: .infinity)
+                // Scale ticks
+                ForEach([6.0, 0, -6, -12, -24, -60], id: \.self) { mark in
+                    let y = capH / 2 + travel * (1 - CGFloat(LongFader.position(forDecibels: mark)))
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Hardware.dim).frame(width: 5, height: 1)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .offset(y: y)
+                }
+                // Cap
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(
+                        LinearGradient(colors: [Hardware.ivory, Hardware.ivory.opacity(0.82)],
+                                       startPoint: .top, endPoint: .bottom)
+                    )
+                    .overlay(Rectangle().fill(Color.black.opacity(0.5)).frame(height: 2))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.5), lineWidth: 1))
+                    .frame(width: 26, height: capH)
+                    .shadow(color: .black.opacity(0.6), radius: 2, x: 1, y: 2)
+                    .offset(y: travel * (1 - pos))
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { g in
+                        if dragStart == nil {
+                            dragStart = LongFader.position(forDecibels: decibels)
+                            onBegin()
+                        }
+                        let delta = -Double(g.translation.height / max(travel, 1))
+                        decibels = LongFader.decibels(forPosition: (dragStart ?? 0) + delta)
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        onEnd()
+                    }
+            )
+            .onTapGesture(count: 2) {
+                onBegin(); decibels = 0; onEnd()
+            }
+        }
+        .frame(width: 34, height: height)
+        .accessibilityElement()
+        .accessibilityLabel("Fader")
+        .accessibilityValue(decibels <= -119 ? "minus infinity" : String(format: "%.1f dB", decibels))
+    }
+}
+
+// MARK: - LED ladder meter
+
+/// Vertical LED ladder, dBFS. 24 segments: green to -6, yellow to -1, red above. Driven only
+/// by a `ChannelMeter`; shows the floor when silent.
+struct LEDMeterView: View {
+    @ObservedObject var meter: ChannelMeter
+    var height: CGFloat = 180
+    var stereo = true
+
+    private let marks: [Double] = [0, -3, -6, -12, -24, -60]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ladder(meter.leftDecibels, hold: meter.holdLeft)
+            if stereo { ladder(meter.rightDecibels, hold: meter.holdRight) }
+        }
+        .frame(height: height)
+        .overlay(alignment: .topTrailing) {
+            if meter.clipped {
+                Rectangle().fill(Hardware.ledRed).frame(width: stereo ? 12 : 5, height: 3)
+                    .offset(y: -5)
+                    .onTapGesture { meter.resetClip() }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Level")
+        .accessibilityValue(String(format: "%.0f dB", max(meter.leftDecibels, meter.rightDecibels)))
+    }
+
+    private func ladder(_ dB: Double, hold: Double) -> some View {
+        GeometryReader { geo in
+            let segments = 24
+            let gap: CGFloat = 1.5
+            let segH = (geo.size.height - gap * CGFloat(segments - 1)) / CGFloat(segments)
+            VStack(spacing: gap) {
+                ForEach((0..<segments).reversed(), id: \.self) { i in
+                    let threshold = LEDMeterView.threshold(segment: i, of: segments)
+                    let lit = dB >= threshold
+                    let isHold = hold >= threshold && hold < LEDMeterView.threshold(segment: i + 1, of: segments)
+                    Rectangle()
+                        .fill(color(for: threshold).opacity(lit || isHold ? 1 : 0.14))
+                        .frame(height: max(segH, 1))
+                }
+            }
+        }
+        .frame(width: 5)
+    }
+
+    /// Segment i lights at this dBFS. Top four are 0/-1/-2/-3; then 1 dB steps to -12,
+    /// 3 dB steps to -36, then -42, -48, -54, -60.
+    static func threshold(segment i: Int, of count: Int) -> Double {
+        let table: [Double] = [-60, -54, -48, -42, -36, -33, -30, -27, -24, -21, -18, -15, -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1]
+        if i >= table.count { return 0 }
+        return table[max(0, i)]
+    }
+
+    private func color(for dB: Double) -> Color {
+        if dB >= -2 { return Hardware.ledRed }
+        if dB >= -7 { return Hardware.ledYellow }
+        return Hardware.ledGreen
+    }
+}
+
+// MARK: - Analog VU
+
+/// The master's VU: a needle on a real pivot behind inset glass, scale -20 … +3 VU, where
+/// 0 VU = -18 dBFS (sine RMS). The needle angle is a mathematical map of the VU value;
+/// ballistics come from `ChannelMeter.vuDecibels`.
+struct VUMeterView: View {
+    @ObservedObject var meter: ChannelMeter
+    let caption: String
+    var referenceDBFS: Double = -18
+
+    private func angle(forVU vu: Double) -> Double {
+        // -20 VU at -42°, 0 VU at +18°, +3 VU at +42°: a non-linear scale like a real VU.
+        let v = min(max(vu, -20), 3)
+        if v <= 0 {
+            let t = (v + 20) / 20          // 0…1
+            return -42 + pow(t, 1.6) * 60
+        }
+        return 18 + v / 3 * 24
+    }
+
+    private static let marks: [Double] = [-20, -10, -5, -3, 0, 1, 2, 3]
+
+    private func point(vu: Double, scale: Double, pivot: CGPoint, radius: CGFloat) -> CGPoint {
+        let a = angle(forVU: vu) * Double.pi / 180
+        return CGPoint(x: pivot.x + CGFloat(sin(a)) * radius * scale, y: pivot.y - CGFloat(cos(a)) * radius * scale)
+    }
+
+    private func scaleMark(_ mark: Double, pivot: CGPoint, radius: CGFloat) -> some View {
+        let p1 = point(vu: mark, scale: 0.86, pivot: pivot, radius: radius)
+        let p2 = point(vu: mark, scale: 0.95, pivot: pivot, radius: radius)
+        let label = point(vu: mark, scale: 1.04, pivot: pivot, radius: radius)
+        let color: Color = mark > 0 ? Hardware.capRed : Color.black.opacity(0.75)
+        return ZStack {
+            Path { path in path.move(to: p1); path.addLine(to: p2) }
+                .stroke(color, lineWidth: mark == 0 ? 1.5 : 1)
+            Text(mark == 0 ? "0" : String(format: "%+.0f", mark))
+                .font(.system(size: 6, weight: .semibold, design: .monospaced))
+                .foregroundStyle(color)
+                .position(label)
+        }
+    }
+
+    var body: some View {
+        let vu = meter.vuDecibels - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
+        ZStack {
+            RoundedRectangle(cornerRadius: 3).fill(Hardware.rail)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(LinearGradient(colors: [Hardware.vuFace, Hardware.vuFace.opacity(0.85)], startPoint: .top, endPoint: .bottom))
+                .padding(4)
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height
+                let pivot = CGPoint(x: w / 2, y: h * 1.05)
+                let radius = h * 0.78
+                // Scale marks
+                ForEach(VUMeterView.marks, id: \.self) { mark in
+                    scaleMark(mark, pivot: pivot, radius: radius)
+                }
+                // Needle
+                Path { path in
+                    path.move(to: pivot)
+                    path.addLine(to: point(vu: vu, scale: 0.98, pivot: pivot, radius: radius))
+                }
+                .stroke(Color.black.opacity(0.9), lineWidth: 1.2)
+                .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
+                Circle().fill(Color.black.opacity(0.85)).frame(width: 6, height: 6).position(pivot)
+                Text("VU").font(.system(size: 9, weight: .bold, design: .serif))
+                    .foregroundStyle(Color.black.opacity(0.75))
+                    .position(x: w / 2, y: h * 0.72)
+            }
+            .padding(4)
+            // Glass
+            RoundedRectangle(cornerRadius: 2)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear, Color.white.opacity(0.03)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .padding(4)
+        }
+        .overlay(alignment: .bottom) {
+            EngravedLabel(text: caption, size: 8).offset(y: 12)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("VU \(caption)")
+        .accessibilityValue(String(format: "%.0f VU", vu))
+    }
+}
+
+// MARK: - Switches and buttons
+
+/// Square console switch: lit color when on, dark when off.
+struct SquareSwitch: View {
+    let title: String
+    let isOn: Bool
+    let onColor: Color
+    var width: CGFloat = 26
+    var height: CGFloat = 22
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Hardware.label(9))
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Hardware.cream.opacity(0.8))
+                .frame(width: width, height: height)
+                .background(
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(isOn ? onColor : Hardware.capBlack)
+                        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                        .shadow(color: isOn ? onColor.opacity(0.5) : .clear, radius: 3)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(isOn ? "on" : "off")
+    }
+}
+
+/// Wide labelled key (RACK 0/8, ADD EFFECT, SAVE...).
+struct HardwareKey: View {
+    let title: String
+    var icon: String? = nil
+    var highlighted = false
+    var width: CGFloat? = nil
+    var height: CGFloat = 28
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HardwareKeyLabel(title: title, icon: icon, highlighted: highlighted, width: width, height: height)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The face of a `HardwareKey` on its own, for `Menu` labels and the like.
+struct HardwareKeyLabel: View {
+    let title: String
+    var icon: String? = nil
+    var highlighted = false
+    var width: CGFloat? = nil
+    var height: CGFloat = 28
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)) }
+            Text(title).font(Hardware.label(10)).kerning(1)
+        }
+        .foregroundStyle(highlighted ? Color.black.opacity(0.9) : Hardware.cream)
+        .padding(.horizontal, 10)
+        .frame(width: width, height: height)
+        .background(
+            RoundedRectangle(cornerRadius: 3)
+                .fill(highlighted ? Hardware.capAmber : Hardware.panelLight)
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                .shadow(color: highlighted ? Hardware.capAmber.opacity(0.45) : .black.opacity(0.4), radius: 3, x: 1, y: 1)
+        )
+    }
+}
+
+/// The Dry/Wet slider every module carries. Horizontal, 0 = DRY, 1 = WET.
+struct DryWetSlider: View {
+    @Binding var value: Double
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+    @State private var dragStart: Double?
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack {
+                EngravedLabel(text: "DRY", size: 7)
+                Spacer()
+                EngravedLabel(text: String(format: "%.0f %%", value * 100), size: 7, color: Hardware.amber)
+                Spacer()
+                EngravedLabel(text: "WET", size: 7)
+            }
+            GeometryReader { geo in
+                let w = geo.size.width
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1.5).fill(Color.black).frame(height: 4)
+                    RoundedRectangle(cornerRadius: 1.5).fill(Hardware.amber.opacity(0.7)).frame(width: w * value, height: 4)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Hardware.ivory)
+                        .frame(width: 12, height: 18)
+                        .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1)
+                        .offset(x: (w - 12) * value)
+                }
+                .frame(height: 18)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 1)
+                        .onChanged { g in
+                            if dragStart == nil { dragStart = value; onBegin() }
+                            value = min(max((dragStart ?? 0) + Double(g.translation.width / max(w - 12, 1)), 0), 1)
+                        }
+                        .onEnded { _ in dragStart = nil; onEnd() }
+                )
+            }
+            .frame(height: 18)
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Dry wet")
+        .accessibilityValue(String(format: "%.0f percent wet", value * 100))
+    }
+}

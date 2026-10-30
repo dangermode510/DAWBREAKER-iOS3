@@ -1,0 +1,1998 @@
+DANGER AUDIO
+
+
+
+DANGER STUDIO
+Complete Claude handoff
+Full implementation prompt + all 18 generated mockup images
+
+
+
+Native multitrack DAW, stock instruments and complete effects catalog
+
+Mixer-integrated racks: eight initially empty FX slots per track
+
+TUNE vocal correction, low-latency wet monitoring and processed printing
+
+Tape, VU, waveform and effect animations driven by real engine state
+
+Freeze, Bounce in Place, Flatten and Commit through a selected effect
+
+
+
+
+READ IN THIS ORDER
+
+1. Complete prompt: PDF pages 2-24
+
+2. Design book: PDF pages 25-52 (28 pages retained)
+
+3. Empty-rack detail: PDF page 53
+
+
+Current written requirements override older exploratory navigation in the mockups.
+
+Rack opens inside Mixer. Earlier separate Rack-page shells are visual references only.
+
+The exact complete .txt prompt is also embedded in this PDF as an optional attachment.
+
+
+
+ONE FILE / 53 PAGES / WORKING PRODUCT SPECIFICATION
+ DANGER STUDIO / DANGER AUDIO
+ COMPLETE CLAUDE IMPLEMENTATION HANDOFF
+
+ DAW, STOCK INSTRUMENTS, PER-TRACK EFFECT RACKS, DSP AND
+ ANIMATION
+ Copy everything below into Claude, or attach this text file together with
+ Danger_Studio_Analog_DAW_Design_Book.pdf and the faceplate images. This is the full project
+ brief, not a claim that the app or effects already exist.
+
+
+ BEGIN PROMPT
+ Act as a senior iPad audio-app engineer, DSP engineer, interaction designer and hardware-interface
+ animator. Implement DANGER STUDIO, the working title of my original Danger Audio multitrack
+ DAW, from the attached design book and this brief. Inspect any supplied repository first. Reuse its
+ working engine and components when appropriate; implement missing functionality without silently
+ replacing existing working systems. If there is no repository, establish a native iPad project and a
+ working vertical slice before expanding the catalog.
+
+ I want a full production workstation: recording, arranging, sampling, beat creation, MIDI editing,
+ mixing, instruments and effects. The main console should feel like a real SSL-inspired desk, and the
+ stock effect faces should have the tactile, varied hardware character of the MixBox references. Use
+ original Danger Audio assets and processor implementations. Treat reference product/module
+ names as requested catalog identifiers and functional targets; they do not imply access to
+ third-party source code, licensed models or DSP. Do not claim exact hardware emulation without
+ evidence. Keep an explicit display-name mapping if original shipping names are chosen later.
+
+
+ PRIORITY AND SCOPE
+ 1. This written brief and the current mixer-integrated rack specification take priority over earlier
+ exploratory screenshots.
+
+ 2. The front section of the current 28-page book defines the current rack workflow. Earlier images
+ with a separate RACK navigation tab are historical visual studies.
+
+
+ 3. RACK IS A BUTTON ON EVERY MIXER TRACK. IT IS NOT A SEPARATE
+ TOP-LEVEL DAW PAGE.
+ 4. Each track has exactly eight effect slots, initially empty. Eight slots per track does not mean the
+ DAW is limited to eight tracks.
+
+ 5. Preserve the approved materials, layout relationships, branding, proportions and module
+ personality. Ask only about genuinely blocking missing information. Record ordinary implementation
+ choices and continue.
+
+ 6. Deliver working code and real DSP incrementally. Do not present a catalog of inert knobs,
+ pass-through processors, random meters or static preview art as a finished workstation.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                              Prompt 1
+ 7. Do not upload to App Store Connect or TestFlight, publish or release without my explicit approval.
+
+
+ A. PRODUCT AND WORKSPACES
+ Target landscape iPad first, including large iPad Pro and smaller iPad layouts. Use adaptive layouts
+ and adequate touch targets. Do not force an iPhone layout into this milestone. If an existing project
+ already supports iPhone, preserve working behavior and report any unfinished adaptation.
+
+ Main navigation: ARRANGE, MIXER, PIANO ROLL, STEP, CLIPS and LIBRARY. Use the approved
+ illustrations to refine the presentation, but never introduce RACK as another main navigation item.
+
+ ARRANGE: audio, MIDI and automation tracks; track folders and groups; waveform/MIDI regions;
+ trim, split, duplicate, move, fades and clip gain; snapping and zoom; loop region; markers and song
+ sections; tempo and meter changes. Multitrack audio/MIDI recording, monitor controls, punch
+ recording, takes and comping. Add stretch/warp and pitch editing with clear implementation status.
+ Audio/MIDI import, stereo bounce, stem export and MIDI export.
+
+ MIXER: analog channel strips with track names, pan, input trim, inserts/rack access, sends,
+ mute/solo/record, automation modes, long faders and meters. Buses, returns, master, monitor
+ control, sidechain routing and I/O assignment. Track Rack button must show the actual count, for
+ example RACK 0/8 or RACK 5/8. Include it on every user-addressable mixer channel, including
+ buses/returns/master when that channel supports inserts.
+
+ PIANO ROLL: draw/paint/select/move/resize/slice/join/transpose/mute; scale lock and fit-to-scale;
+ chord tools, inversions and voicings; velocity, probability, pan and expression/controller lanes;
+ quantize and humanize; chord, melody and bass workflows; drag/export MIDI. Keep the grid
+ dominant and note handles usable.
+
+ STEP: a channel rack and step sequencer, alternating background groups every four steps, velocity
+ directly beneath, per-step probability and repeat, per-channel pan/volume, configurable patterns
+ and bars. Sound browser supports search, preview, categories and drag/drop. Repeated samples
+ can create independent channels. Distinguish this channel rack from a track's eight-slot AUDIO
+ EFFECT rack.
+
+ CLIPS: performance-oriented audio/MIDI clips, quantized launching and scene recall tied to the same
+ transport and project state.
+
+ LIBRARY: stock instruments, effects, presets, loops, samples and user content. Search and favorites.
+ Host supported AUv3 instruments, audio effects and MIDI effects; verify current platform APIs and
+ capabilities against official Apple documentation during implementation.
+
+ Project behavior: save/restore, autosave/recovery, undo/redo, freeze/flatten, correct offline
+ rendering, consistent automation, external device/route changes and interruption recovery. Keep
+ runtime status visible without burying product workflows in engineering details.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                           Prompt 2
+ B. MATERIALS AND CONSTRUCTION
+ Original Danger Audio branding. Main desk: matte charcoal surround, satin grey metal channel
+ strips, ivory fader caps, restrained blue/green/red/amber control caps and warm meters. Effect rack:
+ individually recognizable tall hardware modules in muted slate/navy, charcoal, ivory, forest green,
+ burgundy, burnt orange and mustard finishes.
+
+ Fine powdercoat, subtle brushed grain where appropriate, physically plausible glass, rubber grips,
+ machined knob skirts, small panel bevels and narrow contact shadows. Mostly square edges. Broad
+ soft upper-left light, softer shadows lower-right and restrained reflected fill. Keep dark surfaces
+ readable. Avoid excessive gloss, chrome rings, neon, toy-like CGI and gratuitous damage. Surfaces
+ can have slight natural use without looking battered.
+
+ Separate static faceplates, knobs, pointers, meter glass, needles, reels, displays, labels, pads,
+ switches and hit regions into reusable layers. Do not rotate an entire knob's engraved labels with
+ the pointer. Use approved control sweeps/detents where defined; otherwise define a consistent
+ sweep and correct displayed units. Provide high-resolution scalable assets. Use a consistent module
+ enclosure size with different functional layouts inside it.
+
+ Custom menus and popovers belong to the same hardware family. Provide legible accessible text,
+ focus/VoiceOver labels, larger hit targets than tiny printed artwork, and reduced-motion behavior.
+
+
+ C. EXACT PER-TRACK RACK WORKFLOW
+ Every new track initializes with eight empty positions: no default compressor, EQ, reverb or preset
+ chain. Slots are numbered 1-8. RACK 0/8 opens an integrated mixer drawer/overlay for that track.
+ The mixer and selected track remain identifiable. Closing the drawer does not unload processors or
+ change audio.
+
+ Tap an empty slot or Add Effect to open a searchable category browser. Any audio effect may
+ occupy any slot. Mix categories freely; allow duplicates of the same effect with independent
+ parameters. Effect instances never share mutable state accidentally, even across tracks.
+
+ Provide add, replace, remove, individual bypass, chain bypass, drag reorder, module preset, A/B,
+ reset, sidechain selection where supported, and a DRY/WET SLIDER ON EVERY MODULE. Show up to
+ four full-size module faces with horizontal scrolling or slots 1-4 / 5-8 bank switching. The eight-slot
+ overview and selected position remain clear. Prevent a ninth effect; offer replace/remove. Bypassed
+ effects still occupy a slot.
+
+ Processing order: input -> slot 1 -> ... -> slot 8 -> output. Empty slots pass through. Choose and
+ document pre/post-fader and send tap points consistently; do not silently change them. A complex
+ module's internal stages do not create extra top-level insert slots.
+
+ Keep the legacy RACK modular-effect concept as a module design, not a navigation page. Any
+ nested routing must have explicit bounds, cycle protection and reported latency; do not create an
+ undocumented way around the eight-insert UI rule. The ordinary track rack must be complete
+ before nested routing is enabled.
+
+ Store ordered stable instance IDs, processor types, parameters, dry/wet, bypass, sidechain routing,
+ preset/version data and any required processor state. Track switching must show the correct chain
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 3
+ immediately while other tracks keep processing. Save entire chains and recall them on another
+ track with independent instances. Decide how incompatible external sidechain references are
+ resolved and surface that clearly.
+
+ Graph changes must be prepared away from the audio render callback and committed at a safe
+ boundary. Preserve running DSP state when reordering where possible. Use appropriate
+ crossfades/state migration for changes that would click. Latency-compensate parallel dry/wet paths,
+ sidechains and track/bus routing. Do not use an equal-power mix law indiscriminately for highly
+ correlated dry/wet signals; select and test the appropriate law per processor.
+
+ Separate additional live-mixing scope: an optional standalone overview of eight independent racks
+ with eight processors each, per-rack I/O, gain, sidechain and preset control. That eight-rack limit
+ applies only to live mode. It does not limit the multitrack DAW or require a separate Rack page in
+ the DAW.
+
+
+ C2. TUNE / ORIGINAL REALTIME VOCAL PITCH CORRECTION
+ Expand the existing TUNE concept into Danger Studio's own stock automatic vocal pitch-correction
+ effect. This is an original implementation, not a dependency on another company's tuning plugin.
+ Keep TUNE distinct from TUNER (analysis only), NOTE (graphical pitch/time editing), SHIFT (creative
+ shifting/harmony) and VOXFORM (vocoder). Do not count it again as a new duplicate of the existing
+ TUNE entry.
+
+
+ RACK INTEGRATION
+ • Browser categories: Vocals and Pitch. Load TUNE in any of a track's eight audio-effect positions. It
+   consumes exactly one position, supports independent instances, automation, bypass, module
+   presets, A/B, undo/redo and chain/project recall.
+ • Every new rack still initializes empty. Do not automatically insert TUNE on vocal tracks. Offer
+   vocal-chain presets separately.
+ • Intended input is a single lead vocal or other monophonic melodic source, including recorded
+   audio and live input monitoring. Do not promise polyphonic/chord correction. Make supported
+   channel configurations explicit; preserve coherent output when processing a mono vocal on a
+   stereo track.
+
+
+ CORE CONTROLS
+ • Key/root and scale: chromatic, major, natural minor, harmonic minor, melodic minor, and custom
+   allowed notes. Support a project key/scale link with an independent per-instance override.
+ • A small twelve-note keyboard lets the user include/exclude target pitch classes. Define a safe
+   behavior if all notes are disabled, such as no correction with a clear empty-target indicator. Never
+   snap to an arbitrary note.
+
+ • NATURAL and HARD modes: natural mode preserves expressive transitions; hard mode allows an
+   intentionally immediate target-note sound. Both must change actual DSP behavior.
+ • Retune speed controls how quickly detected voiced pitch approaches its selected target.
+   Correction amount controls correction strength independently of the required Dry/Wet slider.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 4
+ • Humanize controls sustained-note behavior. Note-transition/legato control shapes movement
+   between targets. A clearly defined vibrato-preservation control retains or reduces detected
+   modulation; avoid three labels that secretly change the same parameter.
+ • Formant preservation on/off, plus optional independent formant shift when implemented with an
+   appropriate algorithm. Do not label a simple pitch shift as formant preserving.
+
+ • Voice-range selector or minimum/maximum fundamental limits to reduce octave errors.
+   Reference tuning with a sensible default such as A4 = 440 Hz, detune, input/output trim and
+   DRY/WET SLIDER.
+ • Optional MIDI target-note mode: explicitly route MIDI to a selected TUNE instance and define
+   whether held notes replace the allowed-note set. When targets are absent, use a documented
+   fallback. MIDI harmonization is a separate SHIFT feature, not an implied capability of correction.
+
+
+ REAL DSP REQUIREMENTS
+ Implement reliable monophonic fundamental detection with voiced/unvoiced confidence, note
+ tracking and target selection. Handle octave ambiguity, vibrato, glides, consonants, breath,
+ plosives, quiet notes and sudden note changes. Use hysteresis/stability logic to avoid rapid
+ target-note flicker around boundaries while preserving the deliberate hard-tune effect.
+
+ Unvoiced or low-confidence segments must not receive arbitrary pitch snapping. Preserve
+ articulation and continuity through voiced/unvoiced transitions. Avoid chirps, clicks, metallic
+ smearing and unstable tuning on note tails. Pitch shifting/resynthesis and formant handling must be
+ real audio processing, with smoothly updated ratios and coherent overlap/state management.
+
+ Provide measured low-latency monitoring behavior. A zero retune-speed control does not mean zero
+ algorithmic or round-trip latency. Pitch tracking at low fundamentals requires sufficient observation
+ time; report the actual latency/quality/range tradeoff rather than promising impossible instant
+ detection. If separate LIVE and HIGH QUALITY modes are provided, measure their latency and
+ artifacts; update delay compensation safely when switching.
+
+ Use latency-aligned dry/wet and bypass paths. Live input must continue through tuning when the
+ rack drawer is closed. No DSP processing may wait for UI animation, pitch-curve drawing or a
+ main-thread callback. Save settings and target-note configuration per instance; ensure realtime and
+ offline bounce produce consistent intended correction.
+
+
+ LOW-LATENCY VOCAL MONITORING IS REQUIRED
+ TUNE must work while the singer monitors the corrected vocal live through headphones, not only on
+ recorded playback. Provide a prominent LIVE / MIX QUALITY selector. LIVE is the starting mode when
+ monitoring is enabled; switching modes must be explicit and must not change user tuning settings.
+ Do not secretly bypass correction or disable formant preservation while still displaying them as
+ active.
+
+ For supported hardware, target 64- or 128-frame audio I/O buffers where stable, with no
+ unnecessary additional buffering. Inspect actual negotiated buffer duration and sample rate. If a
+ requested setting cannot be honored, show the actual configuration clearly. A buffer size is not the
+ complete microphone-to-headphone delay.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                           Prompt 5
+ Measure separately: hardware/audio-session latency, algorithmic detector/resynthesis latency, any
+ additional effects in the monitored rack, and the measured end-to-end result. Report the method,
+ device, interface, route, sample rate, buffer size and quality mode. Do not claim a universal
+ millisecond guarantee or call monitoring zero latency. Prefer a wired headphone/interface route for
+ the verified monitoring baseline; characterize other routes separately.
+
+ Keep the monitored path short and bounded. Pitch tracking must remain usable for the selected
+ voice range; document the detection-time versus quality tradeoff for low notes. Preserve
+ consonants and tuning stability. Use reduced-lookahead/low-latency algorithms in LIVE, with
+ optional higher-quality processing for mixing/offline rendering. Report processor latency accurately
+ and update compensation safely after changes.
+
+ If another inserted effect adds substantial lookahead or convolution latency, identify that effect and
+ offer an explicit monitoring-safe option or user-controlled bypass. Do not silently alter the saved
+ mix. Delay compensation cannot remove the causal delay experienced by a live singer; do not
+ describe it as a cure for monitoring latency.
+
+ Use one intentional software monitoring path for the corrected vocal. Explain that hardware direct
+ monitoring is normally the dry input path and does not include this software correction. Prevent
+ accidental dry direct-monitor plus delayed corrected-monitor doubling; never disable an external
+ interface's controls without supported explicit configuration.
+
+ Verify live microphone input -> TUNE -> optional rack effects -> headphones during recording,
+ stopped transport and normal playback. Closing the rack, switching tracks or animating meters
+ must not interrupt monitoring. Test sustained notes, fast rap, low vocals, loud peaks and realistic
+ multi-track loads. Check glitches, CPU, temperature, interruption recovery and round-trip latency on
+ actual hardware; clearly distinguish measured results from targets.
+
+
+ OWN HARDWARE FACEPLATE AND ANIMATION
+ Create an original tall rack module matching Danger Audio's satin-metal, large-knob, recessed-glass
+ design. Use a charcoal/navy face, engraved cream labels and restrained amber/green pitch
+ indicators. Include visible KEY, SCALE, NATURAL/HARD, RETUNE, AMOUNT, HUMANIZE, FORMANT,
+ voice range, input/output and the Dry/Wet slider. Put secondary controls in a matching expandable
+ detail panel without changing the primary module width.
+
+ The inset display shows the actual detected input note/cents, target note, confidence and applied
+ correction in cents. A compact time-aligned history can show original pitch and corrected pitch with
+ distinct labeled traces. If corrected pitch is only estimated from the applied ratio, label it as a
+ corrected target/estimate; do not misrepresent it as independently measured output pitch. Account
+ for detector/resynthesis latency when aligning traces.
+
+ Illuminate allowed scale notes and the active target. Input/output LEDs follow measured levels. On
+ silence or unvoiced consonants, show an unvoiced/no-pitch state and naturally clear stale tracking;
+ do not invent note motion. At low confidence, the display must not show a confidently locked note.
+ Hard mode may show visibly sharper target transitions; natural mode follows the actual smoother
+ applied trajectory. Any lock indicator reflects defined confidence/correction state, not a looping
+ glow.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 6
+ VALIDATION AND PRESETS
+ Test known tones and sweeps, scale boundaries, non-440 reference tuning, low/high voice ranges,
+ octave leaps, sustained vibrato, legato, consonants, whispers, silence and low-level tails. Test MIDI
+ targets if implemented; key changes and custom note exclusions must be correct. Test two
+ independent vocal tracks, duplicate instances, bypass and dry/wet latency, preset restore, drawer
+ closure, live monitoring and offline bounce. Measure actual algorithmic/monitoring latency and
+ device CPU. Use authorized vocal recordings and report audible artifact limits honestly.
+
+ Provide starting presets for Natural Lead, Gentle R&B, Tight Rap Vocal, Hard Tune, Soft Vibrato, Low
+ Voice and High Voice. Presets do not imply automatic detection of a song's key. Automatic key
+ detection is optional separate work and must never silently override a manual key selection.
+
+
+ C3. HEAR THE COMPLETE PROCESSED VOCAL WHILE RECORDING
+ This is a required working audio feature, not just a monitoring label or animated UI. With software
+ input monitoring enabled, I must hear my microphone through TUNE and EVERY other enabled
+ effect in that track's rack, in the saved slot order, while rehearsing, recording and playing back.
+ Bypassed modules and each module's Dry/Wet setting must be respected exactly. Reverb/delay
+ sends and returns must be audible when routed to the monitor output. Auditioned instruments and
+ recorded tracks likewise play through their active effects.
+
+ Expose an obvious MONITOR button on the track and a clear selected input/output route.
+ Distinguish record-arm, monitor-enable and track mute. Define Auto / On / Off monitoring so
+ playback, record and punch transitions do not double the live signal or mute it unexpectedly. Close
+ the rack or select another track: the original track's monitored signal and effects must keep running.
+
+
+ MONITORING AND CAPTURE ARE INDEPENDENT
+ • Default recording: save the original dry input while monitoring the wet rack output. Playback of
+   that dry take through the same chain reproduces the intended processing without baking it twice.
+
+ • Offer an explicit RECORD PROCESSED / PRINT option with a defined tap point: through a chosen
+   insert or the complete rack, with pre/post-fader and send inclusion clearly stated. Prefer capturing
+   a linked dry safety take alongside the wet print when enabled, with visible storage implications.
+ • A printed track must not automatically run through the effects already baked into it. Retain a
+   recoverable source/settings snapshot and disable the baked portion on the destination as
+   appropriate.
+
+ • Hardware direct monitoring generally hears the dry input, not these software effects. Avoid
+   accidental doubling of hardware-direct dry audio and delayed software-wet audio. Offer route
+   guidance without pretending the app controls every interface mixer.
+ Do not silently switch to dry monitoring, bypass TUNE, remove effects or change saved quality
+ settings to achieve a latency number. The default wet monitoring path includes all enabled effects.
+ If an effect adds substantial latency, show its contribution and let the user explicitly choose a
+ monitoring-safe mode, bypass or another chain. Processing-delay compensation does not eliminate
+ causal live-input delay. Test actual end-to-end latency for the COMPLETE monitored chain, not just
+ TUNE alone.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 7
+ C4. FREEZE, BOUNCE IN PLACE, FLATTEN AND COMMIT
+ Implement these as native project operations for purely software processing. No manual hardware
+ loopback or cable routing is required. Distinguish their behavior clearly in the custom track menu.
+ Support iPad long-press/context menu and pointer right-click; expose the same commands in the
+ track inspector for discoverability.
+
+
+ FREEZE TRACK
+ Render a deterministic playback cache through a documented freeze point, then play that cache in
+ place of the rendered instrument/effects to reduce CPU. Keep the original regions, instrument,
+ effects, automation and settings. Do not create a second audible playback path. Mark the frozen
+ state and provide UNFREEZE to restore editability. Explain which controls remain live after the
+ freeze point. A frozen recorded passage is not a live tuning path: new monitored microphone input
+ still requires real processing. If live input is armed on a frozen track, use a clearly defined live path
+ or prompt for/unfreeze the required processing; never replay cached audio as microphone
+ monitoring.
+
+
+ BOUNCE IN PLACE
+ Render the selected track/regions to a new, timeline-aligned audio track beside the source, with the
+ chosen processing baked in. Preserve the original dry source and processing settings by default;
+ mute/disable its playback when replacing the audible performance so the user does not hear both
+ copies. Provide options for selected range versus entire track, through a selected effect versus full
+ rack, tail length/automatic tail with a cap, mono/stereo, and pre/post-fader/pan behavior. Name the
+ result clearly. Keep all affected state undoable.
+
+
+ FLATTEN FROZEN TRACK
+ Convert the frozen result into an ordinary audio track with processing baked through the freeze
+ point. This changes editability; make the action explicit and undoable, with a retained recoverable
+ source archive/settings snapshot by default. Do not delete the only dry take. Do not conflate
+ temporary Freeze with permanent printed audio.
+
+
+ COMMIT THROUGH THIS EFFECT
+ Add this command to every effect-slot menu, plus COMMIT FULL RACK at track level. For slot N,
+ render the track's actual signal THROUGH THE SERIAL PREFIX ending at N. Include active upstream
+ inserts in their original order, their Dry/Wet/bypass settings, relevant automation and required
+ sidechain signal. Create a new aligned audio result and preserve/archive the source. On the
+ destination, remove/disable the baked prefix and retain downstream effects LIVE in the same order.
+ Provide a clear preview of what will be baked and what remains editable.
+
+ Example: [TUNE] -> [EQ] -> [COMP] -> [REVERB]. Commit through TUNE bakes tuning and leaves
+ EQ, COMP and REVERB live. If EQ is BEFORE TUNE, committing through TUNE includes that EQ too.
+ Do not promise to bake only TUNE while leaving preceding processing live and preserving the same
+ sound. Do not silently reorder the chain; any alternative routing/reorder is an explicit user choice
+ because order can change the result.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                               Prompt 8
+ For parallel/nested routing, either render the explicitly defined graph boundary with correct
+ compensation or clearly restrict Commit to supported serial boundaries. Never guess which parallel
+ paths should remain live. Repeated instances have stable identity, so Commit through the second
+ compressor cannot accidentally stop at the first one.
+
+
+ RENDER OPTIONS AND SIGNAL ACCURACY
+ Default insert commit excludes shared return-bus processing: preserve the sends at their
+ appropriate surviving tap points and keep returns live to avoid baking a reverb and sending it
+ through that reverb again. If rendering sends/returns is offered, define isolated routing, included
+ tails and destination sends explicitly; do not capture unrelated tracks feeding the same return.
+ Respect pre/post-fader routing and automation in all cases.
+
+ Use faster-than-realtime offline rendering when every processor and source supports it. Provide
+ realtime rendering when required by external hardware, live sources or plugin limitations; do not
+ promise offline processing for unsupported plugins. Snapshot project/parameter state consistently.
+ Include required preroll, warm-up, lookahead, impulse/delay tails, sidechain alignment, tempo
+ changes and sample-accurate automation. Preserve sample rate and chosen internal/render
+ precision; avoid accidental clipping, double dither or sample-position drift. Trim leading latency
+ correctly without deleting intended silence or note attacks.
+
+ Show progress/cancel. Write to a temporary result, finish and validate the audio file, then atomically
+ apply the project edit. Cancellation, disk-full, missing media or plugin failure leaves the original
+ project usable and does not orphan partial prints. Save enough provenance to identify the source,
+ range, render mode, processor boundary and baked settings. UI animations are optional during
+ offline rendering and never determine export speed, timing or sound.
+
+
+ REQUIRED TESTS
+ • Hear a monitored live vocal change immediately when TUNE key/retune or downstream EQ/drive
+   settings change; hear real reverb/delay tails and sends. Test with stopped transport, recording,
+   punch, playback and a closed rack.
+ • Dry capture remains dry; processed capture contains the selected processing; playback does not
+   apply baked effects twice. Dry safety/source recovery works.
+
+ • Freeze lowers active processing load for cached playback and Unfreeze restores the original chain
+   and editability. Live microphone monitoring is never substituted with cached playback.
+ • Bounce/Commit create sample-aligned results, keep downstream processors live correctly,
+   preserve source material and avoid double playback. Undo restores the previous project.
+
+ • Compare realtime versus offline output with appropriate tolerance; use repeatable settings/seeds
+   where available. Test tails, automation, sidechains, plugins reporting latency, duplicates,
+   instrument tracks, buses where supported, cancellation and reload after saving.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 9
+ D. AUDIO-DRIVEN ANIMATION FOUNDATION
+ All meaningful displays must reflect actual engine state, audio measurements or real DSP
+ parameters. Never use unrelated looping GIFs, prerecorded meter videos, randomized waveforms or
+ a repeating sine wave to imitate live signal activity. Explicit design-preview mode may use labeled
+ synthetic test signals; production metering must not.
+
+ Audio processing owns sample time, transport position, detector levels, reduction values,
+ modulation phases and MIDI events. A shared visual clock consumes timestamped telemetry and
+ renders interpolated state. Use one coordinated display scheduler for visible animated views
+ instead of a timer per knob, needle or module. Target smooth 60 Hz where practical, adaptive 30 Hz
+ under load. Rendering at higher screen refresh rates is optional, not an audio requirement.
+
+ Use monotonic elapsed time, not frame counts, for motion and smoothing. A generic smoothing
+ envelope may use a = exp(-dt/tau), y = target + a*(previous-target), with correct time units and
+ separately chosen attack/release behavior. Match the intended meter response rather than
+ assuming every visualization needs the same smoothing.
+
+ Publish preallocated, bounded, coherent telemetry per track AND per effect instance. Include
+ sample/host timestamp, sequence/generation, input/output peaks, RMS or sum-of-squares/count
+ aggregates, gain reduction, clip maxima/latch, silence/tail state, transport, relevant modulation
+ phase and a bounded waveform/FFT payload as needed. Handle producer/consumer ownership
+ explicitly. A lock-free queue alone is not proof of thread safety: prevent torn snapshots, buffer reuse
+ while reading and lifetime races during removal.
+
+ Aggregate transient maxima across UI frames so a short kick or clip is not missed when UI refresh is
+ slower than audio buffers. On backlog/overflow coalesce safely, keeping recent state and relevant
+ maxima/latches; never block the audio thread waiting for graphics. Measure render drops
+ separately from audio underruns.
+
+ Draw only visible animated layers. Hidden windows may stop expensive visualization computation,
+ but must not suspend their DSP, transport, tails, automation or essential meter accumulation. On
+ reopening, show fresh state without replaying a stale animation queue. Pause ornamental work
+ when appropriate; keep audible signal processing independent of UI visibility and app foreground
+ state permitted by the platform.
+
+
+ E. ANALOG VU, LED AND GAIN-REDUCTION METERS
+ Build a reusable analog needle meter with a real pivot, mathematically mapped angle, a needle
+ layer behind inset glass, restrained needle/contact shadows and static printed scale. Clamp visual
+ travel to the meter's valid limits without inventing off-scale readings.
+
+ VU and peak are different measurements. VU uses a calibrated average-level detector with
+ deliberately slow ballistic behavior; use a documented approximately 300 ms response target and
+ tune/verify the chosen detector and mechanical model using test signals. Do not equate a 300 ms
+ single-pole time constant with a 300 ms settling specification. Avoid exaggerated bounce. Use a
+ configurable reference such as 0 VU at -18 dBFS, and specify the RMS/calibration convention so a
+ calibration tone has a predictable result.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                           Prompt 10
+ Peak meters respond quickly with a slower decay and configurable peak hold. Include clip
+ latching/reset and accurate numeric peak readouts. Keep dBFS, dBTP, dB of gain reduction, VU and
+ LUFS explicitly distinguished. A true-peak indicator requires an actual validated inter-sample peak
+ estimator, not a renamed sample-peak meter.
+
+ Compressor/limiter/de-esser meters must show actual gain reduction from that processor. Specify
+ which input/output/detector meter is selected. For a GR needle, no compression means 0 dB
+ reduction even when sound is present. A muted/silent input does not justify a moving GR needle.
+ Gate reduction reflects actual gate gain.
+
+ LED meters have defined thresholds, hysteresis as needed, quick onset, readable release, and no
+ random flashing. At silence levels decay naturally to the floor and displays show the correct
+ floor/-infinity state. Do not animate idle meters merely because Play is pressed. Live monitored
+ input and effect tails must still meter when song playback is stopped if audio is actually processing.
+
+
+ F. TAPE, CASSETTE, VINYL AND ROTARY MOTION
+ Implement separate layered assets for reels/hubs/spokes, tape packs, stationary shell, tape path,
+ capstan, pinch roller, glass and meters. Rotate only moving mechanical parts. Labels fixed to the
+ housing and control values remain stationary. Retain a smooth persistent phase through UI
+ refreshes and drawer reopen.
+
+ OPEN REEL / REEL: reel motion follows the processor's transport/operating state and selected tape
+ speed, not audio loudness. Where a finite tape-length model exists, use physically consistent
+ tape-pack radii and angular speed omega = linearTapeSpeed/radius. Incoming/outgoing tape packs
+ change together; respect hub and maximum radii. With a continuous insert and no finite tape
+ position, use a declared steady-state reel model instead of pretending tape inventory is being
+ consumed. Rewind/fast-forward motion appears only if those controls truly exist.
+
+ TAPE ECHO: animate capstan/reels continuously while its tape transport is running. Show repeat/tap
+ activity from actual delayed-output energy, not only dry input. Display delay time/sync and
+ feedback changes from parameters. During input silence, echo activity continues until the audible
+ feedback tail decays. A continuously running tape mechanism may still move while its audio meter
+ is silent.
+
+ TAPE CASSETTE: stationary transparent/satin cassette shell with rotating hubs and a visible tape
+ path. Use mechanically consistent winding directions and phase; do not choose opposite reel
+ rotations just for decoration. If modeling changing tape packs, derive angular speeds from the same
+ linear tape motion. Include capstan/pinch roller only when visible. Use gentle real transport
+ start/stop behavior without slowing or delaying actual audio as a side effect of the illustration.
+
+ PHONOGRAPH / VINYL: rotate grooves, label and spindle about one center at the selected RPM,
+ while the plinth and controls stay fixed. A tonearm moves across the record only if real playback
+ position exists. For a continuous vinyl-coloration insert use a stable running illustration; do not
+ invent a song position. A decorative cue/motor stop must not secretly apply an audible tape-stop
+ unless that is an explicit DSP feature.
+
+ WOW/FLUTTER: visuals may reflect the real modulation state subtly; never shake the entire rack.
+ Audio wow/flutter and saturation are DSP, not consequences of rotating the UI. Motion continues
+ independently of level when the transport is running. Stopped transport behavior depends on the
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                           Prompt 11
+ effect's defined running model; stopped song transport with live monitoring is not automatically
+ stopped tape.
+
+ Use delta-time-based phase: nextPhase = wrap(previousPhase + angularSpeed*dt). Seek, loop,
+ preset recall and device interruptions must not create sudden phase jumps unless the mechanical
+ action calls for them. Reduce Motion uses a static transport-status illustration while retaining
+ functional meters/readouts.
+
+
+ G. OTHER EFFECT AND INSTRUMENT ANIMATIONS
+ EQ / FILTERS: draw response curves from actual current filter coefficients or a documented response
+ calculation. Parameter changes morph smoothly. The spectrum uses measured audio; its axis is
+ logarithmic with labeled units. A static response curve may remain visible in silence; the measured
+ spectrum must decay. Resonance/cutoff movement follows real automation, envelope follower or
+ LFO state.
+
+ ENV FILTER / WAH: derive motion from the real envelope or pedal control. Formant morph display
+ follows the actual vowel/formant parameter. LFO Filter, phaser, flanger, chorus, AM and FM
+ visualizations share the DSP phase or appropriately sampled state. Do not run an unrelated
+ decorative LFO.
+
+ COMPRESSORS / GATE: needles and reduction LEDs use measured attenuation; envelope/history
+ views show actual detector/processed data. Sidechain activity comes from the selected source.
+ Include accurate gate-open/closed states and noise-floor behavior.
+
+ DISTORTION / CLIPPER: input/output waveforms and highlighted clipped areas come from aligned
+ measured buffers. Show the actual threshold/ceiling and maximum clipping amount over the display
+ interval. Align signals for any lookahead/oversampling latency before comparing them. Avoid calling
+ every input/output difference 'clipping' when EQ/saturation/dynamics can also cause differences.
+ Bitcrusher displays follow actual quantization/rate settings; avoid unrelated glitch animation.
+
+ DELAY: tap markers indicate actual times and gains. Repeat illumination follows each tap's
+ measured energy. Feedback history decays with the real tail. A stopped sequencer does not erase
+ live delay tails.
+
+ REVERB: distinguish a parameter-derived decay/IR view from a live energy display. Decay/spectral
+ energy follows the processed tail, including after input stops. Spring-tank movement may be a
+ subtle visualization driven by excitation/envelope, labeled as illustrative rather than exact physical
+ simulation. Convolution display reflects the loaded IR and its trim/pre-delay.
+
+ STEREO IMAGER / FIELD: vectorscope and correlation derive from paired L/R samples; width is not a
+ random blob. Mono material appears centered as appropriate. Define correlation behavior during
+ silence without displaying misleading values.
+
+ ANALYZERS / SCOPE: measured waveform, calibrated spectrum, peak/true-peak, and validated
+ loudness measurement. Average/window functions and scales are explicit. Do not display fabricated
+ LUFS values. Reset/hold controls work.
+
+ PITCH TOOLS / VOCODER: actual detected pitch/cents/confidence and active scale notes. Unvoiced
+ input shows no confident pitch instead of a random note. NOTE's pitch blobs and original traces
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 12
+ derive from analysis; SHIFT shows actual voice activity; vocoder band bars use measured
+ carrier/modulator envelopes.
+
+ SYNTHS: keyboard keys and activity lamps follow MIDI note on/off, sustain, voice stealing and
+ sequencer events. Oscillator/wavetable/grain diagrams reflect actual selected tables, phase or grain
+ state where relevant. ADSR plots reflect parameter values, with active markers driven by
+ voice/envelope state. Granular particles use bounded telemetry, never one UI object per audio
+ grain.
+
+ DRUMS / SAMPLERS: pad depress/illumination follows pad/MIDI trigger velocity; sample playback
+ cursor follows actual sample position; slice markers match transients. Sequencer playhead and step
+ lamps follow sample-clock musical position through tempo changes, looping and seeking. Do not
+ advance steps with a UI timer. Handle overlapping playback and choke groups coherently.
+
+ KNOBS / SWITCHES / FADERS: touch/gesture, MIDI learn and automation share the same parameter
+ model. Use parameter smoothing to prevent zipper noise; visual easing must not introduce control
+ lag. Show value and units during editing. Return gestures follow documented defaults/preset values.
+ No unsolicited floating overlays that obscure the module.
+
+
+ H. REALTIME ENGINE, PERFORMANCE AND STATE
+ Use the existing native stack where appropriate; for a new native project evaluate Swift/SwiftUI with
+ a dedicated realtime-safe DSP layer and efficient custom drawing/Metal as needed. Verify platform
+ integration details against current official docs. Avoid main-thread-dependent rendering, blocking
+ locks, logging, heap allocation, file I/O, network work or unbounded work inside the audio render
+ callback. Preallocate bounded buffers and FFT/analysis resources. UI tasks must never be awaited
+ by audio.
+
+ Target low-latency operation at a 128-frame buffer on supported test hardware; treat this as a
+ measured goal, not a guarantee. Test sample-rate and buffer-size changes. Publish measured CPU,
+ memory and underrun behavior for realistic multi-track/eight-effect workloads. Correctly report
+ plugin latency and compensate it. Avoid NaNs, denormals, runaway feedback and unbounded tails.
+ Dry/wet, bypass and graph changes must be click-free and latency-aware.
+
+ Keep audio analysis lightweight and decimated where appropriate. Full waveform histories and FFT
+ drawing are not required at audio sample rate. Preserve transient measurements despite visual
+ decimation. Share static textures and geometry; avoid redrawing the entire mixer when one needle
+ changes. Stop hidden renderers and idle ornamental updates, not audible processors.
+
+ Reverb/delay tails, feedback and release envelopes must survive temporary silence, drawer closure
+ and ordinary view switching. Sleep DSP only when it is provably inactive and a safe wake-up path
+ exists. A stopped DAW transport can still have monitoring, virtual instrument audition and effect
+ tails. On audio interruption, route change and sample-rate reconfiguration, resume safely and bring
+ visual telemetry back into sync.
+
+ Use stable identity and versioned serialization for instruments, audio effects, MIDI processors and
+ editor tools. Put instruments in instrument slots, MIDI processors in MIDI routing, and offline/editing
+ tools in their proper editors; the eight rack slots are audio insert slots, not a miscellaneous list of
+ every feature. Do not inflate module counts by counting aliases as independent algorithms.
+ Maintain a catalog matrix identifying original concept, requested reference, implementation,
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                            Prompt 13
+ controls, visualization and validation status.
+
+
+ I. IMPLEMENTATION AND ACCEPTANCE
+ Start by reporting the current repository structure, engine and reusable assets. Then implement,
+ rather than only proposing a plan. Work in coherent milestones:
+
+ 1. Native workstation shell, project/track model, transport, audio path and mixer. Every track's Rack
+ button opens its own empty eight-slot drawer.
+
+ 2. A real vertical slice: gain/trim, an EQ, compressor, tape processor and delay/reverb connected to
+ actual signal telemetry and animations. Include save/restore and reorder/bypass tests.
+
+ 3. Expand instrument, MIDI and effect families from the complete catalogs below, with
+ task-appropriate controls and DSP. Keep a visible implementation-status matrix in developer
+ documentation, not misleading product badges.
+
+ 4. Finish recording/editing/arrangement workflows, AUv3 hosting, automation, rendering/export,
+ standalone live mixing and recovery.
+
+ 5. Profile, test audio and visual behavior, and deliver builds/screenshots plus concise remaining
+ limitations. Do not mark the whole project complete if only the vertical slice is implemented.
+
+ Required verification:
+
+ • Fresh tracks: 0/8, all slots empty, direct signal path.
+
+ • Different tracks retain different chains, including duplicate effect instances.
+ • Eight effects load; a ninth is prevented. Reorder, replace, remove and undo restore valid state.
+ • Every module has working Dry/Wet and bypass. Test correlated signals and processor latency for
+   comb filtering, level shifts and clicks.
+ • Chain/project recall matches saved parameters, order, sidechains and instance independence.
+
+ • Meter calibration with tones, impulses, silence, a known reduction amount and clipped signal.
+   Validate peak capture between visual frames, GR zero behavior and true-peak/loudness accuracy
+   where implemented.
+ • Tape/reel rotation remains phase-continuous at 30/60 Hz, after frame stalls and reopening;
+   running silent tape does not produce fake meter activity.
+
+ • Reverb/delay tails remain audible and visible as appropriate after input stops. Live input meters
+   when the transport is stopped.
+ • Hide/close racks during playback: no audio dropout, no automation interruption, no leaked
+   renderer or timer, current visuals on reopen.
+ • Transport seek/loop/tempo changes preserve playhead, step and modulation synchronization.
+
+ • Reconfigure audio routes/sample rates, restore a project, run offline export and stress multiple
+   tracks with eight processors.
+ • On-device performance and accessibility checks, including Reduce Motion. Report what was
+   actually tested; do not invent device results.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                          Prompt 14
+ Deliver the edited/new source files, asset-layer plan and actual assets, build instructions,
+ parameter/telemetry contracts, test results, screenshots/video capture of real audio-driven
+ animation, and a precise remaining-work list. If proprietary model internals or unavailable samples
+ are required, document the missing resource and implement an honest original alternative; do not
+ mislabel pass-through code as a finished emulation.
+
+
+ J. COMPLETE CATALOGS FOLLOW
+ Preserve the original 66 concept designs as part of the project scope. Add the requested reference
+ catalog without losing those concepts. Some entries overlap functionally; document mappings,
+ retain requested browsing identities and do not claim the sum is a count of distinct DSP algorithms.
+ The following reference names describe requested effects, not third-party binaries bundled with the
+ app.
+
+
+ ORIGINAL 54 CORE CONCEPTS
+
+ SYNTH ENGINES
+ • VOLT: Analog synthesizer. Faceplate reference: Two oscillator sections with illustrated wave
+   selectors and big frequency/filter knobs; resonant low/high-pass filter curves, two ADSR
+   envelopes and small patch points. Controls OSC A, OSC B, CUTOFF, RES, DRIVE, ENV, LFO.
+ • VECTOR: Wavetable synthesizer. Faceplate reference: Distinct large blue wavetable stack
+   displayed as a restrained dimensional spectral line diagram; wave-position knob, modulation
+   matrix and two macro sliders. Controls TABLE A, TABLE B, POSITION, WARP, FILTER, MORPH.
+
+ • PHASE: FM synthesizer. Faceplate reference: Clearly legible 6-by-6 operator routing matrix, six
+   operator level sliders and a mint green envelope screen. Controls RATIO, INDEX, FEEDBACK,
+   ENVELOPE.
+ • SPECTRA: Additive resynthesis. Faceplate reference: Amber harmonic bar spectrum and spectral
+   envelope in wide inset glass display, sample resynthesis and four morph handles. Controls
+   HARMONICS, BLUR, FORMANT, MOTION.
+ • GRAIN: Granular sampler. Faceplate reference: Wide teal sample waveform with individual grain
+   windows, tiny grains visibly separated, an XY field and four large macro knobs. Controls SIZE,
+   DENSITY, SPRAY, POSITION, FREEZE.
+
+ • STRINGLAB: Physical modeling instrument. Faceplate reference: Restrained line drawing of
+   vibrating string and two pickup positions in dark glass; three material selectors WOOD, METAL,
+   GLASS and exciter/envelope controls. Controls EXCITE, MATERIAL, DAMP, TENSION.
+
+
+ SAMPLING & RHYTHM
+ • VAULT: Multisampler. Faceplate reference: Detailed layered velocity-zone mapping grid above a
+   small piano keyboard; file browser at left and filter/amp knobs at right. Controls ZONES,
+   VELOCITY, ROUND ROBIN, FILTER, AMP.
+
+ • CHOP: Loop slicer & quick sampler. Faceplate reference: Large amber audio waveform with
+   numbered transient slice markers and vertical playhead; eight square slice triggers, sample trim
+   handles. Controls SLICE, STRETCH, TUNE, REVERSE.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                         Prompt 15
+ • PADWORK: Drum machine. Faceplate reference: Sixteen perfectly square dark charcoal rubber
+   pads in an aligned 4-by-4 recess, selected pad lit amber; right panel sample waveform and
+   per-pad volume, pan, tune knobs. Labels KICK, SNARE, HAT, CLAP.
+ • PULSE: Drum synthesizer. Faceplate reference: Four compact synthesized percussion engines
+   KICK, SNARE, HAT, PERC with little waveforms and exactly matching columns of pitch, decay, tone
+   knobs; short 16-step row along bottom.
+
+ • SUBLINE: 808 & acid bass. Faceplate reference: Low amber bass waveform, resonant filter
+   section, overdrive knobs, SLIDE and ACCENT switches, a compact 16-step note sequence with
+   pitch knobs. Controls SUB, TUNE, DECAY, GLIDE, DRIVE.
+ • KITROOM: Acoustic drum instrument. Faceplate reference: Simple clean top-view drum-kit
+   diagram with individually labeled kick/snare/toms/cymbals; four short microphone faders CLOSE,
+   OVERHEAD, ROOM, BLEED and HUMANIZE knob.
+
+
+ KEYS & PLAYED INSTRUMENTS
+ • GRAND: Acoustic piano. Faceplate reference: Large compact grand-piano silhouette rendered as
+   etched line art on satin metal, restrained amber velocity-response graph, four mic faders and
+   keyboard strip. Controls CLOSE, ROOM, LID, FELT, PEDAL.
+ • TINES: Electric piano & clav. Faceplate reference: Three rectangular selectors TINE, REED, CLAV;
+   miniature cream-black keybed and eight tactile knobs for bell, pickup, tone, dynamics, tremolo,
+   drive. Restrained warm green inset modulation display.
+ • ROTARY: Tonewheel organ & tape keys. Faceplate reference: Nine physical drawbars in a precise
+   row with cream, brown and black caps, PERCUSSION and ROTARY controls; small TONEWHEEL /
+   TAPE selectors. Authentic functional organ feel in the same console enclosure.
+
+ • CHAMBER: Strings, brass & winds. Faceplate reference: Three restrained instrument group tiles
+   STRINGS, BRASS, WINDS above four articulation switches LEGATO, SHORT, LONG, PIZZ;
+   expression and dynamics faders; elegant ensemble seating diagram.
+ • POCKET: Guitar & bass instrument. Faceplate reference: GUITAR / BASS selectors, four pictured
+   strings on a small dark fretboard, performance display and velocity response; controls PICK,
+   MUTE, SLIDE, FRET, TONE.
+
+ • VOXFORM: Vocoder. Faceplate reference: Orange and blue parallel band-filter bars in a broad
+   glass screen; left CARRIER and MODULATOR meters, BAND count selector, FORMANT/CLARITY
+   knobs and small virtual keyboard.
+
+
+ EQ & DYNAMICS
+ • SCULPT: Dynamic parametric EQ. Faceplate reference: Large precise frequency response plot,
+   log-spaced frequency ticks, eight distinct band nodes and live spectral trace on dark glass; small
+   DYNAMIC / LINEAR / MATCH selectors and frequency, gain, Q controls.
+ • HERITAGE: Vintage equalizer. Faceplate reference: Broad four-section analog EQ faceplate, red
+   high frequency caps, green mid caps and blue low caps with accurate engraved scales; big INPUT
+   and OUTPUT knobs, subtle warm input/output meters.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                          Prompt 16
+ • PRESS: Compressor. Faceplate reference: Prominent warm analog gain-reduction needle meter at
+   left, six aligned controls THRESHOLD, RATIO, ATTACK, RELEASE, KNEE, MIX; small VCA / FET /
+   OPTO / VARI switches; sidechain button.
+ • BANDPRESS: Multiband dynamics. Faceplate reference: Four frequency-separated compressor
+   panels and crossover curve; four narrow gain-reduction meters, threshold handles, low/high
+   crossover knobs; controls SOLO BAND, ATTACK, RELEASE.
+
+ • BRICK: True-peak limiter. Faceplate reference: Large scrolling input/output peak display with
+   separate ceiling line, warm gain-reduction meter, clear numbers -1.0 dBTP and -9.8 LUFS; big
+   INPUT, CEILING, RELEASE, LOOKAHEAD knobs.
+ • EDGE: Clipper & waveshaper. Faceplate reference: Large amber input waveform and coral
+   clipped-peak overlays against visible CEILING line with small output trace, four knobs INPUT,
+   CEILING, SHAPE, OUTPUT; clipped amount 3.2 dB.
+
+
+ VOCALS & SIGNAL CONTROL
+ • TRANSIENT: Attack & sustain shaper. Faceplate reference: A clear amber drum-hit envelope with
+   separate attack and sustain shading, three large tactile knobs ATTACK, SUSTAIN, MIX and small
+   gain reduction meter.
+ • SILENCE: Gate & expander. Faceplate reference: Two stacked input/envelope waveforms with a
+   visible threshold line and GATE OPEN indicator, knobs THRESHOLD, RANGE, ATTACK, HOLD,
+   RELEASE; sidechain filter.
+ • SIBIL: De-esser. Faceplate reference: Frequency spectrum with only narrow sibilance region
+   highlighted in muted blue, LISTEN button, three large knobs FREQUENCY, THRESHOLD, RANGE
+   and inset reduction meter.
+
+ • TUNE: Live pitch correction. Faceplate reference: Large central note readout A3 with fine cents
+   scale and musical scale piano keys at bottom; KEY D, SCALE MINOR selectors and RETUNE,
+   HUMANIZE, FORMANT, MIX knobs.
+ • NOTE: Pitch & time editor. Faceplate reference: Editable pale amber vocal note blobs on a dark
+   semitone grid with original pitch traces within; small keyboard at left, trim tools and controls
+   DRIFT, VIBRATO, TIMING.
+
+ • SHIFT: Pitch & harmony. Faceplate reference: Four harmony voice lanes with interval displays +3,
+   +7, -12, UNISON and small level/pan controls; large PITCH and FORMANT knobs, natural/robot
+   switches, simple note chord readout.
+
+
+ SPACE & MODULATION
+ • SPACE: Algorithmic reverb. Faceplate reference: Large beautifully restrained amber decay-field
+   visualization, ROOM / HALL / PLATE buttons; big SIZE, DECAY, PRE-DELAY, DAMP, MIX knobs with
+   believable scales.
+ • IR ROOM: Convolution reverb. Faceplate reference: A clean dark impulse response waveform and
+   room early-reflection plot, small IR browser label CHAMBER 02; knobs LENGTH, PRE-DELAY,
+   EARLY, LATE, MIX.
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                         Prompt 17
+ • ECHO: Multi-tap delay. Faceplate reference: Four staggered feedback tap bars on musical time
+   grid inside recessed glass, sync selector 1/8 D, knobs TIME, FEEDBACK, LOW CUT, HIGH CUT, MIX;
+   PING PONG button.
+ • ENSEMBLE: Chorus, flanger & phaser. Faceplate reference: Clearly distinct CHORUS / FLANGER /
+   PHASER buttons, two slowly offset LFO traces in blue/mint glass display, controls RATE, DEPTH,
+   FEEDBACK, SPREAD, MIX.
+
+ • MOTION: Tremolo & modulation. Faceplate reference: Two clear opposed sine-wave lines and a
+   small XY field, switches TREMOLO / PAN / ROTARY / RING, knobs RATE, DEPTH, PHASE, SKEW, MIX.
+ • PULSE FX: Rhythmic multi-effects. Faceplate reference: Sixteen-step gate/envelope curve with
+   short chopped waveform under it; TIME / GATE / FILTER / STUTTER switches, scene trigger pads
+   and amount/mix knobs.
+
+
+ COLOR, ROUTING & ANALYSIS
+ • HEAT: Saturation & distortion. Faceplate reference: Three physical drive circuits TUBE, DIODE,
+   CRUSH with small amber transfer curves; big DRIVE and MIX knobs, BIAS, TONE, BITS controls and
+   inset output meter.
+ • REEL: Tape & vinyl. Faceplate reference: Two restrained dark tape reel windows with brushed
+   hubs, tiny warm VU meter, switches TAPE / VINYL; physical knobs SPEED, WOW, FLUTTER, AGE,
+   NOISE, DRIVE.
+ • AMP ROOM: Amp, cabinet & pedals. Faceplate reference: Small original charcoal guitar amplifier
+   front with gain/tone knobs; lower row of four stomp modules DRIVE, MOD, DELAY, CAB; small
+   cab-mic placement display. No guitar brand logos.
+ • FIELD: Stereo imaging. Faceplate reference: Clear blue stereo vectorscope with correlation bar
+   and separate MID/SIDE meters, controls WIDTH, PAN, BALANCE, MONO BASS, OUTPUT; MONO
+   check button.
+ • SCOPE: Audio analyzer. Faceplate reference: Four tidy inset analysis panes SPECTRUM, STEREO,
+   WAVEFORM, LOUDNESS, precise frequency graph, real-looking scope trace and LUFS/true-peak
+   readouts.
+
+ • RACK: Modular effect rack. Faceplate reference: Readable small node map with EQ, COMP and
+   DELAY blocks joined by simple physical-style routing lines; three parallel paths and four big
+   MACRO knobs along bottom.
+
+
+ MIDI & COMPOSITION
+ • CHORD: Chord & scale engine. Faceplate reference: Dark piano-key selector with D MINOR
+   selected, four large physical chord pads Dm9, Bbmaj7, Fmaj7, Cadd9, controls INVERSION,
+   VOICING, STRUM, SPREAD.
+
+ • ARP: Arpeggiator. Faceplate reference: Clean ascending sixteen-step musical note staircase with
+   individual velocity bars, direction selector UP / DOWN / RANDOM, knobs RATE, OCTAVES, GATE,
+   SWING.
+ • MELODY: Melodic phrase generator. Faceplate reference: Editable red and amber MIDI notes in a
+   miniature four-bar piano roll; role choices MELODY / BASS / COUNTER; knobs DENSITY, RANGE,
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                        Prompt 18
+   MOTIF, VARIATION; GENERATE button.
+
+ • GROOVE: MIDI rhythm & humanize. Faceplate reference: Four precise 16-step lanes with every
+   four steps alternating subtly lighter/darker, lower velocity lane, controls SWING, TIMING,
+   VELOCITY, REPEAT; probability markers.
+ • CONTROL: MIDI modulation & expression. Faceplate reference: Two LFO panes and one editable
+   envelope, velocity and aftertouch response curves; assignable MIDI CC destinations and four
+   macro knobs. Labels LFO 1, LFO 2, ENVELOPE, MAPPING.
+
+ • KEYMAP: MIDI transform & performance. Faceplate reference: Small three-zone piano keyboard in
+   dark glass, zone table for channel, transpose and key range, big TRANSPOSE and VELOCITY
+   knobs, CHORD MEMORY and NOTE FILTER buttons.
+
+
+ UTILITIES & MASTERING
+ • TUNER: Chromatic tuner. Faceplate reference: Single very legible A3 note in a warm amber inset
+   readout, horizontal centered cents needle with -50 / 0 / +50 markings and small REFERENCE 440
+   Hz control.
+ • TRIM: Gain, phase & metering. Faceplate reference: Two tall precise L/R peak meters and knobs
+   INPUT, OUTPUT, PAN; square buttons MONO, SWAP, PHASE L, PHASE R; compact gain readout -3.0
+   dB.
+
+ • SPLIT: Multiband & transient routing. Faceplate reference: Simple large frequency crossover
+   diagram with LOW, MID, HIGH parallel lanes and separate ATTACK/SUSTAIN split selectors, three
+   crossover knobs and routing outputs.
+ • RESTORE: Audio cleanup. Faceplate reference: Two dark before/after noise spectrum panes, three
+   big controls NOISE, CLICK, HUM; LEARN button, PRESERVE TRANSIENTS switch and reduction
+   meter.
+ • TEST: Signal generator & reference. Faceplate reference: SINE / PINK / WHITE / SWEEP square
+   selectors, clear test sine wave trace, big FREQUENCY and LEVEL knobs, calibrated monitor
+   readout; reference A/B switch.
+
+ • MASTER: Mastering chain. Faceplate reference: Five readable modules EQ > COMP > TONE >
+   WIDTH > LIMIT in a horizontal chain; large loudness reading -10.0 LUFS, true peak -1.0 dBTP,
+   warm master meters and COMPARE / EXPORT buttons.
+
+
+ 12 ORIGINAL EXPANSION CONCEPTS (66 ORIGINAL CONCEPTS TOTAL)
+ • DESK: Channel strip. Faceplate reference: navy slate metal; input trim, high/low pass filters, four
+   colored EQ bands, gate and compressor sections, output fader. Add the common Dry/Wet slider if
+   the early illustration omitted it.
+
+ • GLUE: Bus compressor. Faceplate reference: charcoal metal; large amber recessed gain reduction
+   VU, blue fluted knobs for threshold, ratio, attack, release, sidechain high pass, makeup, mix. Add
+   the common Dry/Wet slider if the early illustration omitted it.
+ • FAST: FET compressor. Faceplate reference: black brushed metal; warm VU, oversized silver
+   INPUT and OUTPUT knobs, attack/release knobs, 4/8/12/20 square ratio buttons. Add the common
+   Dry/Wet slider if the early illustration omitted it.
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                          Prompt 19
+ • GLOW: Optical compressor. Faceplate reference: satin ivory metal with burgundy printing; large
+   inset amber VU, two oversized dark fluted knobs PEAK REDUCTION and GAIN, COMP/LIMIT toggle,
+   MIX. Add the common Dry/Wet slider if the early illustration omitted it.
+ • FOLLOW: Envelope filter. Faceplate reference: muted mustard metal; cutoff and resonance large
+   black knobs, envelope depth/attack/release, LP/BP/HP, input/output. Add the common Dry/Wet
+   slider if the early illustration omitted it.
+
+ • VOWEL: Formant filter. Faceplate reference: ivory metal with restrained maroon print; big vowel
+   morph dial A/E/I/O/U, resonance, shift, envelope, wet/dry. Add the common Dry/Wet slider if the
+   early illustration omitted it.
+ • CRUSH: Bitcrusher. Faceplate reference: muted steel blue metal; four large silver knurled knobs
+   BITS/RATE/DRIVE/MIX; low-pass knob and inset numerical display. Add the common Dry/Wet
+   slider if the early illustration omitted it.
+
+ • OVER: Overdrive. Faceplate reference: muted burnt orange metal; three large bakelite knobs
+   DRIVE/TONE/LEVEL; TUBE/DIODE switches, small warm VU and wet/dry. Add the common Dry/Wet
+   slider if the early illustration omitted it.
+ • SPRING: Spring reverb. Faceplate reference: forest green painted metal; small exposed spring
+   tank behind dark glass, large cream knobs TENSION/DECAY/TONE/MIX, pre-delay and input. Add
+   the common Dry/Wet slider if the early illustration omitted it.
+ • PLATE: Plate reverb. Faceplate reference: satin burgundy metal; amber decay-time readout;
+   cream fluted knobs DECAY/PRE-DELAY/DAMP/WIDTH/MIX, input/output. Add the common Dry/Wet
+   slider if the early illustration omitted it.
+
+ • SWEEP: Phaser. Faceplate reference: muted slate blue metal; large black
+   RATE/DEPTH/FEEDBACK/MIX knobs, stage selector 4/8/12 and small amber sweep lamp. Add the
+   common Dry/Wet slider if the early illustration omitted it.
+ • FLANGE: Flanger. Faceplate reference: satin ivory metal with green print; large dark knobs
+   RATE/DEPTH/DELAY/FEEDBACK/MIX, polarity and SYNC buttons, small warm level meter. Add the
+   common Dry/Wet slider if the early illustration omitted it.
+
+
+ REQUESTED REFERENCE CATALOG: 72 BASE ENTRIES
+
+ AMPS (9)
+ • American Vintage T
+ • British Tube Lead
+ • Cabinet
+ • Flexi Amp
+ • Jazz Amp 120
+
+ • Modern Tube Lead
+ • Pre Amp
+ • SVT Classic
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                        Prompt 20
+ • Tone Control
+
+
+ CHANNEL STRIP (4)
+ • Channel Strip
+
+
+ - EQ 81
+ • EQ Comp
+
+
+ - EQ-PA
+
+ DELAY (3)
+ • Digital Delay
+ • Reverb Delay
+ • Tape Echo
+
+
+ DISTORTION (5)
+ • Crusher
+ • Distortion
+
+ • Lo-Fi
+ • Overdrive
+ • Overscream
+
+
+ DYNAMICS (8)
+ • Black 76
+ • British Dynamics
+ • Bus Compressor
+ • Compressor
+ • De-Esser
+ • Limiter
+
+ • Model 670
+ • White 2A
+
+
+ EQ (4)
+ • British EQ
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT   Prompt 21
+ - EQ PG
+ • Parametric EQ
+ • Vintage EQ-1A
+
+
+ FILTER (10)
+ • Env Filter
+ • Filter Formant
+ • Filter Phaser
+ • Filter-C
+ • Filter-M
+
+ • Filter-O
+ • Filter-R
+ • LFO Filter
+ • Multi Filter
+
+ • Wah 47
+
+
+ MODULATION (17)
+ • AM Modulator
+
+ • AutoPan
+ • Chorus
+ • Chorus C1
+
+ • Electric Flanger
+ • Ensemble
+ • Env Flanger
+ • Flanger
+ • FM Modulator
+ • Multi Chorus
+
+ • Opto Tremolo
+ • Phaser
+ • Rotary Speaker
+ • Slicer
+ • Small Phazer
+
+ • Tremolo
+ • Uni-V
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT   Prompt 22
+ REVERB (9)
+ • Ambience
+ • ConvoRoom
+
+ • Digital Reverb
+ • Hall Reverb
+ • Inverse Reverb
+ • Plate Reverb
+ • Room Reverb
+
+ • Spring Reverb
+ • Stereo Imager
+
+
+ SATURATION (3)
+ • Phonograph
+ • Saturator-X
+
+ • Tape Cassette
+
+
+ ADDITIONAL CHANNEL STRIPS FROM THE FIRST LIST
+ • GSR Channel
+
+ • Modern Channel
+ Retain all 74 requested names. Pre Amp / Preamp is one entry. The repeated list supplied EQ 81 and
+ EQ-PA; retain those plus GSR Channel and Modern Channel from the first list. Stereo Imager stays in
+ the supplied Reverb grouping, with a cross-tag for imaging if useful.
+
+
+ FINAL REMINDER
+ The main DAW remains an analog console. Rack lives INSIDE MIXER, reached by a button on EACH
+ TRACK. Every track starts with EIGHT EMPTY EFFECT SLOTS. Every module has Dry/Wet. Animation
+ reflects real DSP, MIDI or transport state, with no audio dependence on graphics. Preserve the
+ existing visual concepts while adding the requested catalog. Implement and verify the work in
+ stages; report the actual state honestly.
+
+
+ END PROMPT
+
+
+
+
+DANGER STUDIO / COMPLETE CLAUDE IMPLEMENTATION PROMPT                                        Prompt 23
+Mixer-integrated track racks                                                                                                                 CURRENT REQUIREMENTS / REVISION 02
+
+
+
+
+One Rack button. On every track.
+Each mixer channel opens its own independent effect chain inside the Mixer. A fresh track starts empty and accepts up
+to eight rack effects in any combination.
+
+
+
+
+ENTRY POINT                                                                               LOCATION
+Place a RACK n/8 button on every mixer track. The count reflects loaded                   Open the rack as an integrated drawer or overlay within Mixer. Keep
+effects, including bypassed modules. Keep the track name visible in the                   mixer navigation and track context available. Rack has no separate
+open rack.                                                                                top-level navigation tab.
+
+
+
+
+EIGHT SLOTS PER TRACK                                                                     INDEPENDENT CHAINS
+Provide exactly eight insert positions per track. All eight initialize empty.             Each track stores its own module order, parameter values, Dry/Wet
+Any rack effect may occupy any slot; repeated modules are allowed.                        values, bypass state and chain preset. Editing one track never changes
+                                                                                          another track.
+
+
+
+
+EDITING & RECALL                                                                          SIGNAL PATH
+Add, replace, drag to reorder, bypass or remove modules. Save and                         Process loaded modules in slot order from input to output. Empty and
+recall whole chains; save module presets and compare settings with                        bypassed slots pass audio through. Preserve input/output trim and track
+A/B.                                                                                      routing.
+
+
+
+
+Scope: the new mixer visual and these requirements supersede the earlier standalone Rack-page navigation shown in the retained visual studies. This is a design specification;
+implementation remains to be built.
+
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /   WORKING TITLE                                                                                                                   01 / 28
+Mixer / per-track rack drawer                           CURRENT UI / EMPTY INITIAL STATE
+
+
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /   WORKING TITLE                           02 / 28
+Rack workflow & live mixing                                                                                                                           BEHAVIOR / PROPOSED PRODUCT SPEC
+
+
+
+
+01 / OPEN                               Tap the selected channel's RACK n/8 button. The drawer identifies that track. Close it to return to the full mixer without changing
+                                        the chain.
+
+
+
+02 / LOAD                               Tap an empty slot or Add Effect. A searchable browser groups the requested rack catalog by category. Choose a module to load
+                                        into that slot.
+
+
+
+03 / EDIT                               Keep several modules accessible together. Show up to four full-size faces at once with horizontal scrolling or 1-4 / 5-8 bank
+                                        switching; all eight slots remain addressable.
+
+
+
+04 / BALANCE                            Every module includes an explicit Dry/Wet slider, bypass, preset, replace and remove controls. Set defaults per processor; a new
+                                        rack contains no loaded effects.
+
+
+
+05 / REORDER                            Drag a module or slot header to change chain order. Allow repeated effects. At eight loaded modules, offer Replace or Remove
+                                        rather than a ninth insert.
+
+
+
+06 / STORE                              Save, name and recall entire chains. Project save/restore retains every track's rack. Undo and redo add, replace, reorder, remove
+                                        and parameter edits.
+
+
+
+07 / ROUTE                              Keep input/output channel selection, gain and meters available. Sidechain-capable modules expose source selection from available
+                                        tracks or external inputs.
+
+
+
+08 / LIVE MODE                          Additional standalone live-mixing scope: eight independent racks, each with eight processors, I/O assignment, gain, bypass and
+                                        chain presets from one overview. This eight-rack limit applies to live mode only; each DAW track keeps its own eight-slot rack.
+
+
+
+
+Module reference names follow the user-supplied catalog. Existing original Danger Audio concepts remain in the visual archive. The requested catalog contains overlaps and alternatives,
+so it is not added arithmetically to the earlier 66-concept count.
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /    WORKING TITLE                                                                                                                          03 / 28
+Requested rack catalog / 01                                                                                                        72 BASE MODULES / USER-SUPPLIED NAMES
+
+
+
+
+AMPS / 09                                                                             CHANNEL STRIP / 04
+01    American Vintage T                                                              01    Channel Strip
+02    British Tube Lead                                                               02    EQ 81
+03    Cabinet                                                                         03    EQ Comp
+04    Flexi Amp                                                                       04    EQ-PA
+05    Jazz Amp 120
+                                                                                      ADDITIONAL CHANNEL STRIPS
+06    Modern Tube Lead
+                                                                                      GSR Channel
+07    Pre Amp
+                                                                                      Modern Channel
+08    SVT Classic
+09    Tone Control
+
+
+
+
+DELAY / 03                                                                            DISTORTION / 05
+01    Digital Delay                                                                   01    Crusher
+02    Reverb Delay                                                                    02    Distortion
+03    Tape Echo                                                                       03    Lo-Fi
+                                                                                      04    Overdrive
+                                                                                      05    Overscream
+
+
+
+
+Both channel-strip lists are retained: EQ 81 and EQ-PA from the repeated four-module list, plus GSR Channel and Modern Channel from the first list. Pre Amp also
+appeared as Preamp; one module is listed here.
+
+
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /   WORKING TITLE                                                                                                              04 / 28
+Requested rack catalog / 02                                                                DYNAMICS / EQ / FILTER
+
+
+
+
+DYNAMICS / 08                                                        EQ / 04
+01    Black 76                                                       01   British EQ
+02    British Dynamics                                               02   EQ PG
+03    Bus Compressor                                                 03   Parametric EQ
+04    Compressor                                                     04   Vintage EQ-1A
+05    De-Esser
+06    Limiter
+07    Model 670
+08    White 2A                                                       FILTER / 10
+                                                                     01   Env Filter
+                                                                     02   Filter Formant
+                                                                     03   Filter Phaser
+                                                                     04   Filter-C
+                                                                     05   Filter-M
+                                                                     06   Filter-O
+                                                                     07   Filter-R
+                                                                     08   LFO Filter
+                                                                     09   Multi Filter
+                                                                     10   Wah 47
+
+
+
+
+All processors are selectable from each track's rack browser. Slot
+roles are unrestricted: amps, filters, dynamics, delays and other
+effects can be mixed in any order, up to eight per track.
+
+
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /   WORKING TITLE                                                     05 / 28
+Requested rack catalog / 03                                                                                                                 MODULATION / REVERB / SATURATION
+
+
+
+
+MODULATION / 17                                                                         REVERB / 09
+01    AM Modulator                                                                      01    Ambience
+02    AutoPan                                                                           02    ConvoRoom
+03    Chorus                                                                            03    Digital Reverb
+04    Chorus C1                                                                         04    Hall Reverb
+05    Electric Flanger                                                                  05    Inverse Reverb
+06    Ensemble                                                                          06    Plate Reverb
+07    Env Flanger                                                                       07    Room Reverb
+08    Flanger                                                                           08    Spring Reverb
+09    FM Modulator                                                                      09    Stereo Imager
+10    Multi Chorus
+11    Opto Tremolo
+12    Phaser                                                                            SATURATION / 03
+13    Rotary Speaker                                                                    01    Phonograph
+14    Slicer                                                                            02    Saturator-X
+15    Small Phazer                                                                      03    Tape Cassette
+16    Tremolo
+17    Uni-V
+
+
+
+
+                                                                                        Catalog total: 72 modules in the repeated category list, plus GSR Channel and
+                                                                                        Modern Channel = 74 retained module names. Stereo Imager stays under
+                                                                                        Reverb to preserve the supplied grouping; optional cross-tags may improve
+                                                                                        browsing.
+
+
+
+
+The following 22 pages preserve the original DAW and plugin artwork. Their older rack-page navigation is historical; use this front section for the current
+mixer-integrated behavior.
+
+
+
+
+DANGER AUDIO   /   VISUAL CONCEPT   /   WORKING TITLE                                                                                                               06 / 28
+DANGER STUDIO                                                            01 / ARRANGEMENT & CONSOLE
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                      01 07
+                                                                                                / / 22
+                                                                                                    28
+Preferred plugin direction / Vocal rack                                  MIXBOX-INSPIRED HARDWARE CHARACTER
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             02 08
+                                                                                                       / / 22
+                                                                                                           28
+Console & dynamics / Rack expansion                                      MIXBOX-INSPIRED HARDWARE CHARACTER
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             03 09
+                                                                                                       / / 22
+                                                                                                           28
+Filters & drive / Rack expansion                                         MIXBOX-INSPIRED HARDWARE CHARACTER
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             04 10
+                                                                                                       / / 22
+                                                                                                           28
+Reverb & modulation / Rack expansion                                     MIXBOX-INSPIRED HARDWARE CHARACTER
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             05 11
+                                                                                                       / / 22
+                                                                                                           28
+The complete production desk                                                                                                                 PROPOSED KEY FEATURES
+
+
+
+An iPad-first multitrack workstation with an analog console at its center. Proposed capabilities for the product design.
+
+
+
+
+   01     RECORD & EDIT                                                               02   ARRANGE & PERFORM
+   Multitrack audio and MIDI recording, input monitoring, punch                       Audio, MIDI and automation on one timeline. Song markers, tempo
+   recording, take lanes and comping. Clip gain, fades, stretching and                and meter changes, loop regions, clip launching, groups and track
+   pitch editing.                                                                     folders.
+
+
+
+
+   03     BEATS & SAMPLES                                                             04   COMPOSE & PLAY
+   Step sequencing with velocity, swing, probability and note repeat.                 Draw, paint, resize, slice, join and mute MIDI notes. Scale lock, chord
+   Pad sampling, transient slicing, multisample zones and per-pad                     voicings, arpeggiation, phrase generation and expression lanes.
+   processing.
+
+
+
+
+   05     MIX & ROUTE                                                                 06   AUTOMATE & CONTROL
+   Console channel strips, insert chains, sends, return channels, buses               Read, touch, latch and write automation. Editable envelopes, MIDI
+   and sidechains. Flexible input/output assignment and delay                         learn, controller mapping, grouped controls and parameter undo.
+   compensation.
+
+
+
+
+   07     EXPAND & EXCHANGE                                                           08   FINISH & PROTECT
+   AUv3 instrument, audio-effect and MIDI hosting. Audio/MIDI drag and                66 original stock plugin concepts. Loudness and true-peak
+   drop, sample import, stereo bounce, stem export and MIDI export.                   monitoring, mastering chain, track freeze, project autosave and
+                                                                                      version recovery.
+
+
+
+
+Feature behavior, performance and compatibility require implementation and testing.
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                                    06 12
+                                                                                                                                                              / / 22
+                                                                                                                                                                  28
+Console mixer                                                            02 / CHANNELS, BUSES & MASTER
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                         07 13
+                                                                                                   / / 22
+                                                                                                       28
+Piano roll & step rack                                                   03 / COMPOSITION WORKSPACE
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                      08 14
+                                                                                                / / 22
+                                                                                                    28
+Synth Engines                                                            STOCK COLLECTION 01 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             09 15
+                                                                                                       / / 22
+                                                                                                           28
+Sampling & Rhythm                                                        STOCK COLLECTION 02 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             10 16
+                                                                                                       / / 22
+                                                                                                           28
+Keys & Played Instruments                                                STOCK COLLECTION 03 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             11 17
+                                                                                                       / / 22
+                                                                                                           28
+Eq & Dynamics                                                            STOCK COLLECTION 04 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             12 18
+                                                                                                       / / 22
+                                                                                                           28
+Vocals & Signal Control                                                  STOCK COLLECTION 05 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             13 19
+                                                                                                       / / 22
+                                                                                                           28
+Space & Modulation                                                       STOCK COLLECTION 06 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             14 20
+                                                                                                       / / 22
+                                                                                                           28
+Color, Routing & Analysis                                                STOCK COLLECTION 07 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             15 21
+                                                                                                       / / 22
+                                                                                                           28
+Midi & Composition                                                       STOCK COLLECTION 08 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             16 22
+                                                                                                       / / 22
+                                                                                                           28
+Utilities & Mastering                                                    STOCK COLLECTION 09 / 6 FACEPLATES
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                             17 23
+                                                                                                       / / 22
+                                                                                                           28
+Plugin index / 01-18                                                                                                                                 PROPOSED STOCK SUITE
+
+
+
+
+  01    VOLT                                                                    10   PULSE
+  Analog synthesizer                                                            Drum synthesizer
+  Two oscillators, resonant filters, envelopes, LFO and patchable modulation.   Dedicated synthesized kick, snare, hat and percussion engines.
+
+
+
+  02    VECTOR                                                                  11   SUBLINE
+  Wavetable synthesizer                                                         808 & acid bass
+  Dual wavetable sources, wave scanning, morphing and macro modulation.         808 and acid-style bass with tuning, glide, accent and sequencing.
+
+
+
+  03    PHASE                                                                   12   KITROOM
+  FM synthesizer                                                                Acoustic drum instrument
+  Six-operator FM with a routing matrix and per-operator envelopes.             Acoustic drum performance with close, overhead, room and bleed mix.
+
+
+
+  04    SPECTRA                                                                 13   GRAND
+  Additive resynthesis                                                          Acoustic piano
+  Harmonic synthesis, sample resynthesis and spectral morphing.                 Acoustic piano with mic balance, lid, felt and pedal controls.
+
+
+
+  05    GRAIN                                                                   14   TINES
+  Granular sampler                                                              Electric piano & clav
+  Granular sample playback with position, density, spray and freeze.            Tine, reed and clav sounds with pickup, tremolo, amp and drive.
+
+
+
+  06    STRINGLAB                                                               15   ROTARY
+  Physical modeling instrument                                                  Tonewheel organ & tape keys
+  Exciter, material, damping and pickup controls for modeled strings.           Tonewheel and tape-key voices with drawbars and rotary motion.
+
+
+
+  07    VAULT                                                                   16   CHAMBER
+  Multisampler                                                                  Strings, brass & winds
+  Layered instruments with key zones, velocity layers and round robins.         Strings, brass and winds with articulation and expression control.
+
+
+
+  08    CHOP                                                                    17   POCKET
+  Loop slicer & quick sampler                                                   Guitar & bass instrument
+  Quick sample playback, transient slices, tuning and tempo stretching.         Guitar and bass performance with pick, mute, slide and fret behavior.
+
+
+
+  09    PADWORK                                                                 18   VOXFORM
+  Drum machine                                                                  Vocoder
+  16-pad drum sampling with per-pad playback and sound shaping.                 Multiband vocoding with carrier, modulator and formant controls.
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                                           18 24
+                                                                                                                                                                     / / 22
+                                                                                                                                                                         28
+Plugin index / 19-36                                                                                                                              PROPOSED STOCK SUITE
+
+
+
+
+  19    SCULPT                                                              28   TUNE
+  Dynamic parametric EQ                                                     Live pitch correction
+  Dynamic parametric EQ with linear-phase and spectral matching modes.      Live pitch correction with key, scale, retune and formant controls.
+
+
+
+  20    HERITAGE                                                            29   NOTE
+  Vintage equalizer                                                         Pitch & time editor
+  Four-band vintage-style tone shaping with input and output stages.        Graphical note-level pitch and timing edits, drift and vibrato control.
+
+
+
+  21    PRESS                                                               30   SHIFT
+  Compressor                                                                Pitch & harmony
+  VCA, FET, opto and variable-mu compression with sidechain control.        Pitch and formant shifting with four independently mixed harmonies.
+
+
+
+  22    BANDPRESS                                                           31   SPACE
+  Multiband dynamics                                                        Algorithmic reverb
+  Frequency-split dynamics with band solo and gain-reduction meters.        Room, hall and plate reverbs with decay, damping and pre-delay.
+
+
+
+  23    BRICK                                                               32   IR ROOM
+  True-peak limiter                                                         Convolution reverb
+  True-peak limiting with lookahead, ceiling and loudness readouts.         Impulse-response reverb with early/late balance and length control.
+
+
+
+  24    EDGE                                                                33   ECHO
+  Clipper & waveshaper                                                      Multi-tap delay
+  Peak clipping and waveshaping with input, output and clip-amount views.   Tempo-synced multi-tap delay with feedback, filtering and ping-pong.
+
+
+
+  25    TRANSIENT                                                           34   ENSEMBLE
+  Attack & sustain shaper                                                   Chorus, flanger & phaser
+  Independent attack and sustain shaping for drum and instrument hits.      Chorus, flanger and phaser modulation in one common interface.
+
+
+
+  26    SILENCE                                                             35   MOTION
+  Gate & expander                                                           Tremolo & modulation
+  Gating and expansion with hold, range and sidechain filtering.            Tremolo, autopan, rotary and ring modulation with phase control.
+
+
+
+  27    SIBIL                                                               36   PULSE FX
+  De-esser                                                                  Rhythmic multi-effects
+  Sibilance reduction with a selectable detection band and listen mode.     Sequenced time, gate, filter and stutter processing with scene recall.
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                                        19 25
+                                                                                                                                                                  / / 22
+                                                                                                                                                                      28
+Plugin index / 37-54                                                                                                                           PROPOSED STOCK SUITE
+
+
+
+
+  37    HEAT                                                               46   GROOVE
+  Saturation & distortion                                                  MIDI rhythm & humanize
+  Tube, diode and digital-crush coloration with drive and wet/dry mix.     MIDI timing, velocity, swing, repeat and probability processing.
+
+
+
+  38    REEL                                                               47   CONTROL
+  Tape & vinyl                                                             MIDI modulation & expression
+  Tape and vinyl color with speed, wow, flutter, age and noise controls.   LFO, envelope, velocity and aftertouch mapping to MIDI destinations.
+
+
+
+  39    AMP ROOM                                                           48   KEYMAP
+  Amp, cabinet & pedals                                                    MIDI transform & performance
+  Amp, cabinet, microphone positioning and pedalboard processing.          Keyboard zones, channel mapping, transpose and note filtering.
+
+
+
+  40    FIELD                                                              49   TUNER
+  Stereo imaging                                                           Chromatic tuner
+  Stereo width, balance and mid/side monitoring with mono-bass control.    Chromatic note and cents display with adjustable reference tuning.
+
+
+
+  41    SCOPE                                                              50   TRIM
+  Audio analyzer                                                           Gain, phase & metering
+  Spectrum, vectorscope, waveform, loudness and true-peak analysis.        Input/output gain, pan, mono, channel swap and polarity inversion.
+
+
+
+  42    RACK                                                               51   SPLIT
+  Modular effect rack                                                      Multiband & transient routing
+  Serial and parallel effect chains with routing and assignable macros.    Frequency-band and attack/sustain separation for parallel routing.
+
+
+
+  43    CHORD                                                              52   RESTORE
+  Chord & scale engine                                                     Audio cleanup
+  Key-aware chord voicings, inversions, strumming and spread.              Noise, click and hum reduction with a learnable noise profile.
+
+
+
+  44    ARP                                                                53   TEST
+  Arpeggiator                                                              Signal generator & reference
+  Tempo-synced arpeggios with direction, octaves, gate and swing.          Sine, noise and sweep generation with calibrated reference level.
+
+
+
+  45    MELODY                                                             54   MASTER
+  Melodic phrase generator                                                 Mastering chain
+  Editable melody, bass and counter-line ideas with motif variation.       One chain for EQ, dynamics, tone, width, limiting and comparison.
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                                     20 26
+                                                                                                                                                               / / 22
+                                                                                                                                                                   28
+Plugin index / 55-66                                                                                                               PROPOSED STOCK SUITE
+
+
+
+
+  55    DESK                                                             64   PLATE
+  Channel strip                                                          Plate reverb
+  Channel strip with a dedicated hardware-style interface.               Plate reverb with a dedicated hardware-style interface.
+
+
+
+  56    GLUE                                                             65   SWEEP
+  Bus compressor                                                         Phaser
+  Bus compressor with a dedicated hardware-style interface.              Phaser with a dedicated hardware-style interface.
+
+
+
+  57    FAST                                                             66   FLANGE
+  FET compressor                                                         Flanger
+  FET compressor with a dedicated hardware-style interface.              Flanger with a dedicated hardware-style interface.
+
+
+
+  58    GLOW
+  Optical compressor
+  Optical compressor with a dedicated hardware-style interface.
+
+
+
+  59    FOLLOW
+  Envelope filter
+  Envelope filter with a dedicated hardware-style interface.
+
+
+
+  60    VOWEL
+  Formant filter
+  Formant filter with a dedicated hardware-style interface.
+
+
+
+  61    CRUSH
+  Bitcrusher
+  Bitcrusher with a dedicated hardware-style interface.
+
+
+
+  62    OVER
+  Overdrive
+  Overdrive with a dedicated hardware-style interface.
+
+
+
+  63    SPRING
+  Spring reverb
+  Spring reverb with a dedicated hardware-style interface.
+
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                         21 27
+                                                                                                                                                   / / 22
+                                                                                                                                                       28
+Visual direction & coverage                                                                                                                                DESIGN NOTES & PRIMARY REFERENCES
+
+
+
+
+Analog touch. Complete digital workflow.
+Original Danger Audio faceplates, guided by the functional families found in mature production workstations. The proposed suite groups
+related tools into 66 modules.
+
+
+
+
+   18                                                  36                                                   06                                         06
+   INSTRUMENTS                                         EFFECTS                                              MIDI PROCESSORS                            UTILITIES / MASTER
+
+
+
+MATERIALS                                                                                                LIGHT & DEPTH
+Satin slate-grey metal, charcoal rails, colored caps, ivory faders and inset                             One broad light from the upper left. Short, soft shadows, quiet reflected light
+glass. Fine texture and small machining details support the analog desk                                  and narrow contact seams keep the controls grounded.
+character.
+
+
+
+CONTROL LANGUAGE                                                                                         WORKING SCOPE
+Aligned channel strips, engraved scales, square switches and warm metering.                              These are faceplate concepts and a proposed feature set. Plugin names,
+Plugin families share an enclosure system while using task-specific displays.                            controls, numerical displays and exact layouts need final design and
+                                                                                                         engineering review.
+
+
+
+
+PRIMARY COVERAGE REFERENCES
+
+Apple / Logic Pro for iPad instruments
+https://support.apple.com/en-am/guide/logicpro-ipad/lpip8542e976/ipados
+
+
+Apple / Logic Pro for iPad effects
+https://support.apple.com/en-is/guide/logicpro-ipad/lpip3cfe3b1e/ipados
+
+
+Image-Line / FL Studio instrument catalog
+https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/generator_plugins.htm
+
+
+Image-Line / FL Studio effects catalog
+https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/effects_plugins.htm
+
+
+
+
+Original interface study. Reference catalogs inform functional coverage. Images generated with a shared analog-console art direction.
+
+
+
+DANGER AUDIO
+RETAINED VISUAL/ STUDY
+                   VISUAL  CONCEPT / WORKING
+                       / MIXER-INTEGRATED RACK TITLE
+                                               REQUIREMENTS: PAGES 1-6                                                                                                               22 28
+                                                                                                                                                                                         / / 22
+                                                                                                                                                                                             28
+Empty rack / construction detail
+Use the empty cavity and eight-slot state. Its earlier bottom Rack tab is superseded by the mixer drawer specification.
+

@@ -1,0 +1,90 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Telemetry: what the audio thread tells the screen
+//
+// Meters, playheads and module displays are drawn from these numbers and nothing else. The
+// audio thread accumulates them per block (peaks are MAXIMA since the last publish, so a
+// one-block kick is never missed at 30 Hz), then publishes a copy under a try-lock. The
+// display clock (UI/DisplayClock.swift) copies the published set out under the same lock
+// at 60/30 Hz and applies meter ballistics on the main thread. If the UI happens to hold the
+// lock when the audio thread wants to publish, the audio thread skips that publish and keeps
+// accumulating — it never waits, and no maximum is lost.
+//
+// Everything here is a plain struct with no references, so copying it is a memcpy.
+
+struct ChannelTelemetry {
+    var peakLeft: Float = 0
+    var peakRight: Float = 0
+    var sumSquares: Float = 0
+    var sampleCount: Int = 0
+    /// Set when any sample hit or passed ±1.0 since the last publish; the UI latches it.
+    var clipped = false
+    /// True when the channel produced anything above the silence floor this period, so idle
+    /// channels are not drawn.
+    var active = false
+
+    @inline(__always) mutating func accumulate(_ l: Float, _ r: Float) {
+        let al = abs(l), ar = abs(r)
+        if al > peakLeft { peakLeft = al }
+        if ar > peakRight { peakRight = ar }
+        sumSquares += l * l + r * r
+        sampleCount += 2
+    }
+
+    @inline(__always) mutating func finishBlock() {
+        if peakLeft >= 1 || peakRight >= 1 { clipped = true }
+        if peakLeft > 1e-5 || peakRight > 1e-5 { active = true }
+    }
+
+    mutating func clearForNextPeriod() {
+        peakLeft = 0; peakRight = 0; sumSquares = 0; sampleCount = 0; clipped = false; active = false
+    }
+
+    var rms: Float { sampleCount > 0 ? (sumSquares / Float(sampleCount)).squareRoot() : 0 }
+}
+
+/// Per loaded module. Modules fill the fields that mean something for them.
+struct ModuleTelemetry {
+    var peakLeft: Float = 0
+    var peakRight: Float = 0
+    var sumSquares: Float = 0
+    var sampleCount: Int = 0
+    var gainReductionDecibels: Float = 0
+    /// The module's current Dry/Wet as the engine applies it (after bypass fades).
+    var effectiveWet: Float = 1
+}
+
+struct TransportTelemetry {
+    var playing = false
+    var positionFrames: Int64 = 0
+    var sampleRate: Double = 48000
+    var tempo: Double = 120
+    var beatsPerBar: Int = 4
+    var loopEnabled = false
+
+    var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
+    var positionBeats: Double { positionSeconds * tempo / 60 }
+    /// "003.2.145" style: bar.beat.ticks (960 ticks per beat).
+    var barsBeatsTicks: String {
+        let beats = positionBeats
+        let bar = Int(beats / Double(max(beatsPerBar, 1))) + 1
+        let beatInBar = Int(beats) % max(beatsPerBar, 1) + 1
+        let ticks = Int((beats - floor(beats)) * 960)
+        return String(format: "%03d.%d.%03d", bar, beatInBar, ticks)
+    }
+}
+
+/// Numbers about the engine itself, sampled on the main thread from what the audio thread
+/// recorded. Underruns are counted by the render callback when it is asked for more frames
+/// than it could prepare; render drops (UI) are counted separately by the display clock.
+struct EngineHealth {
+    var sampleRate: Double = 0
+    var bufferFrames: Int = 0
+    var bufferMilliseconds: Double = 0
+    var requestedBufferFrames: Int = 0
+    var renderOverruns: Int = 0
+    var snapshotGeneration: Int = 0
+    var running = false
+    var statusText = "Audio stopped"
+}

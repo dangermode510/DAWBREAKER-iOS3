@@ -1,0 +1,47 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - App entry point
+//
+// DAWBREAKER is four long-lived objects, created once here:
+//   AudioEngine   iOS audio, the realtime graph, the mailbox, the transport (Engine/)
+//   ProjectStore  files, autosave, recovery, chain presets (Model/ProjectStore.swift)
+//   Session       the edit funnel: project value, undo, engine hand-off (Model/Session.swift)
+//   DisplayClock  the one display link that feeds every meter (UI/DisplayClock.swift)
+//
+// Views watch small objects (a channel's `ChannelLive`, a knob's `ParameterLive`, a strip's
+// `ChannelMeter`), never the engine, so a moving meter redraws a meter and nothing else.
+
+final class DAWBREAKERCore {
+    static let shared = DAWBREAKERCore()
+
+    let engine: AudioEngine
+    let store: ProjectStore
+    let session: Session
+    let clock: DisplayClock
+
+    private init() {
+        engine = AudioEngine()
+        engine.start()                // negotiate the sample rate before any processor is prepared
+        store = ProjectStore()
+        session = Session(engine: engine, store: store)
+        clock = DisplayClock(engine: engine)
+        SelfTest.runInBackground()   // debug builds only; see Tests/SelfTest.swift
+    }
+}
+
+@main
+struct DAWBREAKERApp: App {
+    private let core = DAWBREAKERCore.shared
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environmentObject(core.session)
+                .environmentObject(core.clock)
+                .preferredColorScheme(.dark)
+                .statusBarHidden(true)
+                .persistentSystemOverlays(.hidden)
+        }
+    }
+}

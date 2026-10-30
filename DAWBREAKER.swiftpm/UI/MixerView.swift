@@ -1,0 +1,344 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - MIXER
+//
+// The console from the approved mockup (Design/Reference/01-mixer-per-track-rack-drawer.jpg):
+// one strip per track with name, RACK n/8, PAN, SEND A/B/C, M/S/R, LED meter and long
+// fader; buses after the tracks; the master at the right with two VUs, MONITOR and its
+// fader. The rack drawer opens BELOW the console (RackDrawerView.swift). Tap a track's name
+// for the inspector: input trim, monitor mode, rename, TEST SIGNAL.
+
+struct MixerView: View {
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        // Watching `structureVersion` (via the session) lays out strips again only when a
+        // track is added, removed or renamed; fader moves never reach this view.
+        let _ = session.structureVersion
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 0) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(session.project.tracks) { track in
+                            ChannelStripView(channelID: track.id)
+                        }
+                        Rectangle().fill(Hardware.seam).frame(width: 2).padding(.vertical, 8)
+                        ForEach(session.project.buses) { bus in
+                            ChannelStripView(channelID: bus.id)
+                        }
+                        AddTrackStrip()
+                    }
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 6)
+                }
+                MasterStripView(channelID: session.project.master.id)
+                    .padding(6)
+            }
+            .background(Hardware.surround)
+
+            if let open = session.openRackChannelID, session.project.track(open) != nil {
+                RackDrawerView(channelID: open)
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .onAppear { clock.wake() }
+    }
+}
+
+// MARK: - A channel strip
+
+struct ChannelStripView: View {
+    let channelID: UUID
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var showInspector = false
+
+    var body: some View {
+        let live = session.live(channelID)
+        let meter = clock.meter(channelID)
+        StripBody(channelID: channelID, live: live, meter: meter, showInspector: $showInspector)
+    }
+}
+
+private struct StripBody: View {
+    let channelID: UUID
+    @ObservedObject var live: ChannelLive
+    @ObservedObject var meter: ChannelMeter
+    @Binding var showInspector: Bool
+    @EnvironmentObject var session: Session
+
+    private var isSelected: Bool { session.selectedChannelID == channelID }
+    private var rackOpen: Bool { session.openRackChannelID == channelID }
+
+    private static let panSpec = ParameterSpec(id: "track.pan", label: "PAN", minimum: -1, maximum: 1, defaultValue: 0, unit: .pan)
+    private static let sendSpec = ParameterSpec(id: "track.send", label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .percent)
+
+    var body: some View {
+        VStack(spacing: 6) {
+            // Name (tap for the inspector)
+            Button { showInspector = true } label: {
+                Text(live.name)
+                    .font(Hardware.label(11))
+                    .foregroundStyle(live.testSignalOn ? Hardware.amber : Hardware.cream)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 20)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showInspector) {
+                TrackInspectorView(channelID: channelID)
+                    .environmentObject(session)
+            }
+
+            HardwareKey(title: "RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 96, height: 26) {
+                if rackOpen { session.closeRack() } else { session.openRack(channelID) }
+            }
+            .accessibilityHint("Opens this track's eight-slot effect rack")
+
+            // PAN
+            HardwareKnob(
+                value: Binding(get: { live.pan }, set: { session.setPan(channelID, $0) }),
+                spec: StripBody.panSpec, cap: Hardware.capRed, diameter: 30,
+                onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") }
+            )
+
+            // SENDS
+            if live.kind != .bus {
+                VStack(spacing: 1) {
+                    EngravedLabel(text: "SEND", size: 7)
+                    HStack(spacing: 2) {
+                        ForEach(0..<3, id: \.self) { i in
+                            VStack(spacing: 0) {
+                                HardwareKnob(
+                                    value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 },
+                                                   set: { session.setSend(channelID, index: i, level: $0) }),
+                                    spec: StripBody.sendSpec, cap: Hardware.capBlue, diameter: 20, showLabel: false,
+                                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") }
+                                )
+                                EngravedLabel(text: ["A", "B", "C"][i], size: 7)
+                            }
+                        }
+                    }
+                }
+            } else {
+                Spacer().frame(height: 46)
+            }
+
+            // M S R
+            HStack(spacing: 3) {
+                SquareSwitch(title: "M", isOn: live.mute, onColor: Hardware.capRed) { session.setMute(channelID, !live.mute) }
+                SquareSwitch(title: "S", isOn: live.solo, onColor: Hardware.capAmber) { session.setSolo(channelID, !live.solo) }
+                if live.kind == .audio || live.kind == .midi {
+                    SquareSwitch(title: "R", isOn: live.armed, onColor: Hardware.capRed) { session.setArmed(channelID, !live.armed) }
+                } else {
+                    SquareSwitch(title: "·", isOn: false, onColor: Hardware.capRed) {}.opacity(0.3).disabled(true)
+                }
+            }
+
+            // Meter + fader
+            HStack(alignment: .top, spacing: 6) {
+                LEDMeterView(meter: meter, height: 176, stereo: true)
+                    .padding(.top, 2)
+                LongFader(
+                    decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                    height: 180,
+                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Fader") }
+                )
+            }
+            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.dim)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .frame(width: 122)
+        .background(
+            PanelBackground(fill: Hardware.strip)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 3)
+                        .strokeBorder(isSelected ? Hardware.capAmber.opacity(0.9) : .clear, lineWidth: 1.5)
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture { session.selectedChannelID = channelID }
+    }
+}
+
+// MARK: - Master
+
+struct MasterStripView: View {
+    let channelID: UUID
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var showInspector = false
+
+    var body: some View {
+        MasterBody(channelID: channelID, live: session.live(channelID), meter: clock.meter(channelID), showInspector: $showInspector)
+    }
+}
+
+private struct MasterBody: View {
+    let channelID: UUID
+    @ObservedObject var live: ChannelLive
+    @ObservedObject var meter: ChannelMeter
+    @Binding var showInspector: Bool
+    @EnvironmentObject var session: Session
+    @State private var monitorLevel: Double = 0.9
+
+    private static let monitorSpec = ParameterSpec(id: "master.monitor", label: "MONITOR", minimum: 0, maximum: 1, defaultValue: 0.9, unit: .percent)
+    private var rackOpen: Bool { session.openRackChannelID == channelID }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("MASTER").font(Hardware.label(11)).foregroundStyle(Hardware.cream).frame(height: 20)
+            HStack(spacing: 6) {
+                VUMeterView(meter: meter, caption: "L").frame(width: 92, height: 62)
+                VUMeterView(meter: meter, caption: "R").frame(width: 92, height: 62)
+            }
+            .padding(.bottom, 10)
+            HardwareKey(title: "RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26) {
+                if rackOpen { session.closeRack() } else { session.openRack(channelID) }
+            }
+            HardwareKnob(
+                value: Binding(get: { monitorLevel }, set: { monitorLevel = $0; session.setMonitorLevel($0) }),
+                spec: MasterBody.monitorSpec, cap: Hardware.capGreen, diameter: 40
+            )
+            HStack(alignment: .top, spacing: 10) {
+                LEDMeterView(meter: meter, height: 150, stereo: true).padding(.top, 2)
+                LongFader(
+                    decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                    height: 154,
+                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master fader") }
+                )
+            }
+            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.dim)
+        }
+        .padding(10)
+        .frame(width: 220)
+        .background(PanelBackground(fill: Hardware.strip))
+        .onAppear { monitorLevel = session.project.monitorLevel }
+    }
+}
+
+// MARK: - Add track
+
+private struct AddTrackStrip: View {
+    @EnvironmentObject var session: Session
+    var body: some View {
+        VStack(spacing: 10) {
+            EngravedLabel(text: "NEW TRACK", size: 9)
+            HardwareKey(title: "AUDIO", icon: "plus", width: 96) { session.addTrack(kind: .audio) }
+            HardwareKey(title: "MIDI", icon: "plus", width: 96) { session.addTrack(kind: .midi) }
+            Spacer()
+        }
+        .padding(10)
+        .frame(width: 122)
+        .background(PanelBackground(fill: Hardware.panel.opacity(0.6)))
+    }
+}
+
+// MARK: - Track inspector (tap the name)
+
+struct TrackInspectorView: View {
+    let channelID: UUID
+    @EnvironmentObject var session: Session
+    @State private var name = ""
+    @State private var toneOn = false
+    @State private var toneHz = 220.0
+    @State private var toneDB = -18.0
+
+    private static let trimSpec = ParameterSpec(id: "track.trim", label: "INPUT TRIM", minimum: -24, maximum: 24, defaultValue: 0, unit: .decibels)
+    private static let hzSpec = ParameterSpec(id: "test.hz", label: "FREQ", minimum: 20, maximum: 20000, defaultValue: 220, unit: .hertz, taper: .logarithmic)
+    private static let dbSpec = ParameterSpec(id: "test.level", label: "LEVEL", minimum: -60, maximum: 0, defaultValue: -18, unit: .decibels)
+
+    var body: some View {
+        let live = session.live(channelID)
+        InspectorBody(channelID: channelID, live: live, name: $name, toneOn: $toneOn, toneHz: $toneHz, toneDB: $toneDB)
+            .onAppear {
+                if let t = session.project.track(channelID) {
+                    name = t.name
+                    toneOn = t.testSignal != nil
+                    toneHz = t.testSignal?.frequencyHz ?? 220
+                    toneDB = t.testSignal?.levelDecibels ?? -18
+                }
+            }
+    }
+
+    private struct InspectorBody: View {
+        let channelID: UUID
+        @ObservedObject var live: ChannelLive
+        @Binding var name: String
+        @Binding var toneOn: Bool
+        @Binding var toneHz: Double
+        @Binding var toneDB: Double
+        @EnvironmentObject var session: Session
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    EngravedLabel(text: "TRACK", size: 9, color: Hardware.dim)
+                    TextField("Name", text: $name, onCommit: { session.rename(channelID, name) })
+                        .font(Hardware.readout(14))
+                        .foregroundStyle(Hardware.cream)
+                        .textFieldStyle(.plain)
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass))
+                }
+                HStack(spacing: 18) {
+                    HardwareKnob(
+                        value: Binding(get: { live.trimDecibels }, set: { session.setTrim(channelID, decibels: $0) }),
+                        spec: TrackInspectorView.trimSpec, cap: Hardware.capBlack, diameter: 40,
+                        onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Input trim") }
+                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        EngravedLabel(text: "MONITOR", size: 8)
+                        HStack(spacing: 3) {
+                            ForEach(MonitorMode.allCases, id: \.self) { mode in
+                                SquareSwitch(title: mode.rawValue, isOn: live.monitor == mode, onColor: Hardware.capGreen, width: 40) {
+                                    session.setMonitor(channelID, mode)
+                                }
+                            }
+                        }
+                        Text("Monitoring hardware arrives with recording (Milestone 4).")
+                            .font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    }
+                }
+                Divider().background(Hardware.seam)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        EngravedLabel(text: "TEST SIGNAL", size: 9, color: toneOn ? Hardware.amber : Hardware.cream)
+                        Spacer()
+                        SquareSwitch(title: toneOn ? "ON" : "OFF", isOn: toneOn, onColor: Hardware.capAmber, width: 44) {
+                            toneOn.toggle()
+                            session.setTestSignal(channelID, toneOn ? TestSignal(frequencyHz: toneHz, levelDecibels: toneDB) : nil)
+                        }
+                    }
+                    Text("A labelled sine for checking the signal path before recording exists. It is not a sound source for your mix and is saved as a test signal, nothing else.")
+                        .font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    HStack(spacing: 18) {
+                        HardwareKnob(value: Binding(get: { toneHz }, set: { toneHz = $0; pushTone() }), spec: TrackInspectorView.hzSpec, cap: Hardware.capAmber, diameter: 34,
+                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
+                        HardwareKnob(value: Binding(get: { toneDB }, set: { toneDB = $0; pushTone() }), spec: TrackInspectorView.dbSpec, cap: Hardware.capAmber, diameter: 34,
+                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
+                    }
+                    .disabled(!toneOn)
+                    .opacity(toneOn ? 1 : 0.5)
+                }
+                if live.kind == .audio || live.kind == .midi {
+                    Divider().background(Hardware.seam)
+                    HardwareKey(title: "REMOVE TRACK", icon: "trash") {
+                        session.removeTrack(channelID)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(width: 320)
+            .background(Hardware.panel)
+        }
+
+        private func pushTone() {
+            guard toneOn else { return }
+            session.setTestSignalLive(channelID, TestSignal(frequencyHz: toneHz, levelDecibels: toneDB))
+        }
+    }
+}

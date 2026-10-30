@@ -1,0 +1,51 @@
+# Builds DAWBREAKER on one of GitHub's macOS machines every time the app's code changes, or
+# when you tap "Run workflow" on the Actions tab. No Mac needed. It is a full Release compile
+# of the Swift Playgrounds package, exactly what the iPad builds, so a red check here means the
+# iPad would fail too. Signing and TestFlight come later, with explicit approval.
+name: Build DAWBREAKER
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "DAWBREAKER.swiftpm/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v5
+
+      - name: Use the newest non-beta Xcode on the machine
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
+          xcodebuild -version
+
+      - name: Build DAWBREAKER for iPad (Release, unsigned)
+        working-directory: DAWBREAKER.swiftpm
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -scheme DAWBREAKER \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/dd-release" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee "$RUNNER_TEMP/build-release.log" | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" "$RUNNER_TEMP/build-release.log"
+
+      - name: Keep the full build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build-release.log

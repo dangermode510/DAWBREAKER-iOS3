@@ -1,0 +1,213 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
+import Foundation
+import QuartzCore
+import SwiftUI
+import UIKit
+
+// MARK: - The one display scheduler
+//
+// One CADisplayLink for the whole app. Each tick it copies the engine's telemetry out
+// (one short lock), applies meter ballistics with real elapsed time, and updates one small
+// `ChannelMeter` per channel and one `ModuleMeter` per module. A strip's meter view watches
+// only its own `ChannelMeter`, so a tick redraws meters and nothing else.
+//
+// 60 Hz when the UI keeps up, 30 Hz when it does not (measured by late ticks, counted as
+// render drops, separately from audio underruns). It stops ticking when nothing is audible
+// and no window wants it, and the engine keeps running regardless.
+
+final class DisplayClock: ObservableObject {
+    @Published private(set) var transport = TransportTelemetry()
+    @Published private(set) var health = EngineHealth()
+    @Published private(set) var renderDrops = 0
+    @Published private(set) var reducedRate = false
+
+    private let engine: AudioEngine
+    private var link: CADisplayLink?
+    private var lastTick: CFTimeInterval = 0
+    private var lateTicks = 0
+    private var channelMeters: [UUID: ChannelMeter] = [:]
+    private var moduleMeters: [UUID: ModuleMeter] = [:]
+    private var healthCountdown = 0
+    private var idleTicks = 0
+    private var observers: [NSObjectProtocol] = []
+    private(set) var isTicking = false
+
+    var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    init(engine: AudioEngine) {
+        self.engine = engine
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.stop()   // the screen is gone; audio continues on its own
+        })
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.start()
+        })
+    }
+
+    func meter(_ channelID: UUID) -> ChannelMeter {
+        if let m = channelMeters[channelID] { return m }
+        let m = ChannelMeter()
+        channelMeters[channelID] = m
+        return m
+    }
+
+    func meter(module instanceID: UUID) -> ModuleMeter {
+        if let m = moduleMeters[instanceID] { return m }
+        let m = ModuleMeter()
+        moduleMeters[instanceID] = m
+        return m
+    }
+
+    func start() {
+        guard link == nil else { return }
+        let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        l.add(to: .main, forMode: .common)
+        link = l
+        lastTick = 0
+        isTicking = true
+    }
+
+    func stop() {
+        link?.invalidate()
+        link = nil
+        isTicking = false
+    }
+
+    /// Something visible wants fresh numbers (a meter appeared, a drawer opened).
+    func wake() {
+        idleTicks = 0
+        if link == nil { start() }
+    }
+
+    @objc private func tick(_ link: CADisplayLink) {
+        let now = link.timestamp
+        let dt = lastTick == 0 ? 1.0 / 60.0 : min(max(now - lastTick, 1.0 / 240.0), 0.25)
+        let expected = reducedRate ? 1.0 / 30.0 : 1.0 / 60.0
+        if lastTick != 0, now - lastTick > expected * 1.8 {
+            renderDrops += 1
+            lateTicks += 1
+        } else if lateTicks > 0 {
+            lateTicks -= 1
+        }
+        lastTick = now
+
+        // Drop to 30 Hz when frames keep arriving late; back to 60 when they stop.
+        let wantReduced = lateTicks > 10
+        if wantReduced != reducedRate {
+            reducedRate = wantReduced
+            link.preferredFrameRateRange = wantReduced
+                ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
+                : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        }
+
+        let fresh = engine.fetchTelemetry()
+        var anyActive = false
+        for (id, t) in engine.publishedChannels {
+            let m = meter(id)
+            m.apply(t, dt: dt, fresh: fresh)
+            if m.isActive { anyActive = true }
+        }
+        for (id, t) in engine.publishedModules {
+            meter(module: id).apply(t, dt: dt, fresh: fresh)
+        }
+        let newTransport = engine.publishedTransport
+        if newTransport.playing != transport.playing || newTransport.positionFrames != transport.positionFrames
+            || newTransport.tempo != transport.tempo {
+            transport = newTransport
+        }
+
+        healthCountdown -= 1
+        if healthCountdown <= 0 {
+            healthCountdown = 60
+            engine.refreshHealth()
+            engine.drainRetired()
+            health = engine.health
+        }
+
+        // Nothing audible, nothing moving, not playing: stop ticking until woken. Meters
+        // have already decayed to the floor by then.
+        if !anyActive && !newTransport.playing {
+            idleTicks += 1
+            if idleTicks > 180 { stop() }
+        } else {
+            idleTicks = 0
+        }
+    }
+}
+
+// MARK: - Meter ballistics
+
+/// What a channel's LED meter shows. Peak with fast attack and ~1.5 s fall (-20 dB/s style),
+/// peak-hold for 1.2 s, clip latch until tapped. Values are dBFS; -inf is clamped to -90.
+final class ChannelMeter: ObservableObject {
+    @Published private(set) var leftDecibels: Double = -90
+    @Published private(set) var rightDecibels: Double = -90
+    @Published private(set) var holdLeft: Double = -90
+    @Published private(set) var holdRight: Double = -90
+    @Published private(set) var clipped = false
+    @Published private(set) var vuDecibels: Double = -90    // VU-style average for the master
+
+    private var holdLeftAge = 0.0
+    private var holdRightAge = 0.0
+    private var vuLinear: Double = 0
+    private(set) var isActive = false
+
+    /// Release: 20 dB per second (a common digital peak-meter fall). VU: a single-pole
+    /// average with a 300 ms-class response (tau chosen so a step reaches 99 % in ~300 ms).
+    private let releaseDecibelsPerSecond = 20.0
+    private let vuTau = 0.065
+
+    func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool) {
+        let peakL = fresh ? Gain.decibels(fromLinear: Double(t.peakLeft)) : -90
+        let peakR = fresh ? Gain.decibels(fromLinear: Double(t.peakRight)) : -90
+
+        func fall(_ current: Double, _ incoming: Double) -> Double {
+            if incoming >= current { return incoming }
+            return max(current - releaseDecibelsPerSecond * dt, max(incoming, -90))
+        }
+        let nl = max(fall(leftDecibels, peakL), -90)
+        let nr = max(fall(rightDecibels, peakR), -90)
+        if abs(nl - leftDecibels) > 0.05 { leftDecibels = nl }
+        if abs(nr - rightDecibels) > 0.05 { rightDecibels = nr }
+
+        holdLeftAge += dt
+        holdRightAge += dt
+        if peakL >= holdLeft || holdLeftAge > 1.2 { if holdLeft != peakL { holdLeft = peakL }; holdLeftAge = 0 }
+        if peakR >= holdRight || holdRightAge > 1.2 { if holdRight != peakR { holdRight = peakR }; holdRightAge = 0 }
+
+        if fresh, t.clipped, !clipped { clipped = true }
+
+        // VU: average of the period's RMS, smoothed.
+        let rms = fresh ? Double(t.rms) : 0
+        let a = exp(-dt / vuTau)
+        vuLinear = rms + a * (vuLinear - rms)
+        let vu = Gain.decibels(fromLinear: vuLinear)
+        if abs(vu - vuDecibels) > 0.1 { vuDecibels = max(vu, -90) }
+
+        isActive = nl > -89 || nr > -89 || (fresh && t.active)
+    }
+
+    func resetClip() { clipped = false }
+}
+
+/// What a module face shows.
+final class ModuleMeter: ObservableObject {
+    @Published private(set) var outputDecibels: Double = -90
+    @Published private(set) var gainReductionDecibels: Double = 0
+    @Published private(set) var effectiveWet: Double = 1
+
+    func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool) {
+        let peak = fresh ? Gain.decibels(fromLinear: Double(max(t.peakLeft, t.peakRight))) : -90
+        let next = peak >= outputDecibels ? peak : max(outputDecibels - 20 * dt, max(peak, -90))
+        if abs(next - outputDecibels) > 0.05 { outputDecibels = max(next, -90) }
+        if fresh {
+            let gr = Double(t.gainReductionDecibels)
+            if abs(gr - gainReductionDecibels) > 0.05 { gainReductionDecibels = gr }
+            let w = Double(t.effectiveWet)
+            if abs(w - effectiveWet) > 0.01 { effectiveWet = w }
+        }
+    }
+}
