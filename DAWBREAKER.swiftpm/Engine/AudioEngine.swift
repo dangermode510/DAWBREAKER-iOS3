@@ -71,6 +71,18 @@ final class AudioEngine {
     private(set) var health = EngineHealth()
     private var overruns = 0
 
+    // Plug-ins (main thread owns the dictionary; the audio thread only sees units through
+    // the snapshot). `midiInput` feeds the per-block event buffer below.
+    let midiInput = MIDIInput()
+    var pluginRegistry: PluginRegistry?
+    /// Called on the main thread when an AUv3 finishes loading (or fails), so the session
+    /// can re-apply the project and the faces can update.
+    var pluginStateChanged: (() -> Void)?
+    private var units: [UUID: AUv3Unit] = [:]
+    private var blockMIDI: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    private let blockMIDICapacity = 256
+    private var midiTarget: UUID? = nil
+
     var preferredBufferFrames: Int {
         get {
             let saved = UserDefaults.standard.integer(forKey: AudioEngine.bufferFramesKey)
@@ -82,7 +94,49 @@ final class AudioEngine {
         }
     }
 
-    init() {}
+    init() {
+        blockMIDI = .allocate(capacity: blockMIDICapacity)
+        blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
+    }
+
+    deinit { blockMIDI.deallocate() }
+
+    // MARK: Plug-in units (main thread)
+
+    /// The loaded unit behind a slot, for the plug-in window and state saving.
+    func unit(for instanceID: UUID) -> AUv3Unit? { units[instanceID] }
+
+    private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
+        if let u = units[instanceID], u.component == component { return u }
+        let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames)
+        u.stateChanged = { [weak self] _ in self?.pluginStateChanged?() }
+        let installed = pluginRegistry?.isInstalled(component) ?? true
+        u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: savedState, installed: installed)
+        units[instanceID] = u
+        return u
+    }
+
+    /// Main thread. Writes every loaded AUv3's current state into the project (before save).
+    func collectPluginStates(into project: inout Project) {
+        func visit(_ t: inout Track) {
+            for i in t.rack.slots.indices {
+                if let slot = t.rack.slots[i], slot.source.isExternal, let u = units[slot.instanceID] {
+                    t.rack.slots[i]?.auState = u.currentStateData() ?? slot.auState
+                }
+            }
+            for i in t.midiRack.slots.indices {
+                if let m = t.midiRack.slots[i], let u = units[m.instanceID] {
+                    t.midiRack.slots[i]?.auState = u.currentStateData() ?? m.auState
+                }
+            }
+            if let inst = t.instrument, let u = units[inst.instanceID] {
+                t.instrument?.auState = u.currentStateData() ?? inst.auState
+            }
+        }
+        for i in project.tracks.indices { visit(&project.tracks[i]) }
+        for i in project.buses.indices { visit(&project.buses[i]) }
+        visit(&project.master)
+    }
 
     // MARK: Start / stop
 
@@ -165,23 +219,11 @@ final class AudioEngine {
         let newRate = session.sampleRate > 0 ? session.sampleRate : sampleRate
         let rateChanged = abs(newRate - sampleRate) > 0.5
         if rateChanged {
-            let oldRate = sampleRate
             sampleRate = newRate
-            // Re-prepare every processor for the new rate. This touches nodes the audio
-            // thread may be using; the audio engine is stopped or reconfiguring at this
-            // point, which is the safe boundary. (A stricter double-buffered re-prepare is
-            // listed in docs/STATUS.md.)
-            if let snap = uiSnapshot {
-                for e in snap.allEntries {
-                    e.node.configureSmoothing(sampleRate: newRate)
-                    e.node.testToneIncrement = e.node.testToneIncrement * (oldRate / newRate)
-                    for s in e.slots {
-                        s?.processor.prepare(sampleRate: newRate, maximumFrames: AudioEngine.maximumFrames)
-                        s?.refreshLatency()
-                        s?.configureSmoothing(sampleRate: newRate)
-                    }
-                }
-            }
+            // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
+            // brand-new snapshot; nothing the audio thread holds is touched in place.
+            rebuildProcessorsOnNextApply = true
+            pluginStateChanged?()   // the session re-applies the project, which rebuilds everything
             monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: newRate)
         }
         if !avEngine.isRunning {
@@ -218,8 +260,27 @@ final class AudioEngine {
     /// Main thread. Turn the project into a snapshot, reusing nodes for UUIDs that already
     /// exist, prepare any new processors, and hand it to the audio thread.
     func apply(_ project: Project) {
-        let old = uiSnapshot
+        let rebuildAll = rebuildProcessorsOnNextApply
+        rebuildProcessorsOnNextApply = false
+        if rebuildAll {
+            // After a sample-rate change every AUv3 is reloaded at the new rate (saving its
+            // state first) and every internal module is re-made.
+            var saved = project
+            collectPluginStates(into: &saved)
+            units.removeAll()
+            applyInternal(saved, rebuildingAll: true)
+            return
+        }
+        applyInternal(project, rebuildingAll: false)
+    }
+
+    private var rebuildProcessorsOnNextApply = false
+
+    private func applyInternal(_ project: Project, rebuildingAll: Bool) {
+        let old = rebuildingAll ? nil : uiSnapshot
         let maxFrames = AudioEngine.maximumFrames
+        var liveInstances = Set<UUID>()
+        var instrumentIDs: [UUID: UUID] = [:]   // channel -> instrument instance
 
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
@@ -264,10 +325,12 @@ final class AudioEngine {
             var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.slotCount)
             for (i, slot) in track.rack.slots.prefix(Rack.slotCount).enumerated() {
                 guard let slot else { continue }
+                liveInstances.insert(slot.instanceID)
                 let effectiveBypass = slot.bypassed || track.rack.chainBypassed
+                let wantedType = AudioEngine.processorTypeID(for: slot.source)
                 let existing = old?.slot(slot.instanceID)
                 let sn: SlotNode
-                if let existing, existing.processor.typeID == slot.processorType {
+                if let existing, existing.processor.typeID == wantedType, !existing.latencyIsStale {
                     sn = existing
                     // Only what changed goes through the mailbox (undo, preset recall, A/B,
                     // reset all land here).
@@ -276,14 +339,31 @@ final class AudioEngine {
                     }
                     if sn.appliedDryWet != slot.dryWet { post(.dryWet(slot: sn, value: slot.dryWet)) }
                     if sn.appliedBypass != effectiveBypass { post(.bypass(slot: sn, bypassed: effectiveBypass)) }
-                } else {
-                    guard let d = EffectCatalog.descriptor(for: slot.processorType) else { continue }
-                    let p = d.make()
-                    p.prepare(sampleRate: sampleRate, maximumFrames: maxFrames)
-                    sn = SlotNode(instanceID: slot.instanceID, processor: p, correlated: d.dryWetIsCorrelated, maximumFrames: maxFrames)
-                    sn.refreshLatency()
+                } else if let existing, existing.processor.typeID == wantedType {
+                    // Same processor, new latency (an AUv3 just finished loading): a fresh
+                    // node around the same DSP, so the dry delay matches without touching
+                    // anything the audio thread holds.
+                    sn = SlotNode(instanceID: slot.instanceID, processor: existing.processor, correlated: existing.correlated, maximumFrames: maxFrames)
                     sn.configureSmoothing(sampleRate: sampleRate)
-                    for (id, v) in slot.parameters { p.setParameter(id, value: v) }   // not visible to audio yet
+                    sn.dryWet.set(slot.dryWet); sn.dryWet.snap()
+                    sn.setBypassed(effectiveBypass); sn.inCircuit.snap()
+                } else {
+                    let processor: AudioProcessor
+                    let correlated: Bool
+                    switch slot.source {
+                    case .internalModule(let typeID):
+                        guard let d = EffectCatalog.descriptor(for: typeID) else { continue }
+                        processor = d.make()
+                        correlated = d.dryWetIsCorrelated
+                    case .auv3(let component):
+                        let u = unit(for: slot.instanceID, component: component, kind: .audioEffect, savedState: slot.auState)
+                        processor = AUv3EffectProcessor(unit: u)
+                        correlated = false   // unknown wet/dry relationship: equal-power is the safe law
+                    }
+                    processor.prepare(sampleRate: sampleRate, maximumFrames: maxFrames)
+                    sn = SlotNode(instanceID: slot.instanceID, processor: processor, correlated: correlated, maximumFrames: maxFrames)
+                    sn.configureSmoothing(sampleRate: sampleRate)
+                    for (id, v) in slot.parameters { processor.setParameter(id, value: v) }   // not visible to audio yet
                     sn.dryWet.set(slot.dryWet)
                     sn.dryWet.snap()
                     sn.setBypassed(effectiveBypass)
@@ -294,7 +374,24 @@ final class AudioEngine {
                 sn.appliedBypass = effectiveBypass
                 newSlots[i] = sn
             }
-            return ChannelEntry(node: n, slots: newSlots)
+
+            // Green slots: MIDI processors (AUv3 only for now; internal ones are Milestone 3).
+            var midiUnits: [AUv3Unit?] = Array(repeating: nil, count: MidiRack.slotCount)
+            for (i, m) in track.midiRack.slots.prefix(MidiRack.slotCount).enumerated() {
+                guard let m, let component = m.source.auv3Component else { continue }
+                liveInstances.insert(m.instanceID)
+                let u = unit(for: m.instanceID, component: component, kind: .midiEffect, savedState: m.auState)
+                midiUnits[i] = m.bypassed ? nil : u
+            }
+
+            var instrument: AUv3Unit? = nil
+            if let inst = track.instrument, let component = inst.source.auv3Component {
+                liveInstances.insert(inst.instanceID)
+                instrument = unit(for: inst.instanceID, component: component, kind: .instrument, savedState: inst.auState)
+                instrumentIDs[n.id] = inst.instanceID
+            }
+
+            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -309,6 +406,7 @@ final class AudioEngine {
         var moduleIDs: [UUID] = []
         for e in snap.allEntries {
             channelIDs.append(e.node.id)
+            if e.instrument != nil { moduleIDs.append(instrumentIDs[e.node.id] ?? UUID()) }
             for s in e.slots { if let s { moduleIDs.append(s.instanceID) } }
         }
 
@@ -332,8 +430,18 @@ final class AudioEngine {
             stagingModules = Array(repeating: ModuleTelemetry(), count: moduleIDs.count)
             stagingFresh = false
         }
+        // Units for slots that no longer exist are dropped from the dictionary; the retired
+        // snapshot still holds them until the audio thread has let go.
+        for id in units.keys where !liveInstances.contains(id) { units[id] = nil }
         drainRetired()
         health.snapshotGeneration = generation
+    }
+
+    static func processorTypeID(for source: PluginSource) -> String {
+        switch source {
+        case .internalModule(let t): return t
+        case .auv3(let c): return "auv3:" + c.fourCharCodes
+        }
     }
 
     /// Main thread. Free snapshots the audio thread has finished with.
@@ -360,6 +468,7 @@ final class AudioEngine {
         case channelMute(ChannelNode, Bool)
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
+        case midiTarget(UUID?)
         case play, stop, returnToStart
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
@@ -422,6 +531,8 @@ final class AudioEngine {
             c.testToneEnabled = enabled
             c.testToneIncrement = 2 * Double.pi * hz / sampleRate
             c.testToneLevel.set(enabled ? Gain.linear(fromDecibels: dB) : 0)
+        case let .midiTarget(id):
+            midiTarget = id
         case .play:
             playing = true
         case .stop:
@@ -461,10 +572,13 @@ final class AudioEngine {
 
         if frameCount > snap.maximumFrames { overruns += 1 }
 
+        let midiCount = midiInput.drain(into: blockMIDI, capacity: blockMIDICapacity)
         var offset = 0
         while offset < frameCount {
             let n = min(frameCount - offset, snap.maximumFrames)
-            snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel, outL: outL + offset, outR: outR + offset)
+            snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel,
+                        midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
+                        outL: outL + offset, outR: outR + offset)
             advanceTransport(frames: n)
             offset += n
         }
@@ -481,7 +595,9 @@ final class AudioEngine {
             drainMailbox()
             let n = min(frames - offset, AudioEngine.maximumFrames)
             if let snap = current {
-                snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel, outL: outL + offset, outR: outR + offset)
+                snap.render(frames: n, playing: playing, monitorLevel: &monitorLevel,
+                            midi: blockMIDI, midiCount: 0, midiTarget: nil,
+                            outL: outL + offset, outR: outR + offset)
                 advanceTransport(frames: n)
             } else {
                 (outL + offset).update(repeating: 0, count: n)
@@ -548,6 +664,18 @@ final class AudioEngine {
             }
             c.telemetry.clearForNextPeriod()
             ci += 1
+            if let inst = e.instrument {
+                // The instrument publishes like a module, keyed by its own instance ID.
+                if mi < stagingModules.count {
+                    var t = stagingModules[mi]
+                    t.peakLeft = max(t.peakLeft, c.instrumentPeak)
+                    t.peakRight = t.peakLeft
+                    t.effectiveWet = inst.isReadyForAudio ? 1 : 0
+                    stagingModules[mi] = t
+                }
+                c.instrumentPeak = 0
+                mi += 1
+            }
             for s in e.slots {
                 guard let s else { continue }
                 if mi < stagingModules.count {

@@ -58,6 +58,25 @@ enum SelfTest {
         do { try dupeRack.load(typeID: "danger.does-not-exist", into: 2) } catch Rack.RackError.unknownEffect { unknownRefused = true } catch {}
         check(unknownRefused, "an unknown effect must not load as a pass-through")
 
+        // Green slots are separate from blue ones and never count toward AUDIO FX n/8.
+        var track = Track(name: "T", kind: .midi)
+        let fakeMidi = PluginSource.auv3(AUv3Component(type: 0x61756D69, subType: 0x54657374, manufacturer: 0x44616E67, name: "Test MIDI", manufacturerName: "Danger Audio"))
+        _ = try? track.midiRack.add(fakeMidi)
+        check(track.midiRack.loadedCount == 1 && track.rack.loadedCount == 0, "MIDI FX must not occupy audio slots")
+        var midiRefused = false
+        do { try track.rack.add(fakeMidi) } catch Rack.RackError.unknownEffect { midiRefused = true } catch {}
+        check(midiRefused, "a MIDI processor must be refused by the audio rack")
+        let fakeInst = PluginSource.auv3(AUv3Component(type: 0x61756D75, subType: 0x53796E74, manufacturer: 0x44616E67, name: "Test Synth", manufacturerName: "Danger Audio"))
+        track.instrument = InstrumentSlot(source: fakeInst)
+        check(track.instrument?.displayName == "Test Synth", "instrument slot must hold the plug-in")
+        check(Track(name: "B", kind: .bus).supportsInstrument == false, "buses must not take instruments")
+        check(AUv3Component.fourCC(0x61756D75) == "aumu", "four-char codes must print")
+        if let data = try? JSONEncoder().encode(track), let back = try? JSONDecoder().decode(Track.self, from: data) {
+            check(back == track, "a track with AUv3 slots must round-trip")
+        } else {
+            failures.append("track with AUv3 slots failed to encode/decode")
+        }
+
         // Chain recall makes new instances
         let chain = ChainPreset(name: "T", rack: dupeRack)
         let recalled = chain.makeRack()

@@ -28,8 +28,17 @@ final class Session: ObservableObject {
     @Published var selectedChannelID: UUID?
     /// The track whose rack drawer is open, or nil when the drawer is closed.
     @Published var openRackChannelID: UUID?
+    /// Which section the drawer shows: green MIDI FX (above the instrument) or blue AUDIO FX.
+    @Published var rackSection: PluginKind = .audioEffect
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
+    /// The left-hand plug-in browser (Y).
+    @Published var browserVisible = false
+    /// Open AUv3 windows, by instance ID (V hides them all).
+    @Published var openPluginWindows: [UUID] = []
+    /// Short status line for shortcuts that reach features not built yet.
+    @Published var transientMessage: String? = nil
+    let plugins = PluginRegistry()
     @Published private(set) var recoveryOffer: Project?
     @Published private(set) var lastSaveError: String?
 
@@ -45,8 +54,23 @@ final class Session: ObservableObject {
             recoveryOffer = recovery.project
         }
         selectedChannelID = project.tracks.first?.id
+        engine.pluginRegistry = plugins
+        engine.pluginStateChanged = { [weak self] in
+            guard let self else { return }
+            // A plug-in finished loading (or the sample rate changed): rebuild the graph so
+            // latency and faces are right. Not an edit, so no undo entry.
+            self.engine.apply(self.project)
+            self.structureVersion += 1
+        }
         engine.apply(project)
         rebuildLives()
+        pushMIDITarget()
+    }
+
+    /// MIDI from keyboards goes to the armed track if there is one, else the selected track.
+    private func pushMIDITarget() {
+        let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
+        engine.post(.midiTarget(armed ?? selectedChannelID))
     }
 
     // MARK: Observable boxes
@@ -108,6 +132,12 @@ final class Session: ObservableObject {
         store.scheduleAutosave(newProject)
         rebuildLives()
         structureVersion += 1
+        pushMIDITarget()
+    }
+
+    func select(_ channelID: UUID?) {
+        selectedChannelID = channelID
+        pushMIDITarget()
     }
 
     func undo() {
@@ -282,10 +312,16 @@ final class Session: ObservableObject {
 
     func rackCount(_ channelID: UUID) -> Int { project.track(channelID)?.rack.loadedCount ?? 0 }
 
-    func openRack(_ channelID: UUID) {
-        selectedChannelID = channelID
+    func openRack(_ channelID: UUID, section: PluginKind = .audioEffect) {
+        select(channelID)
         openRackChannelID = channelID
+        rackSection = section
         rackBank = 0
+    }
+
+    func toggleRack(_ channelID: UUID, section: PluginKind) {
+        if openRackChannelID == channelID && rackSection == section { closeRack() }
+        else { openRack(channelID, section: section) }
     }
 
     func closeRack() {
@@ -294,17 +330,97 @@ final class Session: ObservableObject {
     }
 
     @discardableResult
-    func loadEffect(typeID: String, channelID: UUID, into index: Int?) -> Rack.RackError? {
+    func loadEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
         var error: Rack.RackError?
-        edit("Load \(EffectCatalog.descriptor(for: typeID)?.displayName ?? typeID)") { p in
+        edit("Load \(source.displayName)") { p in
             p.update(channelID) { t in
                 do {
-                    if let index { try t.rack.load(typeID: typeID, into: index) }
-                    else { try t.rack.add(typeID: typeID) }
+                    if let index { try t.rack.load(source, into: index) }
+                    else { try t.rack.add(source) }
                 } catch let e as Rack.RackError { error = e } catch {}
             }
         }
         return error
+    }
+
+    @discardableResult
+    func loadEffect(typeID: String, channelID: UUID, into index: Int?) -> Rack.RackError? {
+        loadEffect(.internalModule(typeID: typeID), channelID: channelID, into: index)
+    }
+
+    // MARK: MIDI FX (green slots) and the instrument
+
+    @discardableResult
+    func loadMidiEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
+        var error: Rack.RackError?
+        edit("Load MIDI FX \(source.displayName)") { p in
+            p.update(channelID) { t in
+                do {
+                    if let index { try t.midiRack.load(source, into: index) }
+                    else { try t.midiRack.add(source) }
+                } catch let e as Rack.RackError { error = e } catch {}
+            }
+        }
+        return error
+    }
+
+    func removeMidiEffect(channelID: UUID, at index: Int) {
+        edit("Remove MIDI FX") { p in p.update(channelID) { try? $0.midiRack.remove(at: index) } }
+    }
+
+    func moveMidiEffect(channelID: UUID, from: Int, to: Int) {
+        edit("Reorder MIDI FX") { p in p.update(channelID) { try? $0.midiRack.move(from: from, to: to) } }
+    }
+
+    func setMidiBypass(channelID: UUID, at index: Int, _ bypassed: Bool) {
+        edit(bypassed ? "Bypass MIDI FX" : "Enable MIDI FX") { p in p.update(channelID) { $0.midiRack.slots[index]?.bypassed = bypassed } }
+    }
+
+    func setInstrument(_ source: PluginSource?, channelID: UUID) {
+        edit(source == nil ? "Remove instrument" : "Load \(source!.displayName)") { p in
+            p.update(channelID) { t in
+                guard t.supportsInstrument else { return }
+                if let source { t.instrument = InstrumentSlot(source: source) } else { t.instrument = nil }
+            }
+        }
+    }
+
+    /// Adds `source` to the selected track in the section that fits its kind (browser taps).
+    @discardableResult
+    func addToSelectedTrack(_ source: PluginSource, kind: PluginKind) -> String {
+        guard let id = selectedChannelID ?? project.tracks.first?.id, let t = project.track(id) else { return "No track selected" }
+        switch kind {
+        case .instrument:
+            guard t.supportsInstrument else { return "\(t.name) cannot hold an instrument" }
+            setInstrument(source, channelID: id)
+            return "\(source.displayName) → \(t.name) INSTRUMENT"
+        case .midiEffect:
+            guard t.supportsInstrument else { return "\(t.name) cannot hold MIDI FX" }
+            if loadMidiEffect(source, channelID: id, into: nil) == .full { return "\(t.name) MIDI FX is full (8/8)" }
+            return "\(source.displayName) → \(t.name) MIDI FX"
+        case .audioEffect:
+            if loadEffect(source, channelID: id, into: nil) == .full { return "\(t.name) AUDIO FX is full (8/8)" }
+            return "\(source.displayName) → \(t.name) AUDIO FX"
+        }
+    }
+
+    // MARK: Plug-in windows
+
+    func openPluginWindow(_ instanceID: UUID) {
+        if !openPluginWindows.contains(instanceID) { openPluginWindows.append(instanceID) }
+    }
+
+    func closePluginWindow(_ instanceID: UUID) {
+        openPluginWindows.removeAll { $0 == instanceID }
+    }
+
+    func hideAllPluginWindows() { openPluginWindows.removeAll() }
+
+    func flash(_ message: String) {
+        transientMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            if self?.transientMessage == message { self?.transientMessage = nil }
+        }
     }
 
     func removeEffect(channelID: UUID, at index: Int) {
@@ -354,7 +470,7 @@ final class Session: ObservableObject {
 
     func removeTrack(_ id: UUID) {
         edit("Remove track") { p in p.tracks.removeAll { $0.id == id } }
-        if selectedChannelID == id { selectedChannelID = project.tracks.first?.id }
+        if selectedChannelID == id { select(project.tracks.first?.id) }
         if openRackChannelID == id { openRackChannelID = nil }
     }
 
@@ -365,9 +481,24 @@ final class Session: ObservableObject {
     func returnToStart() { engine.post(.returnToStart) }
     func togglePlay(isPlaying: Bool) { isPlaying ? stop() : play() }
 
+    func toggleLoop() {
+        edit(project.transport.loopEnabled ? "Cycle off" : "Cycle on") { $0.transport.loopEnabled.toggle() }
+        flash(project.transport.loopEnabled ? "CYCLE ON" : "CYCLE OFF")
+    }
+
+    /// Move the playhead by whole bars from where it is now (the last published position).
+    func nudge(bars: Int) {
+        let t = engine.publishedTransport
+        let beatsPerBar = Double(max(project.timeSignature.beatsPerBar, 1))
+        let currentBar = floor(t.positionBeats / beatsPerBar)
+        let target = max(0, (currentBar + Double(bars)) * beatsPerBar)
+        engine.post(.locate(beats: target))
+    }
+
     // MARK: Files
 
     func save() {
+        engine.collectPluginStates(into: &project)
         do {
             try store.save(project)
             lastSaveError = nil
@@ -381,7 +512,7 @@ final class Session: ObservableObject {
             let p = try store.load(url)
             history.clear()
             commit(p)
-            selectedChannelID = p.tracks.first?.id
+            select(p.tracks.first?.id)
             openRackChannelID = nil
         } catch {
             lastSaveError = error.localizedDescription
@@ -391,7 +522,7 @@ final class Session: ObservableObject {
     func newProject() {
         history.clear()
         commit(Project.new())
-        selectedChannelID = project.tracks.first?.id
+        select(project.tracks.first?.id)
         openRackChannelID = nil
     }
 
@@ -400,7 +531,7 @@ final class Session: ObservableObject {
         recoveryOffer = nil
         history.clear()
         commit(p)
-        selectedChannelID = p.tracks.first?.id
+        select(p.tracks.first?.id)
     }
 
     func declineRecovery() { recoveryOffer = nil }
@@ -425,6 +556,8 @@ final class ChannelLive: ObservableObject {
     @Published var armed: Bool
     @Published var monitor: MonitorMode
     @Published var rackCount: Int
+    @Published var midiCount: Int
+    @Published var instrumentName: String?
     @Published var chainBypassed: Bool
     @Published var testSignalOn: Bool
     let kind: TrackKind
@@ -440,6 +573,8 @@ final class ChannelLive: ObservableObject {
         armed = track.recordArmed
         monitor = track.monitor
         rackCount = track.rack.loadedCount
+        midiCount = track.midiRack.loadedCount
+        instrumentName = track.instrument?.displayName
         chainBypassed = track.rack.chainBypassed
         testSignalOn = track.testSignal != nil
         kind = track.kind
@@ -457,6 +592,8 @@ final class ChannelLive: ObservableObject {
         if armed != track.recordArmed { armed = track.recordArmed }
         if monitor != track.monitor { monitor = track.monitor }
         if rackCount != track.rack.loadedCount { rackCount = track.rack.loadedCount }
+        if midiCount != track.midiRack.loadedCount { midiCount = track.midiRack.loadedCount }
+        if instrumentName != track.instrument?.displayName { instrumentName = track.instrument?.displayName }
         if chainBypassed != track.rack.chainBypassed { chainBypassed = track.rack.chainBypassed }
         let tone = track.testSignal != nil
         if testSignalOn != tone { testSignalOn = tone }

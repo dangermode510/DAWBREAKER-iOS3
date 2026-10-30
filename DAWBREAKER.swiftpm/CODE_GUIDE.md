@@ -10,19 +10,25 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Catalog/ParameterMap.swift` | **The one parameter map.** `ParameterID`, `ParameterSpec` (range, default, unit, taper, formatting), `Gain` helpers. Knobs, labels, MIDI, presets and DSP all read from here. |
 | `Catalog/EffectCatalog.swift` | Every loadable rack effect (`ProcessorDescriptor`), the browser's planned list, and the TRIM module's DSP. |
 | `Model/Project.swift` | The project value: tracks, buses, master, racks, slots, chain presets. All the rules about what a valid project is (eight slots, stable instance IDs). |
+| `Model/Plugins.swift` | `PluginSource` (internal module or AUv3), `AUv3Component`, the instrument slot and the green MIDI FX chain. |
 | `Model/ProjectStore.swift` | Files: save, open, autosave, recovery, chain presets. `UndoHistory`. |
 | `Model/Session.swift` | The edit funnel. Every change goes through here: undo, project value, engine hand-off, autosave, the small observable boxes views watch (`ChannelLive`, `ParameterLive`). |
 | `Engine/AudioProcessor.swift` | What a rack effect looks like to the engine, and `SmoothedValue`. |
 | `Engine/AudioGraph.swift` | The realtime graph: `ChannelNode`, `SlotNode`, `GraphSnapshot` and its `render`. |
 | `Engine/AudioEngine.swift` | iOS audio, the snapshot hand-over, the parameter mailbox, the transport, telemetry publishing. |
 | `Engine/RealtimeLock.swift` | The audio-safe lock, fixed sample buffers, the integer sample delay. |
+| `Engine/AUv3Host.swift` | Loads an AUv3 and drives its render block from our graph; `AUv3EffectProcessor` for rack slots. |
+| `Engine/PluginRegistry.swift` | Scans the AUv3s installed on the iPad, grouped by company. |
+| `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |
 | `UI/Hardware.swift` | Colors and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
 | `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders, audio settings. |
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
-| `UI/EffectBrowserView.swift` | The searchable effect browser. |
+| `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
+| `UI/PluginWindowView.swift` | An AUv3's own view, in a sheet. |
+| `UI/Shortcuts.swift` | The keyboard-shortcut table, the hidden key layer, the list in Settings. |
 | `Tests/SelfTest.swift` | Checks the core rules at launch in debug builds. |
 
 ## The rules that keep it fast and honest

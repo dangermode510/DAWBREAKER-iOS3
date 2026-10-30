@@ -2,6 +2,16 @@
 
 Documented once, here, so nothing changes silently (brief, section C).
 
+## Per track (software instrument)
+
+```
+MIDI in  ->  MIDI FX slot 1..8 (green)  ->  INSTRUMENT  ->  [audio path below]
+```
+
+MIDI FX run in slot order; a bypassed or not-yet-loaded unit is skipped (events pass
+through). MIDI input is routed to the armed track's instrument, or the selected track's
+when none is armed.
+
 ## Per track
 
 ```
@@ -41,7 +51,10 @@ in --+--> [delay = module latency] --> dry --+
 
 - Modules whose wet is in phase with their input (`dryWetIsCorrelated = true`: gain, EQ,
   saturation, dynamics) mix with a **linear** law: `out = wet·w + dry·(1-w)`.
-- Decorrelated modules (reverb, long delay) mix with an **equal-power** law.
+- Decorrelated modules (reverb, long delay) mix with an **equal-power** law. AUv3 effects
+  use equal-power because their wet/dry relationship is unknown.
+- AUv3 latency (`AUAudioUnit.latency`) is read when the unit finishes loading and the slot's
+  dry delay is rebuilt to match.
 - Bypass multiplies `w` by an in-circuit gain that fades over 30 ms; when it reaches 0 the
   module's DSP is skipped and only the delayed dry passes.
 - Chain bypass sets every slot's in-circuit gain, so it is the same click-free, time-aligned

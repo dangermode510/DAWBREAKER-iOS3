@@ -95,7 +95,12 @@ struct Track: Codable, Equatable, Identifiable {
     var solo = false
     var recordArmed = false
     var monitor: MonitorMode = .auto
-    var sendLevels: [Double] = [0, 0, 0] // dB-ish 0…1 linear for sends A, B, C
+    var sendLevels: [Double] = [0, 0, 0] // 0…1 linear for sends A, B, C
+    /// Green slots: MIDI processors, before the instrument.
+    var midiRack: MidiRack = MidiRack()
+    /// The instrument (software instrument tracks). nil on audio tracks and buses.
+    var instrument: InstrumentSlot? = nil
+    /// Blue slots: the eight audio inserts, after the instrument / recording.
     var rack: Rack = Rack()
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
@@ -108,6 +113,8 @@ struct Track: Codable, Equatable, Identifiable {
     }
 
     var supportsInserts: Bool { true }   // every channel kind supports the eight-slot rack
+    /// Instruments and MIDI FX make sense on tracks, not on buses or the master.
+    var supportsInstrument: Bool { kind == .audio || kind == .midi }
 }
 
 struct TestSignal: Codable, Equatable {
@@ -140,19 +147,35 @@ struct Rack: Codable, Equatable {
     /// ask). Refuses a ninth effect when loading into an empty slot of a full rack cannot
     /// happen by construction, so `.full` only fires from `add`.
     @discardableResult
-    mutating func load(typeID: String, into index: Int) throws -> RackSlot {
+    mutating func load(_ source: PluginSource, into index: Int) throws -> RackSlot {
         guard slots.indices.contains(index) else { throw RackError.badIndex }
-        guard let d = EffectCatalog.descriptor(for: typeID) else { throw RackError.unknownEffect }
-        let slot = RackSlot(processorType: typeID, parameters: d.defaults)
+        var parameters = ParameterValues()
+        if case .internalModule(let typeID) = source {
+            guard let d = EffectCatalog.descriptor(for: typeID) else { throw RackError.unknownEffect }
+            parameters = d.defaults
+        } else if let c = source.auv3Component, c.kind != .audioEffect {
+            throw RackError.unknownEffect   // an instrument or MIDI processor is not an audio insert
+        }
+        let slot = RackSlot(source: source, parameters: parameters)
         slots[index] = slot
         return slot
     }
 
+    @discardableResult
+    mutating func load(typeID: String, into index: Int) throws -> RackSlot {
+        try load(.internalModule(typeID: typeID), into: index)
+    }
+
     /// Put the effect in the first empty slot; throws `.full` at eight.
     @discardableResult
-    mutating func add(typeID: String) throws -> RackSlot {
+    mutating func add(_ source: PluginSource) throws -> RackSlot {
         guard let i = firstEmptyIndex else { throw RackError.full }
-        return try load(typeID: typeID, into: i)
+        return try load(source, into: i)
+    }
+
+    @discardableResult
+    mutating func add(typeID: String) throws -> RackSlot {
+        try add(.internalModule(typeID: typeID))
     }
 
     mutating func remove(at index: Int) throws {
@@ -196,7 +219,7 @@ struct Rack: Codable, Equatable {
 struct RackSlot: Codable, Equatable, Identifiable {
     var id: UUID { instanceID }
     var instanceID: UUID = UUID()
-    var processorType: String
+    var source: PluginSource
     var parameters: ParameterValues
     var dryWet: Double = 1          // 0 = dry, 1 = wet
     var bypassed = false
@@ -205,9 +228,13 @@ struct RackSlot: Codable, Equatable, Identifiable {
     var sidechainSource: UUID? = nil
     /// A/B compare: the other setting bank. nil until the user touches B.
     var alternateParameters: ParameterValues? = nil
+    /// `AUAudioUnit.fullState` for AUv3 inserts, so they reopen where they were.
+    var auState: Data? = nil
 
-    var descriptor: ProcessorDescriptor? { EffectCatalog.descriptor(for: processorType) }
-    var displayName: String { descriptor?.displayName ?? processorType }
+    /// Internal modules only; nil for an AUv3.
+    var processorType: String { source.internalTypeID ?? "auv3" }
+    var descriptor: ProcessorDescriptor? { source.internalTypeID.flatMap { EffectCatalog.descriptor(for: $0) } }
+    var displayName: String { source.displayName }
 }
 
 // MARK: - A saved chain (.dbchain)

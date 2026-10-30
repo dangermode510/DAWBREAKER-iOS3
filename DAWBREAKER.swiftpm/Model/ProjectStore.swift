@@ -129,11 +129,17 @@ final class ProjectStore {
                 while slots.count < Rack.slotCount { slots.append(nil) }
                 t.rack.slots = slots
             }
-            // Drop modules whose effect no longer exists rather than loading a pass-through.
+            // Drop internal modules whose effect no longer exists rather than loading a
+            // pass-through. AUv3 slots stay: a missing plug-in is shown as MISSING.
             for i in t.rack.slots.indices {
-                if let s = t.rack.slots[i], EffectCatalog.descriptor(for: s.processorType) == nil {
+                if let s = t.rack.slots[i], let typeID = s.source.internalTypeID, EffectCatalog.descriptor(for: typeID) == nil {
                     t.rack.slots[i] = nil
                 }
+            }
+            if t.midiRack.slots.count != MidiRack.slotCount {
+                var slots = Array(t.midiRack.slots.prefix(MidiRack.slotCount))
+                while slots.count < MidiRack.slotCount { slots.append(nil) }
+                t.midiRack.slots = slots
             }
         }
         for i in p.tracks.indices { repair(&p.tracks[i]) }

@@ -4,9 +4,10 @@ An original multitrack DAW for iPad by Danger Audio: an analog-console mixer wit
 eight-slot effect rack on every track, stock instruments and effects with hardware-style
 faces, and meters that only ever show what the audio engine measured.
 
-**Status: Milestone 1 of 5.** The console, the per-track rack, the project model, the
-realtime engine and the first module (TRIM) are built. Recording, instruments, the
-remaining pages and the effect catalog follow. See `docs/STATUS.md` for the honest matrix.
+**Status: Milestone 1.5 of 5.** The console, the project model, the realtime engine, the
+first module (TRIM), and per-track MIDI FX (green) / INSTRUMENT / AUDIO FX (blue) slots
+with AUv3 hosting and a plug-in browser by company are built. Recording, the internal
+instruments and effects, and the remaining pages follow. See `docs/STATUS.md`.
 
 ## Open it
 

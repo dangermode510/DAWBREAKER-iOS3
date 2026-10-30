@@ -1,0 +1,87 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import Foundation
+
+// MARK: - What is installed on this iPad
+//
+// Scans the system's Audio Unit registry for v3 instruments, MIDI processors and audio
+// effects, groups them by company name, and rescans when an app is installed or removed.
+// Main thread only; the engine never touches this.
+
+struct InstalledPlugin: Identifiable, Hashable {
+    var id: String { component.fourCharCodes }
+    let component: AUv3Component
+    let kind: PluginKind
+    let isSandboxSafe: Bool
+}
+
+struct PluginCompany: Identifiable {
+    var id: String { name }
+    let name: String
+    let plugins: [InstalledPlugin]
+}
+
+final class PluginRegistry: ObservableObject {
+    @Published private(set) var instruments: [PluginCompany] = []
+    @Published private(set) var midiEffects: [PluginCompany] = []
+    @Published private(set) var audioEffects: [PluginCompany] = []
+    @Published private(set) var totalCount = 0
+    @Published private(set) var lastScan: Date? = nil
+
+    private var observer: NSObjectProtocol?
+
+    init() {
+        rescan()
+        observer = NotificationCenter.default.addObserver(
+            forName: AVAudioUnitComponentManager.registrationsChangedNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.rescan() }
+    }
+
+    func companies(for kind: PluginKind) -> [PluginCompany] {
+        switch kind {
+        case .instrument: return instruments
+        case .midiEffect: return midiEffects
+        case .audioEffect: return audioEffects
+        }
+    }
+
+    func isInstalled(_ c: AUv3Component) -> Bool {
+        let all = instruments + midiEffects + audioEffects
+        return all.contains { company in
+            company.plugins.contains { $0.component.type == c.type && $0.component.subType == c.subType && $0.component.manufacturer == c.manufacturer }
+        }
+    }
+
+    func rescan() {
+        let manager = AVAudioUnitComponentManager.shared()
+        var byKind: [PluginKind: [InstalledPlugin]] = [:]
+        for kind in PluginKind.allCases {
+            for type in kind.audioUnitTypes {
+                let wanted = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0,
+                                                      componentFlags: 0, componentFlagsMask: 0)
+                for c in manager.components(matching: wanted) {
+                    // Only v3 app extensions: that is what "the AUv3s on this iPad" means.
+                    // Apple's built-in v2 units are not listed.
+                    let d = c.audioComponentDescription
+                    guard d.componentFlags & AudioComponentFlags.isV3AudioUnit.rawValue != 0 else { continue }
+                    let comp = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
+                                             name: c.name, manufacturerName: c.manufacturerName, version: UInt32(truncatingIfNeeded: c.version))
+                    byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe))
+                }
+            }
+        }
+        func grouped(_ list: [InstalledPlugin]) -> [PluginCompany] {
+            var map: [String: [InstalledPlugin]] = [:]
+            for p in list { map[p.component.manufacturerName, default: []].append(p) }
+            return map.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { name in
+                PluginCompany(name: name, plugins: map[name]!.sorted { $0.component.name.localizedCaseInsensitiveCompare($1.component.name) == .orderedAscending })
+            }
+        }
+        instruments = grouped(byKind[.instrument] ?? [])
+        midiEffects = grouped(byKind[.midiEffect] ?? [])
+        audioEffects = grouped(byKind[.audioEffect] ?? [])
+        totalCount = (byKind[.instrument]?.count ?? 0) + (byKind[.midiEffect]?.count ?? 0) + (byKind[.audioEffect]?.count ?? 0)
+        lastScan = Date()
+    }
+}

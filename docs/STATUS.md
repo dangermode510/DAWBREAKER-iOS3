@@ -3,7 +3,7 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1 (first commit).
+Last updated: Milestone 1.5 (plug-in slots, AUv3 hosting, browser, shortcuts).
 
 ## Milestones (from the handoff brief, section I)
 
@@ -40,11 +40,36 @@ Last updated: Milestone 1 (first commit).
 | Labelled TEST SIGNAL per track | Working | Design-preview only, off by default, amber when on. |
 | Audio settings: actual sample rate / buffer, overruns, display drops | Working | Shown in ⚙. |
 | Self-test at launch (debug builds) | Working | `Tests/SelfTest.swift`. |
+| MIDI FX (green) and AUDIO FX (blue) keys on every track strip | Working | Green opens the MIDI chain with the instrument bar under it; blue opens the eight audio inserts with the instrument bar above. |
+| Instrument slot per track (software-instrument and audio tracks) | Working | Buses and master refuse instruments. |
+| MIDI FX chain: eight green slots, bypass, reorder, remove | Working (model/UI) | AUv3 MIDI processors are hosted; internal ones (ARP, CHORD, …) are Milestone 3. |
+| AUv3 scan: instruments, MIDI FX, audio FX on this iPad, by company | Working | `Engine/PluginRegistry.swift`; rescans when apps are installed. |
+| Left BROWSER panel (Y): INTERNAL + EXTERNAL lists, tap adds to selected track | Working | |
+| Audio-effect browser categories (Amps and Pedals … Utility); MIDI categories (Arpeggiator … Velocity Processor) | Working | Internal entries listed greyed until built. |
+| AUv3 audio effects hosted in rack slots (real render block, latency compensated) | Written | `Engine/AUv3Host.swift`. Needs on-device confirmation with real extensions. |
+| AUv3 instruments hosted, played from external MIDI keyboards | Written | MIDI goes to the armed track's instrument, else the selected track's. |
+| AUv3 MIDI processors chained before the instrument | Written, experimental | Depends on each extension implementing `midiOutputEventBlock`; verify per plug-in. |
+| AUv3 state saved and restored with the project (`fullState`) | Working | Collected on SAVE. |
+| AUv3 custom UI window (OPEN UI, V hides all) | Written | Shown as a sheet; one window at a time. |
+| LOADING / READY / MISSING / FAILED shown on every AUv3 face | Working | A missing plug-in never pretends to be a working module. |
+| Keyboard shortcuts (full list in ⚙ › Keyboard shortcuts) | Working | Keys for unbuilt features say so on screen. |
 | ARRANGE / PIANO ROLL / STEP / CLIPS / LIBRARY | Placeholder | Labelled "NOT BUILT YET", no imitation controls. |
 | Record button, EXPORT | Disabled | Milestone 4. |
 | Input trim knob on the strip | In inspector | The approved strip art has no trim knob; it lives behind the track name. |
 
 ## Known limitations in this commit
+
+- AUv3 hosting has not been exercised on hardware yet. Instantiation, format negotiation
+  (mono-only units are summed to stereo input), latency and `fullState` restore all need a
+  pass with real extensions. Extensions that need a different sample rate or channel layout
+  will report FAILED with the error text.
+- AUv3 MIDI processors: chaining relies on the extension's MIDI output block being called
+  during render; units that only emit MIDI through other means will not pass events on.
+- Generic parameter controls for AUv3s without a custom view are Milestone 3; the window
+  says so.
+- Instruments without MIDI input (no keyboard, no editor yet) are silent by design.
+- Sample-rate change rebuilds every processor and reloads every AUv3 (state carried over);
+  there is a short gap while they reload.
 
 - Not compiled or run on hardware yet (no Mac in the loop). The GitHub Actions build is the
   first compile. Expect first-build fixes.

@@ -92,10 +92,21 @@ private struct StripBody: View {
                     .environmentObject(session)
             }
 
-            HardwareKey(title: "RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 96, height: 26) {
-                if rackOpen { session.closeRack() } else { session.openRack(channelID) }
+            // Green: MIDI FX (before the instrument). Blue: AUDIO FX (the eight inserts).
+            if live.kind == .audio || live.kind == .midi {
+                HardwareKey(title: "MIDI FX \(live.midiCount)/\(MidiRack.slotCount)", highlighted: rackOpen && session.rackSection == .midiEffect,
+                            width: 100, height: 24, tint: Hardware.capGreen) {
+                    session.toggleRack(channelID, section: .midiEffect)
+                }
+                .accessibilityHint("Opens this track's MIDI effects and instrument")
+            } else {
+                Spacer().frame(height: 24)
             }
-            .accessibilityHint("Opens this track's eight-slot effect rack")
+            HardwareKey(title: "AUDIO FX \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen && session.rackSection == .audioEffect,
+                        width: 100, height: 24, tint: Hardware.capBlue) {
+                session.toggleRack(channelID, section: .audioEffect)
+            }
+            .accessibilityHint("Opens this track's eight audio effect slots")
 
             // PAN
             HardwareKnob(
@@ -139,11 +150,11 @@ private struct StripBody: View {
 
             // Meter + fader
             HStack(alignment: .top, spacing: 6) {
-                LEDMeterView(meter: meter, height: 176, stereo: true)
+                LEDMeterView(meter: meter, height: 166, stereo: true)
                     .padding(.top, 2)
                 LongFader(
                     decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                    height: 180,
+                    height: 170,
                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Fader") }
                 )
             }
@@ -160,7 +171,7 @@ private struct StripBody: View {
                 )
         )
         .contentShape(Rectangle())
-        .onTapGesture { session.selectedChannelID = channelID }
+        .onTapGesture { session.select(channelID) }
     }
 }
 
@@ -196,8 +207,8 @@ private struct MasterBody: View {
                 VUMeterView(meter: meter, caption: "R").frame(width: 92, height: 62)
             }
             .padding(.bottom, 10)
-            HardwareKey(title: "RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26) {
-                if rackOpen { session.closeRack() } else { session.openRack(channelID) }
+            HardwareKey(title: "AUDIO FX \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26, tint: Hardware.capBlue) {
+                session.toggleRack(channelID, section: .audioEffect)
             }
             HardwareKnob(
                 value: Binding(get: { monitorLevel }, set: { monitorLevel = $0; session.setMonitorLevel($0) }),

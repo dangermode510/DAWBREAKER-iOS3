@@ -1,0 +1,292 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AudioToolbox
+import AVFoundation
+import Foundation
+import UIKit
+
+// MARK: - Hosting Audio Unit v3 extensions
+//
+// DAWBREAKER renders its own graph (AVAudioSourceNode), so AUv3s are driven directly through
+// their render blocks rather than wired into an AVAudioEngine chain. One `AUv3Unit` loads
+// one extension (out of process, as iOS requires), prepares it for our format and block size,
+// and hands the audio thread a cached render block, MIDI schedule block and latency. Loading
+// is asynchronous: until the unit is READY the slot passes dry audio through and its face
+// says LOADING; if the extension is not on this iPad the face says MISSING. Neither state is
+// ever hidden behind a working-looking module.
+//
+// Audio thread rules hold here too: the pull-input and MIDI-output closures are created once
+// at load, never per block, and every buffer they touch is preallocated.
+
+final class AUv3Unit {
+    enum State: Equatable {
+        case loading, ready, missing, failed(String)
+        var label: String {
+            switch self {
+            case .loading: return "LOADING"
+            case .ready: return "READY"
+            case .missing: return "MISSING"
+            case .failed(let m): return "FAILED: \(m)"
+            }
+        }
+    }
+
+    let component: AUv3Component
+    let kind: PluginKind
+    private(set) var audioUnit: AUAudioUnit?
+    /// Main-thread readable state; the audio thread uses the cached copy below.
+    private(set) var state: State = .loading
+    private(set) var latencySamples = 0
+    var stateChanged: ((State) -> Void)?
+
+    private let lock = RealtimeLock()
+    private var renderBlock: AURenderBlock?
+    private var scheduleMIDI: AUScheduleMIDIEventBlock?
+    private var sharedReady = false
+    // Audio thread's cached view.
+    private var cachedReady = false
+    private var cachedRender: AURenderBlock?
+    private var cachedScheduleMIDI: AUScheduleMIDIEventBlock?
+
+    // Preallocated I/O for the render call.
+    private let inL: SampleBuffer
+    private let inR: SampleBuffer
+    private let outputList: UnsafeMutableAudioBufferListPointer
+    private var pullInput: AURenderPullInputBlock?
+    private var sampleTime: Double = 0
+    private var inputFrames = 0
+
+    // MIDI output capture (MIDI processors), filled by the unit during render.
+    private let midiOutCapacity = 512
+    private var midiOut: [MIDIEventBytes]
+    private var midiOutCount = 0
+
+    struct MIDIEventBytes {
+        var sampleOffset: Int32 = 0
+        var length: Int = 0
+        var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
+    }
+
+    init(component: AUv3Component, kind: PluginKind, maximumFrames: Int) {
+        self.component = component
+        self.kind = kind
+        inL = SampleBuffer(capacity: maximumFrames)
+        inR = SampleBuffer(capacity: maximumFrames)
+        outputList = AudioBufferList.allocate(maximumBuffers: 2)
+        midiOut = Array(repeating: MIDIEventBytes(), count: midiOutCapacity)
+        for i in 0..<2 {
+            outputList[i].mNumberChannels = 1
+            outputList[i].mDataByteSize = 0
+            outputList[i].mData = nil
+        }
+    }
+
+    deinit {
+        audioUnit?.deallocateRenderResources()
+        free(outputList.unsafeMutablePointer)
+    }
+
+    // MARK: Loading (main thread)
+
+    func load(sampleRate: Double, maximumFrames: Int, savedState: Data?, installed: Bool) {
+        guard installed else {
+            setState(.missing)
+            return
+        }
+        let desc = component.description
+        AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { [weak self] unit, error in
+          // The completion may arrive on any queue; everything below is main-thread work.
+          DispatchQueue.main.async {
+            guard let self else { return }
+            guard let unit else {
+                self.setState(.failed(error?.localizedDescription ?? "could not load"))
+                return
+            }
+            do {
+                let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+                if unit.inputBusses.count > 0 { try unit.inputBusses[0].setFormat(format) }
+                if unit.outputBusses.count > 0 { try unit.outputBusses[0].setFormat(format) }
+                unit.maximumFramesToRender = AUAudioFrameCount(maximumFrames)
+                if let savedState, let plist = try? PropertyListSerialization.propertyList(from: savedState, format: nil) as? [String: Any] {
+                    unit.fullState = plist
+                }
+                try unit.allocateRenderResources()
+                self.audioUnit = unit
+                self.latencySamples = Int((unit.latency * sampleRate).rounded())
+                self.installBlocks(unit)
+                self.setState(.ready)
+            } catch {
+                self.setState(.failed(error.localizedDescription))
+            }
+          }
+        }
+    }
+
+    private func installBlocks(_ unit: AUAudioUnit) {
+        let render = unit.renderBlock
+        let schedule = unit.scheduleMIDIEventBlock
+        // Pull block for effects: hands the unit the input we copied before the call.
+        let inLp = inL.pointer, inRp = inR.pointer
+        let pull: AURenderPullInputBlock = { [unowned self] _, _, frameCount, _, inputData in
+            let list = UnsafeMutableAudioBufferListPointer(inputData)
+            let n = min(Int(frameCount), self.inputFrames)
+            if list.count >= 2 {
+                if let d = list[0].mData { d.assumingMemoryBound(to: Float.self).update(from: inLp, count: n) }
+                if let d = list[1].mData { d.assumingMemoryBound(to: Float.self).update(from: inRp, count: n) }
+            } else if list.count == 1, let d = list[0].mData {
+                let p = d.assumingMemoryBound(to: Float.self)
+                for i in 0..<n { p[i] = (inLp[i] + inRp[i]) * 0.5 }
+            }
+            return noErr
+        }
+        if kind == .midiEffect {
+            unit.midiOutputEventBlock = { [unowned self] sampleTime, _, length, bytes in
+                guard self.midiOutCount < self.midiOutCapacity, length > 0 else { return noErr }
+                var e = MIDIEventBytes()
+                e.sampleOffset = Int32(max(0, sampleTime - Int64(self.sampleTime)))
+                e.length = min(Int(length), 3)
+                e.b0 = bytes[0]
+                if length > 1 { e.b1 = bytes[1] }
+                if length > 2 { e.b2 = bytes[2] }
+                self.midiOut[self.midiOutCount] = e
+                self.midiOutCount += 1
+                return noErr
+            }
+        }
+        lock.withLock {
+            renderBlock = render
+            scheduleMIDI = schedule
+            pullInput = pull
+            sharedReady = true
+        }
+    }
+
+    private func setState(_ s: State) {
+        state = s
+        stateChanged?(s)
+    }
+
+    /// Main thread. The unit's state as a property list, for the project file.
+    func currentStateData() -> Data? {
+        guard let unit = audioUnit, let plist = unit.fullState else { return nil }
+        return try? PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+    }
+
+    /// Main thread. The extension's own UI, if it has one.
+    func requestViewController(_ completion: @escaping (UIViewController?) -> Void) {
+        guard let unit = audioUnit else { completion(nil); return }
+        unit.requestViewController { vc in DispatchQueue.main.async { completion(vc) } }
+    }
+
+    // MARK: Audio thread
+
+    /// Refreshes the cached blocks if the main thread finished loading. Never waits.
+    @inline(__always) private func refreshCache() {
+        if !cachedReady, lock.tryLock() {
+            if sharedReady {
+                cachedReady = true
+                cachedRender = renderBlock
+                cachedScheduleMIDI = scheduleMIDI
+            }
+            lock.unlock()
+        }
+    }
+
+    var isReadyForAudio: Bool {
+        refreshCache()
+        return cachedReady
+    }
+
+    /// Send MIDI bytes to the unit for this block (instruments and MIDI processors).
+    @inline(__always) func scheduleMIDI(sampleOffset: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8, length: Int) {
+        guard cachedReady, let schedule = cachedScheduleMIDI else { return }
+        var bytes = (b0, b1, b2)
+        withUnsafeBytes(of: &bytes) { raw in
+            let p = raw.baseAddress!.assumingMemoryBound(to: UInt8.self)
+            schedule(AUEventSampleTimeImmediate + AUEventSampleTime(sampleOffset), 0, length, p)
+        }
+    }
+
+    /// Effect: process `block` in place. Instrument / MIDI processor: write into `block`.
+    /// Returns false when the unit is not ready (the caller leaves the audio untouched).
+    @discardableResult
+    func render(_ block: StereoBlock, withInput: Bool) -> Bool {
+        refreshCache()
+        guard cachedReady, let render = cachedRender else { return false }
+        let n = block.frames
+        if withInput {
+            inL.pointer.update(from: block.left, count: min(n, inL.capacity))
+            inR.pointer.update(from: block.right, count: min(n, inR.capacity))
+        }
+        inputFrames = n
+        midiOutCount = 0
+
+        outputList[0].mData = UnsafeMutableRawPointer(block.left)
+        outputList[0].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
+        outputList[0].mNumberChannels = 1
+        outputList[1].mData = UnsafeMutableRawPointer(block.right)
+        outputList[1].mDataByteSize = UInt32(n * MemoryLayout<Float>.size)
+        outputList[1].mNumberChannels = 1
+
+        var flags = AudioUnitRenderActionFlags()
+        var timestamp = AudioTimeStamp()
+        timestamp.mSampleTime = sampleTime
+        timestamp.mFlags = .sampleTimeValid
+        let status = render(&flags, &timestamp, AUAudioFrameCount(n), 0, outputList.unsafeMutablePointer, withInput ? pullInput : nil)
+        sampleTime += Double(n)
+        if status != noErr {
+            // Leave the dry audio in place rather than a buffer of garbage.
+            if withInput {
+                block.left.update(from: inL.pointer, count: n)
+                block.right.update(from: inR.pointer, count: n)
+            } else {
+                block.left.update(repeating: 0, count: n)
+                block.right.update(repeating: 0, count: n)
+            }
+            return false
+        }
+        return true
+    }
+
+    /// MIDI events the unit produced during the last `render` (MIDI processors).
+    @inline(__always) func drainMIDIOutput(_ body: (MIDIEventBytes) -> Void) {
+        for i in 0..<midiOutCount { body(midiOut[i]) }
+        midiOutCount = 0
+    }
+}
+
+// MARK: - AUv3 effect as a rack processor
+
+final class AUv3EffectProcessor: AudioProcessor {
+    let typeID: String
+    let unit: AUv3Unit
+    private var peakL: Float = 0, peakR: Float = 0
+
+    init(unit: AUv3Unit) {
+        self.unit = unit
+        typeID = "auv3:" + unit.component.fourCharCodes
+    }
+
+    var latencySamples: Int { unit.latencySamples }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
+    func reset() { unit.audioUnit?.reset() }
+    func setParameter(_ id: ParameterID, value: Double) {}     // AUv3 parameters live in the unit's own UI
+
+    func process(_ block: StereoBlock) {
+        unit.render(block, withInput: true)
+        let l = block.left, r = block.right
+        var pl = peakL, pr = peakR
+        for i in 0..<block.frames {
+            let a = abs(l[i]), b = abs(r[i])
+            if a > pl { pl = a }
+            if b > pr { pr = b }
+        }
+        peakL = pl; peakR = pr
+    }
+
+    func publishTelemetry(into slot: inout ModuleTelemetry) {
+        slot.peakLeft = peakL
+        slot.peakRight = peakR
+        peakL = 0; peakR = 0
+    }
+}

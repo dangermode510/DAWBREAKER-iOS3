@@ -9,22 +9,31 @@ import Foundation
 // the 74 reference names) lives in docs/STATUS.md as the implementation matrix; an entry
 // moves from that document into this file the day its DSP exists, never before.
 
+/// Audio-effect folders, in browser order (the standard functional grouping).
 enum EffectCategory: String, CaseIterable, Codable {
-    case utility = "UTILITY"
-    case eq = "EQ"
-    case dynamics = "DYNAMICS"
-    case channelStrip = "CHANNEL STRIP"
-    case filter = "FILTER"
-    case distortion = "DISTORTION"
-    case saturation = "SATURATION"
-    case modulation = "MODULATION"
+    case ampsAndPedals = "AMPS AND PEDALS"
     case delay = "DELAY"
-    case reverb = "REVERB"
-    case amps = "AMPS"
-    case vocals = "VOCALS"
-    case pitch = "PITCH"
+    case distortion = "DISTORTION"
+    case dynamics = "DYNAMICS"
+    case eq = "EQ"
+    case filter = "FILTER"
     case imaging = "IMAGING"
-    case analysis = "ANALYSIS"
+    case modulation = "MODULATION"
+    case pitch = "PITCH"
+    case reverb = "REVERB"
+    case utility = "UTILITY"
+}
+
+/// MIDI-effect folders: one specialised menu for altering performances and MIDI data.
+enum MidiEffectCategory: String, CaseIterable, Codable {
+    case arpeggiator = "ARPEGGIATOR"
+    case chordTrigger = "CHORD TRIGGER"
+    case modulator = "MODULATOR"
+    case noteRepeater = "NOTE REPEATER"
+    case randomizer = "RANDOMIZER"
+    case scripter = "SCRIPTER"
+    case transposer = "TRANSPOSER"
+    case velocityProcessor = "VELOCITY PROCESSOR"
 }
 
 struct ProcessorDescriptor {
@@ -85,18 +94,29 @@ enum EffectCatalog {
     /// the user can see what is coming without being able to load a pass-through. The names
     /// come from the handoff brief; the list shrinks as DSP lands.
     static let planned: [(name: String, category: EffectCategory)] = [
-        ("SCULPT", .eq), ("HERITAGE", .eq), ("DESK", .channelStrip),
+        ("AMP ROOM", .ampsAndPedals),
+        ("ECHO", .delay), ("TAPE ECHO", .delay),
+        ("EDGE", .distortion), ("HEAT", .distortion), ("OVER", .distortion), ("CRUSH", .distortion),
         ("PRESS", .dynamics), ("GLUE", .dynamics), ("FAST", .dynamics), ("GLOW", .dynamics),
-        ("BANDPRESS", .dynamics), ("BRICK", .dynamics), ("EDGE", .distortion),
-        ("TRANSIENT", .dynamics), ("SILENCE", .dynamics), ("SIBIL", .vocals),
-        ("TUNE", .vocals), ("NOTE", .pitch), ("SHIFT", .pitch),
+        ("BANDPRESS", .dynamics), ("BRICK", .dynamics), ("TRANSIENT", .dynamics), ("SILENCE", .dynamics),
+        ("SIBIL", .dynamics), ("DESK", .dynamics), ("MASTER", .dynamics),
+        ("SCULPT", .eq), ("HERITAGE", .eq),
+        ("FOLLOW", .filter), ("VOWEL", .filter),
+        ("FIELD", .imaging),
+        ("ENSEMBLE", .modulation), ("MOTION", .modulation), ("SWEEP", .modulation), ("FLANGE", .modulation),
+        ("PULSE FX", .modulation),
+        ("TUNE", .pitch), ("NOTE", .pitch), ("SHIFT", .pitch), ("VOXFORM", .pitch),
         ("SPACE", .reverb), ("IR ROOM", .reverb), ("SPRING", .reverb), ("PLATE", .reverb),
-        ("ECHO", .delay), ("ENSEMBLE", .modulation), ("MOTION", .modulation),
-        ("SWEEP", .modulation), ("FLANGE", .modulation), ("PULSE FX", .modulation),
-        ("HEAT", .saturation), ("REEL", .saturation), ("OVER", .distortion), ("CRUSH", .distortion),
-        ("FOLLOW", .filter), ("VOWEL", .filter), ("AMP ROOM", .amps),
-        ("FIELD", .imaging), ("SCOPE", .analysis), ("SPLIT", .utility), ("RESTORE", .utility),
-        ("TEST", .utility), ("MASTER", .dynamics), ("TUNER", .analysis)
+        ("REEL", .utility), ("SCOPE", .utility), ("SPLIT", .utility), ("RESTORE", .utility),
+        ("TEST", .utility), ("TUNER", .utility)
+    ]
+
+    /// Internal MIDI effects, all planned (Milestone 3). The user's MIDI FX browser shows
+    /// these greyed under their category alongside the installed AUv3 MIDI processors.
+    static let plannedMidi: [(name: String, category: MidiEffectCategory)] = [
+        ("ARP", .arpeggiator), ("CHORD", .chordTrigger), ("CONTROL", .modulator),
+        ("REPEAT", .noteRepeater), ("GROOVE", .randomizer), ("SCRIPT", .scripter),
+        ("KEYMAP", .transposer), ("VELOCITY", .velocityProcessor)
     ]
 }
 

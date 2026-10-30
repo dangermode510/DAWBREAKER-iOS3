@@ -23,7 +23,7 @@ final class SlotNode {
     let instanceID: UUID
     let processor: AudioProcessor
     let correlated: Bool
-    private(set) var dryDelay: SampleDelay
+    private let dryDelay: SampleDelay
     private let dryL: SampleBuffer
     private let dryR: SampleBuffer
 
@@ -48,12 +48,11 @@ final class SlotNode {
         dryR = SampleBuffer(capacity: maximumFrames)
     }
 
-    /// Main thread, after `prepare`, so the dry path matches the reported latency.
-    func refreshLatency() {
-        if dryDelay.delay != processor.latencySamples {
-            dryDelay = SampleDelay(delaySamples: processor.latencySamples)
-        }
-    }
+    /// True when the processor now reports a different latency than this node's dry path
+    /// was built for (an AUv3 that finished loading). The engine then builds a fresh
+    /// SlotNode around the same processor; the delay line is never swapped under the
+    /// audio thread.
+    var latencyIsStale: Bool { dryDelay.delay != processor.latencySamples }
 
     func configureSmoothing(sampleRate: Double) {
         dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
@@ -149,6 +148,8 @@ final class ChannelNode {
     var testToneLevel = SmoothedValue(0)
 
     var telemetry = ChannelTelemetry()
+    /// Peak of the instrument's output since the last publish (audio thread).
+    var instrumentPeak: Float = 0
 
     init(id: UUID, kind: TrackKind, maximumFrames: Int) {
         self.id = id
@@ -170,10 +171,52 @@ final class ChannelNode {
 
     // MARK: Audio thread
 
-    /// Fill this channel's buffers with its source for the block. Milestone 1 has no regions
-    /// yet: the source is silence, or the labelled test tone when the user switched it on.
-    @inline(__always) func renderSource(frames: Int, playing: Bool) {
+    /// Fill this channel's buffers with its source for the block. Milestone 1.5: the
+    /// instrument (an AUv3 played from MIDI input, through the track's MIDI FX chain), or
+    /// the labelled test tone, or silence. Regions arrive with ARRANGE.
+    @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool,
+                                        midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiIsForThisTrack: Bool) {
         let l = left.pointer, r = right.pointer
+        let block = StereoBlock(left: l, right: r, frames: frames)
+
+        // MIDI FX chain: events in, events out, in slot order. A unit that is not ready is
+        // skipped (events pass straight through it).
+        var inCount = midiIsForThisTrack ? midiCount : 0
+        var lastStage: AUv3Unit? = nil
+        for unit in entry.midiUnits {
+            guard let unit, unit.isReadyForAudio else { continue }
+            if let previous = lastStage {
+                previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
+            } else {
+                for i in 0..<inCount {
+                    let e = midi[i]
+                    unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                }
+            }
+            unit.render(block, withInput: false)
+            lastStage = unit
+            inCount = 0
+        }
+
+        if let inst = entry.instrument, inst.isReadyForAudio {
+            if let previous = lastStage {
+                previous.drainMIDIOutput { e in inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
+            } else {
+                for i in 0..<inCount {
+                    let e = midi[i]
+                    inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                }
+            }
+            if !inst.render(block, withInput: false) {
+                left.clear(frames)
+                right.clear(frames)
+            }
+            var pk: Float = 0
+            for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
+            instrumentPeak = max(instrumentPeak, pk)
+            return
+        }
+
         if testToneEnabled || !testToneLevel.isSettled {
             var phase = testTonePhase
             let inc = testToneIncrement
@@ -256,7 +299,12 @@ final class ChannelNode {
 /// (so a reorder on the main thread never changes an array the audio thread is reading).
 struct ChannelEntry {
     let node: ChannelNode
+    /// Blue slots (audio inserts).
     let slots: [SlotNode?]
+    /// Green slots (MIDI processors), bypassed ones already nil.
+    let midiUnits: [AUv3Unit?]
+    /// The instrument, when the track has one.
+    let instrument: AUv3Unit?
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -295,8 +343,11 @@ final class GraphSnapshot {
         return nil
     }
 
-    /// Audio thread. One block, end to end.
-    func render(frames: Int, playing: Bool, monitorLevel: inout SmoothedValue, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+    /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
+    /// routed to the track whose ID is `midiTarget`.
+    func render(frames: Int, playing: Bool, monitorLevel: inout SmoothedValue,
+                midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
+                outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }
@@ -311,7 +362,8 @@ final class GraphSnapshot {
 
         for t in tracks {
             let n = t.node
-            n.renderSource(frames: frames, playing: playing)
+            n.renderSource(entry: t, frames: frames, playing: playing, midi: midi, midiCount: midiCount,
+                           midiIsForThisTrack: midiTarget == n.id)
             n.renderRack(slots: t.slots, frames: frames)
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             n.mix(into: m, frames: frames)

@@ -17,20 +17,29 @@ struct RootView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var page: WorkspacePage = .mixer
     @State private var showSettings = false
+    @State private var showInspector = false
+    @State private var showOpen = false
 
     var body: some View {
         VStack(spacing: 0) {
             TransportBar(showSettings: $showSettings)
             Rectangle().fill(Hardware.seam).frame(height: 2)
-            Group {
-                switch page {
-                case .mixer: MixerView()
-                case .arrange: PageShell(page: .arrange)
-                case .pianoRoll: PageShell(page: .pianoRoll)
-                case .step: PageShell(page: .step)
-                case .clips: PageShell(page: .clips)
-                case .library: PageShell(page: .library)
+            HStack(spacing: 0) {
+                if session.browserVisible {
+                    BrowserPanel(registry: session.plugins)
+                        .transition(.move(edge: .leading))
                 }
+                Group {
+                    switch page {
+                    case .mixer: MixerView()
+                    case .arrange: PageShell(page: .arrange)
+                    case .pianoRoll: PageShell(page: .pianoRoll)
+                    case .step: PageShell(page: .step)
+                    case .clips: PageShell(page: .clips)
+                    case .library: PageShell(page: .library)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Rectangle().fill(Hardware.seam).frame(height: 2)
@@ -38,7 +47,32 @@ struct RootView: View {
         }
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .overlay(alignment: .bottom) {
+            if let m = session.transientMessage {
+                Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.9))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.capAmber))
+                    .padding(.bottom, 64)
+                    .transition(.opacity)
+            }
+        }
+        .background(ShortcutLayer(page: $page, showSettings: $showSettings, showInspector: $showInspector, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showInspector) {
+            if let id = session.selectedChannelID {
+                TrackInspectorView(channelID: id).environmentObject(session)
+            }
+        }
+        .sheet(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
+                             set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
+            PluginWindowView(instanceID: item.id).environmentObject(session)
+        }
+        .confirmationDialog("Open project", isPresented: $showOpen) {
+            ForEach(session.store.listProjects(), id: \.self) { url in
+                Button(url.deletingPathExtension().lastPathComponent) { session.open(url) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
             Button("Start fresh", role: .cancel) { session.declineRecovery() }
@@ -47,6 +81,10 @@ struct RootView: View {
         }
         .onAppear { clock.start() }
     }
+}
+
+private struct PluginWindowID: Identifiable {
+    let id: UUID
 }
 
 // MARK: - Transport bar
@@ -95,18 +133,22 @@ private struct TransportBar: View {
 
             Spacer()
 
-            UndoRedoKeys(history: session.history)
-            HardwareKey(title: "SAVE", icon: "square.and.arrow.down", height: 30) { session.save() }
-            HardwareKey(title: "EXPORT", icon: "square.and.arrow.up", height: 30) {}
-                .disabled(true).opacity(0.4)
-                .accessibilityHint("Export arrives with rendering in Milestone 4")
-            Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 16)).foregroundStyle(Hardware.cream)
-                    .frame(width: 34, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
+            Group {
+                HardwareKey(title: "BROWSER", icon: "sidebar.left", highlighted: session.browserVisible, height: 30) { session.browserVisible.toggle() }
+                    .accessibilityHint("Instruments, MIDI FX and audio FX on this iPad (Y)")
+                UndoRedoKeys(history: session.history)
+                HardwareKey(title: "SAVE", icon: "square.and.arrow.down", height: 30) { session.save() }
+                HardwareKey(title: "EXPORT", icon: "square.and.arrow.up", height: 30) {}
+                    .disabled(true).opacity(0.4)
+                    .accessibilityHint("Export arrives with rendering in Milestone 4")
+                Button { showSettings = true } label: {
+                    Image(systemName: "gearshape.fill").font(.system(size: 16)).foregroundStyle(Hardware.cream)
+                        .frame(width: 34, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 14)
             }
-            .buttonStyle(.plain)
-            .padding(.trailing, 14)
         }
         .frame(height: 54)
         .background(Hardware.rail)
@@ -291,6 +333,7 @@ private struct SettingsView: View {
                     }
                 }
             }
+            Group {
             Divider().background(Hardware.seam)
             EngravedLabel(text: "PROJECT", size: 9)
             HStack {
@@ -306,13 +349,42 @@ private struct SettingsView: View {
                 }
             }
             Text("Projects are saved in Files › On My iPad › DAWBREAKER.").font(.system(size: 10)).foregroundStyle(Hardware.dim)
-            Spacer()
+            }
+            Group {
+            Divider().background(Hardware.seam)
+            MIDIStatusRows(midi: session.engine.midiInput, registry: session.plugins)
+            Divider().background(Hardware.seam)
+            EngravedLabel(text: "KEYBOARD SHORTCUTS", size: 9)
+            ScrollView { ShortcutListView() }
+            }
         }
         .padding(20)
-        .frame(width: 480)
+        .frame(width: 520)
         .background(Hardware.surround)
         .preferredColorScheme(.dark)
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
+    }
+
+    private struct MIDIStatusRows: View {
+        @ObservedObject var midi: MIDIInput
+        @ObservedObject var registry: PluginRegistry
+        var body: some View {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    EngravedLabel(text: "MIDI INPUT", size: 9, color: Hardware.dim).frame(width: 150, alignment: .leading)
+                    Text(midi.statusText).font(Hardware.readout(12)).foregroundStyle(Hardware.cream)
+                    Spacer()
+                }
+                HStack {
+                    EngravedLabel(text: "AUv3 ON THIS iPAD", size: 9, color: Hardware.dim).frame(width: 150, alignment: .leading)
+                    Text("\(registry.totalCount) extensions · \(registry.instruments.count + registry.midiEffects.count + registry.audioEffects.count) company groups")
+                        .font(Hardware.readout(12)).foregroundStyle(Hardware.cream)
+                    Spacer()
+                }
+                Text("MIDI keyboards play the armed track's instrument, or the selected track's when none is armed.")
+                    .font(.system(size: 10)).foregroundStyle(Hardware.dim)
+            }
+        }
     }
 
     private func statusRow(_ label: String, _ value: String) -> some View {

@@ -451,11 +451,13 @@ struct HardwareKey: View {
     var highlighted = false
     var width: CGFloat? = nil
     var height: CGFloat = 28
+    /// Lit color when highlighted (amber by default; green for MIDI FX, blue for AUDIO FX).
+    var tint: Color = Hardware.capAmber
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HardwareKeyLabel(title: title, icon: icon, highlighted: highlighted, width: width, height: height)
+            HardwareKeyLabel(title: title, icon: icon, highlighted: highlighted, width: width, height: height, tint: tint)
         }
         .buttonStyle(.plain)
     }
@@ -468,20 +470,23 @@ struct HardwareKeyLabel: View {
     var highlighted = false
     var width: CGFloat? = nil
     var height: CGFloat = 28
+    var tint: Color = Hardware.capAmber
+
+    private var lightText: Bool { highlighted && tint == Hardware.capAmber }
 
     var body: some View {
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)) }
             Text(title).font(Hardware.label(10)).kerning(1)
         }
-        .foregroundStyle(highlighted ? Color.black.opacity(0.9) : Hardware.cream)
+        .foregroundStyle(highlighted ? (lightText ? Color.black.opacity(0.9) : Color.white) : Hardware.cream)
         .padding(.horizontal, 10)
         .frame(width: width, height: height)
         .background(
             RoundedRectangle(cornerRadius: 3)
-                .fill(highlighted ? Hardware.capAmber : Hardware.panelLight)
+                .fill(highlighted ? tint : Hardware.panelLight)
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
-                .shadow(color: highlighted ? Hardware.capAmber.opacity(0.45) : .black.opacity(0.4), radius: 3, x: 1, y: 1)
+                .shadow(color: highlighted ? tint.opacity(0.45) : .black.opacity(0.4), radius: 3, x: 1, y: 1)
         )
     }
 }
