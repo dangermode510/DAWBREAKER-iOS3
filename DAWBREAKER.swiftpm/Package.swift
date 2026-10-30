@@ -42,7 +42,8 @@ let package = Package(
             exclude: [
                 "CODE_GUIDE.md",
                 "Info.plist",
-                "Stock/RedClip/PORT_NOTES.md"
+                "Stock/RedClip/PORT_NOTES.md",
+                "Stock/ConsoleE/PORT_NOTES.md"
             ],
             resources: [.process("Resources")]
         )

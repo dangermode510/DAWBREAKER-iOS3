@@ -37,7 +37,8 @@ struct StockDescriptor {
 
 enum StockCatalog {
     static let all: [StockDescriptor] = [
-        RedClipStock.descriptor
+        RedClipStock.descriptor,
+        ConsoleEStock.descriptor
     ]
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
