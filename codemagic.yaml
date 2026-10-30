@@ -1,0 +1,32 @@
+# Compiles DAWBREAKER for iPad on one of Codemagic's Macs, unsigned, exactly what the iPad
+# builds from Swift Playgrounds. Use this when GitHub Actions minutes have run out (the
+# GitHub workflow in .github/workflows/build.yml does the same job).
+#
+# Start it by hand: Codemagic › DAWBREAKER › Start new build › pick the branch ›
+# "DAWBREAKER build check". It does not sign, upload or touch App Store Connect.
+# TestFlight upload is a separate workflow that will be added only with explicit approval.
+
+workflows:
+  dawbreaker-build-check:
+    name: DAWBREAKER build check
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      xcode: latest
+    scripts:
+      - name: Show Xcode
+        script: xcodebuild -version
+      - name: Build DAWBREAKER for iPad (Release, unsigned)
+        script: |
+          set -o pipefail
+          cd DAWBREAKER.swiftpm
+          xcodebuild \
+            -scheme DAWBREAKER \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath "$CM_BUILD_DIR/dd-release" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee "$CM_BUILD_DIR/build-release.log" | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/build-release.log"
+    artifacts:
+      - build-release.log
