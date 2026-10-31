@@ -838,6 +838,10 @@ final class Session: ObservableObject {
         edit(on ? "Mute" : "Unmute") { $0.update(channelID) { $0.mute = on } }
     }
 
+    func clearAllSolos() {
+        edit("Clear solos") { p in for c in p.allChannels where c.solo { p.update(c.id) { $0.solo = false } } }
+    }
+
     func setSolo(_ channelID: UUID, _ on: Bool) {
         edit(on ? "Solo" : "Unsolo") { $0.update(channelID) { $0.solo = on } }
     }
