@@ -107,9 +107,7 @@ struct TracksAreaView: View {
             Spacer()
             // Snap
             Menu {
-                Button("Bar") { session.pointsPerBeat = 6 }
-                Button("Beat") { session.pointsPerBeat = 24 }
-                Button("1/4 beat") { session.pointsPerBeat = 60 }
+                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false)
             } label: {
                 VStack(spacing: 1) {
                     Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.dim)
@@ -126,7 +124,7 @@ struct TracksAreaView: View {
         .background(BrushedMetal(dark: true))
     }
 
-    private var snapLabel: String { session.pointsPerBeat < 8 ? "Bar" : (session.pointsPerBeat < 40 ? "Beat" : "1/4") }
+    private var snapLabel: String { session.arrangeSnap.label }
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {

@@ -232,3 +232,30 @@ extension TrackColor {
         }
     }
 }
+
+// MARK: - Snap menu (FL-style list, shared by the arrangement and the piano roll)
+
+struct SnapMenuItems: View {
+    @Binding var selection: SnapValue
+    let includeMain: Bool
+
+    var body: some View {
+        if includeMain { item(.main) }
+        Section { ForEach(SnapValue.adaptive) { item($0) } }
+        Section("Steps") { ForEach(SnapValue.steps) { item($0) } }
+        Section("Beats") { ForEach(SnapValue.beats) { item($0) } }
+        Section("Bars") { ForEach(SnapValue.bars) { item($0) } }
+    }
+
+    private func item(_ v: SnapValue) -> some View {
+        Button {
+            selection = v
+        } label: {
+            if selection == v {
+                Label(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label, systemImage: "checkmark")
+            } else {
+                Text(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label)
+            }
+        }
+    }
+}

@@ -1,0 +1,91 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Snap values
+//
+// The full FL Studio-style snap list, shared by the arrangement and the piano roll.
+// A "step" is a sixteenth note (¼ beat in 4/4), as in FL's step sequencer.
+//   Main   piano roll only: follow the arrangement's snap
+//   Line   the grid line the current zoom draws (adaptive)
+//   Cell   half of that line (adaptive, finer)
+//   None   free placement (1/960-beat ticks)
+//   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
+
+enum SnapValue: String, CaseIterable, Codable, Identifiable {
+    case main, line, cell, none
+    case sixthStep, quarterStep, thirdStep, halfStep, step
+    case sixthBeat, quarterBeat, thirdBeat, halfBeat, beat
+    case bar, twoBars, fourBars
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .main: return "Main"
+        case .line: return "Line"
+        case .cell: return "Cell"
+        case .none: return "(none)"
+        case .sixthStep: return "1/6 step"
+        case .quarterStep: return "1/4 step"
+        case .thirdStep: return "1/3 step"
+        case .halfStep: return "1/2 step"
+        case .step: return "Step"
+        case .sixthBeat: return "1/6 beat"
+        case .quarterBeat: return "1/4 beat"
+        case .thirdBeat: return "1/3 beat"
+        case .halfBeat: return "1/2 beat"
+        case .beat: return "Beat"
+        case .bar: return "Bar"
+        case .twoBars: return "2 bars"
+        case .fourBars: return "4 bars"
+        }
+    }
+
+    /// The note value each fixed snap equals in 4/4, shown beside it in the menu.
+    var noteValue: String? {
+        switch self {
+        case .sixthStep: return "1/96"
+        case .quarterStep: return "1/64"
+        case .thirdStep: return "1/48"
+        case .halfStep: return "1/32"
+        case .step: return "1/16"
+        case .sixthBeat: return "1/24"
+        case .quarterBeat: return "1/16"
+        case .thirdBeat: return "1/12"
+        case .halfBeat: return "1/8"
+        case .beat: return "1/4"
+        default: return nil
+        }
+    }
+
+    /// Menu groups, FL order.
+    static let adaptive: [SnapValue] = [.line, .cell, .none]
+    static let steps: [SnapValue] = [.sixthStep, .quarterStep, .thirdStep, .halfStep, .step]
+    static let beats: [SnapValue] = [.sixthBeat, .quarterBeat, .thirdBeat, .halfBeat, .beat]
+    static let bars: [SnapValue] = [.bar, .twoBars, .fourBars]
+
+    static let tick = 1.0 / 960
+
+    /// Grid size in beats. `lineBeats` is the grid line the view currently draws; `main`
+    /// resolves to the arrangement's snap before calling this.
+    func beats(beatsPerBar: Double, lineBeats: Double) -> Double {
+        switch self {
+        case .main, .line: return lineBeats
+        case .cell: return lineBeats / 2
+        case .none: return SnapValue.tick
+        case .sixthStep: return 0.25 / 6
+        case .quarterStep: return 0.25 / 4
+        case .thirdStep: return 0.25 / 3
+        case .halfStep: return 0.125
+        case .step: return 0.25
+        case .sixthBeat: return 1.0 / 6
+        case .quarterBeat: return 0.25
+        case .thirdBeat: return 1.0 / 3
+        case .halfBeat: return 0.5
+        case .beat: return 1
+        case .bar: return beatsPerBar
+        case .twoBars: return beatsPerBar * 2
+        case .fourBars: return beatsPerBar * 4
+        }
+    }
+}

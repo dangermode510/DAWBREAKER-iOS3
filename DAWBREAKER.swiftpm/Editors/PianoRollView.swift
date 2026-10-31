@@ -24,7 +24,6 @@ struct PianoRollView: View {
     @State private var scrollBeats = 0.0
     @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
     @State private var velocity = 100
-    @State private var gridDivision = 4.0         // steps per beat (1/16 at 4/4)
     private let keyWidth: CGFloat = 64
     private let rulerHeight: CGFloat = 24
 
@@ -41,7 +40,7 @@ struct PianoRollView: View {
                                        root: session.project.key.root, height: geo.size.height - rulerHeight)
                             .padding(.top, rulerHeight)
                         NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
-                                 gridDivision: gridDivision, rulerHeight: rulerHeight,
+                                 snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
                                  size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height))
                             .overlay(RollGestures(onPinch: { scale, horizontal in
                                 if horizontal { session.editorPointsPerBeat = min(400, max(8, session.editorPointsPerBeat * scale)) }
@@ -95,8 +94,7 @@ struct PianoRollView: View {
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             Spacer()
             Menu {
-                Button("1/4") { gridDivision = 1 }; Button("1/8") { gridDivision = 2 }; Button("1/16") { gridDivision = 4 }
-                Button("1/32") { gridDivision = 8 }; Button("1/8 T") { gridDivision = 3 }; Button("1/16 T") { gridDivision = 6 }
+                SnapMenuItems(selection: $session.editorSnap, includeMain: true)
             } label: {
                 VStack(spacing: 0) {
                     Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.dim)
@@ -122,7 +120,19 @@ struct PianoRollView: View {
     }
 
     private var snapLabel: String {
-        switch gridDivision { case 1: return "1/4"; case 2: return "1/8"; case 3: return "1/8 T"; case 4: return "1/16"; case 6: return "1/16 T"; default: return "1/32" }
+        session.editorSnap == .main ? "Main · \(session.arrangeSnap.label)" : session.editorSnap.label
+    }
+
+    /// The grid line the roll draws at its zoom: beat, 1/8, 1/16 or 1/32.
+    private var lineStep: Double {
+        let ppb = session.editorPointsPerBeat
+        return ppb < 24 ? 1 : (ppb < 60 ? 0.5 : (ppb < 140 ? 0.25 : 0.125))
+    }
+
+    /// Snap in beats: the roll's own setting, or the arrangement's when set to Main.
+    private var snapStep: Double {
+        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
+        return v.beats(beatsPerBar: session.beatsPerBar, lineBeats: lineStep)
     }
 
     private func chip(_ text: String, width: CGFloat) -> some View {
@@ -205,7 +215,8 @@ private struct NoteGrid: View {
     let scrollBeats: Double
     let scrollRows: Double
     let velocity: Int
-    let gridDivision: Double
+    let snapStep: Double
+    let lineStep: Double
     let rulerHeight: CGFloat
     let size: CGSize
     @EnvironmentObject var session: Session
@@ -217,7 +228,14 @@ private struct NoteGrid: View {
 
     private var ppb: Double { session.editorPointsPerBeat }
     private var rowH: Double { session.editorRowHeight }
-    private var step: Double { 1.0 / gridDivision }
+    private var step: Double { snapStep }
+    /// Grid lines: the snap when it is coarse enough to draw (≥ 4 pt apart), else the zoom's line.
+    private var drawStep: Double {
+        let candidate = snapStep >= 1.0 / 96 ? snapStep : lineStep
+        return candidate * ppb >= 4 ? candidate : lineStep
+    }
+    /// New notes are one snap long; with no snap, one grid line long.
+    private var newNoteLength: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
     private var beatsPerBar: Double { session.beatsPerBar }
 
     private func x(forBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
@@ -267,19 +285,19 @@ private struct NoteGrid: View {
                 if rx1 < sz.width { ctx.fill(Path(CGRect(x: rx1, y: rulerHeight, width: sz.width - rx1, height: sz.height)), with: .color(.black.opacity(0.35))) }
                 // Grid lines + ruler.
                 ctx.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: rulerHeight)), with: .color(Hardware.rail))
-                var b = (scrollBeats / step).rounded(.down) * step
+                var b = (scrollBeats / drawStep).rounded(.down) * drawStep
                 let endBeat = scrollBeats + Double(sz.width) / ppb
                 while b <= endBeat {
                     let xx = x(forBeat: b)
-                    let isBar = abs(b.truncatingRemainder(dividingBy: beatsPerBar)) < 1e-6
-                    let isBeat = abs(b.truncatingRemainder(dividingBy: 1)) < 1e-6
+                    let isBar = abs(b - (b / beatsPerBar).rounded() * beatsPerBar) < 1e-4
+                    let isBeat = abs(b - b.rounded()) < 1e-4
                     let col: Color = isBar ? Hardware.dim.opacity(0.9) : (isBeat ? Hardware.dim.opacity(0.45) : Hardware.dim.opacity(0.18))
                     ctx.fill(Path(CGRect(x: xx, y: isBar ? 0 : rulerHeight, width: isBar ? 1.2 : 0.6, height: sz.height)), with: .color(col))
                     if isBar {
                         ctx.draw(Text("\(Int(b / beatsPerBar) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.cream),
                                  at: CGPoint(x: xx + 10, y: rulerHeight / 2))
                     }
-                    b += step
+                    b += drawStep
                 }
                 // Ghost notes.
                 for (s, e, p) in ghosts {
@@ -408,7 +426,7 @@ private struct NoteGrid: View {
                         let b = snap(beat(forX: g.startLocation.x))
                         let p = pitch(forY: g.startLocation.y)
                         if p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats {
-                            let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: step, velocity: velocity)
+                            let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                             session.endGesture(label: "Select")
                             session.addNote(n, regionID: region.id, trackID: track.id)
                             session.liveNoteOn(p, velocity: velocity)

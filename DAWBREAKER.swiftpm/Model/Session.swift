@@ -77,6 +77,10 @@ final class Session: ObservableObject {
     @Published var instrumentChoice: UUID? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
     @Published var pointsPerBeat: Double = 24
+    /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow
+    /// the arrangement).
+    @Published var arrangeSnap: SnapValue = .line
+    @Published var editorSnap: SnapValue = .main
     @Published var scrollBeats: Double = 0
     @Published var scrollY: Double = 0
     @Published var selectedRegionID: UUID? = nil
@@ -1066,9 +1070,15 @@ final class Session: ObservableObject {
 
     var beatsPerBar: Double { Double(max(project.timeSignature.beatsPerBar, 1)) }
 
-    /// Snap a beat to the grid the current zoom shows (bar / beat / quarter-beat).
+    /// The grid line the arrangement draws at the current zoom (bar / beat / quarter-beat).
+    var arrangementLineBeats: Double { pointsPerBeat < 8 ? beatsPerBar : (pointsPerBeat < 40 ? 1 : 0.25) }
+
+    /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
+    var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
+
+    /// Snap a beat to the arrangement's snap setting.
     func snapBeat(_ beat: Double) -> Double {
-        let grid: Double = pointsPerBeat < 8 ? beatsPerBar : (pointsPerBeat < 40 ? 1 : 0.25)
+        let grid = arrangementSnapBeats
         return max(0, (beat / grid).rounded() * grid)
     }
 
