@@ -60,15 +60,10 @@ struct TracksAreaView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            // View toggles (Logic's grid / lanes), decorative until Milestone 4's lane views.
+            // Regions / automation view.
             HStack(spacing: 2) {
-                iconKey("square.grid.3x3", lit: false) { session.flash("STEP VIEW — NOT BUILT YET") }
-                iconKey("rectangle.split.3x1", lit: true) {}
-            }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
-            HStack(spacing: 2) {
-                iconKey("rectangle", lit: true) {}
-                iconKey("waveform.path", lit: false) { session.flash("AUTOMATION LANES — NOT BUILT YET (MILESTONE 4)") }
+                iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
+                iconKey("waveform.path", lit: session.automationView) { session.automationView.toggle() }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             Spacer()
@@ -127,18 +122,14 @@ struct TracksAreaView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 44)
-        .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .background(BrushedMetal(dark: true))
     }
 
     private var snapLabel: String { session.pointsPerBeat < 8 ? "Bar" : (session.pointsPerBeat < 40 ? "Beat" : "1/4") }
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
-                .frame(width: 40, height: 32)
-                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Hardware.capAmber : Color.clear))
+            ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.capAmber, width: 40, height: 30, iconSize: 14)
         }
         .buttonStyle(.plain)
     }
@@ -175,12 +166,15 @@ struct TracksAreaView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: rulerHeight)
-            .background(Hardware.rail)
+            .background(BrushedMetal(dark: true))
             GeometryReader { geo in
                 VStack(spacing: 2) {
                     ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { i, track in
                         TrackHeaderRow(track: track, index: i, live: session.live(track.id))
                             .frame(height: track.laneHeight)
+                        if session.automationView {
+                            AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -214,6 +208,10 @@ struct TracksAreaView: View {
                                          showRename = true
                                      })
                                 .frame(height: track.laneHeight)
+                            if session.automationView {
+                                AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                    .frame(height: automationLaneHeight)
+                            }
                         }
                         Rectangle().fill(Color.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
@@ -232,7 +230,8 @@ struct TracksAreaView: View {
                 headerWidth: session.headerWidth + 12,
                 pan: { dx, dy in
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
-                    let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 } - Double(size.height - rulerHeight) + 40)
+                    let extra = session.automationView ? automationLaneHeight + 2 : 0
+                    let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
                     session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
                 },
                 pinch: { scale, horizontal, anchorX in
@@ -298,8 +297,11 @@ private struct TrackHeaderRow: View {
             .padding(.horizontal, 8)
             Spacer(minLength: 0)
         }
-        .background(session.selectedChannelID == track.id ? Hardware.panelLight : Hardware.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .background(
+            LinearGradient(colors: session.selectedChannelID == track.id ? [Hardware.panelLight, Hardware.panel] : [Hardware.panel, Hardware.surround],
+                           startPoint: .top, endPoint: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.black.opacity(0.75)).frame(height: 1) }
         .contentShape(Rectangle())
         .onTapGesture { session.select(track.id) }
     }

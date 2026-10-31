@@ -577,12 +577,31 @@ final class AudioEngine {
                 plan = MidiPlan.build(regions: track.regions)
                 player = p
             }
+            // Automation lanes → a plan the audio thread can walk.
+            var autoLanes: [AutomationPlan.Lane] = []
+            if track.automationMode != .off {
+                for lane in track.automation where lane.enabled && !lane.points.isEmpty {
+                    let pts = lane.sorted
+                    let target: AutomationPlan.Target?
+                    switch lane.target {
+                    case .volume: target = .fader
+                    case .pan: target = .pan
+                    case .send(let k): target = .send(k)
+                    case .parameter(let instance, let id):
+                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) } else { target = nil }
+                    case .dryWet(let instance):
+                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .dryWet(sn) } else { target = nil }
+                    }
+                    if let target { autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value))) }
+                }
+            }
+            let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
-                                inputMonitor: track.kind == .audio && track.recordArmed && track.monitor != .off, player: player, plan: plan, preview: preview, regions: plays)
+                                inputMonitor: track.kind == .audio && track.recordArmed && track.monitor != .off, automation: automation, player: player, plan: plan, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))

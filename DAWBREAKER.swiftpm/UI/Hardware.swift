@@ -536,3 +536,84 @@ struct DryWetSlider: View {
         .accessibilityValue(String(format: "%.0f percent wet", value * 100))
     }
 }
+
+// MARK: - Analog materials (console surfaces)
+
+/// Brushed aluminium: a vertical gradient with fine horizontal grain, a top highlight and a
+/// bottom seam. Used for the control bar, the bottom toolbar and the track header rail.
+struct BrushedMetal: View {
+    var dark = false
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: dark ? [Color(red: 0.21, green: 0.215, blue: 0.22), Color(red: 0.15, green: 0.155, blue: 0.16), Color(red: 0.18, green: 0.185, blue: 0.19)]
+                                        : [Color(red: 0.30, green: 0.31, blue: 0.32), Color(red: 0.22, green: 0.225, blue: 0.235), Color(red: 0.26, green: 0.265, blue: 0.275)],
+                           startPoint: .top, endPoint: .bottom)
+            Canvas { ctx, size in
+                var y: CGFloat = 0
+                var seed: UInt32 = 7
+                while y < size.height {
+                    seed = seed &* 1664525 &+ 1013904223
+                    let a = Double(seed % 1000) / 1000 * 0.035
+                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.white.opacity(a)))
+                    y += 2
+                }
+            }
+            .allowsHitTesting(false)
+            VStack { Rectangle().fill(Color.white.opacity(0.14)).frame(height: 1); Spacer(); Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1) }
+        }
+    }
+}
+
+/// A machined screw head for panel corners.
+struct ScrewHead: View {
+    var body: some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [Color(red: 0.42, green: 0.43, blue: 0.44), Color(red: 0.16, green: 0.165, blue: 0.17)], center: .topLeading, startRadius: 0, endRadius: 8))
+            Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 0.8)
+            Rectangle().fill(Color.black.opacity(0.55)).frame(width: 6, height: 1.2).rotationEffect(.degrees(35))
+        }
+        .frame(width: 9, height: 9)
+    }
+}
+
+/// A chunky console key cap: raised, bevelled, lit from inside when on.
+struct ConsoleKeyCap: View {
+    let icon: String
+    var lit: Bool
+    var tint: Color
+    var width: CGFloat = 46
+    var height: CGFloat = 40
+    var iconSize: CGFloat = 17
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(LinearGradient(colors: lit ? [tint.opacity(1), tint.opacity(0.78)] : [Color(red: 0.20, green: 0.205, blue: 0.21), Color(red: 0.11, green: 0.11, blue: 0.115)],
+                                     startPoint: .top, endPoint: .bottom))
+            RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            if lit { RoundedRectangle(cornerRadius: 5).fill(tint.opacity(0.35)).blur(radius: 6).padding(-2) }
+            Image(systemName: icon).font(.system(size: iconSize, weight: .bold))
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .shadow(color: lit ? tint.opacity(0.8) : .clear, radius: 3)
+        }
+        .frame(width: width, height: height)
+        .shadow(color: .black.opacity(0.55), radius: 1.5, x: 0, y: 1.5)
+    }
+}
+
+/// Backlit LCD glass: warm amber phosphor on dark glass with an inner shadow and a faint scanline.
+struct LCDGlass<Content: View>: View {
+    let content: Content
+    init(@ViewBuilder content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
+            .foregroundStyle(Hardware.amber)
+            .background(
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(red: 0.09, green: 0.07, blue: 0.03), Color(red: 0.05, green: 0.04, blue: 0.02)], startPoint: .top, endPoint: .bottom))
+                    RoundedRectangle(cornerRadius: 6).fill(Hardware.amber.opacity(0.06))
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.8), lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.06), lineWidth: 1).padding(2)
+                }
+            )
+    }
+}

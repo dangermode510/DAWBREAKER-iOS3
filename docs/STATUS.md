@@ -199,3 +199,15 @@ claimed anywhere.
   rack) to a 24-bit WAV in Documents/Bounces and opens the share sheet.
 - Sample Folders page: add folders from Files (bookmarked), browse audio, tap or drag onto tracks.
 - MS26 runs in plug-in mode inside the DAW (no built-in keyboard; the Play Surface plays it).
+
+## 2026-10-31 (night) — Automation, IR ROOM, RESTORE, console materials
+
+- Automation: lanes per track (VOLUME, PAN, SENDS, every module knob and Dry/Wet), READ / LATCH / OFF,
+  evaluated per block on the audio thread from an immutable plan; LATCH writes what you touch while
+  playing. Tracks Area automation view (toolbar toggle) with point add / drag / double-tap delete.
+  The step-view toggle is gone from the Tracks Area.
+- IR ROOM: real partitioned FFT convolution (Accelerate), four synthesised spaces. RESTORE: STFT
+  spectral subtraction with a LEARN noise print. The catalog's planned list is now empty.
+- Console materials: brushed-metal rails with screws, chunky bevelled key caps, amber-lit LCD glass,
+  anodized track headers. Same layout as approved; only the surfaces changed.
+- Known: a mixer fader does not move while READ automation drives it (the lane shows the curve).

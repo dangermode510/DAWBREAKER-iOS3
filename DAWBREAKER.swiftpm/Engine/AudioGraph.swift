@@ -414,6 +414,47 @@ final class ChannelNode {
 /// One channel and the rack it had when the snapshot was built. The node is shared between
 /// snapshots (so its smoothers and meters carry on); the slot array belongs to the snapshot
 /// (so a reorder on the main thread never changes an array the audio thread is reading).
+/// A track's automation as the audio thread reads it: sorted beats and values per lane, with the
+/// node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
+final class AutomationPlan {
+    enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode) }
+    struct Lane {
+        let target: Target
+        let beats: [Double]
+        let values: [Double]
+        var last: Double = .nan
+    }
+    var lanes: [Lane]
+    init(lanes: [Lane]) { self.lanes = lanes }
+
+    @inline(__always) private func value(_ lane: Lane, at b: Double) -> Double {
+        let beats = lane.beats, values = lane.values
+        guard let first = beats.first else { return .nan }
+        if b <= first { return values[0] }
+        if b >= beats[beats.count - 1] { return values[values.count - 1] }
+        var lo = 0, hi = beats.count - 1
+        while hi - lo > 1 { let mid = (lo + hi) / 2; if beats[mid] <= b { lo = mid } else { hi = mid } }
+        let t = (b - beats[lo]) / max(beats[hi] - beats[lo], 1e-9)
+        return values[lo] + (values[hi] - values[lo]) * t
+    }
+
+    /// Audio thread. Applies every lane at `beat` (only values that changed).
+    @inline(__always) func apply(node: ChannelNode, beat: Double) {
+        for i in lanes.indices {
+            let v = value(lanes[i], at: beat)
+            guard !v.isNaN, v != lanes[i].last else { continue }
+            lanes[i].last = v
+            switch lanes[i].target {
+            case .fader: node.fader.set(Gain.linear(fromDecibels: v))
+            case .pan: node.pan.set(v)
+            case .send(let k): switch k { case 0: node.sendA.set(v); case 1: node.sendB.set(v); default: node.sendC.set(v) }
+            case .slot(let s, let id): s.processor.setParameter(id, value: v)
+            case .dryWet(let s): s.dryWet.set(v)
+            }
+        }
+    }
+}
+
 /// One green slot as the audio thread sees it.
 enum MidiStage {
     case au(AUv3Unit)
@@ -434,6 +475,8 @@ struct ChannelEntry {
     /// remaps live keys through Scale Lock and records them.
     /// Audio tracks: armed with monitoring on, so the device input plays through this track.
     let inputMonitor: Bool
+    /// READ / LATCH automation for this track (nil when OFF or there are no lanes).
+    let automation: AutomationPlan?
     let player: MidiTrackPlayer?
     /// This snapshot's events for the player (immutable; built on the main thread).
     let plan: MidiPlan?
@@ -500,6 +543,7 @@ final class GraphSnapshot {
 
         for t in tracks {
             let n = t.node
+            if playing, let auto = t.automation { auto.apply(node: n, beat: host.beat) }
             n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
                            midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
                            inputL: inputL, inputR: inputR)

@@ -580,6 +580,7 @@ final class Session: ObservableObject {
     }
 
     func endGesture(label: String) {
+        commitLatchedAutomation()
         guard let before = gestureBefore else { return }
         gestureBefore = nil
         if before != project {
@@ -593,6 +594,7 @@ final class Session: ObservableObject {
         project.update(channelID) { $0.faderDecibels = v }
         live(channelID).faderDecibels = v
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
+        latch(channelID, .volume, v)
     }
 
     func setPan(_ channelID: UUID, _ pan: Double) {
@@ -600,6 +602,91 @@ final class Session: ObservableObject {
         project.update(channelID) { $0.pan = v }
         live(channelID).pan = v
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelPan(node, value: v)) }
+        latch(channelID, .pan, v)
+    }
+
+    // MARK: Automation
+
+    /// Tracks Area: show the automation lanes.
+    @Published var automationView = false
+    /// Which lane each track shows (default VOLUME).
+    @Published var automationTarget: [UUID: AutomationTarget] = [:]
+
+    func shownAutomationTarget(_ trackID: UUID) -> AutomationTarget { automationTarget[trackID] ?? .volume }
+
+    func setAutomationMode(_ trackID: UUID, _ mode: AutomationMode) {
+        edit("Automation \(mode.rawValue)") { $0.update(trackID) { $0.automationMode = mode } }
+    }
+
+    /// LATCH: a control moved while the transport plays writes a point at the playhead.
+    private func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
+        guard let t = project.track(channelID), t.automationMode == .latch, engine.publishedTransport.playing else { return }
+        let beat = engine.publishedTransport.positionBeats
+        project.update(channelID) { track in
+            if let i = track.automation.firstIndex(where: { $0.target == target }) {
+                track.automation[i].write(beat: beat, value: value)
+            } else {
+                var lane = AutomationLane(target: target)
+                lane.write(beat: beat, value: value)
+                track.automation.append(lane)
+            }
+        }
+        structureVersion += 1
+        automationDirty = true
+    }
+    private var automationDirty = false
+
+    /// After a LATCH pass (gesture ends), the lanes reach the engine as one edit.
+    func commitLatchedAutomation() {
+        guard automationDirty else { return }
+        automationDirty = false
+        engine.apply(project)
+        store.scheduleAutosave(project)
+    }
+
+    func addAutomationPoint(trackID: UUID, target: AutomationTarget, beat: Double, value: Double) {
+        edit("Automation point") { p in
+            p.update(trackID) { t in
+                if let i = t.automation.firstIndex(where: { $0.target == target }) {
+                    t.automation[i].points.append(AutomationPoint(beat: max(0, beat), value: value))
+                } else {
+                    t.automation.append(AutomationLane(target: target, points: [AutomationPoint(beat: max(0, beat), value: value)]))
+                }
+            }
+        }
+    }
+
+    func moveAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID, beat: Double, value: Double, commit: Bool) {
+        func apply(_ t: inout Track) {
+            guard let i = t.automation.firstIndex(where: { $0.target == target }),
+                  let k = t.automation[i].points.firstIndex(where: { $0.id == pointID }) else { return }
+            t.automation[i].points[k].beat = max(0, beat)
+            t.automation[i].points[k].value = value
+        }
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project; copy.update(trackID, apply)
+            if copy != before { history.push(before, label: "Move automation"); self.commit(copy) } else { project = copy; structureVersion += 1 }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID, apply)
+            structureVersion += 1
+        }
+    }
+
+    func deleteAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID) {
+        edit("Delete automation point") { p in
+            p.update(trackID) { t in
+                guard let i = t.automation.firstIndex(where: { $0.target == target }) else { return }
+                t.automation[i].points.removeAll { $0.id == pointID }
+                if t.automation[i].points.isEmpty { t.automation.remove(at: i) }
+            }
+        }
+    }
+
+    func clearAutomation(trackID: UUID, target: AutomationTarget) {
+        edit("Clear automation") { $0.update(trackID) { $0.automation.removeAll { $0.target == target } } }
     }
 
     func setTrim(_ channelID: UUID, decibels: Double) {
@@ -616,6 +703,7 @@ final class Session: ObservableObject {
             t.sendLevels[index] = v
         }
         live(channelID).sends[index] = v
+        latch(channelID, .send(index), v)
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
     }
 
@@ -693,6 +781,9 @@ final class Session: ObservableObject {
             }
         }
         live(instance: instance, parameter: id).value = stored
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil || $0.midiRack.slot(withInstance: instance) != nil }) {
+            latch(c.id, .parameter(instance: instance, id: id), stored)
+        }
         if isMidi {
             if let proc = engine.midiProcessor(for: instance) { engine.post(.midiParameter(proc, id: id, value: stored)) }
         } else if let node = engine.uiSnapshot?.slot(instance) {
@@ -709,6 +800,7 @@ final class Session: ObservableObject {
             break
         }
         live(instance: instance, parameter: ParameterLive.dryWetID).value = v
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }) { latch(c.id, .dryWet(instance: instance), v) }
         if let node = engine.uiSnapshot?.slot(instance) { engine.post(.dryWet(slot: node, value: v)) }
     }
 

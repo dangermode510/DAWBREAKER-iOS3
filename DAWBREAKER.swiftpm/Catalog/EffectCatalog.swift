@@ -86,9 +86,9 @@ enum EffectCatalog {
         // PITCH
         TuneModule.descriptor, NoteModule.descriptor, ShiftModule.descriptor, VoxformModule.descriptor,
         // REVERB
-        SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor,
+        SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor, IRRoomModule.descriptor,
         // UTILITY
-        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, TunerModule.descriptor, ReelModule.descriptor, ScopeModule.descriptor
+        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, TunerModule.descriptor, ReelModule.descriptor, ScopeModule.descriptor, RestoreModule.descriptor
     ]
 
     static let byType: [String: ProcessorDescriptor] = {
@@ -115,10 +115,7 @@ enum EffectCatalog {
     /// Catalog entries that are spec'd but not yet loadable, shown greyed in the browser so
     /// the user can see what is coming without being able to load a pass-through. The names
     /// come from the handoff brief; the list shrinks as DSP lands.
-    static let planned: [(name: String, category: EffectCategory)] = [
-        ("IR ROOM", .reverb),
-        ("RESTORE", .utility)
-    ]
+    static let planned: [(name: String, category: EffectCategory)] = []
 
     /// Internal MIDI effects, all planned (Milestone 3). The user's MIDI FX browser shows
     /// these greyed under their category alongside the installed AUv3 MIDI processors.

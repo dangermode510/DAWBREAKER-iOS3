@@ -116,6 +116,9 @@ struct Track: Codable, Equatable, Identifiable {
     /// Lane height on the Tracks Area, points (pinch vertically to change).
     var laneHeight: Double = 64
     var color: TrackColor = .amber
+    /// Automation lanes and the track's mode (OFF / READ / LATCH).
+    var automation: [AutomationLane] = []
+    var automationMode: AutomationMode = .read
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
     /// the inspector shows it as TEST SIGNAL in amber while active.

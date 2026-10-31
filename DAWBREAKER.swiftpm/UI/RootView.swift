@@ -191,7 +191,9 @@ private struct ControlBar: View {
             .padding(.trailing, 12)
         }
         .frame(height: 56)
-        .background(Hardware.surround)
+        .background(BrushedMetal())
+        .overlay(alignment: .topLeading) { ScrewHead().padding(6) }
+        .overlay(alignment: .topTrailing) { ScrewHead().padding(6) }
         .alert("Tempo", isPresented: $showTempo) {
             TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
             Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }
@@ -206,10 +208,7 @@ private struct ControlBar: View {
 
     private func barKey(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
-                .frame(width: 40, height: 36)
-                .background(RoundedRectangle(cornerRadius: 6).fill(lit ? tint : Color.clear))
+            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.cream ? Hardware.capAmber : tint, width: 40, height: 36, iconSize: 15)
         }
         .buttonStyle(.plain)
     }
@@ -241,24 +240,24 @@ private struct TransportCluster: View {
             key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
             key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
             Button { session.toggleRecord() } label: {
-                Circle().fill(session.isArmed ? Hardware.ledRed : Hardware.ledRed.opacity(0.45))
-                    .overlay(Circle().stroke(Hardware.ledRed, lineWidth: 1.5))
-                    .frame(width: 20, height: 20).frame(width: 46, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(session.isArmed && clock.transport.playing ? Hardware.ledRed.opacity(0.35) : Color.clear))
+                ZStack {
+                    ConsoleKeyCap(icon: "circle.fill", lit: session.isArmed, tint: Hardware.ledRed, iconSize: 1).opacity(session.isArmed ? 1 : 1)
+                    Circle().fill(session.isArmed ? Color.black.opacity(0.85) : Hardware.ledRed.opacity(0.85))
+                        .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
+                        .frame(width: 18, height: 18)
+                        .shadow(color: session.isArmed && clock.transport.playing ? Hardware.ledRed : .clear, radius: 6)
+                }
             }.buttonStyle(.plain)
             key("stop.circle", lit: false, tint: Hardware.cream) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.45)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.black.opacity(0.7))))
     }
 
     private func key(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 17, weight: .bold))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
-                .frame(width: 46, height: 40)
-                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? tint : Color.clear))
+            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.cream ? Hardware.capAmber : tint)
         }
         .buttonStyle(.plain)
     }
@@ -276,12 +275,12 @@ private struct LCDView: View {
         let secs = t.positionSeconds
         let time = String(format: "%02d:%02d", Int(secs) / 60, Int(secs) % 60)
         HStack(spacing: 14) {
-            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber).shadow(color: Hardware.amber.opacity(0.6), radius: 4)
             Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
-            Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+            Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber)
             Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
             Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
-                Text(String(format: "%.1f", session.project.tempo)).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+                Text(String(format: "%.1f", session.project.tempo)).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber)
             }.buttonStyle(.plain)
             VStack(spacing: 0) {
                 Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -293,10 +292,10 @@ private struct LCDView: View {
                         }
                     }
                 } label: {
-                    Text(session.project.key.label).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                    Text(session.project.key.label).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.amber)
                 }
             }
-            .foregroundStyle(Hardware.cream)
+            .foregroundStyle(Hardware.amber)
             Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
@@ -312,7 +311,14 @@ private struct LCDView: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 46)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.bevel)))
+        .modifier(LCDStyle())
+    }
+}
+
+/// The LCD's glass: warm amber readouts, dark backlit panel.
+private struct LCDStyle: ViewModifier {
+    func body(content: Content) -> some View {
+        LCDGlass { content }
     }
 }
 
@@ -355,11 +361,23 @@ private struct InspectorStrip: View {
             HStack(spacing: 10) {
                 Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Hardware.cream)
                     .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 5).fill(Hardware.panelLight))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Automation").font(.system(size: 12)).foregroundStyle(Hardware.dim)
-                    Text("Read").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.ledGreen)
+                let mode = session.selectedChannelID.flatMap { session.project.track($0)?.automationMode } ?? .read
+                Menu {
+                    ForEach(AutomationMode.allCases, id: \.self) { m in
+                        Button(m.rawValue.capitalized) { if let id = session.selectedChannelID { session.setAutomationMode(id, m) } }
+                    }
+                    Divider()
+                    Button(session.automationView ? "Hide automation lanes" : "Show automation lanes") { session.automationView.toggle() }
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Automation").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                        HStack(spacing: 3) {
+                            Text(mode.rawValue.capitalized).font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.dim : Hardware.ledGreen))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                        }
+                    }
                 }
-                .onTapGesture { session.flash("AUTOMATION — NOT BUILT YET (MILESTONE 4)") }
             }
             .padding(.trailing, 12)
         }
@@ -514,15 +532,12 @@ private struct BottomToolbar: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 52)
-        .background(Hardware.surround)
+        .background(BrushedMetal(dark: true))
     }
 
     private func tool(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
-                .frame(width: 46, height: 38)
-                .background(RoundedRectangle(cornerRadius: 7).fill(lit ? tint : Hardware.panel))
+            ConsoleKeyCap(icon: icon, lit: lit, tint: tint, width: 46, height: 38, iconSize: 16)
         }
         .buttonStyle(.plain)
     }
