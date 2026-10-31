@@ -188,7 +188,7 @@ struct TracksAreaView: View {
                     GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
                     VStack(spacing: 2) {
                         ForEach(session.project.tracks) { track in
-                            LaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
+                            TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
                                      onRename: { region in
                                          renameTarget = (region.id, track.id, region.name)
                                          renameText = region.name
@@ -238,7 +238,7 @@ private struct TrackHeaderRow: View {
         HStack(spacing: 0) {
             // Number cell in the track colour
             Text("\(index + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.8))
-                .frame(width: 34, maxHeight: .infinity)
+                .frame(width: 34).frame(maxHeight: .infinity)
                 .background(track.color.color)
             VStack(alignment: .leading, spacing: 4) {
                 Text(live.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
@@ -399,7 +399,7 @@ private struct PlayheadView: View {
 
 // MARK: - One lane with its regions
 
-private struct LaneView: View {
+private struct TrackLaneView: View {
     let track: Track
     let width: CGFloat
     let startBeat: Double
@@ -485,7 +485,7 @@ private struct RegionView: View {
 
     @ViewBuilder private func content(height: CGFloat) -> some View {
         if region.kind == .audio, let clipID = region.audioClipID, let buffer = session.engine.clips.buffer(for: clipID) {
-            WaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: Color.black.opacity(0.55))
+            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: Color.black.opacity(0.55))
         } else if region.kind == .midi, let c = session.rollController(for: track.id) {
             MiniNotesView(notes: c.state.clips[min(max(region.rollClip, 0), 2)].notes, barTicks: c.barTicks,
                           region: region, beatsPerBar: session.beatsPerBar, color: Color.black.opacity(0.6))
@@ -546,7 +546,7 @@ private struct RegionView: View {
 }
 
 /// The audio region's waveform, from the clip's peak overview, trimmed and looped like the region.
-private struct WaveformView: View {
+private struct RegionWaveformView: View {
     let buffer: ClipBuffer
     let region: Region
     let tempo: Double
