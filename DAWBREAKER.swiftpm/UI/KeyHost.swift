@@ -75,9 +75,10 @@ struct KeyHost: UIViewRepresentable {
         // MARK: Shortcuts
 
         override var keyCommands: [UIKeyCommand]? {
-            guard !suspendAll else { return [] }
             var out: [UIKeyCommand] = []
-            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter) {
+            // Space (play/stop) and Return (to start) always work, even while the Play Surface
+            // has suspended every other shortcut.
+            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter) && (!suspendAll || KeyHost.transportNames.contains(s.name)) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -94,6 +95,18 @@ struct KeyHost: UIViewRepresentable {
 
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
+            fireOnce(s)
+        }
+
+        /// The key command and the raw-key fallback can both see one Space press; only the
+        /// first within 150 ms counts, so play never toggles straight back to stop.
+        private var lastTransport: (name: String, time: TimeInterval)?
+        private func fireOnce(_ s: Shortcut) {
+            if KeyHost.transportNames.contains(s.name) {
+                let now = ProcessInfo.processInfo.systemUptime
+                if let last = lastTransport, last.name == s.name, now - last.time < 0.15 { return }
+                lastTransport = (s.name, now)
+            }
             perform?(s)
         }
 
@@ -108,6 +121,21 @@ struct KeyHost: UIViewRepresentable {
         ]
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            // Fallback for Space and Return/Enter: if a focused control swallowed the key command,
+            // the raw key still drives the transport.
+            for press in presses {
+                guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty else { continue }
+                let name: String?
+                switch key.keyCode {
+                case .keyboardSpacebar: name = "Play / Stop"
+                case .keyboardReturnOrEnter, .keypadEnter: name = "Go to Beginning"
+                default: name = nil
+                }
+                if let name, let s = ShortcutTable.all.first(where: { $0.name == name }) {
+                    fireOnce(s)
+                    return
+                }
+            }
             guard typingActive else { super.pressesBegan(presses, with: event); return }
             var handled = false
             for press in presses {
@@ -149,6 +177,8 @@ struct KeyHost: UIViewRepresentable {
 
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
+    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning"]
+
     static func input(for key: KeyEquivalent) -> String? {
         let c = key.character
         if c == KeyEquivalent.space.character { return " " }
