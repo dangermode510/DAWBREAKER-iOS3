@@ -25,7 +25,16 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
-                Button("Done") { session.closePluginWindow(instanceID); dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                Button { session.closePluginWindow(instanceID); dismiss() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .heavy))
+                        Text("CLOSE").font(Hardware.label(12))
+                    }
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .frame(width: 110, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.amber))
+                }
+                .buttonStyle(.plain)
             }
             .padding(12)
             .background(Hardware.rail)

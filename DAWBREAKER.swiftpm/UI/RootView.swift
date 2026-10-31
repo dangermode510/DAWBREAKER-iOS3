@@ -45,7 +45,7 @@ struct RootView: View {
                 // Docks share the column; Tracks keeps the rest (≥ 120 pt). Double-tap a bar to close it.
                 GeometryReader { geo in
                     let docks = openDockHeights
-                    let available = max(0, geo.size.height - 120 - CGFloat(docks.count) * 14)
+                    let available = max(0, geo.size.height - 120 - CGFloat(docks.count) * 32)
                     let scale = docks.reduce(0, +) > available && available > 0 ? available / docks.reduce(0, +) : 1
                     VStack(spacing: 0) {
                         TracksAreaView()
@@ -161,13 +161,23 @@ struct DockDragBar: View {
         ZStack {
             LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.23), Color(red: 0.11, green: 0.115, blue: 0.13)], startPoint: .top, endPoint: .bottom)
             HStack {
-                Text(title).font(.system(size: 9, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.7)).padding(.leading, 10)
+                Text(title).font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.75)).padding(.leading, 12)
                 Spacer()
-                Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white.opacity(0.7)).frame(width: 30, height: 14) }.buttonStyle(.plain)
+                // Close: a real finger-sized key, not a speck.
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Color.white.opacity(0.9))
+                        .frame(width: 52, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.30, green: 0.31, blue: 0.34)))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                        .contentShape(Rectangle().inset(by: -8))
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 6)
+                .accessibilityLabel("Close \(title)")
             }
-            Capsule().fill(Color.white.opacity(0.45)).frame(width: 54, height: 4)
+            Capsule().fill(Color.white.opacity(0.45)).frame(width: 60, height: 5)
         }
-        .frame(height: 14)
+        .frame(height: 32)
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))

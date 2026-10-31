@@ -318,8 +318,8 @@ struct BrowserPanel: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Rescan plug-ins")
                 Button { session.browserVisible = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.cream)
-                        .frame(width: 26, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.cream)
+                        .frame(width: 48, height: 34).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close library")

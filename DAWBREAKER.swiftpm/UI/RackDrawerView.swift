@@ -166,8 +166,8 @@ struct RackDrawerView: View {
                 }
             }
             Button { session.closeRack() } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.cream)
-                    .frame(width: 32, height: 26)
+                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.cream)
+                    .frame(width: 52, height: 34)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
             }
             .buttonStyle(.plain)
