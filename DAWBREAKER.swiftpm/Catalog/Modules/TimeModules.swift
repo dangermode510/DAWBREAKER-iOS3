@@ -358,7 +358,9 @@ struct GrainShifter {
     private var phase: Float = 0
     private var grain: Float = 2048
     private var ratio: Float = 1
-    mutating func prepare(sampleRate: Double) { line.prepare(maxSeconds: 0.1, sampleRate: sampleRate); grain = Float(sampleRate) * 0.04 }
+    private let grainSeconds: Double
+    init(grainSeconds: Double = 0.04) { self.grainSeconds = grainSeconds }
+    mutating func prepare(sampleRate: Double) { line.prepare(maxSeconds: 0.1, sampleRate: sampleRate); grain = Float(sampleRate * grainSeconds) }
     mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
     mutating func reset() { line.reset(); phase = 0 }
     @inline(__always) mutating func process(_ x: Float) -> Float {

@@ -17,6 +17,7 @@ struct ModuleFace500: View {
     let showsLevel: Bool
     let showsGR: Bool
     let showsPitch: Bool
+    let typeID: String
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -28,6 +29,7 @@ struct ModuleFace500: View {
         showsLevel = true
         showsGR = descriptor.category == .dynamics
         showsPitch = descriptor.typeID == "danger.tune" || descriptor.typeID == "danger.tuner"
+        typeID = descriptor.typeID
     }
 
     init(instanceID: UUID, midi descriptor: MidiProcessorDescriptor) {
@@ -38,6 +40,7 @@ struct ModuleFace500: View {
         showsLevel = false
         showsGR = false
         showsPitch = false
+        typeID = descriptor.typeID
     }
 
     private var knobs: [ParameterSpec] { parameters.filter { !$0.isSwitch } }
@@ -61,6 +64,12 @@ struct ModuleFace500: View {
                 }
                 VStack(spacing: 8) {
                     if showsPitch { PitchReadout(meter: meter) }
+                    if typeID == "danger.reel" {
+                        ReelFace(meter: meter, ips: Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded()))
+                    }
+                    if typeID == "danger.scope", let scope = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule {
+                        ScopeFace(module: scope, mode: Int(session.live(instance: instanceID, parameter: "scope.mode").value.rounded()))
+                    }
                     let rows = stride(from: 0, to: knobs.count, by: 3).map { Array(knobs[$0..<min($0 + 3, knobs.count)]) }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 12) {
@@ -191,5 +200,136 @@ struct PitchReadout: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+    }
+}
+
+// MARK: - REEL: two reels that turn with the transport
+
+struct ReelFace: View {
+    @EnvironmentObject var clock: DisplayClock
+    @ObservedObject var meter: ModuleMeter
+    let ips: Int
+    var body: some View {
+        TimelineView(.animation(paused: !clock.transport.playing)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let speed = [0.35, 0.7, 1.4][max(0, min(2, ips))]
+            HStack(spacing: 18) {
+                reel(angle: t * 120 * speed, fill: 0.72)
+                VStack(spacing: 3) {
+                    Rectangle().fill(Hardware.dim).frame(width: 46, height: 2)
+                    Text(clock.transport.playing ? "ROLLING" : "STOP").font(Hardware.label(7)).kerning(1).foregroundStyle(clock.transport.playing ? Hardware.ledGreen : Hardware.dim)
+                    Rectangle().fill(Hardware.dim).frame(width: 46, height: 2)
+                }
+                reel(angle: t * 120 * speed * 1.25, fill: 0.5)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+    private func reel(angle: Double, fill: CGFloat) -> some View {
+        ZStack {
+            Circle().fill(Color(red: 0.32, green: 0.25, blue: 0.18)).frame(width: 54 * fill + 14, height: 54 * fill + 14)   // tape pack
+            Circle().fill(Hardware.capBlack).frame(width: 54, height: 54).opacity(0.001)
+            ZStack {
+                Circle().stroke(Hardware.dim, lineWidth: 2).frame(width: 54, height: 54)
+                ForEach(0..<3, id: \.self) { k in
+                    Capsule().fill(Hardware.cream).frame(width: 6, height: 20).offset(y: -16).rotationEffect(.degrees(Double(k) * 120))
+                }
+                Circle().fill(Hardware.cream).frame(width: 10, height: 10)
+            }
+            .rotationEffect(.degrees(angle))
+        }
+        .frame(width: 60, height: 60)
+    }
+}
+
+// MARK: - SCOPE: waveform / spectrum / Lissajous from the module's buffer
+
+struct ScopeFace: View {
+    let module: ScopeModule
+    let mode: Int
+    @EnvironmentObject var clock: DisplayClock
+    @State private var a = [Float](repeating: 0, count: ScopeBuffer.size)
+    @State private var b = [Float](repeating: 0, count: ScopeBuffer.size)
+    @State private var spectrum = [Float](repeating: 0, count: 64)
+
+    var body: some View {
+        TimelineView(.animation) { _ in
+            Canvas { ctx, size in
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.glass))
+                // Graticule
+                for k in 1..<4 {
+                    let y = size.height * CGFloat(k) / 4, x = size.width * CGFloat(k) / 4
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Hardware.dim.opacity(0.25)), lineWidth: 0.5)
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Hardware.dim.opacity(0.25)), lineWidth: 0.5)
+                }
+                switch mode {
+                case 1:
+                    let n = spectrum.count
+                    let w = size.width / CGFloat(n)
+                    for i in 0..<n {
+                        let db = max(-60, 20 * log10(Double(spectrum[i]) + 1e-6))
+                        let h = CGFloat((db + 60) / 60) * size.height
+                        ctx.fill(Path(CGRect(x: CGFloat(i) * w + 1, y: size.height - h, width: w - 2, height: h)), with: .color(Hardware.ledGreen.opacity(0.85)))
+                    }
+                case 2:
+                    var path = Path()
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    for i in stride(from: 0, to: ScopeBuffer.size, by: 2) {
+                        let x = c.x + CGFloat((a[i] - b[i]) * 0.5) * size.width * 0.45, y = c.y - CGFloat((a[i] + b[i]) * 0.5) * size.height * 0.45
+                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(path, with: .color(Hardware.ledGreen), lineWidth: 1)
+                default:
+                    var path = Path()
+                    let n = ScopeBuffer.size
+                    let start = ScopeFace.trigger(a)
+                    let count = n - start
+                    for i in 0..<count {
+                        let x = CGFloat(i) / CGFloat(max(1, count - 1)) * size.width
+                        let y = size.height / 2 - CGFloat(max(-1, min(1, a[start + i]))) * size.height * 0.48
+                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(path, with: .color(Hardware.ledGreen), lineWidth: 1.2)
+                }
+            }
+            .frame(width: 260, height: 90)
+            .onAppear { refresh() }
+        }
+        .onReceive(clock.$transport) { _ in refresh() }
+    }
+
+    private func refresh() {
+        module.bufferA.copy(into: &a)
+        if mode == 2 { module.bufferB.copy(into: &b) }
+        if mode == 1 { spectrum = ScopeFace.bands(a, sampleRate: clock.transport.sampleRate) }
+    }
+
+    /// Rising zero crossing in the first quarter so the wave holds still.
+    private static func trigger(_ a: [Float]) -> Int {
+        let limit = a.count / 4
+        var i = 1
+        while i < limit { if a[i - 1] <= 0 && a[i] > 0 { return i }; i += 1 }
+        return 0
+    }
+
+    /// 64 log-spaced bands from a plain DFT of the last 1024 samples (main thread, ~65k mults).
+    private static func bands(_ a: [Float], sampleRate: Double) -> [Float] {
+        let n = 1024
+        let offset = a.count - n
+        var out = [Float](repeating: 0, count: 64)
+        let fMin = 40.0, fMax = min(sampleRate / 2, 18000)
+        for k in 0..<64 {
+            let f = fMin * pow(fMax / fMin, Double(k) / 63)
+            let w = Float(2 * Double.pi * f / sampleRate)
+            var re: Float = 0, im: Float = 0
+            var i = 0
+            while i < n {
+                let s = a[offset + i] * Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(n)))
+                re += s * cosf(w * Float(i)); im -= s * sinf(w * Float(i))
+                i += 2    // every other sample: half the cost, fine for a display
+            }
+            out[k] = sqrtf(re * re + im * im) / Float(n / 4)
+        }
+        return out
     }
 }

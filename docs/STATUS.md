@@ -189,7 +189,7 @@ claimed anywhere.
   AMP ROOM · ECHO · TAPE ECHO · EDGE · HEAT · OVER · CRUSH · PRESS · GLUE · FAST · GLOW · BANDPRESS ·
   BRICK · TRANSIENT · SILENCE · SIBIL · DESK · MASTER · SCULPT · HERITAGE · FOLLOW · VOWEL · FIELD ·
   ENSEMBLE · MOTION · SWEEP · FLANGE · PULSE FX · NOTE · SHIFT · SPACE · PLATE · SPRING · TRIM · SPLIT · TEST.
-  Also TUNE (vocal pitch correction: YIN tracker + grain shifter, key-locked) and TUNER. Still planned: VOXFORM (formants), IR ROOM, REEL, SCOPE, RESTORE.
+  Also TUNE (vocal pitch correction: YIN tracker + grain shifter, key-locked) and TUNER. REEL (tape machine, reels turn with the transport), SCOPE (wave / spectrum / Lissajous from a lock-free buffer) and VOXFORM (formant shift via paired long/short grain shifts) added. Still planned: IR ROOM (needs impulse responses), RESTORE (noise reduction).
 - MIDI FX (green slots, internal, sample-accurate): ARP · CHORD · CONTROL · REPEAT · GROOVE · KEYMAP · VELOCITY.
   SCRIPT stays planned (no scripting engine in the realtime path).
 - Audio recording: arm an audio track (R on the header, or R key with it selected) → mic permission →

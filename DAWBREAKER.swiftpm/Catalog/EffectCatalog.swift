@@ -84,11 +84,11 @@ enum EffectCatalog {
         // MODULATION
         EnsembleModule.descriptor, MotionModule.descriptor, SweepModule.descriptor, FlangeModule.descriptor, PulseModule.descriptor,
         // PITCH
-        TuneModule.descriptor, NoteModule.descriptor, ShiftModule.descriptor,
+        TuneModule.descriptor, NoteModule.descriptor, ShiftModule.descriptor, VoxformModule.descriptor,
         // REVERB
         SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor,
         // UTILITY
-        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, TunerModule.descriptor
+        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, TunerModule.descriptor, ReelModule.descriptor, ScopeModule.descriptor
     ]
 
     static let byType: [String: ProcessorDescriptor] = {
@@ -116,9 +116,8 @@ enum EffectCatalog {
     /// the user can see what is coming without being able to load a pass-through. The names
     /// come from the handoff brief; the list shrinks as DSP lands.
     static let planned: [(name: String, category: EffectCategory)] = [
-        ("VOXFORM", .pitch),
         ("IR ROOM", .reverb),
-        ("REEL", .utility), ("SCOPE", .utility), ("RESTORE", .utility)
+        ("RESTORE", .utility)
     ]
 
     /// Internal MIDI effects, all planned (Milestone 3). The user's MIDI FX browser shows
