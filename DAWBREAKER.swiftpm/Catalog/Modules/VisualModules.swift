@@ -11,7 +11,7 @@ import Foundation
 
 final class ReelModule: ModuleBase {
     enum I { static let speed = 0, drive = 1, wow = 2, hiss = 3, output = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.reel", displayName: "REEL", subtitle: "Tape machine", category: .utility,
         searchTags: ["tape", "reel", "machine", "ips", "wow", "flutter", "hiss", "saturation"],
         parameters: [.steps("reel.speed", label: "IPS", names: ["7.5", "15", "30"], defaultIndex: 1),
@@ -72,7 +72,7 @@ final class ScopeBuffer {
 
 final class ScopeModule: ModuleBase {
     enum I { static let mode = 0, source = 1, gain = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.scope", displayName: "SCOPE", subtitle: "Oscilloscope / spectrum analyser", category: .utility,
         searchTags: ["scope", "oscilloscope", "spectrum", "analyser", "analyzer", "meter", "visual"],
         parameters: [.steps("scope.mode", label: "VIEW", names: ["WAVE", "SPECTRUM", "LISSAJOUS"], defaultIndex: 0),
@@ -94,7 +94,7 @@ final class ScopeModule: ModuleBase {
 
 final class VoxformModule: ModuleBase {
     enum I { static let formant = 0, mix = 1 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.voxform", displayName: "VOXFORM", subtitle: "Formant shifter (gender / size)", category: .pitch,
         searchTags: ["formant", "gender", "vocal", "character", "size", "voice"],
         parameters: [.num("voxform.formant", "FORMANT", -12, 12, 0), .pct("voxform.mix", "MIX", 100)],

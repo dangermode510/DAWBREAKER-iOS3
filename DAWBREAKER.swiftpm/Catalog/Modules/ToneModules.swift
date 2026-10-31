@@ -9,7 +9,7 @@ import Foundation
 
 final class SculptModule: ModuleBase {
     enum I { static let lowF = 0, lowG = 1, lmF = 2, lmG = 3, lmQ = 4, hmF = 5, hmG = 6, hmQ = 7, highF = 8, highG = 9, hpf = 10 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sculpt", displayName: "SCULPT", subtitle: "4-band parametric EQ", category: .eq,
         searchTags: ["eq", "parametric", "equalizer", "shelf", "bell"],
         parameters: [.hz("sculpt.lowf", "LOW F", 30, 500, 100), .db("sculpt.lowg", "LOW", -15, 15, 0),
@@ -41,7 +41,7 @@ final class SculptModule: ModuleBase {
 
 final class HeritageModule: ModuleBase {
     enum I { static let lowF = 0, lowBoost = 1, lowCut = 2, highF = 3, highBoost = 4, bandwidth = 5, highCut = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.heritage", displayName: "HERITAGE", subtitle: "Passive program EQ", category: .eq,
         searchTags: ["pultec", "passive", "program", "vintage", "eq", "low boost"],
         parameters: [.steps("heritage.lowf", label: "LOW F", names: ["20", "30", "60", "100"], defaultIndex: 2),
@@ -75,7 +75,7 @@ final class HeritageModule: ModuleBase {
 
 final class FollowModule: ModuleBase {
     enum I { static let base = 0, range = 1, sensitivity = 2, resonance = 3, mode = 4, attack = 5, release = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.follow", displayName: "FOLLOW", subtitle: "Envelope filter / auto-wah", category: .filter,
         searchTags: ["envelope", "filter", "auto wah", "funk", "touch"],
         parameters: [.hz("follow.base", "BASE", 40, 2000, 200), .num("follow.range", "RANGE", 0, 5, 3), .num("follow.sens", "SENS", 0, 10, 5),
@@ -108,7 +108,7 @@ final class FollowModule: ModuleBase {
 
 final class VowelModule: ModuleBase {
     enum I { static let vowel = 0, resonance = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.vowel", displayName: "VOWEL", subtitle: "Formant filter", category: .filter,
         searchTags: ["formant", "vowel", "talk", "filter", "vocal"],
         parameters: [.num("vowel.vowel", "VOWEL", 0, 4, 0), .num("vowel.res", "RESO", 1, 20, 8), .pct("vowel.mix", "MIX", 100)],
@@ -139,7 +139,7 @@ final class VowelModule: ModuleBase {
 
 final class EdgeModule: ModuleBase {
     enum I { static let drive = 0, shape = 1, output = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.edge", displayName: "EDGE", subtitle: "Clipper", category: .distortion,
         searchTags: ["clip", "clipper", "hard", "loud", "edge"],
         parameters: [.db("edge.drive", "DRIVE", 0, 30, 6), .pct("edge.shape", "SOFT", 30), .db("edge.output", "OUTPUT", -24, 0, -6)],
@@ -156,7 +156,7 @@ final class EdgeModule: ModuleBase {
 
 final class HeatModule: ModuleBase {
     enum I { static let drive = 0, bias = 1, tone = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.heat", displayName: "HEAT", subtitle: "Tape saturation", category: .distortion,
         searchTags: ["tape", "saturation", "warm", "heat", "reel"],
         parameters: [.db("heat.drive", "DRIVE", 0, 24, 6), .pct("heat.bias", "BIAS", 50), .hz("heat.tone", "TONE", 2000, 20000, 12000), .db("heat.output", "OUTPUT", -24, 12, -3)],
@@ -180,7 +180,7 @@ final class HeatModule: ModuleBase {
 
 final class OverModule: ModuleBase {
     enum I { static let drive = 0, tone = 1, mode = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.over", displayName: "OVER", subtitle: "Tube overdrive / fuzz", category: .distortion,
         searchTags: ["overdrive", "tube", "fuzz", "distortion", "guitar"],
         parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .hz("over.tone", "TONE", 500, 10000, 3000),
@@ -205,7 +205,7 @@ final class OverModule: ModuleBase {
 
 final class CrushModule: ModuleBase {
     enum I { static let bits = 0, rate = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.crush", displayName: "CRUSH", subtitle: "Bit & rate crusher", category: .distortion,
         searchTags: ["bitcrusher", "lofi", "crush", "sample rate", "8 bit"],
         parameters: [.num("crush.bits", "BITS", 2, 16, 12), .hz("crush.rate", "RATE", 500, 48000, 24000), .pct("crush.mix", "MIX", 100)],
@@ -228,7 +228,7 @@ final class CrushModule: ModuleBase {
 
 final class AmpRoomModule: ModuleBase {
     enum I { static let gain = 0, bass = 1, mid = 2, treble = 3, presence = 4, cab = 5, master = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.amproom", displayName: "AMP ROOM", subtitle: "Amp head + cabinet", category: .ampsAndPedals,
         searchTags: ["amp", "guitar", "cabinet", "cab", "bass amp", "pedal"],
         parameters: [.num("amp.gain", "GAIN", 0, 10, 5), .num("amp.bass", "BASS", 0, 10, 5), .num("amp.mid", "MID", 0, 10, 5),
@@ -267,7 +267,7 @@ final class AmpRoomModule: ModuleBase {
 
 final class FieldModule: ModuleBase {
     enum I { static let width = 0, bassMono = 1, balance = 2, rotate = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.field", displayName: "FIELD", subtitle: "Stereo field: width, bass mono, balance", category: .imaging,
         searchTags: ["stereo", "width", "imaging", "mono", "bass mono", "balance"],
         parameters: [.pct("field.width", "WIDTH", 100, 0, 200), .hz("field.bassmono", "BASS MONO", 20, 400, 20), .pct("field.balance", "BALANCE", 0, -100, 100), .num("field.rotate", "ROTATE", -45, 45, 0)],
@@ -295,7 +295,7 @@ final class FieldModule: ModuleBase {
 
 final class SplitModule: ModuleBase {
     enum I { static let mode = 0, midGain = 1, sideGain = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.split", displayName: "SPLIT", subtitle: "Mid / side encode, decode, solo", category: .utility,
         searchTags: ["mid side", "m/s", "encode", "decode", "solo"],
         parameters: [.steps("split.mode", label: "MODE", names: ["M/S GAIN", "ENCODE", "DECODE", "SOLO MID", "SOLO SIDE"], defaultIndex: 0),
@@ -319,7 +319,7 @@ final class SplitModule: ModuleBase {
 
 final class TestModule: ModuleBase {
     enum I { static let shape = 0, frequency = 1, level = 2, replace = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.test", displayName: "TEST", subtitle: "Test tone / noise generator", category: .utility,
         searchTags: ["test", "tone", "sine", "noise", "pink", "generator", "calibration"],
         parameters: [.steps("test.shape", label: "SIGNAL", names: ["SINE", "SQUARE", "WHITE", "PINK"], defaultIndex: 0),

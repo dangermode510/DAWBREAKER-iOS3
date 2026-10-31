@@ -26,7 +26,7 @@ struct GainComputer {
 
 final class PressModule: ModuleBase {
     enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, knee = 4, makeup = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.press", displayName: "PRESS", subtitle: "VCA channel compressor", category: .dynamics,
         searchTags: ["compressor", "vca", "channel", "dynamics"],
         parameters: [.db("press.threshold", "THRESH", -60, 0, -18), .num("press.ratio", "RATIO", 1, 20, 4),
@@ -56,7 +56,7 @@ final class PressModule: ModuleBase {
 
 final class GlueModule: ModuleBase {
     enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, makeup = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glue", displayName: "GLUE", subtitle: "Bus compressor", category: .dynamics,
         searchTags: ["bus", "compressor", "glue", "mix", "master"],
         parameters: [.db("glue.threshold", "THRESH", -40, 0, -12), .steps("glue.ratio", label: "RATIO", names: ["2:1", "4:1", "10:1"], defaultIndex: 1),
@@ -95,7 +95,7 @@ final class GlueModule: ModuleBase {
 
 final class FastModule: ModuleBase {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.fast", displayName: "FAST", subtitle: "FET grabber", category: .dynamics,
         searchTags: ["fet", "compressor", "fast", "drums", "vocal", "all buttons"],
         parameters: [.db("fast.input", "INPUT", -20, 30, 0), .db("fast.output", "OUTPUT", -20, 20, 0),
@@ -135,7 +135,7 @@ final class FastModule: ModuleBase {
 
 final class GlowModule: ModuleBase {
     enum I { static let gain = 0, peak = 1, mode = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical leveller", category: .dynamics,
         searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth"],
         parameters: [.num("glow.gain", "GAIN", 0, 100, 50), .num("glow.peak", "PEAK REDUCTION", 0, 100, 40),
@@ -171,7 +171,7 @@ final class GlowModule: ModuleBase {
 
 final class BandPressModule: ModuleBase {
     enum I { static let lowX = 0, highX = 1, lowT = 2, midT = 3, highT = 4, ratio = 5, release = 6, output = 7 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.bandpress", displayName: "BANDPRESS", subtitle: "Three-band compressor", category: .dynamics,
         searchTags: ["multiband", "three band", "compressor", "mastering"],
         parameters: [.hz("bandpress.lowx", "LOW X", 40, 1000, 150), .hz("bandpress.highx", "HIGH X", 1000, 12000, 3000),
@@ -215,7 +215,7 @@ final class BandPressModule: ModuleBase {
 
 final class BrickModule: ModuleBase {
     enum I { static let ceiling = 0, gain = 1, release = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.brick", displayName: "BRICK", subtitle: "Brickwall limiter", category: .dynamics,
         searchTags: ["limiter", "brickwall", "ceiling", "master", "loud"],
         parameters: [.db("brick.ceiling", "CEILING", -12, 0, -0.3), .db("brick.gain", "GAIN", 0, 24, 0), .ms("brick.release", "RELEASE", 10, 1000, 80)],
@@ -262,7 +262,7 @@ final class BrickModule: ModuleBase {
 
 final class TransientModule: ModuleBase {
     enum I { static let attack = 0, sustain = 1, output = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.transient", displayName: "TRANSIENT", subtitle: "Transient shaper", category: .dynamics,
         searchTags: ["transient", "attack", "sustain", "drums", "punch"],
         parameters: [.pct("transient.attack", "ATTACK", 0, -100, 100), .pct("transient.sustain", "SUSTAIN", 0, -100, 100), .db("transient.output", "OUTPUT", -12, 12, 0)],
@@ -294,7 +294,7 @@ final class TransientModule: ModuleBase {
 
 final class SilenceModule: ModuleBase {
     enum I { static let threshold = 0, range = 1, attack = 2, hold = 3, release = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.silence", displayName: "SILENCE", subtitle: "Gate / expander", category: .dynamics,
         searchTags: ["gate", "expander", "noise", "silence"],
         parameters: [.db("silence.threshold", "THRESH", -80, 0, -40), .db("silence.range", "RANGE", -80, 0, -60),
@@ -330,7 +330,7 @@ final class SilenceModule: ModuleBase {
 
 final class SibilModule: ModuleBase {
     enum I { static let frequency = 0, threshold = 1, range = 2, listen = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sibil", displayName: "SIBIL", subtitle: "De-esser", category: .dynamics,
         searchTags: ["de-esser", "deesser", "sibilance", "vocal", "ess"],
         parameters: [.hz("sibil.frequency", "FREQ", 2000, 12000, 6500), .db("sibil.threshold", "THRESH", -60, 0, -30),
@@ -366,7 +366,7 @@ final class SibilModule: ModuleBase {
 
 final class DeskModule: ModuleBase {
     enum I { static let hpf = 0, drive = 1, comp = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.desk", displayName: "DESK", subtitle: "Console channel: HPF, drive, comp", category: .dynamics,
         searchTags: ["console", "channel", "desk", "preamp", "hpf", "compressor"],
         parameters: [.hz("desk.hpf", "HPF", 20, 400, 60), .num("desk.drive", "DRIVE", 0, 10, 2), .num("desk.comp", "COMP", 0, 10, 3), .db("desk.output", "OUTPUT", -12, 12, 0)],
@@ -402,7 +402,7 @@ final class DeskModule: ModuleBase {
 
 final class MasterModule: ModuleBase {
     enum I { static let glue = 0, width = 1, air = 2, ceiling = 3, loudness = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.master", displayName: "MASTER", subtitle: "Mastering chain: glue, width, air, limiter", category: .dynamics,
         searchTags: ["master", "mastering", "limiter", "loud", "chain", "final"],
         parameters: [.num("master.glue", "GLUE", 0, 10, 3), .pct("master.width", "WIDTH", 100, 0, 200), .db("master.air", "AIR", 0, 6, 1.5),

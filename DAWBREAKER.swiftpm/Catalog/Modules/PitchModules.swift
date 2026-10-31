@@ -96,7 +96,7 @@ struct PitchTracker {
 
 final class TuneModule: ModuleBase {
     enum I { static let root = 0, scale = 1, speed = 2, amount = 3, followKey = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tune", displayName: "TUNE", subtitle: "Vocal pitch correction", category: .pitch,
         searchTags: ["autotune", "pitch correction", "tune", "vocal", "vocoder effect", "hard tune"],
         parameters: [.steps("tune.root", label: "KEY", names: MusicalKey.noteNames, defaultIndex: 0),
@@ -150,7 +150,7 @@ final class TuneModule: ModuleBase {
 
 final class TunerModule: ModuleBase {
     enum I { static let reference = 0, mute = 1 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tuner", displayName: "TUNER", subtitle: "Chromatic tuner", category: .utility,
         searchTags: ["tuner", "tuning", "pitch", "guitar", "bass", "cents"],
         parameters: [.num("tuner.reference", "A =", 430, 450, 440), .toggle("tuner.mute", label: "MUTE")],

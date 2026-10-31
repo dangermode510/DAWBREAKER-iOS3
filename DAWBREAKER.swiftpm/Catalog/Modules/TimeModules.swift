@@ -21,7 +21,7 @@ enum ModuleClock {
 
 final class EchoModule: ModuleBase {
     enum I { static let time = 0, sync = 1, feedback = 2, tone = 3, pingpong = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.echo", displayName: "ECHO", subtitle: "Stereo delay, tempo sync", category: .delay,
         searchTags: ["delay", "echo", "ping pong", "sync", "stereo"],
         parameters: [.ms("echo.time", "TIME", 1, 2000, 375), .steps("echo.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
@@ -57,7 +57,7 @@ final class EchoModule: ModuleBase {
 
 final class TapeEchoModule: ModuleBase {
     enum I { static let time = 0, sync = 1, feedback = 2, wow = 3, drive = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tapeecho", displayName: "TAPE ECHO", subtitle: "Tape delay with wow and drive", category: .delay,
         searchTags: ["tape", "echo", "delay", "space echo", "wow", "flutter"],
         parameters: [.ms("tape.time", "TIME", 20, 1500, 420), .steps("tape.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
@@ -96,7 +96,7 @@ final class TapeEchoModule: ModuleBase {
 
 final class SpaceModule: ModuleBase {
     enum I { static let size = 0, decay = 1, damp = 2, predelay = 3, lowcut = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.space", displayName: "SPACE", subtitle: "Hall / room reverb", category: .reverb,
         searchTags: ["reverb", "hall", "room", "space", "ambience"],
         parameters: [.steps("space.size", label: "SIZE", names: ["ROOM", "HALL", "CATHEDRAL"], defaultIndex: 1), .pct("space.decay", "DECAY", 60), .pct("space.damp", "DAMP", 40),
@@ -130,7 +130,7 @@ final class SpaceModule: ModuleBase {
 
 final class PlateModule: ModuleBase {
     enum I { static let decay = 0, damp = 1, predelay = 2, mix = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.plate", displayName: "PLATE", subtitle: "Plate reverb", category: .reverb,
         searchTags: ["plate", "reverb", "vocal", "bright"],
         parameters: [.pct("plate.decay", "DECAY", 55), .pct("plate.damp", "DAMP", 25), .ms("plate.predelay", "PRE", 0, 120, 10, log: false), .pct("plate.mix", "MIX", 30)],
@@ -162,7 +162,7 @@ final class PlateModule: ModuleBase {
 
 final class SpringModule: ModuleBase {
     enum I { static let tension = 0, decay = 1, drip = 2, mix = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.spring", displayName: "SPRING", subtitle: "Spring reverb", category: .reverb,
         searchTags: ["spring", "reverb", "guitar", "surf", "drip"],
         parameters: [.pct("spring.tension", "TENSION", 50), .pct("spring.decay", "DECAY", 50), .pct("spring.drip", "DRIP", 40), .pct("spring.mix", "MIX", 30)],
@@ -201,7 +201,7 @@ final class SpringModule: ModuleBase {
 
 final class EnsembleModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, voices = 2, mix = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.ensemble", displayName: "ENSEMBLE", subtitle: "Chorus / ensemble", category: .modulation,
         searchTags: ["chorus", "ensemble", "wide", "modulation", "detune"],
         parameters: [.num("ensemble.rate", "RATE", 0.05, 5, 0.6), .pct("ensemble.depth", "DEPTH", 50), .steps("ensemble.voices", label: "VOICES", names: ["2", "4", "6"], defaultIndex: 1), .pct("ensemble.mix", "MIX", 50)],
@@ -231,7 +231,7 @@ final class EnsembleModule: ModuleBase {
 
 final class MotionModule: ModuleBase {
     enum I { static let rate = 0, sync = 1, depth = 2, shape = 3, mode = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.motion", displayName: "MOTION", subtitle: "Tremolo / auto-pan", category: .modulation,
         searchTags: ["tremolo", "auto pan", "pan", "motion", "lfo"],
         parameters: [.num("motion.rate", "RATE", 0.1, 20, 4), .steps("motion.sync", label: "SYNC", names: syncNames, defaultIndex: 0), .pct("motion.depth", "DEPTH", 60),
@@ -261,7 +261,7 @@ final class MotionModule: ModuleBase {
 
 final class SweepModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, feedback = 2, stages = 3, center = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sweep", displayName: "SWEEP", subtitle: "Phaser", category: .modulation,
         searchTags: ["phaser", "phase", "sweep", "stages"],
         parameters: [.num("sweep.rate", "RATE", 0.05, 10, 0.4), .pct("sweep.depth", "DEPTH", 70), .pct("sweep.feedback", "FEEDBACK", 30, -90, 90),
@@ -294,7 +294,7 @@ final class SweepModule: ModuleBase {
 
 final class FlangeModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, feedback = 2, delay = 3, mix = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.flange", displayName: "FLANGE", subtitle: "Flanger", category: .modulation,
         searchTags: ["flanger", "flange", "jet", "modulation"],
         parameters: [.num("flange.rate", "RATE", 0.05, 5, 0.3), .pct("flange.depth", "DEPTH", 60), .pct("flange.feedback", "FEEDBACK", 40, -95, 95),
@@ -321,7 +321,7 @@ final class FlangeModule: ModuleBase {
 
 final class PulseModule: ModuleBase {
     enum I { static let sync = 0, pattern = 1, smooth = 2, depth = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.pulsefx", displayName: "PULSE FX", subtitle: "Tempo gate / trance gate", category: .modulation,
         searchTags: ["gate", "trance", "pulse", "rhythm", "sync", "chop"],
         parameters: [.steps("pulse.sync", label: "RATE", names: Array(syncNames.dropFirst()), defaultIndex: 1),
@@ -377,7 +377,7 @@ struct GrainShifter {
 
 final class NoteModule: ModuleBase {
     enum I { static let semitones = 0, cents = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.note", displayName: "NOTE", subtitle: "Pitch shifter", category: .pitch,
         searchTags: ["pitch", "shift", "transpose", "semitone", "octave"],
         parameters: [.num("note.semitones", "SEMITONES", -12, 12, 0), .num("note.cents", "CENTS", -100, 100, 0), .pct("note.mix", "MIX", 100)],
@@ -396,7 +396,7 @@ final class NoteModule: ModuleBase {
 
 final class ShiftModule: ModuleBase {
     enum I { static let detune = 0, delay = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.shift", displayName: "SHIFT", subtitle: "Micro-pitch widener", category: .pitch,
         searchTags: ["detune", "micro pitch", "wide", "doubler", "thicken"],
         parameters: [.num("shift.detune", "DETUNE", 0, 50, 12), .ms("shift.delay", "DELAY", 0, 40, 12, log: false), .pct("shift.mix", "MIX", 50)],

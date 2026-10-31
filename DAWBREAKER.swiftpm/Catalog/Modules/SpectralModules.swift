@@ -11,7 +11,7 @@ import Accelerate
 
 final class IRRoomModule: ModuleBase {
     enum I { static let space = 0, predelay = 1, lowcut = 2, highcut = 3, mix = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.irroom", displayName: "IR ROOM", subtitle: "Convolution reverb (built-in spaces)", category: .reverb,
         searchTags: ["convolution", "impulse", "ir", "room", "hall", "church", "booth"],
         parameters: [.steps("irroom.space", label: "SPACE", names: ["BOOTH", "STUDIO", "CHAMBER", "CHURCH"], defaultIndex: 1),
@@ -90,7 +90,7 @@ final class IRRoomModule: ModuleBase {
 /// STFT noise reduction: magnitude spectral subtraction with a learned noise print.
 final class RestoreModule: ModuleBase {
     enum I { static let learn = 0, amount = 1, floor = 2, smooth = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.restore", displayName: "RESTORE", subtitle: "Noise reduction (learn the noise, then reduce)", category: .utility,
         searchTags: ["noise", "reduction", "denoise", "hiss", "hum", "restore", "clean"],
         parameters: [.toggle("restore.learn", label: "LEARN"), .db("restore.amount", "REDUCE", 0, 40, 12),
