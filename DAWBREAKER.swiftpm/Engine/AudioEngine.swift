@@ -208,6 +208,19 @@ final class AudioEngine {
         return u
     }
 
+    /// Main thread. Forget every MISSING / FAILED unit so the next rebuild asks iOS for it again
+    /// (called when the plug-in scan changes, e.g. after installing an app, or from RELOAD).
+    func retryUnavailablePlugins() {
+        var dropped = false
+        for (id, u) in units {
+            switch u.state {
+            case .missing, .failed: units[id] = nil; dropped = true
+            default: break
+            }
+        }
+        if dropped { pluginStateChanged?() }
+    }
+
     /// Main thread. Writes every loaded AUv3's current state into the project (before save).
     func collectPluginStates(into project: inout Project) {
         func visit(_ t: inout Track) {

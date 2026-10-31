@@ -103,6 +103,8 @@ final class Session: ObservableObject {
     @Published var inspectorFaderOpen = false
     @Published private(set) var metronomeOn = false
     let plugins = PluginRegistry()
+    /// Each new plug-in scan gives MISSING / FAILED AUv3 slots another try.
+    private var scanWatch: AnyCancellable?
     /// Record arm (R): live notes on the selected MIDI track are written into a region while playing.
     @Published private(set) var recordArmed = false
     /// Any track armed (MIDI via R, or an audio track).
@@ -146,6 +148,9 @@ final class Session: ObservableObject {
             self.structureVersion += 1
         }
         engine.apply(project)
+        scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.engine.retryUnavailablePlugins()
+        }
         rebuildLives()
         pushMIDITarget()
     }

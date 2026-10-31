@@ -88,24 +88,37 @@ final class AUv3Unit {
 
     // MARK: Loading (main thread)
 
+    /// Always asks iOS for the extension, even if our own scan has not listed it yet: the scan
+    /// can come back empty on first launch, and gating on it left every AUv3 stuck as MISSING.
+    /// `installed` only decides how a failure is labelled.
     func load(sampleRate: Double, maximumFrames: Int, savedState: Data?, installed: Bool) {
-        guard installed else {
-            setState(.missing)
-            return
-        }
+        setState(.loading)
         let desc = component.description
         AUAudioUnit.instantiate(with: desc, options: [.loadOutOfProcess]) { [weak self] unit, error in
           // The completion may arrive on any queue; everything below is main-thread work.
           DispatchQueue.main.async {
             guard let self else { return }
             guard let unit else {
-                self.setState(.failed(error?.localizedDescription ?? "could not load"))
+                if installed { self.setState(.failed(error?.localizedDescription ?? "could not load")) }
+                else { self.setState(.missing) }
                 return
             }
             do {
+                // Stereo float at our rate. Some units fix their own bus formats (instruments with
+                // no input, mono effects); a refused format is not fatal, we keep theirs.
                 let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-                if unit.inputBusses.count > 0 { try unit.inputBusses[0].setFormat(format) }
-                if unit.outputBusses.count > 0 { try unit.outputBusses[0].setFormat(format) }
+                if unit.inputBusses.count > 0 {
+                    if (try? unit.inputBusses[0].setFormat(format)) == nil,
+                       let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
+                        try? unit.inputBusses[0].setFormat(mono)
+                    }
+                }
+                if unit.outputBusses.count > 0 {
+                    if (try? unit.outputBusses[0].setFormat(format)) == nil,
+                       let mono = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1) {
+                        try? unit.outputBusses[0].setFormat(mono)
+                    }
+                }
                 unit.maximumFramesToRender = AUAudioFrameCount(maximumFrames)
                 if let savedState, let plist = try? PropertyListSerialization.propertyList(from: savedState, format: nil) as? [String: Any] {
                     unit.fullState = plist
