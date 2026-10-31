@@ -72,16 +72,20 @@ private struct RCMenuTrigger: ViewModifier {
     let anchor: RCMenuAnchor
     @ObservedObject var face: FaceModel
     @AccessibilityFocusState private var focused: Bool
+    @State private var lastAnchor: RCMenuAnchor? = nil   // iOS 16 onChange gives only the new value
 
     func body(content: Content) -> some View {
         content
             .anchorPreference(key: RCMenuAnchorKey.self, value: .bounds) { [anchor: $0] }
             .accessibilityFocused($focused)
-            .onChange(of: face.rcMenuRequest?.anchor) { old, new in
+            .onAppear { lastAnchor = face.rcMenuRequest?.anchor }
+            .onChange(of: face.rcMenuRequest?.anchor) { new in
+                let old = lastAnchor
+                lastAnchor = new
                 guard old == anchor, new == nil else { return }
                 // The faceplate is hidden from VoiceOver while the menu is open; wait for it to return.
                 Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(250))
+                    try? await Task.sleep(nanoseconds: 250_000_000)
                     focused = true
                 }
             }
@@ -460,7 +464,7 @@ private struct RCMenuPanel: View {
                 .submitLabel(.search)
                 .focused($searchFocused)
                 .onSubmit { searchFocused = false }
-                .onKeyPress(.escape) { close(); return .handled }
+                .background(Button("") { close() }.keyboardShortcut(.escape, modifiers: []).frame(width: 0, height: 0).opacity(0))
                 .accessibilityLabel(placeholder)
             if !text.wrappedValue.isEmpty {
                 Button { text.wrappedValue = "" } label: {

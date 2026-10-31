@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import AudioToolbox
 import AVFoundation
+import CoreAudioKit
 import Foundation
 import UIKit
 

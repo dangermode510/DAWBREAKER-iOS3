@@ -12,7 +12,7 @@ final class RedClipInstance: StockInstance {
     let face: FaceModel
     let processor: RedClipProcessor
 
-    init() {
+    @MainActor init() {
         face = FaceModel(isPlugin: true)
         processor = RedClipProcessor(face: face)
     }
@@ -21,17 +21,21 @@ final class RedClipInstance: StockInstance {
     var instrument: StockInstrument? { nil }
 
     func stateData() -> Data? {
-        let values = face.params.values
-        var dict: [String: Any] = ["params": values, "power": face.shared.power.value != 0]
-        dict["version"] = 1
-        return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+        MainActor.assumeIsolated {
+            let values = face.params.values
+            var dict: [String: Any] = ["params": values, "power": face.shared.power.value != 0]
+            dict["version"] = 1
+            return try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+        }
     }
 
     func restore(_ data: Data) {
         guard let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return }
-        if let values = dict["params"] as? [Float] { face.params.restore(values) }
-        else if let values = dict["params"] as? [Double] { face.params.restore(values.map { Float($0) }) }
-        if let power = dict["power"] as? Bool { face.setPowered(power) }
+        MainActor.assumeIsolated {
+            if let values = dict["params"] as? [Float] { face.params.restore(values) }
+            else if let values = dict["params"] as? [Double] { face.params.restore(values.map { Float($0) }) }
+            if let power = dict["power"] as? Bool { face.setPowered(power) }
+        }
     }
 
     @MainActor func makeFace() -> AnyView {
@@ -46,12 +50,12 @@ final class RedClipProcessor: AudioProcessor {
     private var dsp: ClipDSP?
     private var peakL: Float = 0, peakR: Float = 0
 
-    init(face: FaceModel) {
+    @MainActor init(face: FaceModel) {
         shared = face.shared
     }
 
-    /// Red Clip's oversampling adds latency the DAW compensates. 1x = 0 samples.
-    var latencySamples: Int { dsp?.latencySamples ?? 0 }
+    /// Red Clip's oversampling adds latency the DAW compensates (0 / 4 / 5 frames at 1x / 2x / 4x).
+    var latencySamples: Int { ClipDSP.latencyFrames(oversampling: shared[.oversampling]) }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         dsp = ClipDSP(sampleRate: sampleRate, shared: shared)
@@ -85,7 +89,7 @@ final class RedClipProcessor: AudioProcessor {
     func publishTelemetry(into slot: inout ModuleTelemetry) {
         slot.peakLeft = peakL
         slot.peakRight = peakR
-        slot.gainReductionDecibels = shared.meters[Meter.reductionDB.rawValue].value
+        slot.gainReductionDecibels = shared.meters[Meter.reductionDB.rawValue]
         peakL = 0; peakR = 0
     }
 }
@@ -98,7 +102,7 @@ enum RedClipStock {
         kind: .audioEffect,
         category: .distortion,
         searchTags: ["clip", "clipper", "gold", "loud", "limiter", "saturation", "red"],
-        make: { RedClipInstance() }
+        make: { MainActor.assumeIsolated { RedClipInstance() } }
     )
 
     /// Red Clip's parameters on the DAW's map, so presets, A/B and MIDI learn can reach them.
