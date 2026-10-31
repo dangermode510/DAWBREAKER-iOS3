@@ -1,0 +1,122 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Fader dock (V) — the approved narrow selected-channel fader
+//
+// Dark charcoal face, narrow; S and M square keys, a metal pan knob, the R (arm) key, then the
+// long fader: brushed-silver inset track with an engraved scale, recessed black slot, ribbed
+// ivory cap. It edits the selected channel's own volume/pan/mute/solo (the same values the
+// Mixer and track header edit, and the same automation) — never a second gain stage.
+// Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
+
+struct FaderDock: View {
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        let id = session.selectedChannelID
+        VStack(spacing: 8) {
+            if let id, session.project.track(id) != nil {
+                DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
+            } else {
+                Spacer()
+                Text("SELECT\nA TRACK").font(.system(size: 9, weight: .bold)).multilineTextAlignment(.center).foregroundStyle(Hardware.dim)
+                Spacer()
+            }
+        }
+        .frame(maxHeight: .infinity)
+        .background(
+            ZStack {
+                LinearGradient(colors: [Color(red: 0.17, green: 0.175, blue: 0.19), Color(red: 0.10, green: 0.105, blue: 0.12)], startPoint: .top, endPoint: .bottom)
+                VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(3)
+            }
+        )
+        .overlay(alignment: .trailing) { Rectangle().fill(Color.black.opacity(0.8)).frame(width: 1) }
+    }
+
+    private struct DockBody: View {
+        let channelID: UUID
+        @ObservedObject var live: ChannelLive
+        @ObservedObject var meter: ChannelMeter
+        @EnvironmentObject var session: Session
+
+        var body: some View {
+            VStack(spacing: 8) {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(.white).frame(width: 40, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.4)))
+                    .padding(.top, 14)
+                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Analog.cream).lineLimit(1).frame(width: 56)
+                Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
+                Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
+                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                          color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
+                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                if live.kind == .audio || live.kind == .midi {
+                    Button { session.select(channelID); session.toggleRecord() } label: {
+                        IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 40, height: 28)
+                    }.buttonStyle(.plain)
+                }
+                DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
+                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                    .padding(.bottom, 4)
+                Text(live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels))
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundStyle(Analog.cream)
+                    .frame(width: 50, height: 18).background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+                    .padding(.bottom, 14)
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// Brushed-silver inset track, recessed slot, scale, ribbed ivory cap; a thin meter beside it.
+struct DockFader: View {
+    @Binding var decibels: Double
+    @ObservedObject var meter: ChannelMeter
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+    @State private var start: Double? = nil
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let capH: CGFloat = 46
+            let travel = h - capH
+            let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            ZStack(alignment: .top) {
+                // Brushed silver inset
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(LinearGradient(colors: [Color(red: 0.72, green: 0.73, blue: 0.74), Color(red: 0.55, green: 0.56, blue: 0.58), Color(red: 0.68, green: 0.69, blue: 0.70)], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: 30)
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6)))
+                // Scale ticks
+                VStack(spacing: 0) {
+                    ForEach(0..<18, id: \.self) { i in
+                        Rectangle().fill(Color.black.opacity(0.5)).frame(width: i % 3 == 0 ? 22 : 12, height: 1)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .frame(width: 30, height: h - 12).padding(.top, 6)
+                // Recessed slot
+                Capsule().fill(Color.black).frame(width: 5, height: h - 16).padding(.top, 8)
+                // Cap
+                IvoryCap(width: 30, height: capH)
+                    .offset(y: travel * (1 - pos))
+                // Meter, to the right
+                HStack { Spacer(); LEDBar(decibels: max(meter.leftDecibels, meter.rightDecibels), segments: 20, width: 3).frame(height: h) }
+                    .frame(width: 52)
+            }
+            .frame(width: geo.size.width)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
+                    let fine: Double = abs(g.translation.width) > 40 ? 0.25 : 1     // drag sideways for fine control
+                    let p = min(1, max(0, (start ?? 0) - Double(g.translation.height / max(travel, 1)) * fine))
+                    decibels = LongFader.decibels(forPosition: p)
+                }
+                .onEnded { _ in start = nil; onEnd() })
+            .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
+        }
+    }
+}

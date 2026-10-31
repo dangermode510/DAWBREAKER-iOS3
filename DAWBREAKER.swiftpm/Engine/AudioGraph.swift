@@ -161,6 +161,15 @@ final class ChannelNode {
     let midiScratchB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let midiScratchCapacity = 2048
 
+    /// Built-in console channel processing (E-series style: HPF/LPF, gate, compressor, 4-band
+    /// EQ), the same DSP as the DESK module. Position: after the input trim, BEFORE the eight
+    /// user inserts — so the rack sees the console's output, like an insert point after the
+    /// channel's own processing. Neutral (and skipped) until a console control moves.
+    let console = DeskModule(descriptor: DeskModule.descriptor)
+    var consoleActive = false
+    /// Main thread only: the console values last sent to this node.
+    var appliedConsole = ParameterValues()
+
     init(id: UUID, kind: TrackKind, maximumFrames: Int) {
         self.id = id
         self.kind = kind
@@ -177,6 +186,7 @@ final class ChannelNode {
     deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate() }
 
     func configureSmoothing(sampleRate: Double) {
+        console.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -365,6 +375,10 @@ final class ChannelNode {
             r[i] *= g
         }
         let block = StereoBlock(left: l, right: r, frames: frames)
+        if consoleActive {
+            console.process(block)
+            telemetry.consoleGR = max(telemetry.consoleGR, console.gainReductionDB)
+        }
         for s in slots {
             guard let s else { continue }
             s.process(block)
@@ -378,6 +392,7 @@ final class ChannelNode {
         let shouldSound = !mute && (!soloActive || solo || kind == .master)
         audible.set(shouldSound ? 1 : 0)
         for i in 0..<frames {
+            telemetry.accumulatePre(l[i], r[i])
             let g = fader.step() * audible.step()
             let p = pan.step()
             let angle = (p + 1) * 0.25 * Float.pi

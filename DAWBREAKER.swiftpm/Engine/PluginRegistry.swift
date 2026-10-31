@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import AVFoundation
+import AudioToolbox
 import Combine
 import Foundation
 
@@ -79,6 +80,35 @@ final class PluginRegistry: ObservableObject {
                     let comp = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                              name: c.name, manufacturerName: c.manufacturerName, version: UInt32(truncatingIfNeeded: c.version))
                     byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe))
+                }
+            }
+        }
+        // Fallback: the raw AudioComponent registry, in case the manager's list comes back empty
+        // (seen on some iPadOS versions until the first query wakes the extension registry).
+        if byKind.values.allSatisfy({ $0.isEmpty }) {
+            for kind in PluginKind.allCases {
+                for type in kind.audioUnitTypes {
+                    var desc = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0)
+                    var comp = AudioComponentFindNext(nil, &desc)
+                    while let c = comp {
+                        var d = AudioComponentDescription()
+                        AudioComponentGetDescription(c, &d)
+                        var cfName: Unmanaged<CFString>?
+                        AudioComponentCopyName(c, &cfName)
+                        let full = (cfName?.takeRetainedValue() as String?) ?? "Audio Unit"
+                        // Names come as "Manufacturer: Plug-in".
+                        let parts = full.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                        let maker = parts.count == 2 ? parts[0] : AUv3Component.fourCC(d.componentManufacturer)
+                        let name = parts.count == 2 ? parts[1] : full
+                        var version: UInt32 = 0
+                        AudioComponentGetVersion(c, &version)
+                        if d.componentManufacturer != kAudioUnitManufacturer_Apple {
+                            let ac = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
+                                                   name: name, manufacturerName: maker, version: version)
+                            byKind[kind, default: []].append(InstalledPlugin(component: ac, kind: kind, isSandboxSafe: true))
+                        }
+                        comp = AudioComponentFindNext(c, &desc)
+                    }
                 }
             }
         }

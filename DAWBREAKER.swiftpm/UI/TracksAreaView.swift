@@ -35,8 +35,8 @@ struct TracksAreaView: View {
                     headers
                         .frame(width: headerWidth)
                     Grabber(axis: .vertical,
-                            onDrag: { dx in session.headerWidth = min(max(session.headerWidth + dx, 96), 440) },
-                            onDoubleTap: { session.headerWidth = session.headerWidth > 150 ? 110 : 250 })
+                            onDrag: { dx in session.headerWidth = min(max(session.headerWidth + dx, 120), 620) },
+                            onDoubleTap: { session.headerWidth = session.headerWidth >= 300 ? 210 : 560 })
                     lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
                 }
             }
@@ -60,10 +60,11 @@ struct TracksAreaView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            // Regions / automation view.
+            // Tracks (header density) · regions · automation (connected nodes).
             HStack(spacing: 2) {
+                iconKey("list.bullet", lit: session.headerWidth >= 300) { withAnimation(.easeOut(duration: 0.15)) { session.headerWidth = session.headerWidth >= 300 ? 210 : 560 } }
                 iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
-                iconKey("waveform.path", lit: session.automationView) { session.automationView.toggle() }
+                iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             Spacer()
@@ -257,71 +258,156 @@ private struct TrackHeaderRow: View {
     let index: Int
     @ObservedObject var live: ChannelLive
     @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    /// Expanded (≥ 300 pt) is the platinum channel header; narrower is the compact header.
+    private var expanded: Bool { session.headerWidth >= 300 }
 
     var body: some View {
+        let selected = session.selectedChannelID == track.id
         HStack(spacing: 0) {
-            // Number cell in the track colour
-            Text("\(index + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.8))
-                .frame(width: 34).frame(maxHeight: .infinity)
-                .background(track.color.color)
-            let w = session.headerWidth
-            VStack(alignment: .leading, spacing: 4) {
-                Text(live.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
-                HStack(spacing: 4) {
-                    // Narrow column (drag the divider): number, name and icon only, like Logic.
-                    if w >= 150 {
-                        pill(icon: "power", lit: !live.mute, tint: Hardware.capBlue) { session.setMute(track.id, !live.mute) }
-                        pill(text: "M", lit: live.mute, tint: Hardware.capAmber) { session.setMute(track.id, !live.mute) }
-                        pill(text: "S", lit: live.solo, tint: Hardware.capAmber) { session.setSolo(track.id, !live.solo) }
-                    }
-                    if w >= 200 {
-                        pill(text: "I", lit: live.monitor == .on, tint: Hardware.capAmber) {
-                            session.setMonitor(track.id, live.monitor == .on ? .auto : .on)
-                        }
-                        if track.kind == .audio {
-                            pill(text: "R", lit: track.recordArmed, tint: Hardware.ledRed) { session.select(track.id); session.toggleRecord() }
-                        }
-                    }
-                    if w >= 250 {
-                        VolumeSlider(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
-                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                            .frame(width: max(40, CGFloat(w) - 210), height: 20)
-                    }
-                    Image(systemName: track.kind == .midi ? "pianokeys" : "waveform")
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black.opacity(0.85))
-                        .frame(width: 24, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
-                        .onTapGesture { session.select(track.id); session.leftPanel = .inspector }
-                }
+            // Number column in the track colour, with a fastener.
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [track.color.color.lighter(0.1), track.color.color.darker(0.2)], startPoint: .top, endPoint: .bottom)
+                Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                ScrewHead().padding(3)
             }
-            .padding(.horizontal, 8)
-            Spacer(minLength: 0)
+            .frame(width: expanded ? 46 : 0)
+            .clipped()
+            if expanded { expandedBody } else { compactBody }
         }
-        .background(
-            LinearGradient(colors: session.selectedChannelID == track.id ? [Hardware.panelLight, Hardware.panel] : [Hardware.panel, Hardware.surround],
-                           startPoint: .top, endPoint: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.black.opacity(0.75)).frame(height: 1) }
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Analog.vocalAmber : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
         .onTapGesture { session.select(track.id) }
     }
 
-    private func pill(text: String? = nil, icon: String? = nil, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Group {
-                if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)) }
-                else { Text(text ?? "").font(.system(size: 11, weight: .semibold)) }
+    // MARK: Expanded: name, M S R, input, horizontal fader with scale, pan, meter, RACK n/8
+
+    private var expandedBody: some View {
+        ZStack {
+            PlatinumPlate(screws: true, corner: 0)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                    HStack(spacing: 4) {
+                        key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) }
+                        key("S", live.solo, Analog.vocalAmber) { session.setSolo(track.id, !live.solo) }
+                        if track.kind == .audio || track.kind == .midi {
+                            Button { session.select(track.id); session.toggleRecord() } label: {
+                                IlluminatedKey(title: "R", lit: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id),
+                                               litColor: Analog.recordRed, width: 32, height: 28)
+                                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    if track.kind == .audio {
+                        Menu {
+                            Button("Input monitoring \(live.monitor == .on ? "off" : "on")") { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                        } label: {
+                            HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
+                                .foregroundStyle(.white).padding(.horizontal, 8).frame(width: 104, height: 22)
+                                .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.16, green: 0.17, blue: 0.19)))
+                        }
+                    } else {
+                        Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.16, green: 0.17, blue: 0.19)))
+                    }
+                }
+                .frame(width: 110, alignment: .leading)
+                // Horizontal fader with scale
+                VStack(spacing: 2) {
+                    HStack { Text("-∞"); Spacer(); Text("-12"); Spacer(); Text("0"); Spacer(); Text("+12") }
+                        .font(.system(size: 8, weight: .medium)).foregroundStyle(Analog.engraving)
+                    HorizontalFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
+                                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                        .frame(height: 30)
+                }
+                .frame(minWidth: 90, maxWidth: 150)
+                // Pan knob in the track colour
+                VStack(spacing: 0) {
+                    Text("0").font(.system(size: 7)).foregroundStyle(Analog.engraving)
+                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
+                              color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                    HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
+                }
+                HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8)
+                Button { session.mixerPaneOpen = true; session.openRack(track.id, section: .audioEffect) } label: {
+                    VStack(spacing: 2) {
+                        Text("RACK").font(.system(size: 10, weight: .bold))
+                        Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    }
+                    .foregroundStyle(.white).frame(width: 56, height: 50)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.16, green: 0.17, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.09)], startPoint: .top, endPoint: .bottom)))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
+                }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
             }
-            .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
-            .frame(width: 26, height: 20)
-            .background(RoundedRectangle(cornerRadius: 4).fill(lit ? tint : Hardware.rail))
+            .padding(.horizontal, 12)
         }
-        .buttonStyle(.plain)
+    }
+
+    // MARK: Compact: number box, name, type well, M S R, meter
+
+    private var compactBody: some View {
+        ZStack {
+            PlatinumPlate(screws: false, corner: 0)
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .frame(width: 24, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.12, green: 0.13, blue: 0.15)))
+                        Text(live.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                    }
+                    HStack(spacing: 3) {
+                        // Type well: waveform for audio, notes for MIDI, in the track colour.
+                        Image(systemName: track.kind == .midi ? "pianokeys" : "waveform").font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(track.color.color).frame(width: 34, height: 26)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.08, green: 0.09, blue: 0.11)))
+                        if session.headerWidth >= 150 {
+                            key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) }
+                            key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) }
+                            if track.kind != .bus {
+                                Button { session.select(track.id); session.toggleRecord() } label: {
+                                    IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 24, height: 24, dark: false)
+                                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if session.headerWidth >= 170 { HeaderMeter(meter: clock.meter(track.id)).frame(width: 18).padding(.vertical, 6) }
+            }
+            .padding(.horizontal, 8)
+        }
+    }
+
+    private var panColor: Color {
+        switch track.color {
+        case .green, .teal: return Analog.midiGreen
+        case .amber, .orange: return Analog.lf
+        default: return Analog.hf
+        }
+    }
+
+    private func key(_ t: String, _ on: Bool, _ c: Color, w: CGFloat = 32, h: CGFloat = 28, action: @escaping () -> Void) -> some View {
+        Button(action: action) { IlluminatedKey(title: t, lit: on, litColor: c, width: w, height: h) }.buttonStyle(.plain)
     }
 }
 
-/// Logic's little volume slider on the track header, in dB through the console fader curve.
-private struct VolumeSlider: View {
+/// The header's stereo LED meter, from the channel's real telemetry.
+private struct HeaderMeter: View {
+    @ObservedObject var meter: ChannelMeter
+    var body: some View {
+        HStack(spacing: 1) {
+            LEDBar(decibels: meter.leftDecibels, segments: 10, width: 4)
+            LEDBar(decibels: meter.rightDecibels, segments: 10, width: 4)
+        }
+    }
+}
+
+/// Horizontal ivory-cap fader on a recessed slot (track headers).
+private struct HorizontalFader: View {
     @Binding var decibels: Double
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
@@ -329,39 +415,23 @@ private struct VolumeSlider: View {
     var body: some View {
         GeometryReader { geo in
             let w = geo.size.width
+            let capW: CGFloat = 26
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .leading) {
-                Capsule().fill(Hardware.rail)
-                Capsule().fill(Hardware.dim.opacity(0.5)).frame(width: max(0, (w - 14) * pos + 7))
-                Circle().fill(Hardware.cream).frame(width: 14, height: 14).offset(x: (w - 14) * pos)
+                Capsule().fill(Color.black).frame(height: 7).padding(.horizontal, capW / 2)
+                IvoryCap(width: capW, height: 30, horizontal: true).offset(x: (w - capW) * pos)
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
                     if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
-                    decibels = LongFader.decibels(forPosition: (start ?? 0) + Double(g.translation.width / max(w - 14, 1)))
+                    decibels = LongFader.decibels(forPosition: min(1, max(0, (start ?? 0) + Double(g.translation.width / max(w - capW, 1)))))
                 }
                 .onEnded { _ in start = nil; onEnd() })
+            .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
     }
 }
-
-extension TrackColor {
-    var color: Color {
-        switch self {
-        case .amber: return Hardware.capAmber
-        case .blue: return Hardware.capBlue
-        case .green: return Hardware.capGreen
-        case .red: return Hardware.capRed
-        case .violet: return Color(red: 0.55, green: 0.38, blue: 0.75)
-        case .teal: return Color(red: 0.20, green: 0.60, blue: 0.62)
-        case .orange: return Color(red: 0.85, green: 0.45, blue: 0.18)
-        case .grey: return Hardware.dim
-        }
-    }
-}
-
-// MARK: - Ruler, grid, playhead
 
 private struct RulerView: View {
     let startBeat: Double
@@ -528,19 +598,19 @@ private struct RegionView: View {
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
     private var isSelected: Bool { session.selectedRegionID == region.id }
-    private var tint: Color { region.kind == .midi ? Hardware.capGreen : track.color.color }
+    private var tint: Color { track.color.color }
 
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(tint.opacity(region.muted ? 0.25 : 0.55))
+                    .fill(LinearGradient(colors: [tint.darker(0.05), tint.darker(0.35)], startPoint: .top, endPoint: .bottom).opacity(region.muted ? 0.3 : 0.92))
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.cream : tint, lineWidth: isSelected ? 2 : 1))
                 content(height: h)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                 Text(region.name + (region.looped ? " ⟳" : ""))
-                    .font(Hardware.label(8)).foregroundStyle(Color.black.opacity(0.85))
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1)
                     .padding(.horizontal, 4).padding(.top, 2)
                     .lineLimit(1)
                 // Corner handles (shown on the selected region).
@@ -577,9 +647,9 @@ private struct RegionView: View {
 
     @ViewBuilder private func content(height: CGFloat) -> some View {
         if region.kind == .audio, let clipID = region.audioClipID, let buffer = session.engine.clips.buffer(for: clipID) {
-            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: Color.black.opacity(0.55))
+            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45))
         } else if region.kind == .midi {
-            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: Color.black.opacity(0.6))
+            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55))
         }
     }
 

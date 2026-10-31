@@ -22,8 +22,7 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ControlBar(showSettings: $showSettings, showOpen: $showOpen)
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            TopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
             HStack(spacing: 0) {
                 if let panel = session.leftPanel {
                     Group {
@@ -34,34 +33,48 @@ struct RootView: View {
                     }
                     .frame(width: session.browserWidth)
                     .transition(.move(edge: .leading))
-                    Rectangle().fill(Hardware.seam).frame(width: 1)
+                    Grabber(axis: .vertical,
+                            onDrag: { dx in session.browserWidth = min(max(session.browserWidth + Double(dx), 240), 560) },
+                            onDoubleTap: { session.leftPanel = nil })
                 }
-                VStack(spacing: 0) {
-                    TracksAreaView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Grabber(axis: .horizontal,
-                            onDrag: { dy in session.bottomPaneHeight = min(max(session.bottomPaneHeight - dy, 140), 900) },
-                            onDoubleTap: { session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.pluginAreaOpen.toggle() })
-                    if session.editorOpen {
-                        EditorPaneView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
-                    } else if session.playSurfaceOpen {
-                        PlaySurfaceView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
-                    } else if session.mixerPaneOpen {
-                        MixerView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
-                    } else if session.pluginAreaOpen {
-                        VStack(spacing: 0) {
-                            InspectorStrip()
-                            if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
+                if session.faderDockOpen {
+                    FaderDock().frame(width: 64).transition(.move(edge: .leading))
+                }
+                // Center column: Tracks on top, then every open dock, each with its own drag bar.
+                // Docks share the column; Tracks keeps the rest (≥ 120 pt). Double-tap a bar to close it.
+                GeometryReader { geo in
+                    let docks = openDockHeights
+                    let available = max(0, geo.size.height - 120 - CGFloat(docks.count) * 14)
+                    let scale = docks.reduce(0, +) > available && available > 0 ? available / docks.reduce(0, +) : 1
+                    VStack(spacing: 0) {
+                        TracksAreaView()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if session.mixerPaneOpen {
+                            dockBar(title: "MIXER", height: $session.mixerHeight, close: { session.mixerPaneOpen = false })
+                            MixerView().frame(height: CGFloat(session.mixerHeight) * scale).clipped()
                         }
-                        .frame(height: session.bottomPaneHeight)
-                        .transition(.move(edge: .bottom))
+                        if session.editorOpen {
+                            dockBar(title: editorTitle, height: $session.editorHeight, close: { session.editorOpen = false })
+                            EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
+                        }
+                        if session.pluginAreaOpen {
+                            dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
+                            VStack(spacing: 0) {
+                                InspectorStrip()
+                                if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
+                            }
+                            .frame(height: CGFloat(session.pluginHeight) * scale).clipped()
+                        }
+                        if session.playSurfaceOpen {
+                            dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false })
+                            PlaySurfaceView().frame(height: CGFloat(session.playHeight) * scale).clipped()
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Rectangle().fill(Hardware.seam).frame(height: 1)
-            BottomToolbar()
+            ViewBar()
         }
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -104,6 +117,54 @@ struct RootView: View {
             Text("An autosave from a previous session was found (\(session.recoveryOffer?.name ?? "")).")
         }
         .onAppear { clock.start() }
+    }
+
+    private var openDockHeights: [CGFloat] {
+        var h: [CGFloat] = []
+        if session.mixerPaneOpen { h.append(CGFloat(session.mixerHeight)) }
+        if session.editorOpen { h.append(CGFloat(session.editorHeight)) }
+        if session.pluginAreaOpen { h.append(CGFloat(session.pluginHeight)) }
+        if session.playSurfaceOpen { h.append(CGFloat(session.playHeight)) }
+        return h
+    }
+
+    private var editorTitle: String {
+        guard let id = session.selectedChannelID, let t = session.project.track(id) else { return "EDITOR" }
+        if t.kind == .audio { return "AUDIO EDITOR" }
+        return session.stepSequencerTracks.contains(id) ? "STEP SEQUENCER" : "MIDI WINDOW · PIANO ROLL"
+    }
+
+    /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
+    private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void) -> some View {
+        DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), 1100) }, onClose: close)
+    }
+}
+
+/// The puller between docks: grip in the middle, title on the left, close on the right.
+struct DockDragBar: View {
+    let title: String
+    let onDrag: (CGFloat) -> Void
+    let onClose: () -> Void
+    @State private var last: CGFloat = 0
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.23), Color(red: 0.11, green: 0.115, blue: 0.13)], startPoint: .top, endPoint: .bottom)
+            HStack {
+                Text(title).font(.system(size: 9, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.7)).padding(.leading, 10)
+                Spacer()
+                Button(action: onClose) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.white.opacity(0.7)).frame(width: 30, height: 14) }.buttonStyle(.plain)
+            }
+            Capsule().fill(Color.white.opacity(0.45)).frame(width: 54, height: 4)
+        }
+        .frame(height: 14)
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
+        .contentShape(Rectangle().inset(by: -8))
+        .gesture(DragGesture(minimumDistance: 1)
+            .onChanged { g in onDrag(g.translation.height - last); last = g.translation.height }
+            .onEnded { _ in last = 0 })
+        .onTapGesture(count: 2) { onClose() }
+        .accessibilityLabel("\(title) resize bar; double-tap to close")
     }
 }
 

@@ -104,7 +104,7 @@ struct SendsView: View {
                 HardwareKey(title: "AUDIO FX \(bus.rack.loadedCount)/\(Rack.slotCount)", width: 104, height: 26, tint: Hardware.capBlue) {
                     // Open this aux's rack inside the Mixer, like every other channel.
                     session.select(bus.id)
-                    session.mixerPaneOpen = true; session.editorOpen = false; session.playSurfaceOpen = false
+                    session.mixerPaneOpen = true
                     session.openRack(bus.id, section: .audioEffect)
                 }
             }

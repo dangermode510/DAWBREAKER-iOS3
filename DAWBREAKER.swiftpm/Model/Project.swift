@@ -118,11 +118,13 @@ struct Track: Codable, Equatable, Identifiable {
     /// The track's regions on the Tracks Area (ARRANGE).
     var regions: [Region] = []
     /// Lane height on the Tracks Area, points (pinch vertically to change).
-    var laneHeight: Double = 64
+    var laneHeight: Double = 104
     var color: TrackColor = .amber
     /// Automation lanes and the track's mode (OFF / READ / LATCH).
     var automation: [AutomationLane] = []
     var automationMode: AutomationMode = .read
+    /// Built-in console channel settings (DESK parameter IDs); empty = neutral.
+    var console: ParameterValues = [:]
     /// Labelled TEST SIGNAL (design-preview only, off by default): a sine so the signal path
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
     /// the inspector shows it as TEST SIGNAL in amber while active.
@@ -323,6 +325,7 @@ extension Track {
         color = try c.decodeIfPresent(TrackColor.self, forKey: .color) ?? d.color
         automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
+        console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]
         testSignal = try c.decodeIfPresent(TestSignal.self, forKey: .testSignal)
     }
 }

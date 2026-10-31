@@ -23,6 +23,17 @@ struct ChannelTelemetry {
     /// True when the channel produced anything above the silence floor this period, so idle
     /// channels are not drawn.
     var active = false
+    /// Pre-fader peaks: after the input trim and the rack, before fader, pan and mute.
+    var prePeakLeft: Float = 0
+    var prePeakRight: Float = 0
+    /// Built-in console gate/compressor gain reduction (dB).
+    var consoleGR: Float = 0
+
+    @inline(__always) mutating func accumulatePre(_ l: Float, _ r: Float) {
+        let al = abs(l), ar = abs(r)
+        if al > prePeakLeft { prePeakLeft = al }
+        if ar > prePeakRight { prePeakRight = ar }
+    }
 
     @inline(__always) mutating func accumulate(_ l: Float, _ r: Float) {
         let al = abs(l), ar = abs(r)
@@ -39,6 +50,7 @@ struct ChannelTelemetry {
 
     mutating func clearForNextPeriod() {
         peakLeft = 0; peakRight = 0; sumSquares = 0; sampleCount = 0; clipped = false; active = false
+        prePeakLeft = 0; prePeakRight = 0; consoleGR = 0
     }
 
     var rms: Float { sampleCount > 0 ? (sumSquares / Float(sampleCount)).squareRoot() : 0 }

@@ -146,7 +146,7 @@ final class MidiTrackPlayer {
                 let sounded = scaleMask != 0 ? MusicScale.snap(pressed, mask: scaleMask) : pressed
                 liveMap[pressed] = Int16(sounded)
                 emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(sounded), e.b2)
-                if host.recording && host.playing {
+                if host.recording && host.playing && b0 >= 0 {
                     recordRing.push(beat: b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0), status: 0x90, data1: UInt8(sounded), data2: e.b2)
                 }
             case 0x80, 0x90:

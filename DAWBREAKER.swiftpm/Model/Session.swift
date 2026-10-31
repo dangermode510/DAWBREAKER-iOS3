@@ -44,15 +44,9 @@ final class Session: ObservableObject {
     func toggleBrowser() { leftPanel = leftPanel == .browser ? nil : .browser }
     func toggleInspector() { leftPanel = leftPanel == .inspector ? nil : .inspector }
     /// V: the fader (channel strip) section of the Inspector.
-    func toggleFader() {
-        if leftPanel == .inspector && inspectorFaderOpen { inspectorFaderOpen = false; leftPanel = nil }
-        else { leftPanel = .inspector; inspectorFaderOpen = true }
-    }
+    func toggleFader() { faderDockOpen.toggle() }
     /// B: the plug-in area (track quick access) at the bottom.
-    func togglePluginArea() {
-        if pluginAreaOpen && !editorOpen && !mixerPaneOpen && !playSurfaceOpen { pluginAreaOpen = false }
-        else { editorOpen = false; mixerPaneOpen = false; playSurfaceOpen = false; pluginAreaOpen = true }
-    }
+    func togglePluginArea() { pluginAreaOpen.toggle() }
     /// Open AUv3 windows, by instance ID (V hides them all).
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
@@ -63,9 +57,17 @@ final class Session: ObservableObject {
     @Published var mixerPaneOpen = false
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
-    @Published var pluginAreaOpen = true
+    @Published var pluginAreaOpen = false
     /// Plug-ins dock tab: 0 Track (chain), 1 Sends, 2 Output.
     @Published var pluginTab = 0
+    /// The narrow selected-channel Fader dock (independent of Browser / Inspector).
+    @Published var faderDockOpen = false
+    /// COUNT IN: when recording starts, one bar of click before the downbeat.
+    @Published var countInOn = false
+    /// Meter point for every channel meter (PRE / POST fader), remembered between launches.
+    @Published var meterPoint: MeterPoint = MeterSettings.point {
+        didSet { MeterSettings.point = meterPoint; flash("METERS \(meterPoint.rawValue)-FADER") }
+    }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
     /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
@@ -81,9 +83,18 @@ final class Session: ObservableObject {
     @Published var trackTool: TrackTool = .pointer
     /// Workspace panel sizes (points), dragged by their grabbers.
     @Published var bottomPaneHeight: Double = 420
+    // Every dock has its own height (drag its bar; double-tap the bar to close it). Several docks
+    // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
+    @Published var editorHeight: Double = 360
+    @Published var pluginHeight: Double = 260
+    @Published var playHeight: Double = 200
+    @Published var mixerHeight: Double = 560
+    /// The rack drawer inside the Mixer (above the strips), and the module-face height it gives.
+    @Published var rackDrawerHeight: Double = 520
+    var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 230))) }
     @Published var browserWidth: Double = 300
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
-    @Published var headerWidth: Double = 250
+    @Published var headerWidth: Double = 560
     /// Inspector: the channel strip / fader section (V).
     @Published var inspectorFaderOpen = false
     @Published private(set) var metronomeOn = false
@@ -167,6 +178,9 @@ final class Session: ObservableObject {
                 let slot = found.slot
                 if let spec = slot.midiDescriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
                 return slot.parameters[parameter] ?? 0
+            }
+            if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) {
+                return c.console[parameter] ?? spec.defaultValue
             }
         }
         return 0
@@ -511,7 +525,7 @@ final class Session: ObservableObject {
     func addInstrumentTrack(_ source: PluginSource) -> UUID {
         let n = project.tracks.count + 1
         var t = Track(name: source.displayName.uppercased(), kind: .midi)
-        t.color = TrackColor.allCases[n % TrackColor.allCases.count]
+        t.color = .green
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
         select(t.id)
@@ -521,13 +535,11 @@ final class Session: ObservableObject {
 
     func togglePlaySurface() {
         playSurfaceOpen.toggle()
-        if playSurfaceOpen { mixerPaneOpen = false; editorOpen = false }
         flash(playSurfaceOpen ? "PLAY SURFACE" : "PLAY SURFACE CLOSED")
     }
 
     func toggleMixerPane() {
         mixerPaneOpen.toggle()
-        if mixerPaneOpen { editorOpen = false; playSurfaceOpen = false }
     }
 
     /// The BreakBoss instance on a track, if that is the track's instrument.
@@ -539,12 +551,11 @@ final class Session: ObservableObject {
     func openStepSequencer(_ trackID: UUID) {
         stepSequencerTracks.insert(trackID)
         select(trackID)
-        editorOpen = true; mixerPaneOpen = false; playSurfaceOpen = false
+        editorOpen = true
     }
 
     func toggleEditor() {
         editorOpen.toggle()
-        if editorOpen { mixerPaneOpen = false; playSurfaceOpen = false }
     }
 
     func toggleMetronome() {
@@ -562,6 +573,9 @@ final class Session: ObservableObject {
                     live(instance: s.instanceID, parameter: p.id).value = s.parameters.value(for: p)
                 }
                 live(instance: s.instanceID, parameter: ParameterLive.dryWetID).value = s.dryWet
+            }
+            for spec in DeskModule.descriptor.parameters where parameterLives[ParameterKey(instance: c.id, parameter: spec.id)] != nil {
+                live(instance: c.id, parameter: spec.id).value = c.console[spec.id] ?? spec.defaultValue
             }
             for m in c.midiRack.loaded {
                 guard let d = m.midiDescriptor else { continue }
@@ -873,7 +887,20 @@ final class Session: ObservableObject {
                 break
             }
         }
+        // The built-in console: the "instance" is the channel itself.
+        var isConsole = false
+        if !isMidi, project.allChannels.contains(where: { $0.id == instance }), project.allChannels.allSatisfy({ $0.rack.slot(withInstance: instance) == nil }) {
+            if let spec = DeskModule.descriptor.spec(id) { stored = spec.clamped(value) }
+            project.update(instance) { $0.console[id] = stored }
+            isConsole = true
+        }
         live(instance: instance, parameter: id).value = stored
+        if isConsole {
+            if let node = engine.uiSnapshot?.channel(instance), let t = project.track(instance) {
+                engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
+            }
+            return
+        }
         if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil || $0.midiRack.slot(withInstance: instance) != nil }) {
             latch(c.id, .parameter(instance: instance, id: id), stored)
         }
@@ -1231,7 +1258,9 @@ final class Session: ObservableObject {
     func addTrack(kind: TrackKind) {
         edit("Add track") { p in
             let n = p.tracks.count + 1
-            p.tracks.append(Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind))
+            var t = Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind)
+            t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
+            p.tracks.append(t)
         }
     }
 
@@ -1247,7 +1276,16 @@ final class Session: ObservableObject {
     func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
     func stop() { engine.post(.stop) }
     func returnToStart() { engine.post(.returnToStart) }
-    func togglePlay(isPlaying: Bool) { isPlaying ? stop() : play() }
+    func togglePlay(isPlaying: Bool) {
+        if isPlaying { stop(); return }
+        // Count-in: start one bar early when a track is armed; the engine clicks through the
+        // count-in bar and nothing records before the downbeat.
+        if countInOn && isArmed {
+            let pos = engine.publishedTransport.positionBeats
+            engine.post(.locate(beats: pos - beatsPerBar))
+        }
+        play()
+    }
 
     func toggleLoop() {
         edit(project.transport.loopEnabled ? "Cycle off" : "Cycle on") { $0.transport.loopEnabled.toggle() }

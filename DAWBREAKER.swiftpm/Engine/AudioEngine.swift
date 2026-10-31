@@ -162,6 +162,14 @@ final class AudioEngine {
     }
     func midiProcessor(for instanceID: UUID) -> MidiProcessor? { midiProcessors[instanceID] }
 
+    /// True when any console control is away from its neutral default (otherwise skip the DSP).
+    static func consoleIsActive(_ values: ParameterValues) -> Bool {
+        for spec in DeskModule.descriptor.parameters {
+            if let v = values[spec.id], abs(v - spec.defaultValue) > 1e-6 { return true }
+        }
+        return false
+    }
+
     /// Main thread. The recording ring of a MIDI track (the session drains it at display rate).
     func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
 
@@ -457,6 +465,16 @@ final class AudioEngine {
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
                 }
             }
+            // Built-in console values.
+            let consoleActive = AudioEngine.consoleIsActive(track.console)
+            if isNew {
+                for (id, v) in track.console { n.console.setParameter(id, value: v) }
+                n.consoleActive = consoleActive
+            } else {
+                for (id, v) in track.console where n.appliedConsole[id] != v { post(.console(n, id: id, value: v, active: consoleActive)) }
+                if n.consoleActive != consoleActive && track.console.isEmpty { post(.console(n, id: "desk.level", value: 0, active: false)) }
+            }
+            n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, sends: sends, sendPre: pres, mute: track.mute, solo: track.solo,
                                             testSignal: track.testSignal)
@@ -689,6 +707,7 @@ final class AudioEngine {
         case channelPan(ChannelNode, value: Double)
         case channelSend(ChannelNode, index: Int, level: Double)
         case channelSendPre(ChannelNode, index: Int, pre: Bool)
+        case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
         case channelMute(ChannelNode, Bool)
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
@@ -747,6 +766,9 @@ final class AudioEngine {
             c.pan.set(v)
         case let .channelSend(c, index, level):
             if index >= 0 && index < ChannelNode.maxSends { c.sends[index].set(level) }
+        case let .console(c, id, value, active):
+            c.console.setParameter(id, value: value)
+            c.consoleActive = active
         case let .channelSendPre(c, index, pre):
             if index >= 0 && index < ChannelNode.maxSends { c.sendPre[index] = pre }
         case let .channelMute(c, on):
@@ -806,7 +828,7 @@ final class AudioEngine {
         let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
         if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
         // Record: while the transport records and plays, the input goes to the record ring too.
-        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio
+        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio && positionFrames >= 0
         if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
         if !shouldRecord { recordingAudio = false }
         if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
@@ -919,7 +941,8 @@ final class AudioEngine {
 
     /// Audio thread. A click on every beat crossed in this block, added after the master.
     @inline(__always) private func renderMetronome(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
-        guard metronomeOn, playing else { return }
+        // The metronome, or the count-in bar (any position before zero) even with it off.
+        guard (metronomeOn || positionFrames < 0), playing else { return }
         let framesPerBeat = sampleRate * 60 / tempo
         let startBeat = Double(positionFrames) / framesPerBeat
         let endBeat = Double(positionFrames + Int64(frames)) / framesPerBeat
@@ -966,6 +989,9 @@ final class AudioEngine {
                 let fresh = c.telemetry
                 staged.peakLeft = max(staged.peakLeft, fresh.peakLeft)
                 staged.peakRight = max(staged.peakRight, fresh.peakRight)
+                staged.prePeakLeft = max(staged.prePeakLeft, fresh.prePeakLeft)
+                staged.consoleGR = max(staged.consoleGR, fresh.consoleGR)
+                staged.prePeakRight = max(staged.prePeakRight, fresh.prePeakRight)
                 staged.sumSquares += fresh.sumSquares
                 staged.sampleCount += fresh.sampleCount
                 staged.clipped = staged.clipped || fresh.clipped

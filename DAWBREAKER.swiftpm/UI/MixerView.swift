@@ -18,30 +18,44 @@ struct MixerView: View {
         // track is added, removed or renamed; fader moves never reach this view.
         let _ = session.structureVersion
         VStack(spacing: 0) {
+            // The rack drawer opens ABOVE the strips, with its own drag bar (handoff 04).
+            if let open = session.openRackChannelID, session.project.track(open) != nil {
+                RackDrawerView(channelID: open)
+                    .frame(height: CGFloat(session.rackDrawerHeight))
+                    .transition(.move(edge: .top))
+                DockDragBar(title: "\(session.project.track(open)?.name ?? "") — RACK / AUDIO EFX \(session.project.track(open)?.rack.loadedCount ?? 0)/8",
+                            onDrag: { dy in session.rackDrawerHeight = min(max(session.rackDrawerHeight + Double(dy), 260), 900) },
+                            onClose: { session.closeRack() })
+            }
+            HStack(spacing: 8) {
+                Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.dim)
+                SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.capAmber, width: 40, height: 18) { session.meterPoint = .pre }
+                SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.capAmber, width: 44, height: 18) { session.meterPoint = .post }
+                Spacer()
+                HardwareKey(title: "+ AUX", height: 20, tint: Hardware.capBlue) { session.addSendBus() }
+            }
+            .padding(.horizontal, 8).frame(height: 24)
+            .background(Analog.graphiteDeep)
             HStack(alignment: .top, spacing: 0) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 4) {
+                ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                    HStack(alignment: .top, spacing: 3) {
                         ForEach(session.project.tracks) { track in
-                            ChannelStripView(channelID: track.id)
+                            ConsoleStripView(channelID: track.id)
                         }
-                        Rectangle().fill(Hardware.seam).frame(width: 2).padding(.vertical, 8)
+                        // SEND 1 / SEND 2 … aux returns, immediately left of the master.
+                        Rectangle().fill(Color.black).frame(width: 3)
                         ForEach(session.project.buses) { bus in
-                            ChannelStripView(channelID: bus.id)
+                            ConsoleStripView(channelID: bus.id)
                         }
                         AddTrackStrip()
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 6)
-                }
-                MasterStripView(channelID: session.project.master.id)
                     .padding(6)
+                }
+                ScrollView(.vertical, showsIndicators: false) {
+                    MasterConsoleStrip(channelID: session.project.master.id).padding(6)
+                }
             }
-            .background(Hardware.surround)
-
-            if let open = session.openRackChannelID, session.project.track(open) != nil {
-                RackDrawerView(channelID: open)
-                    .transition(.move(edge: .bottom))
-            }
+            .background(Analog.graphiteDeep)
         }
         .onAppear { clock.wake() }
     }

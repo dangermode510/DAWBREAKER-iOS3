@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The per-track rack drawer
 //
@@ -27,6 +28,10 @@ struct RackDrawerView: View {
     @State private var showChainSave = false
     @State private var fullMessage: String? = nil
     @State private var rowWidth: CGFloat = 0
+    /// Hold a loaded card for a moment: every card wiggles and can be dragged to a new position.
+    @State private var reordering = false
+    @State private var dragX: CGFloat = 0
+    @State private var wiggle = false
 
     private var track: Track? { session.project.track(channelID) }
     private var section: PluginKind { session.rackSection }
@@ -35,6 +40,7 @@ struct RackDrawerView: View {
 
     var body: some View {
         let _ = session.structureVersion
+        ScrollView(.vertical, showsIndicators: true) {
         VStack(spacing: 8) {
             header
             if isMidi {
@@ -58,6 +64,7 @@ struct RackDrawerView: View {
             .padding(.horizontal, 12)
         }
         .padding(.vertical, 10)
+        }
         .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
@@ -192,9 +199,24 @@ struct RackDrawerView: View {
     // MARK: Slot overview
 
     private var slotRow: some View {
+        VStack(spacing: 4) {
+        if reordering {
+            HStack {
+                Text("DRAG TO REORDER — SIGNAL FLOWS 1 → 8").font(Hardware.label(8)).foregroundStyle(Hardware.amber)
+                Spacer()
+                HardwareKey(title: "DONE", height: 22, tint: Hardware.capAmber) { withAnimation { reordering = false; wiggle = false } }
+            }
+            .padding(.horizontal, 12)
+        }
         HStack(spacing: 6) {
             ForEach(0..<Rack.slotCount, id: \.self) { i in
                 slotCard(i)
+                    .rotationEffect(.degrees(reordering && summary(i) != nil && dragFrom != i ? (wiggle ? 1.6 : -1.6) : 0))
+                    .animation(reordering ? .easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(Double(i) * 0.02) : .default, value: wiggle)
+                    .offset(x: dragFrom == i ? dragX : 0)
+                    .zIndex(dragFrom == i ? 1 : 0)
+                    .scaleEffect(dragFrom == i ? 1.06 : 1)
+                    .shadow(color: .black.opacity(dragFrom == i ? 0.6 : 0), radius: 8, y: 4)
             }
         }
         .padding(.horizontal, 12)
@@ -203,6 +225,7 @@ struct RackDrawerView: View {
             Color.clear.preference(key: RowWidthKey.self, value: geo.size.width)
         })
         .onPreferenceChange(RowWidthKey.self) { rowWidth = $0 }
+        }
     }
 
     /// What one slot holds, in either section, flattened for the cards.
@@ -257,9 +280,10 @@ struct RackDrawerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(
                     isDropTarget ? Hardware.capAmber : (isSelected ? sectionColor.opacity(0.9) : sectionColor.opacity(0.25)), lineWidth: 1.5))
         )
-        .opacity(dragFrom == i ? 0.4 : 1)
+        .opacity(dragFrom == i ? 0.92 : 1)
         .contentShape(Rectangle())
         .onTapGesture {
+            if reordering { return }
             if slot == nil {
                 openBrowser(kind: section, slot: i)
             } else {
@@ -268,7 +292,18 @@ struct RackDrawerView: View {
             }
         }
         .gesture(reorderDrag(from: i, enabled: slot != nil))
-        .contextMenu {
+        .overlay(alignment: .topTrailing) {
+            if slot != nil && !reordering {
+                Menu { slotMenu(i, slot) } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream).frame(width: 30, height: 24)
+                }
+            }
+        }
+    }
+
+    /// The card's menu (the ⋯ button; long-press is reserved for reordering).
+    @ViewBuilder private func slotMenu(_ i: Int, _ slot: SlotSummary?) -> some View {
+        Group {
             if let slot {
                 Button("Replace…") { openBrowser(kind: section, slot: i) }
                 Button(slot.bypassed ? "Enable" : "Bypass") {
@@ -292,17 +327,27 @@ struct RackDrawerView: View {
             } else {
                 Button("Add…") { openBrowser(kind: section, slot: i) }
             }
+            Divider()
+            Button("Reorder…") { withAnimation { reordering = true; wiggle = true } }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(section.rawValue) slot \(i + 1), \(slot?.name ?? "empty")")
     }
 
-    /// Drag a loaded card sideways over another slot to move it there.
+    /// Hold a loaded card (~0.35 s): the rack wiggles; drag it over another slot to move it there.
     private func reorderDrag(from: Int, enabled: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .named("slotRow"))
-            .onChanged { g in
+        LongPressGesture(minimumDuration: reordering ? 0.01 : 0.35)
+            .onEnded { _ in
                 guard enabled else { return }
+                if !reordering {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    withAnimation { reordering = true; wiggle = true }
+                }
+            }
+            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .named("slotRow")))
+            .onChanged { value in
+                guard enabled, case .second(true, let drag?) = value else { return }
+                let g = drag
                 if dragFrom == nil { dragFrom = from }
+                dragX = g.translation.width
                 // Cards share the row width evenly; work out which one is under the finger.
                 let usable = max(rowWidth - 24, 1)
                 let cardW = usable / CGFloat(Rack.slotCount)
@@ -315,9 +360,9 @@ struct RackDrawerView: View {
                     else { session.moveEffect(channelID: channelID, from: f, to: t) }
                     selectedSlot = t
                     session.rackBank = t / 4
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }
-                dragFrom = nil
-                dragTo = nil
+                withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
             }
     }
 
@@ -353,7 +398,7 @@ struct RackDrawerView: View {
                 .padding(.horizontal, 26)
                 .padding(.vertical, 10)
             }
-            .frame(height: 280)
+            .frame(height: session.rackFaceHeight + 110)
             .padding(.horizontal, 12)
         }
     }
@@ -442,7 +487,7 @@ struct ModuleFaceView: View {
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
-                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!)
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: session.rackFaceHeight)
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):

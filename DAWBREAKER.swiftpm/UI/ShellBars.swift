@@ -1,0 +1,233 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - The shell bars from the analog handoff
+//
+// TOP: project name with a back chevron to ALL PROJECTS (title menu holds Save, New, Bounce,
+// Import, Undo/Redo) · one transport (rewind, go to beginning, stop, play, record,
+// fast-forward, cycle) · navy LCD glass (position, BPM, signature, key) · metronome · COUNT IN
+// with its lamp · Settings gear.
+// BOTTOM: exactly seven icon-only metal wells in three groups — Browser / Fader / Inspector,
+// Editors / Plug-ins / Mixer, Play Surfaces. No labels, no Tracks button, no eighth icon.
+
+struct TopBar: View {
+    @Binding var showSettings: Bool
+    @Binding var showOpen: Bool
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @ObservedObject var history: UndoHistory
+    @State private var showTempo = false
+    @State private var tempoEntry = ""
+
+    var body: some View {
+        HStack(spacing: 10) {
+            // Project name · ALL PROJECTS
+            HStack(spacing: 10) {
+                Button { session.save(); showOpen = true } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 34, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("All Projects")
+                Menu {
+                    Button("Save") { session.save(); session.flash("SAVED") }
+                    Button("New Project") { session.newProject() }
+                    Button("All Projects…") { session.save(); showOpen = true }
+                    Divider()
+                    Button("Bounce Mix (WAV)") { session.bounceMix() }
+                    Divider()
+                    Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
+                    Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 4) {
+                            Text(session.project.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                            if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
+                        }
+                        Text("ALL PROJECTS").font(.system(size: 10, weight: .semibold)).kerning(2).foregroundStyle(Color.white.opacity(0.7))
+                    }
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 54)
+            .background(GraphitePanel())
+
+            // Transport
+            HStack(spacing: 3) {
+                key("backward.fill") { session.nudge(bars: -1) }
+                key("backward.end.fill") { session.stop(); session.returnToStart() }
+                key("stop.fill") { session.stop() }
+                key("play.fill", lit: clock.transport.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay(isPlaying: clock.transport.playing) }
+                Button { session.toggleRecord() } label: {
+                    ZStack {
+                        TransportCap(lit: session.isArmed && clock.transport.playing, tint: Analog.recordRed)
+                        Circle().fill(Analog.recordRed).frame(width: 20, height: 20)
+                            .shadow(color: session.isArmed ? Analog.recordRed : .clear, radius: 6)
+                            .overlay(Circle().stroke(Color.black.opacity(0.35)))
+                    }
+                }.buttonStyle(.plain).accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
+                key("forward.fill") { session.nudge(bars: 1) }
+                key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
+            }
+            .padding(5)
+            .background(GraphitePanel(screws: false))
+
+            // LCD
+            HStack(spacing: 0) {
+                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4).padding(.horizontal, 12)
+                divider
+                Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
+                    Text(String(format: "%.0f BPM", session.project.tempo)).font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
+                }.buttonStyle(.plain).padding(.horizontal, 10)
+                divider
+                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white).padding(.horizontal, 10)
+                divider
+                Menu {
+                    ForEach(0..<12, id: \.self) { root in
+                        Menu(MusicalKey.noteNames[root]) {
+                            ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(root: root, scaleID: sc.id) } }
+                        }
+                    }
+                } label: {
+                    Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
+                }.padding(.horizontal, 10)
+            }
+            .frame(height: 50)
+            .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Color(red: 0.05, green: 0.09, blue: 0.14), Analog.navyGlass], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black, lineWidth: 2))
+            .padding(4).background(GraphitePanel(screws: false))
+
+            // Metronome · COUNT IN
+            HStack(spacing: 4) {
+                Button { session.toggleMetronome() } label: {
+                    ZStack {
+                        TransportCap(lit: session.metronomeOn, tint: Analog.vocalAmber)
+                        Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
+                    }
+                }.buttonStyle(.plain).accessibilityLabel("Metronome")
+                Button { session.countInOn.toggle() } label: {
+                    VStack(spacing: 3) {
+                        Text("COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
+                            .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
+                    }.frame(width: 64, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Count in").accessibilityValue(session.countInOn ? "On" : "Off")
+            }
+            .padding(5).background(GraphitePanel(screws: false))
+
+            Spacer(minLength: 0)
+
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 48, height: 48)
+            }.buttonStyle(.plain).accessibilityLabel("Settings")
+                .padding(.trailing, 8)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 66)
+        .background(Analog.graphiteDeep)
+        .alert("Tempo", isPresented: $showTempo) {
+            TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
+            Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    /// BAR:BEAT:TICK, zero-padded like the approved LCD (009:01:000).
+    private var lcdPosition: String {
+        let t = clock.transport
+        let beats = t.positionBeats
+        let bpb = Double(max(t.beatsPerBar, 1))
+        let bar = Int(floor(beats / bpb)) + 1
+        let beat = Int(floor(beats.truncatingRemainder(dividingBy: bpb))) + 1
+        let tick = Int((beats - floor(beats)) * 960)
+        return String(format: "%03d:%02d:%03d", bar, max(1, beat), max(0, tick))
+    }
+
+    private var divider: some View { Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 28) }
+
+    private func key(_ icon: String, lit: Bool = false, tint: Color = Analog.vocalAmber, alwaysTint: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                TransportCap(lit: lit || alwaysTint, tint: tint, dimmed: alwaysTint && !lit)
+                Image(systemName: icon).font(.system(size: 21, weight: .bold)).foregroundStyle(lit || alwaysTint ? .white : .white)
+                    .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A transport key cap: raised graphite, or lit in its colour.
+struct TransportCap: View {
+    let lit: Bool
+    let tint: Color
+    var dimmed = false
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(LinearGradient(colors: lit ? [tint.lighter(0.15), tint.darker(dimmed ? 0.45 : 0.15)] : [Color(red: 0.24, green: 0.25, blue: 0.27), Color(red: 0.11, green: 0.115, blue: 0.13)],
+                                     startPoint: .top, endPoint: .bottom))
+                .opacity(dimmed ? 0.75 : 1)
+            RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.white.opacity(0.25), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            if lit && !dimmed { RoundedRectangle(cornerRadius: 4).fill(tint.opacity(0.35)).blur(radius: 6) }
+        }
+        .frame(width: 52, height: 46)
+        .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1.5)
+    }
+}
+
+/// Bottom view control bar: seven wells, three groups.
+struct ViewBar: View {
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ZStack {
+            HStack(spacing: 10) {
+                well("folder", lit: session.browserVisible, name: "Browser") { session.toggleBrowser() }
+                well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
+                well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph())) { session.toggleInspector() }
+                Spacer()
+                well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
+            }
+            HStack(spacing: 10) {
+                well("pencil", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
+                well("dial.medium", lit: session.pluginAreaOpen && !session.editorOpen && !session.mixerPaneOpen && !session.playSurfaceOpen, name: "Plug-ins") { session.togglePluginArea() }
+                well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 70)
+        .background(GraphitePanel())
+    }
+
+    private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                MetalWell(icon: custom == nil ? icon : "", lit: lit, size: 64)
+                if let custom { custom.foregroundStyle(lit ? Color.black.opacity(0.85) : .white) }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityValue(lit ? "Shown" : "Hidden")
+        .contextMenu { Text(name) }
+    }
+}
+
+/// The handoff's Fader icon: one vertical slider.
+private struct SingleSliderGlyph: View {
+    var body: some View {
+        ZStack {
+            Rectangle().frame(width: 2.5, height: 26)
+            RoundedRectangle(cornerRadius: 1.5).frame(width: 12, height: 7).offset(y: 2)
+        }
+    }
+}
+
+/// The handoff's Inspector icon: two horizontal sliders.
+private struct TwoSliderGlyph: View {
+    var body: some View {
+        VStack(spacing: 7) {
+            ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: 6) }
+            ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: -6) }
+        }
+    }
+}

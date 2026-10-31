@@ -241,3 +241,29 @@ claimed anywhere.
   "AUDIO UNITS ON THIS IPAD" with AUv3 Instruments / MIDI FX / Effects in manufacturer folders; the
   Plug-ins dock's instrument slot has Logic's menu (Danger Audio, then AUv3 Instruments → maker).
 - Older projects and autosaves now decode even when fields were added since they were saved.
+
+## 2026-10-31 (late morning) — Analog shell from the handoff mockups, docks, console strips
+
+- Shell rebuilt to the handoff: top bar = project name / ALL PROJECTS (title menu: Save, New, Bounce,
+  Undo/Redo) · one transport (rewind, to start, stop, green play, red record, fast-forward, amber
+  cycle) · navy LCD (009:01:000, BPM, signature, key) · metronome · COUNT IN lamp (one bar of click
+  before the downbeat when armed; nothing records before the downbeat) · Settings gear.
+  Bottom = exactly seven metal wells: Browser / Fader / Inspector · Editors / Plug-ins / Mixer · Play Surfaces.
+- Docks are independent and can all be open together: Mixer, Editor, Plug-ins, Play Surfaces stack under
+  Tracks, each with its own drag bar (drag to resize, double-tap or ✕ to close); Tracks keeps ≥ 120 pt and
+  docks scale down to fit. Left panel (Browser/Inspector) resizes with its grabber; Fader dock (V) is the
+  approved narrow dark strip (S, M, pan, R, ivory-cap fader with brushed-silver inset, meter, value).
+- Track headers: expanded platinum (number column, name, M S R, IN, horizontal ivory fader with scale,
+  colour pan knob, LED meter, RACK n/8) and compact; list icon / grabber switches. Regions are solid
+  track colour with light waveforms/notes; audio blue, MIDI green by default.
+- Mixer: slim E-series strips (name, clip tile → opens that region's editor, RACK / AUDIO EFX n/8, trim,
+  HPF, COMP + COMP/GATE lamps, DYN = full approved DESK face for the channel, HF/HMF/LMF/LF colour gain +
+  frequency knobs, AUX 1/2, pan, READ/LATCH/OFF, M S R, long fader, LED meters, exact level), aux returns
+  left of the master, master with L/R VU, peak meters, output, MONITOR, DIM. Rack drawer sits ABOVE the
+  strips with its own drag bar; module faces size to the drawer.
+- Built-in console processing per channel (DESK DSP) after the input trim and before the 8 inserts;
+  skipped while neutral; GR to the strip lamps.
+- Meters: PRE / POST fader switch for every channel meter (Mixer header), remembered.
+- Rack: hold a loaded slot ~0.35 s → cards wiggle → drag to reorder; DONE ends it. Card menu moved to ⋯.
+- AUv3 scan: added AudioComponentFindNext fallback when the manager returns nothing.
+- Not built yet: MONO check on master, Inspector quantize, Audio Editor fades/stretch/Flex tools.

@@ -142,6 +142,16 @@ final class DisplayClock: ObservableObject {
 
 /// What a channel's LED meter shows. Peak with fast attack and ~1.5 s fall (-20 dB/s style),
 /// peak-hold for 1.2 s, clip latch until tapped. Values are dBFS; -inf is clamped to -90.
+/// Where every channel meter reads: after the fader (what you hear, default) or before it
+/// (the level going into the fader — gain staging). Shared by Mixer, track headers and Fader dock.
+enum MeterPoint: String { case pre = "PRE", post = "POST" }
+enum MeterSettings {
+    static var point: MeterPoint {
+        get { MeterPoint(rawValue: UserDefaults.standard.string(forKey: "DAWBREAKER.MeterPoint") ?? "POST") ?? .post }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "DAWBREAKER.MeterPoint") }
+    }
+}
+
 final class ChannelMeter: ObservableObject {
     @Published private(set) var leftDecibels: Double = -90
     @Published private(set) var rightDecibels: Double = -90
@@ -149,6 +159,7 @@ final class ChannelMeter: ObservableObject {
     @Published private(set) var holdRight: Double = -90
     @Published private(set) var clipped = false
     @Published private(set) var vuDecibels: Double = -90    // VU-style average for the master
+    @Published private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
@@ -161,8 +172,9 @@ final class ChannelMeter: ObservableObject {
     private let vuTau = 0.065
 
     func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool) {
-        let peakL = fresh ? Gain.decibels(fromLinear: Double(t.peakLeft)) : -90
-        let peakR = fresh ? Gain.decibels(fromLinear: Double(t.peakRight)) : -90
+        let pre = MeterSettings.point == .pre
+        let peakL = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakLeft : t.peakLeft)) : -90
+        let peakR = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakRight : t.peakRight)) : -90
 
         func fall(_ current: Double, _ incoming: Double) -> Double {
             if incoming >= current { return incoming }
@@ -179,6 +191,8 @@ final class ChannelMeter: ObservableObject {
         if peakR >= holdRight || holdRightAge > 1.2 { if holdRight != peakR { holdRight = peakR }; holdRightAge = 0 }
 
         if fresh, t.clipped, !clipped { clipped = true }
+        let gr = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
+        if abs(gr - consoleGR) > 0.2 { consoleGR = gr }
 
         // VU: average of the period's RMS, smoothed.
         let rms = fresh ? Double(t.rms) : 0
