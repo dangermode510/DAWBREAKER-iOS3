@@ -147,19 +147,20 @@ struct KeyHost: UIViewRepresentable {
         }
     }
 
+    /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
+    /// iOS 17+, and the app supports iOS 16.
     static func input(for key: KeyEquivalent) -> String? {
-        switch key {
-        case .space: return " "
-        case .return: return "\r"
-        case .delete: return "\u{8}"
-        case .escape: return UIKeyCommand.inputEscape
-        case .tab: return "\t"
-        case .leftArrow: return UIKeyCommand.inputLeftArrow
-        case .rightArrow: return UIKeyCommand.inputRightArrow
-        case .upArrow: return UIKeyCommand.inputUpArrow
-        case .downArrow: return UIKeyCommand.inputDownArrow
-        default: return String(key.character)
-        }
+        let c = key.character
+        if c == KeyEquivalent.space.character { return " " }
+        if c == KeyEquivalent.return.character { return "\r" }
+        if c == KeyEquivalent.delete.character { return "\u{8}" }
+        if c == KeyEquivalent.escape.character { return UIKeyCommand.inputEscape }
+        if c == KeyEquivalent.tab.character { return "\t" }
+        if c == KeyEquivalent.leftArrow.character { return UIKeyCommand.inputLeftArrow }
+        if c == KeyEquivalent.rightArrow.character { return UIKeyCommand.inputRightArrow }
+        if c == KeyEquivalent.upArrow.character { return UIKeyCommand.inputUpArrow }
+        if c == KeyEquivalent.downArrow.character { return UIKeyCommand.inputDownArrow }
+        return String(c)
     }
 }
 
