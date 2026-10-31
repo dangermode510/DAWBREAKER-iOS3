@@ -86,13 +86,14 @@ final class AudioEngine {
     /// Imported audio, decoded at the engine's rate (main thread loads; snapshots hold buffers).
     let clips = AudioClipStore()
     var audioFolder: URL?
-    /// One roll engine per MIDI track (keyed by track ID), made on the main thread when the
-    /// session asks and carried from snapshot to snapshot.
-    private var rolls: [UUID: RollEngine] = [:]
+    /// One MIDI player per MIDI track (keyed by track ID), made on the main thread by `apply`
+    /// and carried from snapshot to snapshot.
+    private var players: [UUID: MidiTrackPlayer] = [:]
     private var previews: [UUID: PreviewSynth] = [:]
     // The DAW's metronome: a click on every beat while playing, mixed after the master.
     private let clickSynth = PreviewSynth()
-    private let clickCarrier = RollEngine()     // an empty engine, so the synth's render has no MIDI
+    /// Record arm (R). Live notes are recorded while this is on and the transport plays.
+    private var recording = false
     private let clickL = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private let clickR = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private var metronomeOn = false
@@ -118,22 +119,30 @@ final class AudioEngine {
 
     deinit { blockMIDI.deallocate() }
 
-    // MARK: Roll engines (main thread)
+    // MARK: MIDI players (main thread)
 
-    /// The roll engine for a MIDI track, made the first time it is asked for. The next
-    /// `apply` puts it in the graph.
-    func roll(for trackID: UUID) -> RollEngine {
-        if let r = rolls[trackID] { return r }
-        let r = RollEngine()
-        r.prepare(sampleRate: sampleRate)
-        rolls[trackID] = r
-        let p = PreviewSynth()
-        p.prepare(sampleRate: sampleRate)
-        previews[trackID] = p
-        return r
+    /// The player for a MIDI track, made the first time `apply` sees the track.
+    private func player(for trackID: UUID) -> MidiTrackPlayer {
+        if let p = players[trackID] { return p }
+        let p = MidiTrackPlayer()
+        players[trackID] = p
+        let synth = PreviewSynth()
+        synth.prepare(sampleRate: sampleRate)
+        previews[trackID] = synth
+        return p
+    }
+
+    /// Main thread. The recording ring of a MIDI track (the session drains it at display rate).
+    func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
+
+    /// Main thread. Players for tracks that no longer exist are dropped (the retired
+    /// snapshot keeps them alive until the audio thread lets go).
+    func prunePlayers(keeping ids: Set<UUID>) {
+        for id in players.keys where !ids.contains(id) { players[id] = nil; previews[id] = nil }
     }
 
     func setMetronome(_ on: Bool) { post(.metronome(on)) }
+    func setRecording(_ on: Bool) { post(.record(on)) }
 
     // MARK: Plug-in units (main thread)
 
@@ -216,7 +225,6 @@ final class AudioEngine {
         }
         sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
         clickSynth.prepare(sampleRate: sampleRate)
-        for r in rolls.values { r.prepare(sampleRate: sampleRate) }
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
     }
@@ -273,7 +281,6 @@ final class AudioEngine {
         if rateChanged {
             sampleRate = newRate
             clickSynth.prepare(sampleRate: newRate)
-            for r in rolls.values { r.prepare(sampleRate: newRate) }      // whole-word writes the engine reads next block
             for p in previews.values { p.prepare(sampleRate: newRate) }
             // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
             // brand-new snapshot; nothing the audio thread holds is touched in place.
@@ -480,13 +487,20 @@ final class AudioEngine {
                     startBeats: region.startBeats, offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats))
             }
 
-            let roll = track.kind == .midi ? rolls[track.id] : nil
+            var player: MidiTrackPlayer? = nil
+            var plan: MidiPlan? = nil
+            if track.kind == .midi {
+                let p = self.player(for: track.id)
+                p.scaleMask = project.key.scaleLock ? project.key.mask : 0      // whole-word write, read next block
+                plan = MidiPlan.build(regions: track.regions)
+                player = p
+            }
             let hasInstrument = instrument != nil || stockInstrument != nil
-            // The preview synth only when there is nothing else to sound the roll.
-            let preview = (roll != nil && !hasInstrument) ? previews[track.id] : nil
-            if roll != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
+            // The preview synth only when there is nothing else to sound the track.
+            let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil
+            if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, stockInstrument: stockInstrument,
-                                roll: roll, preview: preview, regions: plays)
+                                player: player, plan: plan, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -540,11 +554,6 @@ final class AudioEngine {
         return UUID(uuid: bytes)
     }
 
-    /// Main thread. Roll engines for tracks that no longer exist are dropped (the retired
-    /// snapshot keeps them alive until the audio thread lets go).
-    func pruneRolls(keeping ids: Set<UUID>) {
-        for id in rolls.keys where !ids.contains(id) { rolls[id] = nil; previews[id] = nil }
-    }
 
     static func processorTypeID(for source: PluginSource) -> String {
         switch source {
@@ -579,6 +588,7 @@ final class AudioEngine {
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
         case midiTarget(UUID?)
         case metronome(Bool)
+        case record(Bool)
         case play, stop, returnToStart
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
@@ -645,6 +655,8 @@ final class AudioEngine {
             midiTarget = id
         case let .metronome(on):
             metronomeOn = on
+        case let .record(on):
+            recording = on
         case .play:
             playing = true
         case .stop:
@@ -754,7 +766,7 @@ final class AudioEngine {
         hostClock.playing = playing
         hostClock.beatsPerBar = Double(beatsPerBar)
         hostClock.sampleRate = sampleRate
-        return HostTiming(tempo: tempo, beat: beat, playing: playing, valid: true)
+        return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true)
     }
 
     /// Audio thread. A click on every beat crossed in this block, added after the master.
@@ -774,15 +786,12 @@ final class AudioEngine {
             beat += 1
         }
         guard any || clickSynthBusy else { return }
-        clickSynth.render(frames: frames, left: clickL.pointer, right: clickR.pointer, engine: clickCarrier)
+        clickSynthBusy = clickSynth.renderClick(frames: frames, left: clickL.pointer, right: clickR.pointer)
         let cl = clickL.pointer, cr = clickR.pointer
-        var energy: Float = 0
         for i in 0..<frames {
             outL[i] += cl[i]
             outR[i] += cr[i]
-            energy += abs(cl[i])
         }
-        clickSynthBusy = energy > 1e-6
     }
     private var clickSynthBusy = false
 
@@ -846,6 +855,7 @@ final class AudioEngine {
         stagingTransport.tempo = tempo
         stagingTransport.beatsPerBar = beatsPerBar
         stagingTransport.loopEnabled = loopEnabled
+        stagingTransport.recording = recording
         stagingFresh = true
         telemetryLock.unlock()
     }

@@ -129,6 +129,7 @@ struct PluginListView: View {
                 row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · BUILT IN", enabled: true)
             }
             .buttonStyle(.plain)
+            .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
         }
         // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
         let builtInNames = Set(builtIn.map { $0.displayName.lowercased() })
@@ -138,6 +139,7 @@ struct PluginListView: View {
                 row(name: plugin.component.name, subtitle: "Danger Audio · installed as AUv3", tag: "STOCK", enabled: true)
             }
             .buttonStyle(.plain)
+            .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
         }
         if !ready.isEmpty {
             ForEach(ready, id: \.typeID) { d in
@@ -145,6 +147,7 @@ struct PluginListView: View {
                     row(name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue, enabled: true)
                 }
                 .buttonStyle(.plain)
+                .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
             }
         }
         ForEach(plannedAudio, id: \.name) { p in
@@ -181,6 +184,7 @@ struct PluginListView: View {
                     row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
                 }
                 .buttonStyle(.plain)
+                .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
             }
         }
     }

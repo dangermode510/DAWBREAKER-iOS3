@@ -1,24 +1,25 @@
 import SwiftUI
 
-/// Play Surfaces (P): an on-screen keyboard for the selected MIDI track. Notes go through the
-/// track's roll engine, so the scale lock, the typing keyboard and recording all behave exactly
-/// like the Piano Roll's keyboard column — and the track's instrument is what sounds.
+/// Play Surfaces (P): an on-screen keyboard for the selected MIDI track. Notes go into the
+/// MIDI input ring like a hardware keyboard's, so Scale Lock, recording and the MIDI FX chain
+/// all apply — and the track's instrument is what sounds. While it is open, the hardware
+/// keyboard is a piano too (KeyHost) and every shortcut stands aside.
 struct PlaySurfaceView: View {
     @EnvironmentObject var session: Session
     @State private var lowestOctave = 3            // C3 at the left edge
     @State private var octaves = 2
     @State private var velocity = 100
 
-    private var controller: RollController? {
+    private var midiTrackID: UUID? {
         guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { return nil }
-        return session.rollController(for: id)
+        return id
     }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            if let controller {
-                PlayKeyboard(controller: controller, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity)
+            if midiTrackID != nil {
+                PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity)
                     .padding(8)
             } else {
                 VStack(spacing: 8) {
@@ -36,7 +37,7 @@ struct PlaySurfaceView: View {
     private var header: some View {
         HStack(spacing: 10) {
             EngravedLabel(text: "KEYBOARD", size: 10, color: Hardware.dim)
-            if controller != nil, let id = session.selectedChannelID {
+            if let id = midiTrackID {
                 Text(session.live(id).name)
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.cream)
             }
@@ -55,6 +56,12 @@ struct PlaySurfaceView: View {
                 stepKey("plus") { octaves = min(4, octaves + 1) }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            Button { session.setKey(scaleLock: !session.project.key.scaleLock) } label: {
+                Text("SCALE LOCK · \(session.project.key.rootName) \(session.project.key.scale.name.uppercased())").font(Hardware.label(9)).kerning(1)
+                    .foregroundStyle(session.project.key.scaleLock ? Color.black.opacity(0.85) : Hardware.cream)
+                    .padding(.horizontal, 8).frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(session.project.key.scaleLock ? Hardware.capAmber : Hardware.rail))
+            }.buttonStyle(.plain)
             HStack(spacing: 6) {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.dim)
                 Slider(value: Binding(get: { Double(velocity) }, set: { velocity = Int($0) }), in: 1...127)
@@ -79,7 +86,7 @@ struct PlaySurfaceView: View {
 /// Multi-touch keyboard. Each finger is tracked by its UITouch so chords, glides between keys
 /// and lifting fingers in any order all do the right thing; every note on gets exactly one note off.
 private struct PlayKeyboard: UIViewRepresentable {
-    let controller: RollController
+    let session: Session
     let lowestPitch: Int
     let octaves: Int
     let velocity: Int
@@ -92,7 +99,7 @@ private struct PlayKeyboard: UIViewRepresentable {
     }
 
     func updateUIView(_ v: KeyboardUIView, context: Context) {
-        v.controller = controller
+        v.session = session
         v.lowestPitch = lowestPitch
         v.octaves = octaves
         v.velocity = velocity
@@ -100,7 +107,7 @@ private struct PlayKeyboard: UIViewRepresentable {
     }
 
     final class KeyboardUIView: UIView {
-        var controller: RollController? { didSet { if controller !== oldValue { releaseAll() } } }
+        weak var session: Session?
         var lowestPitch = 48
         var octaves = 2
         var velocity = 100
@@ -184,17 +191,17 @@ private struct PlayKeyboard: UIViewRepresentable {
         private func press(_ p: Int, touch: UITouch) {
             held[touch] = p
             downCount[p, default: 0] += 1
-            if downCount[p] == 1 { controller?.keyDown(p, velocity: velocity) }
+            if downCount[p] == 1 { session?.liveNoteOn(p, velocity: velocity) }
             setNeedsDisplay()
         }
         private func release(touch: UITouch) {
             guard let p = held.removeValue(forKey: touch) else { return }
             downCount[p, default: 1] -= 1
-            if downCount[p]! <= 0 { downCount[p] = nil; controller?.keyUp(p) }
+            if downCount[p]! <= 0 { downCount[p] = nil; session?.liveNoteOff(p) }
             setNeedsDisplay()
         }
         private func releaseAll() {
-            for (p, _) in downCount { controller?.keyUp(p) }
+            for (p, _) in downCount { session?.liveNoteOff(p) }
             held.removeAll(); downCount.removeAll(); setNeedsDisplay()
         }
     }

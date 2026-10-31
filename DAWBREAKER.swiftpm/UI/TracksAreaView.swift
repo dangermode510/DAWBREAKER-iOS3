@@ -150,8 +150,25 @@ struct TracksAreaView: View {
     private var headers: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Button { session.addTrack(kind: .midi) } label: { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
-                Button { session.addTrack(kind: .audio) } label: { Image(systemName: "plus.rectangle.on.rectangle").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
+                Menu {
+                    Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
+                    Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
+                    Section("Stock instruments") {
+                        ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
+                            Button(d.displayName) { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) }
+                        }
+                    }
+                    ForEach(session.plugins.instruments) { company in
+                        Section(company.name) {
+                            ForEach(company.plugins) { p in
+                                Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
+                            }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream).frame(width: 28, height: 28)
+                }
+                Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -182,7 +199,7 @@ struct TracksAreaView: View {
             VStack(spacing: 0) {
                 RulerView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, width: size.width,
                           loop: session.project.transport, height: rulerHeight) { beat in
-                    session.engine.post(.locate(beats: max(0, beat)))
+                    session.locate(beats: beat)
                 }
                 ZStack(alignment: .topLeading) {
                     GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
@@ -196,7 +213,12 @@ struct TracksAreaView: View {
                                      })
                                 .frame(height: track.laneHeight)
                         }
-                        Spacer(minLength: 0)
+                        Rectangle().fill(Color.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                            .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
+                                DragPayload.load(from: providers) { payload in
+                                    session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
+                                }
+                            }
                     }
                     .offset(y: -session.scrollY)
                 }
@@ -333,28 +355,77 @@ private struct RulerView: View {
     let loop: TransportState
     let height: CGFloat
     let locate: (Double) -> Void
+    @EnvironmentObject var session: Session
+    private enum CycleDrag { case none, left, right, body(offset: Double) }
+    @State private var cycleDrag: CycleDrag = .none
 
     var body: some View {
         let ppb = width / CGFloat(max(visibleBeats, 0.001))
+        let cycleH = height * 0.5
+        let x0 = CGFloat(loop.loopStartBeats - startBeat) * ppb
+        let x1 = CGFloat(loop.loopEndBeats - startBeat) * ppb
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Hardware.rail)
-            if loop.loopEnabled {
-                let x0 = CGFloat(loop.loopStartBeats - startBeat) * ppb
-                let x1 = CGFloat(loop.loopEndBeats - startBeat) * ppb
-                Rectangle().fill(Hardware.capAmber.opacity(0.25)).frame(width: max(0, x1 - x0), height: height).offset(x: x0)
-            }
+            // Bar numbers and lines in the lower half.
             let firstBar = Int(floor(startBeat / beatsPerBar))
             let lastBar = Int(ceil((startBeat + visibleBeats) / beatsPerBar))
-            let barStep = max(1, Int(ceil(40 / (CGFloat(beatsPerBar) * ppb))))   // label every bar that has room
+            let barStep = max(1, Int(ceil(44 / (CGFloat(beatsPerBar) * ppb))))
             ForEach(Array(stride(from: firstBar, through: lastBar, by: barStep)), id: \.self) { bar in
                 let x = CGFloat(Double(bar) * beatsPerBar - startBeat) * ppb
-                Text("\(bar + 1)").font(Hardware.label(8)).foregroundStyle(Hardware.cream).offset(x: x + 3, y: 6)
-                Rectangle().fill(Hardware.dim).frame(width: 1, height: height).offset(x: x)
+                Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).offset(x: x + 4, y: cycleH + 2)
+                Rectangle().fill(Hardware.dim).frame(width: 1, height: height - cycleH).offset(x: x, y: cycleH)
+                if ppb * CGFloat(beatsPerBar) > 60 {
+                    ForEach(1..<Int(beatsPerBar), id: \.self) { b in
+                        Rectangle().fill(Hardware.dim.opacity(0.4)).frame(width: 1, height: 6).offset(x: x + CGFloat(b) * ppb, y: height - 6)
+                    }
+                }
             }
+            // Cycle bar (Logic's yellow band): drag the body to move, the ends to resize.
+            RoundedRectangle(cornerRadius: 3)
+                .fill(loop.loopEnabled ? Hardware.capAmber : Hardware.capAmber.opacity(0.28))
+                .frame(width: max(8, x1 - x0), height: cycleH - 4)
+                .offset(x: x0, y: 2)
+                .overlay(alignment: .topLeading) {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(Color.black.opacity(0.25)).frame(width: 10)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(Color.black.opacity(0.25)).frame(width: 10)
+                    }
+                    .frame(width: max(8, x1 - x0), height: cycleH - 4)
+                    .offset(x: x0, y: 2)
+                }
+                .onTapGesture { session.toggleLoop() }
         }
         .frame(height: height)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0).onEnded { g in locate(startBeat + Double(g.location.x / ppb)) })
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                let beat = startBeat + Double(g.location.x / ppb)
+                if g.startLocation.y < cycleH {
+                    switch cycleDrag {
+                    case .none:
+                        let sx = g.startLocation.x
+                        if abs(sx - x0) < 14 { cycleDrag = .left }
+                        else if abs(sx - x1) < 14 { cycleDrag = .right }
+                        else if sx > x0 && sx < x1 { cycleDrag = .body(offset: startBeat + Double(sx / ppb) - loop.loopStartBeats) }
+                        else { cycleDrag = .right; session.setLoopRange(start: startBeat + Double(sx / ppb), end: beat, commit: false) }
+                    case .left: session.setLoopRange(start: min(beat, loop.loopEndBeats - beatsPerBar), end: loop.loopEndBeats, commit: false)
+                    case .right: session.setLoopRange(start: loop.loopStartBeats, end: max(beat, loop.loopStartBeats + beatsPerBar), commit: false)
+                    case .body(let off):
+                        let len = loop.loopEndBeats - loop.loopStartBeats
+                        let ns = max(0, beat - off)
+                        session.setLoopRange(start: ns, end: ns + len, commit: false)
+                    }
+                }
+            }
+            .onEnded { g in
+                if g.startLocation.y < cycleH {
+                    if case .none = cycleDrag {} else { session.setLoopRange(start: loop.loopStartBeats, end: loop.loopEndBeats, commit: true) }
+                    cycleDrag = .none
+                } else {
+                    locate(max(0, startBeat + Double(g.location.x / ppb)))
+                }
+            })
     }
 }
 
@@ -418,6 +489,11 @@ private struct TrackLaneView: View {
         }
         .frame(width: width)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
+            DragPayload.load(from: providers) { payload in
+                session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(startBeat + Double(location.x) / pointsPerBeat))
+            }
+        }
     }
 }
 
@@ -486,9 +562,8 @@ private struct RegionView: View {
     @ViewBuilder private func content(height: CGFloat) -> some View {
         if region.kind == .audio, let clipID = region.audioClipID, let buffer = session.engine.clips.buffer(for: clipID) {
             RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: Color.black.opacity(0.55))
-        } else if region.kind == .midi, let c = session.rollController(for: track.id) {
-            MiniNotesView(notes: c.state.clips[min(max(region.rollClip, 0), 2)].notes, barTicks: c.barTicks,
-                          region: region, beatsPerBar: session.beatsPerBar, color: Color.black.opacity(0.6))
+        } else if region.kind == .midi {
+            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: Color.black.opacity(0.6))
         }
     }
 
@@ -578,35 +653,34 @@ private struct RegionWaveformView: View {
     }
 }
 
-/// A MIDI region's notes, as thin bars, from the roll's clip.
+/// A MIDI region's notes, as thin bars (looped repeats drawn the way the player plays them).
 private struct MiniNotesView: View {
-    let notes: [Note]
-    let barTicks: Int
     let region: Region
     let beatsPerBar: Double
     let color: Color
 
     var body: some View {
         Canvas { context, size in
+            let notes = region.notes
             guard !notes.isEmpty, size.width > 0 else { return }
-            let ticksPerBeat = Double(barTicks) / beatsPerBar
             let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 12)
             let rowH = (size.height - 14) / CGFloat(hi - lo)
             let ppb = size.width / CGFloat(max(region.lengthBeats, 0.001))
-            let clipBeats = Double(notes.map(\.end).max() ?? barTicks) / ticksPerBeat
-            let loopBeats = max(ceil(clipBeats / beatsPerBar) * beatsPerBar, beatsPerBar)
+            let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
             var pass = 0.0
             repeat {
-                for n in notes where !n.muted {
-                    let start = Double(n.start) / ticksPerBeat + pass - region.offsetBeats
-                    let len = Double(n.length) / ticksPerBeat
-                    guard start + len > 0, start < region.lengthBeats else { continue }
-                    let rect = CGRect(x: CGFloat(max(0, start)) * ppb, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
-                                      width: max(1, CGFloat(min(len, region.lengthBeats - max(0, start))) * ppb), height: max(1, rowH - 1))
+                let windowEnd = min(period, region.lengthBeats - pass)
+                for n in notes {
+                    let start = n.startBeats - region.offsetBeats
+                    guard start >= 0, start < windowEnd else { continue }
+                    let len = min(n.lengthBeats, windowEnd - start)
+                    let rect = CGRect(x: CGFloat(start + pass) * ppb, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
+                                      width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
                     context.fill(Path(rect), with: .color(color))
                 }
-                pass += loopBeats
-            } while region.looped && pass - region.offsetBeats < region.lengthBeats && pass < 10_000
+                if period == .infinity { break }
+                pass += period
+            } while pass < region.lengthBeats && pass < 10_000
         }
     }
 }

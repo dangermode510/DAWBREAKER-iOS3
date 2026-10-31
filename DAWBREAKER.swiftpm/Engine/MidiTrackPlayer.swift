@@ -1,0 +1,233 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The DAW's own MIDI track player
+//
+// One per MIDI track, carried from snapshot to snapshot (keyed by track ID, like ChannelNode).
+// Each block it turns the track's regions into MIDI with sample offsets, folds in live input
+// (MIDI keyboards, the typing keyboard, the Play Surface) through Scale Lock, records live
+// notes while the transport records, and hands everything to the track's MIDI FX / instrument.
+// Nothing here allocates on the audio thread: the plan is an immutable array built on the main
+// thread and swapped in with the snapshot; the rings are fixed-size.
+
+/// The DAW's clock as the players and stock instruments see it, per block.
+struct HostTiming {
+    var tempo: Double = 0
+    var beat: Double = 0          // quarter notes from the song start, at the block's first frame
+    var playing = false
+    var recording = false
+    var sampleRate: Double = 48000
+    var valid = false
+}
+
+/// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
+final class MidiPlan {
+    struct Event {
+        let beat: Double
+        let pitch: UInt8
+        let velocity: UInt8      // 0 = note off
+    }
+    let events: [Event]
+
+    init(events: [Event]) { self.events = events.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) } }
+
+    static let empty = MidiPlan(events: [])
+
+    /// Main thread. Regions → events. A looped region repeats its first `loopLengthBeats` of
+    /// content to fill its length; every note is clipped to the region it sits in.
+    static func build(regions: [Region]) -> MidiPlan {
+        var events: [Event] = []
+        for r in regions where r.kind == .midi && !r.muted {
+            let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
+            var repeatStart = 0.0
+            while repeatStart < r.lengthBeats {
+                let windowEnd = min(period, r.lengthBeats - repeatStart)     // content beats visible in this repeat
+                for n in r.notes {
+                    let s = n.startBeats - r.offsetBeats
+                    guard s >= 0, s < windowEnd else { continue }
+                    let e = min(n.endBeats - r.offsetBeats, windowEnd)
+                    guard e > s else { continue }
+                    let on = r.startBeats + repeatStart + s
+                    let off = r.startBeats + repeatStart + e
+                    events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity)))))
+                    events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))
+                }
+                if period == .infinity { break }
+                repeatStart += period
+            }
+        }
+        return MidiPlan(events: events)
+    }
+}
+
+/// Fixed-size single-producer / single-consumer ring of beat-stamped MIDI, audio → main
+/// (recording) and main → audio (nothing yet; live keys go through the MIDI input ring).
+final class BeatEventRing {
+    struct Item { var beat: Double = 0; var status: UInt8 = 0; var data1: UInt8 = 0; var data2: UInt8 = 0 }
+    private var items: [Item]
+    private var head = 0, tail = 0
+    private let capacity: Int
+    private let lock = RealtimeLock()
+
+    init(capacity: Int = 2048) {
+        self.capacity = capacity
+        items = Array(repeating: Item(), count: capacity)
+    }
+
+    /// Audio thread: try-lock, drop on contention or full (recording never blocks audio).
+    @inline(__always) func push(beat: Double, status: UInt8, data1: UInt8, data2: UInt8) {
+        guard lock.tryLock() else { return }
+        let next = (tail + 1) % capacity
+        if next != head {
+            items[tail] = Item(beat: beat, status: status, data1: data1, data2: data2)
+            tail = next
+        }
+        lock.unlock()
+    }
+
+    /// Main thread.
+    func drain(_ body: (Item) -> Void) {
+        lock.lock()
+        while head != tail {
+            body(items[head])
+            head = (head + 1) % capacity
+        }
+        lock.unlock()
+    }
+}
+
+final class MidiTrackPlayer {
+    /// Swapped with the snapshot (main thread writes before the snapshot is handed over).
+    var plan: MidiPlan = .empty
+    var scaleMask: UInt16 = 0           // 0 = Scale Lock off
+    let recordRing = BeatEventRing()
+
+    private var cursor = 0
+    private var lastBlockEnd = -1.0
+    private var wasPlaying = false
+    /// Notes the plan has sounding (so stop / seek can release them).
+    private var planSounding = [UInt8](repeating: 0, count: 128)
+    /// Live notes sounding, keyed by the pitch the player pressed → pitch after Scale Lock.
+    private var liveMap = [Int16](repeating: -1, count: 128)
+
+    @inline(__always) private func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
+                                        frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
+        guard n < capacity else { return }
+        var e = AUv3Unit.MIDIEventBytes()
+        e.sampleOffset = Int32(frame)
+        e.length = 3
+        e.b0 = b0; e.b1 = b1; e.b2 = b2
+        out[n] = e
+        n += 1
+    }
+
+    /// Audio thread. One block: live input in, plan events + live events out, in frame order
+    /// (live events carry their own offsets; plan events are placed by beat).
+    @inline(__always)
+    func process(frames: Int, host: HostTiming, plan: MidiPlan,
+                 incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
+                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let framesPerBeat = host.tempo > 0 ? (host.sampleRate * 60 / host.tempo) : 0
+        let b0 = host.beat
+        let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
+
+        // Live input (through Scale Lock; recorded while the transport records).
+        for i in 0..<incomingCount {
+            let e = incoming[i]
+            let kind = e.b0 & 0xF0
+            let frame = Int(e.sampleOffset)
+            switch kind {
+            case 0x90 where e.b2 > 0:
+                let pressed = Int(e.b1)
+                if liveMap[pressed] >= 0 {       // retrigger: release the old one first
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[pressed]), 0)
+                }
+                let sounded = scaleMask != 0 ? MusicScale.snap(pressed, mask: scaleMask) : pressed
+                liveMap[pressed] = Int16(sounded)
+                emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(sounded), e.b2)
+                if host.recording && host.playing {
+                    recordRing.push(beat: b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0), status: 0x90, data1: UInt8(sounded), data2: e.b2)
+                }
+            case 0x80, 0x90:
+                let pressed = Int(e.b1)
+                let sounded = liveMap[pressed] >= 0 ? Int(liveMap[pressed]) : pressed
+                liveMap[pressed] = -1
+                emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
+                if host.recording && host.playing {
+                    recordRing.push(beat: b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0), status: 0x80, data1: UInt8(sounded), data2: 0)
+                }
+            case 0xB0 where e.b1 == 123 || e.b1 == 120:
+                releaseLive(out, &n, capacity: capacity, frame: frame)
+                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+            default:
+                emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
+            }
+        }
+
+        // The plan.
+        if !host.playing || framesPerBeat <= 0 {
+            if wasPlaying { releasePlan(out, &n, capacity: capacity, frame: 0) }
+            wasPlaying = false
+            lastBlockEnd = -1
+            return n
+        }
+        if b0 != lastBlockEnd || !wasPlaying {
+            // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
+            releasePlan(out, &n, capacity: capacity, frame: 0)
+            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+        }
+        wasPlaying = true
+        let events = plan.events
+        while cursor < events.count {
+            let ev = events[cursor]
+            if ev.beat >= b1 { break }
+            let frame = max(0, min(frames - 1, Int(((ev.beat - b0) * framesPerBeat).rounded(.down))))
+            if ev.velocity > 0 {
+                if planSounding[Int(ev.pitch)] > 0 {        // same pitch still ringing: retrigger cleanly
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
+                    planSounding[Int(ev.pitch)] -= 1
+                }
+                emit(out, &n, capacity: capacity, frame: frame, 0x90, ev.pitch, ev.velocity)
+                planSounding[Int(ev.pitch)] += 1
+            } else if planSounding[Int(ev.pitch)] > 0 {
+                emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
+                planSounding[Int(ev.pitch)] -= 1
+            }
+            cursor += 1
+        }
+        lastBlockEnd = b1
+        return n
+    }
+
+    @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        for p in 0..<128 where planSounding[p] > 0 {
+            emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
+            planSounding[p] = 0
+        }
+    }
+
+    @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        for p in 0..<128 where liveMap[p] >= 0 {
+            emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[p]), 0)
+            liveMap[p] = -1
+        }
+    }
+
+    /// Audio thread. Everything off (track removed from the MIDI target, instrument swapped).
+    @inline(__always) func panic(out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        releasePlan(out, &n, capacity: capacity, frame: 0)
+        releaseLive(out, &n, capacity: capacity, frame: 0)
+        return n
+    }
+
+    @inline(__always) private static func firstIndex(in events: [MidiPlan.Event], atOrAfter beat: Double) -> Int {
+        var lo = 0, hi = events.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if events[mid].beat < beat { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
+    }
+}

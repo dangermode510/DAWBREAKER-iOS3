@@ -1,0 +1,173 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - Hardware keyboard: shortcuts + musical typing
+//
+// One UIKit responder owns the hardware keyboard. It sits behind the whole window, becomes
+// first responder whenever nothing else (a text field) has the keyboard, and:
+//   • publishes the ShortcutTable as UIKeyCommands (reliable on iPadOS, unlike hidden buttons);
+//   • while the Play Surface is open, or the editor's TYPING is on for a MIDI track, turns
+//     letter keys into notes (key down = note on, key up = note off) and suspends every
+//     plain-letter shortcut, so typing a melody never toggles the mixer.
+//
+//   A S D F G H J K L ; '   white keys from C          W E   T Y U   O P   black keys
+//   Z / X  octave down / up     C / V  velocity down / up
+
+struct KeyHost: UIViewRepresentable {
+    @ObservedObject var session: Session
+    let perform: (Shortcut) -> Void
+
+    func makeUIView(context: Context) -> HostView {
+        let v = HostView()
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        v.perform = perform
+        v.session = session
+        return v
+    }
+
+    func updateUIView(_ v: HostView, context: Context) {
+        v.perform = perform
+        v.session = session
+        v.typingActive = session.typingOwnsKeys
+        v.suspendAll = session.playSurfaceOpen
+        v.reclaimIfNeeded()
+    }
+
+    final class HostView: UIView {
+        var perform: ((Shortcut) -> Void)?
+        weak var session: Session?
+        var typingActive = false { didSet { if !typingActive && oldValue { releaseAll() } } }
+        var suspendAll = false
+        private var held: [UIKeyboardHIDUsage: Int] = [:]
+        private var octave = 4
+        private var velocity = 100
+        private var observers: [NSObjectProtocol] = []
+
+        override var canBecomeFirstResponder: Bool { true }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            reclaimIfNeeded()
+            if observers.isEmpty {
+                let c = NotificationCenter.default
+                for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
+                             UIResponder.keyboardDidHideNotification, UIApplication.didBecomeActiveNotification] {
+                    observers.append(c.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.reclaimIfNeeded() })
+                }
+            }
+        }
+
+        deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
+
+        /// Take the keyboard back unless a text field has it.
+        func reclaimIfNeeded() {
+            guard window != nil, !isFirstResponder else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                if let first = self.window?.firstResponderView, first is UITextField || first is UITextView { return }
+                self.becomeFirstResponder()
+            }
+        }
+
+        // MARK: Shortcuts
+
+        override var keyCommands: [UIKeyCommand]? {
+            guard !suspendAll else { return [] }
+            var out: [UIKeyCommand] = []
+            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter) {
+                guard let input = KeyHost.input(for: s.key) else { continue }
+                var flags: UIKeyModifierFlags = []
+                if s.modifiers.contains(.command) { flags.insert(.command) }
+                if s.modifiers.contains(.shift) { flags.insert(.shift) }
+                if s.modifiers.contains(.option) { flags.insert(.alternate) }
+                if s.modifiers.contains(.control) { flags.insert(.control) }
+                let cmd = UIKeyCommand(input: input, modifierFlags: flags, action: #selector(fire(_:)))
+                cmd.title = s.name
+                cmd.wantsPriorityOverSystemBehavior = true
+                out.append(cmd)
+            }
+            return out
+        }
+
+        @objc private func fire(_ cmd: UIKeyCommand) {
+            guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
+            perform?(s)
+        }
+
+        // MARK: Musical typing
+
+        private static let whites: [UIKeyboardHIDUsage: Int] = [
+            .keyboardA: 0, .keyboardS: 2, .keyboardD: 4, .keyboardF: 5, .keyboardG: 7, .keyboardH: 9, .keyboardJ: 11,
+            .keyboardK: 12, .keyboardL: 14, .keyboardSemicolon: 16, .keyboardQuote: 17,
+        ]
+        private static let blacks: [UIKeyboardHIDUsage: Int] = [
+            .keyboardW: 1, .keyboardE: 3, .keyboardT: 6, .keyboardY: 8, .keyboardU: 10, .keyboardO: 13, .keyboardP: 15,
+        ]
+
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            guard typingActive else { super.pressesBegan(presses, with: event); return }
+            var handled = false
+            for press in presses {
+                guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate]).isEmpty else { continue }
+                let code = key.keyCode
+                if let offset = Self.whites[code] ?? Self.blacks[code] {
+                    guard held[code] == nil else { handled = true; continue }
+                    let pitch = min(127, max(0, (octave + 1) * 12 + offset))
+                    held[code] = pitch
+                    session?.liveNoteOn(pitch, velocity: velocity)
+                    handled = true
+                } else if code == .keyboardZ { octave = max(-1, octave - 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
+                else if code == .keyboardX { octave = min(8, octave + 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
+                else if code == .keyboardC { velocity = max(1, velocity - 10); session?.flash("TYPING VELOCITY \(velocity)"); handled = true }
+                else if code == .keyboardV { velocity = min(127, velocity + 10); session?.flash("TYPING VELOCITY \(velocity)"); handled = true }
+            }
+            if !handled { super.pressesBegan(presses, with: event) }
+        }
+
+        override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            var handled = false
+            for press in presses {
+                guard let key = press.key, let pitch = held.removeValue(forKey: key.keyCode) else { continue }
+                session?.liveNoteOff(pitch)
+                handled = true
+            }
+            if !handled { super.pressesEnded(presses, with: event) }
+        }
+
+        override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            pressesEnded(presses, with: event)
+        }
+
+        private func releaseAll() {
+            for (_, pitch) in held { session?.liveNoteOff(pitch) }
+            held.removeAll()
+        }
+    }
+
+    static func input(for key: KeyEquivalent) -> String? {
+        switch key {
+        case .space: return " "
+        case .return: return "\r"
+        case .delete: return "\u{8}"
+        case .escape: return UIKeyCommand.inputEscape
+        case .tab: return "\t"
+        case .leftArrow: return UIKeyCommand.inputLeftArrow
+        case .rightArrow: return UIKeyCommand.inputRightArrow
+        case .upArrow: return UIKeyCommand.inputUpArrow
+        case .downArrow: return UIKeyCommand.inputDownArrow
+        default: return String(key.character)
+        }
+    }
+}
+
+private extension UIWindow {
+    var firstResponderView: UIView? { UIWindow.find(in: self) }
+    static func find(in view: UIView) -> UIView? {
+        if view.isFirstResponder { return view }
+        for sub in view.subviews { if let f = find(in: sub) { return f } }
+        return nil
+    }
+}

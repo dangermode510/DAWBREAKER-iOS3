@@ -32,14 +32,8 @@ struct Project: Codable, Equatable {
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
         p.name = name
-        p.tracks = [
-            Track(name: "KICK", kind: .audio), Track(name: "SNARE", kind: .audio),
-            Track(name: "HATS", kind: .audio), Track(name: "808", kind: .audio),
-            Track(name: "KEYS", kind: .midi), Track(name: "PAD", kind: .midi),
-            Track(name: "LEAD VOX", kind: .audio), Track(name: "DOUBLES", kind: .audio)
-        ]
-        let colors = TrackColor.allCases
-        for i in p.tracks.indices { p.tracks[i].color = colors[i % colors.count] }
+        // A fresh project opens with no tracks: add one with +, or drop an instrument from the Browser.
+        p.tracks = []
         p.buses = [Track(name: "BUS A", kind: .bus), Track(name: "BUS B", kind: .bus), Track(name: "BUS C", kind: .bus)]
         return p
     }
@@ -74,7 +68,12 @@ struct MusicalKey: Codable, Equatable {
     static let noteNames = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
     var root: Int = 2      // D
     var minor: Bool = true
-    var label: String { "\(MusicalKey.noteNames[max(0, min(11, root))]) \(minor ? "MIN" : "MAJ")" }
+    /// Which scale (Model/Scales.swift); nil = Major / Natural Minor from `minor` (older projects).
+    var scaleID: String? = nil
+    /// Scale Lock: live notes from MIDI keyboards, the typing keyboard and the Play Surface snap
+    /// to the key. Notes already in regions are never changed.
+    var scaleLock: Bool = false
+    var label: String { "\(MusicalKey.noteNames[max(0, min(11, root))]) \(scaleID == nil ? (minor ? "MIN" : "MAJ") : String(scale.name.prefix(3)).uppercased())" }
 }
 
 struct TransportState: Codable, Equatable {
@@ -112,9 +111,6 @@ struct Track: Codable, Equatable, Identifiable {
     var instrument: InstrumentSlot? = nil
     /// Blue slots: the eight audio inserts, after the instrument / recording.
     var rack: Rack = Rack()
-    /// The piano roll's state (clips, lanes, scale, stamps, generator, view) on MIDI tracks,
-    /// as the roll's own JSON. Collected on save; nil until the roll is first opened.
-    var rollData: Data? = nil
     /// The track's regions on the Tracks Area (ARRANGE).
     var regions: [Region] = []
     /// Lane height on the Tracks Area, points (pinch vertically to change).

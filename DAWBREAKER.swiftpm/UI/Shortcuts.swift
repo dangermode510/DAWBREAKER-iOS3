@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Keyboard shortcuts
 //
-// One table is the truth: it drives the hidden key handlers in `ShortcutLayer` and the list
+// One table is the truth: it drives the UIKit key commands in `KeyHost` and the list
 // shown in Settings. A shortcut whose feature is not built yet still has an entry, and
 // pressing it says so on screen instead of doing nothing silently.
 
@@ -19,18 +19,15 @@ struct Shortcut: Identifiable {
     let keyLabel: String
     /// nil = built; otherwise the milestone it arrives in.
     let notBuiltUntil: String?
-    /// The editor's own key handler does it (CPTP's roll shortcuts) while the editor is open.
-    let editorHandles: Bool
 
     init(_ group: Group, _ name: String, _ key: KeyEquivalent, _ modifiers: EventModifiers = [], label: String,
-         notBuiltUntil: String? = nil, editorHandles: Bool = false) {
+         notBuiltUntil: String? = nil) {
         self.group = group
         self.name = name
         self.key = key
         self.modifiers = modifiers
         self.keyLabel = label
         self.notBuiltUntil = notBuiltUntil
-        self.editorHandles = editorHandles
     }
 
     /// Plain letters are piano keys while musical typing is on, so those stand aside then.
@@ -40,7 +37,7 @@ struct Shortcut: Identifiable {
 enum ShortcutTable {
     static let all: [Shortcut] = [
         Shortcut(.transport, "Play / Stop", .space, label: "Space"),
-        Shortcut(.transport, "Record (selected MIDI track's roll)", "r", label: "R"),
+        Shortcut(.transport, "Record (arm the selected MIDI track)", "r", label: "R"),
         Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R", notBuiltUntil: "Milestone 4"),
         Shortcut(.transport, "Go to Beginning", .return, label: "Return"),
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
@@ -58,12 +55,12 @@ enum ShortcutTable {
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
         Shortcut(.navigation, "Fast Rewind 8 bars", ",", .shift, label: "Shift-,"),
-        Shortcut(.editing, "Undo (mixer) · in the editor: undo notes", "z", .command, label: "Cmd-Z"),
+        Shortcut(.editing, "Undo", "z", .command, label: "Cmd-Z"),
         Shortcut(.editing, "Redo", "z", [.command, .shift], label: "Shift-Cmd-Z"),
-        Shortcut(.editing, "Cut selected notes (editor)", "x", .command, label: "Cmd-X in editor", editorHandles: true),
-        Shortcut(.editing, "Copy selected notes (editor)", "c", .command, label: "Cmd-C", editorHandles: true),
-        Shortcut(.editing, "Paste notes (editor)", "v", .command, label: "Cmd-V", editorHandles: true),
-        Shortcut(.editing, "Delete selected notes (editor)", .delete, label: "Delete", editorHandles: true),
+        Shortcut(.editing, "Cut selected notes (editor)", "x", .command, label: "Cmd-X"),
+        Shortcut(.editing, "Copy selected notes (editor)", "c", .command, label: "Cmd-C"),
+        Shortcut(.editing, "Paste notes (editor)", "v", .command, label: "Cmd-V"),
+        Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
         Shortcut(.editing, "Open Project", "o", .command, label: "Cmd-O"),
@@ -81,27 +78,21 @@ struct ShortcutLayer: View {
     @Binding var showOpen: Bool
 
     var body: some View {
-        let typing = session.typingOwnsKeys
-        let editorOpen = session.editorOpen
-        ZStack {
-            ForEach(ShortcutTable.all) { s in
-                // Editor-handled keys (Cmd-C/V/X on notes, Delete) belong to the roll while it
-                // is open; Cmd-X means MIXER only when the editor is closed.
-                let suspended = (typing && s.isPlainLetter) || (s.editorHandles && editorOpen)
-                if !s.editorHandles {
-                    Button(s.name) { perform(s) }
-                        .keyboardShortcut(suspended ? nil : KeyboardShortcut(s.key, modifiers: s.modifiers))
-                }
-            }
-        }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .accessibilityHidden(true)
+        KeyHost(session: session, perform: perform)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
     }
 
     private var editorHasFocus: Bool {
         guard session.editorOpen, let id = session.selectedChannelID else { return false }
         return session.project.track(id)?.kind == .midi
+    }
+
+    /// The region the editor is working on (for note copy / paste / delete).
+    private var editingRegion: (UUID, UUID)? {
+        guard editorHasFocus, let id = session.selectedChannelID,
+              let r = session.editingRegion(for: id, atBeat: clock.transport.positionBeats) else { return nil }
+        return (r.id, id)
     }
 
     private func perform(_ s: Shortcut) {
@@ -111,7 +102,7 @@ struct ShortcutLayer: View {
         }
         switch s.name {
         case "Play / Stop": session.togglePlay(isPlaying: clock.transport.playing)
-        case "Record (selected MIDI track's roll)": session.toggleRecord()
+        case "Record (arm the selected MIDI track)": session.toggleRecord()
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
         case "Metronome On / Off": session.toggleMetronome()
@@ -128,10 +119,17 @@ struct ShortcutLayer: View {
         case "Fast Forward 8 bars": session.nudge(bars: 8)
         case "Rewind 1 bar": session.nudge(bars: -1)
         case "Fast Rewind 8 bars": session.nudge(bars: -8)
-        case "Undo (mixer) · in the editor: undo notes":
-            if editorHasFocus { session.rollController(for: session.selectedChannelID ?? UUID())?.undo() } else { session.undo() }
-        case "Redo":
-            if editorHasFocus { session.rollController(for: session.selectedChannelID ?? UUID())?.redo() } else { session.redo() }
+        case "Undo": session.undo()
+        case "Redo": session.redo()
+        case "Cut selected notes (editor)":
+            if let (rid, tid) = editingRegion { session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid) }
+        case "Copy selected notes (editor)":
+            if let (rid, tid) = editingRegion { session.copySelectedNotes(regionID: rid, trackID: tid) }
+        case "Paste notes (editor)":
+            if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
+                session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
+            }
+        case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":

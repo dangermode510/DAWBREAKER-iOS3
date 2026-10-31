@@ -72,8 +72,20 @@ final class Session: ObservableObject {
     @Published var browserWidth: Double = 300
     @Published private(set) var metronomeOn = false
     let plugins = PluginRegistry()
-    private var rollControllers: [UUID: RollController] = [:]
-    private var rollSubscriptions: [UUID: AnyCancellable] = [:]
+    /// Record arm (R): live notes on the selected MIDI track are written into a region while playing.
+    @Published private(set) var recordArmed = false
+    private var recordTimer: Timer?
+    /// Notes held while recording: pitch → (song beat, velocity).
+    private var openRecordNotes: [Int: (Double, Int)] = [:]
+    private var recordRegionID: UUID?
+    /// Piano roll selection (note IDs) in the selected region.
+    @Published var selectedNoteIDs: Set<UUID> = []
+    @Published var editorTypingOn = true
+    @Published var ghostNotesOn = true
+    @Published var editorPointsPerBeat: Double = 48
+    @Published var editorRowHeight: Double = 16
+    /// Copied notes (Cmd-C), relative to the earliest one.
+    private var noteClipboard: [MidiNote] = []
     @Published private(set) var recoveryOffer: Project?
     @Published private(set) var lastSaveError: String?
 
@@ -98,7 +110,6 @@ final class Session: ObservableObject {
             self.engine.apply(self.project)
             self.structureVersion += 1
         }
-        ensureRolls()
         engine.apply(project)
         rebuildLives()
         pushMIDITarget()
@@ -138,50 +149,211 @@ final class Session: ObservableObject {
         return 0
     }
 
-    // MARK: Piano rolls (one per MIDI track)
+    // MARK: Live notes, recording, note editing (the DAW's own piano roll)
 
-    /// The roll controller for a MIDI track, made and restored from the track's saved roll
-    /// state the first time. nil for anything that is not a MIDI track.
-    func rollController(for trackID: UUID) -> RollController? {
-        guard let t = project.track(trackID), t.kind == .midi else { return nil }
-        if let c = rollControllers[trackID] { return c }
-        let c = RollController(engine: engine.roll(for: trackID), isPlugin: true)
-        if let data = t.rollData { c.restore(data) }
-        rollControllers[trackID] = c
-        // Note edits are the roll's own undo; the project autosaves them a moment after they
-        // settle, like any other edit.
-        rollSubscriptions[trackID] = c.$state
-            .dropFirst()
-            .debounce(for: .seconds(1.5), scheduler: DispatchQueue.main)
-            .sink { [weak self] _ in self?.autosaveRolls() }
-        return c
+    /// A note from the typing keyboard or the Play Surface: into the MIDI input ring, so it
+    /// reaches the target track exactly like a MIDI keyboard (Scale Lock, recording, MIDI FX).
+    func liveNoteOn(_ pitch: Int, velocity: Int = 100) {
+        engine.midiInput.push(status: 0x90, data1: UInt8(max(0, min(127, pitch))), data2: UInt8(max(1, min(127, velocity))))
     }
-
-    /// Every MIDI track gets its engine before the graph is built, so the snapshot has it.
-    private func ensureRolls() {
-        var keep = Set<UUID>()
-        for t in project.tracks where t.kind == .midi {
-            keep.insert(t.id)
-            _ = rollController(for: t.id)
-        }
-        for id in rollControllers.keys where !keep.contains(id) {
-            rollControllers[id] = nil
-            rollSubscriptions[id] = nil
-        }
-        engine.pruneRolls(keeping: keep)
+    func liveNoteOff(_ pitch: Int) {
+        engine.midiInput.push(status: 0x80, data1: UInt8(max(0, min(127, pitch))), data2: 0)
     }
+    func liveAllNotesOff() { engine.midiInput.push(status: 0xB0, data1: 123, data2: 0) }
 
-    /// Writes each roll's state into its track (before save / autosave).
-    private func collectRollStates() {
-        for (id, c) in rollControllers {
-            let data = c.stateData()
-            project.update(id) { $0.rollData = data }
+    /// The whole-app key: root, scale and Scale Lock (LCD, piano roll, Play Surface).
+    func setKey(root: Int? = nil, scaleID: String? = nil, scaleLock: Bool? = nil) {
+        edit("Key") { p in
+            if let root { p.key.root = max(0, min(11, root)) }
+            if let scaleID { p.key.scaleID = scaleID; p.key.minor = scaleID.contains("minor") }
+            if let scaleLock { p.key.scaleLock = scaleLock }
         }
     }
 
-    private func autosaveRolls() {
-        collectRollStates()
-        store.scheduleAutosave(project)
+    private func prunePlayers() {
+        engine.prunePlayers(keeping: Set(project.tracks.filter { $0.kind == .midi }.map(\.id)))
+    }
+
+    /// R: arm / disarm recording on the selected MIDI track. Notes are captured while the
+    /// transport plays; audio-track recording arrives in Milestone 4.
+    func toggleRecord() {
+        guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
+        guard t.kind == .midi else { flash("AUDIO RECORDING — NOT BUILT YET (MILESTONE 4)"); return }
+        recordArmed.toggle()
+        engine.setRecording(recordArmed)
+        if recordArmed {
+            recordRegionID = nil
+            openRecordNotes.removeAll()
+            recordTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.drainRecording() }
+        } else {
+            recordTimer?.invalidate(); recordTimer = nil
+            drainRecording()
+            closeOpenRecordNotes(atBeat: nil)
+        }
+        flash(recordArmed ? "\(t.name): RECORD ARMED — PRESS PLAY" : "\(t.name): RECORD OFF")
+    }
+
+    /// Main thread, 30 Hz while armed: the player's recorded events become notes in a region on
+    /// the armed track (made at the bar the first note lands in, grown as notes run past it).
+    private func drainRecording() {
+        guard let id = selectedChannelID, let ring = engine.recordRing(for: id) else { return }
+        var changed = false
+        ring.drain { item in
+            let pitch = Int(item.data1)
+            switch item.status & 0xF0 {
+            case 0x90 where item.data2 > 0:
+                openRecordNotes[pitch] = (item.beat, Int(item.data2))
+            case 0x80, 0x90:
+                guard let open = openRecordNotes.removeValue(forKey: pitch) else { return }
+                writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: max(item.beat, open.0 + MidiNote.minimumLengthBeats), velocity: open.1)
+                changed = true
+            default: break
+            }
+        }
+        if changed { structureVersion += 1; engine.apply(project); store.scheduleAutosave(project) }
+    }
+
+    private func closeOpenRecordNotes(atBeat: Double?) {
+        guard let id = selectedChannelID, !openRecordNotes.isEmpty else { return }
+        for (pitch, open) in openRecordNotes {
+            writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: open.0 + 1, velocity: open.1)
+        }
+        openRecordNotes.removeAll()
+        structureVersion += 1; engine.apply(project); store.scheduleAutosave(project)
+    }
+
+    private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int) {
+        // The region: the one being recorded into, else the region under the note, else a new one.
+        var regionID = recordRegionID
+        if regionID == nil, let t = project.track(trackID) {
+            regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
+        }
+        if regionID == nil {
+            let barStart = floor(start / beatsPerBar) * beatsPerBar
+            let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
+            project.update(trackID) { $0.regions.append(r) }
+            regionID = r.id
+            history.push(project, label: "Record")
+        }
+        guard let rid = regionID else { return }
+        recordRegionID = rid
+        project.update(trackID) { t in
+            t.update(region: rid) { r in
+                let note = MidiNote(pitch: pitch, startBeats: start - r.startBeats + r.offsetBeats, lengthBeats: end - start, velocity: velocity)
+                r.notes.append(note)
+                // Grow to whole bars so the take keeps going past the region's end.
+                let needed = end - r.startBeats
+                if needed > r.lengthBeats { r.lengthBeats = (needed / beatsPerBar).rounded(.up) * beatsPerBar }
+                if r.looped { r.loopLengthBeats = r.lengthBeats }
+            }
+        }
+        if let r = project.track(trackID)?.region(rid) { growSong(to: r.endBeats) }
+    }
+
+    /// True while letter keys are piano keys: the Play Surface is open, or the editor's typing
+    /// keyboard is on for a MIDI track. All plain-letter shortcuts stand aside then.
+    var typingOwnsKeys: Bool {
+        if playSurfaceOpen { return true }
+        guard editorOpen, editorTypingOn, let id = selectedChannelID else { return false }
+        return project.track(id)?.kind == .midi
+    }
+
+    // MARK: Notes in regions (the piano roll's edits, all through the edit funnel)
+
+    /// The region the piano roll edits: the selected one on the selected track, else the one
+    /// under the playhead, else the track's first.
+    func editingRegion(for trackID: UUID, atBeat: Double) -> Region? {
+        guard let t = project.track(trackID) else { return nil }
+        if let id = selectedRegionID, let r = t.region(id), r.kind == .midi { return r }
+        if let r = t.regions.first(where: { $0.kind == .midi && atBeat >= $0.startBeats && atBeat < $0.endBeats }) { return r }
+        return t.sortedRegions.first { $0.kind == .midi }
+    }
+
+    func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
+        edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
+        selectedNoteIDs = [note.id]
+    }
+
+    /// Continuous note edits (drag): the project updates live, the undo entry lands on commit.
+    func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, _ change: (inout [MidiNote]) -> Void) {
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project
+            copy.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            if copy != before {
+                history.push(before, label: "Edit notes")
+                self.commit(copy)
+            } else {
+                project = copy
+                structureVersion += 1
+            }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            structureVersion += 1
+        }
+    }
+
+    func deleteSelectedNotes(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { return }
+        edit("Delete notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.removeAll { ids.contains($0.id) } } } }
+        selectedNoteIDs = []
+    }
+
+    func copySelectedNotes(regionID: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let picked = r.notes.filter { selectedNoteIDs.contains($0.id) }
+        guard let first = picked.map(\.startBeats).min() else { return }
+        noteClipboard = picked.map { var n = $0; n.startBeats -= first; return n }
+        flash("\(picked.count) NOTES COPIED")
+    }
+
+    func pasteNotes(regionID: UUID, trackID: UUID, atBeat: Double) {
+        guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
+        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; return n }
+        edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(contentsOf: pasted) } } }
+        selectedNoteIDs = Set(pasted.map(\.id))
+    }
+
+    /// Delete: whatever is selected — notes in the open editor, else the selected region, else the track.
+    func deleteSelection(atBeat: Double) {
+        if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
+            deleteSelectedNotes(regionID: r.id, trackID: id); return
+        }
+        if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
+            deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
+        }
+        if let id = selectedChannelID, project.track(id) != nil, project.track(id)?.kind != .master, project.track(id)?.kind != .bus {
+            let name = project.track(id)?.name ?? ""
+            removeTrack(id); flash("\(name) DELETED")
+        }
+    }
+
+    /// Cycle range (the yellow bar on the ruler).
+    func setLoopRange(start: Double, end: Double, commit: Bool) {
+        let s = max(0, snapBeat(start)), e = max(s + beatsPerBar, snapBeat(end))
+        if commit {
+            edit("Cycle range") { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.transport.loopStartBeats = s; project.transport.loopEndBeats = e; project.transport.loopEnabled = true
+            structureVersion += 1
+        }
+    }
+
+    /// A new MIDI track holding this instrument (dropped from the Browser or picked from +).
+    @discardableResult
+    func addInstrumentTrack(_ source: PluginSource) -> UUID {
+        let n = project.tracks.count + 1
+        var t = Track(name: source.displayName.uppercased(), kind: .midi)
+        t.color = TrackColor.allCases[n % TrackColor.allCases.count]
+        t.instrument = InstrumentSlot(source: source)
+        edit("Add \(source.displayName)") { $0.tracks.append(t) }
+        select(t.id)
+        if case .internalModule(let typeID) = source, typeID == "danger.breakboss" { instrumentChoice = t.id }
+        return t.id
     }
 
     func togglePlaySurface() {
@@ -218,21 +390,6 @@ final class Session: ObservableObject {
         flash(metronomeOn ? "METRONOME ON" : "METRONOME OFF")
     }
 
-    /// R: arm / disarm recording on the selected MIDI track's roll. Recording runs while the
-    /// DAW transport plays; audio-track recording arrives in Milestone 4.
-    func toggleRecord() {
-        guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
-        guard t.kind == .midi, let c = rollController(for: id) else { flash("AUDIO RECORDING — NOT BUILT YET (MILESTONE 4)"); return }
-        c.toggleRecord()
-        flash(c.recordArmed || c.isRecording ? "\(t.name): RECORD ARMED — PRESS PLAY" : "\(t.name): RECORD OFF")
-    }
-
-    /// True while a roll's musical typing owns the letter keys.
-    var typingOwnsKeys: Bool {
-        guard editorOpen, let id = selectedChannelID, let c = rollControllers[id] else { return false }
-        return c.typingEnabled && c.panel == nil
-    }
-
     private func rebuildLives() {
         for c in project.allChannels {
             live(c.id).update(from: c)
@@ -260,7 +417,7 @@ final class Session: ObservableObject {
 
     private func commit(_ newProject: Project) {
         project = newProject
-        ensureRolls()
+        prunePlayers()
         engine.apply(project)
         store.scheduleAutosave(newProject)
         rebuildLives()
@@ -598,6 +755,7 @@ final class Session: ObservableObject {
     /// Loop tool: drag the upper-right handle; the content repeats to fill the length.
     func loopRegion(_ id: UUID, trackID: UUID, rightEdgeTo: Double, commit: Bool) {
         func apply(_ r: inout Region) {
+            if !r.looped { r.loopLengthBeats = r.lengthBeats }   // one repeat = the length before looping
             r.looped = true
             r.lengthBeats = max(Region.minimumLengthBeats, snapBeat(rightEdgeTo) - r.startBeats)
         }
@@ -758,6 +916,7 @@ final class Session: ObservableObject {
     // MARK: Transport
 
     func play() { engine.post(.play) }
+    func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
     func stop() { engine.post(.stop) }
     func returnToStart() { engine.post(.returnToStart) }
     func togglePlay(isPlaying: Bool) { isPlaying ? stop() : play() }
@@ -780,7 +939,6 @@ final class Session: ObservableObject {
 
     func save() {
         engine.collectPluginStates(into: &project)
-        collectRollStates()
         do {
             try store.save(project)
             lastSaveError = nil
@@ -793,8 +951,7 @@ final class Session: ObservableObject {
         do {
             let p = try store.load(url)
             history.clear()
-            rollControllers.removeAll()
-            rollSubscriptions.removeAll()
+            selectedNoteIDs = []
             commit(p)
             select(p.tracks.first?.id)
             openRackChannelID = nil
@@ -805,8 +962,7 @@ final class Session: ObservableObject {
 
     func newProject() {
         history.clear()
-        rollControllers.removeAll()
-        rollSubscriptions.removeAll()
+        selectedNoteIDs = []
         commit(Project.new())
         select(project.tracks.first?.id)
         openRackChannelID = nil
@@ -816,8 +972,7 @@ final class Session: ObservableObject {
         guard let p = recoveryOffer else { return }
         recoveryOffer = nil
         history.clear()
-        rollControllers.removeAll()
-        rollSubscriptions.removeAll()
+        selectedNoteIDs = []
         commit(p)
         select(p.tracks.first?.id)
     }

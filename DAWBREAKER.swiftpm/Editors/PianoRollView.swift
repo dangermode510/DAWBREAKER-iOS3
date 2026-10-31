@@ -1,0 +1,500 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - DAWBREAKER's piano roll
+//
+// The Editor pane (E) for a MIDI track. It edits the notes of one region (the selected one,
+// else the one under the playhead) straight in the project, through the session's edit
+// funnel, so Undo, autosave and the engine all see every change. Scale highlighting and
+// Scale Lock read the project's key; ghost notes are the other regions on this track and the
+// other MIDI tracks, drawn faint and never editable from here.
+//
+//   tap empty grid        add a note (one grid step long, at the header's velocity)
+//   drag a note           move it (pitch and time, snapped)
+//   drag a note's tail    change its length
+//   tap a note            select it (shift-tap / lasso add)      double-tap a note  delete it
+//   keyboard column       plays the track (through Scale Lock, recorded when armed)
+//   pinch                 zoom time (horizontal) / rows (vertical)   two-finger drag  scroll
+
+struct PianoRollView: View {
+    let trackID: UUID
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var scrollBeats = 0.0
+    @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
+    @State private var velocity = 100
+    @State private var gridDivision = 4.0         // steps per beat (1/16 at 4/4)
+    private let keyWidth: CGFloat = 64
+    private let rulerHeight: CGFloat = 24
+
+    var body: some View {
+        let _ = session.structureVersion
+        let track = session.project.track(trackID)
+        let region = session.editingRegion(for: trackID, atBeat: clock.transport.positionBeats)
+        VStack(spacing: 0) {
+            header(track: track, region: region)
+            if let region, let track {
+                GeometryReader { geo in
+                    HStack(spacing: 0) {
+                        KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.mask,
+                                       root: session.project.key.root, height: geo.size.height - rulerHeight)
+                            .padding(.top, rulerHeight)
+                        NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
+                                 gridDivision: gridDivision, rulerHeight: rulerHeight,
+                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height))
+                            .overlay(RollGestures(onPinch: { scale, horizontal in
+                                if horizontal { session.editorPointsPerBeat = min(400, max(8, session.editorPointsPerBeat * scale)) }
+                                else { session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale)) }
+                            }, onPan: { dx, dy in
+                                scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
+                                scrollRows = min(127, max(0, scrollRows + Double(dy) / session.editorRowHeight))
+                            }))
+                    }
+                }
+                .background(Hardware.glass)
+            } else {
+                VStack(spacing: 10) {
+                    Text("PIANO ROLL").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.cream)
+                    Text("No MIDI region on this track yet. Tap MIDI REGION in the Tracks Area, or arm record (R) and play.")
+                        .font(.system(size: 12)).foregroundStyle(Hardware.dim).multilineTextAlignment(.center).frame(maxWidth: 480)
+                    Button { session.addMidiRegion(trackID: trackID, atBeat: clock.transport.positionBeats) } label: {
+                        Text("ADD MIDI REGION AT PLAYHEAD").font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.85))
+                            .padding(.horizontal, 14).frame(height: 30).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.capAmber))
+                    }.buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(Hardware.surround)
+            }
+        }
+        .onAppear {
+            if let region { scrollBeats = max(0, region.startBeats) }
+            if let top = region?.notes.map(\.pitch).max() { scrollRows = Double(min(127, top + 6)) } else { scrollRows = 72 }
+        }
+        .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
+    }
+
+    // MARK: Header
+
+    private func header(track: Track?, region: Region?) -> some View {
+        let key = session.project.key
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track?.name ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(region?.name ?? "no region").font(.system(size: 10)).foregroundStyle(Hardware.dim).lineLimit(1)
+            }
+            .frame(width: 120, alignment: .leading)
+            // Key + scale
+            Menu {
+                ForEach(0..<12, id: \.self) { r in Button(MusicalKey.noteNames[r]) { session.setKey(root: r) } }
+            } label: { chip(key.rootName, width: 40) }
+            Menu {
+                ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(scaleID: sc.id) } }
+            } label: { chip(key.scale.name, width: 130) }
+            toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.capAmber) { session.setKey(scaleLock: !key.scaleLock) }
+            toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
+            toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
+            Spacer()
+            Menu {
+                Button("1/4") { gridDivision = 1 }; Button("1/8") { gridDivision = 2 }; Button("1/16") { gridDivision = 4 }
+                Button("1/32") { gridDivision = 8 }; Button("1/8 T") { gridDivision = 3 }; Button("1/16 T") { gridDivision = 6 }
+            } label: {
+                VStack(spacing: 0) {
+                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.cream)
+                }
+            }
+            HStack(spacing: 4) {
+                EngravedLabel(text: "VEL", size: 8, color: Hardware.dim)
+                Slider(value: Binding(get: { Double(velocity) }, set: { velocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.capAmber)
+                Text("\(velocity)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.cream).frame(width: 24)
+            }
+            HStack(spacing: 2) {
+                small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }
+                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(400, session.editorPointsPerBeat * 1.25) }
+            }
+            if let region {
+                small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }
+            }
+        }
+        .padding(.horizontal, 10).frame(height: 40)
+        .background(Hardware.surround)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private var snapLabel: String {
+        switch gridDivision { case 1: return "1/4"; case 2: return "1/8"; case 3: return "1/8 T"; case 4: return "1/16"; case 6: return "1/16 T"; default: return "1/32" }
+    }
+
+    private func chip(_ text: String, width: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.dim)
+        }
+        .padding(.horizontal, 8).frame(width: width, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+    }
+
+    private func toggle(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(Hardware.label(9)).kerning(1)
+                .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+                .padding(.horizontal, 8).frame(height: 26)
+                .background(RoundedRectangle(cornerRadius: 4).fill(on ? tint : Hardware.rail))
+        }.buttonStyle(.plain)
+    }
+
+    private func small(_ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.cream)
+                .frame(width: 28, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+        }.buttonStyle(.plain)
+    }
+}
+
+// MARK: - Keyboard column (scale highlighting; plays the track)
+
+private struct KeyboardColumn: View {
+    let width: CGFloat
+    let rowHeight: Double
+    let scrollRows: Double
+    let mask: UInt16
+    let root: Int
+    let height: CGFloat
+    @EnvironmentObject var session: Session
+    @State private var held: Int? = nil
+
+    var body: some View {
+        Canvas { ctx, size in
+            let rows = Int(size.height / rowHeight) + 2
+            let top = Int(scrollRows.rounded(.down))
+            for i in 0..<rows {
+                let pitch = top - i
+                guard pitch >= 0 && pitch <= 127 else { continue }
+                let y = CGFloat(i) * rowHeight + (scrollRows - Double(top)) * rowHeight
+                let rect = CGRect(x: 0, y: y, width: size.width - 2, height: rowHeight - 1)
+                let black = [1, 3, 6, 8, 10].contains(pitch % 12)
+                let inScale = MusicScale.inScale(pitch, mask: mask)
+                let isRoot = pitch % 12 == root
+                var fill: Color = black ? Hardware.capBlack : Hardware.ivory
+                if inScale { fill = isRoot ? Hardware.capAmber : (black ? Color(red: 0.30, green: 0.26, blue: 0.14) : Color(red: 0.98, green: 0.90, blue: 0.70)) }
+                if held == pitch { fill = Hardware.ledGreen }
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(fill))
+                if pitch % 12 == 0 && rowHeight >= 9 {
+                    ctx.draw(Text("C\(pitch / 12 - 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.black.opacity(0.6)),
+                             at: CGPoint(x: size.width - 16, y: y + rowHeight / 2))
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .background(Hardware.rail)
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                let i = Int((g.location.y / rowHeight + (scrollRows - scrollRows.rounded(.down))).rounded(.down))
+                let pitch = Int(scrollRows.rounded(.down)) - i
+                guard pitch >= 0 && pitch <= 127 else { return }
+                if held != pitch { if let h = held { session.liveNoteOff(h) }; held = pitch; session.liveNoteOn(pitch) }
+            }
+            .onEnded { _ in if let h = held { session.liveNoteOff(h) }; held = nil })
+    }
+}
+
+// MARK: - The grid of notes
+
+private struct NoteGrid: View {
+    let track: Track
+    let region: Region
+    let scrollBeats: Double
+    let scrollRows: Double
+    let velocity: Int
+    let gridDivision: Double
+    let rulerHeight: CGFloat
+    let size: CGSize
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(id: UUID, original: MidiNote), lasso(origin: CGPoint) }
+    @State private var drag: Drag = .none
+    @State private var lassoRect: CGRect? = nil
+
+    private var ppb: Double { session.editorPointsPerBeat }
+    private var rowH: Double { session.editorRowHeight }
+    private var step: Double { 1.0 / gridDivision }
+    private var beatsPerBar: Double { session.beatsPerBar }
+
+    private func x(forBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
+    private func beat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb }
+    private func y(forPitch p: Int) -> CGFloat { CGFloat((scrollRows - Double(p)) * rowH) + rulerHeight }
+    private func pitch(forY y: CGFloat) -> Int { Int((scrollRows - Double(y - rulerHeight) / rowH).rounded(.down)) + 0 }
+    private func snap(_ b: Double) -> Double { (b / step).rounded(.down) * step }
+
+    /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.
+    private var ghosts: [(Double, Double, Int)] {
+        guard session.ghostNotesOn else { return [] }
+        var out: [(Double, Double, Int)] = []
+        for t in session.project.tracks where t.kind == .midi {
+            for r in t.regions where r.kind == .midi && r.id != region.id {
+                for n in r.notes {
+                    let s = r.startBeats + n.startBeats - r.offsetBeats
+                    guard s >= r.startBeats, s < r.endBeats else { continue }
+                    out.append((s, min(r.startBeats + n.endBeats - r.offsetBeats, r.endBeats), n.pitch))
+                }
+            }
+        }
+        return out
+    }
+
+    var body: some View {
+        let mask = session.project.key.mask
+        let root = session.project.key.root
+        let playhead = clock.transport.positionBeats
+        ZStack(alignment: .topLeading) {
+            Canvas { ctx, sz in
+                // Rows: in-scale rows lighter, root a touch warmer, black keys darker.
+                let top = Int(scrollRows.rounded(.down))
+                let rows = Int((sz.height - rulerHeight) / rowH) + 2
+                for i in 0..<rows {
+                    let p = top - i
+                    guard p >= 0 && p <= 127 else { continue }
+                    let yy = y(forPitch: p)
+                    let inScale = MusicScale.inScale(p, mask: mask)
+                    let black = [1, 3, 6, 8, 10].contains(p % 12)
+                    var c = black ? Color.white.opacity(0.02) : Color.white.opacity(0.05)
+                    if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Color.white.opacity(0.09) }
+                    ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: rowH - 0.5)), with: .color(c))
+                }
+                // Region bounds shaded; outside is dim.
+                let rx0 = x(forBeat: region.startBeats), rx1 = x(forBeat: region.endBeats)
+                if rx0 > 0 { ctx.fill(Path(CGRect(x: 0, y: rulerHeight, width: rx0, height: sz.height)), with: .color(.black.opacity(0.35))) }
+                if rx1 < sz.width { ctx.fill(Path(CGRect(x: rx1, y: rulerHeight, width: sz.width - rx1, height: sz.height)), with: .color(.black.opacity(0.35))) }
+                // Grid lines + ruler.
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: rulerHeight)), with: .color(Hardware.rail))
+                var b = (scrollBeats / step).rounded(.down) * step
+                let endBeat = scrollBeats + Double(sz.width) / ppb
+                while b <= endBeat {
+                    let xx = x(forBeat: b)
+                    let isBar = abs(b.truncatingRemainder(dividingBy: beatsPerBar)) < 1e-6
+                    let isBeat = abs(b.truncatingRemainder(dividingBy: 1)) < 1e-6
+                    let col: Color = isBar ? Hardware.dim.opacity(0.9) : (isBeat ? Hardware.dim.opacity(0.45) : Hardware.dim.opacity(0.18))
+                    ctx.fill(Path(CGRect(x: xx, y: isBar ? 0 : rulerHeight, width: isBar ? 1.2 : 0.6, height: sz.height)), with: .color(col))
+                    if isBar {
+                        ctx.draw(Text("\(Int(b / beatsPerBar) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.cream),
+                                 at: CGPoint(x: xx + 10, y: rulerHeight / 2))
+                    }
+                    b += step
+                }
+                // Ghost notes.
+                for (s, e, p) in ghosts {
+                    let r = CGRect(x: x(forBeat: s), y: y(forPitch: p) + 1, width: max(2, CGFloat((e - s) * ppb) - 1), height: rowH - 2)
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.capBlue.opacity(0.22)))
+                }
+                // This region's notes.
+                for n in region.notes {
+                    let s = region.startBeats + n.startBeats - region.offsetBeats
+                    let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
+                    let sel = session.selectedNoteIDs.contains(n.id)
+                    let v = Double(n.velocity) / 127
+                    let fill = sel ? Hardware.capAmber : track.color.color.opacity(0.45 + 0.55 * v)
+                    ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
+                    ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
+                    if r.width > 14 { ctx.fill(Path(CGRect(x: r.maxX - 5, y: r.minY + 2, width: 3, height: r.height - 4)), with: .color(.white.opacity(0.35))) }
+                }
+                // Lasso.
+                if let l = lassoRect {
+                    ctx.fill(Path(l), with: .color(Hardware.capAmber.opacity(0.12)))
+                    ctx.stroke(Path(l), with: .color(Hardware.capAmber), lineWidth: 1)
+                }
+                // Playhead.
+                let px = x(forBeat: playhead)
+                if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px, y: 0, width: 1.5, height: sz.height)), with: .color(Hardware.cream)) }
+            }
+            .frame(width: size.width, height: size.height)
+            .contentShape(Rectangle())
+            .gesture(mainGesture)
+        }
+        .clipped()
+    }
+
+    private func note(at pt: CGPoint) -> MidiNote? {
+        let b = beat(forX: pt.x)
+        let p = pitch(forY: pt.y)
+        return region.notes.last { n in
+            let s = region.startBeats + n.startBeats - region.offsetBeats
+            return n.pitch == p && b >= s && b < s + max(n.lengthBeats, 4 / ppb)
+        }
+    }
+
+    @State private var lastTapTime: TimeInterval = 0
+    @State private var lastTapNote: UUID? = nil
+
+    private var mainGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                switch drag {
+                case .none:
+                    guard g.startLocation.y >= rulerHeight else { return }
+                    if let n = note(at: g.startLocation) {
+                        let s = region.startBeats + n.startBeats - region.offsetBeats
+                        let tailX = x(forBeat: s + n.lengthBeats)
+                        if g.startLocation.x > tailX - 10 && n.lengthBeats * ppb > 14 {
+                            drag = .resize(id: n.id, original: n)
+                        } else {
+                            var ids = session.selectedNoteIDs
+                            if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
+                            var originals: [UUID: MidiNote] = [:]
+                            for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
+                            drag = .move(ids: Array(ids), originals: originals)
+                        }
+                    } else {
+                        drag = .lasso(origin: g.startLocation)
+                    }
+                    session.beginGesture()
+                case let .move(ids, originals):
+                    let dBeats = snap(Double(g.translation.width) / ppb + (ppb > 0 ? 0 : 0))
+                    let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
+                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
+                        for i in notes.indices where ids.contains(notes[i].id) {
+                            guard let o = originals[notes[i].id] else { continue }
+                            notes[i].startBeats = max(0, snap(o.startBeats + dBeats))
+                            notes[i].pitch = max(0, min(127, o.pitch + dPitch))
+                        }
+                    }
+                case let .resize(id, original):
+                    let dBeats = Double(g.translation.width) / ppb
+                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
+                        if let i = notes.firstIndex(where: { $0.id == id }) {
+                            notes[i].lengthBeats = max(step, snap(original.lengthBeats + dBeats + step / 2))
+                        }
+                    }
+                case let .lasso(origin):
+                    lassoRect = CGRect(x: min(origin.x, g.location.x), y: min(origin.y, g.location.y),
+                                       width: abs(g.translation.width), height: abs(g.translation.height))
+                }
+            }
+            .onEnded { g in
+                let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                switch drag {
+                case .none: break
+                case .move(let ids, _):
+                    if moved {
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                    } else if let id = ids.first, let n = region.notes.first(where: { $0.id == id }) {
+                        // A tap on a note: select; a second tap within 0.35 s deletes it.
+                        let now = Date().timeIntervalSinceReferenceDate
+                        if lastTapNote == n.id && now - lastTapTime < 0.35 {
+                            session.selectedNoteIDs = [n.id]
+                            session.deleteSelectedNotes(regionID: region.id, trackID: track.id)
+                            lastTapNote = nil
+                        } else {
+                            session.selectedNoteIDs = [n.id]
+                            lastTapNote = n.id; lastTapTime = now
+                            session.liveNoteOn(n.pitch, velocity: n.velocity)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(n.pitch) }
+                        }
+                        session.endGesture(label: "Select")
+                    }
+                case .resize:
+                    session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                case .lasso:
+                    if moved, let l = lassoRect {
+                        var picked = Set<UUID>()
+                        for n in region.notes {
+                            let s = region.startBeats + n.startBeats - region.offsetBeats
+                            let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: rowH)
+                            if r.intersects(l) { picked.insert(n.id) }
+                        }
+                        session.selectedNoteIDs = picked
+                        session.endGesture(label: "Select")
+                    } else if g.startLocation.y >= rulerHeight {
+                        // Tap on empty grid: a new note, snapped, one step long.
+                        let b = snap(beat(forX: g.startLocation.x))
+                        let p = pitch(forY: g.startLocation.y)
+                        if p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats {
+                            let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: step, velocity: velocity)
+                            session.endGesture(label: "Select")
+                            session.addNote(n, regionID: region.id, trackID: track.id)
+                            session.liveNoteOn(p, velocity: velocity)
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(p) }
+                        } else {
+                            session.selectedNoteIDs = []
+                            session.endGesture(label: "Select")
+                        }
+                    } else {
+                        // Ruler tap: locate.
+                        session.locate(beats: max(0, beat(forX: g.startLocation.x)))
+                        session.endGesture(label: "Locate")
+                    }
+                }
+                drag = .none
+                lassoRect = nil
+            }
+    }
+}
+
+// MARK: - Pinch / two-finger pan (UIKit, attached to the hosting view so SwiftUI's
+// single-finger drags stay free — the same pattern as the Tracks Area)
+
+private struct RollGestures: UIViewRepresentable {
+    let onPinch: (Double, Bool) -> Void
+    let onPan: (CGFloat, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> HostView {
+        let v = HostView()
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        v.coordinator = context.coordinator
+        return v
+    }
+
+    func updateUIView(_ v: HostView, context: Context) { context.coordinator.parent = self }
+
+    final class HostView: UIView {
+        weak var coordinator: Coordinator?
+        private weak var attachedTo: UIView?
+        private var recognizers: [UIGestureRecognizer] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let co = coordinator else { return }
+            if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
+            recognizers.removeAll()
+            guard window != nil, let host = superview else { return }
+            let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.pan(_:)))
+            pan.minimumNumberOfTouches = 2; pan.maximumNumberOfTouches = 2; pan.delegate = co
+            let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinch(_:)))
+            pinch.delegate = co
+            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch)
+            recognizers = [pan, pinch]
+            attachedTo = host
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: RollGestures
+        private var lastScale: CGFloat = 1
+        private var horizontal = true
+        private var lastPan: CGPoint = .zero
+        init(_ parent: RollGestures) { self.parent = parent }
+
+        @objc func pinch(_ g: UIPinchGestureRecognizer) {
+            switch g.state {
+            case .began:
+                lastScale = 1
+                if g.numberOfTouches >= 2, let v = g.view {
+                    let a = g.location(ofTouch: 0, in: v), b = g.location(ofTouch: 1, in: v)
+                    horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
+                }
+            case .changed:
+                parent.onPinch(Double(g.scale / lastScale), horizontal); lastScale = g.scale
+            default: break
+            }
+        }
+        @objc func pan(_ g: UIPanGestureRecognizer) {
+            guard let v = g.view else { return }
+            let t = g.translation(in: v)
+            if g.state == .began { lastPan = .zero }
+            if g.state == .changed { parent.onPan(t.x - lastPan.x, t.y - lastPan.y); lastPan = t }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+    }
+}

@@ -159,3 +159,22 @@ claimed anywhere.
 - Left panel is Logic's: Y opens the Browser, I opens the Track Inspector (General / More / Channel
   sections) in the same panel; one at a time. E is the editor for every track type and resizes with the
   grabber. Inspector rows not yet wired (MIDI channels, delay, transpose, limits, freeze) say NOT BUILT.
+
+## 2026-10-31 (later) — Own piano roll, MIDI engine, key host, drag & drop
+
+- CPTP port removed. DAWBREAKER now has its own MIDI track player (`Engine/MidiTrackPlayer.swift`):
+  regions own their notes (`Region.notes`), a per-snapshot immutable plan is walked on the audio
+  thread with sample-accurate note on/off, seek/stop release every note, live input goes through
+  Scale Lock and is recorded (R) into a region on the armed track while playing.
+- `Editors/PianoRollView.swift`: scale highlighting (key + scale from the project's key), Scale Lock,
+  ghost notes (other regions/tracks), tap to add, drag to move, tail drag to resize, lasso, double-tap
+  delete, keyboard column plays the track, pinch zoom, two-finger scroll, snap menu, velocity.
+  Not carried over from CPTP: chord stamps, style generator, MIDI file drag-out (rebuild on request).
+- `UI/KeyHost.swift`: UIKit key commands replace hidden SwiftUI buttons (shortcuts now reliable);
+  typing keyboard (A–' / W–P, Z/X octave, C/V velocity) feeds the MIDI input ring when the Play
+  Surface is open or the editor's TYPING is on; all shortcuts stand aside while the Play Surface is open.
+- Delete removes whatever is selected: notes in the editor, else the selected region, else the track.
+- Cycle bar on the ruler: drag ends to resize, body to move, tap to toggle; bar numbers on the ruler.
+- Fresh projects open with no tracks. + menu offers Audio / MIDI / stock instruments / every AUv3
+  instrument on the iPad; Browser rows drag onto a lane (loads onto that track) or empty space (new track).
+- Metronome moved up beside the transport.

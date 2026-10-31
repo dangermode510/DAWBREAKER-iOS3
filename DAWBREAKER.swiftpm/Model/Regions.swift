@@ -35,16 +35,31 @@ struct Region: Codable, Equatable, Identifiable {
     var offsetBeats: Double = 0
     /// Loop tool: the content repeats to fill the region.
     var looped = false
+    /// MIDI regions: the length of one repeat when looped (set by the Loop tool; 0 = the region's length).
+    var loopLengthBeats: Double = 0
     /// Audio regions: which imported file.
     var audioClipID: UUID? = nil
-    /// MIDI regions: which of the roll's three clips (0 Melody, 1 Chords, 2 Bass).
-    var rollClip: Int = 0
+    /// MIDI regions own their notes (times relative to the region's content start, in beats).
+    var notes: [MidiNote] = []
     var muted = false
     var gainDecibels: Double = 0
 
     var endBeats: Double { startBeats + lengthBeats }
 
     static let minimumLengthBeats = 0.25
+}
+
+/// One note in a MIDI region. `startBeats` is from the region's content start (offsetBeats
+/// trims the front, like audio), so moving a region moves its notes with it.
+struct MidiNote: Codable, Equatable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var pitch: Int
+    var startBeats: Double
+    var lengthBeats: Double
+    var velocity: Int = 100
+
+    var endBeats: Double { startBeats + lengthBeats }
+    static let minimumLengthBeats = 1.0 / 16
 }
 
 /// An imported audio file. The samples live in Documents/Audio/<id>.<ext>; the engine

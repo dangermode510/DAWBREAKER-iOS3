@@ -62,6 +62,7 @@ struct TransportTelemetry {
     var tempo: Double = 120
     var beatsPerBar: Int = 4
     var loopEnabled = false
+    var recording = false
 
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }

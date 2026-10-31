@@ -186,47 +186,14 @@ final class ChannelNode {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
 
-        // The roll: live keys go in (Scale Lock, chord mode, recording), the clip's notes
-        // and the remapped keys come out, all with sample offsets. A MIDI region tells the
-        // roll where in its clip the song is; outside every region the roll is stopped
-        // (live keys still play through it).
+        // MIDI tracks: the player turns the regions into MIDI for this block and folds in live
+        // input (keyboards, typing, Play Surface) through Scale Lock, recording it when armed.
         var midi: UnsafePointer<AUv3Unit.MIDIEventBytes> = UnsafePointer(rollEvents)
         var inCount = 0
-        if let roll = entry.roll {
-            roll.beginBlock()
-            if midiIsForThisTrack {
-                for i in 0..<incomingCount {
-                    let e = incoming[i]
-                    roll.hostMIDI(frame: Int(e.sampleOffset), status: e.b0, data1: e.b1, data2: e.b2)
-                }
-            }
-            var rollHost = host
-            if !entry.regions.isEmpty {
-                rollHost.playing = false
-                for region in entry.regions where region.buffer == nil {
-                    if positionFrames >= region.startFrames && positionFrames < region.endFrames {
-                        rollHost.playing = host.playing
-                        rollHost.beat = region.offsetBeats + (host.beat - region.startBeats)
-                        break
-                    }
-                }
-            }
-            roll.process(frames: frames, host: rollHost)
-            roll.sortMIDIOut()
-            var n = 0
-            let cap = ChannelNode.rollEventCapacity
-            let out = rollEvents
-            roll.forEachMIDIOut { f, status, d1, d2 in
-                guard n < cap else { return }
-                let command = status & 0xF0
-                var e = AUv3Unit.MIDIEventBytes()
-                e.sampleOffset = Int32(f)
-                e.length = (command == 0xC0 || command == 0xD0) ? 2 : 3
-                e.b0 = status; e.b1 = d1; e.b2 = d2
-                out[n] = e
-                n += 1
-            }
-            inCount = n
+        if let player = entry.player {
+            inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
+                                     incoming: incoming, incomingCount: midiIsForThisTrack ? incomingCount : 0,
+                                     out: rollEvents, capacity: ChannelNode.rollEventCapacity)
         } else if midiIsForThisTrack {
             midi = incoming
             inCount = incomingCount
@@ -287,10 +254,19 @@ final class ChannelNode {
             return
         }
 
-        // No instrument: the preview synth sounds the roll (clip and live keys, MIDI FX
-        // chain not applied), so a MIDI track is audible the moment it exists.
-        if let roll = entry.roll, let preview = entry.preview {
-            preview.render(frames: frames, left: l, right: r, engine: roll)
+        // No instrument: the preview synth sounds the track (regions and live keys, after the
+        // MIDI FX chain), so a MIDI track is audible the moment it exists.
+        if entry.player != nil, let preview = entry.preview {
+            if let previous = lastStage {
+                var n = 0
+                let out = rollEvents
+                previous.drainMIDIOutput { e in
+                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
+                }
+                preview.render(frames: frames, left: l, right: r, midi: UnsafePointer(out), midiCount: n)
+            } else {
+                preview.render(frames: frames, left: l, right: r, midi: midi, midiCount: inCount)
+            }
             var pk: Float = 0
             for i in 0..<frames { let a = abs(l[i]); if a > pk { pk = a } }
             instrumentPeak = max(instrumentPeak, pk)
@@ -413,10 +389,12 @@ struct ChannelEntry {
     let instrument: AUv3Unit?
     /// The instrument, when the track has a built-in one (MS26, BreakBoss).
     let stockInstrument: StockInstrument?
-    /// The piano roll's engine (MIDI tracks): plays the track's clip in time with the DAW,
+    /// The MIDI player (MIDI tracks): plays the track's regions in time with the DAW,
     /// remaps live keys through Scale Lock and records them.
-    let roll: RollEngine?
-    /// Sounds the roll when the track has no instrument loaded (labelled PREVIEW SYNTH).
+    let player: MidiTrackPlayer?
+    /// This snapshot's events for the player (immutable; built on the main thread).
+    let plan: MidiPlan?
+    /// Sounds the track when it has no instrument loaded (labelled PREVIEW SYNTH).
     let preview: PreviewSynth?
     /// The track's regions on the timeline, sorted by start, in frames at the snapshot's tempo.
     /// Empty on a MIDI track means "the roll plays from the song start" (no regions placed yet).

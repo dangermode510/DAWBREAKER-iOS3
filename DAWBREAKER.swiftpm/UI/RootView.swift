@@ -161,20 +161,20 @@ private struct ControlBar: View {
             .frame(width: 180, alignment: .leading)
             .padding(.leading, 12)
 
-            // Transport
+            // Transport · metronome · count-in
             TransportCluster()
+            HStack(spacing: 2) {
+                barKey("metronome.fill", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
+                barKey("123.rectangle.fill", lit: false, tint: Hardware.capAmber) { session.flash("COUNT-IN — NOT BUILT YET (MILESTONE 4)") }
+            }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
 
             // LCD
             LCDView(showTempo: $showTempo, tempoEntry: $tempoEntry)
 
-            // Metronome · count-in · tuner
-            HStack(spacing: 2) {
-                barKey("metronome.fill", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
-                barKey("123.rectangle.fill", lit: false, tint: Hardware.capAmber) { session.flash("COUNT-IN — NOT BUILT YET (MILESTONE 4)") }
-                barKey("tuningfork", lit: false, tint: Hardware.capAmber) { session.flash("TUNER — NOT BUILT YET") }
-            }
-            .padding(4)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            barKey("tuningfork", lit: false, tint: Hardware.capAmber) { session.flash("TUNER — NOT BUILT YET") }
+                .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
 
             Spacer()
 
@@ -237,7 +237,10 @@ private struct TransportCluster: View {
             key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
             key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
             Button { session.toggleRecord() } label: {
-                Circle().fill(Hardware.ledRed).frame(width: 20, height: 20).frame(width: 46, height: 40)
+                Circle().fill(session.recordArmed ? Hardware.ledRed : Hardware.ledRed.opacity(0.45))
+                    .overlay(Circle().stroke(Hardware.ledRed, lineWidth: 1.5))
+                    .frame(width: 20, height: 20).frame(width: 46, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(session.recordArmed && clock.transport.playing ? Hardware.ledRed.opacity(0.35) : Color.clear))
             }.buttonStyle(.plain)
             key("stop.circle", lit: false, tint: Hardware.cream) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
@@ -497,7 +500,6 @@ private struct BottomToolbar: View {
             Spacer()
             tool("pencil", lit: session.editorOpen, tint: Hardware.capGreen) { session.toggleEditor() }
             tool("pianokeys", lit: session.playSurfaceOpen, tint: Hardware.capGreen) { session.togglePlaySurface() }
-            tool("metronome", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
             tool("slider.vertical.3", lit: session.mixerPaneOpen, tint: Hardware.capBlue) { session.toggleMixerPane() }
             Spacer()
         }
