@@ -5,6 +5,11 @@
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
 
+    <!-- Landscape only, like a desk. A landscape-only iPad app must opt out of multitasking
+         (Split View / Slide Over) or App Store Connect rejects the upload (error 90474). -->
+    <key>UIRequiresFullScreen</key>
+    <true/>
+
     <!-- Shows the app's Documents folder in the Files app ("On My iPad › DAWBREAKER"),
          so projects and exported chain presets can be found, AirDropped and shared. -->
     <key>UIFileSharingEnabled</key>
