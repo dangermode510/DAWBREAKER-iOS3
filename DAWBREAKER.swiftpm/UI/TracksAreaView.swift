@@ -592,6 +592,7 @@ private struct RegionView: View {
     @EnvironmentObject var session: Session
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
+    @State private var dragDY: CGFloat = 0
 
     private enum Mode { case none, move, trimLeft, trimRight, loop }
 
@@ -621,7 +622,8 @@ private struct RegionView: View {
                 }
             }
             .frame(width: w, height: h)
-            .offset(x: x)
+            .offset(x: x, y: dragDY)
+            .zIndex(dragDY == 0 ? 0 : 10)
             .gesture(regionDrag(height: h))
             .onTapGesture {
                 session.select(track.id)
@@ -679,6 +681,7 @@ private struct RegionView: View {
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
                     session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
+                    dragDY = g.translation.height     // follows the finger up/down to another track
                 case .trimLeft:
                     session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false)
                 case .trimRight:
@@ -694,7 +697,12 @@ private struct RegionView: View {
                 switch dragMode {
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
+                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    if rows != 0 {
+                        session.moveRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target)
+                    } else {
+                        session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
+                    }
                 case .trimLeft: session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
                 case .trimRight: session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
@@ -702,6 +710,7 @@ private struct RegionView: View {
                 }
                 dragMode = .none
                 dragStartBeat = nil
+                dragDY = 0
             }
     }
 }

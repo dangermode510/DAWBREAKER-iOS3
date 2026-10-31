@@ -189,7 +189,7 @@ struct ViewBar: View {
             }
             HStack(spacing: 10) {
                 well("pencil", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
-                well("dial.medium", lit: session.pluginAreaOpen && !session.editorOpen && !session.mixerPaneOpen && !session.playSurfaceOpen, name: "Plug-ins") { session.togglePluginArea() }
+                well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins") { session.togglePluginArea() }
                 well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
             }
         }

@@ -1091,6 +1091,28 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Drag a region onto another track of the same kind (MIDI clip → MIDI track, audio → audio).
+    /// `rows` is how many tracks up (negative) or down (positive) the finger travelled.
+    func moveRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
+        guard rows != 0, let from = project.tracks.firstIndex(where: { $0.id == trackID }),
+              let region = project.tracks[from].regions.first(where: { $0.id == id }) else {
+            moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
+        }
+        let to = from + rows
+        guard project.tracks.indices.contains(to), project.tracks[to].kind == project.tracks[from].kind else {
+            moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
+        }
+        let target = project.tracks[to].id
+        var moved = region
+        moved.startBeats = snapBeat(toBeat)
+        edit("Move region") { p in
+            p.update(trackID) { $0.regions.removeAll { $0.id == id } }
+            p.update(target) { $0.regions.append(moved) }
+        }
+        select(target)
+        selectedRegionID = id
+    }
+
     /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
     func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
         func apply(_ r: inout Region) {
