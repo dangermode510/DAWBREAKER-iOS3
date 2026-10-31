@@ -53,6 +53,9 @@ struct ModuleTelemetry {
     var gainReductionDecibels: Float = 0
     /// The module's current Dry/Wet as the engine applies it (after bypass fades).
     var effectiveWet: Float = 1
+    /// Pitch trackers (TUNE, TUNER): detected fundamental, 0 = nothing voiced; the tuner's A reference.
+    var detectedHz: Float = 0
+    var referenceHz: Float = 440
 }
 
 struct TransportTelemetry {

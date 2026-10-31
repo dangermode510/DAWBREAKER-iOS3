@@ -513,6 +513,7 @@ final class AudioEngine {
                     sn.setBypassed(effectiveBypass)
                     sn.inCircuit.snap()
                 }
+                if let tune = sn.processor as? TuneModule { tune.songMask = project.key.mask }   // whole-word write
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = effectiveBypass

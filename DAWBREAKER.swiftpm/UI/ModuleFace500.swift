@@ -16,6 +16,7 @@ struct ModuleFace500: View {
     let tint: Color
     let showsLevel: Bool
     let showsGR: Bool
+    let showsPitch: Bool
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -26,6 +27,7 @@ struct ModuleFace500: View {
         tint = ModuleFace500.tint(for: descriptor.category)
         showsLevel = true
         showsGR = descriptor.category == .dynamics
+        showsPitch = descriptor.typeID == "danger.tune" || descriptor.typeID == "danger.tuner"
     }
 
     init(instanceID: UUID, midi descriptor: MidiProcessorDescriptor) {
@@ -35,6 +37,7 @@ struct ModuleFace500: View {
         tint = Hardware.capGreen
         showsLevel = false
         showsGR = false
+        showsPitch = false
     }
 
     private var knobs: [ParameterSpec] { parameters.filter { !$0.isSwitch } }
@@ -57,6 +60,7 @@ struct ModuleFace500: View {
                     }
                 }
                 VStack(spacing: 8) {
+                    if showsPitch { PitchReadout(meter: meter) }
                     let rows = stride(from: 0, to: knobs.count, by: 3).map { Array(knobs[$0..<min($0 + 3, knobs.count)]) }
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 12) {
@@ -157,5 +161,35 @@ struct GainReductionLamp: View {
             }
             EngravedLabel(text: "GR", size: 7)
         }
+    }
+}
+
+
+/// Note name and cents from a pitch tracker's telemetry (TUNE, TUNER).
+struct PitchReadout: View {
+    @ObservedObject var meter: ModuleMeter
+    var body: some View {
+        let hz = meter.detectedHz
+        let ref = meter.referenceHz > 0 ? meter.referenceHz : 440
+        let midi = hz > 0 ? 69 + 12 * log2(hz / ref) : 0
+        let nearest = Int(midi.rounded())
+        let cents = hz > 0 ? Int(((midi - Double(nearest)) * 100).rounded()) : 0
+        let name = hz > 0 ? "\(MusicalKey.noteNames[((nearest % 12) + 12) % 12])\(nearest / 12 - 1)" : "—"
+        HStack(spacing: 10) {
+            Text(name).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundStyle(hz > 0 ? Hardware.ledGreen : Hardware.dim)
+                .frame(width: 70, alignment: .leading)
+            ZStack {
+                Capsule().fill(Hardware.rail).frame(height: 10)
+                Rectangle().fill(Hardware.dim).frame(width: 1, height: 14)
+                Circle().fill(abs(cents) <= 5 ? Hardware.ledGreen : Hardware.ledYellow).frame(width: 10, height: 10)
+                    .offset(x: CGFloat(max(-50, min(50, cents))) * 1.2)
+                    .opacity(hz > 0 ? 1 : 0)
+            }
+            .frame(width: 130)
+            Text(hz > 0 ? String(format: "%+d¢  %.1f Hz", cents, hz) : "no signal").font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.dim)
+                .frame(width: 110, alignment: .leading)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
     }
 }
