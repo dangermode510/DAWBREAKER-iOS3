@@ -49,6 +49,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
+        Shortcut(.transport, "Musical Typing On / Off", "k", .command, label: "⌘K"),
         Shortcut(.transport, "Mixer", "x", label: "X"),
         Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
@@ -119,6 +120,7 @@ struct ShortcutLayer: View {
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
         case "Metronome On / Off": session.toggleMetronome()
+        case "Musical Typing On / Off": session.editorTypingOn.toggle()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
         case "Mixer": session.toggleMixerPane()

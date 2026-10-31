@@ -110,6 +110,14 @@ struct TopBar: View {
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
                     }.frame(width: 64, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Count in").accessibilityValue(session.countInOn ? "On" : "Off")
+                // Musical typing (⌘K): letters play notes on the selected track; off = shortcuts.
+                Button { session.editorTypingOn.toggle() } label: {
+                    VStack(spacing: 3) {
+                        Text("TYPING").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Circle().fill(session.editorTypingOn ? Analog.midiGreen : Color(red: 0.1, green: 0.22, blue: 0.12))
+                            .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
+                    }.frame(width: 56, height: 44)
+                }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
             }
             .padding(5).background(GraphitePanel(screws: false))
 

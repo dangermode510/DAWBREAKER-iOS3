@@ -39,8 +39,25 @@ struct KeyHost: UIViewRepresentable {
     final class HostView: UIView {
         var perform: ((Shortcut) -> Void)?
         weak var session: Session?
-        var typingActive = false { didSet { if !typingActive && oldValue { releaseAll() } } }
-        var suspendAll = false
+        var typingActive = false {
+            didSet {
+                guard typingActive != oldValue else { return }
+                if !typingActive { releaseAll() }
+                refreshKeyCommands()
+                session?.flash(typingActive ? "TYPING KEYBOARD ON — A S D F… PLAY NOTES" : "TYPING KEYBOARD OFF")
+            }
+        }
+        var suspendAll = false { didSet { if suspendAll != oldValue { refreshKeyCommands() } } }
+
+        /// UIKit caches a responder's key commands; letting go of first responder and taking it
+        /// back makes it ask again, so letters stop being shortcuts the moment typing turns on.
+        private func refreshKeyCommands() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.window != nil else { return }
+                if self.isFirstResponder { _ = self.resignFirstResponder() }
+                _ = self.becomeFirstResponder()
+            }
+        }
         private var held: [UIKeyboardHIDUsage: Int] = [:]
         private var octave = 4
         private var velocity = 100
@@ -113,6 +130,7 @@ struct KeyHost: UIViewRepresentable {
 
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
+            if typingActive && s.isPlainLetter { return }     // a stale cached command: that letter is a note now
             fireOnce(s, source: .keyCommand)
         }
 
