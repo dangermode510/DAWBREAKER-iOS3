@@ -24,150 +24,9 @@ struct GainComputer {
     }
 }
 
-final class PressModule: ModuleBase {
-    enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, knee = 4, makeup = 5 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.press", displayName: "PRESS", subtitle: "VCA channel compressor", category: .dynamics,
-        searchTags: ["compressor", "vca", "channel", "dynamics"],
-        parameters: [.db("press.threshold", "THRESH", -60, 0, -18), .num("press.ratio", "RATIO", 1, 20, 4),
-                     .ms("press.attack", "ATTACK", 0.1, 100, 10), .ms("press.release", "RELEASE", 10, 2000, 120),
-                     .db("press.knee", "KNEE", 0, 24, 6), .db("press.makeup", "MAKEUP", 0, 24, 0)],
-        dryWetIsCorrelated: true, make: { PressModule(descriptor: PressModule.descriptor) })
-    private var env = EnvelopeFollower()
-    private var gc = GainComputer()
-    private var gr: Float = 0
-    override func update() {
-        env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
-        gc.thresholdDB = p(I.threshold); gc.ratio = max(1, p(I.ratio)); gc.kneeDB = p(I.knee); gc.makeupLin = dbToLin(p(I.makeup))
-    }
-    override func reset() { super.reset(); env.reset() }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        for i in 0..<b.frames {
-            let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
-            let g = gc.gainDB(forLevelDB: linToDb(level))
-            if -g > worst { worst = -g }
-            let lin = dbToLin(g) * gc.makeupLin
-            b.left[i] *= lin; b.right[i] *= lin
-        }
-        gainReductionDB = worst
-    }
-}
 
-final class GlueModule: ModuleBase {
-    enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, makeup = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.glue", displayName: "GLUE", subtitle: "Bus compressor", category: .dynamics,
-        searchTags: ["bus", "compressor", "glue", "mix", "master"],
-        parameters: [.db("glue.threshold", "THRESH", -40, 0, -12), .steps("glue.ratio", label: "RATIO", names: ["2:1", "4:1", "10:1"], defaultIndex: 1),
-                     .steps("glue.attack", label: "ATTACK", names: ["0.1", "0.3", "1", "3", "10", "30"], defaultIndex: 4),
-                     .steps("glue.release", label: "RELEASE", names: ["0.1", "0.3", "0.6", "1.2", "AUTO"], defaultIndex: 4),
-                     .db("glue.makeup", "MAKEUP", 0, 20, 0), .pct("glue.mix", "MIX", 100)],
-        dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
-    private var envFast = EnvelopeFollower(), envSlow = EnvelopeFollower()
-    private var gc = GainComputer()
-    private var auto = false
-    override func update() {
-        let attacks = [0.0001, 0.0003, 0.001, 0.003, 0.01, 0.03]
-        let releases = [0.1, 0.3, 0.6, 1.2, 0.3]
-        auto = step(I.release) == 4
-        envFast.set(attack: attacks[step(I.attack)], release: releases[step(I.release)], sampleRate: sampleRate)
-        envSlow.set(attack: attacks[step(I.attack)], release: 2.5, sampleRate: sampleRate)
-        gc.thresholdDB = p(I.threshold); gc.ratio = [2, 4, 10][step(I.ratio)]; gc.kneeDB = 8; gc.makeupLin = dbToLin(p(I.makeup))
-    }
-    override func reset() { super.reset(); envFast.reset(); envSlow.reset() }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        let mix = p(I.mix) / 100
-        for i in 0..<b.frames {
-            let x = max(abs(b.left[i]), abs(b.right[i]))
-            var level = envFast.processSquared(x)
-            if auto { level = max(level, envSlow.processSquared(x)) }
-            let g = gc.gainDB(forLevelDB: linToDb(level))
-            if -g > worst { worst = -g }
-            let lin = dbToLin(g) * gc.makeupLin
-            b.left[i] = lerp(b.left[i], b.left[i] * lin, mix)
-            b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
-        }
-        gainReductionDB = worst
-    }
-}
 
-final class FastModule: ModuleBase {
-    enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.fast", displayName: "FAST", subtitle: "FET grabber", category: .dynamics,
-        searchTags: ["fet", "compressor", "fast", "drums", "vocal", "all buttons"],
-        parameters: [.db("fast.input", "INPUT", -20, 30, 0), .db("fast.output", "OUTPUT", -20, 20, 0),
-                     .num("fast.attack", "ATTACK", 1, 7, 4), .num("fast.release", "RELEASE", 1, 7, 4),
-                     .steps("fast.ratio", label: "RATIO", names: ["4", "8", "12", "20", "ALL"], defaultIndex: 0)],
-        dryWetIsCorrelated: true, make: { FastModule(descriptor: FastModule.descriptor) })
-    private var env = EnvelopeFollower()
-    private var gc = GainComputer()
-    private var inGain: Float = 1, outGain: Float = 1, all = false
-    override func update() {
-        // 1 = slowest … 7 = fastest, like the knobs it is modelled after.
-        let a = 0.0008 * pow(0.02 / 0.0008, Double(p(I.attack) - 1) / 6)
-        let r = 1.1 * pow(0.05 / 1.1, Double(p(I.release) - 1) / 6)
-        env.set(attack: a, release: r, sampleRate: sampleRate)
-        all = step(I.ratio) == 4
-        gc.thresholdDB = -12; gc.ratio = [4, 8, 12, 20, 20][step(I.ratio)]; gc.kneeDB = all ? 0 : 3
-        inGain = dbToLin(p(I.input)); outGain = dbToLin(p(I.output))
-    }
-    override func reset() { super.reset(); env.reset() }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        for i in 0..<b.frames {
-            var l = b.left[i] * inGain, r = b.right[i] * inGain
-            let level = env.process(max(abs(l), abs(r)))
-            var g = gc.gainDB(forLevelDB: linToDb(level))
-            if all { g *= 1.3 }
-            if -g > worst { worst = -g }
-            let lin = dbToLin(g)
-            l *= lin; r *= lin
-            // FET colour: a little tanh on the way out.
-            b.left[i] = Shaper.tanhFast(l * 0.9) * 1.1 * outGain
-            b.right[i] = Shaper.tanhFast(r * 0.9) * 1.1 * outGain
-        }
-        gainReductionDB = worst
-    }
-}
 
-final class GlowModule: ModuleBase {
-    enum I { static let gain = 0, peak = 1, mode = 2 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical leveller", category: .dynamics,
-        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth"],
-        parameters: [.num("glow.gain", "GAIN", 0, 100, 50), .num("glow.peak", "PEAK REDUCTION", 0, 100, 40),
-                     .steps("glow.mode", label: "MODE", names: ["COMPRESS", "LIMIT"], defaultIndex: 0)],
-        dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
-    private var env = EnvelopeFollower()
-    private var cell: Float = 0        // the photocell's slow memory
-    private var gc = GainComputer()
-    private var makeup: Float = 1
-    override func update() {
-        env.set(attack: 0.01, release: 0.06, sampleRate: sampleRate)
-        gc.thresholdDB = -40 + (1 - p(I.peak) / 100) * 40
-        gc.ratio = step(I.mode) == 0 ? 3 : 12
-        gc.kneeDB = 12
-        makeup = dbToLin(p(I.gain) / 100 * 30 - 10)
-    }
-    override func reset() { super.reset(); env.reset(); cell = 0 }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        // Optical release: fast at first, then slow (two time constants on the cell).
-        let slow = Float(exp(-1 / (1.5 * sampleRate))), fast = Float(exp(-1 / (0.08 * sampleRate)))
-        for i in 0..<b.frames {
-            let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
-            let want = -gc.gainDB(forLevelDB: linToDb(level))
-            if want > cell { cell = want + fast * (cell - want) } else { cell = want + (cell > 3 ? slow : fast) * (cell - want) }
-            if cell > worst { worst = cell }
-            let lin = dbToLin(-cell) * makeup
-            b.left[i] *= lin; b.right[i] *= lin
-        }
-        gainReductionDB = worst
-    }
-}
 
 final class BandPressModule: ModuleBase {
     enum I { static let lowX = 0, highX = 1, lowT = 2, midT = 3, highT = 4, ratio = 5, release = 6, output = 7 }
@@ -328,77 +187,7 @@ final class SilenceModule: ModuleBase {
     }
 }
 
-final class SibilModule: ModuleBase {
-    enum I { static let frequency = 0, threshold = 1, range = 2, listen = 3 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.sibil", displayName: "SIBIL", subtitle: "De-esser", category: .dynamics,
-        searchTags: ["de-esser", "deesser", "sibilance", "vocal", "ess"],
-        parameters: [.hz("sibil.frequency", "FREQ", 2000, 12000, 6500), .db("sibil.threshold", "THRESH", -60, 0, -30),
-                     .db("sibil.range", "RANGE", -24, 0, -12), .toggle("sibil.listen", label: "LISTEN")],
-        dryWetIsCorrelated: true, make: { SibilModule(descriptor: SibilModule.descriptor) })
-    private var detect = StereoBiquad(), band = StereoBiquad()
-    private var env = EnvelopeFollower()
-    private var thr: Float = 0, range: Float = 0
-    override func update() {
-        detect.set(.bandpass, frequency: Double(p(I.frequency)), q: 1.2, sampleRate: sampleRate)
-        band.set(.peak, frequency: Double(p(I.frequency)), q: 1.2, gainDB: 0, sampleRate: sampleRate)
-        env.set(attack: 0.0005, release: 0.04, sampleRate: sampleRate)
-        thr = p(I.threshold); range = p(I.range)
-    }
-    override func reset() { super.reset(); detect.reset(); band.reset(); env.reset() }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        let listen = on(I.listen)
-        for i in 0..<b.frames {
-            let dl = detect.l.process(b.left[i]), dr = detect.r.process(b.right[i])
-            let level = linToDb(env.process(max(abs(dl), abs(dr))) + 1e-7)
-            let over = max(0, level - thr)
-            let cut = max(range, -over * 2)        // dB, negative
-            if -cut > worst { worst = -cut }
-            // Dynamic band cut: blend the bandpassed part scaled down.
-            let k = 1 - dbToLin(cut)
-            if listen { b.left[i] = dl * k; b.right[i] = dr * k }
-            else { b.left[i] -= dl * k; b.right[i] -= dr * k }
-        }
-        gainReductionDB = worst
-    }
-}
 
-final class DeskModule: ModuleBase {
-    enum I { static let hpf = 0, drive = 1, comp = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.desk", displayName: "DESK", subtitle: "Console channel: HPF, drive, comp", category: .dynamics,
-        searchTags: ["console", "channel", "desk", "preamp", "hpf", "compressor"],
-        parameters: [.hz("desk.hpf", "HPF", 20, 400, 60), .num("desk.drive", "DRIVE", 0, 10, 2), .num("desk.comp", "COMP", 0, 10, 3), .db("desk.output", "OUTPUT", -12, 12, 0)],
-        dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
-    private var hp = StereoBiquad()
-    private var env = EnvelopeFollower()
-    private var gc = GainComputer()
-    private var drive: Float = 1, out: Float = 1
-    override func update() {
-        hp.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
-        env.set(attack: 0.003, release: 0.15, sampleRate: sampleRate)
-        gc.thresholdDB = -6 - p(I.comp) * 3; gc.ratio = 2 + p(I.comp) * 0.4; gc.kneeDB = 10
-        drive = 1 + p(I.drive) * 0.6; out = dbToLin(p(I.output))
-    }
-    override func reset() { super.reset(); hp.reset(); env.reset() }
-    override func render(_ b: StereoBlock) {
-        var worst: Float = 0
-        let compOn = p(I.comp) > 0.01
-        for i in 0..<b.frames {
-            var l = hp.l.process(b.left[i]), r = hp.r.process(b.right[i])
-            l = Shaper.tube(l * drive, bias: 0.08) / drive; r = Shaper.tube(r * drive, bias: 0.08) / drive
-            if compOn {
-                let level = env.process(max(abs(l), abs(r)))
-                let g = gc.gainDB(forLevelDB: linToDb(level))
-                if -g > worst { worst = -g }
-                let lin = dbToLin(g); l *= lin; r *= lin
-            }
-            b.left[i] = l * out; b.right[i] = r * out
-        }
-        gainReductionDB = worst
-    }
-}
 
 final class MasterModule: ModuleBase {
     enum I { static let glue = 0, width = 1, air = 2, ceiling = 3, loudness = 4 }
@@ -414,8 +203,8 @@ final class MasterModule: ModuleBase {
     private var air = StereoBiquad()
     override func setup() { glue.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames); limiter.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     override func update() {
-        glue.setParameter("glue.threshold", value: Double(-4 - p(I.glue) * 2.4)); glue.setParameter("glue.ratio", value: 0)
-        glue.setParameter("glue.attack", value: 5); glue.setParameter("glue.release", value: 4); glue.setParameter("glue.makeup", value: Double(p(I.glue) * 0.6))
+        glue.setParameter("glue.threshold", value: Double(-2 - p(I.glue) * 1.8)); glue.setParameter("glue.ratio", value: 2)
+        glue.setParameter("glue.attack", value: 10); glue.setParameter("glue.release", value: 0.6); glue.setParameter("glue.makeup", value: Double(p(I.glue) * 0.6))
         limiter.setParameter("brick.ceiling", value: Double(p(I.ceiling))); limiter.setParameter("brick.gain", value: Double(p(I.loudness))); limiter.setParameter("brick.release", value: 120)
         air.set(.highShelf, frequency: 12000, q: 0.6, gainDB: Double(p(I.air)), sampleRate: sampleRate)
     }

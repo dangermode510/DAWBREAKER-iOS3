@@ -56,6 +56,8 @@ struct ModuleTelemetry {
     /// Pitch trackers (TUNE, TUNER): detected fundamental, 0 = nothing voiced; the tuner's A reference.
     var detectedHz: Float = 0
     var referenceHz: Float = 440
+    /// A module-specific readout for its face (decay seconds, sample-rate kHz, drive dB, LFO phase).
+    var readout: Float = 0
 }
 
 struct TransportTelemetry {

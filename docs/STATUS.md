@@ -211,3 +211,23 @@ claimed anywhere.
 - Console materials: brushed-metal rails with screws, chunky bevelled key caps, amber-lit LCD glass,
   anodized track headers. Same layout as approved; only the surfaces changed.
 - Known: a mixer fader does not move while READ automation drives it (the lane shows the curve).
+
+## 2026-10-31 (morning) — Analog handoff: locked approved faceplates; piano roll keys
+
+- DAWBREAKER_Analog_Claude_Handoff.pdf received (eight workspace states, locked FX faces, analog shell).
+- The 16 modules with approved art (DESK, GLUE, FAST, GLOW, SCULPT, PRESS, SIBIL, SPACE, FOLLOW, VOWEL,
+  CRUSH, OVER, SPRING, PLATE, SWEEP, FLANGE) now draw their approved panel 1:1 (Resources/FXFaces, cut
+  from the four sheets, printed needles inpainted) with live controls placed over the printed ones:
+  knob caps rotate as the original art, lit keys glow, needles swing from telemetry with ballistics,
+  SIBIL's GR LEDs, CRUSH's kHz display and SPACE/PLATE decay pointers are live. Their DSP was rewritten
+  to the exact printed control sets. Generic 500-series face only for modules without approved art
+  (listed as art pending): AMP ROOM, ECHO, TAPE ECHO, EDGE, HEAT, BANDPRESS, BRICK, TRANSIENT, SILENCE,
+  MASTER, HERITAGE, FIELD, ENSEMBLE, MOTION, PULSE FX, NOTE, SHIFT, TUNE, VOXFORM, IR ROOM, REEL, SCOPE,
+  RESTORE, TRIM, SPLIT, TEST, TUNER.
+- Knob hit-boxes on approved faces are aligned by eye to the art; needs on-device checking.
+- Piano roll: ↑/↓ = ±1 semitone (next in-key note when Scale Lock is on), Shift-↑/↓ = ±octave, Cmd-A
+  select all, Cmd-C/V/X; drawn and pasted notes land in key with Scale Lock on. Arrows no longer stand
+  aside during musical typing.
+- Not yet done from the analog handoff: the eight workspace states' shell changes (seven-icon bottom
+  bar, project name / back to All Projects, Settings gear, Fader dock, Inspector quantize, SSL-style
+  mixer strips with built-in EQ/dynamics, SEND 1/2 returns, clip preview tiles, Audio Editor tools).

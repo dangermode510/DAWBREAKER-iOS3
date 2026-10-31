@@ -7,37 +7,6 @@ import Foundation
 // VOWEL (formant filter), EDGE (clipper), HEAT (tape), OVER (tube drive), CRUSH (bit/rate
 // crusher), AMP ROOM (amp + cab), FIELD (stereo field), SPLIT (mid/side), TEST (test tone).
 
-final class SculptModule: ModuleBase {
-    enum I { static let lowF = 0, lowG = 1, lmF = 2, lmG = 3, lmQ = 4, hmF = 5, hmG = 6, hmQ = 7, highF = 8, highG = 9, hpf = 10 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.sculpt", displayName: "SCULPT", subtitle: "4-band parametric EQ", category: .eq,
-        searchTags: ["eq", "parametric", "equalizer", "shelf", "bell"],
-        parameters: [.hz("sculpt.lowf", "LOW F", 30, 500, 100), .db("sculpt.lowg", "LOW", -15, 15, 0),
-                     .hz("sculpt.lmf", "LO MID F", 100, 2000, 400), .db("sculpt.lmg", "LO MID", -15, 15, 0), .num("sculpt.lmq", "LM Q", 0.3, 8, 1),
-                     .hz("sculpt.hmf", "HI MID F", 800, 10000, 2500), .db("sculpt.hmg", "HI MID", -15, 15, 0), .num("sculpt.hmq", "HM Q", 0.3, 8, 1),
-                     .hz("sculpt.highf", "HIGH F", 2000, 18000, 8000), .db("sculpt.highg", "HIGH", -15, 15, 0),
-                     .hz("sculpt.hpf", "HPF", 10, 400, 10)],
-        dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
-    private var low = StereoBiquad(), lm = StereoBiquad(), hm = StereoBiquad(), high = StereoBiquad(), hpf = StereoBiquad()
-    override func update() {
-        low.set(.lowShelf, frequency: Double(p(I.lowF)), q: 0.707, gainDB: Double(p(I.lowG)), sampleRate: sampleRate)
-        lm.set(.peak, frequency: Double(p(I.lmF)), q: Double(p(I.lmQ)), gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
-        hm.set(.peak, frequency: Double(p(I.hmF)), q: Double(p(I.hmQ)), gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
-        high.set(.highShelf, frequency: Double(p(I.highF)), q: 0.707, gainDB: Double(p(I.highG)), sampleRate: sampleRate)
-        hpf.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
-    }
-    override func reset() { super.reset(); low.reset(); lm.reset(); hm.reset(); high.reset(); hpf.reset() }
-    override func render(_ b: StereoBlock) {
-        let useHPF = p(I.hpf) > 12
-        for i in 0..<b.frames {
-            var l = b.left[i], r = b.right[i]
-            if useHPF { l = hpf.l.process(l); r = hpf.r.process(r) }
-            l = high.l.process(hm.l.process(lm.l.process(low.l.process(l))))
-            r = high.r.process(hm.r.process(lm.r.process(low.r.process(r))))
-            b.left[i] = l; b.right[i] = r
-        }
-    }
-}
 
 final class HeritageModule: ModuleBase {
     enum I { static let lowF = 0, lowBoost = 1, lowCut = 2, highF = 3, highBoost = 4, bandwidth = 5, highCut = 6 }
@@ -73,69 +42,7 @@ final class HeritageModule: ModuleBase {
     }
 }
 
-final class FollowModule: ModuleBase {
-    enum I { static let base = 0, range = 1, sensitivity = 2, resonance = 3, mode = 4, attack = 5, release = 6 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.follow", displayName: "FOLLOW", subtitle: "Envelope filter / auto-wah", category: .filter,
-        searchTags: ["envelope", "filter", "auto wah", "funk", "touch"],
-        parameters: [.hz("follow.base", "BASE", 40, 2000, 200), .num("follow.range", "RANGE", 0, 5, 3), .num("follow.sens", "SENS", 0, 10, 5),
-                     .num("follow.res", "RESO", 0.5, 12, 4), .steps("follow.mode", label: "MODE", names: ["LP", "BP", "HP"], defaultIndex: 0),
-                     .ms("follow.attack", "ATTACK", 1, 200, 10), .ms("follow.release", "RELEASE", 10, 1000, 150)],
-        dryWetIsCorrelated: true, make: { FollowModule(descriptor: FollowModule.descriptor) })
-    private var filt = StereoBiquad()
-    private var env = EnvelopeFollower()
-    private var lastF: Double = 0
-    override func update() { env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate) }
-    override func reset() { super.reset(); filt.reset(); env.reset() }
-    override func render(_ b: StereoBlock) {
-        let kind: Biquad.Kind = [.lowpass, .bandpass, .highpass][step(I.mode)]
-        let base = Double(p(I.base)), range = Double(p(I.range)), sens = Double(p(I.sensitivity))
-        let q = Double(p(I.resonance))
-        var i = 0
-        while i < b.frames {
-            // Coefficients every 16 samples: smooth enough, cheap enough.
-            let n = min(16, b.frames - i)
-            var pk: Float = 0
-            for k in i..<(i + n) { pk = max(pk, abs(b.left[k]), abs(b.right[k])) }
-            let e = Double(env.process(pk))
-            let f = min(sampleRate * 0.45, base * pow(2, range * min(1, e * sens)))
-            if abs(f - lastF) > 1 { filt.set(kind, frequency: f, q: q, sampleRate: sampleRate); lastF = f }
-            for k in i..<(i + n) { b.left[k] = filt.l.process(b.left[k]); b.right[k] = filt.r.process(b.right[k]) }
-            i += n
-        }
-    }
-}
 
-final class VowelModule: ModuleBase {
-    enum I { static let vowel = 0, resonance = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.vowel", displayName: "VOWEL", subtitle: "Formant filter", category: .filter,
-        searchTags: ["formant", "vowel", "talk", "filter", "vocal"],
-        parameters: [.num("vowel.vowel", "VOWEL", 0, 4, 0), .num("vowel.res", "RESO", 1, 20, 8), .pct("vowel.mix", "MIX", 100)],
-        dryWetIsCorrelated: true, make: { VowelModule(descriptor: VowelModule.descriptor) })
-    // A E I O U formants (F1, F2, F3)
-    private static let table: [[Double]] = [[730, 1090, 2440], [530, 1840, 2480], [390, 1990, 2550], [570, 840, 2410], [440, 1020, 2240]]
-    private var f1 = StereoBiquad(), f2 = StereoBiquad(), f3 = StereoBiquad()
-    override func update() {
-        let v = Double(p(I.vowel))
-        let a = Int(floor(v)), bIdx = min(4, a + 1), t = v - Double(a)
-        func f(_ k: Int) -> Double { VowelModule.table[a][k] + (VowelModule.table[bIdx][k] - VowelModule.table[a][k]) * t }
-        let q = Double(p(I.resonance))
-        f1.set(.bandpass, frequency: f(0), q: q, sampleRate: sampleRate)
-        f2.set(.bandpass, frequency: f(1), q: q, sampleRate: sampleRate)
-        f3.set(.bandpass, frequency: f(2), q: q, sampleRate: sampleRate)
-    }
-    override func reset() { super.reset(); f1.reset(); f2.reset(); f3.reset() }
-    override func render(_ b: StereoBlock) {
-        let mix = p(I.mix) / 100
-        for i in 0..<b.frames {
-            let l = b.left[i], r = b.right[i]
-            let wl = (f1.l.process(l) + f2.l.process(l) * 0.7 + f3.l.process(l) * 0.4) * 2
-            let wr = (f1.r.process(r) + f2.r.process(r) * 0.7 + f3.r.process(r) * 0.4) * 2
-            b.left[i] = lerp(l, wl, mix); b.right[i] = lerp(r, wr, mix)
-        }
-    }
-}
 
 final class EdgeModule: ModuleBase {
     enum I { static let drive = 0, shape = 1, output = 2 }
@@ -178,53 +85,6 @@ final class HeatModule: ModuleBase {
     }
 }
 
-final class OverModule: ModuleBase {
-    enum I { static let drive = 0, tone = 1, mode = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.over", displayName: "OVER", subtitle: "Tube overdrive / fuzz", category: .distortion,
-        searchTags: ["overdrive", "tube", "fuzz", "distortion", "guitar"],
-        parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .hz("over.tone", "TONE", 500, 10000, 3000),
-                     .steps("over.mode", label: "MODE", names: ["TUBE", "FUZZ"], defaultIndex: 0), .db("over.output", "OUTPUT", -24, 12, -6)],
-        dryWetIsCorrelated: true, make: { OverModule(descriptor: OverModule.descriptor) })
-    private var tone = StereoBiquad(), pre = StereoBiquad()
-    private var dc = DCBlocker(), dc2 = DCBlocker()
-    override func update() {
-        tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.7, sampleRate: sampleRate)
-        pre.set(.highpass, frequency: 80, q: 0.7, sampleRate: sampleRate)
-    }
-    override func reset() { super.reset(); tone.reset(); pre.reset(); dc.reset(); dc2.reset() }
-    override func render(_ b: StereoBlock) {
-        let d = 1 + p(I.drive) * p(I.drive) * 0.8, o = dbToLin(p(I.output)), fuzz = step(I.mode) == 1
-        for i in 0..<b.frames {
-            var l = pre.l.process(b.left[i]) * d, r = pre.r.process(b.right[i]) * d
-            if fuzz { l = Shaper.fuzz(l); r = Shaper.fuzz(r) } else { l = Shaper.tube(l, bias: 0.15); r = Shaper.tube(r, bias: 0.15) }
-            b.left[i] = tone.l.process(dc.process(l)) * o; b.right[i] = tone.r.process(dc2.process(r)) * o
-        }
-    }
-}
-
-final class CrushModule: ModuleBase {
-    enum I { static let bits = 0, rate = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
-        typeID: "danger.crush", displayName: "CRUSH", subtitle: "Bit & rate crusher", category: .distortion,
-        searchTags: ["bitcrusher", "lofi", "crush", "sample rate", "8 bit"],
-        parameters: [.num("crush.bits", "BITS", 2, 16, 12), .hz("crush.rate", "RATE", 500, 48000, 24000), .pct("crush.mix", "MIX", 100)],
-        dryWetIsCorrelated: true, make: { CrushModule(descriptor: CrushModule.descriptor) })
-    private var phase: Double = 0
-    private var holdL: Float = 0, holdR: Float = 0
-    override func render(_ b: StereoBlock) {
-        let steps = powf(2, p(I.bits) - 1), inc = Double(p(I.rate)) / sampleRate, mix = p(I.mix) / 100
-        for i in 0..<b.frames {
-            phase += inc
-            if phase >= 1 {
-                phase -= 1
-                holdL = (b.left[i] * steps).rounded() / steps
-                holdR = (b.right[i] * steps).rounded() / steps
-            }
-            b.left[i] = lerp(b.left[i], holdL, mix); b.right[i] = lerp(b.right[i], holdR, mix)
-        }
-    }
-}
 
 final class AmpRoomModule: ModuleBase {
     enum I { static let gain = 0, bass = 1, mid = 2, treble = 3, presence = 4, cab = 5, master = 6 }

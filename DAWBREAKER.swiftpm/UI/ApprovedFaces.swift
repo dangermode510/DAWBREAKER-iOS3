@@ -1,0 +1,460 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - Approved faceplates, locked 1:1
+//
+// The sixteen modules with approved art draw their printed panel (Resources/FXFaces, cut from
+// the four approved sheets; meter needles inpainted out so live ones can move) and put live
+// controls exactly where the printed ones are:
+//   knob     — the printed cap is cut out in a circle and rotated by the value change, so the
+//              cap, its pointer and its knurling are the original art; the scale stays fixed
+//   button   — lit / unlit is a glow or a shade over the printed key
+//   slider   — the printed cap is cut out and moved along its slot
+//   needle   — a live needle swings from the meter's pivot (printed needle removed)
+//   pointer  — a live marker on a printed scale (decay time)
+//   leds/lcd — drawn into the printed windows from telemetry
+// Every control binds to the module's ParameterID through the session, like every other knob.
+
+struct FaceKnob { let id: ParameterID; let x: CGFloat; let y: CGFloat; let r: CGFloat; var printed: Double = 0.5 }
+struct FaceButton { let id: ParameterID; let x: CGFloat; let y: CGFloat; let w: CGFloat; let h: CGFloat; var value: Double = 1; var printedLit = false }
+struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat }
+struct FaceNeedle {
+    enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch }
+    let pivot: CGPoint; let low: CGPoint; let high: CGPoint; let source: Source; var color: Color = Color(red: 0.12, green: 0.1, blue: 0.08)
+}
+struct FacePointer { let y0: CGFloat; let y1: CGFloat; let x0: CGFloat; let x1: CGFloat; let lo: Double; let hi: Double }
+
+struct FaceLayout {
+    let image: String
+    let size: CGSize
+    var knobs: [FaceKnob] = []
+    var buttons: [FaceButton] = []
+    var sliders: [FaceSlider] = []
+    var needles: [FaceNeedle] = []
+    var pointer: FacePointer? = nil
+    var ledColumn: CGRect? = nil            // gain reduction LEDs (normalized rect)
+    var lcd: CGRect? = nil                   // numeric readout window
+    var lamps: [(CGPoint, ParameterID?)] = []  // small LEDs: lit by a toggle, or by activity when nil
+
+    static func n(_ px: CGFloat, _ py: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGPoint { CGPoint(x: px / w, y: py / h) }
+}
+
+enum ApprovedFaces {
+    static func layout(for typeID: String) -> FaceLayout? { all[typeID] }
+
+    static let all: [String: FaceLayout] = {
+        var m: [String: FaceLayout] = [:]
+        let B: CGFloat = 0.11   // common small-button size helpers are given per face below
+
+        m["danger.desk"] = FaceLayout(image: "fxface_desk", size: CGSize(width: 353, height: 915),
+            knobs: [FaceKnob(id: "desk.trim", x: 0.136, y: 0.162, r: 0.074),
+                    FaceKnob(id: "desk.hpf", x: 0.487, y: 0.169, r: 0.052, printed: 0.35), FaceKnob(id: "desk.lpf", x: 0.82, y: 0.169, r: 0.052, printed: 0.6),
+                    FaceKnob(id: "desk.hf.gain", x: 0.272, y: 0.277, r: 0.052), FaceKnob(id: "desk.hf.freq", x: 0.584, y: 0.28, r: 0.052, printed: 0.55),
+                    FaceKnob(id: "desk.hmf.gain", x: 0.272, y: 0.374, r: 0.052), FaceKnob(id: "desk.hmf.freq", x: 0.584, y: 0.378, r: 0.052, printed: 0.6),
+                    FaceKnob(id: "desk.lmf.gain", x: 0.272, y: 0.472, r: 0.052), FaceKnob(id: "desk.lmf.freq", x: 0.584, y: 0.477, r: 0.052, printed: 0.6),
+                    FaceKnob(id: "desk.lf.gain", x: 0.272, y: 0.568, r: 0.052), FaceKnob(id: "desk.lf.freq", x: 0.584, y: 0.574, r: 0.052, printed: 0.6),
+                    FaceKnob(id: "desk.gate.thresh", x: 0.292, y: 0.681, r: 0.052, printed: 0.45), FaceKnob(id: "desk.gate.range", x: 0.516, y: 0.681, r: 0.052, printed: 0.45),
+                    FaceKnob(id: "desk.comp.thresh", x: 0.136, y: 0.82, r: 0.052, printed: 0.4), FaceKnob(id: "desk.comp.ratio", x: 0.331, y: 0.828, r: 0.04),
+                    FaceKnob(id: "desk.comp.attack", x: 0.518, y: 0.822, r: 0.046), FaceKnob(id: "desk.comp.release", x: 0.717, y: 0.822, r: 0.046),
+                    FaceKnob(id: "desk.output", x: 0.317, y: 0.931, r: 0.064)],
+            buttons: [FaceButton(id: "desk.hf.q", x: 0.90, y: 0.286, w: 0.062, h: 0.024), FaceButton(id: "desk.hmf.q", x: 0.90, y: 0.385, w: 0.062, h: 0.024),
+                      FaceButton(id: "desk.lmf.q", x: 0.90, y: 0.482, w: 0.062, h: 0.024), FaceButton(id: "desk.lf.q", x: 0.90, y: 0.579, w: 0.062, h: 0.024),
+                      FaceButton(id: "desk.gate.in", x: 0.788, y: 0.683, w: 0.085, h: 0.033), FaceButton(id: "desk.comp.in", x: 0.895, y: 0.817, w: 0.085, h: 0.033)],
+            sliders: [FaceSlider(id: "desk.level", x: 0.75, y0: 0.898, y1: 0.966, capW: 0.11, capH: 0.042, printedY: 0.931)],
+            lamps: [(FaceLayout.n(15, 588, 353, 915), "desk.gate.in"), (FaceLayout.n(15, 690, 353, 915), "desk.comp.in")])
+
+        m["danger.glue"] = FaceLayout(image: "fxface_glue", size: CGSize(width: 281, height: 915),
+            knobs: [FaceKnob(id: "glue.threshold", x: 0.256, y: 0.402, r: 0.093), FaceKnob(id: "glue.ratio", x: 0.73, y: 0.402, r: 0.093, printed: 0.55),
+                    FaceKnob(id: "glue.attack", x: 0.256, y: 0.574, r: 0.093), FaceKnob(id: "glue.release", x: 0.73, y: 0.574, r: 0.093),
+                    FaceKnob(id: "glue.schpf", x: 0.256, y: 0.745, r: 0.093, printed: 0.4), FaceKnob(id: "glue.makeup", x: 0.73, y: 0.745, r: 0.093, printed: 0.35),
+                    FaceKnob(id: "glue.mix", x: 0.292, y: 0.903, r: 0.093)],
+            buttons: [FaceButton(id: "glue.in", x: 0.744, y: 0.87, w: 0.164, h: 0.039, printedLit: true), FaceButton(id: "glue.auto", x: 0.744, y: 0.934, w: 0.164, h: 0.039)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(183, 262, 281, 915), low: FaceLayout.n(68, 178, 281, 915), high: FaceLayout.n(219, 181, 281, 915), source: .gainReduction(maxDB: 20))])
+
+        m["danger.fast"] = FaceLayout(image: "fxface_fast", size: CGSize(width: 308, height: 915),
+            knobs: [FaceKnob(id: "fast.input", x: 0.26, y: 0.421, r: 0.123), FaceKnob(id: "fast.output", x: 0.74, y: 0.421, r: 0.123),
+                    FaceKnob(id: "fast.attack", x: 0.244, y: 0.615, r: 0.078), FaceKnob(id: "fast.release", x: 0.74, y: 0.615, r: 0.078),
+                    FaceKnob(id: "fast.hpf", x: 0.455, y: 0.914, r: 0.072), FaceKnob(id: "fast.mix", x: 0.77, y: 0.914, r: 0.072)],
+            buttons: [FaceButton(id: "fast.ratio", x: 0.195, y: 0.752, w: 0.15, h: 0.044, value: 0, printedLit: true), FaceButton(id: "fast.ratio", x: 0.403, y: 0.752, w: 0.15, h: 0.044, value: 1),
+                      FaceButton(id: "fast.ratio", x: 0.61, y: 0.752, w: 0.15, h: 0.044, value: 2), FaceButton(id: "fast.ratio", x: 0.812, y: 0.752, w: 0.15, h: 0.044, value: 3),
+                      FaceButton(id: "fast.in", x: 0.162, y: 0.877, w: 0.15, h: 0.044, printedLit: true)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(195, 266, 308, 915), low: FaceLayout.n(76, 182, 308, 915), high: FaceLayout.n(231, 184, 308, 915), source: .gainReduction(maxDB: 20))])
+
+        m["danger.glow"] = FaceLayout(image: "fxface_glow", size: CGSize(width: 307, height: 915),
+            knobs: [FaceKnob(id: "glow.peak", x: 0.27, y: 0.508, r: 0.15, printed: 0.62), FaceKnob(id: "glow.gain", x: 0.743, y: 0.508, r: 0.15, printed: 0.62),
+                    FaceKnob(id: "glow.mix", x: 0.319, y: 0.891, r: 0.11)],
+            buttons: [FaceButton(id: "glow.mode", x: 0.482, y: 0.708, w: 0.1, h: 0.065, value: 1), FaceButton(id: "glow.in", x: 0.743, y: 0.878, w: 0.163, h: 0.048, printedLit: true)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(191, 287, 307, 915), low: FaceLayout.n(77, 200, 307, 915), high: FaceLayout.n(233, 200, 307, 915), source: .gainReduction(maxDB: 20))])
+
+        m["danger.sculpt"] = FaceLayout(image: "fxface_sculpt", size: CGSize(width: 330, height: 862),
+            knobs: [FaceKnob(id: "sculpt.input", x: 0.227, y: 0.191, r: 0.127), FaceKnob(id: "sculpt.output", x: 0.758, y: 0.186, r: 0.127),
+                    FaceKnob(id: "sculpt.hf.freq", x: 0.409, y: 0.4, r: 0.103), FaceKnob(id: "sculpt.hf.gain", x: 0.782, y: 0.4, r: 0.097),
+                    FaceKnob(id: "sculpt.hm.freq", x: 0.409, y: 0.566, r: 0.103), FaceKnob(id: "sculpt.hm.gain", x: 0.782, y: 0.566, r: 0.097),
+                    FaceKnob(id: "sculpt.lm.freq", x: 0.409, y: 0.731, r: 0.103), FaceKnob(id: "sculpt.lm.gain", x: 0.782, y: 0.731, r: 0.097),
+                    FaceKnob(id: "sculpt.lf.freq", x: 0.409, y: 0.899, r: 0.103), FaceKnob(id: "sculpt.lf.gain", x: 0.782, y: 0.899, r: 0.097)],
+            buttons: [FaceButton(id: "sculpt.hf.shelf", x: 0.115, y: 0.427, w: 0.121, h: 0.039), FaceButton(id: "sculpt.hm.bell", x: 0.115, y: 0.592, w: 0.121, h: 0.039),
+                      FaceButton(id: "sculpt.lm.bell", x: 0.115, y: 0.756, w: 0.121, h: 0.039), FaceButton(id: "sculpt.lf.shelf", x: 0.115, y: 0.922, w: 0.121, h: 0.039)])
+
+        m["danger.press"] = FaceLayout(image: "fxface_press", size: CGSize(width: 300, height: 862),
+            knobs: [FaceKnob(id: "press.input", x: 0.493, y: 0.354, r: 0.167), FaceKnob(id: "press.output", x: 0.493, y: 0.545, r: 0.167),
+                    FaceKnob(id: "press.attack", x: 0.267, y: 0.713, r: 0.073, printed: 0.62), FaceKnob(id: "press.release", x: 0.707, y: 0.713, r: 0.073),
+                    FaceKnob(id: "press.mix", x: 0.493, y: 0.922, r: 0.087)],
+            buttons: [FaceButton(id: "press.ratio", x: 0.193, y: 0.827, w: 0.133, h: 0.037, value: 0), FaceButton(id: "press.ratio", x: 0.383, y: 0.827, w: 0.133, h: 0.037, value: 1, printedLit: true),
+                      FaceButton(id: "press.ratio", x: 0.593, y: 0.827, w: 0.133, h: 0.037, value: 2), FaceButton(id: "press.ratio", x: 0.793, y: 0.827, w: 0.133, h: 0.037, value: 3)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(166, 222, 300, 862), low: FaceLayout.n(190, 129, 300, 862), high: FaceLayout.n(61, 161, 300, 862), source: .gainReduction(maxDB: 20))])
+
+        m["danger.sibil"] = FaceLayout(image: "fxface_sibil", size: CGSize(width: 278, height: 862),
+            knobs: [FaceKnob(id: "sibil.frequency", x: 0.665, y: 0.223, r: 0.158, printed: 0.38), FaceKnob(id: "sibil.threshold", x: 0.665, y: 0.47, r: 0.158, printed: 0.38),
+                    FaceKnob(id: "sibil.range", x: 0.522, y: 0.696, r: 0.158)],
+            buttons: [FaceButton(id: "sibil.listen", x: 0.317, y: 0.862, w: 0.187, h: 0.06, printedLit: true), FaceButton(id: "sibil.split", x: 0.70, y: 0.862, w: 0.187, h: 0.06)],
+            ledColumn: CGRect(x: 0.13, y: 0.165, width: 0.06, height: 0.235))
+
+        m["danger.space"] = FaceLayout(image: "fxface_space", size: CGSize(width: 308, height: 862),
+            knobs: [FaceKnob(id: "space.size", x: 0.227, y: 0.325, r: 0.13, printed: 0.4), FaceKnob(id: "space.decay", x: 0.714, y: 0.325, r: 0.13, printed: 0.4),
+                    FaceKnob(id: "space.predelay", x: 0.227, y: 0.51, r: 0.13, printed: 0.4), FaceKnob(id: "space.damp", x: 0.714, y: 0.51, r: 0.13, printed: 0.4),
+                    FaceKnob(id: "space.width", x: 0.227, y: 0.70, r: 0.13, printed: 0.4), FaceKnob(id: "space.mix", x: 0.714, y: 0.70, r: 0.13, printed: 0.4)],
+            buttons: [FaceButton(id: "space.type", x: 0.20, y: 0.899, w: 0.175, h: 0.058, value: 0, printedLit: true), FaceButton(id: "space.type", x: 0.48, y: 0.899, w: 0.175, h: 0.058, value: 1),
+                      FaceButton(id: "space.type", x: 0.747, y: 0.899, w: 0.175, h: 0.058, value: 2)],
+            pointer: FacePointer(y0: 0.148, y1: 0.188, x0: 0.162, x1: 0.82, lo: 0.2, hi: 10))
+
+        m["danger.follow"] = FaceLayout(image: "fxface_follow", size: CGSize(width: 322, height: 876),
+            knobs: [FaceKnob(id: "follow.cutoff", x: 0.273, y: 0.234, r: 0.143), FaceKnob(id: "follow.resonance", x: 0.739, y: 0.234, r: 0.143),
+                    FaceKnob(id: "follow.depth", x: 0.264, y: 0.432, r: 0.13), FaceKnob(id: "follow.attack", x: 0.739, y: 0.432, r: 0.13),
+                    FaceKnob(id: "follow.release", x: 0.273, y: 0.619, r: 0.13), FaceKnob(id: "follow.input", x: 0.273, y: 0.842, r: 0.13),
+                    FaceKnob(id: "follow.output", x: 0.73, y: 0.842, r: 0.13)],
+            buttons: [FaceButton(id: "follow.type", x: 0.584, y: 0.63, w: 0.112, h: 0.041, value: 0), FaceButton(id: "follow.type", x: 0.733, y: 0.63, w: 0.112, h: 0.041, value: 1, printedLit: true),
+                      FaceButton(id: "follow.type", x: 0.882, y: 0.63, w: 0.112, h: 0.041, value: 2)])
+
+        m["danger.vowel"] = FaceLayout(image: "fxface_vowel", size: CGSize(width: 303, height: 876),
+            knobs: [FaceKnob(id: "vowel.morph", x: 0.502, y: 0.26, r: 0.218), FaceKnob(id: "vowel.resonance", x: 0.251, y: 0.47, r: 0.119),
+                    FaceKnob(id: "vowel.shift", x: 0.72, y: 0.47, r: 0.119), FaceKnob(id: "vowel.env", x: 0.251, y: 0.66, r: 0.119, printed: 0.5),
+                    FaceKnob(id: "vowel.attack", x: 0.72, y: 0.66, r: 0.119), FaceKnob(id: "vowel.mix", x: 0.218, y: 0.85, r: 0.106),
+                    FaceKnob(id: "vowel.input", x: 0.548, y: 0.854, r: 0.079), FaceKnob(id: "vowel.output", x: 0.812, y: 0.854, r: 0.079)])
+
+        m["danger.crush"] = FaceLayout(image: "fxface_crush", size: CGSize(width: 302, height: 876),
+            knobs: [FaceKnob(id: "crush.bits", x: 0.258, y: 0.234, r: 0.146), FaceKnob(id: "crush.rate", x: 0.755, y: 0.234, r: 0.146),
+                    FaceKnob(id: "crush.drive", x: 0.252, y: 0.447, r: 0.146), FaceKnob(id: "crush.mix", x: 0.748, y: 0.447, r: 0.146),
+                    FaceKnob(id: "crush.lowpass", x: 0.265, y: 0.668, r: 0.146)],
+            buttons: [FaceButton(id: "crush.mode", x: 0.159, y: 0.868, w: 0.132, h: 0.041, value: 0), FaceButton(id: "crush.mode", x: 0.358, y: 0.868, w: 0.132, h: 0.041, value: 1, printedLit: true),
+                      FaceButton(id: "crush.antialias", x: 0.649, y: 0.868, w: 0.132, h: 0.041, value: 0), FaceButton(id: "crush.antialias", x: 0.828, y: 0.868, w: 0.132, h: 0.041, value: 1, printedLit: true)],
+            lcd: CGRect(x: 0.596, y: 0.648, width: 0.272, height: 0.046))
+
+        m["danger.over"] = FaceLayout(image: "fxface_over", size: CGSize(width: 309, height: 876),
+            knobs: [FaceKnob(id: "over.drive", x: 0.495, y: 0.226, r: 0.2), FaceKnob(id: "over.tone", x: 0.269, y: 0.42, r: 0.13),
+                    FaceKnob(id: "over.level", x: 0.731, y: 0.42, r: 0.13), FaceKnob(id: "over.mix", x: 0.495, y: 0.877, r: 0.123)],
+            buttons: [FaceButton(id: "over.circuit", x: 0.311, y: 0.571, w: 0.175, h: 0.034, value: 0, printedLit: true), FaceButton(id: "over.circuit", x: 0.705, y: 0.571, w: 0.175, h: 0.034, value: 1)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(195, 700, 309, 876), low: FaceLayout.n(71, 630, 309, 876), high: FaceLayout.n(236, 627, 309, 876), source: .outputVU)])
+
+        m["danger.spring"] = FaceLayout(image: "fxface_spring", size: CGSize(width: 306, height: 877),
+            knobs: [FaceKnob(id: "spring.tension", x: 0.261, y: 0.41, r: 0.131), FaceKnob(id: "spring.decay", x: 0.735, y: 0.41, r: 0.131),
+                    FaceKnob(id: "spring.tone", x: 0.261, y: 0.602, r: 0.131), FaceKnob(id: "spring.mix", x: 0.735, y: 0.602, r: 0.131),
+                    FaceKnob(id: "spring.predelay", x: 0.255, y: 0.787, r: 0.098), FaceKnob(id: "spring.input", x: 0.725, y: 0.784, r: 0.092)],
+            buttons: [FaceButton(id: "spring.tank", x: 0.497, y: 0.91, w: 0.15, h: 0.041)],
+            lamps: [(FaceLayout.n(88, 800, 306, 877), nil)])
+
+        m["danger.plate"] = FaceLayout(image: "fxface_plate", size: CGSize(width: 291, height: 877),
+            knobs: [FaceKnob(id: "plate.decay", x: 0.254, y: 0.393, r: 0.137, printed: 0.6), FaceKnob(id: "plate.predelay", x: 0.729, y: 0.393, r: 0.137),
+                    FaceKnob(id: "plate.damp", x: 0.254, y: 0.553, r: 0.137, printed: 0.6), FaceKnob(id: "plate.width", x: 0.729, y: 0.553, r: 0.137),
+                    FaceKnob(id: "plate.mix", x: 0.488, y: 0.713, r: 0.151), FaceKnob(id: "plate.input", x: 0.254, y: 0.884, r: 0.11),
+                    FaceKnob(id: "plate.output", x: 0.729, y: 0.884, r: 0.11)],
+            pointer: FacePointer(y0: 0.182, y1: 0.229, x0: 0.22, x1: 0.77, lo: 0.5, hi: 8))
+
+        m["danger.sweep"] = FaceLayout(image: "fxface_sweep", size: CGSize(width: 288, height: 877),
+            knobs: [FaceKnob(id: "sweep.rate", x: 0.365, y: 0.245, r: 0.18, printed: 0.65), FaceKnob(id: "sweep.depth", x: 0.365, y: 0.462, r: 0.174, printed: 0.65),
+                    FaceKnob(id: "sweep.feedback", x: 0.365, y: 0.673, r: 0.174, printed: 0.65), FaceKnob(id: "sweep.mix", x: 0.493, y: 0.876, r: 0.174, printed: 0.65)],
+            buttons: [FaceButton(id: "sweep.stages", x: 0.82, y: 0.494, w: 0.09, h: 0.03, value: 0), FaceButton(id: "sweep.stages", x: 0.82, y: 0.555, w: 0.09, h: 0.03, value: 1, printedLit: true),
+                      FaceButton(id: "sweep.stages", x: 0.82, y: 0.616, w: 0.09, h: 0.03, value: 2)],
+            lamps: [(FaceLayout.n(236, 143, 288, 877), nil)])
+
+        m["danger.flange"] = FaceLayout(image: "fxface_flange", size: CGSize(width: 310, height: 877),
+            knobs: [FaceKnob(id: "flange.rate", x: 0.268, y: 0.242, r: 0.142, printed: 0.4), FaceKnob(id: "flange.depth", x: 0.742, y: 0.242, r: 0.142, printed: 0.65),
+                    FaceKnob(id: "flange.delay", x: 0.268, y: 0.465, r: 0.142, printed: 0.4), FaceKnob(id: "flange.feedback", x: 0.742, y: 0.465, r: 0.142, printed: 0.4),
+                    FaceKnob(id: "flange.mix", x: 0.268, y: 0.686, r: 0.142, printed: 0.4)],
+            buttons: [FaceButton(id: "flange.polarity", x: 0.703, y: 0.659, w: 0.077, h: 0.027, value: 0, printedLit: true), FaceButton(id: "flange.polarity", x: 0.703, y: 0.699, w: 0.077, h: 0.027, value: 1),
+                      FaceButton(id: "flange.sync", x: 0.181, y: 0.892, w: 0.142, h: 0.046, printedLit: true)],
+            needles: [FaceNeedle(pivot: FaceLayout.n(208, 830, 310, 877), low: FaceLayout.n(139, 790, 310, 877), high: FaceLayout.n(258, 793, 310, 877), source: .outputLevel(minDB: -20, maxDB: 10))])
+        _ = B
+        return m
+    }()
+
+    /// Loads a face image from whichever bundle the build put it in.
+    static func image(_ name: String) -> UIImage? {
+        if let cached = cache[name] { return cached }
+        var found: UIImage? = UIImage(named: name)
+        if found == nil {
+            for bundle in [Bundle.main] + Bundle.allBundles {
+                if let url = bundle.url(forResource: name, withExtension: "png") ?? bundle.url(forResource: name, withExtension: "png", subdirectory: "FXFaces"),
+                   let img = UIImage(contentsOfFile: url.path) { found = img; break }
+            }
+        }
+        if let found { cache[name] = found }
+        return found
+    }
+    private static var cache: [String: UIImage] = [:]
+}
+
+/// Draws an approved faceplate at a uniform scale with its live controls.
+struct ApprovedFaceView: View {
+    let instanceID: UUID
+    let layout: FaceLayout
+    let descriptor: ProcessorDescriptor
+    var height: CGFloat = 520
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        let scale = height / layout.size.height
+        let W = layout.size.width * scale, H = height
+        let meter = clock.meter(module: instanceID)
+        ZStack(alignment: .topLeading) {
+            if let ui = ApprovedFaces.image(layout.image) {
+                Image(uiImage: ui).resizable().frame(width: W, height: H)
+                ForEach(Array(layout.knobs.enumerated()), id: \.offset) { _, k in
+                    if let spec = descriptor.spec(k.id) {
+                        FaceKnobView(knob: k, spec: spec, live: session.live(instance: instanceID, parameter: k.id), image: ui, size: CGSize(width: W, height: H),
+                                     set: { session.setParameter(instance: instanceID, k.id, value: $0) },
+                                     begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                    }
+                }
+                ForEach(Array(layout.sliders.enumerated()), id: \.offset) { _, s in
+                    if let spec = descriptor.spec(s.id) {
+                        FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id), image: ui, size: CGSize(width: W, height: H),
+                                       set: { session.setParameter(instance: instanceID, s.id, value: $0) },
+                                       begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                    }
+                }
+            } else {
+                Rectangle().fill(Hardware.panel).frame(width: W, height: H)
+                    .overlay(Text("FACE ART MISSING: \(layout.image)").font(Hardware.label(9)).foregroundStyle(Hardware.amber))
+            }
+            ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
+                FaceButtonView(button: b, spec: descriptor.spec(b.id), live: session.live(instance: instanceID, parameter: b.id), size: CGSize(width: W, height: H)) { v in
+                    session.beginGesture(); session.setParameter(instance: instanceID, b.id, value: v); session.endGesture(label: b.id.rawValue)
+                }
+            }
+            ForEach(Array(layout.needles.enumerated()), id: \.offset) { _, n in
+                FaceNeedleView(needle: n, meter: meter, size: CGSize(width: W, height: H))
+            }
+            if let p = layout.pointer { FacePointerView(pointer: p, meter: meter, size: CGSize(width: W, height: H)) }
+            if let r = layout.ledColumn { FaceLEDColumn(rect: r, meter: meter, size: CGSize(width: W, height: H)) }
+            if let r = layout.lcd { FaceLCD(rect: r, meter: meter, size: CGSize(width: W, height: H)) }
+            ForEach(Array(layout.lamps.enumerated()), id: \.offset) { _, lamp in
+                FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: CGSize(width: W, height: H))
+            }
+        }
+        .frame(width: W, height: H)
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .shadow(color: .black.opacity(0.6), radius: 3, x: 2, y: 2)
+    }
+}
+
+/// The printed cap, cut out and rotated by the change from the printed position.
+private struct FaceKnobView: View {
+    let knob: FaceKnob
+    let spec: ParameterSpec
+    @ObservedObject var live: ParameterLive
+    let image: UIImage
+    let size: CGSize
+    let set: (Double) -> Void
+    let begin: () -> Void
+    let end: () -> Void
+    @State private var start: Double? = nil
+
+    var body: some View {
+        let c = CGPoint(x: knob.x * size.width, y: knob.y * size.height)
+        let r = knob.r * size.width
+        let delta = (spec.normalized(live.value) - knob.printed) * 270
+        Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+            .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
+            .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
+            .allowsHitTesting(false)
+        Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = spec.normalized(live.value); begin() }
+                    let n = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 220))
+                    set(spec.denormalized(n))
+                }
+                .onEnded { _ in start = nil; end() })
+            .onTapGesture(count: 2) { begin(); set(spec.defaultValue); end() }
+            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(spec.formatted(live.value))
+    }
+}
+
+private struct FaceSliderView: View {
+    let slider: FaceSlider
+    let spec: ParameterSpec
+    @ObservedObject var live: ParameterLive
+    let image: UIImage
+    let size: CGSize
+    let set: (Double) -> Void
+    let begin: () -> Void
+    let end: () -> Void
+    @State private var start: Double? = nil
+
+    var body: some View {
+        let n = spec.normalized(live.value)
+        let yNow = (slider.y1 - CGFloat(n) * (slider.y1 - slider.y0)) * size.height
+        let printed = slider.printedY * size.height
+        let capRect = CGRect(x: (slider.x - slider.capW / 2) * size.width, y: printed - slider.capH * size.height / 2, width: slider.capW * size.width, height: slider.capH * size.height)
+        // Cover the printed cap with the slot colour, then draw the cap where the value is.
+        Rectangle().fill(Color(red: 0.08, green: 0.1, blue: 0.14)).frame(width: capRect.width, height: capRect.height).position(x: capRect.midX, y: capRect.midY).allowsHitTesting(false)
+        Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+            .mask(Rectangle().frame(width: capRect.width, height: capRect.height).position(x: capRect.midX, y: capRect.midY))
+            .offset(y: yNow - printed)
+            .allowsHitTesting(false)
+        Rectangle().fill(Color.white.opacity(0.001)).frame(width: max(44, capRect.width * 1.6), height: (slider.y1 - slider.y0) * size.height + capRect.height)
+            .position(x: capRect.midX, y: (slider.y0 + slider.y1) / 2 * size.height)
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = spec.normalized(live.value); begin() }
+                    let nn = min(1, max(0, (start ?? 0) - Double(g.translation.height / ((slider.y1 - slider.y0) * size.height))))
+                    set(spec.denormalized(nn))
+                }
+                .onEnded { _ in start = nil; end() })
+    }
+}
+
+private struct FaceButtonView: View {
+    let button: FaceButton
+    let spec: ParameterSpec?
+    @ObservedObject var live: ParameterLive
+    let size: CGSize
+    let set: (Double) -> Void
+
+    var body: some View {
+        let isStep = spec?.unit == .steps
+        let on = isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5
+        let rect = CGRect(x: (button.x - button.w / 2) * size.width, y: (button.y - button.h / 2) * size.height, width: button.w * size.width, height: button.h * size.height)
+        ZStack {
+            if on && !button.printedLit {
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.amber.opacity(0.55)).blendMode(.screen)
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.amber.opacity(0.35)).blur(radius: 5)
+            } else if !on && button.printedLit {
+                RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.25, green: 0.25, blue: 0.25)).blendMode(.color)
+                RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.5)).blendMode(.multiply)
+            }
+        }
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .allowsHitTesting(false)
+        Rectangle().fill(Color.white.opacity(0.001))
+            .frame(width: max(44, rect.width), height: max(44, rect.height))
+            .position(x: rect.midX, y: rect.midY)
+            .onTapGesture { set(isStep ? button.value : (on ? 0 : 1)) }
+            .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Live needle with VU-style ballistics (~300 ms rise/fall), from the pivot to the scale.
+private struct FaceNeedleView: View {
+    let needle: FaceNeedle
+    @ObservedObject var meter: ModuleMeter
+    let size: CGSize
+    @State private var shown: Double = 0
+
+    private func angle(_ p: CGPoint) -> Double {
+        Double(atan2((p.x - needle.pivot.x) * size.width, -(p.y - needle.pivot.y) * size.height))
+    }
+
+    var body: some View {
+        let t: Double = {
+            switch needle.source {
+            case .gainReduction(let maxDB): return min(1, max(0, meter.gainReductionDecibels / maxDB))
+            case .outputVU:
+                let db = meter.outputDecibels
+                return min(1, max(0, pow(10, db / 20) / pow(10, 3.0 / 20)))
+            case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
+            case .pitch: return 0.5
+            }
+        }()
+        let a0 = angle(needle.low), a1 = angle(needle.high)
+        let a = a0 + (a1 - a0) * shown
+        let pivot = CGPoint(x: needle.pivot.x * size.width, y: needle.pivot.y * size.height)
+        let tipDist = hypot((needle.high.x - needle.pivot.x) * size.width, (needle.high.y - needle.pivot.y) * size.height) * 1.02
+        Path { p in
+            p.move(to: pivot)
+            p.addLine(to: CGPoint(x: pivot.x + CGFloat(sin(a)) * tipDist, y: pivot.y - CGFloat(cos(a)) * tipDist))
+        }
+        .stroke(needle.color, style: StrokeStyle(lineWidth: max(1.2, size.width * 0.006), lineCap: .round))
+        .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
+        .allowsHitTesting(false)
+        .animation(.easeOut(duration: 0.3), value: shown)
+        .onAppear { shown = t }
+        .onChange(of: t) { shown = $0 }
+    }
+}
+
+/// A live marker on a printed log scale (decay time).
+private struct FacePointerView: View {
+    let pointer: FacePointer
+    @ObservedObject var meter: ModuleMeter
+    let size: CGSize
+    var body: some View {
+        let v = max(pointer.lo, min(pointer.hi, meter.readout > 0 ? meter.readout : pointer.lo))
+        let t = log(v / pointer.lo) / log(pointer.hi / pointer.lo)
+        let x = (pointer.x0 + CGFloat(t) * (pointer.x1 - pointer.x0)) * size.width
+        Rectangle().fill(Hardware.amber).frame(width: 2.5, height: (pointer.y1 - pointer.y0) * size.height)
+            .shadow(color: Hardware.amber, radius: 3)
+            .position(x: x, y: (pointer.y0 + pointer.y1) / 2 * size.height)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Gain-reduction LEDs drawn into the printed LED window (each step ≈ 3 dB, top = 0).
+private struct FaceLEDColumn: View {
+    let rect: CGRect
+    @ObservedObject var meter: ModuleMeter
+    let size: CGSize
+    var body: some View {
+        let count = 12
+        let r = CGRect(x: rect.minX * size.width, y: rect.minY * size.height, width: rect.width * size.width, height: rect.height * size.height)
+        VStack(spacing: 1.5) {
+            ForEach(0..<count, id: \.self) { i in
+                let lit = meter.gainReductionDecibels >= Double(i) * 1.5 + 0.5
+                Rectangle().fill(lit ? Hardware.ledYellow : Color(red: 0.18, green: 0.15, blue: 0.08))
+                    .shadow(color: lit ? Hardware.ledYellow.opacity(0.8) : .clear, radius: 2)
+            }
+        }
+        .frame(width: r.width, height: r.height)
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Seven-segment-style numeric window (CRUSH's sample rate in kHz).
+private struct FaceLCD: View {
+    let rect: CGRect
+    @ObservedObject var meter: ModuleMeter
+    let size: CGSize
+    var body: some View {
+        let r = CGRect(x: rect.minX * size.width, y: rect.minY * size.height, width: rect.width * size.width, height: rect.height * size.height)
+        ZStack {
+            Rectangle().fill(Color(red: 0.06, green: 0.03, blue: 0.02))
+            Text(String(format: meter.readout >= 10 ? "%.1f" : "%.2f", meter.readout))
+                .font(.system(size: r.height * 0.72, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color(red: 1.0, green: 0.45, blue: 0.12))
+                .shadow(color: Color(red: 1.0, green: 0.4, blue: 0.1).opacity(0.8), radius: 3)
+        }
+        .frame(width: r.width, height: r.height)
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+    }
+}
+
+/// A small LED: follows a toggle, or lights with signal when there is no toggle.
+private struct FaceLamp: View {
+    let point: CGPoint
+    let toggle: ParameterLive?
+    @ObservedObject var meter: ModuleMeter
+    let size: CGSize
+    var body: some View {
+        let lit = toggle.map { $0.value >= 0.5 } ?? (meter.outputDecibels > -50)
+        Circle().fill(lit ? Hardware.amber : Color(red: 0.2, green: 0.14, blue: 0.05))
+            .frame(width: size.width * 0.035, height: size.width * 0.035)
+            .shadow(color: lit ? Hardware.amber : .clear, radius: 4)
+            .position(x: point.x * size.width, y: point.y * size.height)
+            .allowsHitTesting(false)
+    }
+}

@@ -1,0 +1,666 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The sixteen modules with approved faceplate art (locked 1:1)
+//
+// DESK · GLUE · FAST · GLOW (dynamics sheet) · SCULPT · PRESS · SIBIL · SPACE (vocal sheet)
+// FOLLOW · VOWEL · CRUSH · OVER (filter/drive sheet) · SPRING · PLATE · SWEEP · FLANGE (space sheet).
+// Every parameter here is a printed control on the approved panel, in the panel's units and
+// order; UI/ApprovedFaces.swift places the live controls over the printed ones.
+
+// MARK: DESK — channel strip (trim · HPF · LPF · 4-band EQ with Q · gate · compressor · output · level)
+
+final class DeskModule: ModuleBase {
+    enum I { static let trim = 0, hpf = 1, lpf = 2, hfG = 3, hfF = 4, hfQ = 5, hmfG = 6, hmfF = 7, hmfQ = 8, lmfG = 9, lmfF = 10, lmfQ = 11,
+             lfG = 12, lfF = 13, lfQ = 14, gateT = 15, gateR = 16, gateIn = 17, compT = 18, compRatio = 19, compA = 20, compR = 21, compIn = 22,
+             output = 23, level = 24 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.desk", displayName: "DESK", subtitle: "Channel strip", category: .dynamics,
+        searchTags: ["console", "channel", "desk", "strip", "eq", "gate", "compressor", "hpf"],
+        parameters: [.db("desk.trim", "INPUT TRIM", -24, 24, 0), .hz("desk.hpf", "HIGH PASS", 20, 200, 20), .hz("desk.lpf", "LOW PASS", 3000, 20000, 20000),
+                     .db("desk.hf.gain", "HF", -15, 15, 0), .hz("desk.hf.freq", "HF HZ", 6000, 16000, 10000), .toggle("desk.hf.q", label: "Q"),
+                     .db("desk.hmf.gain", "HMF", -15, 15, 0), .hz("desk.hmf.freq", "HMF HZ", 600, 6000, 1500), .toggle("desk.hmf.q", label: "Q"),
+                     .db("desk.lmf.gain", "LMF", -15, 15, 0), .hz("desk.lmf.freq", "LMF HZ", 100, 1200, 250), .toggle("desk.lmf.q", label: "Q"),
+                     .db("desk.lf.gain", "LF", -15, 15, 0), .hz("desk.lf.freq", "LF HZ", 20, 200, 60), .toggle("desk.lf.q", label: "Q"),
+                     .db("desk.gate.thresh", "GATE THRESH", -60, 0, -60), .db("desk.gate.range", "RANGE", 0, 60, 30), .toggle("desk.gate.in", label: "IN"),
+                     .db("desk.comp.thresh", "COMP THRESH", -40, 0, 0), .num("desk.comp.ratio", "RATIO", 1.5, 10, 3), .ms("desk.comp.attack", "ATTACK", 0.1, 30, 3),
+                     .ms("desk.comp.release", "RELEASE", 100, 3000, 300), .toggle("desk.comp.in", label: "IN"),
+                     .db("desk.output", "OUTPUT", -24, 24, 0), .db("desk.level", "LEVEL", -24, 12, 0)],
+        dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
+    private var hp = StereoBiquad(), lp = StereoBiquad(), hf = StereoBiquad(), hmf = StereoBiquad(), lmf = StereoBiquad(), lf = StereoBiquad()
+    private var gateEnv = EnvelopeFollower(), compEnv = EnvelopeFollower()
+    private var gateG: Float = 1, gateA: Float = 0, gateR: Float = 0
+    private var gc = GainComputer()
+    private var trim: Float = 1, out: Float = 1
+    override func update() {
+        hp.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
+        lp.set(.lowpass, frequency: Double(p(I.lpf)), q: 0.707, sampleRate: sampleRate)
+        hf.set(.highShelf, frequency: Double(p(I.hfF)), q: on(I.hfQ) ? 1.2 : 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
+        hmf.set(.peak, frequency: Double(p(I.hmfF)), q: on(I.hmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.hmfG)), sampleRate: sampleRate)
+        lmf.set(.peak, frequency: Double(p(I.lmfF)), q: on(I.lmfQ) ? 2.5 : 0.9, gainDB: Double(p(I.lmfG)), sampleRate: sampleRate)
+        lf.set(.lowShelf, frequency: Double(p(I.lfF)), q: on(I.lfQ) ? 1.2 : 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
+        gateEnv.set(attack: 0.0003, release: 0.01, sampleRate: sampleRate)
+        gateA = Float(exp(-1 / (0.001 * sampleRate))); gateR = Float(exp(-1 / (0.08 * sampleRate)))
+        compEnv.set(attack: Double(p(I.compA)) / 1000, release: Double(p(I.compR)) / 1000, sampleRate: sampleRate)
+        gc.thresholdDB = p(I.compT); gc.ratio = p(I.compRatio); gc.kneeDB = 6
+        trim = dbToLin(p(I.trim)); out = dbToLin(p(I.output)) * dbToLin(p(I.level))
+    }
+    override func reset() { super.reset(); hp.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1 }
+    override func render(_ b: StereoBlock) {
+        let useHP = p(I.hpf) > 21, useLP = p(I.lpf) < 19900, gateOn = on(I.gateIn), compOn = on(I.compIn)
+        let thr = dbToLin(p(I.gateT)), floorG = dbToLin(-p(I.gateR))
+        var worst: Float = 0
+        for i in 0..<b.frames {
+            var l = b.left[i] * trim, r = b.right[i] * trim
+            if useHP { l = hp.l.process(l); r = hp.r.process(r) }
+            if useLP { l = lp.l.process(l); r = lp.r.process(r) }
+            l = lf.l.process(lmf.l.process(hmf.l.process(hf.l.process(l)))); r = lf.r.process(lmf.r.process(hmf.r.process(hf.r.process(r))))
+            if gateOn {
+                let level = gateEnv.process(max(abs(l), abs(r)))
+                let target: Float = level > thr ? 1 : floorG
+                gateG = target > gateG ? target + gateA * (gateG - target) : target + gateR * (gateG - target)
+                l *= gateG; r *= gateG
+                worst = max(worst, -linToDb(gateG))
+            }
+            if compOn {
+                let level = compEnv.process(max(abs(l), abs(r)))
+                let g = gc.gainDB(forLevelDB: linToDb(level))
+                worst = max(worst, -g)
+                let lin = dbToLin(g); l *= lin; r *= lin
+            }
+            b.left[i] = l * out; b.right[i] = r * out
+        }
+        gainReductionDB = min(worst, 60)
+    }
+}
+
+// MARK: GLUE — bus compressor
+
+final class GlueModule: ModuleBase {
+    enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, scHPF = 4, makeup = 5, mix = 6, inSw = 7, auto = 8 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.glue", displayName: "GLUE", subtitle: "Bus compressor", category: .dynamics,
+        searchTags: ["bus", "compressor", "glue", "mix", "master"],
+        parameters: [.db("glue.threshold", "THRESHOLD", -20, 10, -5), .num("glue.ratio", "RATIO", 1.5, 10, 4),
+                     .ms("glue.attack", "ATTACK", 0.1, 30, 10), .num("glue.release", "RELEASE", 0.1, 3, 0.6),
+                     .hz("glue.schpf", "SC HPF", 20, 250, 20), .db("glue.makeup", "MAKEUP", -12, 24, 0), .pct("glue.mix", "MIX", 100),
+                     .toggle("glue.in", label: "IN", defaultOn: true), .toggle("glue.auto", label: "AUTO", defaultOn: true)],
+        dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
+    private var envFast = EnvelopeFollower(), envSlow = EnvelopeFollower()
+    private var sc = StereoBiquad()
+    private var gc = GainComputer()
+    override func update() {
+        envFast.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)), sampleRate: sampleRate)
+        envSlow.set(attack: Double(p(I.attack)) / 1000, release: 2.5, sampleRate: sampleRate)
+        sc.set(.highpass, frequency: Double(p(I.scHPF)), q: 0.707, sampleRate: sampleRate)
+        gc.thresholdDB = p(I.threshold); gc.ratio = max(1, p(I.ratio)); gc.kneeDB = 8; gc.makeupLin = dbToLin(p(I.makeup))
+    }
+    override func reset() { super.reset(); envFast.reset(); envSlow.reset(); sc.reset() }
+    override func render(_ b: StereoBlock) {
+        guard on(I.inSw) else { gainReductionDB = 0; return }
+        var worst: Float = 0
+        let mix = p(I.mix) / 100, auto = on(I.auto), useSC = p(I.scHPF) > 21
+        for i in 0..<b.frames {
+            var dl = b.left[i], dr = b.right[i]
+            if useSC { dl = sc.l.process(dl); dr = sc.r.process(dr) }
+            let x = max(abs(dl), abs(dr))
+            var level = envFast.processSquared(x)
+            if auto { level = max(level, envSlow.processSquared(x)) }
+            let g = gc.gainDB(forLevelDB: linToDb(level))
+            if -g > worst { worst = -g }
+            let lin = dbToLin(g) * gc.makeupLin
+            b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
+        }
+        gainReductionDB = worst
+    }
+}
+
+// MARK: FAST — FET compressor
+
+final class FastModule: ModuleBase {
+    enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, inSw = 5, hpf = 6, mix = 7 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.fast", displayName: "FAST", subtitle: "FET compressor", category: .dynamics,
+        searchTags: ["fet", "compressor", "fast", "drums", "vocal"],
+        parameters: [.db("fast.input", "INPUT", -24, 24, 0), .db("fast.output", "OUTPUT", -24, 24, 0),
+                     .ms("fast.attack", "ATTACK", 0.1, 10, 1), .num("fast.release", "RELEASE", 0.3, 10, 1),
+                     .steps("fast.ratio", label: "RATIO", names: ["4", "8", "12", "20"], defaultIndex: 0),
+                     .toggle("fast.in", label: "IN", defaultOn: true), .hz("fast.hpf", "HPF", 60, 250, 60), .pct("fast.mix", "MIX", 100)],
+        dryWetIsCorrelated: true, make: { FastModule(descriptor: FastModule.descriptor) })
+    private var env = EnvelopeFollower()
+    private var sc = StereoBiquad()
+    private var gc = GainComputer()
+    private var inGain: Float = 1, outGain: Float = 1
+    override func update() {
+        env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 10, sampleRate: sampleRate)
+        sc.set(.highpass, frequency: Double(p(I.hpf)), q: 0.707, sampleRate: sampleRate)
+        gc.thresholdDB = -12; gc.ratio = [4, 8, 12, 20][step(I.ratio)]; gc.kneeDB = 3
+        inGain = dbToLin(p(I.input)); outGain = dbToLin(p(I.output))
+    }
+    override func reset() { super.reset(); env.reset(); sc.reset() }
+    override func render(_ b: StereoBlock) {
+        guard on(I.inSw) else { gainReductionDB = 0; return }
+        var worst: Float = 0
+        let mix = p(I.mix) / 100, useSC = p(I.hpf) > 61
+        for i in 0..<b.frames {
+            let l = b.left[i] * inGain, r = b.right[i] * inGain
+            var dl = l, dr = r
+            if useSC { dl = sc.l.process(dl); dr = sc.r.process(dr) }
+            let level = env.process(max(abs(dl), abs(dr)))
+            let g = gc.gainDB(forLevelDB: linToDb(level))
+            if -g > worst { worst = -g }
+            let lin = dbToLin(g)
+            let wl = Shaper.tanhFast(l * lin * 0.9) * 1.1 * outGain, wr = Shaper.tanhFast(r * lin * 0.9) * 1.1 * outGain
+            b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
+        }
+        gainReductionDB = worst
+    }
+}
+
+// MARK: GLOW — optical compressor
+
+final class GlowModule: ModuleBase {
+    enum I { static let peak = 0, gain = 1, mode = 2, mix = 3, inSw = 4 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical compressor", category: .dynamics,
+        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth"],
+        parameters: [.num("glow.peak", "PEAK REDUCTION", 0, 40, 15), .db("glow.gain", "GAIN", -10, 40, 10),
+                     .steps("glow.mode", label: "MODE", names: ["COMP", "LIMIT"], defaultIndex: 0), .pct("glow.mix", "MIX", 100),
+                     .toggle("glow.in", label: "IN", defaultOn: true)],
+        dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
+    private var env = EnvelopeFollower()
+    private var cell: Float = 0
+    private var gc = GainComputer()
+    private var makeup: Float = 1
+    override func update() {
+        env.set(attack: 0.01, release: 0.06, sampleRate: sampleRate)
+        gc.thresholdDB = -p(I.peak)
+        gc.ratio = step(I.mode) == 0 ? 3 : 12
+        gc.kneeDB = 12
+        makeup = dbToLin(p(I.gain) - 10)
+    }
+    override func reset() { super.reset(); env.reset(); cell = 0 }
+    override func render(_ b: StereoBlock) {
+        guard on(I.inSw) else { gainReductionDB = 0; return }
+        var worst: Float = 0
+        let mix = p(I.mix) / 100
+        let slow = Float(exp(-1 / (1.5 * sampleRate))), fast = Float(exp(-1 / (0.08 * sampleRate)))
+        for i in 0..<b.frames {
+            let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
+            let want = -gc.gainDB(forLevelDB: linToDb(level))
+            if want > cell { cell = want + fast * (cell - want) } else { cell = want + (cell > 3 ? slow : fast) * (cell - want) }
+            if cell > worst { worst = cell }
+            let lin = dbToLin(-cell) * makeup
+            b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
+        }
+        gainReductionDB = worst
+    }
+}
+
+// MARK: SCULPT — 4-band equaliser
+
+final class SculptModule: ModuleBase {
+    enum I { static let input = 0, output = 1, hfF = 2, hfG = 3, hfShelf = 4, hmF = 5, hmG = 6, hmBell = 7, lmF = 8, lmG = 9, lmBell = 10, lfF = 11, lfG = 12, lfShelf = 13 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.sculpt", displayName: "SCULPT", subtitle: "4 band equaliser", category: .eq,
+        searchTags: ["eq", "equalizer", "4 band", "shelf", "bell", "parametric"],
+        parameters: [.db("sculpt.input", "INPUT", -24, 24, 0), .db("sculpt.output", "OUTPUT", -24, 24, 0),
+                     .hz("sculpt.hf.freq", "HF HZ", 3000, 12000, 6000), .db("sculpt.hf.gain", "HF", -15, 15, 0), .toggle("sculpt.hf.shelf", label: "SHELF", defaultOn: true),
+                     .hz("sculpt.hm.freq", "HM HZ", 800, 3000, 1500), .db("sculpt.hm.gain", "HM", -15, 15, 0), .toggle("sculpt.hm.bell", label: "BELL", defaultOn: true),
+                     .hz("sculpt.lm.freq", "LM HZ", 200, 800, 400), .db("sculpt.lm.gain", "LM", -15, 15, 0), .toggle("sculpt.lm.bell", label: "BELL", defaultOn: true),
+                     .hz("sculpt.lf.freq", "LF HZ", 30, 120, 60), .db("sculpt.lf.gain", "LF", -15, 15, 0), .toggle("sculpt.lf.shelf", label: "SHELF", defaultOn: true)],
+        dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
+    private var hf = StereoBiquad(), hm = StereoBiquad(), lm = StereoBiquad(), lf = StereoBiquad()
+    private var inG: Float = 1, outG: Float = 1
+    override func update() {
+        hf.set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
+        hm.set(on(I.hmBell) ? .peak : .highShelf, frequency: Double(p(I.hmF)), q: 0.9, gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
+        lm.set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: 0.9, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
+        lf.set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
+        inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
+    }
+    override func reset() { super.reset(); hf.reset(); hm.reset(); lm.reset(); lf.reset() }
+    override func render(_ b: StereoBlock) {
+        for i in 0..<b.frames {
+            let l = b.left[i] * inG, r = b.right[i] * inG
+            b.left[i] = lf.l.process(lm.l.process(hm.l.process(hf.l.process(l)))) * outG
+            b.right[i] = lf.r.process(lm.r.process(hm.r.process(hf.r.process(r)))) * outG
+        }
+    }
+}
+
+// MARK: PRESS — VCA compressor
+
+final class PressModule: ModuleBase {
+    enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, mix = 5 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.press", displayName: "PRESS", subtitle: "VCA compressor", category: .dynamics,
+        searchTags: ["compressor", "vca", "channel", "dynamics"],
+        parameters: [.db("press.input", "INPUT", -24, 24, 0), .db("press.output", "OUTPUT", -24, 24, 0),
+                     .ms("press.attack", "ATTACK", 0.1, 10, 3), .ms("press.release", "RELEASE", 50, 1000, 150),
+                     .steps("press.ratio", label: "RATIO", names: ["2:1", "4:1", "8:1", "12:1"], defaultIndex: 1), .pct("press.mix", "MIX", 100)],
+        dryWetIsCorrelated: true, make: { PressModule(descriptor: PressModule.descriptor) })
+    private var env = EnvelopeFollower()
+    private var gc = GainComputer()
+    private var inG: Float = 1, outG: Float = 1
+    override func update() {
+        env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
+        gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 6
+        inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
+    }
+    override func reset() { super.reset(); env.reset() }
+    override func render(_ b: StereoBlock) {
+        var worst: Float = 0
+        let mix = p(I.mix) / 100
+        for i in 0..<b.frames {
+            let l = b.left[i] * inG, r = b.right[i] * inG
+            let level = env.process(max(abs(l), abs(r)))
+            let g = gc.gainDB(forLevelDB: linToDb(level))
+            if -g > worst { worst = -g }
+            let lin = dbToLin(g) * outG
+            b.left[i] = lerp(b.left[i], l * lin, mix); b.right[i] = lerp(b.right[i], r * lin, mix)
+        }
+        gainReductionDB = worst
+    }
+}
+
+// MARK: SIBIL — de-esser
+
+final class SibilModule: ModuleBase {
+    enum I { static let frequency = 0, threshold = 1, range = 2, listen = 3, split = 4 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.sibil", displayName: "SIBIL", subtitle: "De-esser", category: .dynamics,
+        searchTags: ["de-esser", "deesser", "sibilance", "vocal", "ess"],
+        parameters: [.hz("sibil.frequency", "FREQUENCY", 2000, 12000, 6500), .db("sibil.threshold", "THRESHOLD", -40, 0, -20),
+                     .db("sibil.range", "RANGE", 0, 24, 12), .toggle("sibil.listen", label: "LISTEN"), .toggle("sibil.split", label: "SPLIT")],
+        dryWetIsCorrelated: true, make: { SibilModule(descriptor: SibilModule.descriptor) })
+    private var detect = StereoBiquad(), band = StereoBiquad()
+    private var env = EnvelopeFollower()
+    override func update() {
+        detect.set(.bandpass, frequency: Double(p(I.frequency)), q: 1.2, sampleRate: sampleRate)
+        band.set(.highpass, frequency: Double(p(I.frequency)) * 0.7, q: 0.707, sampleRate: sampleRate)
+        env.set(attack: 0.0005, release: 0.04, sampleRate: sampleRate)
+    }
+    override func reset() { super.reset(); detect.reset(); band.reset(); env.reset() }
+    override func render(_ b: StereoBlock) {
+        var worst: Float = 0
+        let listen = on(I.listen), split = on(I.split), thr = p(I.threshold), range = p(I.range)
+        for i in 0..<b.frames {
+            let dl = detect.l.process(b.left[i]), dr = detect.r.process(b.right[i])
+            let level = linToDb(env.process(max(abs(dl), abs(dr))) + 1e-7)
+            let cut = -min(range, max(0, level - thr) * 2)          // dB
+            if -cut > worst { worst = -cut }
+            let k = 1 - dbToLin(cut)
+            if listen { b.left[i] = dl * k; b.right[i] = dr * k; continue }
+            if split {
+                // Split band: only the band above the frequency is reduced.
+                let hl = band.l.process(b.left[i]), hr = band.r.process(b.right[i])
+                b.left[i] -= hl * k; b.right[i] -= hr * k
+            } else {
+                // Wideband: the whole signal ducks by the cut.
+                let g = 1 - k
+                b.left[i] *= g; b.right[i] *= g
+            }
+        }
+        gainReductionDB = worst
+    }
+}
+
+// MARK: SPACE — studio reverb
+
+final class SpaceModule: ModuleBase {
+    enum I { static let size = 0, decay = 1, predelay = 2, damp = 3, width = 4, mix = 5, type = 6 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.space", displayName: "SPACE", subtitle: "Studio reverb", category: .reverb,
+        searchTags: ["reverb", "hall", "room", "plate", "space", "ambience"],
+        parameters: [.num("space.size", "SIZE", 0, 10, 5), .num("space.decay", "DECAY", 0, 10, 5), .ms("space.predelay", "PRE-DELAY", 0, 250, 20, log: false),
+                     .num("space.damp", "DAMP", 0, 10, 4), .num("space.width", "WIDTH", 0, 10, 10), .pct("space.mix", "MIX", 30),
+                     .steps("space.type", label: "TYPE", names: ["ROOM", "HALL", "PLATE"], defaultIndex: 1)],
+        dryWetIsCorrelated: false, make: { SpaceModule(descriptor: SpaceModule.descriptor) })
+    private let tanks = [ReverbTank(), ReverbTank(), ReverbTank()]
+    private let pre = DelayLine(), preR = DelayLine()
+    private var sizeLP = StereoBiquad()
+    /// Decay time the readout shows (seconds), from DECAY and SIZE.
+    private(set) var decaySeconds: Float = 2
+    override func setup() {
+        pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
+        tanks[0].prepare(sampleRate: sampleRate, sizeScale: 0.7); tanks[1].prepare(sampleRate: sampleRate, sizeScale: 1.4); tanks[2].prepare(sampleRate: sampleRate, sizeScale: 0.55)
+    }
+    override func update() {
+        // SIZE lengthens the decay and darkens the room; DECAY sets feedback.
+        let fb = 0.62 + p(I.decay) / 10 * 0.36 + p(I.size) / 10 * 0.02
+        for t in tanks { t.set(feedback: min(0.985, fb), damp: p(I.damp) / 10 * 0.8) }
+        sizeLP.set(.lowpass, frequency: 20000 - Double(p(I.size)) * 1200, q: 0.6, sampleRate: sampleRate)
+        decaySeconds = 0.2 * powf(50, (p(I.decay) + p(I.size) * 0.3) / 13)
+    }
+    override func reset() { super.reset(); tanks.forEach { $0.reset() }; pre.reset(); preR.reset(); sizeLP.reset() }
+    override func render(_ b: StereoBlock) {
+        let tank = tanks[step(I.type)]
+        let mix = p(I.mix) / 100, pd = Float(Double(p(I.predelay)) / 1000 * sampleRate), w = p(I.width) / 10
+        for i in 0..<b.frames {
+            let l = b.left[i], r = b.right[i]
+            pre.push(l); preR.push(r)
+            var (wl, wr) = tank.process(pre.read(max(1, pd)), preR.read(max(1, pd)))
+            wl = sizeLP.l.process(wl); wr = sizeLP.r.process(wr)
+            let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
+            b.left[i] = lerp(l, m + s, mix); b.right[i] = lerp(r, m - s, mix)
+        }
+    }
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = decaySeconds }
+}
+
+// MARK: FOLLOW — envelope filter
+
+final class FollowModule: ModuleBase {
+    enum I { static let cutoff = 0, resonance = 1, depth = 2, attack = 3, release = 4, type = 5, input = 6, output = 7 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.follow", displayName: "FOLLOW", subtitle: "Envelope filter", category: .filter,
+        searchTags: ["envelope", "filter", "auto wah", "funk", "touch"],
+        parameters: [.hz("follow.cutoff", "CUTOFF", 20, 20000, 300), .num("follow.resonance", "RESONANCE", 0, 10, 4), .num("follow.depth", "ENV DEPTH", 0, 10, 5),
+                     .ms("follow.attack", "ATTACK", 0.1, 100, 10), .ms("follow.release", "RELEASE", 10, 1000, 150),
+                     .steps("follow.type", label: "FILTER TYPE", names: ["LP", "BP", "HP"], defaultIndex: 1),
+                     .db("follow.input", "INPUT", -12, 12, 0), .db("follow.output", "OUTPUT", -12, 12, 0)],
+        dryWetIsCorrelated: true, make: { FollowModule(descriptor: FollowModule.descriptor) })
+    private var filt = StereoBiquad()
+    private var env = EnvelopeFollower()
+    private var lastF: Double = 0
+    private var inG: Float = 1, outG: Float = 1
+    override func update() { env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate); inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output)) }
+    override func reset() { super.reset(); filt.reset(); env.reset() }
+    override func render(_ b: StereoBlock) {
+        let kind: Biquad.Kind = [.lowpass, .bandpass, .highpass][step(I.type)]
+        let base = Double(p(I.cutoff)), depth = Double(p(I.depth)) / 10 * 4, q = 0.5 + Double(p(I.resonance)) * 1.1
+        var i = 0
+        while i < b.frames {
+            let n = min(16, b.frames - i)
+            var pk: Float = 0
+            for k in i..<(i + n) { b.left[k] *= inG; b.right[k] *= inG; pk = max(pk, abs(b.left[k]), abs(b.right[k])) }
+            let e = Double(env.process(pk))
+            let f = min(sampleRate * 0.45, base * pow(2, depth * min(1, e * 3)))
+            if abs(f - lastF) > 1 { filt.set(kind, frequency: f, q: q, sampleRate: sampleRate); lastF = f }
+            for k in i..<(i + n) { b.left[k] = filt.l.process(b.left[k]) * outG; b.right[k] = filt.r.process(b.right[k]) * outG }
+            i += n
+        }
+    }
+}
+
+// MARK: VOWEL — formant filter
+
+final class VowelModule: ModuleBase {
+    enum I { static let morph = 0, resonance = 1, shift = 2, envAmount = 3, attack = 4, mix = 5, input = 6, output = 7 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.vowel", displayName: "VOWEL", subtitle: "Formant filter", category: .filter,
+        searchTags: ["formant", "vowel", "talk", "filter", "vocal"],
+        parameters: [.num("vowel.morph", "VOWEL MORPH", 0, 4, 2), .num("vowel.resonance", "RESONANCE", 0, 10, 6), .num("vowel.shift", "FORMANT SHIFT", -12, 12, 0),
+                     .num("vowel.env", "ENV AMOUNT", 0, 10, 0), .ms("vowel.attack", "ATTACK", 1, 100, 10), .pct("vowel.mix", "DRY / WET", 100),
+                     .db("vowel.input", "INPUT", -12, 12, 0), .db("vowel.output", "OUTPUT", -12, 12, 0)],
+        dryWetIsCorrelated: true, make: { VowelModule(descriptor: VowelModule.descriptor) })
+    // Dial order clockwise around the printed knob: U, E, A (top, the centre), I, O.
+    private static let table: [[Double]] = [[440, 1020, 2240], [530, 1840, 2480], [730, 1090, 2440], [390, 1990, 2550], [570, 840, 2410]]
+    private var f1 = StereoBiquad(), f2 = StereoBiquad(), f3 = StereoBiquad()
+    private var env = EnvelopeFollower()
+    private var inG: Float = 1, outG: Float = 1
+    private var lastMorph: Float = -1
+    private func retune(morph v: Float) {
+        let a = Int(floor(v)), bIdx = min(4, a + 1), t = Double(v - Float(a))
+        let shift = pow(2, Double(p(I.shift)) / 12)
+        func f(_ k: Int) -> Double { (VowelModule.table[a][k] + (VowelModule.table[bIdx][k] - VowelModule.table[a][k]) * t) * shift }
+        let q = 2 + Double(p(I.resonance)) * 1.8
+        f1.set(.bandpass, frequency: f(0), q: q, sampleRate: sampleRate); f2.set(.bandpass, frequency: f(1), q: q, sampleRate: sampleRate); f3.set(.bandpass, frequency: f(2), q: q, sampleRate: sampleRate)
+    }
+    override func update() { env.set(attack: Double(p(I.attack)) / 1000, release: 0.15, sampleRate: sampleRate); inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output)); retune(morph: p(I.morph)); lastMorph = p(I.morph) }
+    override func reset() { super.reset(); f1.reset(); f2.reset(); f3.reset(); env.reset() }
+    override func render(_ b: StereoBlock) {
+        let mix = p(I.mix) / 100, envAmt = p(I.envAmount) / 10
+        var i = 0
+        while i < b.frames {
+            let n = min(32, b.frames - i)
+            if envAmt > 0.001 {
+                var pk: Float = 0
+                for k in i..<(i + n) { pk = max(pk, abs(b.left[k]), abs(b.right[k])) }
+                let m = min(4, max(0, p(I.morph) + env.process(pk) * envAmt * 4))
+                if abs(m - lastMorph) > 0.01 { retune(morph: m); lastMorph = m }
+            }
+            for k in i..<(i + n) {
+                let l = b.left[k] * inG, r = b.right[k] * inG
+                let wl = (f1.l.process(l) + f2.l.process(l) * 0.7 + f3.l.process(l) * 0.4) * 2
+                let wr = (f1.r.process(r) + f2.r.process(r) * 0.7 + f3.r.process(r) * 0.4) * 2
+                b.left[k] = lerp(l, wl, mix) * outG; b.right[k] = lerp(r, wr, mix) * outG
+            }
+            i += n
+        }
+    }
+}
+
+// MARK: CRUSH — bitcrusher
+
+final class CrushModule: ModuleBase {
+    enum I { static let bits = 0, rate = 1, drive = 2, mix = 3, lowpass = 4, mode = 5, antiAlias = 6 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.crush", displayName: "CRUSH", subtitle: "Bitcrusher", category: .distortion,
+        searchTags: ["bitcrusher", "lofi", "crush", "sample rate", "8 bit"],
+        parameters: [.num("crush.bits", "BITS", 1, 16, 12), .hz("crush.rate", "RATE", 100, 44000, 11000), .num("crush.drive", "DRIVE", 0, 10, 2), .pct("crush.mix", "MIX", 100),
+                     .hz("crush.lowpass", "LOW PASS", 20, 20000, 20000), .steps("crush.mode", label: "MODE", names: ["CLEAN", "DIRTY"], defaultIndex: 1),
+                     .toggle("crush.antialias", label: "ANTI-ALIAS", defaultOn: true)],
+        dryWetIsCorrelated: true, make: { CrushModule(descriptor: CrushModule.descriptor) })
+    private var phase: Double = 0
+    private var holdL: Float = 0, holdR: Float = 0
+    private var lp = StereoBiquad(), aa = StereoBiquad()
+    override func update() {
+        lp.set(.lowpass, frequency: Double(p(I.lowpass)), q: 0.7, sampleRate: sampleRate)
+        aa.set(.lowpass, frequency: min(sampleRate * 0.45, Double(p(I.rate)) * 0.45), q: 0.7, sampleRate: sampleRate)
+    }
+    override func reset() { super.reset(); lp.reset(); aa.reset() }
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = p(I.rate) / 1000 }
+    override func render(_ b: StereoBlock) {
+        let steps = powf(2, p(I.bits) - 1), inc = Double(p(I.rate)) / sampleRate, mix = p(I.mix) / 100
+        let drive = 1 + p(I.drive) * 0.6, dirty = step(I.mode) == 1, antiAlias = on(I.antiAlias), useLP = p(I.lowpass) < 19900
+        for i in 0..<b.frames {
+            var l = b.left[i] * drive, r = b.right[i] * drive
+            if antiAlias { l = aa.l.process(l); r = aa.r.process(r) }
+            phase += inc
+            if phase >= 1 {
+                phase -= 1
+                holdL = (l * steps).rounded() / steps; holdR = (r * steps).rounded() / steps
+                if dirty { holdL = Shaper.fuzz(holdL); holdR = Shaper.fuzz(holdR) }
+            }
+            var wl = holdL / drive, wr = holdR / drive
+            if useLP { wl = lp.l.process(wl); wr = lp.r.process(wr) }
+            b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
+        }
+    }
+}
+
+// MARK: OVER — overdrive
+
+final class OverModule: ModuleBase {
+    enum I { static let drive = 0, tone = 1, level = 2, circuit = 3, mix = 4 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.over", displayName: "OVER", subtitle: "Overdrive", category: .distortion,
+        searchTags: ["overdrive", "tube", "diode", "distortion", "guitar"],
+        parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .num("over.tone", "TONE", 0, 10, 5), .num("over.level", "LEVEL", 0, 10, 5),
+                     .steps("over.circuit", label: "CIRCUIT", names: ["TUBE", "DIODE"], defaultIndex: 0), .pct("over.mix", "DRY / WET", 100)],
+        dryWetIsCorrelated: true, make: { OverModule(descriptor: OverModule.descriptor) })
+    private var tone = StereoBiquad(), pre = StereoBiquad()
+    private var dc = DCBlocker(), dc2 = DCBlocker()
+    private var driveEnv = EnvelopeFollower()
+    private(set) var driveLevel: Float = 0
+    override func update() {
+        tone.set(.lowpass, frequency: 800 * pow(16, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
+        pre.set(.highpass, frequency: 80, q: 0.7, sampleRate: sampleRate)
+        driveEnv.set(attack: 0.005, release: 0.3, sampleRate: sampleRate)
+    }
+    override func reset() { super.reset(); tone.reset(); pre.reset(); dc.reset(); dc2.reset(); driveEnv.reset() }
+    override func render(_ b: StereoBlock) {
+        let d = 1 + p(I.drive) * p(I.drive) * 0.8, o = p(I.level) / 10 * 0.9, diode = step(I.circuit) == 1, mix = p(I.mix) / 100
+        var pk: Float = 0
+        for i in 0..<b.frames {
+            var l = pre.l.process(b.left[i]) * d, r = pre.r.process(b.right[i]) * d
+            pk = max(pk, driveEnv.process(max(abs(l), abs(r))))
+            if diode { l = Shaper.fuzz(l); r = Shaper.fuzz(r) } else { l = Shaper.tube(l, bias: 0.15); r = Shaper.tube(r, bias: 0.15) }
+            let wl = tone.l.process(dc.process(l)) * o, wr = tone.r.process(dc2.process(r)) * o
+            b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
+        }
+        driveLevel = pk
+    }
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = linToDb(driveLevel + 1e-6) }
+}
+
+// MARK: SPRING — spring reverb
+
+final class SpringModule: ModuleBase {
+    enum I { static let tension = 0, decay = 1, tone = 2, mix = 3, predelay = 4, input = 5, tank = 6 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.spring", displayName: "SPRING", subtitle: "Spring reverb", category: .reverb,
+        searchTags: ["spring", "reverb", "guitar", "surf", "drip", "tank"],
+        parameters: [.num("spring.tension", "TENSION", 0, 10, 5), .num("spring.decay", "DECAY", 0, 10, 5), .num("spring.tone", "TONE", 0, 10, 5),
+                     .num("spring.mix", "MIX", 0, 10, 3), .ms("spring.predelay", "PRE-DELAY", 0, 250, 0, log: false), .db("spring.input", "INPUT", -12, 12, 0),
+                     .toggle("spring.tank", label: "TANK")],
+        dryWetIsCorrelated: false, make: { SpringModule(descriptor: SpringModule.descriptor) })
+    private let springs = (0..<3).map { _ in DelayLine() }
+    private var ap = (0..<6).map { _ in AllpassFilter() }
+    private var band = Biquad(), lp = Biquad()
+    private let pre = DelayLine()
+    private var fbL: Float = 0
+    private var lfo = LFO()
+    private var kick: Float = 0
+    private var tankWas = false
+    override func setup() {
+        for s in springs { s.prepare(maxSeconds: 0.1, sampleRate: sampleRate) }
+        pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
+        for (i, a) in ap.enumerated() { a.prepare(length: Int(sampleRate * (0.0017 + Double(i) * 0.0011))); a.feedback = 0.7 }
+        band.set(.bandpass, frequency: 2200, q: 0.5, sampleRate: sampleRate)
+        lfo.set(rateHz: 0.3, sampleRate: sampleRate)
+    }
+    override func update() {
+        lp.set(.lowpass, frequency: 1500 * pow(6, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
+        let t = on(I.tank)
+        if t && !tankWas { kick = 1 }          // a rising TANK = a kick to the springs
+        tankWas = t
+    }
+    override func reset() { super.reset(); springs.forEach { $0.reset() }; ap.forEach { $0.reset() }; band.reset(); lp.reset(); pre.reset(); fbL = 0 }
+    override func render(_ b: StereoBlock) {
+        let mix = p(I.mix) / 10, decay = 0.5 + p(I.decay) / 10 * 0.45, inG = dbToLin(p(I.input))
+        let base = Float(sampleRate) * (0.028 + (1 - p(I.tension) / 10) * 0.03), pd = Float(Double(p(I.predelay)) / 1000 * sampleRate)
+        for i in 0..<b.frames {
+            pre.push((b.left[i] + b.right[i]) * 0.5 * inG)
+            var x = pre.read(max(1, pd)) + fbL * decay
+            if kick > 0.001 { x += Float.random(in: -1...1) * kick; kick *= 0.9995 }
+            for k in 0..<6 { x = ap[k].process(x) }
+            let wobble = lfo.next() * 2
+            springs[0].push(x); springs[1].push(x); springs[2].push(x)
+            let sum = (springs[0].read(base + wobble) + springs[1].read(base * 1.13 - wobble) + springs[2].read(base * 1.27)) / 3
+            fbL = lp.process(sum)
+            let wet = lerp(fbL, band.process(fbL) * 2, 0.4)
+            b.left[i] = lerp(b.left[i], wet, mix); b.right[i] = lerp(b.right[i], wet, mix)
+        }
+    }
+}
+
+// MARK: PLATE — plate reverb
+
+final class PlateModule: ModuleBase {
+    enum I { static let decay = 0, predelay = 1, damp = 2, width = 3, mix = 4, input = 5, output = 6 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.plate", displayName: "PLATE", subtitle: "Plate reverb", category: .reverb,
+        searchTags: ["plate", "reverb", "vocal", "bright"],
+        parameters: [.num("plate.decay", "DECAY", 0, 10, 5), .num("plate.predelay", "PRE-DELAY", 0, 10, 1), .num("plate.damp", "DAMP", 0, 10, 3),
+                     .num("plate.width", "WIDTH", 0, 10, 10), .num("plate.mix", "MIX", 0, 10, 3), .db("plate.input", "INPUT", -12, 12, 0), .db("plate.output", "OUTPUT", -12, 12, 0)],
+        dryWetIsCorrelated: false, make: { PlateModule(descriptor: PlateModule.descriptor) })
+    private let tank = ReverbTank()
+    private let pre = DelayLine(), preR = DelayLine()
+    private var bright = StereoBiquad()
+    private var diffuse = [AllpassFilter(), AllpassFilter()]
+    private(set) var decaySeconds: Float = 2
+    override func setup() {
+        tank.prepare(sampleRate: sampleRate, sizeScale: 0.55)
+        pre.prepare(maxSeconds: 0.15, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.15, sampleRate: sampleRate)
+        diffuse[0].prepare(length: Int(sampleRate * 0.0043)); diffuse[1].prepare(length: Int(sampleRate * 0.0071)); diffuse[0].feedback = 0.62; diffuse[1].feedback = 0.62
+        bright.set(.highShelf, frequency: 3000, q: 0.7, gainDB: 2, sampleRate: sampleRate)
+    }
+    override func update() { tank.set(feedback: 0.7 + p(I.decay) / 10 * 0.28, damp: p(I.damp) / 10 * 0.6); decaySeconds = 0.5 * powf(16, p(I.decay) / 10) }
+    override func reset() { super.reset(); tank.reset(); pre.reset(); preR.reset(); bright.reset(); diffuse[0].reset(); diffuse[1].reset() }
+    override func render(_ b: StereoBlock) {
+        let mix = p(I.mix) / 10, pd = Float(Double(p(I.predelay)) / 10 * 0.12 * sampleRate), w = p(I.width) / 10, inG = dbToLin(p(I.input)), outG = dbToLin(p(I.output))
+        for i in 0..<b.frames {
+            let l = b.left[i] * inG, r = b.right[i] * inG
+            pre.push(l); preR.push(r)
+            let inL = diffuse[1].process(diffuse[0].process(pre.read(max(1, pd)))), inR = preR.read(max(1, pd))
+            var (wl, wr) = tank.process(inL, inR)
+            wl = bright.l.process(wl); wr = bright.r.process(wr)
+            let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
+            b.left[i] = lerp(l, m + s, mix) * outG; b.right[i] = lerp(r, m - s, mix) * outG
+        }
+    }
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = decaySeconds }
+}
+
+// MARK: SWEEP — phaser
+
+final class SweepModule: ModuleBase {
+    enum I { static let rate = 0, depth = 1, feedback = 2, stages = 3, mix = 4 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.sweep", displayName: "SWEEP", subtitle: "Phaser", category: .modulation,
+        searchTags: ["phaser", "phase", "sweep", "stages"],
+        parameters: [.num("sweep.rate", "RATE", 0.1, 10, 0.5), .num("sweep.depth", "DEPTH", 0, 10, 7), .num("sweep.feedback", "FEEDBACK", 0, 10, 3),
+                     .steps("sweep.stages", label: "STAGES", names: ["4", "8", "12"], defaultIndex: 1), .num("sweep.mix", "MIX", 0, 10, 5)],
+        dryWetIsCorrelated: true, make: { SweepModule(descriptor: SweepModule.descriptor) })
+    private var apL = [Biquad](repeating: Biquad(), count: 12), apR = [Biquad](repeating: Biquad(), count: 12)
+    private var lfo = LFO()
+    private var fbL: Float = 0, fbR: Float = 0
+    private var counter = 0
+    private(set) var lfoValue: Float = 0
+    override func update() { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate) }
+    override func reset() { super.reset(); for i in 0..<12 { apL[i].reset(); apR[i].reset() }; fbL = 0; fbR = 0 }
+    override func render(_ b: StereoBlock) {
+        let stages = [4, 8, 12][step(I.stages)], mix = p(I.mix) / 10, fb = p(I.feedback) / 10 * 0.9, depth = Double(p(I.depth)) / 10
+        for i in 0..<b.frames {
+            let m = Double(lfo.next())
+            counter += 1
+            if counter >= 8 {
+                counter = 0
+                let f = 800 * pow(4, m * depth)
+                for k in 0..<stages { let fk = f * (1 + Double(k) * 0.08); apL[k].set(.allpass, frequency: fk, q: 0.5, sampleRate: sampleRate); apR[k].set(.allpass, frequency: fk, q: 0.5, sampleRate: sampleRate) }
+                lfoValue = Float(m)
+            }
+            var l = b.left[i] + fbL * fb, r = b.right[i] + fbR * fb
+            for k in 0..<stages { l = apL[k].process(l); r = apR[k].process(r) }
+            fbL = l; fbR = r
+            b.left[i] = lerp(b.left[i], (b.left[i] + l) * 0.5, mix); b.right[i] = lerp(b.right[i], (b.right[i] + r) * 0.5, mix)
+        }
+    }
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = lfoValue }
+}
+
+// MARK: FLANGE — flanger
+
+final class FlangeModule: ModuleBase {
+    enum I { static let rate = 0, depth = 1, delay = 2, feedback = 3, mix = 4, polarity = 5, sync = 6 }
+    static let descriptor = ProcessorDescriptor(
+        typeID: "danger.flange", displayName: "FLANGE", subtitle: "Flanger", category: .modulation,
+        searchTags: ["flanger", "flange", "jet", "modulation"],
+        parameters: [.num("flange.rate", "RATE", 0.01, 5, 0.3), .num("flange.depth", "DEPTH", 0, 10, 6), .num("flange.delay", "DELAY", 0, 10, 2),
+                     .num("flange.feedback", "FEEDBACK", 0, 10, 4), .num("flange.mix", "MIX", 0, 10, 5),
+                     .steps("flange.polarity", label: "POLARITY", names: ["NORM", "INV"], defaultIndex: 0), .toggle("flange.sync", label: "SYNC")],
+        dryWetIsCorrelated: true, make: { FlangeModule(descriptor: FlangeModule.descriptor) })
+    private let dl = DelayLine(), dr = DelayLine()
+    private var lfo = LFO()
+    private var fbL: Float = 0, fbR: Float = 0
+    override func setup() { dl.prepare(maxSeconds: 0.03, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.03, sampleRate: sampleRate) }
+    override func update() {
+        let hz = on(I.sync) ? ModuleClock.tempo / 60 / 4 : Double(p(I.rate))      // SYNC = one sweep per bar
+        lfo.set(rateHz: hz, sampleRate: sampleRate)
+    }
+    override func reset() { super.reset(); dl.reset(); dr.reset(); fbL = 0; fbR = 0 }
+    override func render(_ b: StereoBlock) {
+        let mix = p(I.mix) / 10, fb = p(I.feedback) / 10 * 0.9 * (step(I.polarity) == 1 ? -1 : 1), depth = p(I.depth) / 10
+        let base = Float((0.2 + Double(p(I.delay))) / 1000 * sampleRate)
+        for i in 0..<b.frames {
+            let m = (lfo.next() + 1) * 0.5
+            let d = max(1, base + base * 4 * depth * m)
+            dl.push(b.left[i] + fbL * fb); dr.push(b.right[i] + fbR * fb)
+            fbL = dl.read(d); fbR = dr.read(d * 1.02)
+            b.left[i] = lerp(b.left[i], (b.left[i] + fbL) * 0.6, mix); b.right[i] = lerp(b.right[i], (b.right[i] + fbR) * 0.6, mix)
+        }
+    }
+}

@@ -33,7 +33,7 @@ struct PluginWindowView: View {
                 stock.makeFace()
                     .background(Color.black)
             } else if let module {
-                ModuleFace500(instanceID: instanceID, descriptor: module)
+                ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: 640)
                     .padding(24)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)

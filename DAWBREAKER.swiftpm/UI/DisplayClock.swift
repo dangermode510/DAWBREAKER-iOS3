@@ -200,11 +200,13 @@ final class ModuleMeter: ObservableObject {
     @Published private(set) var effectiveWet: Double = 1
     @Published private(set) var detectedHz: Double = 0
     @Published private(set) var referenceHz: Double = 440
+    @Published private(set) var readout: Double = 0
 
     func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool) {
         if fresh {
             if abs(Double(t.detectedHz) - detectedHz) > 0.5 { detectedHz = Double(t.detectedHz) }
             if abs(Double(t.referenceHz) - referenceHz) > 0.01 { referenceHz = Double(t.referenceHz) }
+            if abs(Double(t.readout) - readout) > 0.005 { readout = Double(t.readout) }
         }
         let peak = fresh ? Gain.decibels(fromLinear: Double(max(t.peakLeft, t.peakRight))) : -90
         let next = peak >= outputDecibels ? peak : max(outputDecibels - 20 * dt, max(peak, -90))

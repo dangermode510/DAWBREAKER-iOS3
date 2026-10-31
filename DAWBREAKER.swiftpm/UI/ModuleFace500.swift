@@ -21,8 +21,9 @@ struct ModuleFace500: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    init(instanceID: UUID, descriptor: ProcessorDescriptor) {
+    init(instanceID: UUID, descriptor: ProcessorDescriptor, approvedHeight: CGFloat = 420) {
         self.instanceID = instanceID
+        self.approvedHeight = approvedHeight
         parameters = descriptor.parameters
         categoryLabel = descriptor.category.rawValue
         tint = ModuleFace500.tint(for: descriptor.category)
@@ -37,6 +38,7 @@ struct ModuleFace500: View {
         parameters = descriptor.parameters
         categoryLabel = "MIDI FX · " + descriptor.category.rawValue
         tint = Hardware.capGreen
+        approvedHeight = 420
         showsLevel = false
         showsGR = false
         showsPitch = false
@@ -47,8 +49,20 @@ struct ModuleFace500: View {
     private var switches: [ParameterSpec] { parameters.filter { $0.isSwitch } }
 
     var body: some View {
+        // Approved art exists for this module: the locked 1:1 faceplate, never the generic face.
+        if let layout = ApprovedFaces.layout(for: typeID), let d = EffectCatalog.descriptor(for: typeID) {
+            ApprovedFaceView(instanceID: instanceID, layout: layout, descriptor: d, height: approvedHeight)
+        } else {
+            genericBody
+        }
+    }
+
+    /// Height for approved faces: tall in the plug-in window, rack height in the drawer.
+    let approvedHeight: CGFloat
+
+    private var genericBody: some View {
         let meter = clock.meter(module: instanceID)
-        VStack(spacing: 6) {
+        return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Rectangle().fill(tint).frame(width: 4, height: 14)
                 Text(categoryLabel).font(Hardware.label(7)).kerning(1).foregroundStyle(Hardware.dim)

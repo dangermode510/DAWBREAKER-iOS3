@@ -396,6 +396,8 @@ final class Session: ObservableObject {
     }
 
     func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
+        var note = note
+        if project.key.scaleLock { note.pitch = MusicScale.snap(note.pitch, mask: project.key.mask) }   // drawn notes land in key
         edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
         selectedNoteIDs = [note.id]
     }
@@ -421,6 +423,38 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Arrow keys in the piano roll: ±1 semitone, Shift = ±1 octave. With Scale Lock on, a
+    /// semitone step moves to the next note IN the key instead, so notes never leave the scale.
+    func transposeSelectedNotes(regionID: UUID, trackID: UUID, by semitones: Int) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { flash("SELECT NOTES TO TRANSPOSE"); return }
+        let lock = project.key.scaleLock, mask = project.key.mask
+        edit(abs(semitones) >= 12 ? "Transpose octave" : "Transpose") { p in
+            p.update(trackID) { t in
+                t.update(region: regionID) { r in
+                    for i in r.notes.indices where ids.contains(r.notes[i].id) {
+                        var pitch = r.notes[i].pitch + semitones
+                        if lock && abs(semitones) < 12 {
+                            // Walk to the next in-scale pitch in the arrow's direction.
+                            let dir = semitones > 0 ? 1 : -1
+                            pitch = r.notes[i].pitch + dir
+                            while !MusicScale.inScale(pitch, mask: mask) && pitch > 0 && pitch < 127 { pitch += dir }
+                        }
+                        r.notes[i].pitch = max(0, min(127, pitch))
+                    }
+                }
+            }
+        }
+        if let n = project.track(trackID)?.region(regionID)?.notes.first(where: { ids.contains($0.id) }) {
+            liveNoteOn(n.pitch, velocity: n.velocity)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.liveNoteOff(n.pitch) }
+        }
+    }
+
+    func selectAllNotes(regionID: UUID, trackID: UUID) {
+        selectedNoteIDs = Set(project.track(trackID)?.region(regionID)?.notes.map(\.id) ?? [])
+    }
+
     func deleteSelectedNotes(regionID: UUID, trackID: UUID) {
         let ids = selectedNoteIDs
         guard !ids.isEmpty else { return }
@@ -438,7 +472,8 @@ final class Session: ObservableObject {
 
     func pasteNotes(regionID: UUID, trackID: UUID, atBeat: Double) {
         guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
-        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; return n }
+        let lock = project.key.scaleLock, mask = project.key.mask
+        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; if lock { n.pitch = MusicScale.snap(n.pitch, mask: mask) }; return n }
         edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(contentsOf: pasted) } } }
         selectedNoteIDs = Set(pasted.map(\.id))
     }

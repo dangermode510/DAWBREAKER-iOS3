@@ -31,7 +31,13 @@ struct Shortcut: Identifiable {
     }
 
     /// Plain letters are piano keys while musical typing is on, so those stand aside then.
-    var isPlainLetter: Bool { modifiers.isEmpty && key != .space && key != .return && key != .delete && key != "." && key != "," }
+    /// Only unmodified letters and the typing keyboard's punctuation stand aside for musical typing;
+    /// arrows, Space, Return, Delete and every Cmd shortcut keep working in the piano roll.
+    var isPlainLetter: Bool {
+        guard modifiers.isEmpty else { return false }
+        let c = key.character
+        return c.isLetter || c == ";" || c == "'"
+    }
 }
 
 enum ShortcutTable {
@@ -63,6 +69,11 @@ enum ShortcutTable {
         Shortcut(.editing, "Copy selected notes (editor)", "c", .command, label: "Cmd-C"),
         Shortcut(.editing, "Paste notes (editor)", "v", .command, label: "Cmd-V"),
         Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
+        Shortcut(.editing, "Transpose notes up a semitone", .upArrow, label: "↑"),
+        Shortcut(.editing, "Transpose notes down a semitone", .downArrow, label: "↓"),
+        Shortcut(.editing, "Transpose notes up an octave", .upArrow, .shift, label: "Shift-↑"),
+        Shortcut(.editing, "Transpose notes down an octave", .downArrow, .shift, label: "Shift-↓"),
+        Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
         Shortcut(.editing, "Open Project", "o", .command, label: "Cmd-O"),
@@ -134,6 +145,11 @@ struct ShortcutLayer: View {
                 session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
             }
         case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
+        case "Transpose notes up a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 1) }
+        case "Transpose notes down a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -1) }
+        case "Transpose notes up an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 12) }
+        case "Transpose notes down an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -12) }
+        case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":
