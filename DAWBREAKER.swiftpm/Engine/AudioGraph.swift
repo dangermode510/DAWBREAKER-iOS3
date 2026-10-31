@@ -458,7 +458,7 @@ final class AutomationPlan {
 /// One green slot as the audio thread sees it.
 enum MidiStage {
     case au(AUv3Unit)
-    case internal(MidiProcessor)
+    case `internal`(MidiProcessor)
 }
 
 struct ChannelEntry {

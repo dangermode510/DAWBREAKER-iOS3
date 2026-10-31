@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Archive syntax fix (2026-10-31)
+
+- Escaped the `MidiStage.internal` case declaration in `Engine/AudioGraph.swift` with backticks.
+- Manual source check: the only Swift change is the declaration; the existing `.internal(...)` references remain valid. `xcode/generate.py` copies this source into the archive build folder.
+- Verification: the original file matches its Git blob and the corrected file differs by exactly those two backticks. A full Release archive and on-device testing remain pending in Codemagic because Xcode is unavailable in the editing environment.
+
 ## Milestones (from the handoff brief, section I)
 
 | # | Milestone | State |
