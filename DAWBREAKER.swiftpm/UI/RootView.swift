@@ -11,7 +11,7 @@ import UIKit
 //   Tracks Area     the main screen: track headers, ruler, regions
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
-//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B) · Play Surfaces (P) · Mixer (X),
+//   Docks stack like Logic for iPad: Tracks · Editor (E) · Play Surfaces (P) · Plug-ins (B) · Mixer (X),
 //   the mixer always last, on top of the bottom buttons; each dock has its own drag bar
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
@@ -54,6 +54,10 @@ struct RootView: View {
                             dockBar(title: editorTitle, height: $session.editorHeight, close: { session.editorOpen = false })
                             EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
                         }
+                        if session.playSurfaceOpen {
+                            dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false })
+                            PlaySurfaceView().frame(height: CGFloat(session.playHeight) * scale).clipped()
+                        }
                         if session.pluginAreaOpen {
                             dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
                             VStack(spacing: 0) {
@@ -62,12 +66,9 @@ struct RootView: View {
                             }
                             .frame(height: CGFloat(session.pluginHeight) * scale).clipped()
                         }
-                        if session.playSurfaceOpen {
-                            dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false })
-                            PlaySurfaceView().frame(height: CGFloat(session.playHeight) * scale).clipped()
-                        }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
-                        // faders sit at the bottom of the screen; its FX rack opens above the strips.
+                        // faders sit at the bottom of the screen; the Plug-ins window always sits
+                        // directly above it, and its FX rack opens above the strips.
                         if session.mixerPaneOpen {
                             dockBar(title: "MIXER", height: $session.mixerHeight, close: { session.mixerPaneOpen = false })
                             MixerView().frame(height: mixerDockHeight * scale).clipped()
