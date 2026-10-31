@@ -113,7 +113,9 @@ final class Session: ObservableObject {
     private var recordRegionID: UUID?
     /// Piano roll selection (note IDs) in the selected region.
     @Published var selectedNoteIDs: Set<UUID> = []
-    @Published var editorTypingOn = true
+    /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
+    /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
+    @Published var editorTypingOn = false
     @Published var ghostNotesOn = true
     @Published var editorPointsPerBeat: Double = 48
     @Published var editorRowHeight: Double = 16

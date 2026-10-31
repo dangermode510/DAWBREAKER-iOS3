@@ -60,7 +60,23 @@ struct KeyHost: UIViewRepresentable {
             }
         }
 
-        deinit { for o in observers { NotificationCenter.default.removeObserver(o) } }
+        deinit {
+            for o in observers { NotificationCenter.default.removeObserver(o) }
+            reclaimTimer?.invalidate()
+        }
+
+        /// Opening a dock can hand first responder to a new view (a scroll view, a menu), which
+        /// silently cuts the shortcuts off: the second press of X / B / E never arrives. Check a
+        /// few times a second and take the keyboard back unless a text field is being edited.
+        private var reclaimTimer: Timer?
+        override func willMove(toWindow newWindow: UIWindow?) {
+            super.willMove(toWindow: newWindow)
+            reclaimTimer?.invalidate()
+            reclaimTimer = nil
+            if newWindow != nil {
+                reclaimTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { [weak self] _ in self?.reclaimIfNeeded() }
+            }
+        }
 
         /// Take the keyboard back unless a text field has it.
         func reclaimIfNeeded() {
