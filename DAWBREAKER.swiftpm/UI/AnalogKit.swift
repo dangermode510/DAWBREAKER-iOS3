@@ -215,3 +215,20 @@ extension Color {
         return Color(red: Double(r * (1 - amount)), green: Double(g * (1 - amount)), blue: Double(b * (1 - amount)))
     }
 }
+
+// MARK: - Track colours (restored: lost when the Tracks Area was rebuilt)
+
+extension TrackColor {
+    var color: Color {
+        switch self {
+        case .amber: return Analog.vocalAmber
+        case .blue: return Analog.audioBlue
+        case .green: return Analog.midiGreen
+        case .red: return Hardware.capRed
+        case .violet: return Color(red: 0.55, green: 0.38, blue: 0.75)
+        case .teal: return Color(red: 0.20, green: 0.60, blue: 0.62)
+        case .orange: return Color(red: 0.85, green: 0.45, blue: 0.18)
+        case .grey: return Hardware.dim
+        }
+    }
+}
