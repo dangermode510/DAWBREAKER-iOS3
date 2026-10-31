@@ -44,13 +44,16 @@ enum ShortcutTable {
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
         Shortcut(.transport, "Mixer", "m", label: "M"),
+        Shortcut(.transport, "Mixer (X)", "x", label: "X"),
+        Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
+        Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
         Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
         Shortcut(.transport, "Mute (selected track)", "m", .command, label: "Cmd-M"),
         Shortcut(.transport, "Editor (Piano Roll / Step Sequencer / Audio)", "e", label: "E"),
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
-        Shortcut(.transport, "Hide All Plug-in Windows", "v", label: "V"),
+        Shortcut(.transport, "Hide All Plug-in Windows", "v", .shift, label: "Shift-V"),
         Shortcut(.navigation, "Forward 1 bar", ".", label: "."),
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
@@ -108,7 +111,9 @@ struct ShortcutLayer: View {
         case "Metronome On / Off": session.toggleMetronome()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
-        case "Mixer": session.toggleMixerPane()
+        case "Mixer", "Mixer (X)": session.toggleMixerPane()
+        case "Plug-in area (track quick access)": session.togglePluginArea()
+        case "Fader (Inspector channel strip)": session.toggleFader()
         case "Play Surfaces (Keyboard)": session.togglePlaySurface()
         case "Editor (Piano Roll / Step Sequencer / Audio)": session.toggleEditor()
         case "Save Project": session.save(); session.flash("SAVED")

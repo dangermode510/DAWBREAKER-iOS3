@@ -7,7 +7,6 @@ struct TrackInspectorPanel: View {
     @EnvironmentObject var session: Session
     @State private var generalOpen = true
     @State private var moreOpen = false
-    @State private var channelOpen = false
     @State private var nameDraft = ""
     @State private var editingName = false
 
@@ -20,7 +19,7 @@ struct TrackInspectorPanel: View {
                     VStack(spacing: 0) {
                         section("General", open: $generalOpen) { general(track) }
                         section("More", open: $moreOpen) { more(track) }
-                        section("Channel (Danger console)", open: $channelOpen) {
+                        section("Channel strip (fader)", open: $session.inspectorFaderOpen) {
                             TrackInspectorView(channelID: id).frame(height: 420)
                         }
                     }

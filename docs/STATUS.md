@@ -178,3 +178,6 @@ claimed anywhere.
 - Fresh projects open with no tracks. + menu offers Audio / MIDI / stock instruments / every AUv3
   instrument on the iPad; Browser rows drag onto a lane (loads onto that track) or empty space (new track).
 - Metronome moved up beside the transport.
+- Track header column resizes (drag the divider; narrow = number, name, icon only). B opens the
+  plug-in area (track quick access); X also opens the mixer; V opens the Inspector's fader section;
+  Shift-V hides plug-in windows. Smart Controls is a labelled NOT BUILT key for now.

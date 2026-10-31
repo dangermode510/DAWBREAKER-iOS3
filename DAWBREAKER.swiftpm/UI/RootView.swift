@@ -108,7 +108,7 @@ private struct PluginWindowID: Identifiable {
 }
 
 /// The thin grabber between panels: drag to resize, double-tap to close.
-private struct Grabber: View {
+struct Grabber: View {
     enum Axis { case horizontal, vertical }
     let axis: Axis
     let onDrag: (CGFloat) -> Void
@@ -339,7 +339,7 @@ private struct InspectorStrip: View {
             Spacer()
             HStack(spacing: 2) {
                 ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
-                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (X)") } } label: {
+                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (M)") } } label: {
                         Text(title).font(.system(size: 14, weight: .medium))
                             .foregroundStyle(tab == i ? Color.black.opacity(0.85) : Hardware.cream)
                             .padding(.horizontal, 12).frame(height: 32)
@@ -403,10 +403,15 @@ private struct PluginAreaView: View {
                                  onRemove: { if let i = track.rack.slot(withInstance: s.instanceID)?.index { session.removeEffect(channelID: id, at: i) } })
                         }
                         if !track.rack.isFull { addCard("AUDIO FX") { browserKind = .audioEffect } }
-                        HardwareKey(title: "RACK \(track.rack.loadedCount)/8", icon: "slider.vertical.3", height: 28, tint: Hardware.capBlue) {
-                            session.toggleMixerPane(); session.openRack(id, section: .audioEffect)
+                        VStack(spacing: 8) {
+                            HardwareKey(title: "RACK \(track.rack.loadedCount)/8", icon: "slider.vertical.3", height: 28, tint: Hardware.capBlue) {
+                                session.toggleMixerPane(); session.openRack(id, section: .audioEffect)
+                            }
+                            HardwareKey(title: "SMART CONTROLS", icon: "dial.medium", height: 28, tint: Hardware.capAmber) {
+                                session.flash("SMART CONTROLS (MACRO KNOBS) — NOT BUILT YET (MILESTONE 3)")
+                            }
                         }
-                        .padding(.top, 60)
+                        .padding(.top, 50)
                     }
                     .padding(16)
                 }

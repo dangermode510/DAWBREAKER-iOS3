@@ -43,6 +43,16 @@ final class Session: ObservableObject {
     var inspectorVisible: Bool { leftPanel == .inspector }
     func toggleBrowser() { leftPanel = leftPanel == .browser ? nil : .browser }
     func toggleInspector() { leftPanel = leftPanel == .inspector ? nil : .inspector }
+    /// V: the fader (channel strip) section of the Inspector.
+    func toggleFader() {
+        if leftPanel == .inspector && inspectorFaderOpen { inspectorFaderOpen = false; leftPanel = nil }
+        else { leftPanel = .inspector; inspectorFaderOpen = true }
+    }
+    /// B: the plug-in area (track quick access) at the bottom.
+    func togglePluginArea() {
+        if pluginAreaOpen && !editorOpen && !mixerPaneOpen && !playSurfaceOpen { pluginAreaOpen = false }
+        else { editorOpen = false; mixerPaneOpen = false; playSurfaceOpen = false; pluginAreaOpen = true }
+    }
     /// Open AUv3 windows, by instance ID (V hides them all).
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
@@ -70,6 +80,10 @@ final class Session: ObservableObject {
     /// Workspace panel sizes (points), dragged by their grabbers.
     @Published var bottomPaneHeight: Double = 420
     @Published var browserWidth: Double = 300
+    /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
+    @Published var headerWidth: Double = 250
+    /// Inspector: the channel strip / fader section (V).
+    @Published var inspectorFaderOpen = false
     @Published private(set) var metronomeOn = false
     let plugins = PluginRegistry()
     /// Record arm (R): live notes on the selected MIDI track are written into a region while playing.

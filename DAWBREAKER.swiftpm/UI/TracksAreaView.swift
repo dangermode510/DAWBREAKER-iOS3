@@ -23,7 +23,6 @@ struct TracksAreaView: View {
     @State private var renameText = ""
     @State private var showRename = false
 
-    private let headerWidth: CGFloat = 250
     private let rulerHeight: CGFloat = 36
 
     var body: some View {
@@ -31,11 +30,14 @@ struct TracksAreaView: View {
         VStack(spacing: 0) {
             toolbar
             GeometryReader { geo in
+                let headerWidth = CGFloat(session.headerWidth)
                 HStack(spacing: 0) {
                     headers
                         .frame(width: headerWidth)
-                    Rectangle().fill(Hardware.seam).frame(width: 2)
-                    lanes(size: CGSize(width: geo.size.width - headerWidth - 2, height: geo.size.height))
+                    Grabber(axis: .vertical,
+                            onDrag: { dx in session.headerWidth = min(max(session.headerWidth + dx, 96), 440) },
+                            onDoubleTap: { session.headerWidth = session.headerWidth > 150 ? 110 : 250 })
+                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
                 }
             }
         }
@@ -227,6 +229,7 @@ struct TracksAreaView: View {
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
+                headerWidth: session.headerWidth + 12,
                 pan: { dx, dy in
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
                     let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 } - Double(size.height - rulerHeight) + 40)
@@ -262,18 +265,26 @@ private struct TrackHeaderRow: View {
             Text("\(index + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.8))
                 .frame(width: 34).frame(maxHeight: .infinity)
                 .background(track.color.color)
+            let w = session.headerWidth
             VStack(alignment: .leading, spacing: 4) {
                 Text(live.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
                 HStack(spacing: 4) {
-                    pill(icon: "power", lit: !live.mute, tint: Hardware.capBlue) { session.setMute(track.id, !live.mute) }
-                    pill(text: "M", lit: live.mute, tint: Hardware.capAmber) { session.setMute(track.id, !live.mute) }
-                    pill(text: "S", lit: live.solo, tint: Hardware.capAmber) { session.setSolo(track.id, !live.solo) }
-                    pill(text: "I", lit: live.monitor == .on, tint: Hardware.capAmber) {
-                        session.setMonitor(track.id, live.monitor == .on ? .auto : .on)
+                    // Narrow column (drag the divider): number, name and icon only, like Logic.
+                    if w >= 150 {
+                        pill(icon: "power", lit: !live.mute, tint: Hardware.capBlue) { session.setMute(track.id, !live.mute) }
+                        pill(text: "M", lit: live.mute, tint: Hardware.capAmber) { session.setMute(track.id, !live.mute) }
+                        pill(text: "S", lit: live.solo, tint: Hardware.capAmber) { session.setSolo(track.id, !live.solo) }
                     }
-                    VolumeSlider(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
-                                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                        .frame(width: 60, height: 20)
+                    if w >= 200 {
+                        pill(text: "I", lit: live.monitor == .on, tint: Hardware.capAmber) {
+                            session.setMonitor(track.id, live.monitor == .on ? .auto : .on)
+                        }
+                    }
+                    if w >= 250 {
+                        VolumeSlider(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
+                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                            .frame(width: max(40, CGFloat(w) - 210), height: 20)
+                    }
                     Image(systemName: track.kind == .midi ? "pianokeys" : "waveform")
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black.opacity(0.85))
                         .frame(width: 24, height: 20)
@@ -688,6 +699,7 @@ private struct MiniNotesView: View {
 // MARK: - Two-finger scroll and pinch (UIKit recognizers; single touches pass through)
 
 private struct TracksGestures: UIViewRepresentable {
+    let headerWidth: Double
     let pan: (CGFloat, CGFloat) -> Void
     let pinch: (CGFloat, Bool, CGFloat) -> Void
 
@@ -765,7 +777,7 @@ private struct TracksGestures: UIViewRepresentable {
             case .changed:
                 let step = g.scale / max(lastScale, 0.0001)
                 lastScale = g.scale
-                parent.pinch(step, horizontal, g.location(in: area).x - 252)
+                parent.pinch(step, horizontal, g.location(in: area).x - CGFloat(parent.headerWidth))
             default: break
             }
         }
