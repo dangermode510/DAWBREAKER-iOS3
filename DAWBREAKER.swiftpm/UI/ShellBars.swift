@@ -55,9 +55,9 @@ struct TopBar: View {
                 key("backward.end.fill") { session.stop(); session.returnToStart() }
                 key("stop.fill") { session.stop() }
                 key("play.fill", lit: clock.transport.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay(isPlaying: clock.transport.playing) }
-                Button { session.toggleRecord() } label: {
+                Button { session.recordButton() } label: {
                     ZStack {
-                        TransportCap(lit: session.isArmed && clock.transport.playing, tint: Analog.recordRed)
+                        TransportCap(lit: session.takeInProgress, tint: Analog.recordRed)
                         Circle().fill(Analog.recordRed).frame(width: 20, height: 20)
                             .shadow(color: session.isArmed ? Analog.recordRed : .clear, radius: 6)
                             .overlay(Circle().stroke(Color.black.opacity(0.35)))

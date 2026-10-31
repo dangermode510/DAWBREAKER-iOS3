@@ -566,17 +566,46 @@ private struct GridView: View {
     }
 }
 
+/// The playhead. Grab its head in the ruler (or the line itself) and drag to move it; it snaps
+/// to the arrangement snap and follows your finger while playing too.
 private struct PlayheadView: View {
     let startBeat: Double
     let pointsPerBeat: Double
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
+    @EnvironmentObject var session: Session
+    @State private var dragBeat: Double? = nil
+    @State private var grabBeat: Double = 0
 
     var body: some View {
-        let x = CGFloat(clock.transport.positionBeats - startBeat) * CGFloat(pointsPerBeat)
-        Rectangle().fill(Hardware.amber).frame(width: 2, height: height).offset(x: x)
-            .opacity(x < 0 ? 0 : 1)
-            .allowsHitTesting(false)
+        let beat = dragBeat ?? clock.transport.positionBeats
+        let x = CGFloat(beat - startBeat) * CGFloat(pointsPerBeat)
+        ZStack(alignment: .top) {
+            Rectangle().fill(Hardware.amber).frame(width: 2, height: height)
+            // Head: a grab handle sitting in the ruler.
+            Path { p in
+                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 18, y: 0))
+                p.addLine(to: CGPoint(x: 18, y: 12)); p.addLine(to: CGPoint(x: 9, y: 20)); p.addLine(to: CGPoint(x: 0, y: 12))
+                p.closeSubpath()
+            }
+            .fill(Hardware.amber)
+            .frame(width: 18, height: 20)
+            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+        }
+        .frame(width: 28, height: height)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 1)
+            .onChanged { g in
+                if dragBeat == nil { grabBeat = clock.transport.positionBeats }
+                let raw = max(0, grabBeat + Double(g.translation.width) / pointsPerBeat)
+                let b = session.snapBeat(raw)
+                dragBeat = b
+                session.locate(beats: b)
+            }
+            .onEnded { _ in dragBeat = nil })
+        .offset(x: x - 14)
+        .opacity(x < -1 ? 0 : 1)
+        .allowsHitTesting(x >= -1)
     }
 }
 

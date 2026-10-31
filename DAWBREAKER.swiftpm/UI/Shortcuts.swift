@@ -43,7 +43,7 @@ struct Shortcut: Identifiable {
 enum ShortcutTable {
     static let all: [Shortcut] = [
         Shortcut(.transport, "Play / Stop", .space, label: "Space"),
-        Shortcut(.transport, "Record (arm the selected MIDI track)", "r", label: "R"),
+        Shortcut(.transport, "Record", "r", label: "R"),
         Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R", notBuiltUntil: "Milestone 4"),
         Shortcut(.transport, "Go to Beginning", .return, label: "Return"),
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
@@ -116,7 +116,7 @@ struct ShortcutLayer: View {
         }
         switch s.name {
         case "Play / Stop": session.togglePlay(isPlaying: clock.transport.playing)
-        case "Record (arm the selected MIDI track)": session.toggleRecord()
+        case "Record": session.recordButton()
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
         case "Metronome On / Off": session.toggleMetronome()

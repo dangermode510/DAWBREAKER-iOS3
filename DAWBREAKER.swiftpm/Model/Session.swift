@@ -242,11 +242,10 @@ final class Session: ObservableObject {
             }
             setArm(id, arming)
             if arming { startRecordLoop() } else { stopRecordLoopIfIdle() }
-            flash(arming ? "\(t.name): RECORD ARMED — INPUT LIVE" : "\(t.name): RECORD OFF")
+            flash(arming ? "\(t.name): ARMED — INPUT LIVE, PRESS RECORD" : "\(t.name): RECORD OFF")
             return
         }
         recordArmed.toggle()
-        engine.setRecording(recordArmed)
         if recordArmed {
             recordRegionID = nil
             openRecordNotes.removeAll()
@@ -256,13 +255,13 @@ final class Session: ObservableObject {
             closeOpenRecordNotes(atBeat: nil)
             stopRecordLoopIfIdle()
         }
-        flash(recordArmed ? "\(t.name): RECORD ARMED — PRESS PLAY" : "\(t.name): RECORD OFF")
+        flash(recordArmed ? "\(t.name): ARMED — PRESS RECORD" : "\(t.name): RECORD OFF")
     }
 
+    /// Arming only prepares a track (input live, monitoring through its rack); the Record
+    /// button starts the take.
     private func setArm(_ trackID: UUID, _ on: Bool) {
         edit(on ? "Arm" : "Disarm") { $0.update(trackID) { $0.recordArmed = on } }
-        let anyArmed = project.tracks.contains { $0.recordArmed && $0.kind == .audio }
-        engine.setRecording(recordArmed || anyArmed)
     }
 
     private func startRecordLoop() {
@@ -1325,17 +1324,79 @@ final class Session: ObservableObject {
 
     func play() { engine.post(.play) }
     func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
-    func stop() { engine.post(.stop) }
+    func stop() {
+        engine.post(.stop)
+        if takeInProgress { finishTake() }
+    }
     func returnToStart() { engine.post(.returnToStart) }
     func togglePlay(isPlaying: Bool) {
-        if isPlaying { stop(); return }
-        // Count-in: start one bar early when a track is armed; the engine clicks through the
-        // count-in bar and nothing records before the downbeat.
-        if countInOn && isArmed {
-            let pos = engine.publishedTransport.positionBeats
-            engine.post(.locate(beats: pos - beatsPerBar))
-        }
+        if isPlaying || takeInProgress { stop(); return }
         play()
+    }
+
+    // MARK: Record (Logic-style: the Record button starts a take)
+
+    /// True from pressing Record until the transport stops.
+    @Published private(set) var takeInProgress = false
+
+    /// Record button / R key. Starts a take on the selected track: from the start of the cycle
+    /// when Cycle is on, else from the start of the selected clip on that track, else from the
+    /// playhead; one bar of count-in clicks first when COUNT IN is lit (nothing is kept from the
+    /// count-in). Pressing it again (or Stop / Space) ends the take.
+    func recordButton() {
+        if takeInProgress { stop(); return }
+        guard let id = selectedChannelID, let t = project.track(id), t.kind == .midi || t.kind == .audio else {
+            flash("SELECT A MIDI OR AUDIO TRACK TO RECORD"); return
+        }
+        if t.kind == .audio && !t.recordArmed {
+            if !engine.inputEnabled {
+                engine.enableInput { [weak self] ok in
+                    guard let self else { return }
+                    guard ok else { self.flash("MICROPHONE ACCESS DENIED — ALLOW IT IN SETTINGS"); return }
+                    self.setArm(id, true)
+                    self.beginTake(on: id)
+                }
+                return
+            }
+            setArm(id, true)
+        }
+        if t.kind == .midi {
+            recordArmed = true
+            recordRegionID = nil
+            openRecordNotes.removeAll()
+        }
+        beginTake(on: id)
+    }
+
+    private func beginTake(on id: UUID) {
+        let start: Double
+        if project.transport.loopEnabled {
+            start = project.transport.loopStartBeats
+        } else if let rid = selectedRegionID, let r = project.track(id)?.regions.first(where: { $0.id == rid }) {
+            start = r.startBeats
+        } else {
+            start = max(0, engine.publishedTransport.positionBeats)
+        }
+        engine.post(.recordFrom(beats: start))
+        engine.setRecording(true)
+        startRecordLoop()
+        // Count-in: one bar early (may run before bar 1); the engine clicks it and keeps nothing.
+        engine.post(.locate(beats: start - (countInOn ? beatsPerBar : 0)))
+        takeInProgress = true
+        play()
+        flash(countInOn ? "COUNT IN… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
+    }
+
+    /// Stop ends the take: MIDI notes still held are closed, the audio take is written as a clip.
+    private func finishTake() {
+        takeInProgress = false
+        drainRecording()
+        closeOpenRecordNotes(atBeat: nil)
+        recordArmed = false
+        engine.setRecording(false)
+        // The audio take closes on the record loop's next tick (it sees recording stop).
+        drainAudioRecording()
+        stopRecordLoopIfIdle()
     }
 
     func toggleLoop() {

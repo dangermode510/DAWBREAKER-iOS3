@@ -336,3 +336,12 @@ claimed anywhere.
 - Trackpad: two-finger scroll pans the Tracks area and piano roll, ⌘/⌥-scroll zooms time (⇧ for
   height), trackpad pinch zooms (⇧-pinch for height).
 - Open: "no audio" not reproduced here; needs a device report (does the metronome click?).
+
+## 2026-10-31 (afternoon) — Record button, count-in, playhead drag
+
+- Record (button / R) now starts a take, Logic-style: from the cycle start when Cycle is on, else
+  from the start of the selected clip on the track, else from the playhead. COUNT IN clicks one bar
+  first (even with the metronome off) and nothing from the count-in is kept (engine record threshold
+  for audio and MIDI). Record again, Stop or Space ends the take; audio becomes a TAKE n clip.
+- Track R buttons only arm (input live for audio); arming alone no longer records on Play.
+- The playhead has a grab head in the ruler; drag it (or the line) to move it, snapped to the grid.

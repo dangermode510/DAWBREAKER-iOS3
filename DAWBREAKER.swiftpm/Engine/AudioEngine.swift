@@ -97,6 +97,8 @@ final class AudioEngine {
     private let clickSynth = PreviewSynth()
     /// Record arm (R). Live notes are recorded while this is on and the transport plays.
     private var recording = false
+    /// First frame a take may keep (start of the cycle / clip / playhead; never the count-in).
+    private var recordFromFrames: Int64 = 0
     // Device input: the sink node fills `inputRing`; render pops one block into inputL/R.
     private var sinkNode: AVAudioSinkNode?
     private(set) var inputEnabled = false
@@ -727,6 +729,8 @@ final class AudioEngine {
         case midiTarget(UUID?)
         case metronome(Bool)
         case record(Bool)
+        /// Recording only keeps what lands at or after this beat (the count-in bar is never kept).
+        case recordFrom(beats: Double)
         case play, stop, returnToStart
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
@@ -798,6 +802,8 @@ final class AudioEngine {
             metronomeOn = on
         case let .record(on):
             recording = on
+        case let .recordFrom(beats):
+            recordFromFrames = Int64(beats * 60 / tempo * sampleRate)
         case .play:
             playing = true
         case .stop:
@@ -841,7 +847,7 @@ final class AudioEngine {
         let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
         if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
         // Record: while the transport records and plays, the input goes to the record ring too.
-        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio && positionFrames >= 0
+        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio && positionFrames >= max(0, recordFromFrames)
         if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
         if !shouldRecord { recordingAudio = false }
         if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
@@ -949,13 +955,15 @@ final class AudioEngine {
         hostClock.playing = playing
         hostClock.beatsPerBar = Double(beatsPerBar)
         hostClock.sampleRate = sampleRate
-        return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true)
+        return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
+                          recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60))
     }
 
     /// Audio thread. A click on every beat crossed in this block, added after the master.
     @inline(__always) private func renderMetronome(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
-        // The metronome, or the count-in bar (any position before zero) even with it off.
-        guard (metronomeOn || positionFrames < 0), playing else { return }
+        // The metronome, or the count-in bar (before the take's first frame, or before zero) even with it off.
+        let inCountIn = positionFrames < 0 || (recording && positionFrames < recordFromFrames)
+        guard (metronomeOn || inCountIn), playing else { return }
         let framesPerBeat = sampleRate * 60 / tempo
         let startBeat = Double(positionFrames) / framesPerBeat
         let endBeat = Double(positionFrames + Int64(frames)) / framesPerBeat
