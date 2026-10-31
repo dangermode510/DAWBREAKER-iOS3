@@ -40,8 +40,10 @@ def main():
     shutil.rmtree(resources, ignore_errors=True)
     for folder, _, files in os.walk(PACKAGE_DIR):
         rel = os.path.relpath(folder, PACKAGE_DIR)
-        if rel == "Resources" or rel.startswith("Resources" + os.sep) or rel.startswith("."):
+        if rel == "Resources" or rel.startswith("Resources" + os.sep):
             continue
+        if rel != "." and any(part.startswith(".") for part in rel.split(os.sep)):
+            continue   # hidden folders (.build, .swiftpm)
         for name in files:
             if name.endswith(".swift") and name != "Package.swift":
                 target = os.path.join(sources, rel) if rel != "." else sources
