@@ -1,53 +1,69 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The workstation shell
+// MARK: - The workstation shell: Logic Pro for iPad's layout, DAWBREAKER's scheme and plug-ins
 //
-// Top bar: brand, transport (stop / play / record), position, BPM, key, SAVE, EXPORT, ⚙.
-// Bottom rail: ARRANGE, MIXER, PIANO ROLL, STEP, CLIPS, LIBRARY. RACK is never a page.
-// Milestone 1 builds MIXER for real; the other five show what they will hold and their
-// milestone, with no imitation controls.
+//   Control bar     back · project · transport (rewind, forward, to start, play, record, capture,
+//                   cycle) · LCD (bars/beats, time, tempo, signature, key, MIDI, CPU) · metronome,
+//                   count-in, tuner · share, undo, redo, more
+//   Browser (left)  DANGER AUDIO SOUNDS / YOUR SOUNDS, slides in from the left (Y)
+//   Tracks Area     the main screen: track headers, ruler, regions
+//   Inspector strip Track · Sends · Output tabs, automation mode (I)
+//   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
+//   Mixer / Editor  slide up from the bottom in place of the plug-in area (X / E)
+//   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
 enum WorkspacePage: String, CaseIterable {
-    case arrange = "ARRANGE", mixer = "MIXER", pianoRoll = "PIANO ROLL", step = "STEP", clips = "CLIPS", library = "LIBRARY"
+    case mixer = "MIXER", arrange = "TRACKS", pianoRoll = "EDITOR", step = "STEP", clips = "CLIPS", library = "LIBRARY"
 }
 
 struct RootView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @State private var page: WorkspacePage = .mixer
+    @State private var page: WorkspacePage = .arrange
     @State private var showSettings = false
     @State private var showInspector = false
     @State private var showOpen = false
 
     var body: some View {
         VStack(spacing: 0) {
-            TransportBar(showSettings: $showSettings)
-            Rectangle().fill(Hardware.seam).frame(height: 2)
+            ControlBar(showSettings: $showSettings, showOpen: $showOpen)
+            Rectangle().fill(Hardware.seam).frame(height: 1)
             HStack(spacing: 0) {
                 if session.browserVisible {
                     BrowserPanel(registry: session.plugins)
+                        .frame(width: session.browserWidth)
                         .transition(.move(edge: .leading))
+                    Grabber(axis: .vertical,
+                            onDrag: { dx in session.browserWidth = min(max(session.browserWidth + dx, 240), 560) },
+                            onDoubleTap: { session.browserVisible = false })
                 }
-                Group {
+                VStack(spacing: 0) {
+                    TracksAreaView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Grabber(axis: .horizontal,
+                            onDrag: { dy in session.bottomPaneHeight = min(max(session.bottomPaneHeight - dy, 140), 900) },
+                            onDoubleTap: { session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.inspectorOpen.toggle() })
                     if session.editorOpen {
-                        EditorPaneView()
-                    } else {
-                        switch page {
-                        case .mixer: MixerView()
-                        case .arrange: PageShell(page: .arrange)
-                        case .pianoRoll: EditorPaneView()
-                        case .step: PageShell(page: .step)
-                        case .clips: PageShell(page: .clips)
-                        case .library: PageShell(page: .library)
+                        EditorPaneView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
+                    } else if session.playSurfaceOpen {
+                        PlaySurfaceView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
+                    } else if session.mixerPaneOpen {
+                        MixerView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
+                    } else if session.inspectorOpen {
+                        VStack(spacing: 0) {
+                            InspectorStrip()
+                            PluginAreaView()
                         }
+                        .frame(height: session.bottomPaneHeight)
+                        .transition(.move(edge: .bottom))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Rectangle().fill(Hardware.seam).frame(height: 2)
-            NavigationRail(page: $page)
+            Rectangle().fill(Hardware.seam).frame(height: 1)
+            BottomToolbar(showInspector: $showInspector)
         }
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -56,7 +72,7 @@ struct RootView: View {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.9))
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.capAmber))
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 60)
                     .transition(.opacity)
             }
         }
@@ -91,90 +107,107 @@ private struct PluginWindowID: Identifiable {
     let id: UUID
 }
 
-// MARK: - Transport bar
+/// The thin grabber between panels: drag to resize, double-tap to close.
+private struct Grabber: View {
+    enum Axis { case horizontal, vertical }
+    let axis: Axis
+    let onDrag: (CGFloat) -> Void
+    let onDoubleTap: () -> Void
+    @State private var last: CGFloat = 0
 
-private struct TransportBar: View {
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Hardware.rail)
+            Capsule().fill(Hardware.dim)
+                .frame(width: axis == .horizontal ? 44 : 4, height: axis == .horizontal ? 4 : 44)
+        }
+        .frame(width: axis == .vertical ? 12 : nil, height: axis == .horizontal ? 12 : nil)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    let v = axis == .horizontal ? g.translation.height : g.translation.width
+                    onDrag(v - last)
+                    last = v
+                }
+                .onEnded { _ in last = 0 }
+        )
+        .onTapGesture(count: 2) { onDoubleTap() }
+        .accessibilityLabel("Resize handle; double-tap to toggle the panel")
+    }
+}
+
+// MARK: - Control bar (Logic's top bar)
+
+private struct ControlBar: View {
     @Binding var showSettings: Bool
+    @Binding var showOpen: Bool
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showTempo = false
     @State private var tempoEntry = ""
 
     var body: some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 8) {
-                Text("DAWBREAKER").font(.system(size: 18, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.cream)
-                Text("BY DANGER AUDIO").font(Hardware.label(9)).kerning(2).foregroundStyle(Hardware.dim)
-            }
-            .padding(.leading, 14)
-
-            Spacer()
-
-            TransportButtons()
-
-            PositionReadout()
-
-            SquareSwitch(title: "CLICK", isOn: session.metronomeOn, onColor: Hardware.capAmber, width: 54, height: 30) { session.toggleMetronome() }
-                .accessibilityLabel("Metronome (K)")
-            SquareSwitch(title: "EDITOR", isOn: session.editorOpen, onColor: Hardware.capGreen, width: 64, height: 30) { session.editorOpen.toggle() }
-                .accessibilityLabel("Editor (E)")
-
-            Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
-                readoutBox(String(format: "%.0f BPM", session.project.tempo), width: 120)
+        HStack(spacing: 10) {
+            // Project
+            Button { showOpen = true } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.amber)
+                    Text(session.project.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                    Image(systemName: "chevron.down.circle.fill").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                }
             }
             .buttonStyle(.plain)
-            .alert("Tempo", isPresented: $showTempo) {
-                TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
-                Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }
-                Button("Cancel", role: .cancel) {}
-            }
+            .frame(width: 180, alignment: .leading)
+            .padding(.leading, 12)
 
-            Menu {
-                ForEach(0..<12, id: \.self) { root in
-                    Menu(MusicalKey.noteNames[root]) {
-                        Button("\(MusicalKey.noteNames[root]) MAJ") { session.setKey(root: root, minor: false) }
-                        Button("\(MusicalKey.noteNames[root]) MIN") { session.setKey(root: root, minor: true) }
-                    }
-                }
-            } label: {
-                readoutBox(session.project.key.label, width: 100)
+            // Transport
+            TransportCluster()
+
+            // LCD
+            LCDView(showTempo: $showTempo, tempoEntry: $tempoEntry)
+
+            // Metronome · count-in · tuner
+            HStack(spacing: 2) {
+                barKey("metronome.fill", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
+                barKey("123.rectangle.fill", lit: false, tint: Hardware.capAmber) { session.flash("COUNT-IN — NOT BUILT YET (MILESTONE 4)") }
+                barKey("tuningfork", lit: false, tint: Hardware.capAmber) { session.flash("TUNER — NOT BUILT YET") }
             }
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
 
             Spacer()
 
-            Group {
-                HardwareKey(title: "BROWSER", icon: "sidebar.left", highlighted: session.browserVisible, height: 30) { session.browserVisible.toggle() }
-                    .accessibilityHint("Instruments, MIDI FX and audio FX on this iPad (Y)")
+            HStack(spacing: 4) {
+                barKey("square.and.arrow.up", lit: false, tint: Hardware.cream) { session.flash("EXPORT — NOT BUILT YET (MILESTONE 4)") }
                 UndoRedoKeys(history: session.history)
-                HardwareKey(title: "SAVE", icon: "square.and.arrow.down", height: 30) { session.save() }
-                HardwareKey(title: "EXPORT", icon: "square.and.arrow.up", height: 30) {}
-                    .disabled(true).opacity(0.4)
-                    .accessibilityHint("Export arrives with rendering in Milestone 4")
-                Button { showSettings = true } label: {
-                    Image(systemName: "gearshape.fill").font(.system(size: 16)).foregroundStyle(Hardware.cream)
-                        .frame(width: 34, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, 14)
+                barKey("square.and.arrow.down", lit: false, tint: Hardware.cream) { session.save(); session.flash("SAVED") }
+                barKey("ellipsis.circle", lit: false, tint: Hardware.cream) { showSettings = true }
             }
+            .padding(.trailing, 12)
         }
-        .frame(height: 54)
-        .background(Hardware.rail)
+        .frame(height: 56)
+        .background(Hardware.surround)
+        .alert("Tempo", isPresented: $showTempo) {
+            TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
+            Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }
+            Button("Cancel", role: .cancel) {}
+        }
         .overlay(alignment: .bottomLeading) {
             if let e = session.lastSaveError {
-                Text(e).font(.system(size: 9)).foregroundStyle(Hardware.capRed).padding(.leading, 14).offset(y: 10)
+                Text(e).font(.system(size: 9)).foregroundStyle(Hardware.capRed).padding(.leading, 14)
             }
         }
     }
 
-    private func readoutBox(_ text: String, width: CGFloat) -> some View {
-        HStack {
-            Text(text).font(Hardware.readout(13)).foregroundStyle(Hardware.cream).kerning(1)
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+    private func barKey(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .frame(width: 40, height: 36)
+                .background(RoundedRectangle(cornerRadius: 6).fill(lit ? tint : Color.clear))
         }
-        .frame(width: width, height: 30)
-        .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.bevel)))
+        .buttonStyle(.plain)
     }
 }
 
@@ -182,124 +215,306 @@ private struct UndoRedoKeys: View {
     @ObservedObject var history: UndoHistory
     @EnvironmentObject var session: Session
     var body: some View {
-        HStack(spacing: 14) {
-            HardwareKey(title: "UNDO", icon: "arrow.uturn.backward", height: 30) { session.undo() }
-                .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.4)
-                .accessibilityHint(history.undoLabel)
-            HardwareKey(title: "REDO", icon: "arrow.uturn.forward", height: 30) { session.redo() }
-                .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.4)
-                .accessibilityHint(history.redoLabel)
+        HStack(spacing: 2) {
+            Button { session.undo() } label: {
+                Image(systemName: "arrow.uturn.backward.circle").font(.system(size: 18)).foregroundStyle(history.canUndo ? Hardware.cream : Hardware.dim).frame(width: 40, height: 36)
+            }.buttonStyle(.plain).disabled(!history.canUndo)
+            Button { session.redo() } label: {
+                Image(systemName: "arrow.uturn.forward.circle").font(.system(size: 18)).foregroundStyle(history.canRedo ? Hardware.cream : Hardware.dim).frame(width: 40, height: 36)
+            }.buttonStyle(.plain).disabled(!history.canRedo)
         }
     }
 }
 
-private struct TransportButtons: View {
+private struct TransportCluster: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
     var body: some View {
         HStack(spacing: 2) {
-            transportKey("stop.fill", color: Hardware.ivory, lit: !clock.transport.playing) { session.stop(); session.returnToStart() }
-            transportKey("play.fill", color: Hardware.ledGreen, lit: clock.transport.playing) { session.togglePlay(isPlaying: clock.transport.playing) }
-            transportKey("record.circle", color: Hardware.ledRed, lit: false) { session.toggleRecord() }   // R: the selected MIDI track's roll
+            key("backward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: -1) }
+            key("forward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: 1) }
+            key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
+            key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
+            Button { session.toggleRecord() } label: {
+                Circle().fill(Hardware.ledRed).frame(width: 20, height: 20).frame(width: 46, height: 40)
+            }.buttonStyle(.plain)
+            key("stop.circle", lit: false, tint: Hardware.cream) { session.stop() }
+            key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }
-        .padding(2)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.bevel)))
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
     }
 
-    private func transportKey(_ icon: String, color: Color, lit: Bool, action: @escaping () -> Void) -> some View {
+    private func key(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 15, weight: .bold))
-                .foregroundStyle(lit ? color : color.opacity(0.55))
-                .frame(width: 58, height: 34)
-                .background(RoundedRectangle(cornerRadius: 3).fill(lit ? Hardware.panelLight : Hardware.panel))
+            Image(systemName: icon).font(.system(size: 17, weight: .bold))
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .frame(width: 46, height: 40)
+                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? tint : Color.clear))
         }
         .buttonStyle(.plain)
     }
 }
 
-private struct PositionReadout: View {
+/// Logic's LCD: bars · beats · division · ticks, time, tempo, signature, key, MIDI and CPU.
+private struct LCDView: View {
+    @Binding var showTempo: Bool
+    @Binding var tempoEntry: String
+    @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    var body: some View {
-        Text(clock.transport.barsBeatsTicks)
-            .font(.system(size: 16, weight: .semibold, design: .monospaced))
-            .foregroundStyle(Hardware.amber)
-            .frame(width: 130, height: 30)
-            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.bevel)))
-            .accessibilityLabel("Position \(clock.transport.barsBeatsTicks)")
-    }
-}
 
-// MARK: - Bottom rail
-
-private struct NavigationRail: View {
-    @Binding var page: WorkspacePage
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(WorkspacePage.allCases, id: \.self) { p in
-                Button { page = p } label: {
-                    Text(p.rawValue)
-                        .font(.system(size: 14, weight: .bold, design: .monospaced)).kerning(2)
-                        .foregroundStyle(page == p ? Hardware.amber : Hardware.cream)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 50)
-                        .background(page == p ? Hardware.panelLight : Hardware.rail)
-                        .overlay(alignment: .top) {
-                            Rectangle().fill(page == p ? Hardware.amber : .clear).frame(height: 3)
+        let t = clock.transport
+        let secs = t.positionSeconds
+        let time = String(format: "%02d:%02d", Int(secs) / 60, Int(secs) % 60)
+        HStack(spacing: 14) {
+            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
+            Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
+            Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
+                Text(String(format: "%.1f", session.project.tempo)).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+            }.buttonStyle(.plain)
+            VStack(spacing: 0) {
+                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 11, weight: .semibold, design: .monospaced))
+                Menu {
+                    ForEach(0..<12, id: \.self) { root in
+                        Menu(MusicalKey.noteNames[root]) {
+                            Button("\(MusicalKey.noteNames[root]) major") { session.setKey(root: root, minor: false) }
+                            Button("\(MusicalKey.noteNames[root]) minor") { session.setKey(root: root, minor: true) }
                         }
+                    }
+                } label: {
+                    Text(session.project.key.label).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
                 }
-                .buttonStyle(.plain)
-                if p != WorkspacePage.allCases.last { Rectangle().fill(Hardware.seam).frame(width: 1) }
+            }
+            .foregroundStyle(Hardware.cream)
+            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    Text("In").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    Text("Out").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                }
+                Text("MIDI").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.dim)
+            }
+            VStack(spacing: 2) {
+                CPUBar(health: clock.health)
+                Text("CPU").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.dim)
             }
         }
-        .background(Hardware.rail)
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.bevel)))
     }
 }
 
-// MARK: - Pages not yet built
-
-private struct PageShell: View {
-    let page: WorkspacePage
-
-    private var planned: (milestone: String, items: [String]) {
-        switch page {
-        case .arrange:
-            return ("Milestone 4", ["Audio, MIDI and automation tracks on one timeline", "Regions: trim, split, duplicate, move, fades, clip gain", "Loop region, markers, tempo and meter changes", "Recording, punch, takes and comping", "Import, stereo bounce, stem and MIDI export"])
-        case .pianoRoll:
-            return ("Milestone 3", ["Draw, paint, select, move, resize, slice, join, transpose, mute", "Scale lock and fit-to-scale, chord tools and voicings", "Velocity, probability, pan and controller lanes", "Quantize and humanize", "Drag and export MIDI"])
-        case .step:
-            return ("Milestone 3", ["Channel rack and step sequencer, four-step shading", "Velocity lane, per-step probability and repeat", "Per-channel pan and volume, patterns and bars", "Sound browser with search, preview and drag/drop"])
-        case .clips:
-            return ("Milestone 4", ["Performance audio and MIDI clips", "Quantized launching and scene recall", "Same transport and project state as ARRANGE"])
-        case .library:
-            return ("Milestone 3", ["Stock instruments, effects, presets, loops, samples", "Search and favorites", "AUv3 instrument, effect and MIDI effect hosting"])
-        case .mixer:
-            return ("", [])
+private struct CPUBar: View {
+    let health: EngineHealth
+    var body: some View {
+        ZStack(alignment: .leading) {
+            Capsule().fill(Hardware.rail).frame(width: 70, height: 6)
+            Capsule().fill(health.renderOverruns > 0 ? Hardware.ledRed : Hardware.ledGreen).frame(width: health.running ? 8 : 0, height: 6)
         }
     }
+}
+
+// MARK: - Inspector strip and plug-in area (Logic's bottom pane)
+
+private struct InspectorStrip: View {
+    @EnvironmentObject var session: Session
+    @State private var tab = 0
 
     var body: some View {
-        VStack(spacing: 14) {
+        let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Track").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+            }
+            .frame(width: 180, alignment: .leading)
             Spacer()
-            Text(page.rawValue).font(.system(size: 28, weight: .black, design: .monospaced)).kerning(4).foregroundStyle(Hardware.cream)
-            EngravedLabel(text: "NOT BUILT YET — \(planned.milestone.uppercased())", size: 10, color: Hardware.amber)
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(planned.items, id: \.self) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Rectangle().fill(Hardware.dim).frame(width: 4, height: 4).padding(.top, 5)
-                        Text(item).font(.system(size: 12)).foregroundStyle(Hardware.dim)
-                    }
+            HStack(spacing: 2) {
+                ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
+                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (X)") } } label: {
+                        Text(title).font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(tab == i ? Color.black.opacity(0.85) : Hardware.cream)
+                            .padding(.horizontal, 12).frame(height: 32)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.capAmber : Hardware.panelLight))
+                    }.buttonStyle(.plain)
                 }
             }
-            .padding(16)
-            .background(PanelBackground())
-            .frame(maxWidth: 520)
-            Text("This page is a placeholder on purpose: no imitation controls, no fake meters. The audio engine and every track's rack keep running while you are here.")
-                .font(.system(size: 11)).foregroundStyle(Hardware.dim).multilineTextAlignment(.center).frame(maxWidth: 520)
             Spacer()
+            HStack(spacing: 10) {
+                Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Hardware.cream)
+                    .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 5).fill(Hardware.panelLight))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Automation").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                    Text("Read").font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.ledGreen)
+                }
+                .onTapGesture { session.flash("AUTOMATION — NOT BUILT YET (MILESTONE 4)") }
+            }
+            .padding(.trailing, 12)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 56)
+        .background(Hardware.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+}
+
+/// The selected track's chain as cards: MIDI FX + | instrument | Audio FX … | Audio FX +.
+private struct PluginAreaView: View {
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var browserKind: PluginKind? = nil
+
+    var body: some View {
+        let _ = session.structureVersion
+        Group {
+            if let id = session.selectedChannelID, let track = session.project.track(id) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 16) {
+                        if track.supportsInstrument {
+                            addCard("MIDI FX") { browserKind = .midiEffect }
+                            ForEach(Array(track.midiRack.loaded.enumerated()), id: \.element.id) { _, m in
+                                card(name: m.displayName, company: m.source.companyName, tint: Hardware.capGreen, bypassed: m.bypassed,
+                                     instance: m.instanceID, isExternal: m.source.isExternal,
+                                     onBypass: { if let i = track.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
+                                     onRemove: { if let i = track.midiRack.slot(withInstance: m.instanceID)?.index { session.removeMidiEffect(channelID: id, at: i) } })
+                            }
+                            Rectangle().fill(Hardware.seam).frame(width: 1, height: 160)
+                            if let inst = track.instrument {
+                                card(name: inst.displayName, company: inst.source.companyName, tint: Hardware.capAmber, bypassed: false,
+                                     instance: inst.instanceID, isExternal: inst.source.isExternal,
+                                     onBypass: nil, onRemove: { session.setInstrument(nil, channelID: id) })
+                            } else {
+                                addCard("INSTRUMENT") { browserKind = .instrument }
+                            }
+                            Rectangle().fill(Hardware.seam).frame(width: 1, height: 160)
+                        }
+                        ForEach(Array(track.rack.loaded.enumerated()), id: \.element.id) { _, s in
+                            card(name: s.displayName, company: s.source.companyName, tint: Hardware.capBlue, bypassed: s.bypassed,
+                                 instance: s.instanceID, isExternal: s.source.isExternal || s.isStock,
+                                 onBypass: { if let i = track.rack.slot(withInstance: s.instanceID)?.index { session.setBypass(channelID: id, at: i, !s.bypassed) } },
+                                 onRemove: { if let i = track.rack.slot(withInstance: s.instanceID)?.index { session.removeEffect(channelID: id, at: i) } })
+                        }
+                        if !track.rack.isFull { addCard("AUDIO FX") { browserKind = .audioEffect } }
+                        HardwareKey(title: "RACK \(track.rack.loadedCount)/8", icon: "slider.vertical.3", height: 28, tint: Hardware.capBlue) {
+                            session.toggleMixerPane(); session.openRack(id, section: .audioEffect)
+                        }
+                        .padding(.top, 60)
+                    }
+                    .padding(16)
+                }
+            } else {
+                Text("Select a track to see its plug-ins.").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Hardware.surround)
+        .sheet(item: Binding(get: { browserKind.map { KindBox(kind: $0) } }, set: { if $0 == nil { browserKind = nil } })) { box in
+            EffectBrowserView(kind: box.kind) { source in
+                if let id = session.selectedChannelID { session.flash(session.addToSelectedTrack(source, kind: box.kind)); _ = id }
+                browserKind = nil
+            }
+            .environmentObject(session)
+        }
+    }
+
+    private struct KindBox: Identifiable { let kind: PluginKind; var id: String { kind.rawValue } }
+
+    private func addCard(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 10) {
+                Image(systemName: "plus").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.cream)
+                Text(title).font(.system(size: 14)).foregroundStyle(Hardware.cream)
+            }
+            .frame(width: 150, height: 160)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func card(name: String, company: String, tint: Color, bypassed: Bool, instance: UUID, isExternal: Bool,
+                      onBypass: (() -> Void)?, onRemove: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                if let onBypass {
+                    Button(action: onBypass) {
+                        Image(systemName: "power").font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(bypassed ? Hardware.dim : Color.black.opacity(0.85))
+                            .frame(width: 24, height: 24)
+                            .background(Circle().fill(bypassed ? Hardware.panelLight : tint))
+                    }.buttonStyle(.plain)
+                }
+                Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+            }
+            Text(company).font(.system(size: 11)).foregroundStyle(Hardware.dim)
+            Spacer()
+            ModuleLevelLampRow(meter: clock.meter(module: instance), tint: tint)
+            HStack {
+                Button { session.openPluginWindow(instance) } label: {
+                    Text(isExternal ? "Open" : "Edit").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.amber)
+                }.buttonStyle(.plain)
+                Spacer()
+                Button(action: onRemove) {
+                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                }.buttonStyle(.plain)
+            }
+        }
+        .padding(12)
+        .frame(width: 220, height: 160)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5))))
+        .opacity(bypassed ? 0.6 : 1)
+    }
+}
+
+private struct ModuleLevelLampRow: View {
+    @ObservedObject var meter: ModuleMeter
+    let tint: Color
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach([-48.0, -36, -24, -18, -12, -6, -3, 0], id: \.self) { t in
+                Rectangle().fill(tint.opacity(meter.outputDecibels >= t ? 1 : 0.15)).frame(height: 4)
+            }
+        }
+    }
+}
+
+// MARK: - Bottom toolbar
+
+private struct BottomToolbar: View {
+    @Binding var showInspector: Bool
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        HStack(spacing: 6) {
+            tool("music.note.list", lit: session.browserVisible, tint: Hardware.capAmber) { session.browserVisible.toggle() }
+            tool("slider.horizontal.3", lit: session.mixerPaneOpen, tint: Hardware.capBlue) { session.toggleMixerPane() }
+            tool("info.circle", lit: session.inspectorOpen && !session.mixerPaneOpen && !session.editorOpen && !session.playSurfaceOpen, tint: Hardware.capAmber) {
+                session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.inspectorOpen.toggle()
+            }
+            Spacer()
+            tool("pencil", lit: session.editorOpen, tint: Hardware.capGreen) { session.toggleEditor() }
+            tool("pianokeys", lit: session.playSurfaceOpen, tint: Hardware.capGreen) { session.togglePlaySurface() }
+            tool("metronome", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
+            tool("slider.vertical.3", lit: session.mixerPaneOpen, tint: Hardware.capBlue) { session.toggleMixerPane() }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .background(Hardware.surround)
+    }
+
+    private func tool(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .frame(width: 46, height: 38)
+                .background(RoundedRectangle(cornerRadius: 7).fill(lit ? tint : Hardware.panel))
+        }
+        .buttonStyle(.plain)
     }
 }
 

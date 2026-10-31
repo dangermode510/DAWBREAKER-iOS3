@@ -181,13 +181,15 @@ final class ChannelNode {
     /// Fill this channel's buffers with its source for the block. Milestone 1.5: the
     /// instrument (an AUv3 played from MIDI input, through the track's MIDI FX chain), or
     /// the labelled test tone, or silence. Regions arrive with ARRANGE.
-    @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming,
+    @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64,
                                         midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool) {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
 
         // The roll: live keys go in (Scale Lock, chord mode, recording), the clip's notes
-        // and the remapped keys come out, all with sample offsets.
+        // and the remapped keys come out, all with sample offsets. A MIDI region tells the
+        // roll where in its clip the song is; outside every region the roll is stopped
+        // (live keys still play through it).
         var midi: UnsafePointer<AUv3Unit.MIDIEventBytes> = UnsafePointer(rollEvents)
         var inCount = 0
         if let roll = entry.roll {
@@ -198,7 +200,18 @@ final class ChannelNode {
                     roll.hostMIDI(frame: Int(e.sampleOffset), status: e.b0, data1: e.b1, data2: e.b2)
                 }
             }
-            roll.process(frames: frames, host: host)
+            var rollHost = host
+            if !entry.regions.isEmpty {
+                rollHost.playing = false
+                for region in entry.regions where region.buffer == nil {
+                    if positionFrames >= region.startFrames && positionFrames < region.endFrames {
+                        rollHost.playing = host.playing
+                        rollHost.beat = region.offsetBeats + (host.beat - region.startBeats)
+                        break
+                    }
+                }
+            }
+            roll.process(frames: frames, host: rollHost)
             roll.sortMIDIOut()
             var n = 0
             let cap = ChannelNode.rollEventCapacity
@@ -281,6 +294,32 @@ final class ChannelNode {
             var pk: Float = 0
             for i in 0..<frames { let a = abs(l[i]); if a > pk { pk = a } }
             instrumentPeak = max(instrumentPeak, pk)
+            return
+        }
+
+        // Audio regions: the imported samples, trimmed and looped as placed on the timeline.
+        if playing, entry.regions.contains(where: { $0.buffer != nil }) {
+            left.clear(frames)
+            right.clear(frames)
+            let blockStart = positionFrames
+            let blockEnd = positionFrames + Int64(frames)
+            for region in entry.regions {
+                guard let buffer = region.buffer, region.endFrames > blockStart, region.startFrames < blockEnd else { continue }
+                let from = max(region.startFrames, blockStart)
+                let to = min(region.endFrames, blockEnd)
+                let g = region.gain
+                var f = from
+                while f < to {
+                    var source = region.offsetFrames + (f - region.startFrames)
+                    if region.looped && region.contentFrames > 0 { source %= region.contentFrames }
+                    guard source >= 0, source < Int64(buffer.frames) else { f += 1; continue }
+                    let i = Int(f - blockStart)
+                    let si = Int(source)
+                    l[i] += buffer.left[si] * g
+                    r[i] += buffer.right[si] * g
+                    f += 1
+                }
+            }
             return
         }
 
@@ -379,6 +418,9 @@ struct ChannelEntry {
     let roll: RollEngine?
     /// Sounds the roll when the track has no instrument loaded (labelled PREVIEW SYNTH).
     let preview: PreviewSynth?
+    /// The track's regions on the timeline, sorted by start, in frames at the snapshot's tempo.
+    /// Empty on a MIDI track means "the roll plays from the song start" (no regions placed yet).
+    let regions: [RegionPlay]
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -419,7 +461,7 @@ final class GraphSnapshot {
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
     /// routed to the track whose ID is `midiTarget`.
-    func render(frames: Int, playing: Bool, host: HostTiming, monitorLevel: inout SmoothedValue,
+    func render(frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64, monitorLevel: inout SmoothedValue,
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         var soloActive = false
@@ -436,8 +478,8 @@ final class GraphSnapshot {
 
         for t in tracks {
             let n = t.node
-            n.renderSource(entry: t, frames: frames, playing: playing, host: host, midi: midi, midiCount: midiCount,
-                           midiIsForThisTrack: midiTarget == n.id)
+            n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
+                           midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id)
             n.renderRack(slots: t.slots, frames: frames)
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             n.mix(into: m, frames: frames)

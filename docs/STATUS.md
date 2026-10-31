@@ -135,3 +135,21 @@ SATURATION (3): Phonograph, Saturator-X, Tape Cassette.
 
 These names describe requested effects, not third-party code. No exact hardware emulation is
 claimed anywhere.
+
+
+## 2026-10-31 — Logic Pro for iPad layout, Tracks Area, Play Surface
+
+- Shell now follows Logic Pro for iPad: control bar with LCD, Browser on the left (sections:
+  DANGER AUDIO SOUNDS / PLUG-INS / YOUR SOUNDS; patch, loop, sample, preset, pattern and
+  favorites pages are honest NOT BUILT YET placeholders — only the three plug-in pages are live),
+  Tracks Area as the main screen, bottom pane slides up as Editor (E), Play Surface (P) or Mixer (M),
+  inspector strip + plug-in cards (MIDI FX | instrument | Audio FX) when none of those is open.
+- Tracks Area: Logic-style track headers (number cell in track colour, power, M, S, I, volume slider,
+  instrument icon), toolbar with tool matrix (select / Trim / loop / scissors / stretch*), Snap menu,
+  region menu, pinch zoom + two-finger scroll. *Stretch (Flex Time) is not built — Milestone 4.
+- Regions: audio regions decoded into memory and mixed in the realtime render (no allocation on the
+  audio thread); MIDI regions drive the track's roll. Drag / trim / loop / split work with the tools.
+- Play Surface (P): multi-touch on-screen keyboard feeding the selected MIDI track's roll engine, so
+  scale lock, typing keyboard and recording behave exactly like the Piano Roll's keyboard column.
+- Shortcuts remapped on request: M mixer, S solo, P play surface, E editor, Cmd-M mute, Cmd-X cut.
+- Not compiled since these changes: run the Codemagic "DAWBREAKER build check" and send the errors.

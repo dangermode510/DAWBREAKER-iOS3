@@ -46,13 +46,13 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
+        Shortcut(.transport, "Mixer", "m", label: "M"),
+        Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
         Shortcut(.transport, "Mute (selected track)", "m", .command, label: "Cmd-M"),
-        Shortcut(.transport, "Solo (selected track)", "s", .command, label: "Cmd-S"),
-        Shortcut(.transport, "Mixer", "x", .command, label: "Cmd-X"),
         Shortcut(.transport, "Editor (Piano Roll / Audio) open / close", "e", label: "E"),
-        Shortcut(.transport, "Browser (Instruments, MIDI FX, Audio FX)", "y", label: "Y"),
+        Shortcut(.transport, "Library (instruments, MIDI FX, audio FX, apps)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
-        Shortcut(.transport, "Play Surfaces (Keyboards / Chord Strips)", "p", label: "P", notBuiltUntil: "Milestone 3"),
+        Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
         Shortcut(.transport, "Hide All Plug-in Windows", "v", label: "V"),
         Shortcut(.navigation, "Forward 1 bar", ".", label: "."),
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
@@ -90,7 +90,6 @@ struct ShortcutLayer: View {
                 // Editor-handled keys (Cmd-C/V/X on notes, Delete) belong to the roll while it
                 // is open; Cmd-X means MIXER only when the editor is closed.
                 let suspended = (typing && s.isPlainLetter) || (s.editorHandles && editorOpen)
-                    || (s.name == "Mixer" && editorOpen)
                 if !s.editorHandles {
                     Button(s.name) { perform(s) }
                         .keyboardShortcut(suspended ? nil : KeyboardShortcut(s.key, modifiers: s.modifiers))
@@ -120,10 +119,11 @@ struct ShortcutLayer: View {
         case "Metronome On / Off": session.toggleMetronome()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
-        case "Mixer": page = .mixer; session.editorOpen = false
-        case "Editor (Piano Roll / Audio) open / close": session.editorOpen.toggle()
+        case "Mixer": session.toggleMixerPane()
+        case "Play Surfaces (Keyboard)": session.togglePlaySurface()
+        case "Editor (Piano Roll / Audio) open / close": session.toggleEditor()
         case "Save Project": session.save(); session.flash("SAVED")
-        case "Browser (Instruments, MIDI FX, Audio FX)": session.browserVisible.toggle()
+        case "Library (instruments, MIDI FX, audio FX, apps)": session.browserVisible.toggle()
         case "Inspector (selected track)": showInspector.toggle()
         case "Hide All Plug-in Windows": session.hideAllPluginWindows()
         case "Forward 1 bar": session.nudge(bars: 1)
@@ -138,7 +138,7 @@ struct ShortcutLayer: View {
         case "Open Project": showOpen = true
         case "Close Window":
             if !session.openPluginWindows.isEmpty { session.hideAllPluginWindows() }
-            else if session.editorOpen { session.editorOpen = false }
+            else if session.editorOpen || session.mixerPaneOpen { session.editorOpen = false; session.mixerPaneOpen = false }
             else if session.openRackChannelID != nil { session.closeRack() }
             else if session.browserVisible { session.browserVisible = false }
             else { showSettings = false; showInspector = false }

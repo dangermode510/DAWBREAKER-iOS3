@@ -1,0 +1,122 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Foundation
+
+// MARK: - Imported audio in memory
+//
+// An AudioClip's samples are decoded once (main thread, on import or project open) into a
+// `ClipBuffer` at the engine's sample rate, stereo, plus a peak overview for drawing. The
+// audio thread only reads `left` / `right` by frame index. Buffers are shared between
+// snapshots by clip ID and freed with the last snapshot that holds them.
+
+final class ClipBuffer {
+    let frames: Int
+    let left: UnsafeMutablePointer<Float>
+    let right: UnsafeMutablePointer<Float>
+    /// Peak per `peakBlock` frames, for the region's waveform.
+    let peaks: [Float]
+    static let peakBlock = 256
+
+    init(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, peaks: [Float]) {
+        self.frames = frames
+        self.left = left
+        self.right = right
+        self.peaks = peaks
+    }
+
+    deinit {
+        left.deallocate()
+        right.deallocate()
+    }
+}
+
+final class AudioClipStore {
+    private var buffers: [UUID: ClipBuffer] = [:]
+    private var loadedRate: [UUID: Double] = [:]
+
+    func buffer(for clipID: UUID) -> ClipBuffer? { buffers[clipID] }
+
+    /// Loads (or reloads at a new rate) every clip the project uses. Main thread.
+    func load(_ clips: [AudioClip], folder: URL, sampleRate: Double) {
+        let wanted = Set(clips.map(\.id))
+        for id in buffers.keys where !wanted.contains(id) {
+            buffers[id] = nil
+            loadedRate[id] = nil
+        }
+        for clip in clips {
+            if buffers[clip.id] != nil, abs((loadedRate[clip.id] ?? 0) - sampleRate) < 0.5 { continue }
+            let url = folder.appendingPathComponent(clip.fileName)
+            if let b = AudioClipStore.decode(url, to: sampleRate) {
+                buffers[clip.id] = b
+                loadedRate[clip.id] = sampleRate
+            }
+        }
+    }
+
+    /// Reads a file with AVAudioFile, converting to stereo float at `rate`.
+    static func decode(_ url: URL, to rate: Double) -> ClipBuffer? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        let inFormat = file.processingFormat
+        guard let outFormat = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2),
+              let converter = AVAudioConverter(from: inFormat, to: outFormat) else { return nil }
+        let outFrames = Int((Double(file.length) * rate / inFormat.sampleRate).rounded(.up)) + 64
+        guard outFrames > 0, let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: AVAudioFrameCount(outFrames)) else { return nil }
+        let chunk = AVAudioFrameCount(32768)
+        guard let inBuffer = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: chunk) else { return nil }
+        var finished = false
+        var error: NSError?
+        let status = converter.convert(to: out, error: &error) { _, outStatus in
+            if finished { outStatus.pointee = .endOfStream; return nil }
+            do {
+                try file.read(into: inBuffer, frameCount: chunk)
+            } catch {
+                outStatus.pointee = .endOfStream
+                return nil
+            }
+            if inBuffer.frameLength == 0 { finished = true; outStatus.pointee = .endOfStream; return nil }
+            outStatus.pointee = .haveData
+            return inBuffer
+        }
+        guard status != .error, let data = out.floatChannelData else { return nil }
+        let n = Int(out.frameLength)
+        guard n > 0 else { return nil }
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        let r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        l.update(from: data[0], count: n)
+        r.update(from: out.format.channelCount > 1 ? data[1] : data[0], count: n)
+        var peaks: [Float] = []
+        peaks.reserveCapacity(n / ClipBuffer.peakBlock + 1)
+        var i = 0
+        while i < n {
+            var p: Float = 0
+            let end = min(i + ClipBuffer.peakBlock, n)
+            for k in i..<end { let a = max(abs(l[k]), abs(r[k])); if a > p { p = a } }
+            peaks.append(p)
+            i = end
+        }
+        return ClipBuffer(frames: n, left: l, right: r, peaks: peaks)
+    }
+
+    /// Metadata for a file about to be imported.
+    static func describe(_ url: URL) -> (sampleRate: Double, frames: Int64, channels: Int)? {
+        guard let file = try? AVAudioFile(forReading: url) else { return nil }
+        return (file.processingFormat.sampleRate, file.length, Int(file.processingFormat.channelCount))
+    }
+}
+
+/// A region as the audio thread sees it: frames, not beats, for the snapshot's tempo.
+struct RegionPlay {
+    let startFrames: Int64
+    let endFrames: Int64
+    let offsetFrames: Int64
+    let looped: Bool
+    let gain: Float
+    /// Audio: the samples. nil for MIDI regions.
+    let buffer: ClipBuffer?
+    /// Audio: how many source frames one pass of the content has (the file length).
+    let contentFrames: Int64
+    /// MIDI: where the roll's clip starts, in beats, and the region's start / length in beats.
+    let startBeats: Double
+    let offsetBeats: Double
+    let lengthBeats: Double
+}

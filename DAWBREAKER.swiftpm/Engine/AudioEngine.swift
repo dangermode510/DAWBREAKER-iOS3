@@ -83,6 +83,9 @@ final class AudioEngine {
     private var stockInstances: [UUID: StockInstance] = [:]
     /// The clock built-in instruments read (written on the audio thread before each render).
     let hostClock = HostClockBox()
+    /// Imported audio, decoded at the engine's rate (main thread loads; snapshots hold buffers).
+    let clips = AudioClipStore()
+    var audioFolder: URL?
     /// One roll engine per MIDI track (keyed by track ID), made on the main thread when the
     /// session asks and carried from snapshot to snapshot.
     private var rolls: [UUID: RollEngine] = [:]
@@ -330,6 +333,7 @@ final class AudioEngine {
     private var rebuildProcessorsOnNextApply = false
 
     private func applyInternal(_ project: Project, rebuildingAll: Bool) {
+        if let audioFolder { clips.load(project.audioClips, folder: audioFolder, sampleRate: sampleRate) }
         let old = rebuildingAll ? nil : uiSnapshot
         let maxFrames = AudioEngine.maximumFrames
         var liveInstances = Set<UUID>()
@@ -460,13 +464,29 @@ final class AudioEngine {
                 }
             }
 
+            let framesPerBeat = sampleRate * 60 / max(project.tempo, 1)
+            var plays: [RegionPlay] = []
+            for region in track.regions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
+                let buffer = region.audioClipID.flatMap { clips.buffer(for: $0) }
+                if region.kind == .audio && buffer == nil { continue }
+                plays.append(RegionPlay(
+                    startFrames: Int64(region.startBeats * framesPerBeat),
+                    endFrames: Int64(region.endBeats * framesPerBeat),
+                    offsetFrames: Int64(region.offsetBeats * framesPerBeat),
+                    looped: region.looped,
+                    gain: Gain.linear(fromDecibels: Float(region.gainDecibels)),
+                    buffer: buffer,
+                    contentFrames: Int64(buffer?.frames ?? 0),
+                    startBeats: region.startBeats, offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats))
+            }
+
             let roll = track.kind == .midi ? rolls[track.id] : nil
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the roll.
             let preview = (roll != nil && !hasInstrument) ? previews[track.id] : nil
             if roll != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, stockInstrument: stockInstrument,
-                                roll: roll, preview: preview)
+                                roll: roll, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -668,7 +688,7 @@ final class AudioEngine {
         var offset = 0
         while offset < frameCount {
             let n = min(frameCount - offset, snap.maximumFrames)
-            snap.render(frames: n, playing: playing, host: hostTiming(), monitorLevel: &monitorLevel,
+            snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         outL: outL + offset, outR: outR + offset)
             renderMetronome(frames: n, outL: outL + offset, outR: outR + offset)
@@ -688,7 +708,7 @@ final class AudioEngine {
             drainMailbox()
             let n = min(frames - offset, AudioEngine.maximumFrames)
             if let snap = current {
-                snap.render(frames: n, playing: playing, host: hostTiming(), monitorLevel: &monitorLevel,
+                snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             outL: outL + offset, outR: outR + offset)
                 advanceTransport(frames: n)

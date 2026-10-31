@@ -1,0 +1,699 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - The Tracks Area
+//
+// Where each track's audio and MIDI live as Regions on a timeline. Track headers on the left,
+// the bar ruler across the top, lanes with regions, the playhead and the cycle range. The
+// local toolbar above the lanes is the tool matrix: POINTER (move, trim by the lower corner
+// handles), LOOP (drag the upper-right handle to repeat the content), SPLIT (tap or swipe
+// down on a region to cut it there), TEXT (rename), STRETCH (not built yet: Milestone 4).
+//
+// Gestures: one finger acts on a region with the current tool; two fingers scroll the area
+// without moving anything; pinch horizontally to zoom the grid, vertically to change lane
+// height (trackpad pinch works the same way).
+
+struct TracksAreaView: View {
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var showImporter = false
+    @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
+    @State private var renameText = ""
+    @State private var showRename = false
+
+    private let headerWidth: CGFloat = 250
+    private let rulerHeight: CGFloat = 36
+
+    var body: some View {
+        let _ = session.structureVersion
+        VStack(spacing: 0) {
+            toolbar
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    headers
+                        .frame(width: headerWidth)
+                    Rectangle().fill(Hardware.seam).frame(width: 2)
+                    lanes(size: CGSize(width: geo.size.width - headerWidth - 2, height: geo.size.height))
+                }
+            }
+        }
+        .background(Hardware.surround)
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                let target = session.selectedChannelID.flatMap { id in session.project.track(id)?.kind == .audio ? id : nil }
+                session.importAudio(from: url, trackID: target, atBeat: clock.transport.positionBeats)
+            }
+        }
+        .alert("Region name", isPresented: $showRename) {
+            TextField("Name", text: $renameText)
+            Button("Rename") { if let t = renameTarget { session.renameRegion(t.region, trackID: t.track, renameText) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .onAppear { clock.wake() }
+    }
+
+    // MARK: Local toolbar (tool matrix)
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            // View toggles (Logic's grid / lanes), decorative until Milestone 4's lane views.
+            HStack(spacing: 2) {
+                iconKey("square.grid.3x3", lit: false) { session.flash("STEP VIEW — NOT BUILT YET") }
+                iconKey("rectangle.split.3x1", lit: true) {}
+            }
+            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            HStack(spacing: 2) {
+                iconKey("rectangle", lit: true) {}
+                iconKey("waveform.path", lit: false) { session.flash("AUTOMATION LANES — NOT BUILT YET (MILESTONE 4)") }
+            }
+            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            Spacer()
+            // Tool matrix: select · trim · loop · scissors · stretch
+            HStack(spacing: 2) {
+                iconKey("rectangle.dashed", lit: session.trackTool == .pointer) { session.trackTool = .pointer }
+                Button { session.trackTool = .pointer } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "arrow.left.and.right.square").font(.system(size: 14, weight: .semibold))
+                        Text("Trim").font(.system(size: 14, weight: .medium))
+                    }
+                    .foregroundStyle(session.trackTool == .pointer ? Color.black.opacity(0.85) : Hardware.cream)
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(session.trackTool == .pointer ? Hardware.capAmber : Color.clear))
+                }.buttonStyle(.plain)
+                iconKey("arrow.triangle.2.circlepath", lit: session.trackTool == .loop) { session.trackTool = .loop }
+                iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
+                iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.flash("STRETCH (FLEX TIME) — NOT BUILT YET (MILESTONE 4)") }
+            }
+            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            iconKey("textformat", lit: session.trackTool == .text) { session.trackTool = .text }
+            Menu {
+                Button("Import audio file…") { showImporter = true }
+                Button("New MIDI region at playhead") {
+                    guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
+                    session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
+                }
+                Button("New audio track") { session.addTrack(kind: .audio) }
+                Button("New MIDI track") { session.addTrack(kind: .midi) }
+                if let rid = session.selectedRegionID {
+                    Divider()
+                    Button("Delete region", role: .destructive) {
+                        if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
+                    }
+                }
+            } label: {
+                Image(systemName: "doc.on.doc").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
+                    .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            }
+            Spacer()
+            // Snap
+            Menu {
+                Button("Bar") { session.pointsPerBeat = 6 }
+                Button("Beat") { session.pointsPerBeat = 24 }
+                Button("1/4 beat") { session.pointsPerBeat = 60 }
+            } label: {
+                VStack(spacing: 1) {
+                    Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                    HStack(spacing: 3) {
+                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.cream)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    }
+                }
+            }
+            iconKey("ellipsis", lit: false) { session.flash("MORE — ZOOM: PINCH THE LANES; − / + KEYS: CMD − / CMD =") }
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .background(Hardware.surround)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private var snapLabel: String { session.pointsPerBeat < 8 ? "Bar" : (session.pointsPerBeat < 40 ? "Beat" : "1/4") }
+
+    private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .frame(width: 40, height: 32)
+                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Hardware.capAmber : Color.clear))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func zoom(by factor: Double) {
+        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 200)
+    }
+
+    // MARK: Track headers
+
+    private var headers: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Button { session.addTrack(kind: .midi) } label: { Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
+                Button { session.addTrack(kind: .audio) } label: { Image(systemName: "plus.rectangle.on.rectangle").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
+                Spacer()
+            }
+            .padding(.horizontal, 12)
+            .frame(height: rulerHeight)
+            .background(Hardware.rail)
+            GeometryReader { geo in
+                VStack(spacing: 2) {
+                    ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { i, track in
+                        TrackHeaderRow(track: track, index: i, live: session.live(track.id))
+                            .frame(height: track.laneHeight)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .offset(y: -session.scrollY)
+                .clipped()
+            }
+        }
+        .background(Hardware.panel)
+    }
+
+    // MARK: Ruler and lanes
+
+    private func lanes(size: CGSize) -> some View {
+        let ppb = session.pointsPerBeat
+        let bpb = session.beatsPerBar
+        let visibleBeats = Double(size.width) / ppb
+        return ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                RulerView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, width: size.width,
+                          loop: session.project.transport, height: rulerHeight) { beat in
+                    session.engine.post(.locate(beats: max(0, beat)))
+                }
+                ZStack(alignment: .topLeading) {
+                    GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                    VStack(spacing: 2) {
+                        ForEach(session.project.tracks) { track in
+                            LaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
+                                     onRename: { region in
+                                         renameTarget = (region.id, track.id, region.name)
+                                         renameText = region.name
+                                         showRename = true
+                                     })
+                                .frame(height: track.laneHeight)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .offset(y: -session.scrollY)
+                }
+                .clipped()
+            }
+            PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
+            // Two-finger scroll and pinch zoom sit over everything but take no single touches.
+            TracksGestures(
+                pan: { dx, dy in
+                    session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
+                    let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 } - Double(size.height - rulerHeight) + 40)
+                    session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
+                },
+                pinch: { scale, horizontal, anchorX in
+                    if horizontal {
+                        let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
+                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 200)
+                        session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
+                    } else {
+                        let h = session.project.tracks.first?.laneHeight ?? 64
+                        session.setLaneHeight(h * Double(scale))
+                    }
+                })
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+    }
+}
+
+// MARK: - Track header
+
+private struct TrackHeaderRow: View {
+    let track: Track
+    let index: Int
+    @ObservedObject var live: ChannelLive
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Number cell in the track colour
+            Text("\(index + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.8))
+                .frame(width: 34, maxHeight: .infinity)
+                .background(track.color.color)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(live.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
+                HStack(spacing: 4) {
+                    pill(icon: "power", lit: !live.mute, tint: Hardware.capBlue) { session.setMute(track.id, !live.mute) }
+                    pill(text: "M", lit: live.mute, tint: Hardware.capAmber) { session.setMute(track.id, !live.mute) }
+                    pill(text: "S", lit: live.solo, tint: Hardware.capAmber) { session.setSolo(track.id, !live.solo) }
+                    pill(text: "I", lit: live.monitor == .on, tint: Hardware.capAmber) {
+                        session.setMonitor(track.id, live.monitor == .on ? .auto : .on)
+                    }
+                    VolumeSlider(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
+                                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                        .frame(width: 60, height: 20)
+                    Image(systemName: track.kind == .midi ? "pianokeys" : "waveform")
+                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black.opacity(0.85))
+                        .frame(width: 24, height: 20)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
+                        .onTapGesture { session.select(track.id); session.inspectorOpen = true }
+                }
+            }
+            .padding(.horizontal, 8)
+            Spacer(minLength: 0)
+        }
+        .background(session.selectedChannelID == track.id ? Hardware.panelLight : Hardware.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .contentShape(Rectangle())
+        .onTapGesture { session.select(track.id) }
+    }
+
+    private func pill(text: String? = nil, icon: String? = nil, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group {
+                if let icon { Image(systemName: icon).font(.system(size: 10, weight: .bold)) }
+                else { Text(text ?? "").font(.system(size: 11, weight: .semibold)) }
+            }
+            .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+            .frame(width: 26, height: 20)
+            .background(RoundedRectangle(cornerRadius: 4).fill(lit ? tint : Hardware.rail))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Logic's little volume slider on the track header, in dB through the console fader curve.
+private struct VolumeSlider: View {
+    @Binding var decibels: Double
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+    @State private var start: Double? = nil
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            let pos = CGFloat(LongFader.position(forDecibels: decibels))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Hardware.rail)
+                Capsule().fill(Hardware.dim.opacity(0.5)).frame(width: max(0, (w - 14) * pos + 7))
+                Circle().fill(Hardware.cream).frame(width: 14, height: 14).offset(x: (w - 14) * pos)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
+                    decibels = LongFader.decibels(forPosition: (start ?? 0) + Double(g.translation.width / max(w - 14, 1)))
+                }
+                .onEnded { _ in start = nil; onEnd() })
+        }
+    }
+}
+
+extension TrackColor {
+    var color: Color {
+        switch self {
+        case .amber: return Hardware.capAmber
+        case .blue: return Hardware.capBlue
+        case .green: return Hardware.capGreen
+        case .red: return Hardware.capRed
+        case .violet: return Color(red: 0.55, green: 0.38, blue: 0.75)
+        case .teal: return Color(red: 0.20, green: 0.60, blue: 0.62)
+        case .orange: return Color(red: 0.85, green: 0.45, blue: 0.18)
+        case .grey: return Hardware.dim
+        }
+    }
+}
+
+// MARK: - Ruler, grid, playhead
+
+private struct RulerView: View {
+    let startBeat: Double
+    let visibleBeats: Double
+    let beatsPerBar: Double
+    let width: CGFloat
+    let loop: TransportState
+    let height: CGFloat
+    let locate: (Double) -> Void
+
+    var body: some View {
+        let ppb = width / CGFloat(max(visibleBeats, 0.001))
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Hardware.rail)
+            if loop.loopEnabled {
+                let x0 = CGFloat(loop.loopStartBeats - startBeat) * ppb
+                let x1 = CGFloat(loop.loopEndBeats - startBeat) * ppb
+                Rectangle().fill(Hardware.capAmber.opacity(0.25)).frame(width: max(0, x1 - x0), height: height).offset(x: x0)
+            }
+            let firstBar = Int(floor(startBeat / beatsPerBar))
+            let lastBar = Int(ceil((startBeat + visibleBeats) / beatsPerBar))
+            let barStep = max(1, Int(ceil(40 / (CGFloat(beatsPerBar) * ppb))))   // label every bar that has room
+            ForEach(Array(stride(from: firstBar, through: lastBar, by: barStep)), id: \.self) { bar in
+                let x = CGFloat(Double(bar) * beatsPerBar - startBeat) * ppb
+                Text("\(bar + 1)").font(Hardware.label(8)).foregroundStyle(Hardware.cream).offset(x: x + 3, y: 6)
+                Rectangle().fill(Hardware.dim).frame(width: 1, height: height).offset(x: x)
+            }
+        }
+        .frame(height: height)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onEnded { g in locate(startBeat + Double(g.location.x / ppb)) })
+    }
+}
+
+private struct GridView: View {
+    let startBeat: Double
+    let visibleBeats: Double
+    let beatsPerBar: Double
+    let pointsPerBeat: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let ppb = CGFloat(pointsPerBeat)
+            let showBeats = pointsPerBeat >= 10
+            let firstBeat = Int(floor(startBeat))
+            let lastBeat = Int(ceil(startBeat + visibleBeats))
+            for beat in firstBeat...max(firstBeat, lastBeat) {
+                let isBar = Double(beat).truncatingRemainder(dividingBy: beatsPerBar) == 0
+                guard isBar || showBeats else { continue }
+                let x = CGFloat(Double(beat) - startBeat) * ppb
+                var path = Path()
+                path.move(to: CGPoint(x: x, y: 0))
+                path.addLine(to: CGPoint(x: x, y: size.height))
+                context.stroke(path, with: .color(isBar ? Hardware.dim.opacity(0.6) : Hardware.dim.opacity(0.2)), lineWidth: 1)
+            }
+        }
+    }
+}
+
+private struct PlayheadView: View {
+    let startBeat: Double
+    let pointsPerBeat: Double
+    let height: CGFloat
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        let x = CGFloat(clock.transport.positionBeats - startBeat) * CGFloat(pointsPerBeat)
+        Rectangle().fill(Hardware.amber).frame(width: 2, height: height).offset(x: x)
+            .opacity(x < 0 ? 0 : 1)
+            .allowsHitTesting(false)
+    }
+}
+
+// MARK: - One lane with its regions
+
+private struct LaneView: View {
+    let track: Track
+    let width: CGFloat
+    let startBeat: Double
+    let pointsPerBeat: Double
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(session.selectedChannelID == track.id ? Hardware.panel.opacity(0.5) : Color.clear)
+                .contentShape(Rectangle())
+                .onTapGesture { session.select(track.id); session.selectedRegionID = nil }
+            ForEach(track.regions) { region in
+                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, onRename: onRename)
+            }
+        }
+        .frame(width: width)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+}
+
+private struct RegionView: View {
+    let track: Track
+    let region: Region
+    let startBeat: Double
+    let pointsPerBeat: Double
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+    @State private var dragStartBeat: Double? = nil
+    @State private var dragMode: Mode = .none
+
+    private enum Mode { case none, move, trimLeft, trimRight, loop }
+
+    private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
+    private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
+    private var isSelected: Bool { session.selectedRegionID == region.id }
+    private var tint: Color { region.kind == .midi ? Hardware.capGreen : track.color.color }
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(tint.opacity(region.muted ? 0.25 : 0.55))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.cream : tint, lineWidth: isSelected ? 2 : 1))
+                content(height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                Text(region.name + (region.looped ? " ⟳" : ""))
+                    .font(Hardware.label(8)).foregroundStyle(Color.black.opacity(0.85))
+                    .padding(.horizontal, 4).padding(.top, 2)
+                    .lineLimit(1)
+                // Corner handles (shown on the selected region).
+                if isSelected {
+                    handle.offset(x: 0, y: h - 10)
+                    handle.offset(x: w - 10, y: h - 10)
+                    handle.offset(x: w - 10, y: 0)
+                }
+            }
+            .frame(width: w, height: h)
+            .offset(x: x)
+            .gesture(regionDrag(height: h))
+            .onTapGesture {
+                session.select(track.id)
+                session.selectedRegionID = region.id
+                if session.trackTool == .text { onRename(region) }
+            }
+            .contextMenu {
+                Button("Rename…") { onRename(region) }
+                Button(region.muted ? "Unmute" : "Mute") { session.setRegionMuted(region.id, trackID: track.id, !region.muted) }
+                Button(region.looped ? "Stop looping" : "Loop") {
+                    session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true)
+                }
+                Button("Split at playhead") { session.splitRegion(trackID: track.id, atBeat: session.engine.publishedTransport.positionBeats) }
+                Divider()
+                Button("Delete", role: .destructive) { session.deleteRegion(region.id, trackID: track.id) }
+            }
+        }
+    }
+
+    private var handle: some View {
+        RoundedRectangle(cornerRadius: 2).fill(Hardware.cream).frame(width: 10, height: 10)
+    }
+
+    @ViewBuilder private func content(height: CGFloat) -> some View {
+        if region.kind == .audio, let clipID = region.audioClipID, let buffer = session.engine.clips.buffer(for: clipID) {
+            WaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: Color.black.opacity(0.55))
+        } else if region.kind == .midi, let c = session.rollController(for: track.id) {
+            MiniNotesView(notes: c.state.clips[min(max(region.rollClip, 0), 2)].notes, barTicks: c.barTicks,
+                          region: region, beatsPerBar: session.beatsPerBar, color: Color.black.opacity(0.6))
+        }
+    }
+
+    private func regionDrag(height: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { g in
+                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                if dragMode == .none {
+                    session.select(track.id)
+                    session.selectedRegionID = region.id
+                    dragStartBeat = region.startBeats
+                    let start = g.startLocation
+                    switch session.trackTool {
+                    case .split:
+                        session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + start.x) / CGFloat(pointsPerBeat)))
+                        dragMode = .none
+                        return
+                    case .loop:
+                        dragMode = .loop
+                    case .pointer, .text, .stretch:
+                        if start.y > height - 16 && start.x < 16 { dragMode = .trimLeft }
+                        else if start.y > height - 16 && start.x > w - 16 { dragMode = .trimRight }
+                        else { dragMode = .move }
+                    }
+                }
+                switch dragMode {
+                case .move:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
+                case .trimLeft:
+                    session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false)
+                case .trimRight:
+                    session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
+                case .loop:
+                    session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
+                case .none:
+                    break
+                }
+            }
+            .onEnded { g in
+                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                switch dragMode {
+                case .move:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
+                case .trimLeft: session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
+                case .trimRight: session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
+                case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
+                case .none: break
+                }
+                dragMode = .none
+                dragStartBeat = nil
+            }
+    }
+}
+
+/// The audio region's waveform, from the clip's peak overview, trimmed and looped like the region.
+private struct WaveformView: View {
+    let buffer: ClipBuffer
+    let region: Region
+    let tempo: Double
+    let sampleRate: Double
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let peaks = buffer.peaks
+            guard !peaks.isEmpty, size.width > 0 else { return }
+            // The clip's length in beats at the song tempo (the buffer is at the engine's rate).
+            let contentBeats = max(0.001, Double(buffer.frames) / max(sampleRate, 1) * tempo / 60)
+            let columns = Int(size.width)
+            var path = Path()
+            let mid = size.height / 2
+            for col in 0..<columns {
+                let beatInRegion = region.offsetBeats + Double(col) / Double(columns) * region.lengthBeats
+                var t = beatInRegion / contentBeats
+                if region.looped { t = t.truncatingRemainder(dividingBy: 1) }
+                guard t >= 0, t < 1 else { continue }
+                let p = CGFloat(peaks[min(peaks.count - 1, Int(t * Double(peaks.count)))])
+                let hh = max(1, p * (size.height / 2 - 2))
+                path.move(to: CGPoint(x: CGFloat(col), y: mid - hh))
+                path.addLine(to: CGPoint(x: CGFloat(col), y: mid + hh))
+            }
+            context.stroke(path, with: .color(color), lineWidth: 1)
+        }
+        .padding(.top, 12)
+    }
+}
+
+/// A MIDI region's notes, as thin bars, from the roll's clip.
+private struct MiniNotesView: View {
+    let notes: [Note]
+    let barTicks: Int
+    let region: Region
+    let beatsPerBar: Double
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            guard !notes.isEmpty, size.width > 0 else { return }
+            let ticksPerBeat = Double(barTicks) / beatsPerBar
+            let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 12)
+            let rowH = (size.height - 14) / CGFloat(hi - lo)
+            let ppb = size.width / CGFloat(max(region.lengthBeats, 0.001))
+            let clipBeats = Double(notes.map(\.end).max() ?? barTicks) / ticksPerBeat
+            let loopBeats = max(ceil(clipBeats / beatsPerBar) * beatsPerBar, beatsPerBar)
+            var pass = 0.0
+            repeat {
+                for n in notes where !n.muted {
+                    let start = Double(n.start) / ticksPerBeat + pass - region.offsetBeats
+                    let len = Double(n.length) / ticksPerBeat
+                    guard start + len > 0, start < region.lengthBeats else { continue }
+                    let rect = CGRect(x: CGFloat(max(0, start)) * ppb, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
+                                      width: max(1, CGFloat(min(len, region.lengthBeats - max(0, start))) * ppb), height: max(1, rowH - 1))
+                    context.fill(Path(rect), with: .color(color))
+                }
+                pass += loopBeats
+            } while region.looped && pass - region.offsetBeats < region.lengthBeats && pass < 10_000
+        }
+    }
+}
+
+// MARK: - Two-finger scroll and pinch (UIKit recognizers; single touches pass through)
+
+private struct TracksGestures: UIViewRepresentable {
+    let pan: (CGFloat, CGFloat) -> Void
+    let pinch: (CGFloat, Bool, CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> HostView {
+        let v = HostView()
+        v.backgroundColor = .clear
+        v.isUserInteractionEnabled = false
+        v.coordinator = context.coordinator
+        return v
+    }
+
+    func updateUIView(_ v: HostView, context: Context) { context.coordinator.parent = self }
+
+    final class HostView: UIView {
+        weak var coordinator: Coordinator?
+        private weak var attachedTo: UIView?
+        private var recognizers: [UIGestureRecognizer] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let co = coordinator else { return }
+            if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
+            recognizers.removeAll()
+            guard window != nil, let host = superview else { return }
+            let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.panned(_:)))
+            pan.minimumNumberOfTouches = 2
+            pan.maximumNumberOfTouches = 2
+            pan.delegate = co
+            let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinched(_:)))
+            pinch.delegate = co
+            host.addGestureRecognizer(pan)
+            host.addGestureRecognizer(pinch)
+            recognizers = [pan, pinch]
+            attachedTo = host
+            co.area = self
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var parent: TracksGestures
+        weak var area: UIView?
+        private var lastPan: CGPoint = .zero
+        private var lastScale: CGFloat = 1
+        private var horizontal = true
+
+        init(_ parent: TracksGestures) { self.parent = parent }
+
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
+
+        @objc func panned(_ g: UIPanGestureRecognizer) {
+            guard let area else { return }
+            let p = g.translation(in: area)
+            switch g.state {
+            case .began: lastPan = p
+            case .changed:
+                parent.pan(p.x - lastPan.x, p.y - lastPan.y)
+                lastPan = p
+            default: break
+            }
+        }
+
+        @objc func pinched(_ g: UIPinchGestureRecognizer) {
+            guard let area else { return }
+            switch g.state {
+            case .began:
+                lastScale = 1
+                if g.numberOfTouches >= 2 {
+                    let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
+                    horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
+                } else {
+                    horizontal = true   // trackpad pinch: zoom the grid
+                }
+            case .changed:
+                let step = g.scale / max(lastScale, 0.0001)
+                lastScale = g.scale
+                parent.pinch(step, horizontal, g.location(in: area).x - 252)
+            default: break
+            }
+        }
+    }
+}

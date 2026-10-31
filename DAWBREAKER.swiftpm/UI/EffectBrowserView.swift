@@ -230,13 +230,68 @@ struct PluginListView: View {
 struct BrowserPanel: View {
     @EnvironmentObject var session: Session
     @ObservedObject var registry: PluginRegistry
-    @State private var kind: PluginKind = .instrument
+    @State private var page: Page? = nil
     @State private var query = ""
+
+    /// Logic's Browser: a list of sections, each opening a page. Pages marked `notBuilt` say so
+    /// honestly instead of showing an empty list dressed up as content.
+    enum Page: String, Identifiable {
+        case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
+        case pluginPresets = "Plug-in Presets", patterns = "Patterns"
+        case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
+        case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", favorites = "Favorites"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .instrumentPatches, .yourInstrumentPatches: return "pianokeys"
+            case .audioPatches, .yourAudioPatches: return "waveform"
+            case .loops: return "repeat"
+            case .samples, .sampleFolders: return "folder"
+            case .pluginPresets: return "slider.horizontal.3"
+            case .patterns: return "square.grid.3x3"
+            case .instruments: return "music.note"
+            case .midiEffects: return "arrow.triangle.branch"
+            case .audioEffects: return "dial.medium"
+            case .favorites: return "heart"
+            }
+        }
+        var kind: PluginKind? {
+            switch self {
+            case .instruments: return .instrument
+            case .midiEffects: return .midiEffect
+            case .audioEffects: return .audioEffect
+            default: return nil
+            }
+        }
+        var notBuilt: String? {
+            switch self {
+            case .instrumentPatches, .audioPatches, .yourInstrumentPatches, .yourAudioPatches: return "Patches (saved channel strips) — Milestone 3"
+            case .loops, .samples, .sampleFolders: return "Loop and sample browser — Milestone 4"
+            case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
+            case .patterns: return "Pattern browser — Milestone 4 (BreakBoss patterns live inside the plug-in for now)"
+            case .favorites: return "Favorites — Milestone 3"
+            default: return nil
+            }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("BROWSER").font(.system(size: 14, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.cream)
+            HStack(spacing: 8) {
+                if let page {
+                    Button { withAnimation(.easeOut(duration: 0.15)) { self.page = nil } } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                            Text("Browser").font(.system(size: 14))
+                        }
+                        .foregroundStyle(Hardware.amber)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Text(page.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                } else {
+                    Text("Browser").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream)
+                }
                 Spacer()
                 Button { registry.rescan() } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.cream)
@@ -249,25 +304,70 @@ struct BrowserPanel: View {
                         .frame(width: 26, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Close browser")
+                .accessibilityLabel("Close library")
             }
-            .padding(12)
-            HStack(spacing: 3) {
-                SquareSwitch(title: "INSTR", isOn: kind == .instrument, onColor: Hardware.capAmber, width: 60) { kind = .instrument }
-                SquareSwitch(title: "MIDI FX", isOn: kind == .midiEffect, onColor: Hardware.capGreen, width: 66) { kind = .midiEffect }
-                SquareSwitch(title: "AUDIO FX", isOn: kind == .audioEffect, onColor: Hardware.capBlue, width: 72) { kind = .audioEffect }
+            .padding(.horizontal, 12).frame(height: 44)
+            Rectangle().fill(Hardware.seam).frame(height: 1)
+            if let page {
+                pageView(page)
+            } else {
+                sections
             }
-            .padding(.horizontal, 12)
+        }
+        .background(Hardware.rail)
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 2) }
+    }
+
+    private var sections: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                sectionHeader("DANGER AUDIO SOUNDS")
+                row(.instrumentPatches); row(.audioPatches); row(.loops); row(.samples); row(.pluginPresets); row(.patterns)
+                sectionHeader("PLUG-INS")
+                row(.instruments); row(.midiEffects); row(.audioEffects)
+                sectionHeader("YOUR SOUNDS")
+                row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.favorites)
+                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.dim).padding(12)
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.dim)
+            .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 6)
+    }
+
+    private func row(_ p: Page) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
+            HStack(spacing: 10) {
+                Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amber).frame(width: 22)
+                Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.cream)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.dim)
+            }
+            .padding(.horizontal, 14).frame(height: 40)
+            .background(Hardware.panel)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func pageView(_ p: Page) -> some View {
+        if let kind = p.kind {
             SearchField(query: $query).padding(12)
             Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.dim).padding(.horizontal, 12).padding(.bottom, 6)
             PluginListView(kind: kind, query: query, registry: registry) { source in
                 session.flash(session.addToSelectedTrack(source, kind: kind))
             }
-            Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.dim).padding(8)
+        } else {
+            VStack(spacing: 10) {
+                Image(systemName: p.icon).font(.system(size: 28)).foregroundStyle(Hardware.dim)
+                Text("NOT BUILT YET").font(.system(size: 11, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.amber)
+                Text(p.notBuilt ?? "").font(.system(size: 12)).foregroundStyle(Hardware.cream).multilineTextAlignment(.center).padding(.horizontal, 20)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 300)
-        .background(Hardware.rail)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 2) }
     }
 
     private var targetLine: String {

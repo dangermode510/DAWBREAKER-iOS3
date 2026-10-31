@@ -40,6 +40,21 @@ final class Session: ObservableObject {
     @Published var transientMessage: String? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
     @Published var editorOpen = false
+    /// The Mixer in the bottom pane of the Tracks Area (X toggles).
+    @Published var mixerPaneOpen = false
+    /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
+    @Published var inspectorOpen = true
+    /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
+    @Published var playSurfaceOpen = false
+    /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
+    @Published var pointsPerBeat: Double = 24
+    @Published var scrollBeats: Double = 0
+    @Published var scrollY: Double = 0
+    @Published var selectedRegionID: UUID? = nil
+    @Published var trackTool: TrackTool = .pointer
+    /// Workspace panel sizes (points), dragged by their grabbers.
+    @Published var bottomPaneHeight: Double = 420
+    @Published var browserWidth: Double = 300
     @Published private(set) var metronomeOn = false
     let plugins = PluginRegistry()
     private var rollControllers: [UUID: RollController] = [:]
@@ -60,6 +75,7 @@ final class Session: ObservableObject {
         }
         selectedChannelID = project.tracks.first?.id
         engine.pluginRegistry = plugins
+        engine.audioFolder = store.audioFolder
         engine.pluginStateChanged = { [weak self] in
             guard let self else { return }
             // A plug-in finished loading (or the sample rate changed): rebuild the graph so
@@ -151,6 +167,22 @@ final class Session: ObservableObject {
     private func autosaveRolls() {
         collectRollStates()
         store.scheduleAutosave(project)
+    }
+
+    func togglePlaySurface() {
+        playSurfaceOpen.toggle()
+        if playSurfaceOpen { mixerPaneOpen = false; editorOpen = false }
+        flash(playSurfaceOpen ? "PLAY SURFACE" : "PLAY SURFACE CLOSED")
+    }
+
+    func toggleMixerPane() {
+        mixerPaneOpen.toggle()
+        if mixerPaneOpen { editorOpen = false; playSurfaceOpen = false }
+    }
+
+    func toggleEditor() {
+        editorOpen.toggle()
+        if editorOpen { mixerPaneOpen = false; playSurfaceOpen = false }
     }
 
     func toggleMetronome() {
@@ -477,6 +509,139 @@ final class Session: ObservableObject {
             if loadEffect(source, channelID: id, into: nil) == .full { return "\(t.name) AUDIO FX is full (8/8)" }
             return "\(source.displayName) → \(t.name) AUDIO FX"
         }
+    }
+
+    // MARK: Regions (Tracks Area)
+
+    var beatsPerBar: Double { Double(max(project.timeSignature.beatsPerBar, 1)) }
+
+    /// Snap a beat to the grid the current zoom shows (bar / beat / quarter-beat).
+    func snapBeat(_ beat: Double) -> Double {
+        let grid: Double = pointsPerBeat < 8 ? beatsPerBar : (pointsPerBeat < 40 ? 1 : 0.25)
+        return max(0, (beat / grid).rounded() * grid)
+    }
+
+    func addMidiRegion(trackID: UUID, atBeat: Double, bars: Int = 4) {
+        guard let t = project.track(trackID), t.kind == .midi else { return }
+        let start = snapBeat(atBeat)
+        let region = Region(kind: .midi, name: t.name, startBeats: start, lengthBeats: Double(bars) * beatsPerBar, looped: true)
+        edit("Add MIDI region") { $0.update(trackID) { $0.regions.append(region) } }
+        selectedRegionID = region.id
+        growSong(to: region.endBeats)
+    }
+
+    func moveRegion(_ id: UUID, trackID: UUID, toBeat: Double, commit: Bool) {
+        let start = snapBeat(toBeat)
+        if commit {
+            edit("Move region") { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
+        } else {
+            project.update(trackID) { $0.update(region: id) { $0.startBeats = start } }
+            structureVersion += 1
+        }
+    }
+
+    /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
+    func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        func apply(_ r: inout Region) {
+            if let x = leftEdgeTo {
+                let newStart = min(snapBeat(x), r.endBeats - Region.minimumLengthBeats)
+                let delta = newStart - r.startBeats
+                r.startBeats = newStart
+                r.lengthBeats -= delta
+                r.offsetBeats = max(0, r.offsetBeats + delta)
+            }
+            if let x = rightEdgeTo {
+                r.lengthBeats = max(Region.minimumLengthBeats, snapBeat(x) - r.startBeats)
+            }
+        }
+        if commit {
+            edit("Trim region") { $0.update(trackID) { $0.update(region: id, apply) } }
+        } else {
+            project.update(trackID) { $0.update(region: id, apply) }
+            structureVersion += 1
+        }
+        if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+    }
+
+    /// Loop tool: drag the upper-right handle; the content repeats to fill the length.
+    func loopRegion(_ id: UUID, trackID: UUID, rightEdgeTo: Double, commit: Bool) {
+        func apply(_ r: inout Region) {
+            r.looped = true
+            r.lengthBeats = max(Region.minimumLengthBeats, snapBeat(rightEdgeTo) - r.startBeats)
+        }
+        if commit {
+            edit("Loop region") { $0.update(trackID) { $0.update(region: id, apply) } }
+        } else {
+            project.update(trackID) { $0.update(region: id, apply) }
+            structureVersion += 1
+        }
+        if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+    }
+
+    func splitRegion(trackID: UUID, atBeat: Double) {
+        edit("Split region") { $0.update(trackID) { $0.split(at: snapBeat(atBeat)) } }
+    }
+
+    func renameRegion(_ id: UUID, trackID: UUID, _ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        edit("Rename region") { $0.update(trackID) { $0.update(region: id) { $0.name = trimmed } } }
+    }
+
+    func deleteRegion(_ id: UUID, trackID: UUID) {
+        edit("Delete region") { $0.update(trackID) { $0.regions.removeAll { $0.id == id } } }
+        if selectedRegionID == id { selectedRegionID = nil }
+    }
+
+    func setRegionMuted(_ id: UUID, trackID: UUID, _ muted: Bool) {
+        edit(muted ? "Mute region" : "Unmute region") { $0.update(trackID) { $0.update(region: id) { $0.muted = muted } } }
+    }
+
+    func setLaneHeight(_ height: Double) {
+        let h = min(max(height, 32), 200)
+        project.tracks.indices.forEach { project.tracks[$0].laneHeight = h }
+        structureVersion += 1
+    }
+
+    private func growSong(to beat: Double) {
+        let bars = Int((beat / beatsPerBar).rounded(.up)) + 4
+        if bars > project.lengthBars { project.lengthBars = bars }
+    }
+
+    /// Copies an audio file into Documents/Audio, registers it and places a region at `beat`
+    /// on `trackID` (or on a new audio track when nil).
+    func importAudio(from url: URL, trackID: UUID?, atBeat: Double) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let info = AudioClipStore.describe(url) else { flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return }
+        let clipID = UUID()
+        let fileName = "\(clipID.uuidString).\(url.pathExtension.isEmpty ? "wav" : url.pathExtension)"
+        let target = store.audioFolder.appendingPathComponent(fileName)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            flash("IMPORT FAILED: \(error.localizedDescription)")
+            return
+        }
+        let clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: fileName,
+                             sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
+        let length = clip.lengthBeats(tempo: project.tempo)
+        let region = Region(kind: .audio, name: clip.name, startBeats: snapBeat(atBeat), lengthBeats: max(Region.minimumLengthBeats, length),
+                            audioClipID: clip.id)
+        edit("Import \(clip.name)") { p in
+            p.audioClips.append(clip)
+            if let trackID, let t = p.track(trackID), t.kind == .audio {
+                p.update(trackID) { $0.regions.append(region) }
+            } else {
+                var track = Track(name: clip.name.uppercased(), kind: .audio)
+                track.color = TrackColor.allCases[p.tracks.count % TrackColor.allCases.count]
+                track.regions = [region]
+                p.tracks.append(track)
+            }
+        }
+        selectedRegionID = region.id
+        growSong(to: region.endBeats)
+        flash("\(clip.name.uppercased()) IMPORTED")
     }
 
     // MARK: Plug-in windows

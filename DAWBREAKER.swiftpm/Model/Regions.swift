@@ -11,6 +11,20 @@ import Foundation
 
 enum RegionKind: String, Codable { case midi, audio }
 
+/// The Tracks Area's tool matrix (local toolbar above the lanes).
+enum TrackTool: String, CaseIterable {
+    case pointer = "POINTER", loop = "LOOP", split = "SPLIT", text = "TEXT", stretch = "STRETCH"
+    var symbol: String {
+        switch self {
+        case .pointer: return "cursorarrow"
+        case .loop: return "arrow.triangle.2.circlepath"
+        case .split: return "scissors"
+        case .text: return "textformat"
+        case .stretch: return "arrow.left.and.right.square"
+        }
+    }
+}
+
 struct Region: Codable, Equatable, Identifiable {
     var id: UUID = UUID()
     var kind: RegionKind
