@@ -66,7 +66,29 @@ struct ProcessorDescriptor {
 enum EffectCatalog {
     /// Every loadable effect, in browser order.
     static let all: [ProcessorDescriptor] = [
-        TrimProcessor.descriptor
+        // AMPS AND PEDALS
+        AmpRoomModule.descriptor,
+        // DELAY
+        EchoModule.descriptor, TapeEchoModule.descriptor,
+        // DISTORTION
+        EdgeModule.descriptor, HeatModule.descriptor, OverModule.descriptor, CrushModule.descriptor,
+        // DYNAMICS
+        PressModule.descriptor, GlueModule.descriptor, FastModule.descriptor, GlowModule.descriptor, BandPressModule.descriptor,
+        BrickModule.descriptor, TransientModule.descriptor, SilenceModule.descriptor, SibilModule.descriptor, DeskModule.descriptor, MasterModule.descriptor,
+        // EQ
+        SculptModule.descriptor, HeritageModule.descriptor,
+        // FILTER
+        FollowModule.descriptor, VowelModule.descriptor,
+        // IMAGING
+        FieldModule.descriptor,
+        // MODULATION
+        EnsembleModule.descriptor, MotionModule.descriptor, SweepModule.descriptor, FlangeModule.descriptor, PulseModule.descriptor,
+        // PITCH
+        NoteModule.descriptor, ShiftModule.descriptor,
+        // REVERB
+        SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor,
+        // UTILITY
+        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor
     ]
 
     static let byType: [String: ProcessorDescriptor] = {
@@ -94,29 +116,15 @@ enum EffectCatalog {
     /// the user can see what is coming without being able to load a pass-through. The names
     /// come from the handoff brief; the list shrinks as DSP lands.
     static let planned: [(name: String, category: EffectCategory)] = [
-        ("AMP ROOM", .ampsAndPedals),
-        ("ECHO", .delay), ("TAPE ECHO", .delay),
-        ("EDGE", .distortion), ("HEAT", .distortion), ("OVER", .distortion), ("CRUSH", .distortion),
-        ("PRESS", .dynamics), ("GLUE", .dynamics), ("FAST", .dynamics), ("GLOW", .dynamics),
-        ("BANDPRESS", .dynamics), ("BRICK", .dynamics), ("TRANSIENT", .dynamics), ("SILENCE", .dynamics),
-        ("SIBIL", .dynamics), ("DESK", .dynamics), ("MASTER", .dynamics),
-        ("SCULPT", .eq), ("HERITAGE", .eq),
-        ("FOLLOW", .filter), ("VOWEL", .filter),
-        ("FIELD", .imaging),
-        ("ENSEMBLE", .modulation), ("MOTION", .modulation), ("SWEEP", .modulation), ("FLANGE", .modulation),
-        ("PULSE FX", .modulation),
-        ("TUNE", .pitch), ("NOTE", .pitch), ("SHIFT", .pitch), ("VOXFORM", .pitch),
-        ("SPACE", .reverb), ("IR ROOM", .reverb), ("SPRING", .reverb), ("PLATE", .reverb),
-        ("REEL", .utility), ("SCOPE", .utility), ("SPLIT", .utility), ("RESTORE", .utility),
-        ("TEST", .utility), ("TUNER", .utility)
+        ("TUNE", .pitch), ("VOXFORM", .pitch),
+        ("IR ROOM", .reverb),
+        ("REEL", .utility), ("SCOPE", .utility), ("RESTORE", .utility), ("TUNER", .utility)
     ]
 
     /// Internal MIDI effects, all planned (Milestone 3). The user's MIDI FX browser shows
     /// these greyed under their category alongside the installed AUv3 MIDI processors.
     static let plannedMidi: [(name: String, category: MidiEffectCategory)] = [
-        ("ARP", .arpeggiator), ("CHORD", .chordTrigger), ("CONTROL", .modulator),
-        ("REPEAT", .noteRepeater), ("GROOVE", .randomizer), ("SCRIPT", .scripter),
-        ("KEYMAP", .transposer), ("VELOCITY", .velocityProcessor)
+        ("SCRIPT", .scripter)      // no scripting engine in the realtime path yet
     ]
 }
 

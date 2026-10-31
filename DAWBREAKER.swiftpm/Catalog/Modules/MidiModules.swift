@@ -1,0 +1,399 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Internal MIDI FX (green slots)
+//
+// ARP (arpeggiator), CHORD (chord trigger), CONTROL (LFO → CC modulator), REPEAT (note
+// repeater), GROOVE (randomizer), KEYMAP (transposer / scale), VELOCITY (velocity processor).
+// SCRIPT (scripter) is honestly NOT BUILT: there is no JavaScript engine in the realtime path.
+// Each processor turns this block's events into new ones, sample-accurately, on the audio
+// thread, with fixed-size state only.
+
+protocol MidiProcessor: AnyObject {
+    var typeID: String { get }
+    func prepare(sampleRate: Double, maximumFrames: Int)
+    func reset()
+    func setParameter(_ id: ParameterID, value: Double)
+    /// Audio thread. Returns the number of events written to `output`.
+    func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                 output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int
+}
+
+struct MidiProcessorDescriptor {
+    let typeID: String
+    let displayName: String
+    let subtitle: String
+    let category: MidiEffectCategory
+    let searchTags: [String]
+    let parameters: [ParameterSpec]
+    let make: () -> MidiProcessor
+    func spec(_ id: ParameterID) -> ParameterSpec? { parameters.first { $0.id == id } }
+    var defaults: ParameterValues { var v = ParameterValues(); for p in parameters { v[p.id] = p.defaultValue }; return v }
+}
+
+enum MidiEffectCatalog {
+    static let all: [MidiProcessorDescriptor] = [
+        ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
+        GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor
+    ]
+    static let byType: [String: MidiProcessorDescriptor] = { var m = [String: MidiProcessorDescriptor](); for d in all { m[d.typeID] = d }; return m }()
+    static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] }
+}
+
+/// Shared plumbing: parameter arrays by descriptor index, an event writer, held-note tracking.
+class MidiModuleBase: MidiProcessor {
+    let descriptor: MidiProcessorDescriptor
+    var typeID: String { descriptor.typeID }
+    private(set) var sampleRate = 48000.0
+    private var values: [Float]
+    init(descriptor: MidiProcessorDescriptor) { self.descriptor = descriptor; values = descriptor.parameters.map { Float($0.defaultValue) } }
+    @inline(__always) final func p(_ i: Int) -> Float { values[i] }
+    @inline(__always) final func step(_ i: Int) -> Int { Int(values[i].rounded()) }
+    @inline(__always) final func on(_ i: Int) -> Bool { values[i] >= 0.5 }
+    func prepare(sampleRate: Double, maximumFrames: Int) { self.sampleRate = sampleRate; setup() }
+    func setup() {}
+    func reset() {}
+    final func setParameter(_ id: ParameterID, value: Double) {
+        for i in descriptor.parameters.indices where descriptor.parameters[i].id == id { values[i] = Float(value); changed(i); return }
+    }
+    func changed(_ index: Int) {}
+    func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                 output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int { 0 }
+
+    @inline(__always) final func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
+                                      frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
+        guard n < capacity else { return }
+        var e = AUv3Unit.MIDIEventBytes()
+        e.sampleOffset = Int32(frame); e.length = 3; e.b0 = b0; e.b1 = b1; e.b2 = b2
+        out[n] = e; n += 1
+    }
+    @inline(__always) final func isNoteOn(_ e: AUv3Unit.MIDIEventBytes) -> Bool { e.b0 & 0xF0 == 0x90 && e.b2 > 0 }
+    @inline(__always) final func isNoteOff(_ e: AUv3Unit.MIDIEventBytes) -> Bool { e.b0 & 0xF0 == 0x80 || (e.b0 & 0xF0 == 0x90 && e.b2 == 0) }
+}
+
+// MARK: ARP
+
+final class ArpModule: MidiModuleBase {
+    enum I { static let rate = 0, mode = 1, octaves = 2, gate = 3, latch = 4 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.arp", displayName: "ARP", subtitle: "Arpeggiator", category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence"],
+        parameters: [.steps("arp.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
+                     .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
+                     .steps("arp.octaves", label: "OCTAVES", names: ["1", "2", "3", "4"], defaultIndex: 0),
+                     .pct("arp.gate", "GATE", 60, 5, 100), .toggle("arp.latch", label: "LATCH")],
+        make: { ArpModule(descriptor: ArpModule.descriptor) })
+    private var held = [UInt8](repeating: 0, count: 32)      // in play order
+    private var heldCount = 0
+    private var heldVel = [UInt8](repeating: 100, count: 32)
+    private var stepIndex = 0
+    private var direction = 1
+    private var lastStep = -1
+    private var sounding: Int = -1
+    private var soundingOffFrame: Int64 = -1
+    private var absFrame: Int64 = 0
+    private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
+
+    override func reset() { heldCount = 0; stepIndex = 0; sounding = -1; lastStep = -1 }
+
+    private func add(_ p: UInt8, _ v: UInt8) {
+        for i in 0..<heldCount where held[i] == p { return }
+        guard heldCount < 32 else { return }
+        held[heldCount] = p; heldVel[heldCount] = v; heldCount += 1
+    }
+    private func remove(_ p: UInt8) {
+        var i = 0
+        while i < heldCount {
+            if held[i] == p { for k in i..<(heldCount - 1) { held[k] = held[k + 1]; heldVel[k] = heldVel[k + 1] }; heldCount -= 1 } else { i += 1 }
+        }
+    }
+    /// Pitches sorted ascending, written into `sorted`, no allocation.
+    private var sorted = [UInt8](repeating: 0, count: 32)
+    private func sortHeld() {
+        for i in 0..<heldCount { sorted[i] = held[i] }
+        for i in 1..<max(1, heldCount) { var j = i; while j > 0 && sorted[j - 1] > sorted[j] { sorted.swapAt(j - 1, j); j -= 1 } }
+    }
+
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let latch = on(I.latch)
+        for i in 0..<inputCount {
+            let e = input[i]
+            if isNoteOn(e) {
+                if latch && heldCount > 0 && allReleased { heldCount = 0 }   // new chord after releasing everything
+                add(e.b1, e.b2); liveDown[Int(e.b1)] = true
+            } else if isNoteOff(e) {
+                liveDown[Int(e.b1)] = false
+                if !latch { remove(e.b1) }
+            } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        }
+        if heldCount == 0 || !host.playing && !freeRun {
+            if sounding >= 0 { emit(output, &n, capacity: capacity, frame: 0, 0x80, UInt8(sounding), 0); sounding = -1 }
+            if heldCount == 0 { lastStep = -1 }
+        }
+        guard heldCount > 0 else { absFrame += Int64(frames); return n }
+        let div = ArpModule.divisions[step(I.rate)]
+        let framesPerBeat = sampleRate * 60 / max(20, host.tempo)
+        let stepFrames = div * framesPerBeat
+        let gateFrames = Int64(stepFrames * Double(p(I.gate)) / 100)
+        // Position: the song beat while playing, a free-running counter otherwise.
+        let base = host.playing ? host.beat * framesPerBeat : Double(absFrame)
+        for f in 0..<frames {
+            let pos = base + Double(f)
+            let idx = Int(pos / stepFrames)
+            if idx != lastStep {
+                lastStep = idx
+                if sounding >= 0 { emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(sounding), 0); sounding = -1 }
+                sortHeld()
+                let octaves = step(I.octaves) + 1
+                let total = heldCount * octaves
+                var k: Int
+                switch step(I.mode) {
+                case 1: k = (total - 1) - (stepIndex % total)
+                case 2:
+                    let span = max(1, total * 2 - 2); let s = stepIndex % span
+                    k = s < total ? s : span - s
+                case 3: k = Int.random(in: 0..<total)
+                case 4: k = stepIndex % total
+                default: k = stepIndex % total
+                }
+                let octave = k / heldCount, slot = k % heldCount
+                let pitch = Int(step(I.mode) == 4 ? held[slot] : sorted[slot]) + octave * 12
+                if pitch <= 127 {
+                    emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), heldVel[min(slot, heldCount - 1)])
+                    sounding = pitch
+                    soundingOffFrame = absFrame + Int64(f) + gateFrames
+                }
+                stepIndex += 1
+            }
+            if sounding >= 0 && absFrame + Int64(f) >= soundingOffFrame {
+                emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(sounding), 0); sounding = -1
+            }
+        }
+        absFrame += Int64(frames)
+        return n
+    }
+    private var liveDown = [Bool](repeating: false, count: 128)
+    private var allReleased: Bool { !liveDown.contains(true) }
+    private let freeRun = true
+}
+
+// MARK: CHORD
+
+final class ChordModule: MidiModuleBase {
+    enum I { static let type = 0, voicing = 1, scaleAware = 2 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.chord", displayName: "CHORD", subtitle: "Chord trigger: one key plays a chord", category: .chordTrigger, searchTags: ["chord", "trigger", "harmony"],
+        parameters: [.steps("chord.type", label: "CHORD", names: ["MAJ", "MIN", "MAJ7", "MIN7", "DOM7", "SUS2", "SUS4", "DIM", "AUG", "POWER", "OCTAVE"], defaultIndex: 0),
+                     .steps("chord.voicing", label: "VOICING", names: ["CLOSE", "OPEN", "DROP 2"], defaultIndex: 0),
+                     .toggle("chord.scale", label: "IN KEY", defaultOn: true)],
+        make: { ChordModule(descriptor: ChordModule.descriptor) })
+    private static let shapes: [[Int]] = [[0, 4, 7], [0, 3, 7], [0, 4, 7, 11], [0, 3, 7, 10], [0, 4, 7, 10], [0, 2, 7], [0, 5, 7], [0, 3, 6], [0, 4, 8], [0, 7], [0, 12]]
+    /// Which chord pitches each played key is sounding (so the right notes get released): 5 per key, flat.
+    private var table = [UInt8](repeating: 0, count: 128 * 5)
+    private var counts = [UInt8](repeating: 0, count: 128)
+    var scaleMask: UInt16 = 0
+
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let shape = ChordModule.shapes[step(I.type)]
+        let voicing = step(I.voicing)
+        let inKey = on(I.scaleAware) && scaleMask != 0
+        for i in 0..<inputCount {
+            let e = input[i]
+            let f = Int(e.sampleOffset)
+            if isNoteOn(e) {
+                let root = Int(e.b1)
+                var c = 0
+                for (k, interval) in shape.enumerated() {
+                    var pitch = root + interval
+                    if voicing == 1 && k % 2 == 1 { pitch += 12 }
+                    if voicing == 2 && k == 1 { pitch -= 12 }
+                    if inKey { pitch = MusicScale.snap(pitch, mask: scaleMask) }
+                    guard pitch >= 0 && pitch <= 127 && c < 5 else { continue }
+                    table[root * 5 + c] = UInt8(pitch); c += 1
+                    emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), e.b2)
+                }
+                counts[root] = UInt8(c)
+            } else if isNoteOff(e) {
+                let root = Int(e.b1)
+                for k in 0..<Int(counts[root]) { emit(output, &n, capacity: capacity, frame: f, 0x80, table[root * 5 + k], 0) }
+                counts[root] = 0
+            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+        }
+        return n
+    }
+}
+
+// MARK: CONTROL (LFO → CC)
+
+final class ControlModule: MidiModuleBase {
+    enum I { static let cc = 0, rate = 1, shape = 2, depth = 3, offset = 4 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.control", displayName: "CONTROL", subtitle: "LFO to MIDI CC", category: .modulator, searchTags: ["lfo", "cc", "modulator", "modwheel", "automation"],
+        parameters: [.num("control.cc", "CC", 0, 127, 1), .num("control.rate", "RATE", 0.05, 20, 1),
+                     .steps("control.shape", label: "SHAPE", names: ["SINE", "TRI", "SQUARE", "SAW", "RANDOM"], defaultIndex: 0),
+                     .pct("control.depth", "DEPTH", 100), .num("control.offset", "CENTER", 0, 127, 64)],
+        make: { ControlModule(descriptor: ControlModule.descriptor) })
+    private var lfo = LFO()
+    private var last = -1
+    override func changed(_ index: Int) { lfo.set(rateHz: Double(p(I.rate)) / 64, sampleRate: sampleRate); lfo.shape = LFO.Shape(rawValue: step(I.shape)) ?? .sine }
+    override func setup() { changed(0) }
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        for i in 0..<inputCount { let e = input[i]; emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        // A CC every 64 samples at most: plenty for a modulator, kind to the receiver.
+        var f = 0
+        while f < frames {
+            let v = lfo.next()
+            let value = Int((p(I.offset) + v * 63.5 * p(I.depth) / 100).rounded())
+            let clamped = max(0, min(127, value))
+            if clamped != last { last = clamped; emit(output, &n, capacity: capacity, frame: f, 0xB0, UInt8(max(0, min(127, step(I.cc)))), UInt8(clamped)) }
+            f += 64
+        }
+        return n
+    }
+}
+
+// MARK: REPEAT
+
+final class RepeatModule: MidiModuleBase {
+    enum I { static let rate = 0, repeats = 1, decay = 2 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.repeat", displayName: "REPEAT", subtitle: "Note repeater / roll", category: .noteRepeater, searchTags: ["repeat", "roll", "ratchet", "stutter"],
+        parameters: [.steps("repeat.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
+                     .num("repeat.count", "REPEATS", 1, 16, 4), .pct("repeat.decay", "DECAY", 30)],
+        make: { RepeatModule(descriptor: RepeatModule.descriptor) })
+    private struct Pending { var pitch: UInt8 = 0; var vel: UInt8 = 0; var frame: Int64 = 0; var left = 0; var active = false }
+    private var pending = [Pending](repeating: Pending(), count: 64)
+    private var absFrame: Int64 = 0
+    private static let divisions: [Double] = [0.125, 0.25, 1.0 / 6, 0.5, 1.0 / 3, 1]
+    override func reset() { for i in pending.indices { pending[i].active = false } }
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let framesPerBeat = sampleRate * 60 / max(20, host.tempo)
+        let stepFrames = Int64(RepeatModule.divisions[step(I.rate)] * framesPerBeat)
+        let noteLen = max(16, stepFrames / 2)
+        for i in 0..<inputCount {
+            let e = input[i]
+            emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2)
+            if isNoteOn(e), let slot = pending.firstIndex(where: { !$0.active }) {
+                pending[slot] = Pending(pitch: e.b1, vel: e.b2, frame: absFrame + Int64(e.sampleOffset) + stepFrames, left: step(I.repeats), active: true)
+            }
+        }
+        let decay = p(I.decay) / 100
+        for s in pending.indices where pending[s].active {
+            while pending[s].active && pending[s].frame < absFrame + Int64(frames) {
+                let f = Int(max(0, pending[s].frame - absFrame))
+                let v = pending[s].vel
+                emit(output, &n, capacity: capacity, frame: f, 0x90, pending[s].pitch, max(1, v))
+                emit(output, &n, capacity: capacity, frame: min(frames - 1, f + Int(noteLen)), 0x80, pending[s].pitch, 0)
+                pending[s].vel = UInt8(max(1, Float(v) * (1 - decay * 0.5)))
+                pending[s].left -= 1
+                pending[s].frame += stepFrames
+                if pending[s].left <= 0 { pending[s].active = false }
+            }
+        }
+        absFrame += Int64(frames)
+        return n
+    }
+}
+
+// MARK: GROOVE (randomizer)
+
+final class GrooveModule: MidiModuleBase {
+    enum I { static let timing = 0, velocity = 1, chance = 2, pitch = 3 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.groove", displayName: "GROOVE", subtitle: "Humanize / randomize", category: .randomizer, searchTags: ["random", "humanize", "groove", "chance", "velocity"],
+        parameters: [.ms("groove.timing", "TIMING", 0, 60, 8, log: false), .pct("groove.velocity", "VELOCITY", 15), .pct("groove.chance", "CHANCE", 100), .num("groove.pitch", "PITCH ±", 0, 12, 0)],
+        make: { GrooveModule(descriptor: GrooveModule.descriptor) })
+    private var map = [Int16](repeating: -1, count: 128)     // played pitch → sounded pitch (or -1 = dropped)
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let jitter = Int(Double(p(I.timing)) / 1000 * sampleRate)
+        for i in 0..<inputCount {
+            let e = input[i]
+            var f = Int(e.sampleOffset)
+            if isNoteOn(e) {
+                if Float.random(in: 0..<100) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
+                f = min(frames - 1, f + Int.random(in: 0...max(0, jitter)))
+                let v = max(1, min(127, Int(e.b2) + Int(Float.random(in: -1...1) * p(I.velocity) / 100 * 64)))
+                let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch)) : 0
+                let pitch = max(0, min(127, Int(e.b1) + shift))
+                map[Int(e.b1)] = Int16(pitch)
+                emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), UInt8(v))
+            } else if isNoteOff(e) {
+                let m = map[Int(e.b1)]
+                if m >= 0 { emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(m), 0); map[Int(e.b1)] = -1 }
+            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+        }
+        return n
+    }
+}
+
+// MARK: KEYMAP (transposer)
+
+final class KeymapModule: MidiModuleBase {
+    enum I { static let semitones = 0, octave = 1, snap = 2, root = 3, scale = 4 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.keymap", displayName: "KEYMAP", subtitle: "Transposer with scale snap", category: .transposer, searchTags: ["transpose", "scale", "key", "snap", "octave"],
+        parameters: [.num("keymap.semitones", "SEMITONES", -12, 12, 0), .num("keymap.octave", "OCTAVE", -3, 3, 0), .toggle("keymap.snap", label: "SNAP"),
+                     .steps("keymap.root", label: "ROOT", names: MusicalKey.noteNames, defaultIndex: 0),
+                     .steps("keymap.scale", label: "SCALE", names: MusicScale.all.map { $0.name }, defaultIndex: 0)],
+        make: { KeymapModule(descriptor: KeymapModule.descriptor) })
+    private var map = [Int16](repeating: -1, count: 128)
+    private var mask: UInt16 = 0
+    override func changed(_ index: Int) { mask = MusicScale.all[min(step(I.scale), MusicScale.all.count - 1)].mask(root: step(I.root)) }
+    override func setup() { changed(0) }
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let shift = step(I.semitones) + step(I.octave) * 12
+        for i in 0..<inputCount {
+            let e = input[i]
+            let f = Int(e.sampleOffset)
+            if isNoteOn(e) {
+                var pitch = Int(e.b1) + shift
+                if on(I.snap) { pitch = MusicScale.snap(pitch, mask: mask) }
+                pitch = max(0, min(127, pitch))
+                map[Int(e.b1)] = Int16(pitch)
+                emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), e.b2)
+            } else if isNoteOff(e) {
+                let m = map[Int(e.b1)]
+                emit(output, &n, capacity: capacity, frame: f, 0x80, UInt8(m >= 0 ? m : Int16(e.b1)), 0); map[Int(e.b1)] = -1
+            } else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+        }
+        return n
+    }
+}
+
+// MARK: VELOCITY
+
+final class VelocityModule: MidiModuleBase {
+    enum I { static let scale = 0, offset = 1, curve = 2, min = 3, max = 4 }
+    static let descriptor = MidiProcessorDescriptor(
+        typeID: "danger.velocity", displayName: "VELOCITY", subtitle: "Velocity scale, curve, limits", category: .velocityProcessor, searchTags: ["velocity", "compress", "curve", "limit"],
+        parameters: [.pct("velocity.scale", "SCALE", 100, 0, 200), .num("velocity.offset", "OFFSET", -64, 64, 0), .num("velocity.curve", "CURVE", -1, 1, 0),
+                     .num("velocity.min", "MIN", 1, 127, 1), .num("velocity.max", "MAX", 1, 127, 127)],
+        make: { VelocityModule(descriptor: VelocityModule.descriptor) })
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        for i in 0..<inputCount {
+            let e = input[i]
+            if isNoteOn(e) {
+                var v = Float(e.b2) / 127
+                let c = p(I.curve)
+                v = c >= 0 ? powf(v, 1 / (1 + c * 3)) : powf(v, 1 - c * 3)
+                var out = Int((v * 127 * p(I.scale) / 100 + p(I.offset)).rounded())
+                out = max(step(I.min), min(step(I.max), out))
+                emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, UInt8(max(1, min(127, out))))
+            } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        }
+        return n
+    }
+}

@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The workstation shell: Logic Pro for iPad's layout, DAWBREAKER's scheme and plug-ins
 //
@@ -75,6 +76,9 @@ struct RootView: View {
         }
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
+            ShareSheet(items: [item.url])
+        }
         .sheet(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
             PluginWindowView(instanceID: item.id).environmentObject(session)
@@ -179,7 +183,7 @@ private struct ControlBar: View {
             Spacer()
 
             HStack(spacing: 4) {
-                barKey("square.and.arrow.up", lit: false, tint: Hardware.cream) { session.flash("EXPORT — NOT BUILT YET (MILESTONE 4)") }
+                barKey("square.and.arrow.up", lit: session.bounceProgress != nil, tint: Hardware.cream) { session.bounceMix() }
                 UndoRedoKeys(history: session.history)
                 barKey("square.and.arrow.down", lit: false, tint: Hardware.cream) { session.save(); session.flash("SAVED") }
                 barKey("ellipsis.circle", lit: false, tint: Hardware.cream) { showSettings = true }
@@ -237,10 +241,10 @@ private struct TransportCluster: View {
             key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
             key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
             Button { session.toggleRecord() } label: {
-                Circle().fill(session.recordArmed ? Hardware.ledRed : Hardware.ledRed.opacity(0.45))
+                Circle().fill(session.isArmed ? Hardware.ledRed : Hardware.ledRed.opacity(0.45))
                     .overlay(Circle().stroke(Hardware.ledRed, lineWidth: 1.5))
                     .frame(width: 20, height: 20).frame(width: 46, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(session.recordArmed && clock.transport.playing ? Hardware.ledRed.opacity(0.35) : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(session.isArmed && clock.transport.playing ? Hardware.ledRed.opacity(0.35) : Color.clear))
             }.buttonStyle(.plain)
             key("stop.circle", lit: false, tint: Hardware.cream) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
@@ -623,4 +627,14 @@ private struct SettingsView: View {
             Spacer()
         }
     }
+}
+
+
+private struct ShareItem: Identifiable { let url: URL; var id: URL { url } }
+
+/// The system share sheet (Files, AirDrop, Mail…) for a bounced mix.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }

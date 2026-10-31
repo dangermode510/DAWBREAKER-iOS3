@@ -127,7 +127,8 @@ struct MidiRack: Codable, Equatable {
     @discardableResult
     mutating func load(_ source: PluginSource, into index: Int) throws -> MidiSlot {
         guard slots.indices.contains(index) else { throw Rack.RackError.badIndex }
-        let slot = MidiSlot(source: source)
+        var slot = MidiSlot(source: source)
+        if let d = slot.midiDescriptor { slot.parameters = d.defaults }
         slots[index] = slot
         return slot
     }
@@ -162,6 +163,10 @@ struct MidiSlot: Codable, Equatable, Identifiable {
     var source: PluginSource
     var bypassed = false
     var auState: Data? = nil
+    /// Internal MIDI FX parameters (AUv3 state goes in `auState`).
+    var parameters: ParameterValues = [:]
+
+    var midiDescriptor: MidiProcessorDescriptor? { source.internalTypeID.flatMap { MidiEffectCatalog.descriptor(for: $0) } }
 
     var displayName: String { source.displayName }
 }

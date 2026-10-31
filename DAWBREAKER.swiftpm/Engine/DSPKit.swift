@@ -1,0 +1,297 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - DSP building blocks shared by the stock 500-series modules
+//
+// Small, allocation-free structs the audio thread can use freely. Every module in
+// Catalog/Modules is built from these, so a fix here is a fix everywhere.
+
+// MARK: Biquad (RBJ cookbook)
+
+struct Biquad {
+    enum Kind { case lowpass, highpass, bandpass, notch, peak, lowShelf, highShelf, allpass }
+    private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
+    private var z1: Float = 0, z2: Float = 0
+
+    mutating func reset() { z1 = 0; z2 = 0 }
+
+    /// `gainDB` matters for peak and shelves only.
+    mutating func set(_ kind: Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        let f = max(10, min(frequency, sampleRate * 0.45))
+        let w0 = 2 * Double.pi * f / sampleRate
+        let cw = cos(w0), sw = sin(w0)
+        let Q = max(q, 0.05)
+        let alpha = sw / (2 * Q)
+        let A = pow(10, gainDB / 40)
+        var b0d = 1.0, b1d = 0.0, b2d = 0.0, a0d = 1.0, a1d = 0.0, a2d = 0.0
+        switch kind {
+        case .lowpass:
+            b0d = (1 - cw) / 2; b1d = 1 - cw; b2d = (1 - cw) / 2
+            a0d = 1 + alpha; a1d = -2 * cw; a2d = 1 - alpha
+        case .highpass:
+            b0d = (1 + cw) / 2; b1d = -(1 + cw); b2d = (1 + cw) / 2
+            a0d = 1 + alpha; a1d = -2 * cw; a2d = 1 - alpha
+        case .bandpass:
+            b0d = alpha; b1d = 0; b2d = -alpha
+            a0d = 1 + alpha; a1d = -2 * cw; a2d = 1 - alpha
+        case .notch:
+            b0d = 1; b1d = -2 * cw; b2d = 1
+            a0d = 1 + alpha; a1d = -2 * cw; a2d = 1 - alpha
+        case .allpass:
+            b0d = 1 - alpha; b1d = -2 * cw; b2d = 1 + alpha
+            a0d = 1 + alpha; a1d = -2 * cw; a2d = 1 - alpha
+        case .peak:
+            b0d = 1 + alpha * A; b1d = -2 * cw; b2d = 1 - alpha * A
+            a0d = 1 + alpha / A; a1d = -2 * cw; a2d = 1 - alpha / A
+        case .lowShelf:
+            let s = 2 * sqrt(A) * alpha
+            b0d = A * ((A + 1) - (A - 1) * cw + s); b1d = 2 * A * ((A - 1) - (A + 1) * cw); b2d = A * ((A + 1) - (A - 1) * cw - s)
+            a0d = (A + 1) + (A - 1) * cw + s; a1d = -2 * ((A - 1) + (A + 1) * cw); a2d = (A + 1) + (A - 1) * cw - s
+        case .highShelf:
+            let s = 2 * sqrt(A) * alpha
+            b0d = A * ((A + 1) + (A - 1) * cw + s); b1d = -2 * A * ((A - 1) + (A + 1) * cw); b2d = A * ((A + 1) + (A - 1) * cw - s)
+            a0d = (A + 1) - (A - 1) * cw + s; a1d = 2 * ((A - 1) - (A + 1) * cw); a2d = (A + 1) - (A - 1) * cw - s
+        }
+        b0 = Float(b0d / a0d); b1 = Float(b1d / a0d); b2 = Float(b2d / a0d)
+        a1 = Float(a1d / a0d); a2 = Float(a2d / a0d)
+    }
+
+    @inline(__always) mutating func process(_ x: Float) -> Float {
+        let y = b0 * x + z1
+        z1 = b1 * x - a1 * y + z2
+        z2 = b2 * x - a2 * y
+        return y
+    }
+}
+
+/// A stereo pair of the same filter.
+struct StereoBiquad {
+    var l = Biquad(), r = Biquad()
+    mutating func set(_ kind: Biquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+        l.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+        r.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
+    }
+    mutating func reset() { l.reset(); r.reset() }
+}
+
+// MARK: One-pole
+
+struct OnePole {
+    private var a: Float = 0
+    private var z: Float = 0
+    mutating func setLowpass(frequency: Double, sampleRate: Double) {
+        a = Float(exp(-2 * Double.pi * max(1, frequency) / sampleRate))
+    }
+    mutating func reset() { z = 0 }
+    @inline(__always) mutating func process(_ x: Float) -> Float { z = x + a * (z - x); return z }
+    /// Highpass = input minus lowpass.
+    @inline(__always) mutating func highpass(_ x: Float) -> Float { x - process(x) }
+}
+
+struct DCBlocker {
+    private var x1: Float = 0, y1: Float = 0
+    @inline(__always) mutating func process(_ x: Float) -> Float {
+        let y = x - x1 + 0.995 * y1
+        x1 = x; y1 = y
+        return y
+    }
+    mutating func reset() { x1 = 0; y1 = 0 }
+}
+
+// MARK: Envelope follower (peak, with attack / release in seconds)
+
+struct EnvelopeFollower {
+    private var attackCoef: Float = 0, releaseCoef: Float = 0
+    private(set) var value: Float = 0
+    mutating func set(attack: Double, release: Double, sampleRate: Double) {
+        attackCoef = Float(exp(-1 / (max(attack, 0.00005) * sampleRate)))
+        releaseCoef = Float(exp(-1 / (max(release, 0.001) * sampleRate)))
+    }
+    mutating func reset() { value = 0 }
+    @inline(__always) mutating func process(_ x: Float) -> Float {
+        let a = abs(x)
+        value = a > value ? a + attackCoef * (value - a) : a + releaseCoef * (value - a)
+        return value
+    }
+    /// RMS-ish: feed squared input, take the root.
+    @inline(__always) mutating func processSquared(_ x: Float) -> Float {
+        let a = x * x
+        value = a > value ? a + attackCoef * (value - a) : a + releaseCoef * (value - a)
+        return sqrtf(max(value, 0))
+    }
+}
+
+// MARK: Delay line (fractional read, fixed capacity set in prepare)
+
+final class DelayLine {
+    private var buffer: [Float] = []
+    private var write = 0
+    private(set) var capacity = 0
+
+    func prepare(maxSeconds: Double, sampleRate: Double) {
+        capacity = Int(maxSeconds * sampleRate) + 4
+        buffer = [Float](repeating: 0, count: capacity)
+        write = 0
+    }
+    func reset() { for i in 0..<capacity { buffer[i] = 0 } }
+
+    @inline(__always) func push(_ x: Float) {
+        buffer[write] = x
+        write += 1
+        if write >= capacity { write = 0 }
+    }
+    /// Read `delay` samples back (fractional, linear interpolation). Call before `push` for
+    /// the current sample's delay, after for a one-sample-later read.
+    @inline(__always) func read(_ delay: Float) -> Float {
+        let d = max(1, min(delay, Float(capacity - 2)))
+        let i = Int(d)
+        let frac = d - Float(i)
+        var i0 = write - i
+        if i0 < 0 { i0 += capacity }
+        var i1 = i0 - 1
+        if i1 < 0 { i1 += capacity }
+        return buffer[i0] + (buffer[i1] - buffer[i0]) * frac
+    }
+    @inline(__always) func readInt(_ delay: Int) -> Float {
+        var i0 = write - max(1, min(delay, capacity - 1))
+        if i0 < 0 { i0 += capacity }
+        return buffer[i0]
+    }
+}
+
+// MARK: LFO
+
+struct LFO {
+    enum Shape: Int { case sine, triangle, square, saw, random }
+    var shape: Shape = .sine
+    private var phase: Float = 0
+    private var increment: Float = 0
+    private var held: Float = 0
+    mutating func set(rateHz: Double, sampleRate: Double) { increment = Float(rateHz / sampleRate) }
+    mutating func reset(phase p: Float = 0) { phase = p }
+    /// -1 … 1
+    @inline(__always) mutating func next() -> Float {
+        let p = phase
+        phase += increment
+        if phase >= 1 { phase -= 1; held = Float.random(in: -1...1) }
+        switch shape {
+        case .sine: return sinf(p * 2 * .pi)
+        case .triangle: return p < 0.5 ? (p * 4 - 1) : (3 - p * 4)
+        case .square: return p < 0.5 ? 1 : -1
+        case .saw: return p * 2 - 1
+        case .random: return held
+        }
+    }
+    /// The value at the current phase plus an offset, without advancing (multi-voice use).
+    @inline(__always) func peek(phaseOffset: Float) -> Float {
+        var p = phase + phaseOffset
+        if p >= 1 { p -= 1 }
+        switch shape {
+        case .sine: return sinf(p * 2 * .pi)
+        case .triangle: return p < 0.5 ? (p * 4 - 1) : (3 - p * 4)
+        case .square: return p < 0.5 ? 1 : -1
+        case .saw: return p * 2 - 1
+        case .random: return held
+        }
+    }
+}
+
+// MARK: Waveshapers
+
+enum Shaper {
+    /// Fast tanh.
+    @inline(__always) static func tanhFast(_ x: Float) -> Float {
+        let x2 = x * x
+        let a = x * (135135 + x2 * (17325 + x2 * (378 + x2)))
+        let b = 135135 + x2 * (62370 + x2 * (3150 + x2 * 28))
+        return max(-1, min(1, a / b))
+    }
+    /// Tube-ish asymmetry: a touch of second harmonic.
+    @inline(__always) static func tube(_ x: Float, bias: Float) -> Float {
+        tanhFast(x + bias) - tanhFast(bias)
+    }
+    /// Tape: soft knee with a gentle cubic.
+    @inline(__always) static func tape(_ x: Float) -> Float {
+        let c = max(-1.5, min(1.5, x))
+        return c - c * c * c / 6.75
+    }
+    /// Hard clip with a thin soft edge (fuzz).
+    @inline(__always) static func fuzz(_ x: Float) -> Float {
+        let c = max(-1, min(1, x))
+        return c * (1.5 - 0.5 * c * c)
+    }
+}
+
+// MARK: Reverb pieces (Schroeder / Dattorro-style)
+
+final class CombFilter {
+    private var buf: [Float] = []
+    private var idx = 0
+    private var store: Float = 0
+    var feedback: Float = 0.8
+    var damp: Float = 0.2
+    func prepare(length: Int) { buf = [Float](repeating: 0, count: max(1, length)); idx = 0; store = 0 }
+    func reset() { for i in buf.indices { buf[i] = 0 }; store = 0 }
+    @inline(__always) func process(_ x: Float) -> Float {
+        let out = buf[idx]
+        store = out * (1 - damp) + store * damp
+        buf[idx] = x + store * feedback
+        idx += 1
+        if idx >= buf.count { idx = 0 }
+        return out
+    }
+}
+
+final class AllpassFilter {
+    private var buf: [Float] = []
+    private var idx = 0
+    var feedback: Float = 0.5
+    func prepare(length: Int) { buf = [Float](repeating: 0, count: max(1, length)); idx = 0 }
+    func reset() { for i in buf.indices { buf[i] = 0 } }
+    @inline(__always) func process(_ x: Float) -> Float {
+        let b = buf[idx]
+        let out = -x + b
+        buf[idx] = x + b * feedback
+        idx += 1
+        if idx >= buf.count { idx = 0 }
+        return out
+    }
+}
+
+/// A stereo Freeverb-style tank: 8 combs + 4 allpasses per side, right side offset.
+final class ReverbTank {
+    private let combsL = (0..<8).map { _ in CombFilter() }
+    private let combsR = (0..<8).map { _ in CombFilter() }
+    private let apL = (0..<4).map { _ in AllpassFilter() }
+    private let apR = (0..<4).map { _ in AllpassFilter() }
+    private static let combTunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
+    private static let apTunings = [556, 441, 341, 225]
+    private static let spread = 23
+
+    func prepare(sampleRate: Double, sizeScale: Double = 1) {
+        let scale = sampleRate / 44100 * sizeScale
+        for (i, c) in combsL.enumerated() { c.prepare(length: Int(Double(ReverbTank.combTunings[i]) * scale)) }
+        for (i, c) in combsR.enumerated() { c.prepare(length: Int(Double(ReverbTank.combTunings[i] + ReverbTank.spread) * scale)) }
+        for (i, a) in apL.enumerated() { a.prepare(length: Int(Double(ReverbTank.apTunings[i]) * scale)) }
+        for (i, a) in apR.enumerated() { a.prepare(length: Int(Double(ReverbTank.apTunings[i] + ReverbTank.spread) * scale)) }
+    }
+    func reset() { (combsL + combsR).forEach { $0.reset() }; (apL + apR).forEach { $0.reset() } }
+    func set(feedback: Float, damp: Float) {
+        for c in combsL + combsR { c.feedback = feedback; c.damp = damp }
+    }
+    @inline(__always) func process(_ inL: Float, _ inR: Float) -> (Float, Float) {
+        let input = (inL + inR) * 0.015
+        var l: Float = 0, r: Float = 0
+        for c in combsL { l += c.process(input) }
+        for c in combsR { r += c.process(input) }
+        for a in apL { l = a.process(l) }
+        for a in apR { r = a.process(r) }
+        return (l, r)
+    }
+}
+
+// MARK: Helpers
+
+@inline(__always) func dbToLin(_ db: Float) -> Float { db <= -120 ? 0 : powf(10, db / 20) }
+@inline(__always) func linToDb(_ x: Float) -> Float { x <= 1e-7 ? -140 : 20 * log10f(x) }
+@inline(__always) func lerp(_ a: Float, _ b: Float, _ t: Float) -> Float { a + (b - a) * t }

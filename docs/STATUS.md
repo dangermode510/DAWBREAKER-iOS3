@@ -182,3 +182,20 @@ claimed anywhere.
   plug-in area (track quick access); X also opens the mixer; V opens the Inspector's fader section;
   Shift-V hides plug-in windows. Smart Controls is a labelled NOT BUILT key for now.
 - Shortcut map now: M mute, S solo, X mixer, B plug-in area, V fader, E editor, Y browser, I inspector, P play surface.
+
+## 2026-10-31 (evening) — Stock 500-series effects, internal MIDI FX, audio recording, bounce
+
+- Audio effects (Catalog/Modules, all real DSP, generic 500-series face from the parameter map):
+  AMP ROOM · ECHO · TAPE ECHO · EDGE · HEAT · OVER · CRUSH · PRESS · GLUE · FAST · GLOW · BANDPRESS ·
+  BRICK · TRANSIENT · SILENCE · SIBIL · DESK · MASTER · SCULPT · HERITAGE · FOLLOW · VOWEL · FIELD ·
+  ENSEMBLE · MOTION · SWEEP · FLANGE · PULSE FX · NOTE · SHIFT · SPACE · PLATE · SPRING · TRIM · SPLIT · TEST.
+  Still planned (greyed): TUNE, VOXFORM, IR ROOM, REEL, SCOPE, RESTORE, TUNER.
+- MIDI FX (green slots, internal, sample-accurate): ARP · CHORD · CONTROL · REPEAT · GROOVE · KEYMAP · VELOCITY.
+  SCRIPT stays planned (no scripting engine in the realtime path).
+- Audio recording: arm an audio track (R on the header, or R key with it selected) → mic permission →
+  input monitors through the track's rack; while the transport records, the take is written to
+  Documents/Audio and lands as a region on every armed audio track.
+- Bounce: the share key in the control bar renders the song offline (all tracks, racks, buses, master
+  rack) to a 24-bit WAV in Documents/Bounces and opens the share sheet.
+- Sample Folders page: add folders from Files (bookmarked), browse audio, tap or drag onto tracks.
+- MS26 runs in plug-in mode inside the DAW (no built-in keyboard; the Play Surface plays it).

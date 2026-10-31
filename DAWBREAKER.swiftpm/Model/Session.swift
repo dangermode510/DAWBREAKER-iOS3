@@ -88,6 +88,8 @@ final class Session: ObservableObject {
     let plugins = PluginRegistry()
     /// Record arm (R): live notes on the selected MIDI track are written into a region while playing.
     @Published private(set) var recordArmed = false
+    /// Any track armed (MIDI via R, or an audio track).
+    var isArmed: Bool { recordArmed || project.tracks.contains { $0.recordArmed } }
     private var recordTimer: Timer?
     /// Notes held while recording: pitch → (song beat, velocity).
     private var openRecordNotes: [Int: (Double, Int)] = [:]
@@ -159,6 +161,11 @@ final class Session: ObservableObject {
                 if let spec = slot.descriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
                 return slot.parameters[parameter] ?? 0
             }
+            if let found = c.midiRack.slot(withInstance: instance) {
+                let slot = found.slot
+                if let spec = slot.midiDescriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
+                return slot.parameters[parameter] ?? 0
+            }
         }
         return 0
     }
@@ -192,19 +199,124 @@ final class Session: ObservableObject {
     /// transport plays; audio-track recording arrives in Milestone 4.
     func toggleRecord() {
         guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
-        guard t.kind == .midi else { flash("AUDIO RECORDING — NOT BUILT YET (MILESTONE 4)"); return }
+        guard t.kind == .midi || t.kind == .audio else { flash("SELECT A MIDI OR AUDIO TRACK"); return }
+        if t.kind == .audio {
+            // Audio: arm the track (asks for the microphone the first time), monitor through its rack.
+            let arming = !t.recordArmed
+            if arming && !engine.inputEnabled {
+                engine.enableInput { [weak self] ok in
+                    guard let self else { return }
+                    if ok { self.setArm(id, true); self.startRecordLoop(); self.flash("\(t.name): RECORD ARMED — INPUT LIVE") }
+                    else { self.flash("MICROPHONE ACCESS DENIED — ALLOW IT IN SETTINGS") }
+                }
+                return
+            }
+            setArm(id, arming)
+            if arming { startRecordLoop() } else { stopRecordLoopIfIdle() }
+            flash(arming ? "\(t.name): RECORD ARMED — INPUT LIVE" : "\(t.name): RECORD OFF")
+            return
+        }
         recordArmed.toggle()
         engine.setRecording(recordArmed)
         if recordArmed {
             recordRegionID = nil
             openRecordNotes.removeAll()
-            recordTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in self?.drainRecording() }
+            startRecordLoop()
         } else {
-            recordTimer?.invalidate(); recordTimer = nil
             drainRecording()
             closeOpenRecordNotes(atBeat: nil)
+            stopRecordLoopIfIdle()
         }
         flash(recordArmed ? "\(t.name): RECORD ARMED — PRESS PLAY" : "\(t.name): RECORD OFF")
+    }
+
+    private func setArm(_ trackID: UUID, _ on: Bool) {
+        edit(on ? "Arm" : "Disarm") { $0.update(trackID) { $0.recordArmed = on } }
+        let anyArmed = project.tracks.contains { $0.recordArmed && $0.kind == .audio }
+        engine.setRecording(recordArmed || anyArmed)
+    }
+
+    private func startRecordLoop() {
+        guard recordTimer == nil else { return }
+        recordTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            self?.drainRecording()
+            self?.drainAudioRecording()
+        }
+    }
+
+    private func stopRecordLoopIfIdle() {
+        let anyArmed = project.tracks.contains { $0.recordArmed && $0.kind == .audio }
+        guard !recordArmed && !anyArmed else { return }
+        drainAudioRecording()
+        finishAudioTake()
+        recordTimer?.invalidate(); recordTimer = nil
+        engine.setRecording(false)
+    }
+
+    // MARK: Bounce
+
+    /// The last bounce, for the share sheet.
+    @Published var exportURL: URL? = nil
+    @Published var bounceProgress: Double? = nil
+
+    /// Bounce the whole song (to the end of the last region plus a tail) to a WAV in Documents/Bounces.
+    func bounceMix() {
+        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
+        guard lastEnd > 0 else { flash("NOTHING TO BOUNCE — THE SONG IS EMPTY"); return }
+        let seconds = lastEnd * 60 / project.tempo + 2.0
+        let frames = Int64(seconds * engine.sampleRate)
+        let folder = store.audioFolder.deletingLastPathComponent().appendingPathComponent("Bounces", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let url = folder.appendingPathComponent("\(project.name) \(stamp).wav")
+        bounceProgress = 0
+        flash("BOUNCING…")
+        DispatchQueue.main.async { [self] in
+            let ok = engine.bounce(to: url, frames: frames) { p in bounceProgress = p }
+            bounceProgress = nil
+            if ok { exportURL = url; flash("BOUNCE DONE — \(url.lastPathComponent.uppercased())") } else { flash("BOUNCE FAILED") }
+        }
+    }
+
+    // MARK: Audio takes
+
+    private var audioWriter: RecordingWriter?
+
+    /// Main thread, 30 Hz: input recorded by the engine goes to a WAV in Documents/Audio.
+    /// The take becomes a clip and a region on every armed audio track when it ends.
+    private func drainAudioRecording() {
+        let t = engine.publishedTransport
+        if t.recordingAudio && audioWriter == nil {
+            let id = UUID()
+            let url = store.audioFolder.appendingPathComponent("\(id.uuidString).wav")
+            audioWriter = RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames)
+            engine.recordRing.clear()
+        }
+        if let w = audioWriter {
+            engine.recordRing.drain(chunk: 8192) { l, r, n in w.append(l, r, count: n) }
+            if !t.recordingAudio { finishAudioTake() }
+        }
+    }
+
+    private func finishAudioTake() {
+        guard let w = audioWriter else { return }
+        audioWriter = nil
+        w.finish()
+        guard w.framesWritten > Int64(w.sampleRate * 0.05) else { try? FileManager.default.removeItem(at: w.url); return }
+        let clipID = UUID(uuidString: w.url.deletingPathExtension().lastPathComponent) ?? UUID()
+        let takeNumber = project.audioClips.count + 1
+        let clip = AudioClip(id: clipID, name: "TAKE \(takeNumber)", fileName: w.url.lastPathComponent,
+                             sampleRate: w.sampleRate, frames: w.framesWritten, channels: 2)
+        let startBeat = Double(w.startFrame) / w.sampleRate * project.tempo / 60
+        let length = clip.lengthBeats(tempo: project.tempo)
+        edit("Record \(clip.name)") { p in
+            p.audioClips.append(clip)
+            for i in p.tracks.indices where p.tracks[i].kind == .audio && p.tracks[i].recordArmed {
+                p.tracks[i].regions.append(Region(kind: .audio, name: clip.name, startBeats: startBeat, lengthBeats: max(Region.minimumLengthBeats, length), audioClipID: clip.id))
+            }
+        }
+        growSong(to: startBeat + length)
+        flash("\(clip.name) RECORDED")
     }
 
     /// Main thread, 30 Hz while armed: the player's recorded events become notes in a region on
@@ -414,6 +526,10 @@ final class Session: ObservableObject {
                 }
                 live(instance: s.instanceID, parameter: ParameterLive.dryWetID).value = s.dryWet
             }
+            for m in c.midiRack.loaded {
+                guard let d = m.midiDescriptor else { continue }
+                for p in d.parameters { live(instance: m.instanceID, parameter: p.id).value = m.parameters.value(for: p) }
+            }
         }
     }
 
@@ -560,15 +676,28 @@ final class Session: ObservableObject {
 
     func setParameter(instance: UUID, _ id: ParameterID, value: Double) {
         var stored = value
+        var isMidi = false
         for c in project.allChannels {
-            guard let found = c.rack.slot(withInstance: instance) else { continue }
-            let index = found.index, slot = found.slot
-            if let spec = slot.descriptor?.spec(id) { stored = spec.clamped(value) }
-            project.update(c.id) { $0.rack.slots[index]?.parameters[id] = stored }
-            break
+            if let found = c.rack.slot(withInstance: instance) {
+                let index = found.index, slot = found.slot
+                if let spec = slot.descriptor?.spec(id) { stored = spec.clamped(value) }
+                project.update(c.id) { $0.rack.slots[index]?.parameters[id] = stored }
+                break
+            }
+            if let found = c.midiRack.slot(withInstance: instance) {
+                let index = found.index, slot = found.slot
+                if let spec = slot.midiDescriptor?.spec(id) { stored = spec.clamped(value) }
+                project.update(c.id) { $0.midiRack.slots[index]?.parameters[id] = stored }
+                isMidi = true
+                break
+            }
         }
         live(instance: instance, parameter: id).value = stored
-        if let node = engine.uiSnapshot?.slot(instance) { engine.post(.parameter(slot: node, id: id, value: stored)) }
+        if isMidi {
+            if let proc = engine.midiProcessor(for: instance) { engine.post(.midiParameter(proc, id: id, value: stored)) }
+        } else if let node = engine.uiSnapshot?.slot(instance) {
+            engine.post(.parameter(slot: node, id: id, value: stored))
+        }
     }
 
     func setDryWet(instance: UUID, _ value: Double) {

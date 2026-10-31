@@ -111,6 +111,9 @@ struct PluginListView: View {
         let plannedAudio: [(name: String, category: EffectCategory)] = kind == .audioEffect
             ? EffectCatalog.planned.filter { (audioCategory == nil || $0.category == audioCategory) && matches($0.name) }
             : []
+        let readyMidi: [MidiProcessorDescriptor] = kind == .midiEffect
+            ? MidiEffectCatalog.all.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.displayName) }
+            : []
         let plannedMidi: [(name: String, category: MidiEffectCategory)] = kind == .midiEffect
             ? EffectCatalog.plannedMidi.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.name) }
             : []
@@ -150,6 +153,13 @@ struct PluginListView: View {
                 .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
             }
         }
+        ForEach(readyMidi, id: \.typeID) { d in
+            Button { onPick(.internalModule(typeID: d.typeID)) } label: {
+                row(name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue, enabled: true)
+            }
+            .buttonStyle(.plain)
+            .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+        }
         ForEach(plannedAudio, id: \.name) { p in
             row(name: p.name, subtitle: "Not yet built", tag: p.category.rawValue, enabled: false)
         }
@@ -159,7 +169,7 @@ struct PluginListView: View {
         ForEach(plannedInstruments, id: \.self) { name in
             row(name: name, subtitle: "Not yet built · Milestone 3", tag: "INSTRUMENT", enabled: false)
         }
-        if ready.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
+        if ready.isEmpty && readyMidi.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
             Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.dim).padding(.vertical, 6)
         }
     }
@@ -270,7 +280,7 @@ struct BrowserPanel: View {
         var notBuilt: String? {
             switch self {
             case .instrumentPatches, .audioPatches, .yourInstrumentPatches, .yourAudioPatches: return "Patches (saved channel strips) — Milestone 3"
-            case .loops, .samples, .sampleFolders: return "Loop and sample browser — Milestone 4"
+            case .loops, .samples: return "Loop and sample browser — Milestone 4"
             case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
             case .patterns: return "Pattern browser — Milestone 4 (BreakBoss patterns live inside the plug-in for now)"
             case .favorites: return "Favorites — Milestone 3"
@@ -358,7 +368,9 @@ struct BrowserPanel: View {
 
     @ViewBuilder
     private func pageView(_ p: Page) -> some View {
-        if let kind = p.kind {
+        if p == .sampleFolders {
+            SampleFoldersView()
+        } else if let kind = p.kind {
             SearchField(query: $query).padding(12)
             Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.dim).padding(.horizontal, 12).padding(.bottom, 6)
             PluginListView(kind: kind, query: query, registry: registry) { source in

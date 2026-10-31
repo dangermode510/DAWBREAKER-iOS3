@@ -279,6 +279,9 @@ private struct TrackHeaderRow: View {
                         pill(text: "I", lit: live.monitor == .on, tint: Hardware.capAmber) {
                             session.setMonitor(track.id, live.monitor == .on ? .auto : .on)
                         }
+                        if track.kind == .audio {
+                            pill(text: "R", lit: track.recordArmed, tint: Hardware.ledRed) { session.select(track.id); session.toggleRecord() }
+                        }
                     }
                     if w >= 250 {
                         VolumeSlider(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),

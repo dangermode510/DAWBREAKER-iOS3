@@ -89,11 +89,25 @@ final class AudioEngine {
     /// One MIDI player per MIDI track (keyed by track ID), made on the main thread by `apply`
     /// and carried from snapshot to snapshot.
     private var players: [UUID: MidiTrackPlayer] = [:]
+    /// Internal MIDI FX instances by slot instance ID (main thread makes them; snapshots hold them).
+    private var midiProcessors: [UUID: MidiProcessor] = [:]
+    private var liveMidiProcessors = Set<UUID>()
     private var previews: [UUID: PreviewSynth] = [:]
     // The DAW's metronome: a click on every beat while playing, mixed after the master.
     private let clickSynth = PreviewSynth()
     /// Record arm (R). Live notes are recorded while this is on and the transport plays.
     private var recording = false
+    // Device input: the sink node fills `inputRing`; render pops one block into inputL/R.
+    private var sinkNode: AVAudioSinkNode?
+    private(set) var inputEnabled = false
+    let inputRing = InputRing(capacity: 1 << 15)
+    /// Recorded input while the transport records (the session drains this to a file).
+    let recordRing = InputRing(capacity: 1 << 19)
+    private var inputL: UnsafeMutablePointer<Float>
+    private var inputR: UnsafeMutablePointer<Float>
+    private var anyArmedAudio = false
+    private var recordingAudio = false
+    private var recordStartFrames: Int64 = 0
     private let clickL = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private let clickR = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private var metronomeOn = false
@@ -113,11 +127,16 @@ final class AudioEngine {
     }
 
     init() {
+        ModuleClock.host = hostClock
+        inputL = .allocate(capacity: AudioEngine.maximumFrames * 4)
+        inputL.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
+        inputR = .allocate(capacity: AudioEngine.maximumFrames * 4)
+        inputR.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
     }
 
-    deinit { blockMIDI.deallocate() }
+    deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate() }
 
     // MARK: MIDI players (main thread)
 
@@ -131,6 +150,17 @@ final class AudioEngine {
         previews[trackID] = synth
         return p
     }
+
+    /// Main thread. An internal MIDI FX instance, made the first time it is seen.
+    private func midiProcessor(for instanceID: UUID, descriptor: MidiProcessorDescriptor, parameters: ParameterValues) -> MidiProcessor {
+        if let p = midiProcessors[instanceID] { return p }
+        let p = descriptor.make()
+        p.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
+        for spec in descriptor.parameters { p.setParameter(spec.id, value: parameters[spec.id] ?? spec.defaultValue) }
+        midiProcessors[instanceID] = p
+        return p
+    }
+    func midiProcessor(for instanceID: UUID) -> MidiProcessor? { midiProcessors[instanceID] }
 
     /// Main thread. The recording ring of a MIDI track (the session drains it at display rate).
     func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
@@ -215,7 +245,11 @@ final class AudioEngine {
     private func configureSession() {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playback, mode: .default, options: [])
+            if inputEnabled {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
+            } else {
+                try session.setCategory(.playback, mode: .default, options: [])
+            }
             try session.setPreferredSampleRate(48000)
             let frames = preferredBufferFrames
             try session.setPreferredIOBufferDuration(Double(frames) / 48000)
@@ -227,6 +261,44 @@ final class AudioEngine {
         clickSynth.prepare(sampleRate: sampleRate)
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
+    }
+
+    /// Main thread. Turns the microphone / interface input on (asks permission the first time),
+    /// then restarts the audio engine with a sink node feeding `inputRing`.
+    func enableInput(_ done: @escaping (Bool) -> Void) {
+        if inputEnabled { done(true); return }
+        AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                guard granted else { done(false); return }
+                self.inputEnabled = true
+                self.avEngine.stop()
+                self.configureSession()
+                self.installSinkNode()
+                do { try self.avEngine.start(); self.health.running = true } catch { self.health.statusText = "Input failed: \(error.localizedDescription)" }
+                self.refreshHealth()
+                done(true)
+            }
+        }
+    }
+
+    private func installSinkNode() {
+        guard sinkNode == nil else { return }
+        let input = avEngine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.channelCount > 0 else { return }
+        let ring = inputRing
+        let channels = Int(format.channelCount)
+        let sink = AVAudioSinkNode { _, frameCount, list -> OSStatus in
+            let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
+            guard buffers.count >= 1, let a = buffers[0].mData?.assumingMemoryBound(to: Float.self) else { return noErr }
+            let b = (channels >= 2 && buffers.count >= 2) ? (buffers[1].mData?.assumingMemoryBound(to: Float.self) ?? a) : a
+            ring.push(a, b, count: Int(frameCount))
+            return noErr
+        }
+        sinkNode = sink
+        avEngine.attach(sink)
+        avEngine.connect(input, to: sink, format: format)
     }
 
     private func installSourceNodeIfNeeded() {
@@ -344,6 +416,8 @@ final class AudioEngine {
         let old = rebuildingAll ? nil : uiSnapshot
         let maxFrames = AudioEngine.maximumFrames
         var liveInstances = Set<UUID>()
+        liveMidiProcessors.removeAll()
+        anyArmedAudio = project.tracks.contains { $0.kind == .audio && $0.recordArmed }
         var instrumentIDs: [UUID: UUID] = [:]   // channel -> instrument instance
 
         func node(for track: Track) -> ChannelEntry {
@@ -446,12 +520,19 @@ final class AudioEngine {
             }
 
             // Green slots: MIDI processors (AUv3 only for now; internal ones are Milestone 3).
-            var midiUnits: [AUv3Unit?] = Array(repeating: nil, count: MidiRack.slotCount)
-            for (i, m) in track.midiRack.slots.prefix(MidiRack.slotCount).enumerated() {
-                guard let m, let component = m.source.auv3Component else { continue }
-                liveInstances.insert(m.instanceID)
-                let u = unit(for: m.instanceID, component: component, kind: .midiEffect, savedState: m.auState)
-                midiUnits[i] = m.bypassed ? nil : u
+            var midiStages: [MidiStage] = []
+            for m in track.midiRack.slots.prefix(MidiRack.slotCount) {
+                guard let m else { continue }
+                if let component = m.source.auv3Component {
+                    liveInstances.insert(m.instanceID)
+                    let u = unit(for: m.instanceID, component: component, kind: .midiEffect, savedState: m.auState)
+                    if !m.bypassed { midiStages.append(.au(u)) }
+                } else if let typeID = m.source.internalTypeID, let d = MidiEffectCatalog.descriptor(for: typeID) {
+                    liveMidiProcessors.insert(m.instanceID)
+                    let proc = midiProcessor(for: m.instanceID, descriptor: d, parameters: m.parameters)
+                    if let chord = proc as? ChordModule { chord.scaleMask = project.key.mask }
+                    if !m.bypassed { midiStages.append(.internal(proc)) }
+                }
             }
 
             var instrument: AUv3Unit? = nil
@@ -499,8 +580,8 @@ final class AudioEngine {
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
-            return ChannelEntry(node: n, slots: newSlots, midiUnits: midiUnits, instrument: instrument, stockInstrument: stockInstrument,
-                                player: player, plan: plan, preview: preview, regions: plays)
+            return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
+                                inputMonitor: track.kind == .audio && track.recordArmed && track.monitor != .off, player: player, plan: plan, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -543,6 +624,7 @@ final class AudioEngine {
         // snapshot still holds them until the audio thread has let go.
         for id in units.keys where !liveInstances.contains(id) { units[id] = nil }
         for id in stockInstances.keys where !liveInstances.contains(id) { stockInstances[id] = nil }
+        for id in midiProcessors.keys where !liveMidiProcessors.contains(id) { midiProcessors[id] = nil }
         drainRetired()
         health.snapshotGeneration = generation
     }
@@ -577,6 +659,7 @@ final class AudioEngine {
 
     enum EngineMessage {
         case parameter(slot: SlotNode, id: ParameterID, value: Double)
+        case midiParameter(MidiProcessor, id: ParameterID, value: Double)
         case dryWet(slot: SlotNode, value: Double)
         case bypass(slot: SlotNode, bypassed: Bool)
         case channelTrim(ChannelNode, decibels: Double)
@@ -627,6 +710,8 @@ final class AudioEngine {
         switch m {
         case let .parameter(slot, id, value):
             slot.processor.setParameter(id, value: value)
+        case let .midiParameter(proc, id, value):
+            proc.setParameter(id, value: value)
         case let .dryWet(slot, value):
             slot.dryWet.set(value)
         case let .bypass(slot, bypassed):
@@ -697,11 +782,19 @@ final class AudioEngine {
         if frameCount > snap.maximumFrames { overruns += 1 }
 
         let midiCount = midiInput.drain(into: blockMIDI, capacity: blockMIDICapacity)
+        let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
+        if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
+        // Record: while the transport records and plays, the input goes to the record ring too.
+        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio
+        if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
+        if !shouldRecord { recordingAudio = false }
+        if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
         var offset = 0
         while offset < frameCount {
             let n = min(frameCount - offset, snap.maximumFrames)
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
+                        inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
                         outL: outL + offset, outR: outR + offset)
             renderMetronome(frames: n, outL: outL + offset, outR: outR + offset)
             advanceTransport(frames: n)
@@ -711,7 +804,39 @@ final class AudioEngine {
         publishTelemetry(snap)
     }
 
-    /// Renders without an audio device, for the self-test and (later) offline bounce. Same
+    /// Main thread. Bounce: stops the device, renders the song from the start through every
+    /// track, rack, bus and the master rack (effects included) into a 24-bit WAV, then puts the
+    /// transport back and restarts the device. Returns false if the file could not be written.
+    func bounce(to url: URL, frames totalFrames: Int64, progress: (Double) -> Void) -> Bool {
+        let wasPlaying = playing
+        let resumeAt = positionFrames
+        avEngine.pause()
+        post(.stop); post(.locate(beats: 0)); post(.play)
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(AudioEngine.maximumFrames)),
+              let file = try? AVAudioFile(forWriting: url, settings: [
+                  AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                  AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
+              let data = buffer.floatChannelData else {
+            post(.stop); try? avEngine.start(); return false
+        }
+        var done: Int64 = 0
+        while done < totalFrames {
+            let n = Int(min(Int64(AudioEngine.maximumFrames), totalFrames - done))
+            renderOffline(frames: n, outL: data[0], outR: data[1])
+            buffer.frameLength = AVAudioFrameCount(n)
+            try? file.write(from: buffer)
+            done += Int64(n)
+            progress(Double(done) / Double(totalFrames))
+        }
+        post(.stop)
+        post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
+        if wasPlaying { post(.play) }
+        try? avEngine.start()
+        return true
+    }
+
+    /// Renders without an audio device, for the self-test and the bounce. Same
     /// steps as the realtime path, in blocks of `maximumFrames`.
     func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         var offset = 0
@@ -720,8 +845,10 @@ final class AudioEngine {
             drainMailbox()
             let n = min(frames - offset, AudioEngine.maximumFrames)
             if let snap = current {
+                for i in 0..<n { inputL[i] = 0; inputR[i] = 0 }
                 snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
+                            inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),
                             outL: outL + offset, outR: outR + offset)
                 advanceTransport(frames: n)
             } else {
@@ -856,6 +983,8 @@ final class AudioEngine {
         stagingTransport.beatsPerBar = beatsPerBar
         stagingTransport.loopEnabled = loopEnabled
         stagingTransport.recording = recording
+        stagingTransport.recordingAudio = recordingAudio
+        stagingTransport.recordStartFrames = recordStartFrames
         stagingFresh = true
         telemetryLock.unlock()
     }

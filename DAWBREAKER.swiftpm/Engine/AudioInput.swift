@@ -1,0 +1,110 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+import AVFoundation
+
+// MARK: - Audio input: monitoring and recording
+//
+// The device input (mic or interface) arrives on a sink node; its samples go into a ring
+// the source node's render reads in the same I/O cycle, so an armed audio track hears the
+// input through its rack with one block of latency. While the transport records, every
+// input block is also copied into a second ring that the session drains to an audio file
+// on the main thread — nothing on the audio thread opens or writes files.
+
+/// Fixed-capacity stereo float ring. Single writer (I/O thread), single reader.
+final class InputRing {
+    private var left: [Float]
+    private var right: [Float]
+    private var head = 0, tail = 0
+    private let capacity: Int
+    private let lock = RealtimeLock()
+
+    init(capacity: Int) {
+        self.capacity = capacity
+        left = [Float](repeating: 0, count: capacity)
+        right = [Float](repeating: 0, count: capacity)
+    }
+
+    var available: Int { lock.withLock { (tail - head + capacity) % capacity } }
+
+    /// Audio thread. Drops when full.
+    @inline(__always) func push(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
+        guard lock.tryLock() else { return }
+        for i in 0..<count {
+            let next = (tail + 1) % capacity
+            if next == head { break }
+            left[tail] = l[i]; right[tail] = r[i]
+            tail = next
+        }
+        lock.unlock()
+    }
+
+    /// Audio thread. Reads up to `count` frames (zero-fills the rest). Returns frames read.
+    @inline(__always) @discardableResult
+    func pop(into l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, count: Int) -> Int {
+        guard lock.tryLock() else { for i in 0..<count { l[i] = 0; r[i] = 0 }; return 0 }
+        var n = 0
+        while n < count && head != tail {
+            l[n] = left[head]; r[n] = right[head]
+            head = (head + 1) % capacity
+            n += 1
+        }
+        lock.unlock()
+        for i in n..<count { l[i] = 0; r[i] = 0 }
+        return n
+    }
+
+    /// Main thread. Drains everything into the closure in chunks.
+    func drain(chunk: Int, _ body: (UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void) {
+        var l = [Float](repeating: 0, count: chunk), r = [Float](repeating: 0, count: chunk)
+        while true {
+            lock.lock()
+            var n = 0
+            while n < chunk && head != tail {
+                l[n] = left[head]; r[n] = right[head]
+                head = (head + 1) % capacity
+                n += 1
+            }
+            lock.unlock()
+            if n == 0 { break }
+            l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in body(lp.baseAddress!, rp.baseAddress!, n) } }
+        }
+    }
+
+    func clear() { lock.withLock { head = 0; tail = 0 } }
+}
+
+/// Writes recorded input to a WAV file on the main thread, at display rate.
+final class RecordingWriter {
+    let url: URL
+    let startFrame: Int64
+    private var file: AVAudioFile?
+    private(set) var framesWritten: Int64 = 0
+    private let buffer: AVAudioPCMBuffer
+    let sampleRate: Double
+
+    init?(url: URL, sampleRate: Double, startFrame: Int64) {
+        self.url = url
+        self.startFrame = startFrame
+        self.sampleRate = sampleRate
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
+              let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { return nil }
+        buffer = buf
+        do {
+            file = try AVAudioFile(forWriting: url, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false
+            ])
+        } catch { return nil }
+    }
+
+    func append(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
+        guard let file, count > 0, let data = buffer.floatChannelData else { return }
+        let n = min(count, Int(buffer.frameCapacity))
+        for i in 0..<n { data[0][i] = l[i]; data[1][i] = r[i] }
+        buffer.frameLength = AVAudioFrameCount(n)
+        try? file.write(from: buffer)
+        framesWritten += Int64(n)
+    }
+
+    func finish() { file = nil }
+}

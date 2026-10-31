@@ -441,6 +441,8 @@ struct ModuleFaceView: View {
                 TrimFaceView(instanceID: slot.instanceID)
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
+            case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):

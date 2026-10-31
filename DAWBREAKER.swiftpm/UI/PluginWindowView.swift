@@ -16,13 +16,15 @@ struct PluginWindowView: View {
     var body: some View {
         let unit = session.engine.unit(for: instanceID)
         let stock = session.engine.stockInstance(for: instanceID)
-        let stockName = session.stockDescriptor(for: instanceID)?.displayName
+        let module = session.project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instanceID)?.slot.descriptor }.first
+        let midiModule = session.project.allChannels.lazy.compactMap { $0.midiRack.slot(withInstance: instanceID)?.slot.midiDescriptor }.first
+        let stockName = session.stockDescriptor(for: instanceID)?.displayName ?? module?.displayName ?? midiModule?.displayName
         VStack(spacing: 0) {
             HStack {
                 Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(1)
-                EngravedLabel(text: stock != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
+                EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
                 Spacer()
-                if stock == nil { PluginStateBadge(unit: unit) }
+                if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
                 Button("Done") { session.closePluginWindow(instanceID); dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
             }
             .padding(12)
@@ -30,6 +32,16 @@ struct PluginWindowView: View {
             if let stock {
                 stock.makeFace()
                     .background(Color.black)
+            } else if let module {
+                ModuleFace500(instanceID: instanceID, descriptor: module)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Hardware.panel)
+            } else if let midiModule {
+                ModuleFace500(instanceID: instanceID, midi: midiModule)
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Hardware.panel)
             } else if let unit, unit.state == .ready {
                 AUViewControllerHost(unit: unit)
                     .background(Color.black)

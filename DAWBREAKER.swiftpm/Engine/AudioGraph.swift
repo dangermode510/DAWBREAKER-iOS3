@@ -153,6 +153,10 @@ final class ChannelNode {
     /// This block's MIDI after the roll (its clip + live keys), before the MIDI FX chain.
     let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let rollEventCapacity = 4096
+    /// Ping-pong buffers for the internal MIDI FX chain.
+    let midiScratchA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let midiScratchB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    static let midiScratchCapacity = 2048
 
     init(id: UUID, kind: TrackKind, maximumFrames: Int) {
         self.id = id
@@ -161,9 +165,13 @@ final class ChannelNode {
         right = SampleBuffer(capacity: maximumFrames)
         rollEvents = .allocate(capacity: ChannelNode.rollEventCapacity)
         rollEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.rollEventCapacity)
+        midiScratchA = .allocate(capacity: ChannelNode.midiScratchCapacity)
+        midiScratchA.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
+        midiScratchB = .allocate(capacity: ChannelNode.midiScratchCapacity)
+        midiScratchB.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
     }
 
-    deinit { rollEvents.deallocate() }
+    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate() }
 
     func configureSmoothing(sampleRate: Double) {
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -182,7 +190,8 @@ final class ChannelNode {
     /// instrument (an AUv3 played from MIDI input, through the track's MIDI FX chain), or
     /// the labelled test tone, or silence. Regions arrive with ARRANGE.
     @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64,
-                                        midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool) {
+                                        midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool,
+                                        inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>) {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
 
@@ -199,22 +208,43 @@ final class ChannelNode {
             inCount = incomingCount
         }
 
-        // MIDI FX chain: events in, events out, in slot order. A unit that is not ready is
-        // skipped (events pass straight through it).
+        // MIDI FX chain: events in, events out, in slot order. AUv3 stages keep their output
+        // in the unit until the next stage drains it; internal stages work on the scratch
+        // buffers. A unit that is not ready is skipped (events pass straight through it).
         var lastStage: AUv3Unit? = nil
-        for unit in entry.midiUnits {
-            guard let unit, unit.isReadyForAudio else { continue }
-            if let previous = lastStage {
-                previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
-            } else {
-                for i in 0..<inCount {
-                    let e = midi[i]
-                    unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+        var usingA = false
+        for stage in entry.midiStages {
+            switch stage {
+            case .au(let unit):
+                guard unit.isReadyForAudio else { continue }
+                if let previous = lastStage {
+                    previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
+                } else {
+                    for i in 0..<inCount {
+                        let e = midi[i]
+                        unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                    }
                 }
+                unit.render(block, withInput: false)
+                lastStage = unit
+                inCount = 0
+            case .internal(let proc):
+                let cap = ChannelNode.midiScratchCapacity
+                var inPtr = midi, inN = inCount
+                if let previous = lastStage {
+                    // Materialise the unit's output so the processor can read it.
+                    let dest = usingA ? midiScratchB : midiScratchA
+                    var n = 0
+                    previous.drainMIDIOutput { e in if n < cap { dest[n] = e; n += 1 } }
+                    inPtr = UnsafePointer(dest); inN = n
+                    usingA.toggle()
+                    lastStage = nil
+                }
+                let out = usingA ? midiScratchB : midiScratchA
+                let n = proc.process(frames: frames, host: host, input: inPtr, inputCount: inN, output: out, capacity: cap)
+                midi = UnsafePointer(out); inCount = n
+                usingA.toggle()
             }
-            unit.render(block, withInput: false)
-            lastStage = unit
-            inCount = 0
         }
 
         if let synth = entry.stockInstrument {
@@ -274,9 +304,14 @@ final class ChannelNode {
         }
 
         // Audio regions: the imported samples, trimmed and looped as placed on the timeline.
-        if playing, entry.regions.contains(where: { $0.buffer != nil }) {
+        // An armed audio track adds the device input on top (input monitoring through the rack).
+        if entry.inputMonitor || (playing && entry.regions.contains(where: { $0.buffer != nil })) {
             left.clear(frames)
             right.clear(frames)
+            if entry.inputMonitor {
+                for i in 0..<frames { l[i] = inputL[i]; r[i] = inputR[i] }
+            }
+            guard playing else { return }
             let blockStart = positionFrames
             let blockEnd = positionFrames + Int64(frames)
             for region in entry.regions {
@@ -379,18 +414,26 @@ final class ChannelNode {
 /// One channel and the rack it had when the snapshot was built. The node is shared between
 /// snapshots (so its smoothers and meters carry on); the slot array belongs to the snapshot
 /// (so a reorder on the main thread never changes an array the audio thread is reading).
+/// One green slot as the audio thread sees it.
+enum MidiStage {
+    case au(AUv3Unit)
+    case internal(MidiProcessor)
+}
+
 struct ChannelEntry {
     let node: ChannelNode
     /// Blue slots (audio inserts).
     let slots: [SlotNode?]
-    /// Green slots (MIDI processors), bypassed ones already nil.
-    let midiUnits: [AUv3Unit?]
+    /// Green slots (MIDI processors) in order, bypassed ones left out.
+    let midiStages: [MidiStage]
     /// The instrument, when the track has an AUv3 one.
     let instrument: AUv3Unit?
     /// The instrument, when the track has a built-in one (MS26, BreakBoss).
     let stockInstrument: StockInstrument?
     /// The MIDI player (MIDI tracks): plays the track's regions in time with the DAW,
     /// remaps live keys through Scale Lock and records them.
+    /// Audio tracks: armed with monitoring on, so the device input plays through this track.
+    let inputMonitor: Bool
     let player: MidiTrackPlayer?
     /// This snapshot's events for the player (immutable; built on the main thread).
     let plan: MidiPlan?
@@ -441,6 +484,7 @@ final class GraphSnapshot {
     /// routed to the track whose ID is `midiTarget`.
     func render(frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64, monitorLevel: inout SmoothedValue,
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
+                inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
@@ -457,7 +501,8 @@ final class GraphSnapshot {
         for t in tracks {
             let n = t.node
             n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
-                           midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id)
+                           midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
+                           inputL: inputL, inputR: inputR)
             n.renderRack(slots: t.slots, frames: frames)
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             n.mix(into: m, frames: frames)
