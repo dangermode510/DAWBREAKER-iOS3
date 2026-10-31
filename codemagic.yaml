@@ -1,10 +1,22 @@
-# Compiles DAWBREAKER for iPad on one of Codemagic's Macs, unsigned, exactly what the iPad
-# builds from Swift Playgrounds. Use this when GitHub Actions minutes have run out (the
-# GitHub workflow in .github/workflows/build.yml does the same job).
+# DAWBREAKER on Codemagic (the only build and upload path; no GitHub Actions).
 #
-# Start it by hand: Codemagic › DAWBREAKER › Start new build › pick the branch ›
-# "DAWBREAKER build check". It does not sign, upload or touch App Store Connect.
-# TestFlight upload is a separate workflow that will be added only with explicit approval.
+#   DAWBREAKER build check   compiles the Swift Playgrounds package for iPad, unsigned (minutes)
+#   DAWBREAKER TestFlight    builds, signs with the App Store Connect key, uploads to TestFlight,
+#                            waits for Apple to process it and hands it to the internal testers
+#   DAWBREAKER check         tests the API key and App Store Connect, lists the latest builds
+#
+# Start any of them by hand: Codemagic › DAWBREAKER › Start new build › pick the branch › workflow.
+#
+# The TestFlight workflow needs the same App Store Connect key MS26 uses: the Developer Portal
+# integration named below (MS262), or a group named "app_store_connect" with ASC_KEY_ID,
+# ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 text) and optionally APPLE_TEAM_ID. It also needs
+# an app record in App Store Connect for com.tabdanger.DAWBREAKER (Apps › + › New App); the
+# "check" workflow says so if it is missing.
+#
+# Build number: one above every build App Store Connect has, picked automatically. To force one,
+# add DAWBREAKER_BUILD_NUMBER (digits) under "Environment variables" when starting the build.
+# The helper scripts (codemagic/scripts) write GitHub-style "::notice" lines and append to
+# $GITHUB_ENV, which here points at Codemagic's $CM_ENV.
 
 workflows:
   dawbreaker-build-check:
@@ -30,3 +42,264 @@ workflows:
           grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/build-release.log"
     artifacts:
       - build-release.log
+
+  dawbreaker-testflight:
+    name: DAWBREAKER TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      app_store_connect: MS262
+    environment:
+      groups:
+        - app_store_connect
+      xcode: latest
+      vars:
+        BUNDLE_ID: com.tabdanger.DAWBREAKER
+        APP_NAME: DAWBREAKER
+    scripts:
+      - name: Set up (Xcode 26, folders, helpers)
+        script: |
+          set -e
+          T="$HOME/dawbreaker-build"
+          rm -rf "$T" && mkdir -p "$T/signing"
+          {
+            echo "RUNNER_TEMP=$T"
+            echo "SIGNING=$T/signing"
+            echo "GITHUB_WORKSPACE=$CM_BUILD_DIR"
+            echo "GITHUB_ENV=$CM_ENV"
+          } >> "$CM_ENV"
+          xcodebuild -version
+          MAJOR=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
+          if [ "${MAJOR:-0}" -lt 26 ]; then
+            echo "Apple only accepts apps built with Xcode 26 (iOS 26 SDK) or later; this Mac has Xcode $MAJOR."
+            exit 1
+          fi
+          command -v xcodegen > /dev/null || brew install xcodegen
+
+      - &save_key
+        name: Check the App Store Connect values are set, save the API key
+        script: |
+          set -e
+          SIGNING="${SIGNING:-$HOME/dawbreaker-build/signing}"
+          mkdir -p "$SIGNING"
+          ASC_KEY_ID="${ASC_KEY_ID:-$APP_STORE_CONNECT_KEY_IDENTIFIER}"
+          ASC_ISSUER_ID="${ASC_ISSUER_ID:-$APP_STORE_CONNECT_ISSUER_ID}"
+          ASC_KEY_P8="${ASC_KEY_P8:-$APP_STORE_CONNECT_PRIVATE_KEY}"
+          RAW_P8="$ASC_KEY_P8"
+          case "$ASC_KEY_P8" in
+            @file:*) ASC_KEY_P8="${ASC_KEY_P8#@file:}" ;;
+            @env:*) ref="${ASC_KEY_P8#@env:}"; ASC_KEY_P8="${!ref}" ;;
+          esac
+          if [ -n "$ASC_KEY_P8" ] && [ -f "$ASC_KEY_P8" ]; then
+            ASC_KEY_P8=$(cat "$ASC_KEY_P8")
+          fi
+          case "$ASC_KEY_P8" in
+            ''|*"BEGIN PRIVATE KEY"*) ;;
+            *) ASC_KEY_P8=$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n-----END PRIVATE KEY-----' "$(printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]' | fold -w 64)") ;;
+          esac
+          ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+          ASC_ISSUER_ID=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
+          APPLE_TEAM_ID=$(printf '%s' "$APPLE_TEAM_ID" | tr -d '[:space:]')
+          for name in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+            value="${!name}"
+            if [ -n "$value" ]; then echo "$name: set (${#value} characters)"; else echo "$name: EMPTY"; fi
+          done
+          missing=""
+          [ -z "$ASC_KEY_ID" ] && missing="$missing ASC_KEY_ID"
+          [ -z "$ASC_ISSUER_ID" ] && missing="$missing ASC_ISSUER_ID"
+          [ -z "$ASC_KEY_P8" ] && missing="$missing ASC_KEY_P8"
+          if [ -n "$missing" ]; then
+            echo "Missing in the app_store_connect group:$missing"
+            echo "(Codemagic › DAWBREAKER › Environment variables: the group must be named exactly app_store_connect,"
+            echo " or the Developer Portal integration named MS262 fills them in.)"
+            exit 1
+          fi
+          case "$ASC_KEY_P8" in
+            *"BEGIN PRIVATE KEY"*) ;;
+            *) echo "ASC_KEY_P8: paste the whole .p8 file, BEGIN/END lines included"; exit 1 ;;
+          esac
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$SIGNING/AuthKey.p8"
+          cp "$SIGNING/AuthKey.p8" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "$SIGNING/AuthKey.p8" "$HOME/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          if ! openssl pkey -in "$SIGNING/AuthKey.p8" -noout 2>/dev/null; then
+            case "$RAW_P8" in @*) echo "(The key value starts with @.)" ;; */*) echo "(The key value looks like a path, and no file is there.)" ;; esac
+            echo "ASC_KEY_P8 isn't a readable private key. Paste the whole .p8 file again, exactly as downloaded."
+            exit 1
+          fi
+          echo "The App Store Connect key reads fine."
+          if [ -z "$APPLE_TEAM_ID" ]; then
+            APPLE_TEAM_ID=$(ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ASC_KEY_PATH="$SIGNING/AuthKey.p8" \
+              python3 codemagic/scripts/asc.py team-id | tail -1 | tr -d '[:space:]')
+            if [ ${#APPLE_TEAM_ID} -ne 10 ]; then
+              echo "Couldn't read the Team ID from App Store Connect; add APPLE_TEAM_ID to the app_store_connect group."
+              exit 1
+            fi
+            echo "APPLE_TEAM_ID: read from App Store Connect"
+          fi
+          {
+            echo "ASC_KEY_ID=$ASC_KEY_ID"
+            echo "ASC_ISSUER_ID=$ASC_ISSUER_ID"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+            echo "SIGNING=$SIGNING"
+            echo "ASC_KEY_PATH=$SIGNING/AuthKey.p8"
+          } >> "$CM_ENV"
+
+      - &check_asc
+        name: Check App Store Connect (API key, app record, signing access)
+        script: GITHUB_ENV="$CM_ENV" python3 codemagic/scripts/asc.py check
+
+      - name: Set the build number (one above every build in App Store Connect)
+        script: |
+          set -e
+          cd DAWBREAKER.swiftpm
+          BASE=$(sed -n 's/.*bundleVersion: "\([0-9][0-9]*\)".*/\1/p' Package.swift)
+          VERSION=$(sed -n 's/.*displayVersion: "\([^"]*\)".*/\1/p' Package.swift)
+          case "$DAWBREAKER_BUILD_NUMBER" in
+            '') BUILD=$(python3 ../codemagic/scripts/asc.py next-build "$((BASE + 1))" | tail -1) ;;
+            *[!0-9]*) echo "DAWBREAKER_BUILD_NUMBER '$DAWBREAKER_BUILD_NUMBER' isn't a whole number"; exit 1 ;;
+            *) BUILD="$DAWBREAKER_BUILD_NUMBER" ;;
+          esac
+          case "$BUILD" in ''|*[!0-9]*) echo "Couldn't work out a build number ($BUILD)"; exit 1 ;; esac
+          echo "BUILD=$BUILD" >> "$CM_ENV"
+          echo "VERSION=$VERSION" >> "$CM_ENV"
+          echo "DAWBREAKER $VERSION (build $BUILD)"
+
+      - name: Make the Xcode project with XcodeGen
+        script: |
+          set -e
+          DAWBREAKER_BUILD="$BUILD" python3 xcode/generate.py | tee -a "$CM_ENV"
+          xcodegen generate --spec xcode/project.yml
+
+      - name: Build DAWBREAKER for the App Store (archive)
+        script: |
+          xcodebuild \
+            -project xcode/DAWBREAKER.xcodeproj \
+            -scheme DAWBREAKER \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            archive > "$RUNNER_TEMP/archive.log" 2>&1 || true
+          python3 codemagic/scripts/annotate.py "$RUNNER_TEMP/archive.log" "Archive"
+          if ! grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log"; then grep -E "error:" "$RUNNER_TEMP/archive.log" | head -40; tail -30 "$RUNNER_TEMP/archive.log"; exit 1; fi
+          APP=$(find "$RUNNER_TEMP/DAWBREAKER.xcarchive/Products" -maxdepth 3 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then echo "No .app inside the archive"; exit 1; fi
+          echo "APP=$APP" >> "$CM_ENV"
+          /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" -c "Print CFBundleShortVersionString" -c "Print CFBundleVersion" "$APP/Info.plist"
+
+      - name: Sign with Apple's cloud signing (Xcode export)
+        script: |
+          cat > "$SIGNING/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/DAWBREAKER.xcarchive" \
+            -exportOptionsPlist "$SIGNING/ExportOptions.plist" \
+            -exportPath "$SIGNING/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$RUNNER_TEMP/export.log" 2>&1 || true
+          IPA_FILE=$(find "$SIGNING/export" -maxdepth 1 -name "*.ipa" 2>/dev/null | head -1)
+          if [ -n "$IPA_FILE" ]; then
+            echo "IPA=$IPA_FILE" >> "$CM_ENV"
+            echo "Signed with Apple's cloud signing ($(du -h "$IPA_FILE" | cut -f1))."
+          else
+            tail -25 "$RUNNER_TEMP/export.log"
+            echo "Cloud signing didn't make an IPA; the next step signs with an API-made certificate."
+          fi
+
+      - name: If cloud signing failed, sign with an API-made certificate and profile
+        script: |
+          set -e
+          if [ -n "$IPA" ]; then echo "Already signed."; exit 0; fi
+          python3 codemagic/scripts/asc.py prepare "$SIGNING"
+          cd "$SIGNING"
+          /usr/bin/openssl x509 -inform DER -in signing.cer -out signing.pem
+          P12_PASSWORD=$(uuidgen)
+          /usr/bin/openssl pkcs12 -export -inkey signing.key -in signing.pem -out signing.p12 -passout pass:"$P12_PASSWORD"
+          KC="$SIGNING/upload.keychain-db"
+          KC_PASSWORD=$(uuidgen)
+          echo "KC=$KC" >> "$CM_ENV"
+          security create-keychain -p "$KC_PASSWORD" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASSWORD" "$KC"
+          security import signing.p12 -k "$KC" -P "$P12_PASSWORD" -A -t cert -f pkcs12
+          if curl -sfL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o wwdr.cer; then security import wwdr.cer -k "$KC" || true; fi
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KC_PASSWORD" "$KC" > /dev/null
+          IDENTITY=$(/usr/bin/openssl x509 -in signing.pem -noout -fingerprint -sha1 | sed 's/.*=//; s/://g')
+          security cms -D -i profile.mobileprovision > profile.plist
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' profile.plist > entitlements.plist
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          APPDIR="Payload/$(basename "$APP")"
+          cp profile.mobileprovision "$APPDIR/embedded.mobileprovision"
+          find "$APPDIR" -depth \( -name "*.framework" -o -name "*.dylib" \) -print0 | while IFS= read -r -d '' item; do
+            codesign --force --sign "$IDENTITY" --keychain "$KC" --timestamp=none "$item"
+          done
+          codesign --force --sign "$IDENTITY" --keychain "$KC" --entitlements entitlements.plist \
+            --generate-entitlement-der --timestamp=none "$APPDIR"
+          codesign --verify --deep --strict --verbose=2 "$APPDIR"
+          rm -f DAWBREAKER.ipa
+          zip -qry DAWBREAKER.ipa Payload
+          echo "IPA=$SIGNING/DAWBREAKER.ipa" >> "$CM_ENV"
+
+      - name: Upload to App Store Connect (altool)
+        script: |
+          set -eo pipefail
+          xcrun altool --validate-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+          xcrun altool --upload-app --type ios --file "$IPA" --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" 2>&1 | tee "$RUNNER_TEMP/upload.log"
+          if grep -qiE "^\*\*\* error|upload failed" "$RUNNER_TEMP/upload.log"; then exit 1; fi
+          echo "DAWBREAKER $VERSION (build $BUILD) uploaded."
+
+      - name: Wait for Apple to process it, then give it to the internal testers
+        script: python3 codemagic/scripts/asc.py wait "$BUILD"
+
+      - name: Clean up
+        script: |
+          if [ -n "$KC" ]; then security delete-keychain "$KC" || true; fi
+          python3 codemagic/scripts/asc.py cleanup "$SIGNING" || true
+          rm -rf "$SIGNING/AuthKey.p8" ~/.appstoreconnect/private_keys
+
+    artifacts:
+      - $HOME/dawbreaker-build/*.log
+      - $HOME/dawbreaker-build/signing/export/*.ipa
+      - $HOME/dawbreaker-build/signing/DAWBREAKER.ipa
+
+  dawbreaker-check:
+    name: DAWBREAKER check
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    integrations:
+      app_store_connect: MS262
+    environment:
+      groups:
+        - app_store_connect
+      vars:
+        BUNDLE_ID: com.tabdanger.DAWBREAKER
+        APP_NAME: DAWBREAKER
+    scripts:
+      - name: Set up folders
+        script: |
+          T="$HOME/dawbreaker-build"
+          mkdir -p "$T/signing"
+          { echo "RUNNER_TEMP=$T"; echo "SIGNING=$T/signing"; echo "GITHUB_ENV=$CM_ENV"; } >> "$CM_ENV"
+      - *save_key
+      - *check_asc
+      - name: Latest builds and TestFlight status
+        script: python3 codemagic/scripts/asc.py testflight

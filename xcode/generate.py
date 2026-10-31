@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Prepares the Xcode build (app only) from DAWBREAKER.swiftpm, for the Codemagic TestFlight
+workflow. Run from the repository root on the build machine, then
+`xcodegen generate --spec xcode/project.yml`.
+
+Copies every Swift file (keeping the folder layout) and the Resources folder into xcode/build/app,
+writes the app's Info.plist (what Swift Playgrounds generates from Package.swift, plus the extra
+keys in DAWBREAKER.swiftpm/Info.plist) and prints the version and build numbers for xcodebuild.
+"""
+import json
+import os
+import plistlib
+import re
+import shutil
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PACKAGE_DIR = os.path.join(ROOT, "DAWBREAKER.swiftpm")
+PACKAGE = os.path.join(PACKAGE_DIR, "Package.swift")
+EXTRA = os.path.join(PACKAGE_DIR, "Info.plist")
+OUT = os.path.join(ROOT, "xcode", "build")
+
+
+def package_value(name):
+    text = open(PACKAGE).read()
+    match = re.search(name + r':\s*"([^"]*)"', text)
+    if not match:
+        sys.exit(f"Package.swift has no {name}")
+    return match.group(1)
+
+
+def main():
+    version = package_value("displayVersion")
+    build = os.environ.get("DAWBREAKER_BUILD") or package_value("bundleVersion")
+    os.makedirs(OUT, exist_ok=True)
+
+    sources = os.path.join(OUT, "app", "Sources")
+    resources = os.path.join(OUT, "app", "Resources")
+    shutil.rmtree(sources, ignore_errors=True)
+    shutil.rmtree(resources, ignore_errors=True)
+    for folder, _, files in os.walk(PACKAGE_DIR):
+        rel = os.path.relpath(folder, PACKAGE_DIR)
+        if rel == "Resources" or rel.startswith("Resources" + os.sep) or rel.startswith("."):
+            continue
+        for name in files:
+            if name.endswith(".swift") and name != "Package.swift":
+                target = os.path.join(sources, rel) if rel != "." else sources
+                os.makedirs(target, exist_ok=True)
+                shutil.copyfile(os.path.join(folder, name), os.path.join(target, name))
+    shutil.copytree(os.path.join(PACKAGE_DIR, "Resources"), resources)
+    # Package.swift's `accentColor: .presetColor(.orange)`.
+    accent = os.path.join(resources, "Assets.xcassets", "__PresetAccentColor.colorset")
+    os.makedirs(accent, exist_ok=True)
+    with open(os.path.join(accent, "Contents.json"), "w") as handle:
+        json.dump({"colors": [{"color": {"platform": "universal", "reference": "systemOrangeColor"}, "idiom": "universal"}],
+                   "info": {"author": "xcode", "version": 1}}, handle, indent=2)
+
+    landscape = ["UIInterfaceOrientationLandscapeRight", "UIInterfaceOrientationLandscapeLeft"]
+    app = {
+        "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
+        "CFBundleExecutable": "$(EXECUTABLE_NAME)",
+        "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleName": "$(PRODUCT_NAME)",
+        "CFBundlePackageType": "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
+        "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+        "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+        "LSApplicationCategoryType": "public.app-category.music",
+        "LSRequiresIPhoneOS": True,
+        "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": True, "UISceneConfigurations": {}},
+        "UIApplicationSupportsIndirectInputEvents": True,
+        "UILaunchScreen": {"UILaunchScreen": {}},
+        "UISupportedInterfaceOrientations~ipad": landscape,
+    }
+    with open(EXTRA, "rb") as handle:
+        app.update(plistlib.load(handle))
+    with open(os.path.join(OUT, "App-Info.plist"), "wb") as handle:
+        plistlib.dump(app, handle)
+    print(f"MARKETING_VERSION={version}")
+    print(f"CURRENT_PROJECT_VERSION={build}")
+
+
+if __name__ == "__main__":
+    main()

@@ -13,7 +13,7 @@ instruments and effects, and the remaining pages follow. See `docs/STATUS.md`.
 
 - On the iPad: open `DAWBREAKER.swiftpm` in Swift Playgrounds and press Run. Landscape,
   iPadOS 16 or later.
-- Every push to `main` compiles the package for iPad on GitHub Actions (`Actions` tab).
+- Codemagic builds and uploads it (`codemagic.yaml`): "DAWBREAKER build check" (unsigned compile), "DAWBREAKER TestFlight" (sign + upload, run by hand), "DAWBREAKER check" (App Store Connect status).
   Nothing is uploaded to TestFlight or the App Store without explicit approval.
 
 ## Layout
