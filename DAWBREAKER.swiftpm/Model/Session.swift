@@ -46,6 +46,11 @@ final class Session: ObservableObject {
     @Published var inspectorOpen = true
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
+    /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
+    /// sequencer is BreakBoss's own — it is an instrument's editor, not a page of the DAW.
+    @Published var stepSequencerTracks: Set<UUID> = []
+    /// Set after a drum instrument lands on a track: the shell asks "Open Step Sequencer / Open BreakBoss".
+    @Published var instrumentChoice: UUID? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
     @Published var pointsPerBeat: Double = 24
     @Published var scrollBeats: Double = 0
@@ -178,6 +183,18 @@ final class Session: ObservableObject {
     func toggleMixerPane() {
         mixerPaneOpen.toggle()
         if mixerPaneOpen { editorOpen = false; playSurfaceOpen = false }
+    }
+
+    /// The BreakBoss instance on a track, if that is the track's instrument.
+    func breakBoss(on trackID: UUID) -> BreakBossInstance? {
+        guard let inst = project.track(trackID)?.instrument else { return nil }
+        return engine.stockInstance(for: inst.instanceID) as? BreakBossInstance
+    }
+
+    func openStepSequencer(_ trackID: UUID) {
+        stepSequencerTracks.insert(trackID)
+        select(trackID)
+        editorOpen = true; mixerPaneOpen = false; playSurfaceOpen = false
     }
 
     func toggleEditor() {
@@ -500,6 +517,7 @@ final class Session: ObservableObject {
         case .instrument:
             guard t.supportsInstrument else { return "\(t.name) cannot hold an instrument" }
             setInstrument(source, channelID: id)
+            if case .internalModule(let typeID) = source, typeID == "danger.breakboss" { instrumentChoice = id }
             return "\(source.displayName) → \(t.name) INSTRUMENT"
         case .midiEffect:
             guard t.supportsInstrument else { return "\(t.name) cannot hold MIDI FX" }

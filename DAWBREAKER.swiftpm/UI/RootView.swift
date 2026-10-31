@@ -13,14 +13,9 @@ import SwiftUI
 //   Mixer / Editor  slide up from the bottom in place of the plug-in area (X / E)
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
-enum WorkspacePage: String, CaseIterable {
-    case mixer = "MIXER", arrange = "TRACKS", pianoRoll = "EDITOR", step = "STEP", clips = "CLIPS", library = "LIBRARY"
-}
-
 struct RootView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @State private var page: WorkspacePage = .arrange
     @State private var showSettings = false
     @State private var showInspector = false
     @State private var showOpen = false
@@ -76,7 +71,7 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .background(ShortcutLayer(page: $page, showSettings: $showSettings, showInspector: $showInspector, showOpen: $showOpen))
+        .background(ShortcutLayer(showSettings: $showSettings, showInspector: $showInspector, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $showInspector) {
             if let id = session.selectedChannelID {
@@ -87,6 +82,14 @@ struct RootView: View {
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
             PluginWindowView(instanceID: item.id).environmentObject(session)
         }
+        .confirmationDialog("BreakBoss is on this track", isPresented: Binding(get: { session.instrumentChoice != nil }, set: { if !$0 { session.instrumentChoice = nil } }), titleVisibility: .visible) {
+            Button("Open Step Sequencer") { if let id = session.instrumentChoice { session.openStepSequencer(id) }; session.instrumentChoice = nil }
+            Button("Open BreakBoss") {
+                if let id = session.instrumentChoice, let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) }
+                session.instrumentChoice = nil
+            }
+            Button("Later", role: .cancel) { session.instrumentChoice = nil }
+        } message: { Text("Program the kit in the Step Sequencer (E on this track) or open BreakBoss's own face.") }
         .confirmationDialog("Open project", isPresented: $showOpen) {
             ForEach(session.store.listProjects(), id: \.self) { url in
                 Button(url.deletingPathExtension().lastPathComponent) { session.open(url) }

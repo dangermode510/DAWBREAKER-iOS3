@@ -153,3 +153,6 @@ claimed anywhere.
   scale lock, typing keyboard and recording behave exactly like the Piano Roll's keyboard column.
 - Shortcuts remapped on request: M mixer, S solo, P play surface, E editor, Cmd-M mute, Cmd-X cut.
 - Not compiled since these changes: run the Codemagic "DAWBREAKER build check" and send the errors.
+- Step Sequencer is no longer a DAW page. It is BreakBoss's editor: a track with BreakBoss as its
+  instrument gets PIANO ROLL / STEP SEQUENCER tabs in the Editor pane (E), and loading BreakBoss from
+  the Browser asks "Open Step Sequencer / Open BreakBoss". CLIPS/STEP pages removed from code.

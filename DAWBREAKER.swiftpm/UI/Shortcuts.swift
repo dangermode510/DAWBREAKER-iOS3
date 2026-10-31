@@ -77,7 +77,6 @@ enum ShortcutTable {
 struct ShortcutLayer: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @Binding var page: WorkspacePage
     @Binding var showSettings: Bool
     @Binding var showInspector: Bool
     @Binding var showOpen: Bool
