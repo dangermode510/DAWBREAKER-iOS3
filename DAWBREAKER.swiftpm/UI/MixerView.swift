@@ -6,10 +6,11 @@ import SwiftUI
 // The console from the approved mockup (Design/Reference/01-mixer-per-track-rack-drawer.jpg):
 // one strip per track with name, RACK n/8, PAN, SEND A/B/C, M/S/R, LED meter and long
 // fader; buses after the tracks; the master at the right with two VUs, MONITOR and its
-// fader. The rack drawer opens BELOW the console (RackDrawerView.swift). Tap a track's name
+// fader. The rack drawer opens ABOVE the strips; the strips stay pinned to the bottom. Tap a track's name
 // for the inspector: input trim, monitor mode, rename, TEST SIGNAL.
 
 struct MixerView: View {
+    static let bottomMark = "mixer.bottom", masterMark = "mixer.master.bottom"
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -21,6 +22,7 @@ struct MixerView: View {
             // The rack drawer opens ABOVE the strips, with its own drag bar (handoff 04).
             if let open = session.openRackChannelID, session.project.track(open) != nil {
                 RackDrawerView(channelID: open)
+                    .id(open)        // fresh drawer state per track; each track's chain and settings are its own
                     .frame(height: CGFloat(session.rackDrawerHeight))
                     .transition(.move(edge: .top))
                 DockDragBar(title: "\(session.project.track(open)?.name ?? "") — RACK / AUDIO EFX \(session.project.track(open)?.rack.loadedCount ?? 0)/8",
@@ -36,25 +38,45 @@ struct MixerView: View {
             }
             .padding(.horizontal, 8).frame(height: 24)
             .background(Analog.graphiteDeep)
-            HStack(alignment: .top, spacing: 0) {
-                ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                    HStack(alignment: .top, spacing: 3) {
-                        ForEach(session.project.tracks) { track in
-                            ConsoleStripView(channelID: track.id)
+            // Strips are pinned to the bottom of the dock, like Logic's mixer: when the dock is
+            // short you see names, M/S and the fader; drag it taller and the upper sections
+            // (EQ, dynamics, sends, rack) appear above. Scrolling opens at the bottom.
+            HStack(alignment: .bottom, spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            HStack(alignment: .bottom, spacing: 3) {
+                                ForEach(session.project.tracks) { track in
+                                    ConsoleStripView(channelID: track.id)
+                                }
+                                // SEND 1 / SEND 2 … aux returns, immediately left of the master.
+                                Rectangle().fill(Color.black).frame(width: 3)
+                                ForEach(session.project.buses) { bus in
+                                    ConsoleStripView(channelID: bus.id)
+                                }
+                                AddTrackStrip()
+                            }
+                            .padding(6)
+                            Color.clear.frame(width: 1, height: 1).id(MixerView.bottomMark)
                         }
-                        // SEND 1 / SEND 2 … aux returns, immediately left of the master.
-                        Rectangle().fill(Color.black).frame(width: 3)
-                        ForEach(session.project.buses) { bus in
-                            ConsoleStripView(channelID: bus.id)
-                        }
-                        AddTrackStrip()
                     }
-                    .padding(6)
+                    .onAppear { DispatchQueue.main.async { proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) } }
+                    .onChange(of: session.mixerHeight) { _ in proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) }
+                    .onChange(of: session.rackDrawerHeight) { _ in proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) }
                 }
-                ScrollView(.vertical, showsIndicators: false) {
-                    MasterConsoleStrip(channelID: session.project.master.id).padding(6)
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            MasterConsoleStrip(channelID: session.project.master.id).padding(6)
+                            Color.clear.frame(width: 1, height: 1).id(MixerView.masterMark)
+                        }
+                    }
+                    .onAppear { DispatchQueue.main.async { proxy.scrollTo(MixerView.masterMark, anchor: .bottom) } }
+                    .onChange(of: session.mixerHeight) { _ in proxy.scrollTo(MixerView.masterMark, anchor: .bottom) }
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
+            .frame(maxHeight: .infinity, alignment: .bottom)
             .background(Analog.graphiteDeep)
         }
         .onAppear { clock.wake() }

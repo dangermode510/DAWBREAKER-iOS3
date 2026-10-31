@@ -11,7 +11,8 @@ import UIKit
 //   Tracks Area     the main screen: track headers, ruler, regions
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
-//   Mixer / Editor  slide up from the bottom in place of the plug-in area (X / E)
+//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B) · Play Surfaces (P) · Mixer (X),
+//   the mixer always last, on top of the bottom buttons; each dock has its own drag bar
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
 struct RootView: View {
@@ -49,10 +50,6 @@ struct RootView: View {
                     VStack(spacing: 0) {
                         TracksAreaView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if session.mixerPaneOpen {
-                            dockBar(title: "MIXER", height: $session.mixerHeight, close: { session.mixerPaneOpen = false })
-                            MixerView().frame(height: CGFloat(session.mixerHeight) * scale).clipped()
-                        }
                         if session.editorOpen {
                             dockBar(title: editorTitle, height: $session.editorHeight, close: { session.editorOpen = false })
                             EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
@@ -68,6 +65,12 @@ struct RootView: View {
                         if session.playSurfaceOpen {
                             dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false })
                             PlaySurfaceView().frame(height: CGFloat(session.playHeight) * scale).clipped()
+                        }
+                        // The mixer always docks LAST, right on top of the bottom buttons, so the
+                        // faders sit at the bottom of the screen; its FX rack opens above the strips.
+                        if session.mixerPaneOpen {
+                            dockBar(title: "MIXER", height: $session.mixerHeight, close: { session.mixerPaneOpen = false })
+                            MixerView().frame(height: mixerDockHeight * scale).clipped()
                         }
                     }
                 }
@@ -121,11 +124,17 @@ struct RootView: View {
 
     private var openDockHeights: [CGFloat] {
         var h: [CGFloat] = []
-        if session.mixerPaneOpen { h.append(CGFloat(session.mixerHeight)) }
+        if session.mixerPaneOpen { h.append(mixerDockHeight) }
         if session.editorOpen { h.append(CGFloat(session.editorHeight)) }
         if session.pluginAreaOpen { h.append(CGFloat(session.pluginHeight)) }
         if session.playSurfaceOpen { h.append(CGFloat(session.playHeight)) }
         return h
+    }
+
+    /// Strips plus, when a track's FX rack is open, the rack drawer stacked above them.
+    private var mixerDockHeight: CGFloat {
+        let rackOpen = session.openRackChannelID.flatMap { session.project.track($0) } != nil
+        return CGFloat(session.mixerHeight) + (rackOpen ? CGFloat(session.rackDrawerHeight) + 14 : 0)
     }
 
     private var editorTitle: String {

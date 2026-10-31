@@ -10,12 +10,16 @@ import Foundation
 // only), the classic trick — rough on dense material, convincing on a voice.
 
 final class ReelModule: ModuleBase {
-    enum I { static let speed = 0, drive = 1, wow = 2, hiss = 3, output = 4 }
+    enum I { static let speed = 0, drive = 1, wow = 2, hiss = 3, output = 4, type = 5 }
     static let descriptor = ProcessorDescriptor(
         typeID: "danger.reel", displayName: "REEL", subtitle: "Tape machine", category: .utility,
         searchTags: ["tape", "reel", "machine", "ips", "wow", "flutter", "hiss", "saturation"],
         parameters: [.steps("reel.speed", label: "IPS", names: ["7.5", "15", "30"], defaultIndex: 1),
-                     .db("reel.drive", "DRIVE", -12, 18, 0), .pct("reel.wow", "WOW", 20), .pct("reel.hiss", "HISS", 10), .db("reel.output", "OUTPUT", -12, 12, 0)],
+                     .db("reel.drive", "DRIVE", -12, 18, 0), .pct("reel.wow", "WOW", 20), .pct("reel.hiss", "HISS", 10), .db("reel.output", "OUTPUT", -12, 12, 0),
+                     // Appended last so saved index order never shifts. TAPE: open-reel machine
+                     // (head bump, gap loss, hiss). VINYL: disc playback (rumble, narrower top,
+                     // crackle in place of hiss; SPEED reads 33 / 45 / 78 RPM).
+                     .steps("reel.type", label: "TYPE", names: ["TAPE", "VINYL"], defaultIndex: 0)],
         dryWetIsCorrelated: true, make: { ReelModule(descriptor: ReelModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lfo = LFO(), flutter = LFO()
@@ -28,11 +32,23 @@ final class ReelModule: ModuleBase {
         lfo.set(rateHz: 0.55, sampleRate: sampleRate); flutter.set(rateHz: 7.3, sampleRate: sampleRate)
         hissLP.setLowpass(frequency: 9000, sampleRate: sampleRate)
     }
+    private var vinyl = false
+    private var crackleHold: Float = 0
     override func update() {
-        let ips = step(I.speed)
-        head.set(.lowpass, frequency: [9000, 15000, 20000][ips], q: 0.55, sampleRate: sampleRate)
-        bump.set(.peak, frequency: [45, 60, 110][ips], q: 1.1, gainDB: [3.5, 2.5, 1.5][ips], sampleRate: sampleRate)
-        hp.set(.highpass, frequency: 22, q: 0.7, sampleRate: sampleRate)
+        let ips = max(0, min(2, step(I.speed)))
+        vinyl = step(I.type) == 1
+        if vinyl {
+            // Disc: 33 / 45 / 78 RPM. Slower discs lose more top; 78s are narrow and mid-forward.
+            head.set(.lowpass, frequency: [11000, 13500, 7500][ips], q: 0.6, sampleRate: sampleRate)
+            bump.set(.peak, frequency: [35, 40, 1800][ips], q: 0.8, gainDB: [2.0, 1.5, 3.0][ips], sampleRate: sampleRate)
+            hp.set(.highpass, frequency: [30, 30, 90][ips], q: 0.7, sampleRate: sampleRate)
+        } else {
+            head.set(.lowpass, frequency: [9000, 15000, 20000][ips], q: 0.55, sampleRate: sampleRate)
+            bump.set(.peak, frequency: [45, 60, 110][ips], q: 1.1, gainDB: [3.5, 2.5, 1.5][ips], sampleRate: sampleRate)
+            hp.set(.highpass, frequency: 22, q: 0.7, sampleRate: sampleRate)
+        }
+        // Wow follows the rotation: a disc wobbles once per revolution, tape at the capstan rate.
+        lfo.set(rateHz: vinyl ? [0.555, 0.75, 1.3][ips] : 0.55, sampleRate: sampleRate)
     }
     override func reset() { super.reset(); dl.reset(); dr.reset(); head.reset(); bump.reset(); hp.reset(); dc.reset(); dc2.reset() }
     override func render(_ b: StereoBlock) {
@@ -45,7 +61,13 @@ final class ReelModule: ModuleBase {
             l = bump.l.process(l); r = bump.r.process(r)
             l = dc.process(Shaper.tape(l)); r = dc2.process(Shaper.tape(r))
             l = head.l.process(hp.l.process(l)) / max(drive, 1); r = head.r.process(hp.r.process(r)) / max(drive, 1)
-            let n = hissLP.process(Float.random(in: -1...1)) * hiss
+            var n = hissLP.process(Float.random(in: -1...1)) * hiss
+            if vinyl {
+                // Crackle: sparse decaying ticks, density and level from the HISS control.
+                if Float.random(in: 0...1) < hiss * 0.12 { crackleHold = Float.random(in: -1...1) * hiss * 40 }
+                n = n * 0.3 + crackleHold
+                crackleHold *= 0.82
+            }
             b.left[i] = (l + n) * out; b.right[i] = (r + n) * out
         }
     }

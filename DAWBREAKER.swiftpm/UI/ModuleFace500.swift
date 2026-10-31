@@ -52,6 +52,9 @@ struct ModuleFace500: View {
         // Approved art exists for this module: the locked 1:1 faceplate, never the generic face.
         if let layout = ApprovedFaces.layout(for: typeID), let d = EffectCatalog.descriptor(for: typeID) {
             ApprovedFaceView(instanceID: instanceID, layout: layout, descriptor: d, height: approvedHeight)
+        } else if showsLevel, let d = EffectCatalog.descriptor(for: typeID) {
+            // Every other audio module: its own hardware faceplate with working animation.
+            GearFaceView(instanceID: instanceID, descriptor: d)
         } else {
             genericBody
         }

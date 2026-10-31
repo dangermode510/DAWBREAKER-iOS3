@@ -137,6 +137,15 @@ struct RackDrawerView: View {
                 EngravedLabel(text: "CHAIN PRESET", size: 9)
                 Menu {
                     Button("Save chain as…") { chainNameEntry = track?.rack.chainPresetName ?? ""; showChainSave = true }
+                    Divider()
+                    // Factory chains: classic studio-style chains of Danger Audio modules.
+                    ForEach(FactoryChains.folders, id: \.self) { folder in
+                        Menu(folder) {
+                            ForEach(FactoryChains.chains(in: folder)) { chain in
+                                Button(chain.name) { session.recallChain(chain.preset, channelID: channelID) }
+                            }
+                        }
+                    }
                     let chains = session.store.listChains()
                     if !chains.isEmpty {
                         Divider()

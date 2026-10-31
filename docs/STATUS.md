@@ -267,3 +267,35 @@ claimed anywhere.
 - Rack: hold a loaded slot ~0.35 s → cards wiggle → drag to reorder; DONE ends it. Card menu moved to ⋯.
 - AUv3 scan: added AudioComponentFindNext fallback when the manager returns nothing.
 - Not built yet: MONO check on master, Inspector quantize, Audio Editor fades/stretch/Flex tools.
+
+## 2026-10-31 (midday) — Logic-style dock order, gear faces with animation, factory chains
+
+- Dock order now matches Logic for iPad: Tracks · Editor · Plug-ins · Play Surfaces · Mixer. The
+  Mixer is always last, sitting on the bottom buttons; strips are pinned to the bottom and open
+  scrolled to the bottom (names, M/S, faders first; EQ/dynamics/sends appear as the dock grows).
+  The FX rack opens above the strips and adds its own height to the mixer dock.
+- The open FX rack follows the selected track. Each track keeps its own chain and every module
+  instance keeps its own saved parameters (stored in the project per slot).
+- Gear faces (UI/GearFaces.swift): every audio module without approved art now has its own
+  hardware plate (painted or brushed metal, screws, engraved name, its own knob family:
+  chicken-head, fluted, knurled silver, bakelite, colour caps) and a working window:
+  REEL open reels (ω = tape speed / pack radius, 7½/15/30 IPS, motor ease, phase kept per
+  instance) or a turning record at 33⅓/45/78 RPM in VINYL mode; TAPE ECHO loop + capstan whose
+  speed follows the delay time, heads lit by the echo's own output; HEAT/AMP ROOM tube glow from
+  drive + output; ENSEMBLE/MOTION LFO trace at the real rate (tempo sync aware); ECHO tap lamps at
+  the real times; SILENCE gate lamp from real gate gain; PULSE FX steps from song position; EDGE
+  transfer curve; TRANSIENT envelope; IR ROOM decay; FIELD width; TUNE/TUNER pitch; SCOPE/TEST
+  scope; VU or GR needles on dynamics. Reduce Motion stops the mechanics, meters keep working.
+- REEL gained TYPE: TAPE / VINYL (appended parameter; old projects default to TAPE). Vinyl voicing:
+  rumble high-pass, narrower top, wow once per revolution, crackle from the HISS control.
+- Factory chain presets (Catalog/FactoryChains.swift), in the rack's CHAIN PRESET menu by folder:
+  Vocals (Rock FET→Opto, 60s Soul Program EQ + Plate, Hip-Hop Lead, R&B Silky Air, Lo-Fi Telephone),
+  Drums (Parallel Smash bus, Kick & Snare Punch, Crushed Room, 808 Heat & Glue), Bass (DI Opto + Tape,
+  Grit Amp), Guitar & Keys (Amp + Spring, Lead Stack & Echo, Vintage Ensemble, Dusty Vinyl),
+  Mix Bus & Master (British Console bus, Tape & Program EQ, Analog Finish, Loud & Clean),
+  FX Sends (Vocal Plate, Dub Echo, Big Hall). Values are filtered and clamped per module.
+- Gear voicing targets (families, not claimed clones): GLUE = VCA bus comp, FAST = FET, GLOW = opto
+  (two-stage release), PRESS = VCA, HERITAGE = passive program EQ (boost/atten trick, transformer),
+  DESK = console strip, REEL/HEAT/TAPE ECHO = tape, PLATE/SPRING = plate and spring tanks,
+  AMP ROOM = tube amp + cabs.
+- Not compiled since 5a53510 — needs a Codemagic build check.

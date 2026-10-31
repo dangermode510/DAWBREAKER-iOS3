@@ -608,6 +608,13 @@ final class Session: ObservableObject {
 
     func select(_ channelID: UUID?) {
         selectedChannelID = channelID
+        // An open FX rack follows the selected track (like Logic's plug-in window "link"):
+        // every track keeps its own chain and every module keeps its own saved parameters,
+        // so switching tracks just shows that track's rack as it was left.
+        if let channelID, openRackChannelID != nil, openRackChannelID != channelID, project.track(channelID) != nil {
+            openRackChannelID = channelID
+            rackBank = 0
+        }
         pushMIDITarget()
     }
 
