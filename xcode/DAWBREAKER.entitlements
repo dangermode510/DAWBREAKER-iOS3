@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- Hosting Audio Unit v3 extensions on iOS: without the Inter-App Audio capability the
+         system's Audio Unit registry hides third-party AUv3 instruments and effects from the
+         app, so none can be listed or loaded. -->
+    <key>inter-app-audio</key>
+    <true/>
+</dict>
+</plist>

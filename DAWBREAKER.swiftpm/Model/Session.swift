@@ -80,6 +80,8 @@ final class Session: ObservableObject {
     /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow
     /// the arrangement).
     @Published var arrangeSnap: SnapValue = .line
+    /// Stereo Out shown as a track at the bottom of the Tracks area (+ menu).
+    @Published var showMasterTrack = false
     @Published var editorSnap: SnapValue = .main
     @Published var scrollBeats: Double = 0
     @Published var scrollY: Double = 0

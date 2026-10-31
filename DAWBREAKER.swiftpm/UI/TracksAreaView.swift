@@ -145,6 +145,9 @@ struct TracksAreaView: View {
                 Menu {
                     Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
                     Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
+                    Button { session.showMasterTrack.toggle() } label: {
+                        Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
+                    }
                     Section("Stock instruments") {
                         ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
                             Button(d.displayName) { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) }
@@ -173,6 +176,16 @@ struct TracksAreaView: View {
                             .frame(height: track.laneHeight)
                         if session.automationView {
                             AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
+                        }
+                    }
+                    // Stereo Out: the master channel as a track (added from +), for its fader,
+                    // mute and master automation, like Logic's master track.
+                    if session.showMasterTrack {
+                        let master = session.project.master
+                        TrackHeaderRow(track: master, index: session.project.tracks.count, live: session.live(master.id))
+                            .frame(height: master.laneHeight)
+                        if session.automationView {
+                            AutomationHeaderCell(track: master).frame(height: automationLaneHeight)
                         }
                     }
                     Spacer(minLength: 0)
@@ -209,6 +222,21 @@ struct TracksAreaView: View {
                                 .frame(height: track.laneHeight)
                             if session.automationView {
                                 AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                    .frame(height: automationLaneHeight)
+                            }
+                        }
+                        if session.showMasterTrack {
+                            let master = session.project.master
+                            // The master holds no regions; its lane is the output's timeline.
+                            ZStack(alignment: .leading) {
+                                Rectangle().fill(Analog.graphite.opacity(0.6))
+                                Text("STEREO OUT").font(.system(size: 10, weight: .bold)).kerning(1.5)
+                                    .foregroundStyle(Hardware.dim).padding(.leading, 10)
+                            }
+                            .frame(height: master.laneHeight)
+                            .onTapGesture { session.select(master.id) }
+                            if session.automationView {
+                                AutomationLaneView(track: master, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
                                     .frame(height: automationLaneHeight)
                             }
                         }
@@ -814,9 +842,16 @@ private struct TracksGestures: UIViewRepresentable {
             pan.delegate = co
             let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinched(_:)))
             pinch.delegate = co
+            // Trackpad / mouse: two-finger scroll moves the view; with ⌘ or ⌥ held it zooms
+            // (Shift with the modifier zooms track height). Trackpad pinch arrives as `pinch`.
+            let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scrolled(_:)))
+            scroll.allowedScrollTypesMask = .all
+            scroll.allowedTouchTypes = []
+            scroll.delegate = co
             host.addGestureRecognizer(pan)
             host.addGestureRecognizer(pinch)
-            recognizers = [pan, pinch]
+            host.addGestureRecognizer(scroll)
+            recognizers = [pan, pinch, scroll]
             attachedTo = host
             co.area = self
         }
@@ -845,6 +880,26 @@ private struct TracksGestures: UIViewRepresentable {
             }
         }
 
+        private var lastScroll: CGPoint = .zero
+        @objc func scrolled(_ g: UIPanGestureRecognizer) {
+            guard let area else { return }
+            let p = g.translation(in: area)
+            switch g.state {
+            case .began: lastScroll = p
+            case .changed:
+                let dx = p.x - lastScroll.x, dy = p.y - lastScroll.y
+                lastScroll = p
+                let mods = g.modifierFlags
+                if mods.contains(.command) || mods.contains(.alternate) {
+                    let factor = CGFloat(exp(Double(-dy) / 200))
+                    parent.pinch(factor, !mods.contains(.shift), g.location(in: area).x - CGFloat(parent.headerWidth))
+                } else {
+                    parent.pan(dx, dy)
+                }
+            default: break
+            }
+        }
+
         @objc func pinched(_ g: UIPinchGestureRecognizer) {
             guard let area else { return }
             switch g.state {
@@ -854,7 +909,7 @@ private struct TracksGestures: UIViewRepresentable {
                     let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
                     horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
                 } else {
-                    horizontal = true   // trackpad pinch: zoom the grid
+                    horizontal = !g.modifierFlags.contains(.shift)   // trackpad pinch: grid; Shift-pinch: track height
                 }
             case .changed:
                 let step = g.scale / max(lastScale, 0.0001)

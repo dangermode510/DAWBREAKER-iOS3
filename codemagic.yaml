@@ -189,6 +189,13 @@ workflows:
           if [ -z "$APP" ]; then echo "No .app inside the archive"; exit 1; fi
           echo "APP=$APP" >> "$CM_ENV"
           /usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" -c "Print CFBundleShortVersionString" -c "Print CFBundleVersion" "$APP/Info.plist"
+          # The archive is built unsigned, which drops the entitlements file. Ad-hoc sign the app
+          # with it so the export (cloud signing) carries Inter-App Audio, which AUv3 hosting needs.
+          codesign --force --sign - --entitlements xcode/DAWBREAKER.entitlements --timestamp=none "$APP"
+          codesign -d --entitlements :- "$APP" 2>/dev/null | grep -q inter-app-audio && echo "Entitlements: inter-app-audio present."
+
+      - name: Turn on Inter-App Audio for the App ID (AUv3 hosting)
+        script: GITHUB_ENV="$CM_ENV" python3 codemagic/scripts/asc.py capabilities
 
       - name: Sign with Apple's cloud signing (Xcode export)
         script: |

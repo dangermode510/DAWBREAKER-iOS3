@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import GameController
 import SwiftUI
 import UIKit
 
@@ -51,6 +52,7 @@ struct KeyHost: UIViewRepresentable {
             super.didMoveToWindow()
             guard window != nil else { return }
             reclaimIfNeeded()
+            installGameControllerKeyboard()
             if observers.isEmpty {
                 let c = NotificationCenter.default
                 for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification,
@@ -111,19 +113,64 @@ struct KeyHost: UIViewRepresentable {
 
         @objc private func fire(_ cmd: UIKeyCommand) {
             guard let s = ShortcutTable.all.first(where: { $0.name == cmd.title }) else { return }
-            fireOnce(s)
+            fireOnce(s, source: .keyCommand)
         }
 
-        /// The key command and the raw-key fallback can both see one Space press; only the
-        /// first within 150 ms counts, so play never toggles straight back to stop.
-        private var lastTransport: (name: String, time: TimeInterval)?
-        private func fireOnce(_ s: Shortcut) {
-            if KeyHost.transportNames.contains(s.name) {
-                let now = ProcessInfo.processInfo.systemUptime
-                if let last = lastTransport, last.name == s.name, now - last.time < 0.15 { return }
-                lastTransport = (s.name, now)
-            }
+        /// One key press can arrive up to three ways (UIKit key command, the raw press, and the
+        /// GameController keyboard). The first one wins; the same shortcut from a different
+        /// path within 150 ms is the same press and is dropped, so X never opens-then-closes.
+        /// Repeats from the same path (holding an arrow key) still go through.
+        enum Source { case keyCommand, press, gameController }
+        private var last: (name: String, source: Source, time: TimeInterval)?
+        private func fireOnce(_ s: Shortcut, source: Source) {
+            let now = ProcessInfo.processInfo.systemUptime
+            if let last, last.name == s.name, last.source != source, now - last.time < 0.15 { return }
+            last = (s.name, source, now)
             perform?(s)
+        }
+
+        // MARK: Keyboard on every screen (GameController)
+        //
+        // UIKit key commands only reach us while this view is in the responder chain; a sheet,
+        // a full-screen plug-in window or a focused control can cut it off. The GameController
+        // keyboard sees every hardware key while the app is in front, so Space, Return and the
+        // window keys work on any screen. Text fields still get their typing.
+
+        private var gcObserver: NSObjectProtocol?
+
+        private func installGameControllerKeyboard() {
+            attachGameControllerKeyboard()
+            if gcObserver == nil {
+                gcObserver = NotificationCenter.default.addObserver(forName: .GCKeyboardDidConnect, object: nil, queue: .main) { [weak self] _ in
+                    self?.attachGameControllerKeyboard()
+                }
+            }
+        }
+
+        private func attachGameControllerKeyboard() {
+            guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
+            input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
+                guard pressed, let self else { return }
+                DispatchQueue.main.async { self.handleGameControllerKey(keyboard, keyCode) }
+            }
+        }
+
+        private func handleGameControllerKey(_ keyboard: GCKeyboardInput, _ keyCode: GCKeyCode) {
+            if let first = window?.firstResponderView,
+               first is UITextField || first is UITextView { return }
+            guard let input = KeyHost.gcInput[Int(keyCode.rawValue)] else { return }
+            func down(_ codes: [GCKeyCode]) -> Bool { codes.contains { keyboard.button(forKeyCode: $0)?.isPressed == true } }
+            var mods: EventModifiers = []
+            if down([.leftGUI, .rightGUI]) { mods.insert(.command) }
+            if down([.leftShift, .rightShift]) { mods.insert(.shift) }
+            if down([.leftAlt, .rightAlt]) { mods.insert(.option) }
+            if down([.leftControl, .rightControl]) { mods.insert(.control) }
+            guard let s = ShortcutTable.all.first(where: { sc in
+                KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
+            }) else { return }
+            if typingActive && s.isPlainLetter { return }          // those letters are piano keys now
+            if suspendAll && !KeyHost.transportNames.contains(s.name) { return }
+            fireOnce(s, source: .gameController)
         }
 
         // MARK: Musical typing
@@ -148,7 +195,7 @@ struct KeyHost: UIViewRepresentable {
                 default: name = nil
                 }
                 if let name, let s = ShortcutTable.all.first(where: { $0.name == name }) {
-                    fireOnce(s)
+                    fireOnce(s, source: .press)
                     return
                 }
             }
@@ -194,6 +241,22 @@ struct KeyHost: UIViewRepresentable {
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
     static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning"]
+
+    /// HID usage → the same input string the shortcut table uses (letters lower-case).
+    static let gcInput: [Int: String] = {
+        var m: [Int: String] = [:]
+        for (i, c) in "abcdefghijklmnopqrstuvwxyz".enumerated() { m[4 + i] = String(c) }
+        for (i, c) in "1234567890".enumerated() { m[30 + i] = String(c) }
+        m[40] = "\r"; m[88] = "\r"                 // Return, keypad Enter
+        m[41] = UIKeyCommand.inputEscape
+        m[42] = "\u{8}"; m[76] = "\u{8}"           // Delete (backspace), forward delete
+        m[43] = "\t"; m[44] = " "
+        m[45] = "-"; m[46] = "="; m[47] = "["; m[48] = "]"; m[49] = "\\"
+        m[51] = ";"; m[52] = "'"; m[53] = "`"; m[54] = ","; m[55] = "."; m[56] = "/"
+        m[79] = UIKeyCommand.inputRightArrow; m[80] = UIKeyCommand.inputLeftArrow
+        m[81] = UIKeyCommand.inputDownArrow; m[82] = UIKeyCommand.inputUpArrow
+        return m
+    }()
 
     static func input(for key: KeyEquivalent) -> String? {
         let c = key.character

@@ -481,8 +481,13 @@ private struct RollGestures: UIViewRepresentable {
             pan.minimumNumberOfTouches = 2; pan.maximumNumberOfTouches = 2; pan.delegate = co
             let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinch(_:)))
             pinch.delegate = co
-            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch)
-            recognizers = [pan, pinch]
+            // Trackpad / mouse: scroll moves the roll; ⌘/⌥-scroll zooms time, ⇧ with it zooms keys.
+            let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scroll(_:)))
+            scroll.allowedScrollTypesMask = .all
+            scroll.allowedTouchTypes = []
+            scroll.delegate = co
+            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch); host.addGestureRecognizer(scroll)
+            recognizers = [pan, pinch, scroll]
             attachedTo = host
         }
     }
@@ -501,6 +506,8 @@ private struct RollGestures: UIViewRepresentable {
                 if g.numberOfTouches >= 2, let v = g.view {
                     let a = g.location(ofTouch: 0, in: v), b = g.location(ofTouch: 1, in: v)
                     horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
+                } else {
+                    horizontal = !g.modifierFlags.contains(.shift)   // trackpad pinch
                 }
             case .changed:
                 parent.onPinch(Double(g.scale / lastScale), horizontal); lastScale = g.scale
@@ -512,6 +519,21 @@ private struct RollGestures: UIViewRepresentable {
             let t = g.translation(in: v)
             if g.state == .began { lastPan = .zero }
             if g.state == .changed { parent.onPan(t.x - lastPan.x, t.y - lastPan.y); lastPan = t }
+        }
+        private var lastScroll: CGPoint = .zero
+        @objc func scroll(_ g: UIPanGestureRecognizer) {
+            guard let v = g.view else { return }
+            let t = g.translation(in: v)
+            if g.state == .began { lastScroll = .zero }
+            guard g.state == .changed else { return }
+            let dx = t.x - lastScroll.x, dy = t.y - lastScroll.y
+            lastScroll = t
+            let mods = g.modifierFlags
+            if mods.contains(.command) || mods.contains(.alternate) {
+                parent.onPinch(exp(Double(-dy) / 200), !mods.contains(.shift))
+            } else {
+                parent.onPan(dx, dy)
+            }
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
     }

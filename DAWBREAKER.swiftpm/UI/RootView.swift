@@ -95,7 +95,8 @@ struct RootView: View {
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
         }
-        .sheet(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
+        // Plug-in windows (AUv3 interfaces and Danger Audio instrument pages) open full screen.
+        .fullScreenCover(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
             PluginWindowView(instanceID: item.id).environmentObject(session)
         }
@@ -577,7 +578,10 @@ private struct PluginAreaView: View {
                 Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
             }
             Text(company).font(.system(size: 11)).foregroundStyle(Hardware.dim)
-            Spacer()
+            Spacer(minLength: 0)
+            // Plug-in tile: the module's first controls, adjustable right here; double-tap the
+            // tile for the full interface.
+            PluginTileKnobs(instance: instance, tint: tint)
             ModuleLevelLampRow(meter: clock.meter(module: instance), tint: tint)
             HStack {
                 Button { session.openPluginWindow(instance) } label: {
@@ -590,13 +594,35 @@ private struct PluginAreaView: View {
             }
         }
         .padding(12)
-        .frame(width: 220, height: 160)
+        .frame(width: 240, height: 200)
         .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5))))
         .opacity(bypassed ? 0.6 : 1)
         // Double-tap anywhere on the card opens the plug-in: the AUv3's own interface, or the
         // Danger Audio instrument / effect page.
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture(count: 2) { session.openPluginWindow(instance) }
+    }
+}
+
+/// Up to three of a built-in module's knobs on its Plug-ins tile.
+private struct PluginTileKnobs: View {
+    let instance: UUID
+    let tint: Color
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let d = session.project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instance)?.slot.descriptor }.first
+        let specs = Array((d?.parameters ?? []).filter { !$0.isSwitch }.prefix(3))
+        if !specs.isEmpty {
+            HStack(spacing: 10) {
+                ForEach(specs, id: \.id) { spec in
+                    ParameterKnob(live: session.live(instance: instance, parameter: spec.id), spec: spec, cap: tint, size: 26,
+                                  set: { session.setParameter(instance: instance, spec.id, value: $0) },
+                                  begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
     }
 }
 

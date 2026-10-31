@@ -526,12 +526,31 @@ def bundle_id(identifier, name):
     return bundle
 
 
+def enable_capability(bundle, capability):
+    """Turn a capability on for an App ID (already on is fine)."""
+    status, js = call("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities",
+        "attributes": {"capabilityType": capability},
+        "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle["id"]}}}}})
+    if status == 201:
+        say("notice", "Capability", f"Turned on {capability} for {bundle['attributes'].get('identifier')}.")
+    elif status == 409:
+        say("notice", "Capability", f"{capability} was already on.")
+    else:
+        say("warning", "Capability", f"Couldn't turn on {capability}: HTTP {status} {problem(js)}")
+
+
+def capabilities():
+    """Inter-App Audio on the app's App ID: iOS only shows AUv3 extensions to hosts that have it."""
+    enable_capability(bundle_id(BUNDLE_ID, APP_NAME), "INTER_APP_AUDIO")
+
+
 def prepare(folder):
     """A temporary distribution certificate and App Store profiles for the app and its AUv3
     plug-in (each needs its own), for when Xcode's cloud signing isn't available."""
     os.makedirs(folder, exist_ok=True)
     state = {}
     bundle = bundle_id(BUNDLE_ID, APP_NAME)
+    enable_capability(bundle, "INTER_APP_AUDIO")     # before the profile, so the profile carries it
     plugin_bundle = bundle_id(PLUGIN_BUNDLE_ID, APP_NAME + " AUv3") if PLUGIN_BUNDLE_ID else None
 
     key = os.path.join(folder, "signing.key")
@@ -874,6 +893,8 @@ if __name__ == "__main__":
         tester(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "", sys.argv[4] if len(sys.argv) > 4 else "internal")
     elif command == "prepare":
         prepare(sys.argv[2])
+    elif command == "capabilities":
+        capabilities()
     elif command == "cleanup":
         cleanup(sys.argv[2])
     elif command == "store":

@@ -319,3 +319,20 @@ claimed anywhere.
   DESK = console strip, REEL/HEAT/TAPE ECHO = tape, PLATE/SPRING = plate and spring tanks,
   AMP ROOM = tube amp + cabs.
 - Not compiled since 5a53510 — needs a Codemagic build check.
+
+## 2026-10-31 (afternoon) — keys everywhere, AUv3 entitlement, full-screen plug-ins, fitted mixer
+
+- Hardware keys work on every screen: shortcuts also arrive through the GameController keyboard,
+  so Space/Return and the window keys work inside full-screen plug-in windows and sheets; one press
+  arriving by two paths counts once. Text fields keep their typing.
+- AUv3 discovery: iOS hides AUv3 extensions from hosts without Inter-App Audio. Added
+  xcode/DAWBREAKER.entitlements (inter-app-audio), the archive is ad-hoc signed with it before export,
+  and the TestFlight workflow turns INTER_APP_AUDIO on for the App ID through the API (also before the
+  fallback profile is made). Needs a TestFlight build to verify on device.
+- Plug-in windows (AUv3 interfaces and Danger Audio pages) open full screen.
+- + menu: "Stereo Out (master track)" shows the master as the last track (fader, mute, master automation).
+- Mixer strips and master scale to fit the dock height (Logic-style); sideways scrolling for many tracks.
+- Plug-ins dock tiles carry the module's first three knobs; double-tap for the full interface.
+- Trackpad: two-finger scroll pans the Tracks area and piano roll, ⌘/⌥-scroll zooms time (⇧ for
+  height), trackpad pinch zooms (⇧-pinch for height).
+- Open: "no audio" not reproduced here; needs a device report (does the metronome click?).

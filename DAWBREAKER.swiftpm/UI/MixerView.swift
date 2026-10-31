@@ -10,7 +10,6 @@ import SwiftUI
 // for the inspector: input trim, monitor mode, rename, TEST SIGNAL.
 
 struct MixerView: View {
-    static let bottomMark = "mixer.bottom", masterMark = "mixer.master.bottom"
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -38,13 +37,14 @@ struct MixerView: View {
             }
             .padding(.horizontal, 8).frame(height: 24)
             .background(Analog.graphiteDeep)
-            // Strips are pinned to the bottom of the dock, like Logic's mixer: when the dock is
-            // short you see names, M/S and the fader; drag it taller and the upper sections
-            // (EQ, dynamics, sends, rack) appear above. Scrolling opens at the bottom.
-            HStack(alignment: .bottom, spacing: 0) {
-                ScrollViewReader { proxy in
-                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                        VStack(alignment: .leading, spacing: 0) {
+            // Like Logic's mixer, the strips size themselves to the dock: drag the mixer taller
+            // or shorter and every strip (and the master) scales to fit the height, so the whole
+            // console is always on screen. Sideways scrolling only when there are many tracks.
+            GeometryReader { geo in
+                let avail = max(geo.size.height - 12, 60)
+                HStack(alignment: .bottom, spacing: 0) {
+                    ScrollView(.horizontal, showsIndicators: true) {
+                        FitToHeight(available: avail) {
                             HStack(alignment: .bottom, spacing: 3) {
                                 ForEach(session.project.tracks) { track in
                                     ConsoleStripView(channelID: track.id)
@@ -56,25 +56,15 @@ struct MixerView: View {
                                 }
                                 AddTrackStrip()
                             }
-                            .padding(6)
-                            Color.clear.frame(width: 1, height: 1).id(MixerView.bottomMark)
                         }
+                        .padding(6)
                     }
-                    .onAppear { DispatchQueue.main.async { proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) } }
-                    .onChange(of: session.mixerHeight) { _ in proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) }
-                    .onChange(of: session.rackDrawerHeight) { _ in proxy.scrollTo(MixerView.bottomMark, anchor: .bottomLeading) }
-                }
-                ScrollViewReader { proxy in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        VStack(spacing: 0) {
-                            MasterConsoleStrip(channelID: session.project.master.id).padding(6)
-                            Color.clear.frame(width: 1, height: 1).id(MixerView.masterMark)
-                        }
+                    FitToHeight(available: avail) {
+                        MasterConsoleStrip(channelID: session.project.master.id)
                     }
-                    .onAppear { DispatchQueue.main.async { proxy.scrollTo(MixerView.masterMark, anchor: .bottom) } }
-                    .onChange(of: session.mixerHeight) { _ in proxy.scrollTo(MixerView.masterMark, anchor: .bottom) }
+                    .padding(6)
                 }
-                .fixedSize(horizontal: true, vertical: false)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
             .background(Analog.graphiteDeep)
@@ -389,4 +379,28 @@ struct TrackInspectorView: View {
             session.setTestSignalLive(channelID, TestSignal(frequencyHz: toneHz, levelDecibels: toneDB))
         }
     }
+}
+
+
+/// Shows `content` at its natural size, scaled down (never up) to fit `available` height.
+/// Layout takes the scaled size, so neighbours and scroll views see the real footprint.
+struct FitToHeight<Content: View>: View {
+    let available: CGFloat
+    @ViewBuilder let content: Content
+    @State private var natural: CGSize = .zero
+
+    var body: some View {
+        let scale = natural.height > 0 ? min(1, max(0.4, available / natural.height)) : 1
+        content
+            .fixedSize()
+            .background(GeometryReader { g in Color.clear.preference(key: NaturalSizeKey.self, value: g.size) })
+            .onPreferenceChange(NaturalSizeKey.self) { natural = $0 }
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: natural.width * scale, height: natural.height * scale, alignment: .topLeading)
+    }
+}
+
+private struct NaturalSizeKey: PreferenceKey {
+    static var defaultValue: CGSize = .zero
+    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
 }

@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - An AUv3's own user interface
 //
-// The extension provides a UIViewController; it is shown in a sheet with a hardware-style
+// The extension provides a UIViewController; it is shown full screen with a hardware-style
 // title bar. V ("hide all plug-in windows") dismisses it. Audio keeps running while it is
 // open or closed; the window only ever talks to the unit's parameters.
 
@@ -55,7 +55,7 @@ struct PluginWindowView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Hardware.surround)
+        .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
     }
 }
