@@ -33,7 +33,7 @@ final class PressModule: ModuleBase {
                      .ms("press.attack", "ATTACK", 0.1, 100, 10), .ms("press.release", "RELEASE", 10, 2000, 120),
                      .db("press.knee", "KNEE", 0, 24, 6), .db("press.makeup", "MAKEUP", 0, 24, 0)],
         dryWetIsCorrelated: true, make: { PressModule(descriptor: PressModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var gc = GainComputer()
     private var gr: Float = 0
     override func update() {
@@ -64,7 +64,7 @@ final class GlueModule: ModuleBase {
                      .steps("glue.release", label: "RELEASE", names: ["0.1", "0.3", "0.6", "1.2", "AUTO"], defaultIndex: 4),
                      .db("glue.makeup", "MAKEUP", 0, 20, 0), .pct("glue.mix", "MIX", 100)],
         dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
-    private var envFast = EnvelopeFollower(), envSlow = EnvelopeFollower()
+    private var envFast = DAWEnvelopeFollower(), envSlow = DAWEnvelopeFollower()
     private var gc = GainComputer()
     private var auto = false
     override func update() {
@@ -102,7 +102,7 @@ final class FastModule: ModuleBase {
                      .num("fast.attack", "ATTACK", 1, 7, 4), .num("fast.release", "RELEASE", 1, 7, 4),
                      .steps("fast.ratio", label: "RATIO", names: ["4", "8", "12", "20", "ALL"], defaultIndex: 0)],
         dryWetIsCorrelated: true, make: { FastModule(descriptor: FastModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var gc = GainComputer()
     private var inGain: Float = 1, outGain: Float = 1, all = false
     override func update() {
@@ -141,7 +141,7 @@ final class GlowModule: ModuleBase {
         parameters: [.num("glow.gain", "GAIN", 0, 100, 50), .num("glow.peak", "PEAK REDUCTION", 0, 100, 40),
                      .steps("glow.mode", label: "MODE", names: ["COMPRESS", "LIMIT"], defaultIndex: 0)],
         dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var cell: Float = 0        // the photocell's slow memory
     private var gc = GainComputer()
     private var makeup: Float = 1
@@ -178,8 +178,8 @@ final class BandPressModule: ModuleBase {
                      .db("bandpress.lowt", "LOW", -40, 0, -14), .db("bandpress.midt", "MID", -40, 0, -14), .db("bandpress.hight", "HIGH", -40, 0, -14),
                      .num("bandpress.ratio", "RATIO", 1, 10, 3), .ms("bandpress.release", "RELEASE", 20, 1000, 150), .db("bandpress.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { BandPressModule(descriptor: BandPressModule.descriptor) })
-    private var lowLP = StereoBiquad(), lowLP2 = StereoBiquad(), highHP = StereoBiquad(), highHP2 = StereoBiquad()
-    private var envs = [EnvelopeFollower(), EnvelopeFollower(), EnvelopeFollower()]
+    private var lowLP = DAWStereoBiquad(), lowLP2 = DAWStereoBiquad(), highHP = DAWStereoBiquad(), highHP2 = DAWStereoBiquad()
+    private var envs = [DAWEnvelopeFollower(), DAWEnvelopeFollower(), DAWEnvelopeFollower()]
     private var gcs = [GainComputer(), GainComputer(), GainComputer()]
     private var out: Float = 1
     override func update() {
@@ -267,7 +267,7 @@ final class TransientModule: ModuleBase {
         searchTags: ["transient", "attack", "sustain", "drums", "punch"],
         parameters: [.pct("transient.attack", "ATTACK", 0, -100, 100), .pct("transient.sustain", "SUSTAIN", 0, -100, 100), .db("transient.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { TransientModule(descriptor: TransientModule.descriptor) })
-    private var fast = EnvelopeFollower(), slow = EnvelopeFollower()
+    private var fast = DAWEnvelopeFollower(), slow = DAWEnvelopeFollower()
     private var out: Float = 1
     override func update() {
         fast.set(attack: 0.0005, release: 0.03, sampleRate: sampleRate)
@@ -300,7 +300,7 @@ final class SilenceModule: ModuleBase {
         parameters: [.db("silence.threshold", "THRESH", -80, 0, -40), .db("silence.range", "RANGE", -80, 0, -60),
                      .ms("silence.attack", "ATTACK", 0.1, 50, 1), .ms("silence.hold", "HOLD", 1, 500, 30), .ms("silence.release", "RELEASE", 5, 1000, 100)],
         dryWetIsCorrelated: true, make: { SilenceModule(descriptor: SilenceModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var g: Float = 0, holdLeft = 0, holdFrames = 0
     private var aCoef: Float = 0, rCoef: Float = 0, thr: Float = 0, floorLin: Float = 0
     override func update() {
@@ -336,8 +336,8 @@ final class SibilModule: ModuleBase {
         parameters: [.hz("sibil.frequency", "FREQ", 2000, 12000, 6500), .db("sibil.threshold", "THRESH", -60, 0, -30),
                      .db("sibil.range", "RANGE", -24, 0, -12), .toggle("sibil.listen", label: "LISTEN")],
         dryWetIsCorrelated: true, make: { SibilModule(descriptor: SibilModule.descriptor) })
-    private var detect = StereoBiquad(), band = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var detect = DAWStereoBiquad(), band = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     private var thr: Float = 0, range: Float = 0
     override func update() {
         detect.set(.bandpass, frequency: Double(p(I.frequency)), q: 1.2, sampleRate: sampleRate)
@@ -371,8 +371,8 @@ final class DeskModule: ModuleBase {
         searchTags: ["console", "channel", "desk", "preamp", "hpf", "compressor"],
         parameters: [.hz("desk.hpf", "HPF", 20, 400, 60), .num("desk.drive", "DRIVE", 0, 10, 2), .num("desk.comp", "COMP", 0, 10, 3), .db("desk.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
-    private var hp = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var hp = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     private var gc = GainComputer()
     private var drive: Float = 1, out: Float = 1
     override func update() {
@@ -411,7 +411,7 @@ final class MasterModule: ModuleBase {
     override var latencySamples: Int { limiter.latencySamples }
     private let glue = GlueModule(descriptor: GlueModule.descriptor)
     private let limiter = BrickModule(descriptor: BrickModule.descriptor)
-    private var air = StereoBiquad()
+    private var air = DAWStereoBiquad()
     override func setup() { glue.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames); limiter.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     override func update() {
         glue.setParameter("glue.threshold", value: Double(-4 - p(I.glue) * 2.4)); glue.setParameter("glue.ratio", value: 0)

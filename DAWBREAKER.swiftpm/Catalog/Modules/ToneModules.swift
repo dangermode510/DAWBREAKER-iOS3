@@ -18,7 +18,7 @@ final class SculptModule: ModuleBase {
                      .hz("sculpt.highf", "HIGH F", 2000, 18000, 8000), .db("sculpt.highg", "HIGH", -15, 15, 0),
                      .hz("sculpt.hpf", "HPF", 10, 400, 10)],
         dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
-    private var low = StereoBiquad(), lm = StereoBiquad(), hm = StereoBiquad(), high = StereoBiquad(), hpf = StereoBiquad()
+    private var low = DAWStereoBiquad(), lm = DAWStereoBiquad(), hm = DAWStereoBiquad(), high = DAWStereoBiquad(), hpf = DAWStereoBiquad()
     override func update() {
         low.set(.lowShelf, frequency: Double(p(I.lowF)), q: 0.707, gainDB: Double(p(I.lowG)), sampleRate: sampleRate)
         lm.set(.peak, frequency: Double(p(I.lmF)), q: Double(p(I.lmQ)), gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
@@ -50,7 +50,7 @@ final class HeritageModule: ModuleBase {
                      .num("heritage.highboost", "HIGH BOOST", 0, 10, 0), .num("heritage.bandwidth", "BANDWIDTH", 0, 10, 5),
                      .num("heritage.highcut", "HIGH ATTEN", 0, 10, 0)],
         dryWetIsCorrelated: true, make: { HeritageModule(descriptor: HeritageModule.descriptor) })
-    private var lowB = StereoBiquad(), lowC = StereoBiquad(), highB = StereoBiquad(), highC = StereoBiquad()
+    private var lowB = DAWStereoBiquad(), lowC = DAWStereoBiquad(), highB = DAWStereoBiquad(), highC = DAWStereoBiquad()
     override func update() {
         let lf = [20.0, 30, 60, 100][step(I.lowF)]
         let hf = [3000.0, 4000, 5000, 8000, 10000, 12000, 16000][step(I.highF)]
@@ -82,13 +82,13 @@ final class FollowModule: ModuleBase {
                      .num("follow.res", "RESO", 0.5, 12, 4), .steps("follow.mode", label: "MODE", names: ["LP", "BP", "HP"], defaultIndex: 0),
                      .ms("follow.attack", "ATTACK", 1, 200, 10), .ms("follow.release", "RELEASE", 10, 1000, 150)],
         dryWetIsCorrelated: true, make: { FollowModule(descriptor: FollowModule.descriptor) })
-    private var filt = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var filt = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     private var lastF: Double = 0
     override func update() { env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate) }
     override func reset() { super.reset(); filt.reset(); env.reset() }
     override func render(_ b: StereoBlock) {
-        let kind: Biquad.Kind = [.lowpass, .bandpass, .highpass][step(I.mode)]
+        let kind: DAWBiquad.Kind = [.lowpass, .bandpass, .highpass][step(I.mode)]
         let base = Double(p(I.base)), range = Double(p(I.range)), sens = Double(p(I.sensitivity))
         let q = Double(p(I.resonance))
         var i = 0
@@ -115,7 +115,7 @@ final class VowelModule: ModuleBase {
         dryWetIsCorrelated: true, make: { VowelModule(descriptor: VowelModule.descriptor) })
     // A E I O U formants (F1, F2, F3)
     private static let table: [[Double]] = [[730, 1090, 2440], [530, 1840, 2480], [390, 1990, 2550], [570, 840, 2410], [440, 1020, 2240]]
-    private var f1 = StereoBiquad(), f2 = StereoBiquad(), f3 = StereoBiquad()
+    private var f1 = DAWStereoBiquad(), f2 = DAWStereoBiquad(), f3 = DAWStereoBiquad()
     override func update() {
         let v = Double(p(I.vowel))
         let a = Int(floor(v)), bIdx = min(4, a + 1), t = v - Double(a)
@@ -161,7 +161,7 @@ final class HeatModule: ModuleBase {
         searchTags: ["tape", "saturation", "warm", "heat", "reel"],
         parameters: [.db("heat.drive", "DRIVE", 0, 24, 6), .pct("heat.bias", "BIAS", 50), .hz("heat.tone", "TONE", 2000, 20000, 12000), .db("heat.output", "OUTPUT", -24, 12, -3)],
         dryWetIsCorrelated: true, make: { HeatModule(descriptor: HeatModule.descriptor) })
-    private var tone = StereoBiquad(), bump = StereoBiquad()
+    private var tone = DAWStereoBiquad(), bump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     override func update() {
         tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
@@ -186,7 +186,7 @@ final class OverModule: ModuleBase {
         parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .hz("over.tone", "TONE", 500, 10000, 3000),
                      .steps("over.mode", label: "MODE", names: ["TUBE", "FUZZ"], defaultIndex: 0), .db("over.output", "OUTPUT", -24, 12, -6)],
         dryWetIsCorrelated: true, make: { OverModule(descriptor: OverModule.descriptor) })
-    private var tone = StereoBiquad(), pre = StereoBiquad()
+    private var tone = DAWStereoBiquad(), pre = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     override func update() {
         tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.7, sampleRate: sampleRate)
@@ -235,8 +235,8 @@ final class AmpRoomModule: ModuleBase {
                      .num("amp.treble", "TREBLE", 0, 10, 5), .num("amp.presence", "PRESENCE", 0, 10, 5),
                      .steps("amp.cab", label: "CAB", names: ["1x12", "2x12", "4x12", "BASS 8x10", "NONE"], defaultIndex: 2), .num("amp.master", "MASTER", 0, 10, 5)],
         dryWetIsCorrelated: true, make: { AmpRoomModule(descriptor: AmpRoomModule.descriptor) })
-    private var pre = StereoBiquad(), bass = StereoBiquad(), mid = StereoBiquad(), treble = StereoBiquad(), presence = StereoBiquad()
-    private var cabLow = StereoBiquad(), cabHigh = StereoBiquad(), cabBump = StereoBiquad()
+    private var pre = DAWStereoBiquad(), bass = DAWStereoBiquad(), mid = DAWStereoBiquad(), treble = DAWStereoBiquad(), presence = DAWStereoBiquad()
+    private var cabLow = DAWStereoBiquad(), cabHigh = DAWStereoBiquad(), cabBump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     override func update() {
         pre.set(.highpass, frequency: 70, q: 0.7, sampleRate: sampleRate)
@@ -272,7 +272,7 @@ final class FieldModule: ModuleBase {
         searchTags: ["stereo", "width", "imaging", "mono", "bass mono", "balance"],
         parameters: [.pct("field.width", "WIDTH", 100, 0, 200), .hz("field.bassmono", "BASS MONO", 20, 400, 20), .pct("field.balance", "BALANCE", 0, -100, 100), .num("field.rotate", "ROTATE", -45, 45, 0)],
         dryWetIsCorrelated: true, make: { FieldModule(descriptor: FieldModule.descriptor) })
-    private var lowL = Biquad(), lowR = Biquad()
+    private var lowL = DAWBiquad(), lowR = DAWBiquad()
     override func update() { lowL.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate); lowR = lowL }
     override func reset() { super.reset(); lowL.reset(); lowR.reset() }
     override func render(_ b: StereoBlock) {

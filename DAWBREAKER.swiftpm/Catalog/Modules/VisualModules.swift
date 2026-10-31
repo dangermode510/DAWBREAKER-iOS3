@@ -19,9 +19,9 @@ final class ReelModule: ModuleBase {
         dryWetIsCorrelated: true, make: { ReelModule(descriptor: ReelModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lfo = LFO(), flutter = LFO()
-    private var head = StereoBiquad(), bump = StereoBiquad(), hp = StereoBiquad()
+    private var head = DAWStereoBiquad(), bump = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
-    private var hissLP = OnePole()
+    private var hissLP = DAWOnePole()
     override var latencySamples: Int { 256 }
     override func setup() {
         dl.prepare(maxSeconds: 0.02, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.02, sampleRate: sampleRate)

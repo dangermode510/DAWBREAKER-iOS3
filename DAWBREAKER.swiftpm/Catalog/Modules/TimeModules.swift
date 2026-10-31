@@ -29,7 +29,7 @@ final class EchoModule: ModuleBase {
                      .toggle("echo.pingpong", label: "PING PONG"), .pct("echo.mix", "MIX", 35)],
         dryWetIsCorrelated: false, make: { EchoModule(descriptor: EchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
-    private var tone = StereoBiquad()
+    private var tone = DAWStereoBiquad()
     private var delaySamples = SmoothedValue(0)
     override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate); delaySamples.configure(smoothingSeconds: 0.05, sampleRate: sampleRate) }
     override func update() {
@@ -64,7 +64,7 @@ final class TapeEchoModule: ModuleBase {
                      .pct("tape.feedback", "REPEATS", 45, 0, 110), .pct("tape.wow", "WOW", 25), .num("tape.drive", "DRIVE", 0, 10, 3), .pct("tape.mix", "MIX", 35)],
         dryWetIsCorrelated: false, make: { TapeEchoModule(descriptor: TapeEchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
-    private var head = StereoBiquad(), hp = StereoBiquad()
+    private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
     private var delaySamples = SmoothedValue(0)
     override func setup() {
@@ -106,7 +106,7 @@ final class SpaceModule: ModuleBase {
     private let tanks = [ReverbTank(), ReverbTank(), ReverbTank()]
     private var tank: ReverbTank { tanks[step(I.size)] }
     private let pre = DelayLine(), preR = DelayLine()
-    private var lowcut = StereoBiquad()
+    private var lowcut = DAWStereoBiquad()
     override func setup() {
         pre.prepare(maxSeconds: 0.25, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.25, sampleRate: sampleRate)
         tanks[0].prepare(sampleRate: sampleRate, sizeScale: 0.7); tanks[1].prepare(sampleRate: sampleRate, sizeScale: 1.3); tanks[2].prepare(sampleRate: sampleRate, sizeScale: 2.0)
@@ -137,7 +137,7 @@ final class PlateModule: ModuleBase {
         dryWetIsCorrelated: false, make: { PlateModule(descriptor: PlateModule.descriptor) })
     private let tank = ReverbTank()
     private let pre = DelayLine(), preR = DelayLine()
-    private var bright = StereoBiquad()
+    private var bright = DAWStereoBiquad()
     private var diffuse = [AllpassFilter(), AllpassFilter()]
     override func setup() {
         tank.prepare(sampleRate: sampleRate, sizeScale: 0.55)
@@ -169,7 +169,7 @@ final class SpringModule: ModuleBase {
         dryWetIsCorrelated: false, make: { SpringModule(descriptor: SpringModule.descriptor) })
     private let springs = (0..<3).map { _ in DelayLine() }
     private var ap = (0..<6).map { _ in AllpassFilter() }
-    private var band = Biquad(), lp = Biquad()
+    private var band = DAWBiquad(), lp = DAWBiquad()
     private var fbL: Float = 0
     private var lfo = LFO()
     override func setup() {
@@ -267,7 +267,7 @@ final class SweepModule: ModuleBase {
         parameters: [.num("sweep.rate", "RATE", 0.05, 10, 0.4), .pct("sweep.depth", "DEPTH", 70), .pct("sweep.feedback", "FEEDBACK", 30, -90, 90),
                      .steps("sweep.stages", label: "STAGES", names: ["4", "6", "8", "12"], defaultIndex: 1), .hz("sweep.center", "CENTER", 200, 4000, 800), .pct("sweep.mix", "MIX", 50)],
         dryWetIsCorrelated: true, make: { SweepModule(descriptor: SweepModule.descriptor) })
-    private var apL = [Biquad](repeating: Biquad(), count: 12), apR = [Biquad](repeating: Biquad(), count: 12)
+    private var apL = [DAWBiquad](repeating: DAWBiquad(), count: 12), apR = [DAWBiquad](repeating: DAWBiquad(), count: 12)
     private var lfo = LFO()
     private var fbL: Float = 0, fbR: Float = 0
     private var counter = 0

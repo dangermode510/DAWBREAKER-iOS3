@@ -21,7 +21,7 @@ final class IRRoomModule: ModuleBase {
     override var latencySamples: Int { PartitionedConvolver.partition }
     private var convL: [PartitionedConvolver] = [], convR: [PartitionedConvolver] = []
     private let pre = DelayLine(), preR = DelayLine()
-    private var lowcut = StereoBiquad(), highcut = StereoBiquad()
+    private var lowcut = DAWStereoBiquad(), highcut = DAWStereoBiquad()
     private var space = 1
 
     override func setup() {

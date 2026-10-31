@@ -11,6 +11,12 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Manual source check: the only Swift change is the declaration; the existing `.internal(...)` references remain valid. `xcode/generate.py` copies this source into the archive build folder.
 - Verification: the original file matches its Git blob and the corrected file differs by exactly those two backticks. A full Release archive and on-device testing remain pending in Codemagic because Xcode is unavailable in the editing environment.
 
+## DSP type isolation fix (2026-10-31)
+
+- DAW 500-series DSP helpers now use `DAWBiquad`, `DAWStereoBiquad`, `DAWOnePole` and `DAWEnvelopeFollower`, with their native module references updated. This separates them from the imported RedClip, ConsoleE and BreakBoss types while preserving the imported DSP sources.
+- Manual source verification: scanned all 176 app Swift sources (excluding Package.swift); the three duplicate module-visible type names are gone and every native reference points to its DAW helper. Reversing the identifier renames reproduces the six original source files exactly, so the DSP formulas and access levels are unchanged.
+- Full Xcode Release archiving and on-device audio testing remain pending in Codemagic; this editing environment has no Swift compiler or Xcode.
+
 ## Milestones (from the handoff brief, section I)
 
 | # | Milestone | State |

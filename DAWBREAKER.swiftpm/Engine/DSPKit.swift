@@ -6,9 +6,9 @@ import Foundation
 // Small, allocation-free structs the audio thread can use freely. Every module in
 // Catalog/Modules is built from these, so a fix here is a fix everywhere.
 
-// MARK: Biquad (RBJ cookbook)
+// MARK: DAWBiquad (RBJ cookbook)
 
-struct Biquad {
+struct DAWBiquad {
     enum Kind { case lowpass, highpass, bandpass, notch, peak, lowShelf, highShelf, allpass }
     private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
     private var z1: Float = 0, z2: Float = 0
@@ -65,9 +65,9 @@ struct Biquad {
 }
 
 /// A stereo pair of the same filter.
-struct StereoBiquad {
-    var l = Biquad(), r = Biquad()
-    mutating func set(_ kind: Biquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
+struct DAWStereoBiquad {
+    var l = DAWBiquad(), r = DAWBiquad()
+    mutating func set(_ kind: DAWBiquad.Kind, frequency: Double, q: Double, gainDB: Double = 0, sampleRate: Double) {
         l.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
         r.set(kind, frequency: frequency, q: q, gainDB: gainDB, sampleRate: sampleRate)
     }
@@ -76,7 +76,7 @@ struct StereoBiquad {
 
 // MARK: One-pole
 
-struct OnePole {
+struct DAWOnePole {
     private var a: Float = 0
     private var z: Float = 0
     mutating func setLowpass(frequency: Double, sampleRate: Double) {
@@ -100,7 +100,7 @@ struct DCBlocker {
 
 // MARK: Envelope follower (peak, with attack / release in seconds)
 
-struct EnvelopeFollower {
+struct DAWEnvelopeFollower {
     private var attackCoef: Float = 0, releaseCoef: Float = 0
     private(set) var value: Float = 0
     mutating func set(attack: Double, release: Double, sampleRate: Double) {
