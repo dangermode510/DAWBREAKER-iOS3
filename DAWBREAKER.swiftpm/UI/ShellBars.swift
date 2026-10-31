@@ -110,7 +110,7 @@ struct TopBar: View {
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
                     }.frame(width: 64, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Count in").accessibilityValue(session.countInOn ? "On" : "Off")
-                // Musical typing (⌘K): letters play notes on the selected track; off = shortcuts.
+                // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {
                         Text("TYPING").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)

@@ -49,7 +49,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
-        Shortcut(.transport, "Musical Typing On / Off", "k", .command, label: "⌘K"),
+        Shortcut(.transport, "Musical Typing On / Off", "t", .command, label: "⌘T"),
         Shortcut(.transport, "Mixer", "x", label: "X"),
         Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),

@@ -408,7 +408,7 @@ final class Session: ObservableObject {
     /// True while letter keys are piano keys: the Play Surface is open, or the editor's typing
     /// keyboard is on for a MIDI track. All plain-letter shortcuts stand aside then.
     /// Musical typing owns the letter keys while the Play Surface is open or TYPING is on
-    /// (piano roll header or ⌘K). Notes go to the selected track; turning TYPING off gives every
+    /// (piano roll header, top bar or ⌘T). Notes go to the selected track; turning TYPING off gives every
     /// letter shortcut back straight away.
     var typingOwnsKeys: Bool { playSurfaceOpen || editorTypingOn }
 
