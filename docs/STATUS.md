@@ -181,3 +181,4 @@ claimed anywhere.
 - Track header column resizes (drag the divider; narrow = number, name, icon only). B opens the
   plug-in area (track quick access); X also opens the mixer; V opens the Inspector's fader section;
   Shift-V hides plug-in windows. Smart Controls is a labelled NOT BUILT key for now.
+- Shortcut map now: M mute, S solo, X mixer, B plug-in area, V fader, E editor, Y browser, I inspector, P play surface.

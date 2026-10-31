@@ -339,7 +339,7 @@ private struct InspectorStrip: View {
             Spacer()
             HStack(spacing: 2) {
                 ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
-                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (M)") } } label: {
+                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (X)") } } label: {
                         Text(title).font(.system(size: 14, weight: .medium))
                             .foregroundStyle(tab == i ? Color.black.opacity(0.85) : Hardware.cream)
                             .padding(.horizontal, 12).frame(height: 32)

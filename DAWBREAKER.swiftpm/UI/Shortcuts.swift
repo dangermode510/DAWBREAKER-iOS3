@@ -43,12 +43,11 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
-        Shortcut(.transport, "Mixer", "m", label: "M"),
-        Shortcut(.transport, "Mixer (X)", "x", label: "X"),
+        Shortcut(.transport, "Mixer", "x", label: "X"),
         Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
         Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
-        Shortcut(.transport, "Mute (selected track)", "m", .command, label: "Cmd-M"),
+        Shortcut(.transport, "Mute (selected track)", "m", label: "M"),
         Shortcut(.transport, "Editor (Piano Roll / Step Sequencer / Audio)", "e", label: "E"),
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
@@ -111,7 +110,7 @@ struct ShortcutLayer: View {
         case "Metronome On / Off": session.toggleMetronome()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
-        case "Mixer", "Mixer (X)": session.toggleMixerPane()
+        case "Mixer": session.toggleMixerPane()
         case "Plug-in area (track quick access)": session.togglePluginArea()
         case "Fader (Inspector channel strip)": session.toggleFader()
         case "Play Surfaces (Keyboard)": session.togglePlaySurface()
