@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
-BUNDLE_ID = os.environ.get("BUNDLE_ID", "com.tabdanger.DAWBREAKER")
+BUNDLE_ID = os.environ.get("BUNDLE_ID", "com.tabdnger.dawbreaker")
 APP_NAME = os.environ.get("APP_NAME", "DAWBREAKER")
 # Set PLUGIN_BUNDLE_ID only for an app that embeds an AUv3 extension; DAWBREAKER has none.
 PLUGIN_BUNDLE_ID = os.environ.get("PLUGIN_BUNDLE_ID", "")

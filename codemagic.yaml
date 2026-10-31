@@ -10,7 +10,7 @@
 # The TestFlight workflow needs the same App Store Connect key MS26 uses: the Developer Portal
 # integration named below (MS262), or a group named "app_store_connect" with ASC_KEY_ID,
 # ASC_ISSUER_ID, ASC_KEY_P8 (the whole .p8 text) and optionally APPLE_TEAM_ID. It also needs
-# an app record in App Store Connect for com.tabdanger.DAWBREAKER (Apps › + › New App); the
+# an app record in App Store Connect for com.tabdnger.dawbreaker (Apps › + › New App); the
 # "check" workflow says so if it is missing.
 #
 # Build number: one above every build App Store Connect has, picked automatically. To force one,
@@ -54,7 +54,7 @@ workflows:
         - app_store_connect
       xcode: latest
       vars:
-        BUNDLE_ID: com.tabdanger.DAWBREAKER
+        BUNDLE_ID: com.tabdnger.dawbreaker
         APP_NAME: DAWBREAKER
     scripts:
       - name: Set up (Xcode 26, folders, helpers)
@@ -291,7 +291,7 @@ workflows:
       groups:
         - app_store_connect
       vars:
-        BUNDLE_ID: com.tabdanger.DAWBREAKER
+        BUNDLE_ID: com.tabdnger.dawbreaker
         APP_NAME: DAWBREAKER
     scripts:
       - name: Set up folders

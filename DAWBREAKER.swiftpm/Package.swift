@@ -14,7 +14,7 @@ let package = Package(
         .iOSApplication(
             name: "DAWBREAKER",
             targets: ["AppModule"],
-            bundleIdentifier: "com.tabdanger.DAWBREAKER",
+            bundleIdentifier: "com.tabdnger.dawbreaker",
             displayVersion: "0.1.0",
             bundleVersion: "1",
             appIcon: .asset("AppIcon"),
