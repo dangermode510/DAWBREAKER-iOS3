@@ -103,3 +103,23 @@ extension Track {
         regions.append(right)
     }
 }
+
+
+extension Region {
+    /// Older projects lack `notes` / `loopLengthBeats`; they decode with defaults.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decode(RegionKind.self, forKey: .kind)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        startBeats = try c.decodeIfPresent(Double.self, forKey: .startBeats) ?? 0
+        lengthBeats = try c.decodeIfPresent(Double.self, forKey: .lengthBeats) ?? 4
+        offsetBeats = try c.decodeIfPresent(Double.self, forKey: .offsetBeats) ?? 0
+        looped = try c.decodeIfPresent(Bool.self, forKey: .looped) ?? false
+        loopLengthBeats = try c.decodeIfPresent(Double.self, forKey: .loopLengthBeats) ?? 0
+        audioClipID = try c.decodeIfPresent(UUID.self, forKey: .audioClipID)
+        notes = try c.decodeIfPresent([MidiNote].self, forKey: .notes) ?? []
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
+        gainDecibels = try c.decodeIfPresent(Double.self, forKey: .gainDecibels) ?? 0
+    }
+}

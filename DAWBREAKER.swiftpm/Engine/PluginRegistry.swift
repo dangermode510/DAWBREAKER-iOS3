@@ -71,10 +71,11 @@ final class PluginRegistry: ObservableObject {
                 let wanted = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0,
                                                       componentFlags: 0, componentFlagsMask: 0)
                 for c in manager.components(matching: wanted) {
-                    // Only v3 app extensions: that is what "the AUv3s on this iPad" means.
-                    // Apple's built-in v2 units are not listed.
+                    // Every app-extension Audio Unit on the iPad (FabFilter, AudioKit, Moog…).
+                    // The scan's descriptions do not reliably carry the v3 flag on iOS, so filter
+                    // out Apple's own built-in units by manufacturer instead of by that flag.
                     let d = c.audioComponentDescription
-                    guard d.componentFlags & AudioComponentFlags.isV3AudioUnit.rawValue != 0 else { continue }
+                    guard d.componentManufacturer != kAudioUnitManufacturer_Apple else { continue }
                     let comp = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                              name: c.name, manufacturerName: c.manufacturerName, version: UInt32(truncatingIfNeeded: c.version))
                     byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe))

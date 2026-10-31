@@ -170,3 +170,15 @@ struct MidiSlot: Codable, Equatable, Identifiable {
 
     var displayName: String { source.displayName }
 }
+
+
+extension MidiSlot {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        instanceID = try c.decodeIfPresent(UUID.self, forKey: .instanceID) ?? UUID()
+        source = try c.decode(PluginSource.self, forKey: .source)
+        bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
+        auState = try c.decodeIfPresent(Data.self, forKey: .auState)
+        parameters = try c.decodeIfPresent(ParameterValues.self, forKey: .parameters) ?? [:]
+    }
+}

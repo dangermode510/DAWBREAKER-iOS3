@@ -19,7 +19,7 @@ enum AutomationTarget: Codable, Hashable {
         switch self {
         case .volume: return "VOLUME"
         case .pan: return "PAN"
-        case .send(let i): return "SEND \(["A", "B", "C"][max(0, min(2, i))])"
+        case .send(let i): return "SEND \(i + 1)"
         case .parameter(_, let id): return id.rawValue.uppercased()
         case .dryWet: return "DRY/WET"
         }
@@ -99,7 +99,7 @@ extension Track {
 
     /// Every target this track can automate right now.
     var automationTargets: [AutomationTarget] {
-        var out: [AutomationTarget] = [.volume, .pan, .send(0), .send(1), .send(2)]
+        var out: [AutomationTarget] = [.volume, .pan] + (0..<max(sendLevels.count, 2)).map { .send($0) }
         for s in rack.loaded {
             out.append(.dryWet(instance: s.instanceID))
             for p in s.descriptor?.parameters ?? [] { out.append(.parameter(instance: s.instanceID, id: p.id)) }

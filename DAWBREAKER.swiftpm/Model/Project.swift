@@ -34,7 +34,9 @@ struct Project: Codable, Equatable {
         p.name = name
         // A fresh project opens with no tracks: add one with +, or drop an instrument from the Browser.
         p.tracks = []
-        p.buses = [Track(name: "BUS A", kind: .bus), Track(name: "BUS B", kind: .bus), Track(name: "BUS C", kind: .bus)]
+        // Two aux returns to start, like the approved mixer: SEND 1 and SEND 2 (racks empty).
+        p.buses = [Track(name: "SEND 1", kind: .bus), Track(name: "SEND 2", kind: .bus)]
+        p.buses[0].color = .violet; p.buses[1].color = .teal
         return p
     }
 
@@ -104,7 +106,9 @@ struct Track: Codable, Equatable, Identifiable {
     var solo = false
     var recordArmed = false
     var monitor: MonitorMode = .auto
-    var sendLevels: [Double] = [0, 0, 0] // 0…1 linear for sends A, B, C
+    var sendLevels: [Double] = [0, 0, 0] // 0…1 linear, one per send bus (index = bus order)
+    /// Pre-fader per send (false = post-fader, Logic's default).
+    var sendPre: [Bool] = []
     /// Green slots: MIDI processors, before the instrument.
     var midiRack: MidiRack = MidiRack()
     /// The instrument (software instrument tracks). nil on audio tracks and buses.
@@ -286,5 +290,69 @@ struct ChainPreset: Codable, Equatable {
             rack.slots[i] = s
         }
         return rack
+    }
+}
+
+
+// MARK: - Tolerant decoding
+//
+// A field added after a project was saved must not make the project unreadable. Every field
+// below falls back to its default when the key is missing (older projects and autosaves).
+
+extension Track {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Track(name: "", kind: .audio)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        kind = try c.decode(TrackKind.self, forKey: .kind)
+        inputTrimDecibels = try c.decodeIfPresent(Double.self, forKey: .inputTrimDecibels) ?? d.inputTrimDecibels
+        pan = try c.decodeIfPresent(Double.self, forKey: .pan) ?? d.pan
+        faderDecibels = try c.decodeIfPresent(Double.self, forKey: .faderDecibels) ?? d.faderDecibels
+        mute = try c.decodeIfPresent(Bool.self, forKey: .mute) ?? false
+        solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
+        recordArmed = try c.decodeIfPresent(Bool.self, forKey: .recordArmed) ?? false
+        monitor = try c.decodeIfPresent(MonitorMode.self, forKey: .monitor) ?? .auto
+        sendLevels = try c.decodeIfPresent([Double].self, forKey: .sendLevels) ?? d.sendLevels
+        sendPre = try c.decodeIfPresent([Bool].self, forKey: .sendPre) ?? []
+        midiRack = try c.decodeIfPresent(MidiRack.self, forKey: .midiRack) ?? MidiRack()
+        instrument = try c.decodeIfPresent(InstrumentSlot.self, forKey: .instrument)
+        rack = try c.decodeIfPresent(Rack.self, forKey: .rack) ?? Rack()
+        regions = try c.decodeIfPresent([Region].self, forKey: .regions) ?? []
+        laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? d.laneHeight
+        color = try c.decodeIfPresent(TrackColor.self, forKey: .color) ?? d.color
+        automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
+        automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
+        testSignal = try c.decodeIfPresent(TestSignal.self, forKey: .testSignal)
+    }
+}
+
+extension MusicalKey {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        root = try c.decodeIfPresent(Int.self, forKey: .root) ?? 2
+        minor = try c.decodeIfPresent(Bool.self, forKey: .minor) ?? true
+        scaleID = try c.decodeIfPresent(String.self, forKey: .scaleID)
+        scaleLock = try c.decodeIfPresent(Bool.self, forKey: .scaleLock) ?? false
+    }
+}
+
+extension Project {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Project()
+        formatVersion = try c.decodeIfPresent(Int.self, forKey: .formatVersion) ?? d.formatVersion
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? d.name
+        tempo = try c.decodeIfPresent(Double.self, forKey: .tempo) ?? d.tempo
+        timeSignature = try c.decodeIfPresent(TimeSignature.self, forKey: .timeSignature) ?? d.timeSignature
+        key = try c.decodeIfPresent(MusicalKey.self, forKey: .key) ?? d.key
+        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        buses = try c.decodeIfPresent([Track].self, forKey: .buses) ?? []
+        master = try c.decodeIfPresent(Track.self, forKey: .master) ?? d.master
+        transport = try c.decodeIfPresent(TransportState.self, forKey: .transport) ?? d.transport
+        monitorLevel = try c.decodeIfPresent(Double.self, forKey: .monitorLevel) ?? d.monitorLevel
+        audioClips = try c.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
+        lengthBars = try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars
     }
 }

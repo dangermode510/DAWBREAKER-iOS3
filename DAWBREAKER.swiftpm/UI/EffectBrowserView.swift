@@ -253,6 +253,7 @@ struct BrowserPanel: View {
         case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
         case pluginPresets = "Plug-in Presets", patterns = "Patterns"
         case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
+        case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
         case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", favorites = "Favorites"
         var id: String { rawValue }
         var icon: String {
@@ -264,6 +265,9 @@ struct BrowserPanel: View {
             case .pluginPresets: return "slider.horizontal.3"
             case .patterns: return "square.grid.3x3"
             case .instruments: return "music.note"
+            case .auInstruments: return "pianokeys.inverse"
+            case .auMidiEffects: return "arrow.triangle.branch"
+            case .auAudioEffects: return "slider.vertical.3"
             case .midiEffects: return "arrow.triangle.branch"
             case .audioEffects: return "dial.medium"
             case .favorites: return "heart"
@@ -271,9 +275,9 @@ struct BrowserPanel: View {
         }
         var kind: PluginKind? {
             switch self {
-            case .instruments: return .instrument
-            case .midiEffects: return .midiEffect
-            case .audioEffects: return .audioEffect
+            case .instruments, .auInstruments: return .instrument
+            case .midiEffects, .auMidiEffects: return .midiEffect
+            case .audioEffects, .auAudioEffects: return .audioEffect
             default: return nil
             }
         }
@@ -339,6 +343,8 @@ struct BrowserPanel: View {
                 row(.instrumentPatches); row(.audioPatches); row(.loops); row(.samples); row(.pluginPresets); row(.patterns)
                 sectionHeader("PLUG-INS")
                 row(.instruments); row(.midiEffects); row(.audioEffects)
+                sectionHeader("AUDIO UNITS ON THIS IPAD")
+                row(.auInstruments); row(.auMidiEffects); row(.auAudioEffects)
                 sectionHeader("YOUR SOUNDS")
                 row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.favorites)
                 Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.dim).padding(12)
@@ -370,6 +376,8 @@ struct BrowserPanel: View {
     private func pageView(_ p: Page) -> some View {
         if p == .sampleFolders {
             SampleFoldersView()
+        } else if p == .auInstruments || p == .auMidiEffects || p == .auAudioEffects, let kind = p.kind {
+            AUv3FolderView(kind: kind, registry: registry)
         } else if let kind = p.kind {
             SearchField(query: $query).padding(12)
             Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.dim).padding(.horizontal, 12).padding(.bottom, 6)

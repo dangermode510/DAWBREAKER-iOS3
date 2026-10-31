@@ -120,7 +120,8 @@ private struct StripBody: View {
                 VStack(spacing: 1) {
                     EngravedLabel(text: "SEND", size: 7)
                     HStack(spacing: 2) {
-                        ForEach(0..<3, id: \.self) { i in
+                        // The first four aux sends on the strip; all eight are in Plug-ins → Sends.
+                        ForEach(0..<min(session.project.buses.count, 4), id: \.self) { i in
                             VStack(spacing: 0) {
                                 HardwareKnob(
                                     value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 },
@@ -128,7 +129,7 @@ private struct StripBody: View {
                                     spec: StripBody.sendSpec, cap: Hardware.capBlue, diameter: 20, showLabel: false,
                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") }
                                 )
-                                EngravedLabel(text: ["A", "B", "C"][i], size: 7)
+                                EngravedLabel(text: "\(i + 1)", size: 7)
                             }
                         }
                     }

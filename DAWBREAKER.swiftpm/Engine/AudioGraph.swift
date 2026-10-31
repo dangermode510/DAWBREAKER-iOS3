@@ -123,7 +123,8 @@ final class ChannelNode {
         var trimDecibels = 0.0
         var faderDecibels = 0.0
         var pan = 0.0
-        var sends = [0.0, 0.0, 0.0]
+        var sends = [Double](repeating: 0, count: ChannelNode.maxSends)
+        var sendPre = [Bool](repeating: false, count: ChannelNode.maxSends)
         var mute = false
         var solo = false
         var testSignal: TestSignal? = nil
@@ -133,9 +134,11 @@ final class ChannelNode {
     var trim = SmoothedValue(1)
     var fader = SmoothedValue(1)
     var pan = SmoothedValue(0)
-    var sendA = SmoothedValue(0)
-    var sendB = SmoothedValue(0)
-    var sendC = SmoothedValue(0)
+    /// Aux sends, one per send bus (fixed capacity so the audio thread never resizes).
+    static let maxSends = 8
+    var sends = [SmoothedValue](repeating: SmoothedValue(0), count: ChannelNode.maxSends)
+    /// Pre-fader sends tap the signal after the rack and before the fader/pan (Logic's "Pre").
+    var sendPre = [Bool](repeating: false, count: ChannelNode.maxSends)
     var mute = false
     var solo = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
@@ -177,9 +180,7 @@ final class ChannelNode {
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        sendA.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        sendB.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
-        sendC.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        for i in 0..<ChannelNode.maxSends { sends[i].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
     }
@@ -400,11 +401,14 @@ final class ChannelNode {
         }
     }
 
-    @inline(__always) func send(into target: ChannelNode, level: inout SmoothedValue, frames: Int) {
+    @inline(__always) func send(into target: ChannelNode, index k: Int, frames: Int) {
         let tl = target.left.pointer, tr = target.right.pointer
         let l = left.pointer, r = right.pointer
+        // A muted channel sends nothing, pre or post (Logic's behaviour).
+        let open: Float = mute ? 0 : 1
+        if sends[k].isSettled && sends[k].current == 0 { return }
         for i in 0..<frames {
-            let g = level.step()
+            let g = sends[k].step() * open
             tl[i] += l[i] * g
             tr[i] += r[i] * g
         }
@@ -447,7 +451,7 @@ final class AutomationPlan {
             switch lanes[i].target {
             case .fader: node.fader.set(Gain.linear(fromDecibels: v))
             case .pan: node.pan.set(v)
-            case .send(let k): switch k { case 0: node.sendA.set(v); case 1: node.sendB.set(v); default: node.sendC.set(v) }
+            case .send(let k): if k >= 0 && k < ChannelNode.maxSends { node.sends[k].set(v) }
             case .slot(let s, let id): s.processor.setParameter(id, value: v)
             case .dryWet(let s): s.dryWet.set(v)
             }
@@ -548,13 +552,12 @@ final class GraphSnapshot {
                            midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
                            inputL: inputL, inputR: inputR)
             n.renderRack(slots: t.slots, frames: frames)
+            let sendCount = min(buses.count, ChannelNode.maxSends)
+            // Pre-fader sends: after the rack, before fader and pan.
+            for k in 0..<sendCount where n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             n.mix(into: m, frames: frames)
-            if buses.count >= 3 {
-                n.send(into: buses[0].node, level: &n.sendA, frames: frames)
-                n.send(into: buses[1].node, level: &n.sendB, frames: frames)
-                n.send(into: buses[2].node, level: &n.sendC, frames: frames)
-            }
+            for k in 0..<sendCount where !n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
         }
 
         for b in buses {

@@ -429,12 +429,13 @@ final class AudioEngine {
             let isNew = existingNode == nil
             if isNew { n.configureSmoothing(sampleRate: sampleRate) }
 
-            let sends = (0..<3).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
+            let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
+            let pres = (0..<ChannelNode.maxSends).map { track.sendPre.count > $0 ? track.sendPre[$0] : false }
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
                 n.pan.set(track.pan)
-                n.sendA.set(sends[0]); n.sendB.set(sends[1]); n.sendC.set(sends[2])
+                for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendPre[i] = pres[i] }
                 n.mute = track.mute
                 n.solo = track.solo
                 if let tone = track.testSignal {
@@ -447,7 +448,8 @@ final class AudioEngine {
                 if a.trimDecibels != track.inputTrimDecibels { post(.channelTrim(n, decibels: track.inputTrimDecibels)) }
                 if a.faderDecibels != track.faderDecibels { post(.channelFader(n, decibels: track.faderDecibels)) }
                 if a.pan != track.pan { post(.channelPan(n, value: track.pan)) }
-                for i in 0..<3 where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
+                for i in 0..<ChannelNode.maxSends where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
+                for i in 0..<ChannelNode.maxSends where a.sendPre[i] != pres[i] { post(.channelSendPre(n, index: i, pre: pres[i])) }
                 if a.mute != track.mute { post(.channelMute(n, track.mute)) }
                 if a.solo != track.solo { post(.channelSolo(n, track.solo)) }
                 if a.testSignal != track.testSignal {
@@ -456,7 +458,7 @@ final class AudioEngine {
                 }
             }
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
-                                            pan: track.pan, sends: sends, mute: track.mute, solo: track.solo,
+                                            pan: track.pan, sends: sends, sendPre: pres, mute: track.mute, solo: track.solo,
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
 
@@ -686,6 +688,7 @@ final class AudioEngine {
         case channelFader(ChannelNode, decibels: Double)
         case channelPan(ChannelNode, value: Double)
         case channelSend(ChannelNode, index: Int, level: Double)
+        case channelSendPre(ChannelNode, index: Int, pre: Bool)
         case channelMute(ChannelNode, Bool)
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
@@ -743,11 +746,9 @@ final class AudioEngine {
         case let .channelPan(c, v):
             c.pan.set(v)
         case let .channelSend(c, index, level):
-            switch index {
-            case 0: c.sendA.set(level)
-            case 1: c.sendB.set(level)
-            default: c.sendC.set(level)
-            }
+            if index >= 0 && index < ChannelNode.maxSends { c.sends[index].set(level) }
+        case let .channelSendPre(c, index, pre):
+            if index >= 0 && index < ChannelNode.maxSends { c.sendPre[index] = pre }
         case let .channelMute(c, on):
             c.mute = on
         case let .channelSolo(c, on):

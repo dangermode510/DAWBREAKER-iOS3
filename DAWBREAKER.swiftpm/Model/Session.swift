@@ -64,6 +64,8 @@ final class Session: ObservableObject {
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
     @Published var pluginAreaOpen = true
+    /// Plug-ins dock tab: 0 Track (chain), 1 Sends, 2 Output.
+    @Published var pluginTab = 0
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
     /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
@@ -732,14 +734,70 @@ final class Session: ObservableObject {
     }
 
     func setSend(_ channelID: UUID, index: Int, level: Double) {
+        guard index >= 0 && index < ChannelNode.maxSends else { return }
         let v = min(max(level, 0), 1)
         project.update(channelID) { t in
-            while t.sendLevels.count < 3 { t.sendLevels.append(0) }
+            while t.sendLevels.count <= index { t.sendLevels.append(0) }
             t.sendLevels[index] = v
         }
-        live(channelID).sends[index] = v
+        let l = live(channelID)
+        while l.sends.count <= index { l.sends.append(0) }
+        l.sends[index] = v
         latch(channelID, .send(index), v)
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
+    }
+
+    // MARK: Sends and aux returns (Logic-style)
+
+    /// Pre/post fader for one send on one channel.
+    func setSendPre(_ channelID: UUID, index: Int, _ pre: Bool) {
+        guard index >= 0 && index < ChannelNode.maxSends else { return }
+        edit(pre ? "Send pre-fader" : "Send post-fader") { p in
+            p.update(channelID) { t in
+                while t.sendPre.count <= index { t.sendPre.append(false) }
+                t.sendPre[index] = pre
+            }
+        }
+    }
+
+    /// A new aux return (empty rack), returning its send index. Up to eight, like the engine.
+    @discardableResult
+    func addSendBus(name: String? = nil) -> Int? {
+        guard project.buses.count < ChannelNode.maxSends else { flash("EIGHT SENDS IS THE MAXIMUM"); return nil }
+        let index = project.buses.count
+        var bus = Track(name: name ?? "SEND \(index + 1)", kind: .bus)
+        bus.color = TrackColor.allCases[(index + 4) % TrackColor.allCases.count]
+        edit("New aux") { $0.buses.append(bus) }
+        flash("\(bus.name) ADDED — ADD AUDIO FX TO IT FROM ITS RACK")
+        return index
+    }
+
+    /// Logic's "send to new aux": makes the return, turns this channel's send up to 0 dB-ish.
+    func sendToNewAux(from channelID: UUID) {
+        guard let index = addSendBus() else { return }
+        beginGesture(); setSend(channelID, index: index, level: 0.7); endGesture(label: "Send")
+    }
+
+    func renameBus(_ busID: UUID, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces).uppercased()
+        guard !n.isEmpty else { return }
+        edit("Rename aux") { $0.update(busID) { $0.name = n } }
+    }
+
+    /// Removes an aux return; every channel's sends after it shift down so indexes stay matched.
+    func removeSendBus(_ busID: UUID) {
+        guard let index = project.buses.firstIndex(where: { $0.id == busID }) else { return }
+        edit("Remove aux") { p in
+            p.buses.remove(at: index)
+            func shift(_ t: inout Track) {
+                if t.sendLevels.count > index { t.sendLevels.remove(at: index) }
+                if t.sendPre.count > index { t.sendPre.remove(at: index) }
+                t.automation.removeAll { if case .send(let k) = $0.target { return k == index }; return false }
+                for i in t.automation.indices { if case .send(let k) = t.automation[i].target, k > index { t.automation[i].target = .send(k - 1) } }
+            }
+            for i in p.tracks.indices { shift(&p.tracks[i]) }
+        }
+        if selectedChannelID == busID { select(project.tracks.first?.id) }
     }
 
     func setMute(_ channelID: UUID, _ on: Bool) {
@@ -1280,7 +1338,7 @@ final class ChannelLive: ObservableObject {
         faderDecibels = track.faderDecibels
         pan = track.pan
         trimDecibels = track.inputTrimDecibels
-        sends = track.sendLevels + Array(repeating: 0, count: max(0, 3 - track.sendLevels.count))
+        sends = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
         mute = track.mute
         solo = track.solo
         armed = track.recordArmed
@@ -1298,7 +1356,7 @@ final class ChannelLive: ObservableObject {
         if faderDecibels != track.faderDecibels { faderDecibels = track.faderDecibels }
         if pan != track.pan { pan = track.pan }
         if trimDecibels != track.inputTrimDecibels { trimDecibels = track.inputTrimDecibels }
-        let s = track.sendLevels + Array(repeating: 0, count: max(0, 3 - track.sendLevels.count))
+        let s = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
         if sends != s { sends = s }
         if mute != track.mute { mute = track.mute }
         if solo != track.solo { solo = track.solo }

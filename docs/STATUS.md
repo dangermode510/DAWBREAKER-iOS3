@@ -231,3 +231,13 @@ claimed anywhere.
 - Not yet done from the analog handoff: the eight workspace states' shell changes (seven-icon bottom
   bar, project name / back to All Projects, Settings gear, Fader dock, Inspector quantize, SSL-style
   mixer strips with built-in EQ/dynamics, SEND 1/2 returns, clip preview tiles, Audio Editor tools).
+- Sends work like Logic: up to eight aux returns (new projects start with SEND 1 and SEND 2, racks
+  empty), per-channel send level and PRE/POST (pre = after the rack, before the fader; a muted channel
+  sends nothing), Plug-ins dock → Sends tab with + NEW AUX, SEND TO NEW AUX, rename/remove, each
+  aux's return level/mute and its AUDIO FX rack (opens the aux's rack in the Mixer). Sends are
+  automatable (SEND 1…n).
+- AUv3: the scanner no longer drops units that lack the v3 flag in the scan results (that flag is
+  not reliable on iOS); Apple's built-in units are excluded by manufacturer instead. Browser has
+  "AUDIO UNITS ON THIS IPAD" with AUv3 Instruments / MIDI FX / Effects in manufacturer folders; the
+  Plug-ins dock's instrument slot has Logic's menu (Danger Audio, then AUv3 Instruments → maker).
+- Older projects and autosaves now decode even when fields were added since they were saved.

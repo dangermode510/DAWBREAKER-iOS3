@@ -51,7 +51,7 @@ struct RootView: View {
                     } else if session.pluginAreaOpen {
                         VStack(spacing: 0) {
                             InspectorStrip()
-                            PluginAreaView()
+                            if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
                         }
                         .frame(height: session.bottomPaneHeight)
                         .transition(.move(edge: .bottom))
@@ -336,7 +336,7 @@ private struct CPUBar: View {
 
 private struct InspectorStrip: View {
     @EnvironmentObject var session: Session
-    @State private var tab = 0
+    private var tab: Int { session.pluginTab }
 
     var body: some View {
         let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
@@ -349,7 +349,7 @@ private struct InspectorStrip: View {
             Spacer()
             HStack(spacing: 2) {
                 ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
-                    Button { tab = i; if i > 0 { session.flash("\(title.uppercased()) TAB — SEE THE MIXER (X)") } } label: {
+                    Button { session.pluginTab = i; if i == 2 { session.flash("OUTPUT: ALL CHANNELS FEED THE STEREO MASTER (ROUTING MILESTONE 5)") } } label: {
                         Text(title).font(.system(size: 14, weight: .medium))
                             .foregroundStyle(tab == i ? Color.black.opacity(0.85) : Hardware.cream)
                             .padding(.horizontal, 12).frame(height: 32)
@@ -414,7 +414,33 @@ private struct PluginAreaView: View {
                                      instance: inst.instanceID, isExternal: inst.source.isExternal,
                                      onBypass: nil, onRemove: { session.setInstrument(nil, channelID: id) })
                             } else {
-                                addCard("INSTRUMENT") { browserKind = .instrument }
+                                // Logic's instrument slot menu: stock instruments, then every AUv3
+                                // instrument on the iPad, one submenu per manufacturer.
+                                Menu {
+                                    Section("Danger Audio") {
+                                        ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
+                                            Button(d.displayName) { session.setInstrument(.internalModule(typeID: d.typeID), channelID: id) }
+                                        }
+                                    }
+                                    Menu("AUv3 Instruments") {
+                                        if session.plugins.instruments.isEmpty { Text("None found on this iPad") }
+                                        ForEach(session.plugins.instruments) { company in
+                                            Menu(company.name) {
+                                                ForEach(company.plugins) { p in
+                                                    Button(p.component.name) { session.setInstrument(.auv3(p.component), channelID: id) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Divider()
+                                    Button("Browse all…") { browserKind = .instrument }
+                                } label: {
+                                    VStack(spacing: 10) {
+                                        Image(systemName: "plus").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.cream)
+                                        Text("INSTRUMENT").font(.system(size: 14)).foregroundStyle(Hardware.cream)
+                                    }
+                                    .frame(width: 150, height: 160)
+                                }
                             }
                             Rectangle().fill(Hardware.seam).frame(width: 1, height: 160)
                         }
