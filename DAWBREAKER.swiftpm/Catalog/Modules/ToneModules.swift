@@ -10,7 +10,7 @@ import Foundation
 
 final class HeritageModule: ModuleBase {
     enum I { static let lowF = 0, lowBoost = 1, lowCut = 2, highF = 3, highBoost = 4, bandwidth = 5, highCut = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.heritage", displayName: "HERITAGE", subtitle: "Passive program EQ", category: .eq,
         searchTags: ["pultec", "passive", "program", "vintage", "eq", "low boost"],
         parameters: [.steps("heritage.lowf", label: "LOW F", names: ["20", "30", "60", "100"], defaultIndex: 2),
@@ -19,7 +19,7 @@ final class HeritageModule: ModuleBase {
                      .num("heritage.highboost", "HIGH BOOST", 0, 10, 0), .num("heritage.bandwidth", "BANDWIDTH", 0, 10, 5),
                      .num("heritage.highcut", "HIGH ATTEN", 0, 10, 0)],
         dryWetIsCorrelated: true, make: { HeritageModule(descriptor: HeritageModule.descriptor) })
-    private var lowB = StereoBiquad(), lowC = StereoBiquad(), highB = StereoBiquad(), highC = StereoBiquad()
+    private var lowB = DAWStereoBiquad(), lowC = DAWStereoBiquad(), highB = DAWStereoBiquad(), highC = DAWStereoBiquad()
     override func update() {
         let lf = [20.0, 30, 60, 100][step(I.lowF)]
         let hf = [3000.0, 4000, 5000, 8000, 10000, 12000, 16000][step(I.highF)]
@@ -46,7 +46,7 @@ final class HeritageModule: ModuleBase {
 
 final class EdgeModule: ModuleBase {
     enum I { static let drive = 0, shape = 1, output = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.edge", displayName: "EDGE", subtitle: "Clipper", category: .distortion,
         searchTags: ["clip", "clipper", "hard", "loud", "edge"],
         parameters: [.db("edge.drive", "DRIVE", 0, 30, 6), .pct("edge.shape", "SOFT", 30), .db("edge.output", "OUTPUT", -24, 0, -6)],
@@ -63,12 +63,12 @@ final class EdgeModule: ModuleBase {
 
 final class HeatModule: ModuleBase {
     enum I { static let drive = 0, bias = 1, tone = 2, output = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.heat", displayName: "HEAT", subtitle: "Tape saturation", category: .distortion,
         searchTags: ["tape", "saturation", "warm", "heat", "reel"],
         parameters: [.db("heat.drive", "DRIVE", 0, 24, 6), .pct("heat.bias", "BIAS", 50), .hz("heat.tone", "TONE", 2000, 20000, 12000), .db("heat.output", "OUTPUT", -24, 12, -3)],
         dryWetIsCorrelated: true, make: { HeatModule(descriptor: HeatModule.descriptor) })
-    private var tone = StereoBiquad(), bump = StereoBiquad()
+    private var tone = DAWStereoBiquad(), bump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     override func update() {
         tone.set(.lowpass, frequency: Double(p(I.tone)), q: 0.6, sampleRate: sampleRate)
@@ -88,15 +88,15 @@ final class HeatModule: ModuleBase {
 
 final class AmpRoomModule: ModuleBase {
     enum I { static let gain = 0, bass = 1, mid = 2, treble = 3, presence = 4, cab = 5, master = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.amproom", displayName: "AMP ROOM", subtitle: "Amp head + cabinet", category: .ampsAndPedals,
         searchTags: ["amp", "guitar", "cabinet", "cab", "bass amp", "pedal"],
         parameters: [.num("amp.gain", "GAIN", 0, 10, 5), .num("amp.bass", "BASS", 0, 10, 5), .num("amp.mid", "MID", 0, 10, 5),
                      .num("amp.treble", "TREBLE", 0, 10, 5), .num("amp.presence", "PRESENCE", 0, 10, 5),
                      .steps("amp.cab", label: "CAB", names: ["1x12", "2x12", "4x12", "BASS 8x10", "NONE"], defaultIndex: 2), .num("amp.master", "MASTER", 0, 10, 5)],
         dryWetIsCorrelated: true, make: { AmpRoomModule(descriptor: AmpRoomModule.descriptor) })
-    private var pre = StereoBiquad(), bass = StereoBiquad(), mid = StereoBiquad(), treble = StereoBiquad(), presence = StereoBiquad()
-    private var cabLow = StereoBiquad(), cabHigh = StereoBiquad(), cabBump = StereoBiquad()
+    private var pre = DAWStereoBiquad(), bass = DAWStereoBiquad(), mid = DAWStereoBiquad(), treble = DAWStereoBiquad(), presence = DAWStereoBiquad()
+    private var cabLow = DAWStereoBiquad(), cabHigh = DAWStereoBiquad(), cabBump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     override func update() {
         pre.set(.highpass, frequency: 70, q: 0.7, sampleRate: sampleRate)
@@ -127,12 +127,12 @@ final class AmpRoomModule: ModuleBase {
 
 final class FieldModule: ModuleBase {
     enum I { static let width = 0, bassMono = 1, balance = 2, rotate = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.field", displayName: "FIELD", subtitle: "Stereo field: width, bass mono, balance", category: .imaging,
         searchTags: ["stereo", "width", "imaging", "mono", "bass mono", "balance"],
         parameters: [.pct("field.width", "WIDTH", 100, 0, 200), .hz("field.bassmono", "BASS MONO", 20, 400, 20), .pct("field.balance", "BALANCE", 0, -100, 100), .num("field.rotate", "ROTATE", -45, 45, 0)],
         dryWetIsCorrelated: true, make: { FieldModule(descriptor: FieldModule.descriptor) })
-    private var lowL = Biquad(), lowR = Biquad()
+    private var lowL = DAWBiquad(), lowR = DAWBiquad()
     override func update() { lowL.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate); lowR = lowL }
     override func reset() { super.reset(); lowL.reset(); lowR.reset() }
     override func render(_ b: StereoBlock) {
@@ -155,7 +155,7 @@ final class FieldModule: ModuleBase {
 
 final class SplitModule: ModuleBase {
     enum I { static let mode = 0, midGain = 1, sideGain = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.split", displayName: "SPLIT", subtitle: "Mid / side encode, decode, solo", category: .utility,
         searchTags: ["mid side", "m/s", "encode", "decode", "solo"],
         parameters: [.steps("split.mode", label: "MODE", names: ["M/S GAIN", "ENCODE", "DECODE", "SOLO MID", "SOLO SIDE"], defaultIndex: 0),
@@ -179,7 +179,7 @@ final class SplitModule: ModuleBase {
 
 final class TestModule: ModuleBase {
     enum I { static let shape = 0, frequency = 1, level = 2, replace = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.test", displayName: "TEST", subtitle: "Test tone / noise generator", category: .utility,
         searchTags: ["test", "tone", "sine", "noise", "pink", "generator", "calibration"],
         parameters: [.steps("test.shape", label: "SIGNAL", names: ["SINE", "SQUARE", "WHITE", "PINK"], defaultIndex: 0),

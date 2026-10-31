@@ -21,7 +21,7 @@ enum ModuleClock {
 
 final class EchoModule: ModuleBase {
     enum I { static let time = 0, sync = 1, feedback = 2, tone = 3, pingpong = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.echo", displayName: "ECHO", subtitle: "Stereo delay, tempo sync", category: .delay,
         searchTags: ["delay", "echo", "ping pong", "sync", "stereo"],
         parameters: [.ms("echo.time", "TIME", 1, 2000, 375), .steps("echo.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
@@ -29,7 +29,7 @@ final class EchoModule: ModuleBase {
                      .toggle("echo.pingpong", label: "PING PONG"), .pct("echo.mix", "MIX", 35)],
         dryWetIsCorrelated: false, make: { EchoModule(descriptor: EchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
-    private var tone = StereoBiquad()
+    private var tone = DAWStereoBiquad()
     private var delaySamples = SmoothedValue(0)
     override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate); delaySamples.configure(smoothingSeconds: 0.05, sampleRate: sampleRate) }
     override func update() {
@@ -57,14 +57,14 @@ final class EchoModule: ModuleBase {
 
 final class TapeEchoModule: ModuleBase {
     enum I { static let time = 0, sync = 1, feedback = 2, wow = 3, drive = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tapeecho", displayName: "TAPE ECHO", subtitle: "Tape delay with wow and drive", category: .delay,
         searchTags: ["tape", "echo", "delay", "space echo", "wow", "flutter"],
         parameters: [.ms("tape.time", "TIME", 20, 1500, 420), .steps("tape.sync", label: "SYNC", names: syncNames, defaultIndex: 0),
                      .pct("tape.feedback", "REPEATS", 45, 0, 110), .pct("tape.wow", "WOW", 25), .num("tape.drive", "DRIVE", 0, 10, 3), .pct("tape.mix", "MIX", 35)],
         dryWetIsCorrelated: false, make: { TapeEchoModule(descriptor: TapeEchoModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
-    private var head = StereoBiquad(), hp = StereoBiquad()
+    private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
     private var delaySamples = SmoothedValue(0)
     override func setup() {
@@ -99,7 +99,7 @@ final class TapeEchoModule: ModuleBase {
 
 final class EnsembleModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, voices = 2, mix = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.ensemble", displayName: "ENSEMBLE", subtitle: "Chorus / ensemble", category: .modulation,
         searchTags: ["chorus", "ensemble", "wide", "modulation", "detune"],
         parameters: [.num("ensemble.rate", "RATE", 0.05, 5, 0.6), .pct("ensemble.depth", "DEPTH", 50), .steps("ensemble.voices", label: "VOICES", names: ["2", "4", "6"], defaultIndex: 1), .pct("ensemble.mix", "MIX", 50)],
@@ -129,7 +129,7 @@ final class EnsembleModule: ModuleBase {
 
 final class MotionModule: ModuleBase {
     enum I { static let rate = 0, sync = 1, depth = 2, shape = 3, mode = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.motion", displayName: "MOTION", subtitle: "Tremolo / auto-pan", category: .modulation,
         searchTags: ["tremolo", "auto pan", "pan", "motion", "lfo"],
         parameters: [.num("motion.rate", "RATE", 0.1, 20, 4), .steps("motion.sync", label: "SYNC", names: syncNames, defaultIndex: 0), .pct("motion.depth", "DEPTH", 60),
@@ -161,7 +161,7 @@ final class MotionModule: ModuleBase {
 
 final class PulseModule: ModuleBase {
     enum I { static let sync = 0, pattern = 1, smooth = 2, depth = 3 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.pulsefx", displayName: "PULSE FX", subtitle: "Tempo gate / trance gate", category: .modulation,
         searchTags: ["gate", "trance", "pulse", "rhythm", "sync", "chop"],
         parameters: [.steps("pulse.sync", label: "RATE", names: Array(syncNames.dropFirst()), defaultIndex: 1),
@@ -217,7 +217,7 @@ struct GrainShifter {
 
 final class NoteModule: ModuleBase {
     enum I { static let semitones = 0, cents = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.note", displayName: "NOTE", subtitle: "Pitch shifter", category: .pitch,
         searchTags: ["pitch", "shift", "transpose", "semitone", "octave"],
         parameters: [.num("note.semitones", "SEMITONES", -12, 12, 0), .num("note.cents", "CENTS", -100, 100, 0), .pct("note.mix", "MIX", 100)],
@@ -236,7 +236,7 @@ final class NoteModule: ModuleBase {
 
 final class ShiftModule: ModuleBase {
     enum I { static let detune = 0, delay = 1, mix = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.shift", displayName: "SHIFT", subtitle: "Micro-pitch widener", category: .pitch,
         searchTags: ["detune", "micro pitch", "wide", "doubler", "thicken"],
         parameters: [.num("shift.detune", "DETUNE", 0, 50, 12), .ms("shift.delay", "DELAY", 0, 40, 12, log: false), .pct("shift.mix", "MIX", 50)],

@@ -93,7 +93,7 @@ struct RootView: View {
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
-            ShareSheet(items: [item.url])
+            DAWShareSheet(items: [item.url])
         }
         .sheet(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
@@ -744,7 +744,7 @@ private struct SettingsView: View {
 private struct ShareItem: Identifiable { let url: URL; var id: URL { url } }
 
 /// The system share sheet (Files, AirDrop, Mail…) for a bounced mix.
-private struct ShareSheet: UIViewControllerRepresentable {
+private struct DAWShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}

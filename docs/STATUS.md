@@ -5,6 +5,26 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Archive syntax fix (2026-10-31)
+
+- Escaped the `MidiStage.internal` case declaration in `Engine/AudioGraph.swift` with backticks.
+- Manual source check: the only Swift change is the declaration; the existing `.internal(...)` references remain valid. `xcode/generate.py` copies this source into the archive build folder.
+- Verification: the original file matches its Git blob and the corrected file differs by exactly those two backticks. A full Release archive and on-device testing remain pending in Codemagic because Xcode is unavailable in the editing environment.
+
+## DSP type isolation fix (2026-10-31)
+
+- DAW 500-series DSP helpers now use `DAWBiquad`, `DAWStereoBiquad`, `DAWOnePole` and `DAWEnvelopeFollower`, with their native module references updated. This separates them from the imported RedClip, ConsoleE and BreakBoss types while preserving the imported DSP sources.
+- Manual source verification: scanned all 176 app Swift sources (excluding Package.swift); the three duplicate module-visible type names are gone and every native reference points to its DAW helper. Reversing the identifier renames reproduces the six original source files exactly, so the DSP formulas and access levels are unchanged.
+- Full Xcode Release archiving and on-device audio testing remain pending in Codemagic; this editing environment has no Swift compiler or Xcode.
+
+## Archive catalog and UI compatibility fixes (2026-10-31)
+
+- Renamed the audio/MIDI bases' instance metadata to `moduleDescriptor` and explicitly typed all 49 static module descriptors. Factories and catalog entries keep their existing names and parameter definitions.
+- Restored `Color(hex:)` in the DAW-side Red Clip adapter using the same packed sRGB conversion as the standalone theme. The imported face has 32 calls to this initializer; its missing definition also affected the reported SwiftUI gradient/button expressions.
+- Renamed the DAW's private share presenter to `DAWShareSheet` to avoid BreakBoss's `ShareSheet` declaration.
+- Manual source verification: all 176 app Swift sources were scanned for duplicate top-level type names, including private declarations; none remain. Both base initializers retain the `descriptor:` call label, static metadata is explicitly typed, and the Red Clip color initializer is present once.
+- The full Xcode archive, including rechecking the three SwiftUI expression timeouts, remains pending in Codemagic because this editing environment has no Swift compiler or Xcode.
+
 ## Milestones (from the handoff brief, section I)
 
 | # | Milestone | State |

@@ -285,7 +285,7 @@ private struct TrackHeaderRow: View {
 
     private var expandedBody: some View {
         ZStack {
-            PlatinumPlate(screws: true, corner: 0)
+            DAWPlatinumPlate(screws: true, corner: 0)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
@@ -350,7 +350,7 @@ private struct TrackHeaderRow: View {
 
     private var compactBody: some View {
         ZStack {
-            PlatinumPlate(screws: false, corner: 0)
+            DAWPlatinumPlate(screws: false, corner: 0)
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {

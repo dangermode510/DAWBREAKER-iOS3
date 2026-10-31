@@ -141,7 +141,7 @@ final class TrimProcessor: AudioProcessor {
         static let phaseR: ParameterID = "trim.phaseR"
     }
 
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.trim",
         displayName: "TRIM",
         subtitle: "Gain, phase & metering",

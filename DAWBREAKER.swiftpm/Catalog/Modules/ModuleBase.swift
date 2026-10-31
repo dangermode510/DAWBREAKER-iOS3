@@ -9,8 +9,8 @@ import Foundation
 // every module's lamp and meters are driven by real output.
 
 class ModuleBase: AudioProcessor {
-    let descriptor: ProcessorDescriptor
-    var typeID: String { descriptor.typeID }
+    let moduleDescriptor: ProcessorDescriptor
+    var typeID: String { moduleDescriptor.typeID }
     var latencySamples: Int { 0 }
     private(set) var sampleRate = 48000.0
     private(set) var maximumFrames = 1024
@@ -24,7 +24,7 @@ class ModuleBase: AudioProcessor {
     var gainReductionDB: Float = 0
 
     init(descriptor: ProcessorDescriptor) {
-        self.descriptor = descriptor
+        self.moduleDescriptor = descriptor
         targets = descriptor.parameters.map { Float($0.defaultValue) }
         smoothed = descriptor.parameters.map { SmoothedValue($0.defaultValue) }
     }
@@ -39,7 +39,7 @@ class ModuleBase: AudioProcessor {
         self.maximumFrames = maximumFrames
         // Block-rate glide: smoothing time against ~64-sample updates.
         for i in smoothed.indices {
-            smoothed[i].configure(smoothingSeconds: descriptor.parameters[i].smoothingSeconds, sampleRate: sampleRate / 64)
+            smoothed[i].configure(smoothingSeconds: moduleDescriptor.parameters[i].smoothingSeconds, sampleRate: sampleRate / 64)
         }
         setup()
         dirty = true
@@ -50,7 +50,7 @@ class ModuleBase: AudioProcessor {
     func reset() { for i in smoothed.indices { smoothed[i].snap() }; dirty = true }
 
     final func setParameter(_ id: ParameterID, value: Double) {
-        for i in descriptor.parameters.indices where descriptor.parameters[i].id == id {
+        for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id {
             targets[i] = Float(value)
             smoothed[i].set(value)
             dirty = true

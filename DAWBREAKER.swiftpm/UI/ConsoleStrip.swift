@@ -149,7 +149,7 @@ private struct ConsoleStripBody: View {
         }
         .padding(6)
         .frame(width: 104)
-        .background(PlatinumPlate(screws: true, corner: 2))
+        .background(DAWPlatinumPlate(screws: true, corner: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Analog.vocalAmber : .clear, lineWidth: 2))
         .onTapGesture { session.select(channelID) }
         .sheet(isPresented: $showDynamics) {

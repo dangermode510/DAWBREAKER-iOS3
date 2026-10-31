@@ -42,11 +42,11 @@ enum MidiEffectCatalog {
 
 /// Shared plumbing: parameter arrays by descriptor index, an event writer, held-note tracking.
 class MidiModuleBase: MidiProcessor {
-    let descriptor: MidiProcessorDescriptor
-    var typeID: String { descriptor.typeID }
+    let moduleDescriptor: MidiProcessorDescriptor
+    var typeID: String { moduleDescriptor.typeID }
     private(set) var sampleRate = 48000.0
     private var values: [Float]
-    init(descriptor: MidiProcessorDescriptor) { self.descriptor = descriptor; values = descriptor.parameters.map { Float($0.defaultValue) } }
+    init(descriptor: MidiProcessorDescriptor) { self.moduleDescriptor = descriptor; values = descriptor.parameters.map { Float($0.defaultValue) } }
     @inline(__always) final func p(_ i: Int) -> Float { values[i] }
     @inline(__always) final func step(_ i: Int) -> Int { Int(values[i].rounded()) }
     @inline(__always) final func on(_ i: Int) -> Bool { values[i] >= 0.5 }
@@ -54,7 +54,7 @@ class MidiModuleBase: MidiProcessor {
     func setup() {}
     func reset() {}
     final func setParameter(_ id: ParameterID, value: Double) {
-        for i in descriptor.parameters.indices where descriptor.parameters[i].id == id { values[i] = Float(value); changed(i); return }
+        for i in moduleDescriptor.parameters.indices where moduleDescriptor.parameters[i].id == id { values[i] = Float(value); changed(i); return }
     }
     func changed(_ index: Int) {}
     func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
@@ -75,7 +75,7 @@ class MidiModuleBase: MidiProcessor {
 
 final class ArpModule: MidiModuleBase {
     enum I { static let rate = 0, mode = 1, octaves = 2, gate = 3, latch = 4 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.arp", displayName: "ARP", subtitle: "Arpeggiator", category: .arpeggiator, searchTags: ["arp", "arpeggiator", "sequence"],
         parameters: [.steps("arp.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
                      .steps("arp.mode", label: "MODE", names: ["UP", "DOWN", "UP DOWN", "RANDOM", "AS PLAYED"], defaultIndex: 0),
@@ -182,7 +182,7 @@ final class ArpModule: MidiModuleBase {
 
 final class ChordModule: MidiModuleBase {
     enum I { static let type = 0, voicing = 1, scaleAware = 2 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.chord", displayName: "CHORD", subtitle: "Chord trigger: one key plays a chord", category: .chordTrigger, searchTags: ["chord", "trigger", "harmony"],
         parameters: [.steps("chord.type", label: "CHORD", names: ["MAJ", "MIN", "MAJ7", "MIN7", "DOM7", "SUS2", "SUS4", "DIM", "AUG", "POWER", "OCTAVE"], defaultIndex: 0),
                      .steps("chord.voicing", label: "VOICING", names: ["CLOSE", "OPEN", "DROP 2"], defaultIndex: 0),
@@ -230,7 +230,7 @@ final class ChordModule: MidiModuleBase {
 
 final class ControlModule: MidiModuleBase {
     enum I { static let cc = 0, rate = 1, shape = 2, depth = 3, offset = 4 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.control", displayName: "CONTROL", subtitle: "LFO to MIDI CC", category: .modulator, searchTags: ["lfo", "cc", "modulator", "modwheel", "automation"],
         parameters: [.num("control.cc", "CC", 0, 127, 1), .num("control.rate", "RATE", 0.05, 20, 1),
                      .steps("control.shape", label: "SHAPE", names: ["SINE", "TRI", "SQUARE", "SAW", "RANDOM"], defaultIndex: 0),
@@ -261,7 +261,7 @@ final class ControlModule: MidiModuleBase {
 
 final class RepeatModule: MidiModuleBase {
     enum I { static let rate = 0, repeats = 1, decay = 2 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.repeat", displayName: "REPEAT", subtitle: "Note repeater / roll", category: .noteRepeater, searchTags: ["repeat", "roll", "ratchet", "stutter"],
         parameters: [.steps("repeat.rate", label: "RATE", names: ["1/32", "1/16", "1/16T", "1/8", "1/8T", "1/4"], defaultIndex: 1),
                      .num("repeat.count", "REPEATS", 1, 16, 4), .pct("repeat.decay", "DECAY", 30)],
@@ -306,7 +306,7 @@ final class RepeatModule: MidiModuleBase {
 
 final class GrooveModule: MidiModuleBase {
     enum I { static let timing = 0, velocity = 1, chance = 2, pitch = 3 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.groove", displayName: "GROOVE", subtitle: "Humanize / randomize", category: .randomizer, searchTags: ["random", "humanize", "groove", "chance", "velocity"],
         parameters: [.ms("groove.timing", "TIMING", 0, 60, 8, log: false), .pct("groove.velocity", "VELOCITY", 15), .pct("groove.chance", "CHANCE", 100), .num("groove.pitch", "PITCH ±", 0, 12, 0)],
         make: { GrooveModule(descriptor: GrooveModule.descriptor) })
@@ -339,7 +339,7 @@ final class GrooveModule: MidiModuleBase {
 
 final class KeymapModule: MidiModuleBase {
     enum I { static let semitones = 0, octave = 1, snap = 2, root = 3, scale = 4 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.keymap", displayName: "KEYMAP", subtitle: "Transposer with scale snap", category: .transposer, searchTags: ["transpose", "scale", "key", "snap", "octave"],
         parameters: [.num("keymap.semitones", "SEMITONES", -12, 12, 0), .num("keymap.octave", "OCTAVE", -3, 3, 0), .toggle("keymap.snap", label: "SNAP"),
                      .steps("keymap.root", label: "ROOT", names: MusicalKey.noteNames, defaultIndex: 0),
@@ -375,7 +375,7 @@ final class KeymapModule: MidiModuleBase {
 
 final class VelocityModule: MidiModuleBase {
     enum I { static let scale = 0, offset = 1, curve = 2, min = 3, max = 4 }
-    static let descriptor = MidiProcessorDescriptor(
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
         typeID: "danger.velocity", displayName: "VELOCITY", subtitle: "Velocity scale, curve, limits", category: .velocityProcessor, searchTags: ["velocity", "compress", "curve", "limit"],
         parameters: [.pct("velocity.scale", "SCALE", 100, 0, 200), .num("velocity.offset", "OFFSET", -64, 64, 0), .num("velocity.curve", "CURVE", -1, 1, 0),
                      .num("velocity.min", "MIN", 1, 127, 1), .num("velocity.max", "MAX", 1, 127, 127)],

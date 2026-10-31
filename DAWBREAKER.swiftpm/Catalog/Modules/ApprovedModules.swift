@@ -14,7 +14,7 @@ final class DeskModule: ModuleBase {
     enum I { static let trim = 0, hpf = 1, lpf = 2, hfG = 3, hfF = 4, hfQ = 5, hmfG = 6, hmfF = 7, hmfQ = 8, lmfG = 9, lmfF = 10, lmfQ = 11,
              lfG = 12, lfF = 13, lfQ = 14, gateT = 15, gateR = 16, gateIn = 17, compT = 18, compRatio = 19, compA = 20, compR = 21, compIn = 22,
              output = 23, level = 24 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.desk", displayName: "DESK", subtitle: "Channel strip", category: .dynamics,
         searchTags: ["console", "channel", "desk", "strip", "eq", "gate", "compressor", "hpf"],
         parameters: [.db("desk.trim", "INPUT TRIM", -24, 24, 0), .hz("desk.hpf", "HIGH PASS", 20, 200, 20), .hz("desk.lpf", "LOW PASS", 3000, 20000, 20000),
@@ -27,8 +27,8 @@ final class DeskModule: ModuleBase {
                      .ms("desk.comp.release", "RELEASE", 100, 3000, 300), .toggle("desk.comp.in", label: "IN"),
                      .db("desk.output", "OUTPUT", -24, 24, 0), .db("desk.level", "LEVEL", -24, 12, 0)],
         dryWetIsCorrelated: true, make: { DeskModule(descriptor: DeskModule.descriptor) })
-    private var hp = StereoBiquad(), lp = StereoBiquad(), hf = StereoBiquad(), hmf = StereoBiquad(), lmf = StereoBiquad(), lf = StereoBiquad()
-    private var gateEnv = EnvelopeFollower(), compEnv = EnvelopeFollower()
+    private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad(), hf = DAWStereoBiquad(), hmf = DAWStereoBiquad(), lmf = DAWStereoBiquad(), lf = DAWStereoBiquad()
+    private var gateEnv = DAWEnvelopeFollower(), compEnv = DAWEnvelopeFollower()
     private var gateG: Float = 1, gateA: Float = 0, gateR: Float = 0
     private var gc = GainComputer()
     private var trim: Float = 1, out: Float = 1
@@ -78,7 +78,7 @@ final class DeskModule: ModuleBase {
 
 final class GlueModule: ModuleBase {
     enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, scHPF = 4, makeup = 5, mix = 6, inSw = 7, auto = 8 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glue", displayName: "GLUE", subtitle: "Bus compressor", category: .dynamics,
         searchTags: ["bus", "compressor", "glue", "mix", "master"],
         parameters: [.db("glue.threshold", "THRESHOLD", -20, 10, -5), .num("glue.ratio", "RATIO", 1.5, 10, 4),
@@ -86,8 +86,8 @@ final class GlueModule: ModuleBase {
                      .hz("glue.schpf", "SC HPF", 20, 250, 20), .db("glue.makeup", "MAKEUP", -12, 24, 0), .pct("glue.mix", "MIX", 100),
                      .toggle("glue.in", label: "IN", defaultOn: true), .toggle("glue.auto", label: "AUTO", defaultOn: true)],
         dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
-    private var envFast = EnvelopeFollower(), envSlow = EnvelopeFollower()
-    private var sc = StereoBiquad()
+    private var envFast = DAWEnvelopeFollower(), envSlow = DAWEnvelopeFollower()
+    private var sc = DAWStereoBiquad()
     private var gc = GainComputer()
     override func update() {
         envFast.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)), sampleRate: sampleRate)
@@ -119,7 +119,7 @@ final class GlueModule: ModuleBase {
 
 final class FastModule: ModuleBase {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, inSw = 5, hpf = 6, mix = 7 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.fast", displayName: "FAST", subtitle: "FET compressor", category: .dynamics,
         searchTags: ["fet", "compressor", "fast", "drums", "vocal"],
         parameters: [.db("fast.input", "INPUT", -24, 24, 0), .db("fast.output", "OUTPUT", -24, 24, 0),
@@ -127,8 +127,8 @@ final class FastModule: ModuleBase {
                      .steps("fast.ratio", label: "RATIO", names: ["4", "8", "12", "20"], defaultIndex: 0),
                      .toggle("fast.in", label: "IN", defaultOn: true), .hz("fast.hpf", "HPF", 60, 250, 60), .pct("fast.mix", "MIX", 100)],
         dryWetIsCorrelated: true, make: { FastModule(descriptor: FastModule.descriptor) })
-    private var env = EnvelopeFollower()
-    private var sc = StereoBiquad()
+    private var env = DAWEnvelopeFollower()
+    private var sc = DAWStereoBiquad()
     private var gc = GainComputer()
     private var inGain: Float = 1, outGain: Float = 1
     override func update() {
@@ -161,14 +161,14 @@ final class FastModule: ModuleBase {
 
 final class GlowModule: ModuleBase {
     enum I { static let peak = 0, gain = 1, mode = 2, mix = 3, inSw = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical compressor", category: .dynamics,
         searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth"],
         parameters: [.num("glow.peak", "PEAK REDUCTION", 0, 40, 15), .db("glow.gain", "GAIN", -10, 40, 10),
                      .steps("glow.mode", label: "MODE", names: ["COMP", "LIMIT"], defaultIndex: 0), .pct("glow.mix", "MIX", 100),
                      .toggle("glow.in", label: "IN", defaultOn: true)],
         dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var cell: Float = 0
     private var gc = GainComputer()
     private var makeup: Float = 1
@@ -201,7 +201,7 @@ final class GlowModule: ModuleBase {
 
 final class SculptModule: ModuleBase {
     enum I { static let input = 0, output = 1, hfF = 2, hfG = 3, hfShelf = 4, hmF = 5, hmG = 6, hmBell = 7, lmF = 8, lmG = 9, lmBell = 10, lfF = 11, lfG = 12, lfShelf = 13 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sculpt", displayName: "SCULPT", subtitle: "4 band equaliser", category: .eq,
         searchTags: ["eq", "equalizer", "4 band", "shelf", "bell", "parametric"],
         parameters: [.db("sculpt.input", "INPUT", -24, 24, 0), .db("sculpt.output", "OUTPUT", -24, 24, 0),
@@ -210,7 +210,7 @@ final class SculptModule: ModuleBase {
                      .hz("sculpt.lm.freq", "LM HZ", 200, 800, 400), .db("sculpt.lm.gain", "LM", -15, 15, 0), .toggle("sculpt.lm.bell", label: "BELL", defaultOn: true),
                      .hz("sculpt.lf.freq", "LF HZ", 30, 120, 60), .db("sculpt.lf.gain", "LF", -15, 15, 0), .toggle("sculpt.lf.shelf", label: "SHELF", defaultOn: true)],
         dryWetIsCorrelated: true, make: { SculptModule(descriptor: SculptModule.descriptor) })
-    private var hf = StereoBiquad(), hm = StereoBiquad(), lm = StereoBiquad(), lf = StereoBiquad()
+    private var hf = DAWStereoBiquad(), hm = DAWStereoBiquad(), lm = DAWStereoBiquad(), lf = DAWStereoBiquad()
     private var inG: Float = 1, outG: Float = 1
     override func update() {
         hf.set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
@@ -233,14 +233,14 @@ final class SculptModule: ModuleBase {
 
 final class PressModule: ModuleBase {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, mix = 5 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.press", displayName: "PRESS", subtitle: "VCA compressor", category: .dynamics,
         searchTags: ["compressor", "vca", "channel", "dynamics"],
         parameters: [.db("press.input", "INPUT", -24, 24, 0), .db("press.output", "OUTPUT", -24, 24, 0),
                      .ms("press.attack", "ATTACK", 0.1, 10, 3), .ms("press.release", "RELEASE", 50, 1000, 150),
                      .steps("press.ratio", label: "RATIO", names: ["2:1", "4:1", "8:1", "12:1"], defaultIndex: 1), .pct("press.mix", "MIX", 100)],
         dryWetIsCorrelated: true, make: { PressModule(descriptor: PressModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var gc = GainComputer()
     private var inG: Float = 1, outG: Float = 1
     override func update() {
@@ -268,14 +268,14 @@ final class PressModule: ModuleBase {
 
 final class SibilModule: ModuleBase {
     enum I { static let frequency = 0, threshold = 1, range = 2, listen = 3, split = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sibil", displayName: "SIBIL", subtitle: "De-esser", category: .dynamics,
         searchTags: ["de-esser", "deesser", "sibilance", "vocal", "ess"],
         parameters: [.hz("sibil.frequency", "FREQUENCY", 2000, 12000, 6500), .db("sibil.threshold", "THRESHOLD", -40, 0, -20),
                      .db("sibil.range", "RANGE", 0, 24, 12), .toggle("sibil.listen", label: "LISTEN"), .toggle("sibil.split", label: "SPLIT")],
         dryWetIsCorrelated: true, make: { SibilModule(descriptor: SibilModule.descriptor) })
-    private var detect = StereoBiquad(), band = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var detect = DAWStereoBiquad(), band = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     override func update() {
         detect.set(.bandpass, frequency: Double(p(I.frequency)), q: 1.2, sampleRate: sampleRate)
         band.set(.highpass, frequency: Double(p(I.frequency)) * 0.7, q: 0.707, sampleRate: sampleRate)
@@ -310,7 +310,7 @@ final class SibilModule: ModuleBase {
 
 final class SpaceModule: ModuleBase {
     enum I { static let size = 0, decay = 1, predelay = 2, damp = 3, width = 4, mix = 5, type = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.space", displayName: "SPACE", subtitle: "Studio reverb", category: .reverb,
         searchTags: ["reverb", "hall", "room", "plate", "space", "ambience"],
         parameters: [.num("space.size", "SIZE", 0, 10, 5), .num("space.decay", "DECAY", 0, 10, 5), .ms("space.predelay", "PRE-DELAY", 0, 250, 20, log: false),
@@ -319,7 +319,7 @@ final class SpaceModule: ModuleBase {
         dryWetIsCorrelated: false, make: { SpaceModule(descriptor: SpaceModule.descriptor) })
     private let tanks = [ReverbTank(), ReverbTank(), ReverbTank()]
     private let pre = DelayLine(), preR = DelayLine()
-    private var sizeLP = StereoBiquad()
+    private var sizeLP = DAWStereoBiquad()
     /// Decay time the readout shows (seconds), from DECAY and SIZE.
     private(set) var decaySeconds: Float = 2
     override func setup() {
@@ -353,7 +353,7 @@ final class SpaceModule: ModuleBase {
 
 final class FollowModule: ModuleBase {
     enum I { static let cutoff = 0, resonance = 1, depth = 2, attack = 3, release = 4, type = 5, input = 6, output = 7 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.follow", displayName: "FOLLOW", subtitle: "Envelope filter", category: .filter,
         searchTags: ["envelope", "filter", "auto wah", "funk", "touch"],
         parameters: [.hz("follow.cutoff", "CUTOFF", 20, 20000, 300), .num("follow.resonance", "RESONANCE", 0, 10, 4), .num("follow.depth", "ENV DEPTH", 0, 10, 5),
@@ -361,14 +361,14 @@ final class FollowModule: ModuleBase {
                      .steps("follow.type", label: "FILTER TYPE", names: ["LP", "BP", "HP"], defaultIndex: 1),
                      .db("follow.input", "INPUT", -12, 12, 0), .db("follow.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { FollowModule(descriptor: FollowModule.descriptor) })
-    private var filt = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var filt = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     private var lastF: Double = 0
     private var inG: Float = 1, outG: Float = 1
     override func update() { env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate); inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output)) }
     override func reset() { super.reset(); filt.reset(); env.reset() }
     override func render(_ b: StereoBlock) {
-        let kind: Biquad.Kind = [.lowpass, .bandpass, .highpass][step(I.type)]
+        let kind: DAWBiquad.Kind = [.lowpass, .bandpass, .highpass][step(I.type)]
         let base = Double(p(I.cutoff)), depth = Double(p(I.depth)) / 10 * 4, q = 0.5 + Double(p(I.resonance)) * 1.1
         var i = 0
         while i < b.frames {
@@ -388,7 +388,7 @@ final class FollowModule: ModuleBase {
 
 final class VowelModule: ModuleBase {
     enum I { static let morph = 0, resonance = 1, shift = 2, envAmount = 3, attack = 4, mix = 5, input = 6, output = 7 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.vowel", displayName: "VOWEL", subtitle: "Formant filter", category: .filter,
         searchTags: ["formant", "vowel", "talk", "filter", "vocal"],
         parameters: [.num("vowel.morph", "VOWEL MORPH", 0, 4, 2), .num("vowel.resonance", "RESONANCE", 0, 10, 6), .num("vowel.shift", "FORMANT SHIFT", -12, 12, 0),
@@ -397,8 +397,8 @@ final class VowelModule: ModuleBase {
         dryWetIsCorrelated: true, make: { VowelModule(descriptor: VowelModule.descriptor) })
     // Dial order clockwise around the printed knob: U, E, A (top, the centre), I, O.
     private static let table: [[Double]] = [[440, 1020, 2240], [530, 1840, 2480], [730, 1090, 2440], [390, 1990, 2550], [570, 840, 2410]]
-    private var f1 = StereoBiquad(), f2 = StereoBiquad(), f3 = StereoBiquad()
-    private var env = EnvelopeFollower()
+    private var f1 = DAWStereoBiquad(), f2 = DAWStereoBiquad(), f3 = DAWStereoBiquad()
+    private var env = DAWEnvelopeFollower()
     private var inG: Float = 1, outG: Float = 1
     private var lastMorph: Float = -1
     private func retune(morph v: Float) {
@@ -436,7 +436,7 @@ final class VowelModule: ModuleBase {
 
 final class CrushModule: ModuleBase {
     enum I { static let bits = 0, rate = 1, drive = 2, mix = 3, lowpass = 4, mode = 5, antiAlias = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.crush", displayName: "CRUSH", subtitle: "Bitcrusher", category: .distortion,
         searchTags: ["bitcrusher", "lofi", "crush", "sample rate", "8 bit"],
         parameters: [.num("crush.bits", "BITS", 1, 16, 12), .hz("crush.rate", "RATE", 100, 44000, 11000), .num("crush.drive", "DRIVE", 0, 10, 2), .pct("crush.mix", "MIX", 100),
@@ -445,7 +445,7 @@ final class CrushModule: ModuleBase {
         dryWetIsCorrelated: true, make: { CrushModule(descriptor: CrushModule.descriptor) })
     private var phase: Double = 0
     private var holdL: Float = 0, holdR: Float = 0
-    private var lp = StereoBiquad(), aa = StereoBiquad()
+    private var lp = DAWStereoBiquad(), aa = DAWStereoBiquad()
     override func update() {
         lp.set(.lowpass, frequency: Double(p(I.lowpass)), q: 0.7, sampleRate: sampleRate)
         aa.set(.lowpass, frequency: min(sampleRate * 0.45, Double(p(I.rate)) * 0.45), q: 0.7, sampleRate: sampleRate)
@@ -475,15 +475,15 @@ final class CrushModule: ModuleBase {
 
 final class OverModule: ModuleBase {
     enum I { static let drive = 0, tone = 1, level = 2, circuit = 3, mix = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.over", displayName: "OVER", subtitle: "Overdrive", category: .distortion,
         searchTags: ["overdrive", "tube", "diode", "distortion", "guitar"],
         parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .num("over.tone", "TONE", 0, 10, 5), .num("over.level", "LEVEL", 0, 10, 5),
                      .steps("over.circuit", label: "CIRCUIT", names: ["TUBE", "DIODE"], defaultIndex: 0), .pct("over.mix", "DRY / WET", 100)],
         dryWetIsCorrelated: true, make: { OverModule(descriptor: OverModule.descriptor) })
-    private var tone = StereoBiquad(), pre = StereoBiquad()
+    private var tone = DAWStereoBiquad(), pre = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
-    private var driveEnv = EnvelopeFollower()
+    private var driveEnv = DAWEnvelopeFollower()
     private(set) var driveLevel: Float = 0
     override func update() {
         tone.set(.lowpass, frequency: 800 * pow(16, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
@@ -510,7 +510,7 @@ final class OverModule: ModuleBase {
 
 final class SpringModule: ModuleBase {
     enum I { static let tension = 0, decay = 1, tone = 2, mix = 3, predelay = 4, input = 5, tank = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.spring", displayName: "SPRING", subtitle: "Spring reverb", category: .reverb,
         searchTags: ["spring", "reverb", "guitar", "surf", "drip", "tank"],
         parameters: [.num("spring.tension", "TENSION", 0, 10, 5), .num("spring.decay", "DECAY", 0, 10, 5), .num("spring.tone", "TONE", 0, 10, 5),
@@ -519,7 +519,7 @@ final class SpringModule: ModuleBase {
         dryWetIsCorrelated: false, make: { SpringModule(descriptor: SpringModule.descriptor) })
     private let springs = (0..<3).map { _ in DelayLine() }
     private var ap = (0..<6).map { _ in AllpassFilter() }
-    private var band = Biquad(), lp = Biquad()
+    private var band = DAWBiquad(), lp = DAWBiquad()
     private let pre = DelayLine()
     private var fbL: Float = 0
     private var lfo = LFO()
@@ -561,7 +561,7 @@ final class SpringModule: ModuleBase {
 
 final class PlateModule: ModuleBase {
     enum I { static let decay = 0, predelay = 1, damp = 2, width = 3, mix = 4, input = 5, output = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.plate", displayName: "PLATE", subtitle: "Plate reverb", category: .reverb,
         searchTags: ["plate", "reverb", "vocal", "bright"],
         parameters: [.num("plate.decay", "DECAY", 0, 10, 5), .num("plate.predelay", "PRE-DELAY", 0, 10, 1), .num("plate.damp", "DAMP", 0, 10, 3),
@@ -569,7 +569,7 @@ final class PlateModule: ModuleBase {
         dryWetIsCorrelated: false, make: { PlateModule(descriptor: PlateModule.descriptor) })
     private let tank = ReverbTank()
     private let pre = DelayLine(), preR = DelayLine()
-    private var bright = StereoBiquad()
+    private var bright = DAWStereoBiquad()
     private var diffuse = [AllpassFilter(), AllpassFilter()]
     private(set) var decaySeconds: Float = 2
     override func setup() {
@@ -599,13 +599,13 @@ final class PlateModule: ModuleBase {
 
 final class SweepModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, feedback = 2, stages = 3, mix = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.sweep", displayName: "SWEEP", subtitle: "Phaser", category: .modulation,
         searchTags: ["phaser", "phase", "sweep", "stages"],
         parameters: [.num("sweep.rate", "RATE", 0.1, 10, 0.5), .num("sweep.depth", "DEPTH", 0, 10, 7), .num("sweep.feedback", "FEEDBACK", 0, 10, 3),
                      .steps("sweep.stages", label: "STAGES", names: ["4", "8", "12"], defaultIndex: 1), .num("sweep.mix", "MIX", 0, 10, 5)],
         dryWetIsCorrelated: true, make: { SweepModule(descriptor: SweepModule.descriptor) })
-    private var apL = [Biquad](repeating: Biquad(), count: 12), apR = [Biquad](repeating: Biquad(), count: 12)
+    private var apL = [DAWBiquad](repeating: DAWBiquad(), count: 12), apR = [DAWBiquad](repeating: DAWBiquad(), count: 12)
     private var lfo = LFO()
     private var fbL: Float = 0, fbR: Float = 0
     private var counter = 0
@@ -636,7 +636,7 @@ final class SweepModule: ModuleBase {
 
 final class FlangeModule: ModuleBase {
     enum I { static let rate = 0, depth = 1, delay = 2, feedback = 3, mix = 4, polarity = 5, sync = 6 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.flange", displayName: "FLANGE", subtitle: "Flanger", category: .modulation,
         searchTags: ["flanger", "flange", "jet", "modulation"],
         parameters: [.num("flange.rate", "RATE", 0.01, 5, 0.3), .num("flange.depth", "DEPTH", 0, 10, 6), .num("flange.delay", "DELAY", 0, 10, 2),

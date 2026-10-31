@@ -30,15 +30,15 @@ struct GainComputer {
 
 final class BandPressModule: ModuleBase {
     enum I { static let lowX = 0, highX = 1, lowT = 2, midT = 3, highT = 4, ratio = 5, release = 6, output = 7 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.bandpress", displayName: "BANDPRESS", subtitle: "Three-band compressor", category: .dynamics,
         searchTags: ["multiband", "three band", "compressor", "mastering"],
         parameters: [.hz("bandpress.lowx", "LOW X", 40, 1000, 150), .hz("bandpress.highx", "HIGH X", 1000, 12000, 3000),
                      .db("bandpress.lowt", "LOW", -40, 0, -14), .db("bandpress.midt", "MID", -40, 0, -14), .db("bandpress.hight", "HIGH", -40, 0, -14),
                      .num("bandpress.ratio", "RATIO", 1, 10, 3), .ms("bandpress.release", "RELEASE", 20, 1000, 150), .db("bandpress.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { BandPressModule(descriptor: BandPressModule.descriptor) })
-    private var lowLP = StereoBiquad(), lowLP2 = StereoBiquad(), highHP = StereoBiquad(), highHP2 = StereoBiquad()
-    private var envs = [EnvelopeFollower(), EnvelopeFollower(), EnvelopeFollower()]
+    private var lowLP = DAWStereoBiquad(), lowLP2 = DAWStereoBiquad(), highHP = DAWStereoBiquad(), highHP2 = DAWStereoBiquad()
+    private var envs = [DAWEnvelopeFollower(), DAWEnvelopeFollower(), DAWEnvelopeFollower()]
     private var gcs = [GainComputer(), GainComputer(), GainComputer()]
     private var out: Float = 1
     override func update() {
@@ -74,7 +74,7 @@ final class BandPressModule: ModuleBase {
 
 final class BrickModule: ModuleBase {
     enum I { static let ceiling = 0, gain = 1, release = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.brick", displayName: "BRICK", subtitle: "Brickwall limiter", category: .dynamics,
         searchTags: ["limiter", "brickwall", "ceiling", "master", "loud"],
         parameters: [.db("brick.ceiling", "CEILING", -12, 0, -0.3), .db("brick.gain", "GAIN", 0, 24, 0), .ms("brick.release", "RELEASE", 10, 1000, 80)],
@@ -121,12 +121,12 @@ final class BrickModule: ModuleBase {
 
 final class TransientModule: ModuleBase {
     enum I { static let attack = 0, sustain = 1, output = 2 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.transient", displayName: "TRANSIENT", subtitle: "Transient shaper", category: .dynamics,
         searchTags: ["transient", "attack", "sustain", "drums", "punch"],
         parameters: [.pct("transient.attack", "ATTACK", 0, -100, 100), .pct("transient.sustain", "SUSTAIN", 0, -100, 100), .db("transient.output", "OUTPUT", -12, 12, 0)],
         dryWetIsCorrelated: true, make: { TransientModule(descriptor: TransientModule.descriptor) })
-    private var fast = EnvelopeFollower(), slow = EnvelopeFollower()
+    private var fast = DAWEnvelopeFollower(), slow = DAWEnvelopeFollower()
     private var out: Float = 1
     override func update() {
         fast.set(attack: 0.0005, release: 0.03, sampleRate: sampleRate)
@@ -153,13 +153,13 @@ final class TransientModule: ModuleBase {
 
 final class SilenceModule: ModuleBase {
     enum I { static let threshold = 0, range = 1, attack = 2, hold = 3, release = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.silence", displayName: "SILENCE", subtitle: "Gate / expander", category: .dynamics,
         searchTags: ["gate", "expander", "noise", "silence"],
         parameters: [.db("silence.threshold", "THRESH", -80, 0, -40), .db("silence.range", "RANGE", -80, 0, -60),
                      .ms("silence.attack", "ATTACK", 0.1, 50, 1), .ms("silence.hold", "HOLD", 1, 500, 30), .ms("silence.release", "RELEASE", 5, 1000, 100)],
         dryWetIsCorrelated: true, make: { SilenceModule(descriptor: SilenceModule.descriptor) })
-    private var env = EnvelopeFollower()
+    private var env = DAWEnvelopeFollower()
     private var g: Float = 0, holdLeft = 0, holdFrames = 0
     private var aCoef: Float = 0, rCoef: Float = 0, thr: Float = 0, floorLin: Float = 0
     override func update() {
@@ -191,7 +191,7 @@ final class SilenceModule: ModuleBase {
 
 final class MasterModule: ModuleBase {
     enum I { static let glue = 0, width = 1, air = 2, ceiling = 3, loudness = 4 }
-    static let descriptor = ProcessorDescriptor(
+    static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.master", displayName: "MASTER", subtitle: "Mastering chain: glue, width, air, limiter", category: .dynamics,
         searchTags: ["master", "mastering", "limiter", "loud", "chain", "final"],
         parameters: [.num("master.glue", "GLUE", 0, 10, 3), .pct("master.width", "WIDTH", 100, 0, 200), .db("master.air", "AIR", 0, 6, 1.5),
@@ -200,7 +200,7 @@ final class MasterModule: ModuleBase {
     override var latencySamples: Int { limiter.latencySamples }
     private let glue = GlueModule(descriptor: GlueModule.descriptor)
     private let limiter = BrickModule(descriptor: BrickModule.descriptor)
-    private var air = StereoBiquad()
+    private var air = DAWStereoBiquad()
     override func setup() { glue.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames); limiter.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     override func update() {
         glue.setParameter("glue.threshold", value: Double(-2 - p(I.glue) * 1.8)); glue.setParameter("glue.ratio", value: 2)

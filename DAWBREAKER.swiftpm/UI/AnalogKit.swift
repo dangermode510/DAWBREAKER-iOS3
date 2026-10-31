@@ -32,7 +32,7 @@ enum Analog {
 }
 
 /// A satin platinum plate with fine grain, bevel and a screw in each corner.
-struct PlatinumPlate: View {
+struct DAWPlatinumPlate: View {
     var screws = true
     var corner: CGFloat = 3
     var body: some View {
