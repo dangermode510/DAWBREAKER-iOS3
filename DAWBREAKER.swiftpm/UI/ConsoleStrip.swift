@@ -359,17 +359,28 @@ private struct MasterConsoleBody: View {
             }.frame(height: 140)
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: 110)
-            Text("MONITOR").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-            ColorKnob(value: Binding(get: { monitor }, set: { monitor = $0; if !dim { session.setMonitorLevel($0) } }), color: Analog.cream, size: 40)
             HStack(spacing: 4) {
                 Button { session.flash("MONO CHECK — NOT BUILT YET") } label: { IlluminatedKey(title: "MONO", lit: false, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
                 Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: { IlluminatedKey(title: "DIM", lit: dim, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
             }
-            HStack(spacing: 4) {
-                StripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
-                    .frame(width: 30, height: 120)
-                HStack(spacing: 1) { LEDBar(decibels: meter.leftDecibels, segments: 18, width: 5); LEDBar(decibels: meter.rightDecibels, segments: 18, width: 5) }.frame(height: 120)
+            // Master output is a long fader (not a knob), with the monitor level on its own fader beside it.
+            HStack(alignment: .bottom, spacing: 6) {
+                VStack(spacing: 3) {
+                    HStack(spacing: 4) {
+                        StripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                                   onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
+                            .frame(width: 34, height: 220)
+                        HStack(spacing: 1) { LEDBar(decibels: meter.leftDecibels, segments: 26, width: 5); LEDBar(decibels: meter.rightDecibels, segments: 26, width: 5) }.frame(height: 220)
+                    }
+                    Text("MASTER").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                }
+                VStack(spacing: 3) {
+                    StripFader(decibels: Binding(get: { monitor <= 0.0001 ? -90 : 20 * log10(monitor) },
+                                                 set: { db in monitor = min(1, db <= -89 ? 0 : pow(10, db / 20)); if !dim { session.setMonitorLevel(monitor) } }),
+                               onBegin: {}, onEnd: {})
+                        .frame(width: 26, height: 220)
+                    Text("MON").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                }
             }
             ValueWindow(text: String(format: "%.1f", live.faderDecibels), width: 70)
         }

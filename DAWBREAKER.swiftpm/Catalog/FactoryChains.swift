@@ -23,11 +23,15 @@ struct FactoryChain: Identifiable {
     var preset: ChainPreset {
         var rack = Rack()
         for (i, m) in modules.prefix(Rack.slotCount).enumerated() {
-            guard let d = EffectCatalog.descriptor(for: m.typeID) else { continue }
-            var values = d.defaults
-            for (key, v) in m.values {
-                guard let spec = d.spec(key) else { continue }
-                values[key] = spec.clamped(v)
+            var values = ParameterValues()
+            if let d = EffectCatalog.descriptor(for: m.typeID) {
+                values = d.defaults
+                for (key, v) in m.values {
+                    guard let spec = d.spec(key) else { continue }
+                    values[key] = spec.clamped(v)
+                }
+            } else if StockCatalog.descriptor(for: m.typeID)?.kind != .audioEffect {
+                continue     // stock effects (Red Clip) load with their own defaults
             }
             var slot = RackSlot(source: .internalModule(typeID: m.typeID), parameters: values)
             slot.dryWet = m.dryWet
@@ -97,7 +101,8 @@ enum FactoryChains {
                      modules: [
                         m("danger.desk", ["desk.lf.gain": 3, "desk.lf.freq": 60, "desk.hf.gain": 3, "desk.lmf.gain": -3, "desk.lmf.freq": 400]),
                         m("danger.fast", ["fast.input": 18, "fast.output": -10, "fast.attack": 1.5, "fast.release": 0.4, "fast.ratio": 3], wet: 0.35),
-                        m("danger.glue", ["glue.threshold": -8, "glue.ratio": 2, "glue.attack": 30, "glue.release": 0.3])
+                        m("danger.glue", ["glue.threshold": -8, "glue.ratio": 2, "glue.attack": 30, "glue.release": 0.3]),
+                        m("danger.redclip")
                      ]),
         FactoryChain(id: "drum.punch", folder: "DRUMS", name: "Kick & Snare · Punch",
                      notes: "Transient lift, VCA with slow attack to let the stick through, tape to round it.",
@@ -118,7 +123,8 @@ enum FactoryChains {
                      modules: [
                         m("danger.heat", ["heat.drive": 10, "heat.bias": 55, "heat.tone": 9000, "heat.output": -6]),
                         m("danger.glue", ["glue.threshold": -10, "glue.ratio": 4, "glue.attack": 3, "glue.release": 0.3]),
-                        m("danger.field", ["field.bassmono": 150])
+                        m("danger.field", ["field.bassmono": 150]),
+                        m("danger.redclip")
                      ]),
         // BASS
         FactoryChain(id: "bass.di", folder: "BASS", name: "Bass DI · Opto + Tape",
@@ -183,15 +189,16 @@ enum FactoryChains {
                         m("danger.heritage", ["heritage.highboost": 1.5, "heritage.highf": 6, "heritage.lowboost": 1]),
                         m("danger.glow", ["glow.peak": 8, "glow.gain": 10]),
                         m("danger.field", ["field.width": 110, "field.bassmono": 120]),
-                        m("danger.brick", ["brick.ceiling": -0.3, "brick.gain": 3, "brick.release": 80])
+                        m("danger.brick", ["brick.ceiling": -0.3, "brick.gain": 3, "brick.release": 80]),
+                        m("danger.redclip")
                      ]),
         FactoryChain(id: "master.loud", folder: "MIX BUS & MASTER", name: "Master · Loud & Clean",
-                     notes: "Three-band control, bus glue, clipper into the limiter.",
+                     notes: "Three-band control, bus glue, limiter, Red Clip last.",
                      modules: [
                         m("danger.bandpress", ["bandpress.ratio": 2, "bandpress.lowt": -18, "bandpress.midt": -16, "bandpress.hight": -18]),
                         m("danger.glue", ["glue.threshold": -6, "glue.ratio": 2, "glue.attack": 10, "glue.release": 0.3]),
-                        m("danger.edge", ["edge.drive": 3, "edge.shape": 40, "edge.output": -2]),
-                        m("danger.brick", ["brick.ceiling": -1, "brick.gain": 5, "brick.release": 60])
+                        m("danger.brick", ["brick.ceiling": -1, "brick.gain": 5, "brick.release": 60]),
+                        m("danger.redclip")
                      ]),
         // FX SENDS
         FactoryChain(id: "send.plate", folder: "FX SENDS", name: "Send · Vocal Plate",

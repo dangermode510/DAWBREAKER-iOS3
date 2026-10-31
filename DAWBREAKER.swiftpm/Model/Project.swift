@@ -194,11 +194,28 @@ struct Rack: Codable, Equatable {
         try load(.internalModule(typeID: typeID), into: index)
     }
 
+    /// Red Clip is the clipper that finishes a chain: it always lands last.
+    static let lastInChainTypeIDs: Set<String> = ["danger.redclip"]
+    static func isLastInChain(_ source: PluginSource) -> Bool {
+        if case .internalModule(let id) = source { return lastInChainTypeIDs.contains(id) }
+        return false
+    }
+
     /// Put the effect in the first empty slot; throws `.full` at eight.
+    /// Red Clip goes to the end of the chain instead, and anything added after it is placed
+    /// in front of it, so the clipper stays last. (Dragging a module by hand still wins.)
     @discardableResult
     mutating func add(_ source: PluginSource) throws -> RackSlot {
         guard let i = firstEmptyIndex else { throw RackError.full }
-        return try load(source, into: i)
+        if Rack.isLastInChain(source) {
+            let last = slots.lastIndex { $0 == nil } ?? i
+            return try load(source, into: last)
+        }
+        let slot = try load(source, into: i)
+        if let clip = slots.firstIndex(where: { $0.map { Rack.isLastInChain($0.source) } ?? false }), clip < i {
+            try move(from: i, to: clip)
+        }
+        return slot
     }
 
     @discardableResult
