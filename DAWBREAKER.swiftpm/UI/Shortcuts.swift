@@ -49,8 +49,8 @@ enum ShortcutTable {
         Shortcut(.transport, "Mixer", "m", label: "M"),
         Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
         Shortcut(.transport, "Mute (selected track)", "m", .command, label: "Cmd-M"),
-        Shortcut(.transport, "Editor (Piano Roll / Audio) open / close", "e", label: "E"),
-        Shortcut(.transport, "Library (instruments, MIDI FX, audio FX, apps)", "y", label: "Y"),
+        Shortcut(.transport, "Editor (Piano Roll / Step Sequencer / Audio)", "e", label: "E"),
+        Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
         Shortcut(.transport, "Hide All Plug-in Windows", "v", label: "V"),
@@ -78,7 +78,6 @@ struct ShortcutLayer: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @Binding var showSettings: Bool
-    @Binding var showInspector: Bool
     @Binding var showOpen: Bool
 
     var body: some View {
@@ -120,10 +119,10 @@ struct ShortcutLayer: View {
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }
         case "Mixer": session.toggleMixerPane()
         case "Play Surfaces (Keyboard)": session.togglePlaySurface()
-        case "Editor (Piano Roll / Audio) open / close": session.toggleEditor()
+        case "Editor (Piano Roll / Step Sequencer / Audio)": session.toggleEditor()
         case "Save Project": session.save(); session.flash("SAVED")
-        case "Library (instruments, MIDI FX, audio FX, apps)": session.browserVisible.toggle()
-        case "Inspector (selected track)": showInspector.toggle()
+        case "Browser (Library)": session.toggleBrowser()
+        case "Inspector (selected track)": session.toggleInspector()
         case "Hide All Plug-in Windows": session.hideAllPluginWindows()
         case "Forward 1 bar": session.nudge(bars: 1)
         case "Fast Forward 8 bars": session.nudge(bars: 8)
@@ -139,8 +138,8 @@ struct ShortcutLayer: View {
             if !session.openPluginWindows.isEmpty { session.hideAllPluginWindows() }
             else if session.editorOpen || session.mixerPaneOpen { session.editorOpen = false; session.mixerPaneOpen = false }
             else if session.openRackChannelID != nil { session.closeRack() }
-            else if session.browserVisible { session.browserVisible = false }
-            else { showSettings = false; showInspector = false }
+            else if session.leftPanel != nil { session.leftPanel = nil }
+            else { showSettings = false }
         case "Settings": showSettings.toggle()
         default: break
         }

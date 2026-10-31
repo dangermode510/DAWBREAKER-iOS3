@@ -156,3 +156,6 @@ claimed anywhere.
 - Step Sequencer is no longer a DAW page. It is BreakBoss's editor: a track with BreakBoss as its
   instrument gets PIANO ROLL / STEP SEQUENCER tabs in the Editor pane (E), and loading BreakBoss from
   the Browser asks "Open Step Sequencer / Open BreakBoss". CLIPS/STEP pages removed from code.
+- Left panel is Logic's: Y opens the Browser, I opens the Track Inspector (General / More / Channel
+  sections) in the same panel; one at a time. E is the editor for every track type and resizes with the
+  grabber. Inspector rows not yet wired (MIDI channels, delay, transpose, limits, freeze) say NOT BUILT.

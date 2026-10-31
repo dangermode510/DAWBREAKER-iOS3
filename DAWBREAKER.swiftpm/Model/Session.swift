@@ -33,7 +33,16 @@ final class Session: ObservableObject {
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
     /// The left-hand plug-in browser (Y).
-    @Published var browserVisible = false
+    /// The left panel, like Logic's: Browser (Y) or Inspector (I). One at a time; nil = closed.
+    enum LeftPanel { case browser, inspector }
+    @Published var leftPanel: LeftPanel? = nil
+    var browserVisible: Bool {
+        get { leftPanel == .browser }
+        set { leftPanel = newValue ? .browser : (leftPanel == .browser ? nil : leftPanel) }
+    }
+    var inspectorVisible: Bool { leftPanel == .inspector }
+    func toggleBrowser() { leftPanel = leftPanel == .browser ? nil : .browser }
+    func toggleInspector() { leftPanel = leftPanel == .inspector ? nil : .inspector }
     /// Open AUv3 windows, by instance ID (V hides them all).
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
@@ -43,7 +52,8 @@ final class Session: ObservableObject {
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
     @Published var mixerPaneOpen = false
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
-    @Published var inspectorOpen = true
+    /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
+    @Published var pluginAreaOpen = true
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
     /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
@@ -336,6 +346,10 @@ final class Session: ObservableObject {
 
     func setMonitor(_ channelID: UUID, _ mode: MonitorMode) {
         edit("Monitor \(mode.rawValue)") { $0.update(channelID) { $0.monitor = mode } }
+    }
+
+    func setColor(_ channelID: UUID, _ color: TrackColor) {
+        edit("Track colour") { $0.update(channelID) { $0.color = color } }
     }
 
     func rename(_ channelID: UUID, _ name: String) {

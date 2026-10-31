@@ -17,7 +17,6 @@ struct RootView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showSettings = false
-    @State private var showInspector = false
     @State private var showOpen = false
 
     var body: some View {
@@ -25,27 +24,30 @@ struct RootView: View {
             ControlBar(showSettings: $showSettings, showOpen: $showOpen)
             Rectangle().fill(Hardware.seam).frame(height: 1)
             HStack(spacing: 0) {
-                if session.browserVisible {
-                    BrowserPanel(registry: session.plugins)
-                        .frame(width: session.browserWidth)
-                        .transition(.move(edge: .leading))
-                    Grabber(axis: .vertical,
-                            onDrag: { dx in session.browserWidth = min(max(session.browserWidth + dx, 240), 560) },
-                            onDoubleTap: { session.browserVisible = false })
+                if let panel = session.leftPanel {
+                    Group {
+                        switch panel {
+                        case .browser: BrowserPanel(registry: session.plugins)
+                        case .inspector: TrackInspectorPanel()
+                        }
+                    }
+                    .frame(width: session.browserWidth)
+                    .transition(.move(edge: .leading))
+                    Rectangle().fill(Hardware.seam).frame(width: 1)
                 }
                 VStack(spacing: 0) {
                     TracksAreaView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Grabber(axis: .horizontal,
                             onDrag: { dy in session.bottomPaneHeight = min(max(session.bottomPaneHeight - dy, 140), 900) },
-                            onDoubleTap: { session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.inspectorOpen.toggle() })
+                            onDoubleTap: { session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.pluginAreaOpen.toggle() })
                     if session.editorOpen {
                         EditorPaneView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
                     } else if session.playSurfaceOpen {
                         PlaySurfaceView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
                     } else if session.mixerPaneOpen {
                         MixerView().frame(height: session.bottomPaneHeight).transition(.move(edge: .bottom))
-                    } else if session.inspectorOpen {
+                    } else if session.pluginAreaOpen {
                         VStack(spacing: 0) {
                             InspectorStrip()
                             PluginAreaView()
@@ -58,7 +60,7 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             Rectangle().fill(Hardware.seam).frame(height: 1)
-            BottomToolbar(showInspector: $showInspector)
+            BottomToolbar()
         }
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -71,13 +73,8 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        .background(ShortcutLayer(showSettings: $showSettings, showInspector: $showInspector, showOpen: $showOpen))
+        .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
-        .sheet(isPresented: $showInspector) {
-            if let id = session.selectedChannelID {
-                TrackInspectorView(channelID: id).environmentObject(session)
-            }
-        }
         .sheet(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
             PluginWindowView(instanceID: item.id).environmentObject(session)
@@ -488,15 +485,14 @@ private struct ModuleLevelLampRow: View {
 // MARK: - Bottom toolbar
 
 private struct BottomToolbar: View {
-    @Binding var showInspector: Bool
     @EnvironmentObject var session: Session
 
     var body: some View {
         HStack(spacing: 6) {
-            tool("music.note.list", lit: session.browserVisible, tint: Hardware.capAmber) { session.browserVisible.toggle() }
-            tool("slider.horizontal.3", lit: session.mixerPaneOpen, tint: Hardware.capBlue) { session.toggleMixerPane() }
-            tool("info.circle", lit: session.inspectorOpen && !session.mixerPaneOpen && !session.editorOpen && !session.playSurfaceOpen, tint: Hardware.capAmber) {
-                session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.inspectorOpen.toggle()
+            tool("music.note.list", lit: session.browserVisible, tint: Hardware.capAmber) { session.toggleBrowser() }
+            tool("info.circle", lit: session.inspectorVisible, tint: Hardware.capAmber) { session.toggleInspector() }
+            tool("powerplug", lit: session.pluginAreaOpen && !session.mixerPaneOpen && !session.editorOpen && !session.playSurfaceOpen, tint: Hardware.capAmber) {
+                session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.pluginAreaOpen.toggle()
             }
             Spacer()
             tool("pencil", lit: session.editorOpen, tint: Hardware.capGreen) { session.toggleEditor() }

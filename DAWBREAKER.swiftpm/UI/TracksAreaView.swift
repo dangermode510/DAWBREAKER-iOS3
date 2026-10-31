@@ -256,7 +256,7 @@ private struct TrackHeaderRow: View {
                         .font(.system(size: 11, weight: .semibold)).foregroundStyle(Color.black.opacity(0.85))
                         .frame(width: 24, height: 20)
                         .background(RoundedRectangle(cornerRadius: 4).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
-                        .onTapGesture { session.select(track.id); session.inspectorOpen = true }
+                        .onTapGesture { session.select(track.id); session.leftPanel = .inspector }
                 }
             }
             .padding(.horizontal, 8)
