@@ -274,14 +274,17 @@ def next_build(floor):
 def team_id():
     """The Team ID, read from the app's bundle ID (its seed ID is the team's App ID prefix).
     Printed alone on stdout."""
-    status, js = call("GET", f"/v1/bundleIds?filter[identifier]={BUNDLE_ID}&fields[bundleIds]=identifier,seedId&limit=20")
+    # Every bundle ID on the team carries the same seed (the Team ID), so any registered one
+    # will do: the app's own if it exists, else the first on the account (MS26, Red Clip...).
+    status, js = call("GET", "/v1/bundleIds?fields[bundleIds]=identifier,seedId&limit=200")
     if status != 200:
         say("error", "Team ID", f"Couldn't read the bundle IDs: HTTP {status} {problem(js)}")
         sys.exit(1)
-    seeds = [b["attributes"].get("seedId") for b in js.get("data", [])
-             if b["attributes"].get("identifier") == BUNDLE_ID and b["attributes"].get("seedId")]
+    items = [b["attributes"] for b in js.get("data", []) if b["attributes"].get("seedId")]
+    own = [b["seedId"] for b in items if b.get("identifier") == BUNDLE_ID]
+    seeds = own or [b["seedId"] for b in items]
     if not seeds:
-        say("error", "Team ID", f"No bundle ID {BUNDLE_ID} on this team; set APPLE_TEAM_ID instead.")
+        say("error", "Team ID", "No bundle IDs on this team yet; set APPLE_TEAM_ID (developer.apple.com › Membership) instead.")
         sys.exit(1)
     print(seeds[0])
 
