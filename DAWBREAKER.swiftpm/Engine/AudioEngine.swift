@@ -993,7 +993,8 @@ final class AudioEngine {
         guard playing else { return }
         positionFrames += Int64(frames)
         if loopEnabled && loopEndFrames > loopStartFrames && positionFrames >= loopEndFrames {
-            positionFrames = loopStartFrames + (positionFrames - loopEndFrames)
+            let span = loopEndFrames - loopStartFrames
+            positionFrames = loopStartFrames + (positionFrames - loopEndFrames) % span
         }
     }
 

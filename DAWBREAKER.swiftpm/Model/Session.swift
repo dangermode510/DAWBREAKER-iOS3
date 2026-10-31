@@ -1328,7 +1328,16 @@ final class Session: ObservableObject {
 
     // MARK: Transport
 
-    func play() { engine.post(.play) }
+    /// Play. With Cycle on and the playhead outside the cycle, playback starts at the cycle start
+    /// (Logic does the same). A take's count-in position is left alone (it sits just before the cycle).
+    func play() {
+        let tr = project.transport
+        let pos = engine.publishedTransport.positionBeats
+        if tr.loopEnabled && !takeInProgress && (pos < tr.loopStartBeats || pos >= tr.loopEndBeats) {
+            engine.post(.locate(beats: tr.loopStartBeats))
+        }
+        engine.post(.play)
+    }
     func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
     func stop() {
         engine.post(.stop)
