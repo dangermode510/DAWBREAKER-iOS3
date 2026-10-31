@@ -3,6 +3,7 @@ import AVFoundation
 import AudioToolbox
 import Combine
 import Foundation
+import UIKit
 
 // MARK: - What is installed on this iPad
 //
@@ -30,13 +31,25 @@ final class PluginRegistry: ObservableObject {
     @Published private(set) var totalCount = 0
     @Published private(set) var lastScan: Date? = nil
 
-    private var observer: NSObjectProtocol?
+    private var observers: [NSObjectProtocol] = []
 
     init() {
         rescan()
-        observer = NotificationCenter.default.addObserver(
+        observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioUnitComponentManager.registrationsChangedNotification, object: nil, queue: .main
-        ) { [weak self] _ in self?.rescan() }
+        ) { [weak self] _ in self?.rescan() })
+        // iPadOS can hand back an empty list on the very first query, before the audio session
+        // is up and the extension registry has woken. Look again once the engine is running,
+        // and every time the app comes back to the front (e.g. after installing a plug-in).
+        observers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in self?.rescan() })
+        for delay in [1.0, 4.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, self.totalCount == 0 else { return }
+                self.rescan()
+            }
+        }
     }
 
     /// Danger Audio's own apps installed as AUv3s (MS26, BreakBoss, Red Clip, Console E, CPTP).
