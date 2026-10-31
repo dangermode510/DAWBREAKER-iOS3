@@ -391,6 +391,9 @@ final class Session: ObservableObject {
         }
         guard let rid = regionID else { return }
         recordRegionID = rid
+        // Read everything from `self` BEFORE the in-place update: touching `project` (beatsPerBar
+        // reads it) inside its own mutation is a Swift exclusivity violation and aborts the app.
+        let beatsPerBar = self.beatsPerBar
         project.update(trackID) { t in
             t.update(region: rid) { r in
                 let note = MidiNote(pitch: pitch, startBeats: start - r.startBeats + r.offsetBeats, lengthBeats: end - start, velocity: velocity)
@@ -1136,16 +1139,18 @@ final class Session: ObservableObject {
 
     /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
     func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        // Snap first: snapBeat reads `project`, which must not happen inside project.update.
+        let left = leftEdgeTo.map { snapBeat($0) }, right = rightEdgeTo.map { snapBeat($0) }
         func apply(_ r: inout Region) {
-            if let x = leftEdgeTo {
-                let newStart = min(snapBeat(x), r.endBeats - Region.minimumLengthBeats)
+            if let x = left {
+                let newStart = min(x, r.endBeats - Region.minimumLengthBeats)
                 let delta = newStart - r.startBeats
                 r.startBeats = newStart
                 r.lengthBeats -= delta
                 r.offsetBeats = max(0, r.offsetBeats + delta)
             }
-            if let x = rightEdgeTo {
-                r.lengthBeats = max(Region.minimumLengthBeats, snapBeat(x) - r.startBeats)
+            if let x = right {
+                r.lengthBeats = max(Region.minimumLengthBeats, x - r.startBeats)
             }
         }
         if commit {
@@ -1159,10 +1164,11 @@ final class Session: ObservableObject {
 
     /// Loop tool: drag the upper-right handle; the content repeats to fill the length.
     func loopRegion(_ id: UUID, trackID: UUID, rightEdgeTo: Double, commit: Bool) {
+        let end = snapBeat(rightEdgeTo)      // before the update (exclusivity)
         func apply(_ r: inout Region) {
             if !r.looped { r.loopLengthBeats = r.lengthBeats }   // one repeat = the length before looping
             r.looped = true
-            r.lengthBeats = max(Region.minimumLengthBeats, snapBeat(rightEdgeTo) - r.startBeats)
+            r.lengthBeats = max(Region.minimumLengthBeats, end - r.startBeats)
         }
         if commit {
             edit("Loop region") { $0.update(trackID) { $0.update(region: id, apply) } }
