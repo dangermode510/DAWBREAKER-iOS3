@@ -593,6 +593,10 @@ private struct PluginAreaView: View {
         .frame(width: 220, height: 160)
         .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5))))
         .opacity(bypassed ? 0.6 : 1)
+        // Double-tap anywhere on the card opens the plug-in: the AUv3's own interface, or the
+        // Danger Audio instrument / effect page.
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture(count: 2) { session.openPluginWindow(instance) }
     }
 }
 
