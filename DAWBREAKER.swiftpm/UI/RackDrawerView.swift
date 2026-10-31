@@ -65,6 +65,7 @@ struct RackDrawerView: View {
         }
         .padding(.vertical, 10)
         }
+        .scrollDisabled(reordering)
         .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
@@ -297,10 +298,15 @@ struct RackDrawerView: View {
                 openBrowser(kind: section, slot: i)
             } else {
                 selectedSlot = i
-                session.rackBank = i / 4
             }
         }
-        .gesture(reorderDrag(from: i, enabled: slot != nil))
+        // Hold a loaded card to start reordering; then drag any card straight away.
+        .onLongPressGesture(minimumDuration: 0.35) {
+            guard slot != nil, !reordering else { return }
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            withAnimation { reordering = true; wiggle = true }
+        }
+        .highPriorityGesture(reorderDrag(from: i), including: reordering && slot != nil ? .all : .subviews)
         .overlay(alignment: .topTrailing) {
             if slot != nil && !reordering {
                 Menu { slotMenu(i, slot) } label: {
@@ -315,6 +321,8 @@ struct RackDrawerView: View {
         Group {
             if let slot {
                 Button("Replace…") { openBrowser(kind: section, slot: i) }
+                if i > 0 { Button("Move left") { move(from: i, to: neighbour(of: i, step: -1) ?? i - 1) } }
+                if i < Rack.slotCount - 1 { Button("Move right") { move(from: i, to: neighbour(of: i, step: 1) ?? i + 1) } }
                 Button(slot.bypassed ? "Enable" : "Bypass") {
                     if isMidi { session.setMidiBypass(channelID: channelID, at: i, !slot.bypassed) }
                     else { session.setBypass(channelID: channelID, at: i, !slot.bypassed) }
@@ -341,50 +349,51 @@ struct RackDrawerView: View {
         }
     }
 
-    /// Hold a loaded card (~0.35 s): the rack wiggles; drag it over another slot to move it there.
-    private func reorderDrag(from: Int, enabled: Bool) -> some Gesture {
-        LongPressGesture(minimumDuration: reordering ? 0.01 : 0.35)
-            .onEnded { _ in
-                guard enabled else { return }
-                if !reordering {
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                    withAnimation { reordering = true; wiggle = true }
-                }
-            }
-            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .named("slotRow")))
-            .onChanged { value in
-                guard enabled, case .second(true, let drag?) = value else { return }
-                let g = drag
+    /// While reordering: drag a card over another slot and let go to move it there.
+    private func reorderDrag(from: Int) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named("slotRow"))
+            .onChanged { g in
                 if dragFrom == nil { dragFrom = from }
                 dragX = g.translation.width
                 // Cards share the row width evenly; work out which one is under the finger.
                 let usable = max(rowWidth - 24, 1)
                 let cardW = usable / CGFloat(Rack.slotCount)
-                let x = g.location.x - 12
-                dragTo = max(0, min(Rack.slotCount - 1, Int(x / cardW)))
+                dragTo = max(0, min(Rack.slotCount - 1, Int((g.location.x - 12) / cardW)))
             }
             .onEnded { _ in
-                if let f = dragFrom, let t = dragTo, f != t {
-                    if isMidi { session.moveMidiEffect(channelID: channelID, from: f, to: t) }
-                    else { session.moveEffect(channelID: channelID, from: f, to: t) }
-                    selectedSlot = t
-                    session.rackBank = t / 4
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                }
+                if let f = dragFrom, let t = dragTo, f != t { move(from: f, to: t) }
                 withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
             }
     }
 
+    /// One move, from the drag, the ◀ ▶ keys over each face, or the card menu.
+    private func move(from f: Int, to t: Int) {
+        guard f != t, (0..<Rack.slotCount).contains(t) else { return }
+        if isMidi { session.moveMidiEffect(channelID: channelID, from: f, to: t) }
+        else { session.moveEffect(channelID: channelID, from: f, to: t) }
+        selectedSlot = t
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// Next loaded slot to the left / right (empty slots are skipped over).
+    private func neighbour(of i: Int, step: Int) -> Int? {
+        var j = i + step
+        while (0..<Rack.slotCount).contains(j) {
+            if summary(j) != nil { return j }
+            j += step
+        }
+        return nil
+    }
+
     // MARK: Cavity with module faces
 
+    /// Every position 1-8 side by side at full size, scrolling sideways. Approved faces keep
+    /// their own proportions at the drawer's height; empty positions stay narrow.
     private var cavity: some View {
-        let bankStart = session.rackBank * 4
-        let indices = Array(bankStart..<min(bankStart + 4, Rack.slotCount))
         let isFull = isMidi ? (track?.midiRack.isFull ?? false) : (track?.rack.isFull ?? false)
         return VStack(spacing: 6) {
             HStack {
-                SquareSwitch(title: "1-4", isOn: session.rackBank == 0, onColor: sectionColor, width: 44) { session.rackBank = 0 }
-                SquareSwitch(title: "5-8", isOn: session.rackBank == 1, onColor: sectionColor, width: 44) { session.rackBank = 1 }
+                EngravedLabel(text: "SIGNAL FLOW 1 → 8 · HOLD A SLOT CARD OR USE ◀ ▶ TO REORDER", size: 8, color: Hardware.dim)
                 Spacer()
                 if isFull {
                     EngravedLabel(text: "8 OF 8 LOADED — REPLACE OR REMOVE TO CHANGE", size: 8, color: Hardware.amber)
@@ -396,19 +405,65 @@ struct RackDrawerView: View {
             }
             .padding(.horizontal, 12)
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(Hardware.rail)
-                HStack { rackRail; Spacer(); rackRail }
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(indices, id: \.self) { index in
-                        face(at: index)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: true) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(0..<Rack.slotCount, id: \.self) { index in
+                            VStack(spacing: 4) {
+                                moveBar(index)
+                                face(at: index)
+                                    .frame(width: faceWidth(at: index), height: session.rackFaceHeight + 96)
+                            }
+                            .id(index)
+                        }
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 26)
-                .padding(.vertical, 10)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+                .onChange(of: selectedSlot) { s in
+                    if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
+                }
             }
-            .frame(height: session.rackFaceHeight + 110)
+            .frame(height: session.rackFaceHeight + 96 + 50)
             .padding(.horizontal, 12)
+        }
+    }
+
+    /// ◀ n ▶ over each loaded face: one tap moves the module one place along the chain.
+    @ViewBuilder private func moveBar(_ i: Int) -> some View {
+        if summary(i) != nil {
+            HStack(spacing: 6) {
+                Button { if let j = neighbour(of: i, step: -1) ?? (i > 0 ? i - 1 : nil) { move(from: i, to: j) } } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 20)
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
+                }.buttonStyle(.plain).disabled(i == 0)
+                Text("\(i + 1)").font(Hardware.label(10)).foregroundStyle(sectionColor)
+                Button { if let j = neighbour(of: i, step: 1) ?? (i < Rack.slotCount - 1 ? i + 1 : nil) { move(from: i, to: j) } } label: {
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 20)
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
+                }.buttonStyle(.plain).disabled(i == Rack.slotCount - 1)
+            }
+            .foregroundStyle(Hardware.cream)
+            .frame(height: 22)
+        } else {
+            Color.clear.frame(height: 22)
+        }
+    }
+
+    /// Natural width of the face in slot `index` at the drawer's face height.
+    private func faceWidth(at index: Int) -> CGFloat {
+        let h = session.rackFaceHeight
+        if isMidi { return summary(index) == nil ? 120 : 380 }
+        guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return 120 }
+        switch slot.source {
+        case .internalModule(let id):
+            if id == TrimProcessor.descriptor.typeID { return 320 }
+            if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
+            if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
+            return 470
+        case .auv3:
+            return 460
         }
     }
 

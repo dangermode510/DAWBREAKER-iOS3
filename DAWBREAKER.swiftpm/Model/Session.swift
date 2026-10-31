@@ -94,8 +94,8 @@ final class Session: ObservableObject {
     @Published var playHeight: Double = 200
     @Published var mixerHeight: Double = 560
     /// The rack drawer inside the Mixer (above the strips), and the module-face height it gives.
-    @Published var rackDrawerHeight: Double = 520
-    var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 230))) }
+    @Published var rackDrawerHeight: Double = 640
+    var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 330))) }
     @Published var browserWidth: Double = 300
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
     @Published var headerWidth: Double = 560
