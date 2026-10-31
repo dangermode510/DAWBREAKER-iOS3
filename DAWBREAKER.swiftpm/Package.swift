@@ -17,7 +17,7 @@ let package = Package(
             bundleIdentifier: "com.tabdanger.DAWBREAKER",
             displayVersion: "0.1.0",
             bundleVersion: "1",
-            appIcon: .placeholder(icon: .music),
+            appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.orange),
             supportedDeviceFamilies: [.pad],
             supportedInterfaceOrientations: [
