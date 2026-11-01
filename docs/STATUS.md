@@ -451,3 +451,4 @@ claimed anywhere.
 - Lower docks (Editor · Plug-ins · Mixer): each drag bar is the border with the window directly above it; dragging trades height between those two only (one grows exactly as the other shrinks), stopping at either one's 120 pt minimum. The top bar borders the Tracks area, which takes the rest.
 - Left side: the Library | Inspector border trades width between them; the border next to the Tracks area sets that panel's width (within the 45 % limit).
 - Self-test: border trade, minimum stop and conserved total, Library | Inspector trade.
+- User decision (A): Play Surfaces and the button rail run the full screen width along the bottom, under the Library / Inspector; Play Surfaces stays below the rail. (Already how it's built; no code change.)
