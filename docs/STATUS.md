@@ -380,3 +380,8 @@ claimed anywhere.
 
 ## AUv3 app icons in the browser — WRITTEN, NOT BUILT
 - Browser → AUv3 Instruments / MIDI FX / Effects: each developer folder shows that developer's app icon, and each plug-in row shows its own app icon (from the system's Audio Unit registry; cached across rescans). A plain folder/symbol shows only when an app supplies no icon.
+
+## Crash fix: adding an AUv3 (stack overflow) — WRITTEN, NOT BUILT
+- Crash log 2026-10-31 23:24 (EXC_BAD_ACCESS, stack guard, main thread, endless recursion from a button tap).
+- Cause: loading a unit reported `.loading` immediately; that rebuilt the engine graph before the new unit was registered, so the rebuild created and loaded another unit, which rebuilt again, forever.
+- Fix (`AudioEngine.unit(for:…)`): register the unit before loading; ignore `.loading`; rebuild only when a load finishes, on the next run-loop turn.

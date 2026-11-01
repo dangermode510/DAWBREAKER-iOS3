@@ -203,10 +203,17 @@ final class AudioEngine {
     private func unit(for instanceID: UUID, component: AUv3Component, kind: PluginKind, savedState: Data?) -> AUv3Unit {
         if let u = units[instanceID], u.component == component { return u }
         let u = AUv3Unit(component: component, kind: kind, maximumFrames: AudioEngine.maximumFrames)
-        u.stateChanged = { [weak self] _ in self?.pluginStateChanged?() }
+        // Register the unit BEFORE loading it, and only rebuild on a finished load (ready /
+        // missing / failed), on the next run-loop turn. Loading reports `.loading` at once; when
+        // that rebuilt the graph before the unit was registered, the rebuild made a new unit,
+        // which loaded, which rebuilt… until the main thread ran out of stack (crash on add).
+        units[instanceID] = u
+        u.stateChanged = { [weak self] state in
+            if case .loading = state { return }
+            DispatchQueue.main.async { self?.pluginStateChanged?() }
+        }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: savedState, installed: installed)
-        units[instanceID] = u
         return u
     }
 
