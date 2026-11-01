@@ -408,3 +408,7 @@ claimed anywhere.
   - GATE / COMP reduction LEDs, HEADROOM, L / R 10-LED ladders with clip, PK dBFS readouts (from the DSP meter mailbox, 30 Hz).
   - Output fader: the cap slides along the printed −24…+12 scale (down to −48 at the bottom).
 - Shown in the plug-in window and directly in the rack bay (bay width follows the panel's proportions).
+
+## MIDI recording fixes — WRITTEN, NOT BUILT
+- Recorded notes re-firing / choking the held note: the player kept its event INDEX when the plan was rebuilt (every recorded note rebuilds it), so after an insert it replayed events already played. It now re-seeks by beat whenever the plan changes while playing.
+- First note of the take lost: note-ons a hair before the record start (end of the count-in) were dropped. Notes up to one beat early are now kept and placed on the start beat; earlier count-in playing is still ignored.

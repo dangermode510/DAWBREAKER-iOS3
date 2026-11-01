@@ -105,6 +105,7 @@ final class MidiTrackPlayer {
     let recordRing = BeatEventRing()
 
     private var cursor = 0
+    private var lastPlan: ObjectIdentifier? = nil
     private var lastBlockEnd = -1.0
     private var wasPlaying = false
     /// Notes the plan has sounding (so stop / seek can release them).
@@ -148,8 +149,12 @@ final class MidiTrackPlayer {
                 let sounded = scaleMask != 0 ? MusicScale.snap(pressed, mask: scaleMask) : pressed
                 liveMap[pressed] = Int16(sounded)
                 emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(sounded), e.b2)
-                if host.recording && host.playing && b0 >= host.recordFromBeat {
-                    recordRing.push(beat: b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0), status: 0x90, data1: UInt8(sounded), data2: e.b2)
+                // Notes played up to one beat early (a hair before the downbeat at the end of the
+                // count-in) are kept and placed on the first beat, like Logic; earlier count-in
+                // playing is not recorded.
+                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+                if host.recording && host.playing && at >= host.recordFromBeat - 1 {
+                    recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: UInt8(sounded), data2: e.b2)
                 }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
@@ -157,7 +162,8 @@ final class MidiTrackPlayer {
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
                 if host.recording && host.playing {
-                    recordRing.push(beat: b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0), status: 0x80, data1: UInt8(sounded), data2: 0)
+                    let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+                    recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
                 }
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
                 releaseLive(out, &n, capacity: capacity, frame: frame)
@@ -178,7 +184,13 @@ final class MidiTrackPlayer {
             // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
             releasePlan(out, &n, capacity: capacity, frame: 0)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+        } else if ObjectIdentifier(plan) != lastPlan {
+            // A new plan (a note was just recorded, or the region was edited) while playing: find
+            // our place in it BY BEAT. Keeping the old index replayed notes already played — a
+            // just-recorded note fired again behind the playhead and choked the one being held.
+            cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
         }
+        lastPlan = ObjectIdentifier(plan)
         wasPlaying = true
         let events = plan.events
         while cursor < events.count {
