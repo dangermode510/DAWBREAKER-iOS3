@@ -16,14 +16,44 @@ import UIKit
 //   leds/lcd — drawn into the printed windows from telemetry
 // Every control binds to the module's ParameterID through the session, like every other knob.
 
-struct FaceKnob { let id: ParameterID; let x: CGFloat; let y: CGFloat; let r: CGFloat; var printed: Double = 0.5 }
-struct FaceButton { let id: ParameterID; let x: CGFloat; let y: CGFloat; let w: CGFloat; let h: CGFloat; var value: Double = 1; var printedLit = false }
+struct FaceKnob {
+    let id: ParameterID; let x: CGFloat; let y: CGFloat; let r: CGFloat; var printed: Double = 0.5
+    /// Measured angle of the printed pointer (degrees, 0 = up, clockwise). When set, the cap
+    /// turns to (value angle − printed angle): continuous knobs sweep −135…+135, selectors
+    /// land on `stops` (their printed choices) or spread evenly over the same sweep.
+    var angle: Double? = nil
+    var stops: [Double]? = nil
+}
+struct FaceButton {
+    let id: ParameterID; let x: CGFloat; let y: CGFloat; let w: CGFloat; let h: CGFloat; var value: Double = 1; var printedLit = false
+    /// A sync switch on a stepped parameter: lit when the value isn't 0 (FREE); a tap goes
+    /// between 0 and this step.
+    var onStep: Int? = nil
+}
 struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat }
 struct FaceNeedle {
-    enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch }
+    enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch, pitchCents }
     let pivot: CGPoint; let low: CGPoint; let high: CGPoint; let source: Source; var color: Color = Color(red: 0.12, green: 0.1, blue: 0.08)
+    /// The meter window (normalized): the needle is only drawn inside it.
+    var clip: CGRect? = nil
 }
 struct FacePointer { let y0: CGFloat; let y1: CGFloat; let x0: CGFloat; let x1: CGFloat; let lo: Double; let hi: Double }
+
+/// A printed mechanism that turns: tape-echo spools and rollers, REEL's two reels.
+struct FaceRotor {
+    enum Kind { case tapeEchoSpool, tapeEchoRoller, reelSupply, reelTakeUp }
+    let center: CGPoint; let r: CGFloat; let kind: Kind
+}
+
+/// Live displays drawn into the 500-series art.
+enum FaceExtra {
+    case gateLamp(CGPoint, r: CGFloat)                                 // SILENCE
+    case steps([CGPoint], lit: CGPoint, unlit: CGPoint, size: CGFloat)  // PULSE FX: 16 keys
+    case noteWindow(CGRect, dark: Bool)                                 // TUNE (dark glass) / TUNER (cream window)
+    case scope(CGRect)                                                  // SCOPE graticule
+    case rotors([FaceRotor])
+    case vinyl(image: String, center: CGPoint, r: CGFloat)              // REEL in VINYL mode
+}
 
 struct FaceLayout {
     let image: String
@@ -36,12 +66,13 @@ struct FaceLayout {
     var ledColumn: CGRect? = nil            // gain reduction LEDs (normalized rect)
     var lcd: CGRect? = nil                   // numeric readout window
     var lamps: [(CGPoint, ParameterID?)] = []  // small LEDs: lit by a toggle, or by activity when nil
+    var extras: [FaceExtra] = []
 
     static func n(_ px: CGFloat, _ py: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGPoint { CGPoint(x: px / w, y: py / h) }
 }
 
 enum ApprovedFaces {
-    static func layout(for typeID: String) -> FaceLayout? { all[typeID] }
+    static func layout(for typeID: String) -> FaceLayout? { all[typeID] ?? series500[typeID] }
 
     static let all: [String: FaceLayout] = {
         var m: [String: FaceLayout] = [:]
@@ -184,7 +215,8 @@ enum ApprovedFaces {
         var found: UIImage? = UIImage(named: name)
         if found == nil {
             for bundle in [Bundle.main] + Bundle.allBundles {
-                if let url = bundle.url(forResource: name, withExtension: "png") ?? bundle.url(forResource: name, withExtension: "png", subdirectory: "FXFaces"),
+                if let url = bundle.url(forResource: name, withExtension: "png") ?? bundle.url(forResource: name, withExtension: "png", subdirectory: "FXFaces")
+                    ?? bundle.url(forResource: name, withExtension: "jpg") ?? bundle.url(forResource: name, withExtension: "jpg", subdirectory: "FXFaces"),
                    let img = UIImage(contentsOfFile: url.path) { found = img; break }
             }
         }
@@ -198,49 +230,72 @@ enum ApprovedFaces {
 struct ApprovedFaceView: View {
     let instanceID: UUID
     let layout: FaceLayout
-    let descriptor: ProcessorDescriptor
+    let parameters: [ParameterSpec]
     var height: CGFloat = 520
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
+    init(instanceID: UUID, layout: FaceLayout, descriptor: ProcessorDescriptor, height: CGFloat = 520) {
+        self.instanceID = instanceID; self.layout = layout; self.parameters = descriptor.parameters; self.height = height
+    }
+    init(instanceID: UUID, layout: FaceLayout, parameters: [ParameterSpec], height: CGFloat = 520) {
+        self.instanceID = instanceID; self.layout = layout; self.parameters = parameters; self.height = height
+    }
+
+    private func spec(_ id: ParameterID) -> ParameterSpec? { parameters.first { $0.id == id } }
+
+    /// REEL shows its record face in VINYL mode.
+    private var imageName: String {
+        for e in layout.extras {
+            if case .vinyl(let image, _, _) = e, session.live(instance: instanceID, parameter: "reel.type").value >= 0.5 { return image }
+        }
+        return layout.image
+    }
+
     var body: some View {
         let scale = height / layout.size.height
         let W = layout.size.width * scale, H = height
+        let size = CGSize(width: W, height: H)
         let meter = clock.meter(module: instanceID)
+        let name = imageName
         ZStack(alignment: .topLeading) {
-            if let ui = ApprovedFaces.image(layout.image) {
+            if let ui = ApprovedFaces.image(name) {
                 Image(uiImage: ui).resizable().frame(width: W, height: H)
+                // Moving mechanisms first, so knobs and keys sit above them.
+                ForEach(Array(layout.extras.enumerated()), id: \.offset) { _, e in
+                    FaceExtraView(extra: e, instanceID: instanceID, image: ui, size: size, meter: meter, vinylMode: name != layout.image)
+                }
                 ForEach(Array(layout.knobs.enumerated()), id: \.offset) { _, k in
-                    if let spec = descriptor.spec(k.id) {
-                        FaceKnobView(knob: k, spec: spec, live: session.live(instance: instanceID, parameter: k.id), image: ui, size: CGSize(width: W, height: H),
+                    if let spec = spec(k.id) {
+                        FaceKnobView(knob: k, spec: spec, live: session.live(instance: instanceID, parameter: k.id), image: ui, size: size,
                                      set: { session.setParameter(instance: instanceID, k.id, value: $0) },
                                      begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
                 }
                 ForEach(Array(layout.sliders.enumerated()), id: \.offset) { _, s in
-                    if let spec = descriptor.spec(s.id) {
-                        FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id), image: ui, size: CGSize(width: W, height: H),
+                    if let spec = spec(s.id) {
+                        FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id), image: ui, size: size,
                                        set: { session.setParameter(instance: instanceID, s.id, value: $0) },
                                        begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
                 }
             } else {
                 Rectangle().fill(Hardware.panel).frame(width: W, height: H)
-                    .overlay(Text("FACE ART MISSING: \(layout.image)").font(Hardware.label(9)).foregroundStyle(Hardware.amber))
+                    .overlay(Text("FACE ART MISSING: \(name)").font(Hardware.label(9)).foregroundStyle(Hardware.amber))
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
-                FaceButtonView(button: b, spec: descriptor.spec(b.id), live: session.live(instance: instanceID, parameter: b.id), size: CGSize(width: W, height: H)) { v in
+                FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id), size: size) { v in
                     session.beginGesture(); session.setParameter(instance: instanceID, b.id, value: v); session.endGesture(label: b.id.rawValue)
                 }
             }
             ForEach(Array(layout.needles.enumerated()), id: \.offset) { _, n in
-                FaceNeedleView(needle: n, meter: meter, size: CGSize(width: W, height: H))
+                FaceNeedleView(needle: n, meter: meter, size: size)
             }
-            if let p = layout.pointer { FacePointerView(pointer: p, meter: meter, size: CGSize(width: W, height: H)) }
-            if let r = layout.ledColumn { FaceLEDColumn(rect: r, meter: meter, size: CGSize(width: W, height: H)) }
-            if let r = layout.lcd { FaceLCD(rect: r, meter: meter, size: CGSize(width: W, height: H)) }
+            if let p = layout.pointer { FacePointerView(pointer: p, meter: meter, size: size) }
+            if let r = layout.ledColumn { FaceLEDColumn(rect: r, meter: meter, size: size) }
+            if let r = layout.lcd { FaceLCD(rect: r, meter: meter, size: size) }
             ForEach(Array(layout.lamps.enumerated()), id: \.offset) { _, lamp in
-                FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: CGSize(width: W, height: H))
+                FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: size)
             }
         }
         .frame(width: W, height: H)
@@ -264,7 +319,16 @@ private struct FaceKnobView: View {
     var body: some View {
         let c = CGPoint(x: knob.x * size.width, y: knob.y * size.height)
         let r = knob.r * size.width
-        let delta = (spec.normalized(live.value) - knob.printed) * 270
+        let delta: Double = {
+            guard let printedAngle = knob.angle else { return (spec.normalized(live.value) - knob.printed) * 270 }
+            if spec.unit == .steps {
+                let count = max(1, spec.stepNames.count)
+                let i = min(count - 1, max(0, Int(live.value.rounded())))
+                if let stops = knob.stops, stops.indices.contains(i) { return stops[i] - printedAngle }
+                return (count == 1 ? 0 : -135 + Double(i) / Double(count - 1) * 270) - printedAngle
+            }
+            return (-135 + spec.normalized(live.value) * 270) - printedAngle
+        }()
         Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
             .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
             .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
@@ -324,8 +388,8 @@ private struct FaceButtonView: View {
     let set: (Double) -> Void
 
     var body: some View {
-        let isStep = spec?.unit == .steps
-        let on = isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5
+        let isStep = spec?.unit == .steps && button.onStep == nil
+        let on = button.onStep != nil ? Int(live.value.rounded()) != 0 : (isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5)
         let rect = CGRect(x: (button.x - button.w / 2) * size.width, y: (button.y - button.h / 2) * size.height, width: button.w * size.width, height: button.h * size.height)
         ZStack {
             if on && !button.printedLit {
@@ -342,13 +406,15 @@ private struct FaceButtonView: View {
         Rectangle().fill(Color.white.opacity(0.001))
             .frame(width: max(44, rect.width), height: max(44, rect.height))
             .position(x: rect.midX, y: rect.midY)
-            .onTapGesture { set(isStep ? button.value : (on ? 0 : 1)) }
+            .onTapGesture {
+                if let step = button.onStep { set(on ? 0 : Double(step)) } else { set(isStep ? button.value : (on ? 0 : 1)) }
+            }
             .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 }
 
 /// Live needle with VU-style ballistics (~300 ms rise/fall), from the pivot to the scale.
-private struct FaceNeedleView: View {
+struct FaceNeedleView: View {
     let needle: FaceNeedle
     @ObservedObject var meter: ModuleMeter
     let size: CGSize
@@ -367,6 +433,13 @@ private struct FaceNeedleView: View {
                 return min(1, max(0, pow(10, db / 20) / pow(10, 3.0 / 20)))
             case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
             case .pitch: return 0.5
+            case .pitchCents:
+                // Cents from the nearest note, −50…+50, against the module's A reference.
+                let hz = meter.detectedHz, ref = meter.referenceHz > 0 ? meter.referenceHz : 440
+                guard hz > 0 else { return 0.5 }
+                let midi = 69 + 12 * log2(hz / ref)
+                let cents = (midi - midi.rounded()) * 100
+                return min(1, max(0, (cents + 50) / 100))
             }
         }()
         let a0 = angle(needle.low), a1 = angle(needle.high)
@@ -379,10 +452,23 @@ private struct FaceNeedleView: View {
         }
         .stroke(needle.color, style: StrokeStyle(lineWidth: max(1.2, size.width * 0.006), lineCap: .round))
         .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
+        .mask(needleMask)
         .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.3), value: shown)
         .onAppear { shown = t }
         .onChange(of: t) { shown = $0 }
+    }
+}
+
+extension FaceNeedleView {
+    /// Inside the meter window only (the pivot can sit below the glass).
+    @ViewBuilder var needleMask: some View {
+        if let c = needle.clip {
+            Rectangle().frame(width: c.width * size.width, height: c.height * size.height)
+                .position(x: c.midX * size.width, y: c.midY * size.height)
+        } else {
+            Rectangle()
+        }
     }
 }
 

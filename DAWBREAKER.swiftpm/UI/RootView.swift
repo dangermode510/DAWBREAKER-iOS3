@@ -99,7 +99,7 @@ struct RootView: View {
         // Plug-in windows (AUv3 interfaces and Danger Audio instrument pages) open full screen.
         .fullScreenCover(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
                              set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
-            PluginWindowView(instanceID: item.id).environmentObject(session)
+            PluginWindowView(instanceID: item.id).environmentObject(session).environmentObject(clock)
         }
         .confirmationDialog("BreakBoss is on this track", isPresented: Binding(get: { session.instrumentChoice != nil }, set: { if !$0 { session.instrumentChoice = nil } }), titleVisibility: .visible) {
             Button("Open Step Sequencer") { if let id = session.instrumentChoice { session.openStepSequencer(id) }; session.instrumentChoice = nil }

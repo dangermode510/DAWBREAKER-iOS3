@@ -1,0 +1,288 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - Live displays in the 500-series art
+//
+// Each one reuses the supplied artwork wherever it can (the lit and unlit PULSE FX keys, the
+// printed spools and reels cut out and turned) and is driven only by real state: telemetry
+// from the module, its parameters, or the song position. Mechanical motion integrates elapsed
+// time into a persistent phase (MotionPhase), runs only while the machine is running, and stops
+// for Reduce Motion; readouts keep working.
+
+struct FaceExtraView: View {
+    let extra: FaceExtra
+    let instanceID: UUID
+    let image: UIImage
+    let size: CGSize
+    @ObservedObject var meter: ModuleMeter
+    let vinylMode: Bool
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    private func p(_ x: CGPoint) -> CGPoint { CGPoint(x: x.x * size.width, y: x.y * size.height) }
+    private func rect(_ r: CGRect) -> CGRect { CGRect(x: r.minX * size.width, y: r.minY * size.height, width: r.width * size.width, height: r.height * size.height) }
+    private func v(_ id: ParameterID) -> Double { session.live(instance: instanceID, parameter: id).value }
+
+    var body: some View {
+        switch extra {
+        case .gateLamp(let c, let r):
+            // Printed lamp is lit; closed = dim lens. Open needs real signal through and no
+            // gate reduction; a 1 dB band keeps it from chattering at the threshold.
+            let open = meter.outputDecibels > -75 && meter.gainReductionDecibels < 1
+            Circle().fill(Color.black.opacity(open ? 0 : 0.72))
+                .overlay(Circle().fill(Color(red: 0.05, green: 0.18, blue: 0.08).opacity(open ? 0 : 0.6)).blendMode(.color))
+                .frame(width: r * size.width * 2, height: r * size.width * 2)
+                .position(p(c))
+                .animation(.easeOut(duration: 0.12), value: open)
+                .allowsHitTesting(false)
+        case .steps(let points, let lit, let unlit, let s):
+            stepsView(points: points, lit: lit, unlit: unlit, keySize: s * size.width)
+        case .noteWindow(let r, let dark):
+            noteWindow(rect(r), dark: dark)
+        case .scope(let r):
+            ScopeScreen500(instanceID: instanceID, rect: rect(r), mode: Int(v("scope.mode").rounded()), gain: v("scope.gain"))
+        case .rotors(let rotors):
+            if !vinylMode {
+                RotorsView500(instanceID: instanceID, rotors: rotors, image: image, size: size, meter: meter)
+            }
+        case .vinyl(_, let c, let r):
+            if vinylMode {
+                VinylView500(instanceID: instanceID, image: image, center: p(c), radius: r * size.width, size: size, meter: meter)
+            }
+        }
+    }
+
+    // PULSE FX: 16 printed keys. Each is redrawn from the art's own lit or unlit key, lit by
+    // the real pattern, with the current step (song position at the RATE division) brightest.
+    @ViewBuilder private func stepsView(points: [CGPoint], lit: CGPoint, unlit: CGPoint, keySize: CGFloat) -> some View {
+        let spec = EffectCatalog.descriptor(for: "danger.pulsefx")?.spec("pulse.pattern")
+        let pi = Int(v("pulse.pattern").rounded())
+        let pattern = Array(spec.flatMap { $0.stepNames.indices.contains(pi) ? $0.stepNames[pi] : nil } ?? "X.X.")
+        let isRandom = pattern.count > 4
+        let rateSpec = EffectCatalog.descriptor(for: "danger.pulsefx")?.spec("pulse.sync")
+        let ri = Int(v("pulse.sync").rounded())
+        let rateName = rateSpec.flatMap { $0.stepNames.indices.contains(ri) ? $0.stepNames[ri] : nil } ?? "1/16"
+        let division = syncDivisions.first { $0.0 == rateName }?.1 ?? 0.25
+        let step = clock.transport.playing ? Int(floor(max(0, clock.transport.positionBeats) / max(division, 0.03125))) % 16 : -1
+        ForEach(Array(points.enumerated()), id: \.offset) { i, pt in
+            let on = isRandom ? (i % 3 != 1) : pattern[i % pattern.count] == "X"
+            let src = p(on ? lit : unlit), dst = p(pt)
+            Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+                .mask(Rectangle().frame(width: keySize, height: keySize).position(src))
+                .offset(x: dst.x - src.x, y: dst.y - src.y)
+                .brightness(on && i == step ? 0.18 : (on && step >= 0 ? -0.08 : 0))
+                .allowsHitTesting(false)
+        }
+    }
+
+    // TUNE: the detected note in the dark glass. TUNER: note and octave in the cream window.
+    @ViewBuilder private func noteWindow(_ r: CGRect, dark: Bool) -> some View {
+        let hz = meter.detectedHz, ref = meter.referenceHz > 0 ? meter.referenceHz : 440
+        let midi = hz > 0 ? Int((69 + 12 * log2(hz / ref)).rounded()) : -1
+        let name = midi >= 0 ? MusicalKey.noteNames[((midi % 12) + 12) % 12] : "—"
+        let octave = midi >= 0 ? "\(midi / 12 - 1)" : ""
+        ZStack {
+            if dark {
+                RoundedRectangle(cornerRadius: r.height * 0.06).fill(Color(red: 0.02, green: 0.03, blue: 0.04))
+                HStack(alignment: .firstTextBaseline, spacing: r.width * 0.02) {
+                    Text(name).font(.system(size: r.height * 0.62, weight: .medium, design: .rounded))
+                    Text(octave).font(.system(size: r.height * 0.62, weight: .medium, design: .rounded))
+                }
+                .foregroundStyle(Color(red: 0.62, green: 0.88, blue: 1.0).opacity(hz > 0 ? 1 : 0.35))
+                .shadow(color: Color(red: 0.3, green: 0.75, blue: 1.0).opacity(0.8), radius: r.height * 0.05)
+            } else {
+                RoundedRectangle(cornerRadius: r.height * 0.06).fill(LinearGradient(colors: [Color(red: 0.97, green: 0.90, blue: 0.74), Color(red: 0.93, green: 0.84, blue: 0.66)], startPoint: .top, endPoint: .bottom))
+                HStack(alignment: .lastTextBaseline, spacing: r.width * 0.02) {
+                    Text(name).font(.system(size: r.height * 0.78, weight: .heavy))
+                    Text(octave).font(.system(size: r.height * 0.48, weight: .bold))
+                }
+                .foregroundStyle(Color(red: 0.06, green: 0.12, blue: 0.30).opacity(hz > 0 ? 1 : 0.3))
+            }
+        }
+        .frame(width: r.width, height: r.height)
+        .position(x: r.midX, y: r.midY)
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: SCOPE screen (graticule + live trace from the module's buffer)
+
+struct ScopeScreen500: View {
+    let instanceID: UUID
+    let rect: CGRect
+    let mode: Int
+    let gain: Double
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var a = [Float](repeating: 0, count: ScopeBuffer.size)
+    @State private var b = [Float](repeating: 0, count: ScopeBuffer.size)
+
+    var body: some View {
+        let module = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule
+        let green = Color(red: 0.45, green: 1.0, blue: 0.85)
+        Canvas { ctx, sz in
+            // Phosphor glass (covers the art's demo trace), then the graticule.
+            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: sz.width * 0.02),
+                     with: .linearGradient(Gradient(colors: [Color(red: 0.03, green: 0.13, blue: 0.11), Color(red: 0.02, green: 0.09, blue: 0.08)]),
+                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: sz.height)))
+            for k in 1..<10 {
+                let x = sz.width * CGFloat(k) / 10
+                ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: sz.height)) }, with: .color(green.opacity(k == 5 ? 0.28 : 0.12)), lineWidth: 0.7)
+            }
+            for k in 1..<8 {
+                let y = sz.height * CGFloat(k) / 8
+                ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: sz.width, y: y)) }, with: .color(green.opacity(k == 4 ? 0.28 : 0.12)), lineWidth: 0.7)
+            }
+            guard module != nil else { return }
+            let g = Float(pow(10, gain / 20))
+            var path = Path()
+            switch mode {
+            case 2:   // Lissajous (L against R)
+                let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
+                for i in stride(from: 0, to: ScopeBuffer.size, by: 2) {
+                    let x = c.x + CGFloat((a[i] - b[i]) * 0.5 * g) * sz.width * 0.45
+                    let y = c.y - CGFloat((a[i] + b[i]) * 0.5 * g) * sz.height * 0.45
+                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+            case 1:   // spectrum: 64 log bands from a light DFT
+                let bands = ScopeScreen500.bands(a, sampleRate: clock.transport.sampleRate)
+                let w = sz.width / CGFloat(bands.count)
+                for (i, m) in bands.enumerated() {
+                    let db = max(-60, 20 * log10(Double(m * g) + 1e-6))
+                    let h = CGFloat((db + 60) / 60) * sz.height
+                    path.addRect(CGRect(x: CGFloat(i) * w + 1, y: sz.height - h, width: max(1, w - 2), height: h))
+                }
+            default:  // waveform, triggered on a rising zero crossing
+                var start = 0
+                for i in 1..<(a.count / 4) where a[i - 1] <= 0 && a[i] > 0 { start = i; break }
+                let n = a.count - start
+                for i in 0..<n {
+                    let x = CGFloat(i) / CGFloat(max(1, n - 1)) * sz.width
+                    let y = sz.height / 2 - CGFloat(max(-1, min(1, a[start + i] * g))) * sz.height * 0.46
+                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                }
+            }
+            if mode == 1 { ctx.fill(path, with: .color(green.opacity(0.8))) }
+            else {
+                ctx.stroke(path, with: .color(green.opacity(0.35)), lineWidth: 5)
+                ctx.stroke(path, with: .color(green), lineWidth: 1.6)
+            }
+        }
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
+        .allowsHitTesting(false)
+        .onReceive(clock.$transport) { _ in
+            guard let m = module else { return }
+            m.bufferA.copy(into: &a)
+            if mode == 2 { m.bufferB.copy(into: &b) }
+        }
+    }
+
+    static func bands(_ a: [Float], sampleRate: Double) -> [Float] {
+        let n = 1024, offset = a.count - n
+        var out = [Float](repeating: 0, count: 64)
+        let fMin = 40.0, fMax = min(sampleRate / 2, 18000)
+        for k in 0..<64 {
+            let f = fMin * pow(fMax / fMin, Double(k) / 63)
+            let w = Float(2 * Double.pi * f / sampleRate)
+            var re: Float = 0, im: Float = 0
+            var i = 0
+            while i < n {
+                let s = a[offset + i] * Float(0.5 - 0.5 * cos(2 * Double.pi * Double(i) / Double(n)))
+                re += s * cosf(w * Float(i)); im -= s * sinf(w * Float(i))
+                i += 2
+            }
+            out[k] = sqrtf(re * re + im * im) / Float(n / 4)
+        }
+        return out
+    }
+}
+
+// MARK: Turning spools / reels (cut from the art, turned about their measured axles)
+
+struct RotorsView500: View {
+    let instanceID: UUID
+    let rotors: [FaceRotor]
+    let image: UIImage
+    let size: CGSize
+    @ObservedObject var meter: ModuleMeter
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        // The machine runs while the song plays or audio is passing through the module.
+        let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
+        let speeds = rotors.map { speed(for: $0.kind) }
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+            let now = tl.date.timeIntervalSinceReferenceDate
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(rotors.enumerated()), id: \.offset) { i, r in
+                    let angle = MotionPhase.of(instanceID, "rotor\(i)").advance(now: now, speed: speeds[i], target: running ? 1 : 0, tau: 0.5)
+                    let c = CGPoint(x: r.center.x * size.width, y: r.center.y * size.height)
+                    let rad = r.r * size.width
+                    Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+                        .mask(Circle().frame(width: rad * 2, height: rad * 2).position(c))
+                        .rotationEffect(.degrees(angle), anchor: UnitPoint(x: r.center.x, y: r.center.y))
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+        .allowsHitTesting(false)
+    }
+
+    /// Degrees per second from the module's real settings.
+    private func speed(for kind: FaceRotor.Kind) -> Double {
+        switch kind {
+        case .tapeEchoSpool, .tapeEchoRoller:
+            // Fixed head spacing: a shorter delay runs the tape faster.
+            let sync = Int(session.live(instance: instanceID, parameter: "tape.sync").value.rounded())
+            let ms = sync == 0 || !syncDivisions.indices.contains(sync)
+                ? session.live(instance: instanceID, parameter: "tape.time").value
+                : syncDivisions[sync].1 * 60000 / max(clock.transport.tempo, 1)
+            let ips = 1.6 / max(ms / 1000, 0.02)
+            let radius = kind == .tapeEchoSpool ? 1.0 : 0.25
+            return ips / radius * 180 / .pi
+        case .reelSupply, .reelTakeUp:
+            let ips = [7.5, 15, 30][max(0, min(2, Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded())))]
+            let pack = kind == .reelSupply ? 4.0 : 2.6   // steady-state pack radii (in)
+            let wow = session.live(instance: instanceID, parameter: "reel.wow").value / 100
+            return ips / pack * 180 / .pi * (1 + wow * 0.02 * sin(Date().timeIntervalSinceReferenceDate * 2 * .pi * 0.55))
+        }
+    }
+}
+
+// MARK: VINYL record (label and inner grooves turn; tonearm and cartridge stay put)
+
+struct VinylView500: View {
+    let instanceID: UUID
+    let image: UIImage
+    let center: CGPoint
+    let radius: CGFloat
+    let size: CGSize
+    @ObservedObject var meter: ModuleMeter
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
+        // SPEED keeps its own 7.5 / 15 / 30 choices; in VINYL mode they play the disc at 33⅓ / 45 / 78.
+        let rpm = [33.333, 45, 78][max(0, min(2, Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded())))]
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+            let angle = MotionPhase.of(instanceID, "vinyl").advance(now: tl.date.timeIntervalSinceReferenceDate, speed: rpm * 6, target: running ? 1 : 0, tau: 0.7)
+            ZStack(alignment: .topLeading) {
+                Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+                    .mask(Circle().frame(width: radius * 2, height: radius * 2).position(center))
+                    .overlay(
+                        // A small printed mark on the label so the turn reads.
+                        Text("DANGER AUDIO").font(.system(size: radius * 0.085, weight: .heavy)).kerning(1)
+                            .foregroundStyle(Color(red: 0.25, green: 0.22, blue: 0.18).opacity(0.65))
+                            .position(x: center.x, y: center.y - radius * 0.42)
+                    )
+                    .rotationEffect(.degrees(angle), anchor: UnitPoint(x: center.x / size.width, y: center.y / size.height))
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
+        .allowsHitTesting(false)
+    }
+}

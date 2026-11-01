@@ -33,12 +33,12 @@ struct ModuleFace500: View {
         typeID = descriptor.typeID
     }
 
-    init(instanceID: UUID, midi descriptor: MidiProcessorDescriptor) {
+    init(instanceID: UUID, midi descriptor: MidiProcessorDescriptor, approvedHeight: CGFloat = 420) {
         self.instanceID = instanceID
         parameters = descriptor.parameters
         categoryLabel = "MIDI FX · " + descriptor.category.rawValue
         tint = Hardware.capGreen
-        approvedHeight = 420
+        self.approvedHeight = approvedHeight
         showsLevel = false
         showsGR = false
         showsPitch = false
@@ -50,8 +50,8 @@ struct ModuleFace500: View {
 
     var body: some View {
         // Approved art exists for this module: the locked 1:1 faceplate, never the generic face.
-        if let layout = ApprovedFaces.layout(for: typeID), let d = EffectCatalog.descriptor(for: typeID) {
-            ApprovedFaceView(instanceID: instanceID, layout: layout, descriptor: d, height: approvedHeight)
+        if let layout = ApprovedFaces.layout(for: typeID) {
+            ApprovedFaceView(instanceID: instanceID, layout: layout, parameters: parameters, height: approvedHeight)
         } else if showsLevel, let d = EffectCatalog.descriptor(for: typeID) {
             // Every other audio module: its own hardware faceplate with working animation.
             GearFaceView(instanceID: instanceID, descriptor: d)

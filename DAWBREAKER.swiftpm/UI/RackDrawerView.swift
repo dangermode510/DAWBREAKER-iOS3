@@ -454,11 +454,16 @@ struct RackDrawerView: View {
     /// Natural width of the face in slot `index` at the drawer's face height.
     private func faceWidth(at index: Int) -> CGFloat {
         let h = session.rackFaceHeight
-        if isMidi { return summary(index) == nil ? 120 : 380 }
+        if isMidi {
+            guard summary(index) != nil else { return 120 }
+            if let t = track, t.midiRack.slots.indices.contains(index), let m = t.midiRack.slots[index], let id = m.source.internalTypeID,
+               let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
+            return 380
+        }
         guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return 120 }
         switch slot.source {
         case .internalModule(let id):
-            if id == TrimProcessor.descriptor.typeID { return 320 }
+            if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return 320 }
             if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
             if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
             return 470
@@ -546,7 +551,7 @@ struct ModuleFaceView: View {
                     onReset: { session.resetModule(instance: slot.instanceID) },
                     onAB: { session.toggleAB(instance: slot.instanceID) }) {
             switch slot.source {
-            case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID:
+            case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: typeID) == nil:
                 TrimFaceView(instanceID: slot.instanceID)
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
@@ -656,8 +661,11 @@ struct MidiModuleFace: View {
             if let component = slot.source.auv3Component {
                 AUv3Face(instanceID: slot.instanceID, component: component, kind: .midiEffect)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let d = slot.midiDescriptor {
+                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: session.rackFaceHeight)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                Text("INTERNAL MIDI FX ARRIVE IN MILESTONE 3").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
+                Text("NO FACE FOR THIS MIDI FX").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
