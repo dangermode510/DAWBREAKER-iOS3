@@ -362,3 +362,18 @@ claimed anywhere.
   M4A, MP4A (.mp4), M4R (ringtone, first 40 s), M4B; files go to Documents/Dubs and open in the share sheet.
   NOT BUILT: MP3 (iPadOS has no MP3 encoder; needs a bundled encoder) and M4P (Apple DRM format; not possible).
 - Space with Cycle on always restarts from the cycle's first bar; with Cycle off it resumes where it paused.
+
+## 500-series faces (from DAWBREAKER_500_Series_Complete_PNGs) — WRITTEN, NOT BUILT
+- 35 panels added as `Resources/FXFaces/fxface_*.jpg` (793×1983). The 16 earlier approved faces are untouched.
+- `UI/ApprovedFaces500.swift`: 34 layouts. Every knob, key and switch is bound to the module's existing parameter ID (all IDs checked against the catalog).
+- Needles (BANDPRESS, BRICK) follow real gain reduction; TUNER's needle follows real cents.
+- `UI/FaceExtras.swift` live displays:
+  - SILENCE: gate lamp.
+  - PULSE FX: 16 step keys from the real pattern and song position.
+  - TUNE and TUNER: note readouts.
+  - SCOPE: live trace.
+  - TAPE ECHO: spools and rollers.
+  - REEL: reels (TAPE mode) or turning record (VINYL mode).
+  - Motion stops when nothing is running and under Reduce Motion.
+- Internal MIDI FX faces are in the MIDI rack. TRIM uses its new face. Bay widths follow each face's aspect ratio.
+- Unverified: compile on Codemagic and on-device alignment of the overlays.
