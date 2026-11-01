@@ -80,6 +80,74 @@ final class Session: ObservableObject {
         return min(max(w, minimum), max(minimum, maxW))
     }
 
+    // MARK: Shared borders (Logic-style docking)
+    //
+    // The lower docks stack under the Tracks area in a fixed order. Each drag bar is the border
+    // between a dock and whatever is directly above it: dragging it trades height between the
+    // two (one grows exactly as much as the other shrinks). Above the first open dock is the
+    // Tracks area, which simply takes whatever is left.
+
+    enum Dock: CaseIterable { case editor, plugins, mixer }
+    static let dockMinimum = 120.0
+
+    var openDocks: [Dock] {
+        Dock.allCases.filter {
+            switch $0 {
+            case .editor: return editorOpen
+            case .plugins: return pluginAreaOpen
+            case .mixer: return mixerPaneOpen
+            }
+        }
+    }
+
+    func dockHeight(_ d: Dock) -> Double {
+        switch d {
+        case .editor: return editorHeight
+        case .plugins: return openPluginWindows.isEmpty ? pluginHeight : pluginWindowHeight
+        case .mixer: return mixerHeight
+        }
+    }
+
+    private func setDockHeight(_ d: Dock, _ h: Double) {
+        let v = min(max(h, Self.dockMinimum), 1100)
+        switch d {
+        case .editor: editorHeight = v
+        case .plugins: if openPluginWindows.isEmpty { pluginHeight = v } else { pluginWindowHeight = v }
+        case .mixer: mixerHeight = v
+        }
+    }
+
+    /// The dock directly above `d` (nil = the Tracks area).
+    func dockAbove(_ d: Dock) -> Dock? {
+        let open = openDocks
+        guard let i = open.firstIndex(of: d), i > 0 else { return nil }
+        return open[i - 1]
+    }
+
+    /// `dy` > 0: the border moves down (the dock below shrinks, the one above grows).
+    func dragDockBorder(above d: Dock, dy: Double) {
+        guard let up = dockAbove(d) else { setDockHeight(d, dockHeight(d) - dy); return }
+        // Never push either neighbour under its minimum: limit the move to what both allow.
+        let maxDown = dockHeight(d) - Self.dockMinimum
+        let maxUp = dockHeight(up) - Self.dockMinimum
+        let move = min(max(dy, -maxUp), maxDown)
+        setDockHeight(d, dockHeight(d) - move)
+        setDockHeight(up, dockHeight(up) + move)
+    }
+
+    /// The border between Library and Inspector trades width between them; the border next to
+    /// the Tracks area just sets that panel's width (the Tracks area takes the rest).
+    func dragLibraryBorder(dx: Double, total: CGFloat) {
+        let w = leftWidths(total: total)
+        if inspectorOpen {
+            let move = min(max(dx, -(Double(w.browser) - 220)), Double(w.inspector) - 200)
+            browserWidth = Double(w.browser) + move
+            inspectorWidth = Double(w.inspector) - move
+        } else {
+            browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: 220, others: w.fader, total: total)
+        }
+    }
+
     func toggleBrowser() { browserOpen.toggle() }
     func toggleInspector() { inspectorOpen.toggle() }
     /// V: the fader (channel strip) section of the Inspector.

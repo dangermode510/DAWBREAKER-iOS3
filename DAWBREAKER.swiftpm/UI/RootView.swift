@@ -36,7 +36,7 @@ struct RootView: View {
                         .clipped()
                         .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
-                            onDrag: { dx in session.browserWidth = Session.clampSide(session.browserWidth + Double(dx), minimum: 220, others: side.inspector + side.fader, total: outer.size.width) },
+                            onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
                             onDoubleTap: { session.browserOpen = false })
                 }
                 if session.inspectorOpen {
@@ -62,14 +62,14 @@ struct RootView: View {
                         TracksAreaView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if session.editorOpen {
-                            dockBar(title: editorTitle, height: $session.editorHeight, close: { session.editorOpen = false })
+                            dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false })
                             EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
                         }
                         if session.pluginAreaOpen {
                             if let win = session.openPluginWindows.last {
                                 // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
                                 // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
-                                dockBar(title: "PLUG-IN", height: $session.pluginWindowHeight, close: { session.closePluginWindow(win) })
+                                dockBar(title: "PLUG-IN", dock: .plugins, close: { session.closePluginWindow(win) })
                                 Group {
                                     if session.pluginWindowFullScreen {
                                         // Showing full screen; the dock keeps its place.
@@ -87,7 +87,7 @@ struct RootView: View {
                                 }
                                 .frame(height: CGFloat(session.pluginWindowHeight) * scale).clipped()
                             } else {
-                                dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
+                                dockBar(title: "PLUG-INS", dock: .plugins, close: { session.pluginAreaOpen = false })
                                 VStack(spacing: 0) {
                                     InspectorStrip()
                                     if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
@@ -99,7 +99,7 @@ struct RootView: View {
                         // faders sit at the bottom of the screen; the Plug-ins window always sits
                         // directly above it, and its FX rack opens above the strips.
                         if session.mixerPaneOpen {
-                            dockBar(title: "MIXER", height: $session.mixerHeight, close: { session.mixerPaneOpen = false })
+                            dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false })
                             MixerView().frame(height: mixerDockHeight * scale).clipped()
                         }
                     }
@@ -189,6 +189,12 @@ struct RootView: View {
     }
 
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
+    /// A lower dock's drag bar: the shared border with the window above it (see
+    /// Session.dragDockBorder): one grows exactly as the other shrinks.
+    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void) -> some View {
+        DockDragBar(title: title, onDrag: { dy in session.dragDockBorder(above: dock, dy: Double(dy)) }, onClose: close)
+    }
+
     private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
         DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), maxHeight) }, onClose: close)
     }

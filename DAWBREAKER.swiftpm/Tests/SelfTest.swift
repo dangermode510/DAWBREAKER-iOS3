@@ -368,7 +368,24 @@ extension SelfTest {
         }
         check(Session.clampSide(2000, minimum: 220, others: 300, total: 1366) <= 1366 * Session.leftSideMaxFraction - 300,
               "R LAYOUT: dragging a side panel wider must stop at the 45 % limit")
+        // Library | Inspector border trades width between the two.
+        s.browserWidth = 260; s.inspectorWidth = 240
+        let before = s.leftWidths(total: 1366)
+        s.dragLibraryBorder(dx: 30, total: 1366)
+        let after = s.leftWidths(total: 1366)
+        check(abs((after.browser + after.inspector) - (before.browser + before.inspector)) < 0.5 && after.browser > before.browser,
+              "R LAYOUT: the Library | Inspector border must trade width between them")
         s.browserOpen = false; s.inspectorOpen = false; s.faderDockOpen = false
+
+        // Lower docks: the border between two docks trades height; nothing goes under its minimum.
+        s.editorOpen = true; s.pluginAreaOpen = true; s.mixerPaneOpen = true
+        s.editorHeight = 300; s.pluginHeight = 260; s.mixerHeight = 400
+        s.dragDockBorder(above: .plugins, dy: 50)        // border down: Editor grows, Plug-ins shrinks
+        check(s.editorHeight == 350 && s.pluginHeight == 210, "R LAYOUT: a dock border must trade height between its two neighbours")
+        s.dragDockBorder(above: .mixer, dy: -1000)       // border far up: Plug-ins stops at its minimum
+        check(s.pluginHeight == Session.dockMinimum && s.mixerHeight == 400 + (210 - Session.dockMinimum),
+              "R LAYOUT: a dock border must stop at the neighbour's minimum and conserve the total")
+        s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
 
         // Plug-in windows open in the Plug-ins dock.
         s.pluginAreaOpen = false

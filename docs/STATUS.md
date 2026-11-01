@@ -446,3 +446,8 @@ claimed anywhere.
 - Together they never exceed 45 % of the screen width; if they would, they shrink in proportion (minimums 180 / 170 pt); dragging a panel wider stops at the limit. The Tracks area keeps the rest.
 - Centre column keeps the Tracks area at ≥ 150 pt tall with every dock open; Play Surfaces is capped at 30 % of the screen height.
 - Self-test: all three open together; 45 % limit at 1024 / 1180 / 1366 pt; drag clamp. Hand checks updated.
+
+## Shared borders (Logic docking model) — WRITTEN, NOT BUILT
+- Lower docks (Editor · Plug-ins · Mixer): each drag bar is the border with the window directly above it; dragging trades height between those two only (one grows exactly as the other shrinks), stopping at either one's 120 pt minimum. The top bar borders the Tracks area, which takes the rest.
+- Left side: the Library | Inspector border trades width between them; the border next to the Tracks area sets that panel's width (within the 45 % limit).
+- Self-test: border trade, minimum stop and conserved total, Library | Inspector trade.
