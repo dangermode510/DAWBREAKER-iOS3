@@ -693,6 +693,8 @@ private struct SettingsView: View {
     @EnvironmentObject var clock: DisplayClock
     @Environment(\.dismiss) private var dismiss
     @State private var bufferChoice = AudioEngine.defaultBufferFrames
+    @State private var selfTest: SelfTest.Report? = nil
+    @State private var selfTestRunning = false
 
     var body: some View {
         let h = clock.health
@@ -724,6 +726,7 @@ private struct SettingsView: View {
                     }
                 }
             }
+            selfTestSection
             Group {
             Divider().background(Hardware.seam)
             EngravedLabel(text: "PROJECT", size: 9)
@@ -775,6 +778,44 @@ private struct SettingsView: View {
                 Text("MIDI keyboards play the armed track's instrument, or the selected track's when none is armed.")
                     .font(.system(size: 10)).foregroundStyle(Hardware.dim)
             }
+        }
+    }
+
+    // SELF-TEST: every automatic check (rack rules, save/restore, engine levels and one
+    // regression check per bug fixed), plus the list of things a person checks on the iPad.
+    @ViewBuilder private var selfTestSection: some View {
+        Divider().background(Hardware.seam)
+        HStack(spacing: 10) {
+            EngravedLabel(text: "SELF-TEST", size: 9)
+            Spacer()
+            if selfTestRunning {
+                Text("RUNNING…").font(Hardware.label(10)).foregroundStyle(Hardware.amber)
+            } else if let r = selfTest {
+                Text(r.summary).font(Hardware.label(10)).foregroundStyle(r.failures.isEmpty ? Hardware.ledGreen : Color.red)
+            }
+            HardwareKey(title: "RUN SELF-TEST", icon: "checkmark.seal", height: 26) {
+                selfTestRunning = true
+                // Next run-loop turn, so RUNNING… shows while the checks render audio.
+                DispatchQueue.main.async {
+                    selfTest = SelfTest.runReport()
+                    selfTestRunning = false
+                }
+            }
+        }
+        if let r = selfTest {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(r.failures, id: \.self) { f in
+                        Text("✕ " + f).font(.system(size: 10, design: .monospaced)).foregroundStyle(Color.red)
+                    }
+                    Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(8)).foregroundStyle(Hardware.dim).padding(.top, 4)
+                    ForEach(SelfTest.manualChecks, id: \.self) { m in
+                        Text("☐ " + m).font(.system(size: 10)).foregroundStyle(Hardware.cream)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 150)
         }
     }
 

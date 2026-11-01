@@ -412,3 +412,18 @@ claimed anywhere.
 ## MIDI recording fixes — WRITTEN, NOT BUILT
 - Recorded notes re-firing / choking the held note: the player kept its event INDEX when the plan was rebuilt (every recorded note rebuilds it), so after an insert it replayed events already played. It now re-seeks by beat whenever the plan changes while playing.
 - First note of the take lost: note-ons a hair before the record start (end of the count-in) were dropped. Notes up to one beat early are now kept and placed on the start beat; earlier count-in playing is still ignored.
+
+## Self-test button + regression checks + hold-to-reorder — WRITTEN, NOT BUILT
+- Settings › SELF-TEST › RUN SELF-TEST runs every automatic check in any build (TestFlight included) and shows "ALL n CHECKS PASSED" or each failure, plus the list of things to check by hand on the iPad. Debug builds still run it at launch.
+- Uses a throwaway folder (`ProjectStore(root:)`) so it never touches real projects or autosaves.
+- Regression checks added (prefix "R"), one per bug fixed tonight:
+  - MIDI: a rebuilt plan mid-play replays nothing and cuts nothing; a note just before the downbeat is kept on beat 1; count-in playing isn't recorded.
+  - Clips: a dragged clip plays where dropped; undo puts it back.
+  - Cycle: a dragged range reaches the engine.
+  - AUv3: one unit registered and reused (no load loop).
+  - Docks: a plug-in window opens in / closes from the Plug-ins dock.
+  - Console E: all 21 knob scales round-trip, HPF OUT detent, fader mapping, 21 knobs + 20 keys wired; in a TRIM(−6 dB) → Console E chain, IN reads −6 dB and OUT matches at default.
+  - Rack: reordering moves the module with its settings.
+- Hand checks listed in Settings: frozen playhead/meters, dock layout, plug-in window, Console E alignment, MIDI take feel, AUv3 add, hold-to-reorder.
+- Hold-to-reorder is back in the rack: hold the ◀ n ▶ bar over a face → faces wiggle → drag by the bar → DONE.
+- Not done yet: Codemagic running the self-test automatically (needs a simulator test step).

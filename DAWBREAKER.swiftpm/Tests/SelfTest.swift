@@ -14,22 +14,45 @@ import Foundation
 enum SelfTest {
     static var lastReport: String = "not run"
 
+    struct Report {
+        var passed = 0
+        var failures: [String] = []
+        var total: Int { passed + failures.count }
+        var summary: String { failures.isEmpty ? "ALL \(total) CHECKS PASSED" : "\(failures.count) OF \(total) CHECKS FAILED" }
+    }
+
+    /// What the self-test cannot check, because it needs a screen, ears or hands. These are
+    /// listed in Settings next to the result so they are tested by a person on the iPad.
+    static let manualChecks: [String] = [
+        "Playhead and track meters move after 5 s stopped, then Space",
+        "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes",
+        "A plug-in window opens in the Plug-ins dock; ‹ PLUG-INS goes back",
+        "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
+        "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
+        "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
+        "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it"
+    ]
+
+    /// Debug builds run it once at launch (console output); every build can run it from
+    /// Settings › SELF-TEST. Main thread: the session checks build a real Session.
     static func runInBackground() {
         guard _isDebugAssertConfiguration() else { return }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) {
-            let failures = run()
-            lastReport = failures.isEmpty ? "all checks passed" : failures.joined(separator: "\n")
-            if failures.isEmpty {
-                print("DAWBREAKER self-test: all checks passed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            let report = runReport()
+            if report.failures.isEmpty {
+                print("DAWBREAKER self-test: \(report.summary)")
             } else {
-                print("DAWBREAKER self-test FAILED:\n" + failures.map { "  • " + $0 }.joined(separator: "\n"))
+                print("DAWBREAKER self-test FAILED:\n" + report.failures.map { "  • " + $0 }.joined(separator: "\n"))
             }
         }
     }
 
-    static func run() -> [String] {
-        var failures: [String] = []
-        func check(_ condition: Bool, _ message: String) { if !condition { failures.append(message) } }
+    static func run() -> [String] { runReport().failures }
+
+    static func runReport() -> Report {
+        var report = Report()
+        func check(_ condition: Bool, _ message: String) { if condition { report.passed += 1 } else { report.failures.append(message) } }
+        defer { lastReport = report.failures.isEmpty ? report.summary : report.failures.joined(separator: "\n") }
 
         // Rack rules
         var rack = Rack()
@@ -74,7 +97,7 @@ enum SelfTest {
         if let data = try? JSONEncoder().encode(track), let back = try? JSONDecoder().decode(Track.self, from: data) {
             check(back == track, "a track with AUv3 slots must round-trip")
         } else {
-            failures.append("track with AUv3 slots failed to encode/decode")
+            report.failures.append("track with AUv3 slots failed to encode/decode")
         }
 
         // Chain recall makes new instances
@@ -97,7 +120,7 @@ enum SelfTest {
                 check(json.contains("\"trim.input\""), "parameter values must save as named JSON keys")
             }
         } catch {
-            failures.append("project encode/decode threw: \(error)")
+            report.failures.append("project encode/decode threw: \(error)")
         }
 
         // Parameter map
@@ -142,7 +165,161 @@ enum SelfTest {
         let mutedPeak = engine.offlinePeak(frames: 48000, measureFrom: 24000)
         check(mutedPeak < 0.001, String(format: "muted track must be silent (got %.4f)", mutedPeak))
 
-        return failures
+        regressions(check)
+        return report
+    }
+}
+
+// MARK: - Regression checks (one per bug fixed; they stay forever)
+
+extension SelfTest {
+    static func regressions(_ check: (Bool, String) -> Void) {
+        midiPlayerRegressions(check)
+        consoleEPanelRegressions(check)
+        consoleEMeteringRegressions(check)
+        sessionRegressions(check)
+    }
+
+    /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead
+    /// (recorded notes re-fired and cut the held note); notes a hair before the record start
+    /// are kept on the start beat; count-in noodling is not recorded.
+    static func midiPlayerRegressions(_ check: (Bool, String) -> Void) {
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 4)
+        defer { out.deallocate(); inbox.deallocate() }
+        func noteOns(_ n: Int) -> Int { (0..<n).filter { out[$0].b0 & 0xF0 == 0x90 && out[$0].b2 > 0 }.count }
+        var host = HostTiming(tempo: 120, beat: 0, playing: true, recording: false, sampleRate: 48000, valid: true, recordFromBeat: 0)
+        let frames = 480    // 0.02 beat at 120 BPM / 48 kHz
+
+        let planA = MidiPlan(events: [.init(beat: 0, pitch: 60, velocity: 100), .init(beat: 0.5, pitch: 60, velocity: 0),
+                                      .init(beat: 2, pitch: 62, velocity: 100), .init(beat: 2.5, pitch: 62, velocity: 0)])
+        let player = MidiTrackPlayer()
+        let first = player.process(frames: frames, host: host, plan: planA, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+        check(noteOns(first) == 1, "R MIDI: the note on beat 1 must play once")
+        // A note is recorded behind the playhead (beat 0.01) and the plan is rebuilt.
+        let planB = MidiPlan(events: planA.events + [.init(beat: 0.01, pitch: 64, velocity: 100), .init(beat: 0.3, pitch: 64, velocity: 0)])
+        host.beat = 0.02
+        let second = player.process(frames: frames, host: host, plan: planB, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+        check(noteOns(second) == 0, "R MIDI: a rebuilt plan must not replay notes behind the playhead (got \(noteOns(second)) note-ons)")
+        check((0..<second).allSatisfy { out[$0].b0 & 0xF0 != 0x80 }, "R MIDI: a rebuilt plan must not cut sounding notes")
+
+        // Record: a note 0.1 beat before the record start is kept on the start beat.
+        let rec = MidiTrackPlayer()
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100)
+        host = HostTiming(tempo: 120, beat: 3.9, playing: true, recording: true, sampleRate: 48000, valid: true, recordFromBeat: 4)
+        _ = rec.process(frames: frames, host: host, plan: .empty, incoming: inbox, incomingCount: 1, out: out, capacity: 64)
+        var beats: [Double] = []
+        rec.recordRing.drain { beats.append($0.beat) }
+        check(beats == [4], "R RECORD: a note just before the downbeat must be kept on the first beat (got \(beats))")
+        // …but playing two beats early in the count-in is not recorded.
+        let early = MidiTrackPlayer()
+        host.beat = 2
+        _ = early.process(frames: frames, host: host, plan: .empty, incoming: inbox, incomingCount: 1, out: out, capacity: 64)
+        var earlyBeats: [Double] = []
+        early.recordRing.drain { earlyBeats.append($0.beat) }
+        check(earlyBeats.isEmpty, "R RECORD: count-in playing must not be recorded")
+    }
+
+    /// Console E panel: every knob's printed scale maps values to angles and back.
+    static func consoleEPanelRegressions(_ check: (Bool, String) -> Void) {
+        for k in CEPanelLayout.knobs {
+            let spec = k.parameter.spec
+            let samples: [Float] = [spec.defaultValue, spec.minValue, spec.maxValue, (spec.minValue + spec.maxValue) / 2]
+            for v in samples where !(k.outDetent && v < k.scale[1].0) {
+                let back = CEPanelScale.value(for: CEPanelScale.angle(for: v, k), k)
+                let ok = abs(back - v) <= max(abs(v) * 0.01, 0.01)
+                check(ok, "R CONSOLE E: \(spec.name) \(v) must survive knob angle round-trip (got \(back))")
+            }
+            let a = CEPanelScale.angle(for: spec.defaultValue, k)
+            check(a >= -136 && a <= 136, "R CONSOLE E: \(spec.name) default must sit on the printed sweep")
+        }
+        if let hpf = CEPanelLayout.knobs.first(where: { $0.parameter == .hpf }) {
+            check(CEPanelScale.angle(for: 0, hpf) == -125, "R CONSOLE E: HPF OUT must sit at the OUT mark")
+            check(CEPanelScale.value(for: -130, hpf) == 0, "R CONSOLE E: turning HPF fully left must give OUT")
+        }
+        check(CEPanelLayout.faderY(for: 0) == 1723, "R CONSOLE E: fader 0 dB must sit on the printed 0 mark")
+        check(abs(CEPanelLayout.faderDB(for: CEPanelLayout.faderY(for: -7.3)) - -7.3) < 0.05, "R CONSOLE E: fader must round-trip")
+        check(CEPanelLayout.buttons.count == 20 && CEPanelLayout.knobs.count == 21, "R CONSOLE E: every printed knob (21) and key (20) must be wired")
+    }
+
+    /// Console E in a chain: IN reads what the plug-ins before it send, OUT what it passes on.
+    static func consoleEMeteringRegressions(_ check: (Bool, String) -> Void) {
+        let engine = AudioEngine()
+        var p = Project.new(name: "ConsoleE")
+        p.tracks = [Track(name: "T", kind: .audio)]
+        p.tracks[0].testSignal = TestSignal(frequencyHz: 1000, levelDecibels: 0)
+        _ = try? p.tracks[0].rack.add(typeID: TrimProcessor.descriptor.typeID)
+        p.tracks[0].rack.slots[0]?.parameters[TrimProcessor.P.output] = -6
+        _ = try? p.tracks[0].rack.add(typeID: ConsoleEStock.descriptor.typeID)
+        p.monitorLevel = 1
+        engine.apply(p)
+        _ = engine.offlinePeak(frames: 24000)
+        guard let id = p.tracks[0].rack.slots[1]?.instanceID,
+              let ce = engine.stockInstance(for: id) as? ConsoleEInstance,
+              let m = ce.processor.meters.read() else {
+            check(false, "R CONSOLE E: the built-in Console E must load in a rack and meter"); return
+        }
+        check(abs(m.inputL - -6.02) < 0.5, "R CONSOLE E: IN must read the signal after the plug-ins before it (−6 dB, got \(m.inputL))")
+        check(abs(m.outputL - m.inputL) < 1, "R CONSOLE E: OUT at default settings must match IN (got \(m.outputL) vs \(m.inputL))")
+    }
+
+    /// Session: drags reach the engine; an AUv3 added does not re-enter the engine forever;
+    /// a plug-in window opens in the Plug-ins dock.
+    static func sessionRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = AudioEngine()
+        let s = Session(engine: engine, store: ProjectStore(root: folder))
+
+        // Clip moved by a drag plays where it was dropped.
+        var t = Track(name: "M", kind: .midi)
+        var r = Region(kind: .midi, name: "R", startBeats: 0, lengthBeats: 4)
+        r.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: 100)]
+        t.regions = [r]
+        s.edit("Self-test track") { $0.tracks.append(t) }
+        s.moveRegion(r.id, trackID: t.id, toBeat: 8, commit: false)     // finger moving
+        s.moveRegion(r.id, trackID: t.id, toBeat: 8, commit: true)      // finger lifted
+        let plan = engine.uiSnapshot?.tracks.first { $0.node.id == t.id }?.plan
+        check(plan?.events.first?.beat == 8, "R CLIPS: a dragged clip must play where it was dropped (plays at \(plan?.events.first?.beat ?? -1))")
+        s.undo()
+        check(s.project.track(t.id)?.region(r.id)?.startBeats == 0, "R CLIPS: undo must put a dragged clip back")
+
+        // Cycle range drawn by a drag reaches the engine.
+        let gen = engine.uiSnapshot?.generation ?? 0
+        s.setLoopRange(start: 8, end: 16, commit: false)
+        s.setLoopRange(start: 8, end: 16, commit: true)
+        check((engine.uiSnapshot?.generation ?? 0) > gen && s.project.transport.loopStartBeats == 8,
+              "R CYCLE: a dragged cycle range must reach the engine")
+
+        // Adding an AUv3 must not loop (the unit is registered once and reused).
+        var audio = Track(name: "A", kind: .audio)
+        let fx = PluginSource.auv3(AUv3Component(type: 0x61756678, subType: 0x54535431, manufacturer: 0x54535431, name: "Self-test FX", manufacturerName: "Nobody"))
+        let slot = try? audio.rack.add(fx)
+        s.edit("Self-test AUv3") { $0.tracks.append(audio) }
+        let u1 = slot.flatMap { engine.unit(for: $0.instanceID) }
+        engine.apply(s.project)
+        let u2 = slot.flatMap { engine.unit(for: $0.instanceID) }
+        check(u1 != nil && u1 === u2, "R AUV3: adding an AUv3 must register one unit and keep it")
+
+        // Reordering the rack (hold-and-drag or ◀ ▶) moves the module itself, settings and all.
+        var chain = Track(name: "C", kind: .audio)
+        _ = try? chain.rack.add(typeID: TrimProcessor.descriptor.typeID)
+        _ = try? chain.rack.add(typeID: TrimProcessor.descriptor.typeID)
+        chain.rack.slots[0]?.parameters[TrimProcessor.P.output] = -9
+        let firstID = chain.rack.slots[0]?.instanceID
+        s.edit("Self-test chain") { $0.tracks.append(chain) }
+        s.moveEffect(channelID: chain.id, from: 0, to: 1)
+        let moved = s.project.track(chain.id)?.rack.slots[1]
+        check(moved?.instanceID == firstID && moved?.parameters[TrimProcessor.P.output] == -9,
+              "R RACK: reordering must move the module with its settings")
+
+        // Plug-in windows open in the Plug-ins dock.
+        s.pluginAreaOpen = false
+        let win = UUID()
+        s.openPluginWindow(win)
+        check(s.pluginAreaOpen && s.openPluginWindows.last == win, "R DOCKS: a plug-in window must open in the Plug-ins dock")
+        s.closePluginWindow(win)
+        check(s.openPluginWindows.isEmpty, "R DOCKS: ‹ PLUG-INS must close the plug-in window")
     }
 }
 

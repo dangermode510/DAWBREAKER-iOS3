@@ -16,9 +16,14 @@ final class ProjectStore {
     let audioFolder: URL
     private var autosaveWork: DispatchWorkItem?
 
-    init() {
-        documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+    convenience init() {
+        self.init(root: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory()))
+    }
+
+    /// The self-test uses a throwaway folder so it never touches real projects or autosaves.
+    init(root: URL) {
+        documents = root
         autosaveFolder = documents.appendingPathComponent("Autosave", isDirectory: true)
         chainsFolder = documents.appendingPathComponent("Chains", isDirectory: true)
         audioFolder = documents.appendingPathComponent("Audio", isDirectory: true)

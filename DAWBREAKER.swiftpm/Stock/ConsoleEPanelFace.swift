@@ -193,6 +193,25 @@ enum CEPanelLayout {
     ]
 
     /// Fader: printed tick rows (dB → y), the cap's centre follows them.
+    static func faderY(for db: Float) -> CGFloat {
+        let s = CEPanelLayout.faderScale
+        if db >= s[0].0 { return s[0].1 }
+        for i in 1..<s.count where db >= s[i].0 {
+            let t = CGFloat((db - s[i - 1].0) / (s[i].0 - s[i - 1].0))
+            return s[i - 1].1 + (s[i].1 - s[i - 1].1) * t
+        }
+        return s.last!.1
+    }
+    static func faderDB(for y: CGFloat) -> Float {
+        let s = CEPanelLayout.faderScale
+        if y <= s[0].1 { return s[0].0 }
+        for i in 1..<s.count where y <= s[i].1 {
+            let t = Float((y - s[i - 1].1) / (s[i].1 - s[i - 1].1))
+            return s[i - 1].0 + (s[i].0 - s[i - 1].0) * t
+        }
+        return s.last!.0
+    }
+
     static let faderScale: [(Float, CGFloat)] = [(12, 1653), (6, 1685), (0, 1723), (-6, 1761), (-12, 1799), (-18, 1837), (-24, 1873), (-36, 1880), (-48, 1886)]
 }
 
@@ -385,27 +404,8 @@ private struct CEPanelFader: View {
     @ObservedObject var model: StripModel
     @State private var startY: CGFloat? = nil
 
-    private static func y(for db: Float) -> CGFloat {
-        let s = CEPanelLayout.faderScale
-        if db >= s[0].0 { return s[0].1 }
-        for i in 1..<s.count where db >= s[i].0 {
-            let t = CGFloat((db - s[i - 1].0) / (s[i].0 - s[i - 1].0))
-            return s[i - 1].1 + (s[i].1 - s[i - 1].1) * t
-        }
-        return s.last!.1
-    }
-    private static func db(for y: CGFloat) -> Float {
-        let s = CEPanelLayout.faderScale
-        if y <= s[0].1 { return s[0].0 }
-        for i in 1..<s.count where y <= s[i].1 {
-            let t = Float((y - s[i - 1].1) / (s[i].1 - s[i - 1].1))
-            return s[i - 1].0 + (s[i].0 - s[i - 1].0) * t
-        }
-        return s.last!.0
-    }
-
     var body: some View {
-        let y = Self.y(for: model.value(.outputGain))
+        let y = CEPanelLayout.faderY(for: model.value(.outputGain))
         Group {
             if let cap = CEPanelArt.cap {
                 Image(uiImage: cap).resizable().frame(width: 48, height: 126)
@@ -419,7 +419,7 @@ private struct CEPanelFader: View {
             .onChanged { g in
                 if startY == nil { startY = y; model.beginEditing() }
                 // The gesture reports panel units (before the panel's scale), so the cap follows the finger.
-                model.set(.outputGain, Self.db(for: (startY ?? y) + g.translation.height))
+                model.set(.outputGain, CEPanelLayout.faderDB(for: (startY ?? y) + g.translation.height))
             }
             .onEnded { _ in startY = nil; model.endEditing() })
         .onTapGesture(count: 2) { model.reset(.outputGain) }

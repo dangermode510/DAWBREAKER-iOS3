@@ -358,6 +358,28 @@ struct RackDrawerView: View {
             }
     }
 
+    /// Drag a bay by its bar while reordering; bays have their own widths, so the drop target
+    /// is the bay whose span is under the finger.
+    private func bayDrag(from: Int, height h: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .named("bayRow"))
+            .onChanged { g in
+                if dragFrom == nil { dragFrom = from }
+                dragX = g.translation.width
+                var x: CGFloat = 12
+                var target = Rack.slotCount - 1
+                for i in 0..<Rack.slotCount {
+                    let w = faceWidth(at: i, height: h)
+                    if g.location.x < x + w + 5 { target = i; break }
+                    x += w + 10
+                }
+                dragTo = target
+            }
+            .onEnded { _ in
+                if let f = dragFrom, let t = dragTo, f != t { move(from: f, to: t) }
+                withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
+            }
+    }
+
     /// One move, from the drag, the ◀ ▶ keys over each face, or the card menu.
     private func move(from f: Int, to t: Int) {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
@@ -392,17 +414,46 @@ struct RackDrawerView: View {
                         ForEach(0..<Rack.slotCount, id: \.self) { index in
                             VStack(spacing: 4) {
                                 moveBar(index)
+                                    // Hold the bar over a loaded face: every face wiggles and
+                                    // can be dragged to a new place in the chain.
+                                    .contentShape(Rectangle())
+                                    .onLongPressGesture(minimumDuration: 0.35) {
+                                        guard summary(index) != nil, !reordering else { return }
+                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        withAnimation { reordering = true; wiggle = true }
+                                    }
+                                    .highPriorityGesture(bayDrag(from: index, height: h), including: reordering && summary(index) != nil ? .all : .subviews)
                                 face(at: index)
                                     .environment(\.rackFaceHeight, h)
                                     .frame(width: faceWidth(at: index, height: h), height: h + 96)
+                                    .allowsHitTesting(!reordering)
                             }
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.capAmber, lineWidth: dragTo == index && dragFrom != nil && dragFrom != index ? 2 : 0))
+                            .rotationEffect(.degrees(reordering && summary(index) != nil && dragFrom != index ? (wiggle ? 0.6 : -0.6) : 0))
+                            .animation(reordering ? .easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(Double(index) * 0.02) : .default, value: wiggle)
+                            .offset(x: dragFrom == index ? dragX : 0)
+                            .zIndex(dragFrom == index ? 1 : 0)
+                            .shadow(color: .black.opacity(dragFrom == index ? 0.6 : 0), radius: 10, y: 4)
                             .id(index)
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
+                    .coordinateSpace(name: "bayRow")
                 }
+                .scrollDisabled(dragFrom != nil)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+                .overlay(alignment: .topTrailing) {
+                    if reordering {
+                        HStack(spacing: 8) {
+                            Text("DRAG A FACE BY ITS BAR — SIGNAL FLOWS LEFT → RIGHT").font(Hardware.label(8)).foregroundStyle(Hardware.amber)
+                            HardwareKey(title: "DONE", height: 24, tint: Hardware.capAmber) { withAnimation { reordering = false; wiggle = false } }
+                        }
+                        .padding(6)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.75)))
+                        .padding(6)
+                    }
+                }
                 .onChange(of: selectedSlot) { s in
                     if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
                 }
