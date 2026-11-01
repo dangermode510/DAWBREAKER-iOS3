@@ -399,3 +399,12 @@ claimed anywhere.
 - Order top → bottom: Tracks · Editor · Plug-ins · Mixer · bottom button rail · Play Surfaces (always at the very bottom, under the rail).
 - All docks can be open together; each resizes from its drag bar, and the column shrinks the others to make room (no overlapping).
 - Plug-in windows (AUv3 instruments/effects, BreakBoss, MS26, modules) no longer cover the whole screen: they open in the Plug-ins dock, which grows to 560 pt by default and resizes like any dock; ‹ PLUG-INS returns to the plug-in cards. Module faces scale to the window height.
+
+## Console E — DAWBREAKER 500-series faceplate — WRITTEN, NOT BUILT
+- New art `Resources/FXFaces/fxface_consolee.jpg` (793 × 1983, the user's panel with the printed fader cap lifted out) + `fxface_consolee_cap.png`.
+- `Stock/ConsoleEPanelFace.swift`: every control bound to Console E's own `StripModel` (presets, A/B, undo and saved state unchanged; the Console E app and its AUv3 keep their own face).
+  - 21 knobs (cut from the art, turned along each printed scale; HPF/LPF have an OUT detent); double-tap resets.
+  - 20 keys incl. BROWN 02 / BLACK 242 and meter IN / OUT pairs; 9 status lamps.
+  - GATE / COMP reduction LEDs, HEADROOM, L / R 10-LED ladders with clip, PK dBFS readouts (from the DSP meter mailbox, 30 Hz).
+  - Output fader: the cap slides along the printed −24…+12 scale (down to −48 at the bottom).
+- Shown in the plug-in window and directly in the rack bay (bay width follows the panel's proportions).

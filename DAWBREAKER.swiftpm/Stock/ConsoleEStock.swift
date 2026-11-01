@@ -39,7 +39,8 @@ final class ConsoleEInstance: StockInstance {
     }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(ConsoleEFaceView(model: model, meters: processor.meters))
+        // DAWBREAKER's own 500-series Console E panel (the app and its AUv3 keep their face).
+        AnyView(ConsoleEPanelFace(model: model, meters: processor.meters))
     }
 }
 

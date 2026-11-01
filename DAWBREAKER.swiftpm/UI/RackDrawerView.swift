@@ -445,6 +445,7 @@ struct RackDrawerView: View {
         switch slot.source {
         case .internalModule(let id):
             if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return 320 }
+            if id == ConsoleEStock.descriptor.typeID { return ConsoleEPanelFace.size.width * h / ConsoleEPanelFace.size.height + 24 }
             if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
             if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
             return 470
@@ -536,6 +537,13 @@ struct ModuleFaceView: View {
             switch slot.source {
             case .internalModule(let typeID) where typeID == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: typeID) == nil:
                 TrimFaceView(instanceID: slot.instanceID)
+            case .internalModule(let typeID) where typeID == ConsoleEStock.descriptor.typeID:
+                // Console E's panel sits in the rack like the 500-series faces.
+                if let ce = session.engine.stockInstance(for: slot.instanceID) as? ConsoleEInstance {
+                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters)
+                } else {
+                    StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
+                }
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
