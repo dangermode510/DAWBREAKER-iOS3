@@ -306,6 +306,56 @@ final class Session: ObservableObject {
         }
     }
 
+    // MARK: Dubbing (export the project's audio)
+
+    /// Renders the whole song through every track, rack, bus and the master, then encodes it in
+    /// `format`. Completion (main thread) gets the file, or nil with the reason flashed.
+    func dub(_ format: DubFormat, completion: @escaping (URL?) -> Void) {
+        guard format.isSupported else { flash("\(format.label) — \(format.unsupportedReason ?? "NOT AVAILABLE")"); completion(nil); return }
+        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
+        guard lastEnd > 0 else { flash("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }
+        var seconds = lastEnd * 60 / project.tempo + 2.0
+        if format == .m4r { seconds = min(seconds, 40) }          // iOS ringtones are 40 s at most
+        let frames = Int64(seconds * engine.sampleRate)
+        let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let base = "\(project.name) \(stamp)"
+        let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+        let out = folder.appendingPathComponent("\(base)\(format.fileSuffix)")
+        bounceProgress = 0
+        flash("DUBBING \(format.label)…")
+        DispatchQueue.main.async { [self] in
+            let ok = engine.bounce(to: wav, frames: frames) { p in bounceProgress = p }
+            bounceProgress = nil
+            guard ok else { flash("DUB FAILED"); completion(nil); return }
+            DispatchQueue.global(qos: .userInitiated).async {
+                let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format) }
+                try? FileManager.default.removeItem(at: wav)
+                DispatchQueue.main.async {
+                    switch result {
+                    case .success(let url): self.flash("DUB DONE — \(url.lastPathComponent.uppercased())"); completion(url)
+                    case .failure(let e): self.flash("DUB FAILED — \(e.localizedDescription)"); completion(nil)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Projects menu
+
+    func renameProject(_ name: String) {
+        edit("Rename project") { $0.name = name }
+    }
+
+    /// Saves the project on screen (if it has anything in it) and loads `url` onto the deck.
+    func load(projectAt url: URL) {
+        if !project.tracks.isEmpty { save() }
+        stop()
+        open(url)
+        engine.post(.returnToStart)
+    }
+
     // MARK: Audio takes
 
     private var audioWriter: RecordingWriter?
@@ -1328,12 +1378,15 @@ final class Session: ObservableObject {
 
     // MARK: Transport
 
-    /// Play. With Cycle on and the playhead outside the cycle, playback starts at the cycle start
-    /// (Logic does the same). A take's count-in position is left alone (it sits just before the cycle).
+    /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with
+    /// Cycle off it resumes where it paused. A take's count-in position is left alone.
     func play() {
         let tr = project.transport
         let pos = engine.publishedTransport.positionBeats
-        if tr.loopEnabled && !takeInProgress && (pos < tr.loopStartBeats || pos >= tr.loopEndBeats) {
+        _ = pos
+        // Cycle on: every restart begins at the first bar of the cycle. Cycle off: playback
+        // continues from wherever it was paused.
+        if tr.loopEnabled && !takeInProgress {
             engine.post(.locate(beats: tr.loopStartBeats))
         }
         engine.post(.play)

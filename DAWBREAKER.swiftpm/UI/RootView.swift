@@ -109,12 +109,12 @@ struct RootView: View {
             }
             Button("Later", role: .cancel) { session.instrumentChoice = nil }
         } message: { Text("Program the kit in the Step Sequencer (E on this track) or open BreakBoss's own face.") }
-        .confirmationDialog("Open project", isPresented: $showOpen) {
-            ForEach(session.store.listProjects(), id: \.self) { url in
-                Button(url.deletingPathExtension().lastPathComponent) { session.open(url) }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
+        // PROJECTS: the reel-to-reel project menu (‹ in the top bar, All Projects…, ⌘O).
+        .background(Color.clear.fullScreenCover(isPresented: $showOpen) {
+            ProjectsView(isPresented: $showOpen)
+                .environmentObject(session)
+                .environmentObject(clock)
+        })
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
             Button("Start fresh", role: .cancel) { session.declineRecovery() }

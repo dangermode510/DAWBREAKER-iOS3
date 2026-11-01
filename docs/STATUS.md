@@ -345,3 +345,20 @@ claimed anywhere.
   for audio and MIDI). Record again, Stop or Space ends the take; audio becomes a TAKE n clip.
 - Track R buttons only arm (input live for audio); arming alone no longer records on Play.
 - The playhead has a grab head in the ruler; drag it (or the line) to move it, snapped to the grid.
+
+## 2026-10-31 (evening) — Projects menu (reel deck), Dubbing, cycle restart
+
+- PROJECTS (‹ in the top bar / All Projects… / ⌘O) is the approved reel-to-reel menu: tape list with
+  search, RECENT/NAME/BPM sort, ⋯ (Open, Dub, Rename, Duplicate, Delete), NEW TAPE, NEW PROJECT, IMPORT
+  (.dawbreaker from Files). Tapping a tape loads it onto the deck; PREVIEW rewind/stop/play drive the real
+  engine; L/R VUs read the master; TAPE COUNTER shows the song position, RESET returns to the start;
+  OPEN PROJECT goes to the arrangement.
+- Reel animation from the DAWBREAKER Reel Animation package (UI/TapeReels.swift): Core Animation rotors over
+  the TapeDeckPlate art (cropped from the approved mockup), measured axle pivot, fixed caps/rims/tape path,
+  tape-pack radii from the song position, exponential run-up/coast, phase kept across Play/Stop, display link
+  only while moving and visible, Reduce Motion and scene activity honoured. The left reel carries the
+  selected project's paper label and turns with it.
+- Dubbing (Engine/DubEncoder.swift): renders the mix and encodes WAV / AIFF / CAF (24-bit), ALAC, AAC (.aac),
+  M4A, MP4A (.mp4), M4R (ringtone, first 40 s), M4B; files go to Documents/Dubs and open in the share sheet.
+  NOT BUILT: MP3 (iPadOS has no MP3 encoder; needs a bundled encoder) and M4P (Apple DRM format; not possible).
+- Space with Cycle on always restarts from the cycle's first bar; with Cycle off it resumes where it paused.

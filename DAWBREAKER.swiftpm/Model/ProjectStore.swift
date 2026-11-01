@@ -50,6 +50,43 @@ final class ProjectStore {
         return try ProjectStore.migrate(try ProjectStore.decoder.decode(Project.self, from: data))
     }
 
+    func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
+
+    /// Renames the project inside the file and the file itself.
+    func rename(_ url: URL, to name: String) throws -> URL {
+        var p = try load(url)
+        p.name = name
+        let target = self.url(for: p)
+        try save(p)
+        if target.standardizedFileURL != url.standardizedFileURL { try? FileManager.default.removeItem(at: url) }
+        return target
+    }
+
+    func duplicate(_ url: URL) throws -> URL {
+        var p = try load(url)
+        p.id = UUID()
+        var n = 2
+        var name = "\(p.name) \(n)"
+        while FileManager.default.fileExists(atPath: documents.appendingPathComponent("\(name).dawbreaker").path) { n += 1; name = "\(p.name) \(n)" }
+        p.name = name
+        try save(p)
+        return self.url(for: p)
+    }
+
+    /// Copies a .dawbreaker file picked in Files into the projects folder.
+    func importProject(from source: URL) throws -> URL {
+        let access = source.startAccessingSecurityScopedResource()
+        defer { if access { source.stopAccessingSecurityScopedResource() } }
+        var p = try load(source)
+        p.id = UUID()
+        try save(p)
+        return url(for: p)
+    }
+
+    func modifiedDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
     func listProjects() -> [URL] {
         let items = (try? FileManager.default.contentsOfDirectory(at: documents, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         return items.filter { $0.pathExtension == "dawbreaker" }
