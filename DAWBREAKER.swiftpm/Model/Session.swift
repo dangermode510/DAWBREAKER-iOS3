@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Combine
+import CoreGraphics
 import Foundation
 
 // MARK: - Session: the one place edits go through
@@ -32,17 +33,55 @@ final class Session: ObservableObject {
     @Published var rackSection: PluginKind = .audioEffect
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
-    /// The left-hand plug-in browser (Y).
-    /// The left panel, like Logic's: Browser (Y) or Inspector (I). One at a time; nil = closed.
+    /// The left side, like Logic for iPad: Library / Browser (Y), Inspector (I) and the
+    /// Fader / VU strip (V) slide out from the left, side by side, all open at once if wanted.
+    /// Together they never take more than `leftSideMaxFraction` of the width, so the Tracks
+    /// area (the arrangement) always stays on screen.
+    @Published var browserOpen = false
+    @Published var inspectorOpen = false
+    static let leftSideMaxFraction = 0.45
     enum LeftPanel { case browser, inspector }
-    @Published var leftPanel: LeftPanel? = nil
-    var browserVisible: Bool {
-        get { leftPanel == .browser }
-        set { leftPanel = newValue ? .browser : (leftPanel == .browser ? nil : leftPanel) }
+    /// Older call sites: reading gives the leftmost open panel; nil closes both.
+    var leftPanel: LeftPanel? {
+        get { browserOpen ? .browser : (inspectorOpen ? .inspector : nil) }
+        set {
+            switch newValue {
+            case .browser: browserOpen = true
+            case .inspector: inspectorOpen = true
+            case nil: browserOpen = false; inspectorOpen = false
+            }
+        }
     }
-    var inspectorVisible: Bool { leftPanel == .inspector }
-    func toggleBrowser() { leftPanel = leftPanel == .browser ? nil : .browser }
-    func toggleInspector() { leftPanel = leftPanel == .inspector ? nil : .inspector }
+    var browserVisible: Bool {
+        get { browserOpen }
+        set { browserOpen = newValue }
+    }
+    var inspectorVisible: Bool { inspectorOpen }
+    /// Widths for the open left-side panels. Each keeps its own width, but together they never
+    /// exceed 45 % of the screen: if they would, all shrink in proportion (not below a minimum).
+    func leftWidths(total: CGFloat) -> (browser: CGFloat, inspector: CGFloat, fader: CGFloat) {
+        let fader: CGFloat = faderDockOpen ? 64 : 0
+        var b: CGFloat = browserOpen ? CGFloat(browserWidth) : 0
+        var i: CGFloat = inspectorOpen ? CGFloat(inspectorWidth) : 0
+        let grabbers: CGFloat = (browserOpen ? 12 : 0) + (inspectorOpen ? 12 : 0)
+        let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - grabbers)
+        if b + i > room, b + i > 0 {
+            let k = room / (b + i)
+            b = browserOpen ? max(180, b * k) : 0
+            i = inspectorOpen ? max(170, i * k) : 0
+        }
+        return (b, i, fader)
+    }
+
+    /// A dragged side panel's new width: at least `minimum`, and never so wide that the left
+    /// side passes 45 % of the screen.
+    static func clampSide(_ w: Double, minimum: Double, others: CGFloat, total: CGFloat) -> Double {
+        let maxW = Double(total) * Self.leftSideMaxFraction - Double(others) - 24
+        return min(max(w, minimum), max(minimum, maxW))
+    }
+
+    func toggleBrowser() { browserOpen.toggle() }
+    func toggleInspector() { inspectorOpen.toggle() }
     /// V: the fader (channel strip) section of the Inspector.
     func toggleFader() { faderDockOpen.toggle() }
     /// B: the plug-in area (track quick access) at the bottom.
@@ -101,6 +140,7 @@ final class Session: ObservableObject {
     @Published var rackDrawerHeight: Double = 640
     var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 330))) }
     @Published var browserWidth: Double = 300
+    @Published var inspectorWidth: Double = 260
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
     @Published var headerWidth: Double = 560
     /// Inspector: the channel strip / fader section (V).

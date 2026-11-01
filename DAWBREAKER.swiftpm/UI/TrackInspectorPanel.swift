@@ -36,7 +36,7 @@ struct TrackInspectorPanel: View {
     private var header: some View {
         let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
         return HStack(spacing: 10) {
-            Button { session.leftPanel = nil } label: {
+            Button { session.inspectorOpen = false } label: {
                 Image(systemName: "arrow.up.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
             }
             .buttonStyle(.plain)

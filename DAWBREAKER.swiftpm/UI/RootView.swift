@@ -25,28 +25,38 @@ struct RootView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
+            GeometryReader { outer in
+            // Left side: Library · Inspector · Fader/VU, side by side, all open at once if
+            // wanted, together never wider than 45 % of the screen; the Tracks area keeps the rest.
+            let side = session.leftWidths(total: outer.size.width)
             HStack(spacing: 0) {
-                if let panel = session.leftPanel {
-                    Group {
-                        switch panel {
-                        case .browser: BrowserPanel(registry: session.plugins)
-                        case .inspector: TrackInspectorPanel()
-                        }
-                    }
-                    .frame(width: session.browserWidth)
-                    .transition(.move(edge: .leading))
+                if session.browserOpen {
+                    BrowserPanel(registry: session.plugins)
+                        .frame(width: side.browser)
+                        .clipped()
+                        .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
-                            onDrag: { dx in session.browserWidth = min(max(session.browserWidth + Double(dx), 240), 560) },
-                            onDoubleTap: { session.leftPanel = nil })
+                            onDrag: { dx in session.browserWidth = Session.clampSide(session.browserWidth + Double(dx), minimum: 220, others: side.inspector + side.fader, total: outer.size.width) },
+                            onDoubleTap: { session.browserOpen = false })
+                }
+                if session.inspectorOpen {
+                    TrackInspectorPanel()
+                        .frame(width: side.inspector)
+                        .clipped()
+                        .transition(.move(edge: .leading))
+                    Grabber(axis: .vertical,
+                            onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
+                            onDoubleTap: { session.inspectorOpen = false })
                 }
                 if session.faderDockOpen {
-                    FaderDock().frame(width: 64).transition(.move(edge: .leading))
+                    FaderDock().frame(width: side.fader).transition(.move(edge: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
-                // Docks share the column; Tracks keeps the rest (≥ 120 pt). Double-tap a bar to close it.
+                // Docks share the column; Tracks keeps the rest (never less than 150 pt, so the
+                // arrangement stays visible with every window open). Double-tap a bar to close it.
                 GeometryReader { geo in
                     let docks = openDockHeights
-                    let available = max(0, geo.size.height - 120 - CGFloat(docks.count) * 32)
+                    let available = max(0, geo.size.height - 150 - CGFloat(docks.count) * 32)
                     let scale = docks.reduce(0, +) > available && available > 0 ? available / docks.reduce(0, +) : 1
                     VStack(spacing: 0) {
                         TracksAreaView()
@@ -97,12 +107,14 @@ struct RootView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             ViewBar()
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
-            // iPad); everything above makes room for it.
+            // iPad). Capped at 30 % of the screen so the windows above (and the Tracks area)
+            // always keep their room.
             if session.playSurfaceOpen {
                 dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                PlaySurfaceView().frame(height: CGFloat(session.playHeight)).clipped()
+                PlaySurfaceView().frame(height: min(CGFloat(session.playHeight), UIScreen.main.bounds.height * 0.3)).clipped()
             }
         }
         .background(Hardware.surround.ignoresSafeArea())

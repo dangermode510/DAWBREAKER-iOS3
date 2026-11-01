@@ -440,3 +440,9 @@ claimed anywhere.
 - Plug-in windows still open in the Plug-ins dock. ⤢ in the window header takes it full screen; ⤡ brings it back; ‹ PLUG-INS closes it from either place.
 - While full screen, the dock shows "PLUG-IN IS FULL SCREEN · BRING IT BACK HERE" (an AUv3's own view can only be shown in one place; the host hands it over both ways).
 - Self-test: ⤢ / ⤡ / close checks added; hand check updated.
+
+## Left side panels + arrangement always visible — WRITTEN, NOT BUILT
+- Library/Browser (Y), Inspector (I) and Fader/VU (V) slide out from the left side by side and can all be open at once (was one panel at a time).
+- Together they never exceed 45 % of the screen width; if they would, they shrink in proportion (minimums 180 / 170 pt); dragging a panel wider stops at the limit. The Tracks area keeps the rest.
+- Centre column keeps the Tracks area at ≥ 150 pt tall with every dock open; Play Surfaces is capped at 30 % of the screen height.
+- Self-test: all three open together; 45 % limit at 1024 / 1180 / 1366 pt; drag clamp. Hand checks updated.
