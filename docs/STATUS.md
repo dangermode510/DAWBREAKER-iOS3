@@ -377,3 +377,6 @@ claimed anywhere.
   - Motion stops when nothing is running and under Reduce Motion.
 - Internal MIDI FX faces are in the MIDI rack. TRIM uses its new face. Bay widths follow each face's aspect ratio.
 - Unverified: compile on Codemagic and on-device alignment of the overlays.
+
+## AUv3 app icons in the browser — WRITTEN, NOT BUILT
+- Browser → AUv3 Instruments / MIDI FX / Effects: each developer folder shows that developer's app icon, and each plug-in row shows its own app icon (from the system's Audio Unit registry; cached across rescans). A plain folder/symbol shows only when an app supplies no icon.

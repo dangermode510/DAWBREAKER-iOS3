@@ -38,7 +38,8 @@ struct AUv3FolderView: View {
                             if !plugins.isEmpty {
                                 Button { withAnimation(.easeOut(duration: 0.15)) { openCompany = openCompany == company.name ? nil : company.name } } label: {
                                     HStack(spacing: 10) {
-                                        Image(systemName: openCompany == company.name || !needle.isEmpty ? "folder.fill" : "folder").foregroundStyle(Hardware.amber).frame(width: 22)
+                                        AppIconTile(image: registry.icon(for: company), fallback: openCompany == company.name || !needle.isEmpty ? "folder.fill" : "folder",
+                                                    tint: Hardware.amber, size: 28)
                                         Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.cream).lineLimit(1)
                                         Spacer()
                                         Text("\(plugins.count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.dim)
@@ -65,7 +66,8 @@ struct AUv3FolderView: View {
         let source = PluginSource.auv3(plugin.component)
         return Button { pick(source) } label: {
             HStack(spacing: 10) {
-                Image(systemName: kind == .instrument ? "pianokeys" : "dial.medium").font(.system(size: 12)).foregroundStyle(Hardware.capBlue).frame(width: 22)
+                AppIconTile(image: registry.icon(for: plugin), fallback: kind == .instrument ? "pianokeys" : "dial.medium",
+                            tint: Hardware.capBlue, size: 24)
                 Text(plugin.component.name).font(.system(size: 13)).foregroundStyle(Hardware.cream).lineLimit(1)
                 Spacer()
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.dim)
@@ -98,5 +100,27 @@ struct AUv3FolderView: View {
         } else {
             session.flash(session.addToSelectedTrack(source, kind: kind))
         }
+    }
+}
+
+/// An Audio Unit's app icon in the iOS rounded-square shape, or a symbol when the app has none.
+struct AppIconTile: View {
+    let image: UIImage?
+    let fallback: String
+    let tint: Color
+    let size: CGFloat
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+            } else {
+                Image(systemName: fallback).font(.system(size: size * 0.6)).foregroundStyle(tint)
+            }
+        }
+        .frame(width: size, height: size)
     }
 }

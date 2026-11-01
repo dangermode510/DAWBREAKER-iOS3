@@ -30,6 +30,17 @@ final class PluginRegistry: ObservableObject {
     @Published private(set) var audioEffects: [PluginCompany] = []
     @Published private(set) var totalCount = 0
     @Published private(set) var lastScan: Date? = nil
+    /// Each Audio Unit's own app icon (as the system reports it), keyed by `InstalledPlugin.id`.
+    /// Kept across rescans so icons are only fetched once per plug-in.
+    @Published private(set) var icons: [String: UIImage] = [:]
+
+    func icon(for plugin: InstalledPlugin) -> UIImage? { icons[plugin.id] }
+
+    /// A developer folder shows its app's icon: the first plug-in in it that has one.
+    func icon(for company: PluginCompany) -> UIImage? {
+        for p in company.plugins { if let i = icons[p.id] { return i } }
+        return nil
+    }
 
     private var observers: [NSObjectProtocol] = []
 
@@ -80,6 +91,7 @@ final class PluginRegistry: ObservableObject {
     func rescan() {
         let manager = AVAudioUnitComponentManager.shared()
         var byKind: [PluginKind: [InstalledPlugin]] = [:]
+        var foundIcons = icons
         for kind in PluginKind.allCases {
             for type in kind.audioUnitTypes {
                 let wanted = AudioComponentDescription(componentType: type, componentSubType: 0, componentManufacturer: 0,
@@ -92,6 +104,7 @@ final class PluginRegistry: ObservableObject {
                     guard d.componentManufacturer != kAudioUnitManufacturer_Apple else { continue }
                     let comp = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                              name: c.name, manufacturerName: c.manufacturerName, version: UInt32(truncatingIfNeeded: c.version))
+                    if foundIcons[comp.fourCharCodes] == nil, let img = c.icon { foundIcons[comp.fourCharCodes] = img }
                     byKind[kind, default: []].append(InstalledPlugin(component: comp, kind: kind, isSandboxSafe: c.isSandboxSafe))
                 }
             }
@@ -119,6 +132,7 @@ final class PluginRegistry: ObservableObject {
                             let ac = AUv3Component(type: d.componentType, subType: d.componentSubType, manufacturer: d.componentManufacturer,
                                                    name: name, manufacturerName: maker, version: version)
                             byKind[kind, default: []].append(InstalledPlugin(component: ac, kind: kind, isSandboxSafe: true))
+                            if foundIcons[ac.fourCharCodes] == nil, let img = AudioComponentGetIcon(c, 64) { foundIcons[ac.fourCharCodes] = img }
                         }
                         comp = AudioComponentFindNext(c, &desc)
                     }
@@ -135,6 +149,7 @@ final class PluginRegistry: ObservableObject {
         instruments = grouped(byKind[.instrument] ?? [])
         midiEffects = grouped(byKind[.midiEffect] ?? [])
         audioEffects = grouped(byKind[.audioEffect] ?? [])
+        if foundIcons.count != icons.count { icons = foundIcons }
         totalCount = (byKind[.instrument]?.count ?? 0) + (byKind[.midiEffect]?.count ?? 0) + (byKind[.audioEffect]?.count ?? 0)
         lastScan = Date()
     }
