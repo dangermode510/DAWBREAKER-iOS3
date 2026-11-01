@@ -41,7 +41,7 @@ enum SelfTest {
     static func runInBackground() {
         guard _isDebugAssertConfiguration() else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            let report = runReport()
+            let report = MainActor.assumeIsolated { runReport() }
             if report.failures.isEmpty {
                 print("DAWBREAKER self-test: \(report.summary)")
             } else {
@@ -50,9 +50,10 @@ enum SelfTest {
         }
     }
 
-    static func run() -> [String] { runReport().failures }
+    @MainActor static func run() -> [String] { runReport().failures }
 
-    static func runReport() -> Report {
+    /// Main thread: the Session and the built-in plug-ins' face models live there.
+    @MainActor static func runReport() -> Report {
         var report = Report()
         func check(_ condition: Bool, _ message: String) { if condition { report.passed += 1 } else { report.failures.append(message) } }
         defer { lastReport = report.failures.isEmpty ? report.summary : report.failures.joined(separator: "\n") }
@@ -175,7 +176,7 @@ enum SelfTest {
 
 // MARK: - Regression checks (one per bug fixed; they stay forever)
 
-extension SelfTest {
+@MainActor extension SelfTest {
     static func regressions(_ check: (Bool, String) -> Void) {
         midiPlayerRegressions(check)
         consoleEPanelRegressions(check)

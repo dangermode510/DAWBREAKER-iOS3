@@ -840,7 +840,7 @@ private struct SettingsView: View {
                 selfTestRunning = true
                 // Next run-loop turn, so RUNNING… shows while the checks render audio.
                 DispatchQueue.main.async {
-                    selfTest = SelfTest.runReport()
+                    selfTest = MainActor.assumeIsolated { SelfTest.runReport() }
                     selfTestRunning = false
                 }
             }

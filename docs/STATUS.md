@@ -452,3 +452,7 @@ claimed anywhere.
 - Left side: the Library | Inspector border trades width between them; the border next to the Tracks area sets that panel's width (within the 45 % limit).
 - Self-test: border trade, minimum stop and conserved total, Library | Inspector trade.
 - User decision (A): Play Surfaces and the button rail run the full screen width along the bottom, under the Library / Inspector; Play Surfaces stays below the rail. (Already how it's built; no code change.)
+
+## Build fix (Codemagic log 2026-11-01 07:27) — FIXED, NOT YET REBUILT
+- First real compile of tonight's work: 6 errors, all in `Tests/SelfTest.swift` (Red Clip self-test calling Red Clip's main-thread face model from a non-main-actor function). Every other file compiled.
+- Fix: the self-test entry points and regression checks are `@MainActor`; the launch run and the Settings button enter through `MainActor.assumeIsolated`.
