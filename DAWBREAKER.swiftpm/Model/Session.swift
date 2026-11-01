@@ -578,9 +578,7 @@ final class Session: ObservableObject {
         if commit {
             edit("Cycle range") { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
         } else {
-            if gestureBefore == nil { gestureBefore = project }
-            project.transport.loopStartBeats = s; project.transport.loopEndBeats = e; project.transport.loopEnabled = true
-            structureVersion += 1
+            liveEdit { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
         }
     }
 
@@ -653,11 +651,27 @@ final class Session: ObservableObject {
     /// A structural or discrete edit: undoable as one step, applied to the engine as a new
     /// snapshot.
     func edit(_ label: String, _ change: (inout Project) throws -> Void) rethrows {
+        // A drag (clip move / trim / loop) changes `project` live for the screen only; its
+        // final edit compares against the project from before the drag, so the engine and undo
+        // always get the change. (Comparing against the live copy saw "no change" and the clip
+        // kept playing where it used to be.)
+        let base = liveEditBase ?? project
+        liveEditBase = nil
         var copy = project
         try change(&copy)
-        guard copy != project else { return }
-        history.push(project, label: label)
+        guard copy != base else { return }
+        history.push(base, label: label)
         commit(copy)
+    }
+
+    /// The project before a live drag began (see `edit`).
+    private var liveEditBase: Project? = nil
+
+    /// A live, screen-only change during a drag; the drag's last step goes through `edit`.
+    private func liveEdit(_ change: (inout Project) -> Void) {
+        if liveEditBase == nil { liveEditBase = project }
+        change(&project)
+        structureVersion += 1
     }
 
     private func commit(_ newProject: Project) {
@@ -1160,8 +1174,7 @@ final class Session: ObservableObject {
         if commit {
             edit("Move region") { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
         } else {
-            project.update(trackID) { $0.update(region: id) { $0.startBeats = start } }
-            structureVersion += 1
+            liveEdit { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
         }
     }
 
@@ -1206,8 +1219,7 @@ final class Session: ObservableObject {
         if commit {
             edit("Trim region") { $0.update(trackID) { $0.update(region: id, apply) } }
         } else {
-            project.update(trackID) { $0.update(region: id, apply) }
-            structureVersion += 1
+            liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
         }
         if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
     }
@@ -1223,8 +1235,7 @@ final class Session: ObservableObject {
         if commit {
             edit("Loop region") { $0.update(trackID) { $0.update(region: id, apply) } }
         } else {
-            project.update(trackID) { $0.update(region: id, apply) }
-            structureVersion += 1
+            liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
         }
         if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
     }

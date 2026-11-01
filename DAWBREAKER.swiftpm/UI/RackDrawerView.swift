@@ -40,18 +40,12 @@ struct RackDrawerView: View {
 
     var body: some View {
         let _ = session.structureVersion
-        ScrollView(.vertical, showsIndicators: true) {
+        // The slot-card row, the instrument bar and the SIGNAL FLOW / ADD EFFECT line are gone:
+        // the faces themselves fill the drawer. Empty positions (+ SLOT n) add a module, ◀ ▶
+        // over a face moves it, and the instrument is on the Plug-ins pane.
         VStack(spacing: 8) {
             header
-            if isMidi {
-                slotRow
-                cavity
-                if track?.supportsInstrument == true { instrumentBar }
-            } else {
-                if track?.supportsInstrument == true { instrumentBar }
-                slotRow
-                cavity
-            }
+            cavity
             HStack {
                 Text(isMidi ? "MIDI FX run before the instrument. Each track keeps its own chain."
                             : "AUDIO FX run after the instrument or recording. Each track keeps its own chain.")
@@ -64,8 +58,6 @@ struct RackDrawerView: View {
             .padding(.horizontal, 12)
         }
         .padding(.vertical, 10)
-        }
-        .scrollDisabled(reordering)
         .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
@@ -390,21 +382,10 @@ struct RackDrawerView: View {
     /// Every position 1-8 side by side at full size, scrolling sideways. Approved faces keep
     /// their own proportions at the drawer's height; empty positions stay narrow.
     private var cavity: some View {
-        let isFull = isMidi ? (track?.midiRack.isFull ?? false) : (track?.rack.isFull ?? false)
-        return VStack(spacing: 6) {
-            HStack {
-                EngravedLabel(text: "SIGNAL FLOW 1 → 8 · HOLD A SLOT CARD OR USE ◀ ▶ TO REORDER", size: 8, color: Hardware.dim)
-                Spacer()
-                if isFull {
-                    EngravedLabel(text: "8 OF 8 LOADED — REPLACE OR REMOVE TO CHANGE", size: 8, color: Hardware.amber)
-                } else {
-                    HardwareKey(title: isMidi ? "ADD MIDI FX" : "ADD EFFECT", icon: "plus", width: 150, tint: sectionColor) {
-                        openBrowser(kind: section, slot: nil)
-                    }
-                }
-            }
-            .padding(.horizontal, 12)
-
+        GeometryReader { geo in
+            // Face height = everything the drawer has left, minus the ◀ n ▶ bar (26), the bay's
+            // padding (16) and each module frame's title row and DRY/WET slider (96).
+            let h = max(160, geo.size.height - 26 - 16 - 96)
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: true) {
                     HStack(alignment: .top, spacing: 10) {
@@ -412,7 +393,8 @@ struct RackDrawerView: View {
                             VStack(spacing: 4) {
                                 moveBar(index)
                                 face(at: index)
-                                    .frame(width: faceWidth(at: index), height: session.rackFaceHeight + 96)
+                                    .environment(\.rackFaceHeight, h)
+                                    .frame(width: faceWidth(at: index, height: h), height: h + 96)
                             }
                             .id(index)
                         }
@@ -425,9 +407,9 @@ struct RackDrawerView: View {
                     if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
                 }
             }
-            .frame(height: session.rackFaceHeight + 96 + 50)
-            .padding(.horizontal, 12)
         }
+        .frame(maxHeight: .infinity)
+        .padding(.horizontal, 12)
     }
 
     /// ◀ n ▶ over each loaded face: one tap moves the module one place along the chain.
@@ -452,8 +434,7 @@ struct RackDrawerView: View {
     }
 
     /// Natural width of the face in slot `index` at the drawer's face height.
-    private func faceWidth(at index: Int) -> CGFloat {
-        let h = session.rackFaceHeight
+    private func faceWidth(at index: Int, height h: CGFloat) -> CGFloat {
         if isMidi {
             guard summary(index) != nil else { return 120 }
             if let t = track, t.midiRack.slots.indices.contains(index), let m = t.midiRack.slots[index], let id = m.source.internalTypeID,
@@ -543,6 +524,8 @@ struct ModuleFaceView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
+    @Environment(\.rackFaceHeight) private var rackFaceHeight
+
     var body: some View {
         let dryWet = session.live(instance: slot.instanceID, parameter: ParameterLive.dryWetID)
         ModuleFrame(slot: slot, slotIndex: slotIndex, isSelected: isSelected, dryWet: dryWet,
@@ -556,7 +539,7 @@ struct ModuleFaceView: View {
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
-                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: session.rackFaceHeight)
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight)
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):
@@ -640,6 +623,8 @@ struct MidiModuleFace: View {
     let isSelected: Bool
     @EnvironmentObject var session: Session
 
+    @Environment(\.rackFaceHeight) private var rackFaceHeight
+
     var body: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
@@ -662,7 +647,7 @@ struct MidiModuleFace: View {
                 AUv3Face(instanceID: slot.instanceID, component: component, kind: .midiEffect)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let d = slot.midiDescriptor {
-                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: session.rackFaceHeight)
+                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: rackFaceHeight)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text("NO FACE FOR THIS MIDI FX").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
@@ -858,5 +843,17 @@ struct ModuleLevelLamp: View {
         .accessibilityElement()
         .accessibilityLabel("Module output")
         .accessibilityValue(String(format: "%.0f dB", meter.outputDecibels))
+    }
+}
+
+// MARK: - Face height inside the rack drawer
+
+private struct RackFaceHeightKey: EnvironmentKey { static let defaultValue: CGFloat = 420 }
+extension EnvironmentValues {
+    /// How tall a module face is drawn in the rack drawer: set by the drawer from the space it
+    /// has, so the faces always fill it.
+    var rackFaceHeight: CGFloat {
+        get { self[RackFaceHeightKey.self] }
+        set { self[RackFaceHeightKey.self] = newValue }
     }
 }

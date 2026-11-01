@@ -385,3 +385,8 @@ claimed anywhere.
 - Crash log 2026-10-31 23:24 (EXC_BAD_ACCESS, stack guard, main thread, endless recursion from a button tap).
 - Cause: loading a unit reported `.loading` immediately; that rebuilt the engine graph before the new unit was registered, so the rebuild created and loaded another unit, which rebuilt again, forever.
 - Fix (`AudioEngine.unit(for:…)`): register the unit before loading; ignore `.loading`; rebuild only when a load finishes, on the next run-loop turn.
+
+## Clip timing, cycle range, rack drawer layout — WRITTEN, NOT BUILT
+- Clips play where they're moved: a drag changed the project on screen only, and its final edit compared against the already-moved copy, saw no change, and never rebuilt the engine (or added an undo step). Drags (move / trim / loop) now remember the project from before the drag (`Session.liveEdit` / `edit`), so the engine always gets the drop.
+- Same bug fixed for dragging the cycle range: the engine kept the old cycle start, so Play/Space with Cycle on jumped back to the wrong bar.
+- Rack drawer: the slot-card row, the instrument bar and the SIGNAL FLOW / ADD EFFECT line are removed. The module faces now fill the drawer's full height (height taken from the space left; width follows each face's proportions). Empty bays (+ SLOT n) add a module, ◀ ▶ reorders, the instrument lives on the Plug-ins pane.
