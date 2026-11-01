@@ -10,6 +10,8 @@ import UIKit
 
 struct PluginWindowView: View {
     let instanceID: UUID
+    /// True when this is the full-screen copy (⤡ returns to the dock).
+    var fullScreen = false
     @EnvironmentObject var session: Session
 
     var body: some View {
@@ -24,6 +26,15 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
+                Button { session.togglePluginWindowFullScreen() } label: {
+                    Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+                        .font(.system(size: 17, weight: .heavy))
+                        .foregroundStyle(Hardware.cream)
+                        .frame(width: 52, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.panelLight))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(fullScreen ? "Back to the Plug-ins dock" : "Full screen")
                 Button { session.closePluginWindow(instanceID) } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left").font(.system(size: 15, weight: .heavy))
@@ -97,6 +108,9 @@ private struct AUViewControllerHost: UIViewControllerRepresentable {
                 return
             }
             placeholder.removeFromSuperview()
+            if vc.parent != nil {          // still in the window being closed: take it over
+                vc.willMove(toParent: nil); vc.view.removeFromSuperview(); vc.removeFromParent()
+            }
             container.addChild(vc)
             vc.view.translatesAutoresizingMaskIntoConstraints = false
             container.view.addSubview(vc.view)
@@ -112,4 +126,14 @@ private struct AUViewControllerHost: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
+
+    /// Hand the plug-in's view back when this window goes (dock ⇄ full screen), so the next
+    /// window can show it: an AUv3's view controller can only live in one place.
+    static func dismantleUIViewController(_ container: UIViewController, coordinator: ()) {
+        for child in container.children {
+            child.willMove(toParent: nil)
+            child.view.removeFromSuperview()
+            child.removeFromParent()
+        }
+    }
 }

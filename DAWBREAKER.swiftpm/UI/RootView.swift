@@ -60,9 +60,22 @@ struct RootView: View {
                                 // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
                                 // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
                                 dockBar(title: "PLUG-IN", height: $session.pluginWindowHeight, close: { session.closePluginWindow(win) })
-                                PluginWindowView(instanceID: win)
-                                    .id(win)
-                                    .frame(height: CGFloat(session.pluginWindowHeight) * scale).clipped()
+                                Group {
+                                    if session.pluginWindowFullScreen {
+                                        // Showing full screen; the dock keeps its place.
+                                        VStack(spacing: 10) {
+                                            Text("PLUG-IN IS FULL SCREEN").font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                                            HardwareKey(title: "BRING IT BACK HERE", icon: "arrow.down.right.and.arrow.up.left", height: 30) {
+                                                session.togglePluginWindowFullScreen()
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                        .background(Hardware.surround)
+                                    } else {
+                                        PluginWindowView(instanceID: win).id(win)
+                                    }
+                                }
+                                .frame(height: CGFloat(session.pluginWindowHeight) * scale).clipped()
                             } else {
                                 dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
                                 VStack(spacing: 0) {
@@ -116,6 +129,18 @@ struct RootView: View {
             }
             Button("Later", role: .cancel) { session.instrumentChoice = nil }
         } message: { Text("Program the kit in the Step Sequencer (E on this track) or open BreakBoss's own face.") }
+        // ⤢ in a plug-in window: the same window, full screen; ⤡ (or closing it) returns.
+        .background(Color.clear.fullScreenCover(isPresented: Binding(
+            get: { session.pluginWindowFullScreen && !session.openPluginWindows.isEmpty },
+            set: { if !$0 { session.pluginWindowFullScreen = false } })) {
+            if let win = session.openPluginWindows.last {
+                PluginWindowView(instanceID: win, fullScreen: true)
+                    .id(win)
+                    .environmentObject(session)
+                    .environmentObject(clock)
+                    .background(Hardware.surround.ignoresSafeArea())
+            }
+        })
         // PROJECTS: the reel-to-reel project menu (‹ in the top bar, All Projects…, ⌘O).
         .background(Color.clear.fullScreenCover(isPresented: $showOpen) {
             ProjectsView(isPresented: $showOpen)

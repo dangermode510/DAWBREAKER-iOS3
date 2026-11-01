@@ -435,3 +435,8 @@ claimed anywhere.
 - Screen = Red Clip's own live waveform screen; IN/OUT L/R LED ladders on the printed scale; CLIP dB readout from the clipper's reduction.
 - User decisions: DRIVE has no knob and keeps its value; CEILING spans the full −36…0 dB.
 - Shown in the rack bay and the plug-in window. Self-test: knob round-trips, ceiling range, keys wired, LED scale, linked WET/DRY, and a 0 dBFS tone through Red Clip in a rack stays under the ceiling.
+
+## Plug-in window full screen (user's choice C) — WRITTEN, NOT BUILT
+- Plug-in windows still open in the Plug-ins dock. ⤢ in the window header takes it full screen; ⤡ brings it back; ‹ PLUG-INS closes it from either place.
+- While full screen, the dock shows "PLUG-IN IS FULL SCREEN · BRING IT BACK HERE" (an AUv3's own view can only be shown in one place; the host hands it over both ways).
+- Self-test: ⤢ / ⤡ / close checks added; hand check updated.

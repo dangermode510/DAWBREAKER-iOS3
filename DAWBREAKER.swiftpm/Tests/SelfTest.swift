@@ -26,7 +26,7 @@ enum SelfTest {
     static let manualChecks: [String] = [
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes",
-        "A plug-in window opens in the Plug-ins dock; ‹ PLUG-INS goes back",
+        "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
         "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
@@ -359,8 +359,13 @@ extension SelfTest {
         let win = UUID()
         s.openPluginWindow(win)
         check(s.pluginAreaOpen && s.openPluginWindows.last == win, "R DOCKS: a plug-in window must open in the Plug-ins dock")
+        s.togglePluginWindowFullScreen()
+        check(s.pluginWindowFullScreen, "R DOCKS: ⤢ must take the plug-in window full screen")
+        s.togglePluginWindowFullScreen()
+        check(!s.pluginWindowFullScreen, "R DOCKS: ⤡ must bring the plug-in window back to the dock")
+        s.togglePluginWindowFullScreen()
         s.closePluginWindow(win)
-        check(s.openPluginWindows.isEmpty, "R DOCKS: ‹ PLUG-INS must close the plug-in window")
+        check(s.openPluginWindows.isEmpty && !s.pluginWindowFullScreen, "R DOCKS: ‹ PLUG-INS must close the plug-in window, full screen too")
     }
 }
 

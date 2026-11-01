@@ -1329,9 +1329,18 @@ final class Session: ObservableObject {
 
     func closePluginWindow(_ instanceID: UUID) {
         openPluginWindows.removeAll { $0 == instanceID }
+        if openPluginWindows.isEmpty { pluginWindowFullScreen = false }
     }
 
-    func hideAllPluginWindows() { openPluginWindows.removeAll() }
+    func hideAllPluginWindows() { openPluginWindows.removeAll(); pluginWindowFullScreen = false }
+
+    /// ⤢ in a plug-in window's header: the plug-in covers the whole screen; ⤡ puts it back in
+    /// the Plug-ins dock. (One place at a time: an AUv3's own view can only be shown once.)
+    @Published var pluginWindowFullScreen = false
+    func togglePluginWindowFullScreen() {
+        guard !openPluginWindows.isEmpty else { pluginWindowFullScreen = false; return }
+        pluginWindowFullScreen.toggle()
+    }
 
     func flash(_ message: String) {
         transientMessage = message
