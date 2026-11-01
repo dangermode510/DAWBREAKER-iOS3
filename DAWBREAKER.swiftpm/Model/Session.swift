@@ -33,12 +33,13 @@ final class Session: ObservableObject {
     @Published var rackSection: PluginKind = .audioEffect
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
-    /// The left side, like Logic for iPad: Library / Browser (Y), Inspector (I) and the
-    /// Fader / VU strip (V) slide out from the left, side by side, all open at once if wanted.
-    /// Together they never take more than `leftSideMaxFraction` of the width, so the Tracks
+    /// The left side, like Logic for iPad: Library / Browser (Y) or Inspector (I), plus the
+    /// Fader / VU strip (V), slide out from the left. Together they never take more than `leftSideMaxFraction` of the width, so the Tracks
     /// area (the arrangement) always stays on screen.
-    @Published var browserOpen = false
-    @Published var inspectorOpen = false
+    /// Library and Inspector share one spot on the left (user's call): opening one replaces
+    /// the other. The Fader / VU strip opens beside whichever is showing.
+    @Published var browserOpen = false { didSet { if browserOpen && inspectorOpen { inspectorOpen = false } } }
+    @Published var inspectorOpen = false { didSet { if inspectorOpen && browserOpen { browserOpen = false } } }
     static let leftSideMaxFraction = 0.45
     enum LeftPanel { case browser, inspector }
     /// Older call sites: reading gives the leftmost open panel; nil closes both.

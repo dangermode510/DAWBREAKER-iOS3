@@ -27,7 +27,7 @@ enum SelfTest {
     static let manualChecks: [String] = [
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
-        "Left side: Library, Inspector and Fader/VU open together; dragging them wider stops before the arrangement is covered",
+        "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
         "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
@@ -357,25 +357,22 @@ enum SelfTest {
         check(moved?.instanceID == firstID && moved?.parameters[TrimProcessor.P.output] == -9,
               "R RACK: reordering must move the module with its settings")
 
-        // Left side: Library, Inspector and Fader/VU open together and never pass 45 % of the width.
-        s.browserOpen = true; s.inspectorOpen = true; s.faderDockOpen = true
-        check(s.browserOpen && s.inspectorOpen && s.faderDockOpen, "R LAYOUT: Library, Inspector and Fader must open at the same time")
-        s.browserWidth = 560; s.inspectorWidth = 500
+        // Left side: Library and Inspector share one spot (opening one replaces the other); the
+        // Fader / VU strip opens beside it; together they never pass 45 % of the width.
+        s.browserOpen = true; s.faderDockOpen = true
+        s.inspectorOpen = true
+        check(s.inspectorOpen && !s.browserOpen && s.faderDockOpen, "R LAYOUT: opening the Inspector must replace the Library (Fader stays)")
+        s.browserOpen = true
+        check(s.browserOpen && !s.inspectorOpen, "R LAYOUT: opening the Library must replace the Inspector")
+        s.browserWidth = 2000
         for width in [1024.0, 1180, 1366] as [CGFloat] {
             let w = s.leftWidths(total: width)
-            let used = w.browser + w.inspector + w.fader + 24
+            let used = w.browser + w.inspector + w.fader + 12
             check(used <= width * CGFloat(Session.leftSideMaxFraction) + 0.5,
                   "R LAYOUT: the left side must stay within 45 % of a \(Int(width)) pt screen (uses \(Int(used)))")
         }
-        check(Session.clampSide(2000, minimum: 220, others: 300, total: 1366) <= 1366 * Session.leftSideMaxFraction - 300,
-              "R LAYOUT: dragging a side panel wider must stop at the 45 % limit")
-        // Library | Inspector border trades width between the two.
-        s.browserWidth = 260; s.inspectorWidth = 240
-        let before = s.leftWidths(total: 1366)
-        s.dragLibraryBorder(dx: 30, total: 1366)
-        let after = s.leftWidths(total: 1366)
-        check(abs((after.browser + after.inspector) - (before.browser + before.inspector)) < 0.5 && after.browser > before.browser,
-              "R LAYOUT: the Library | Inspector border must trade width between them")
+        check(Session.clampSide(2000, minimum: 220, others: 64, total: 1366) <= 1366 * Session.leftSideMaxFraction - 64,
+              "R LAYOUT: dragging the Library wider must stop at the 45 % limit")
         s.browserOpen = false; s.inspectorOpen = false; s.faderDockOpen = false
 
         // Lower docks: the border between two docks trades height; nothing goes under its minimum.

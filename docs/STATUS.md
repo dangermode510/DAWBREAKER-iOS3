@@ -456,3 +456,7 @@ claimed anywhere.
 ## Build fix (Codemagic log 2026-11-01 07:27) — FIXED, NOT YET REBUILT
 - First real compile of tonight's work: 6 errors, all in `Tests/SelfTest.swift` (Red Clip self-test calling Red Clip's main-thread face model from a non-main-actor function). Every other file compiled.
 - Fix: the self-test entry points and regression checks are `@MainActor`; the launch run and the Settings button enter through `MainActor.assumeIsolated`.
+
+## Library / Inspector share one spot (user's choice B) — WRITTEN, NOT BUILT
+- Library and Inspector take turns in one spot on the left: opening one replaces the other. Fader/VU still opens beside it. 45 % width limit unchanged.
+- Self-test updated: Inspector replaces Library and back (Fader stays), width limit, drag clamp.
