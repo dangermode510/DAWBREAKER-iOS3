@@ -11,8 +11,9 @@ import UIKit
 //   Tracks Area     the main screen: track headers, ruler, regions
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
-//   Docks stack like Logic for iPad: Tracks · Editor (E) · Play Surfaces (P) · Plug-ins (B) · Mixer (X),
-//   the mixer always last, on top of the bottom buttons; each dock has its own drag bar
+//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B, or a plug-in's own window)
+//   · Mixer (X) · bottom buttons · Play Surfaces (P) at the very bottom; all can be open at once,
+//   each resizes from its own drag bar, and opening one shrinks the others to make room
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
 struct RootView: View {
@@ -54,17 +55,22 @@ struct RootView: View {
                             dockBar(title: editorTitle, height: $session.editorHeight, close: { session.editorOpen = false })
                             EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
                         }
-                        if session.playSurfaceOpen {
-                            dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false })
-                            PlaySurfaceView().frame(height: CGFloat(session.playHeight) * scale).clipped()
-                        }
                         if session.pluginAreaOpen {
-                            dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
-                            VStack(spacing: 0) {
-                                InspectorStrip()
-                                if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
+                            if let win = session.openPluginWindows.last {
+                                // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
+                                // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
+                                dockBar(title: "PLUG-IN", height: $session.pluginWindowHeight, close: { session.closePluginWindow(win) })
+                                PluginWindowView(instanceID: win)
+                                    .id(win)
+                                    .frame(height: CGFloat(session.pluginWindowHeight) * scale).clipped()
+                            } else {
+                                dockBar(title: "PLUG-INS", height: $session.pluginHeight, close: { session.pluginAreaOpen = false })
+                                VStack(spacing: 0) {
+                                    InspectorStrip()
+                                    if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
+                                }
+                                .frame(height: CGFloat(session.pluginHeight) * scale).clipped()
                             }
-                            .frame(height: CGFloat(session.pluginHeight) * scale).clipped()
                         }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
                         // faders sit at the bottom of the screen; the Plug-ins window always sits
@@ -79,6 +85,12 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             ViewBar()
+            // Play Surfaces always dock at the very bottom, under the button rail (Logic for
+            // iPad); everything above makes room for it.
+            if session.playSurfaceOpen {
+                dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
+                PlaySurfaceView().frame(height: CGFloat(session.playHeight)).clipped()
+            }
         }
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -95,11 +107,6 @@ struct RootView: View {
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
-        }
-        // Plug-in windows (AUv3 interfaces and Danger Audio instrument pages) open full screen.
-        .fullScreenCover(item: Binding(get: { session.openPluginWindows.last.map { PluginWindowID(id: $0) } },
-                             set: { if $0 == nil, let last = session.openPluginWindows.last { session.closePluginWindow(last) } })) { item in
-            PluginWindowView(instanceID: item.id).environmentObject(session).environmentObject(clock)
         }
         .confirmationDialog("BreakBoss is on this track", isPresented: Binding(get: { session.instrumentChoice != nil }, set: { if !$0 { session.instrumentChoice = nil } }), titleVisibility: .visible) {
             Button("Open Step Sequencer") { if let id = session.instrumentChoice { session.openStepSequencer(id) }; session.instrumentChoice = nil }
@@ -128,8 +135,7 @@ struct RootView: View {
         var h: [CGFloat] = []
         if session.mixerPaneOpen { h.append(mixerDockHeight) }
         if session.editorOpen { h.append(CGFloat(session.editorHeight)) }
-        if session.pluginAreaOpen { h.append(CGFloat(session.pluginHeight)) }
-        if session.playSurfaceOpen { h.append(CGFloat(session.playHeight)) }
+        if session.pluginAreaOpen { h.append(CGFloat(session.openPluginWindows.isEmpty ? session.pluginHeight : session.pluginWindowHeight)) }
         return h
     }
 
@@ -146,8 +152,8 @@ struct RootView: View {
     }
 
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
-    private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void) -> some View {
-        DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), 1100) }, onClose: close)
+    private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
+        DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), maxHeight) }, onClose: close)
     }
 }
 

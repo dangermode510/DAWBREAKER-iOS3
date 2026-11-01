@@ -11,7 +11,6 @@ import UIKit
 struct PluginWindowView: View {
     let instanceID: UUID
     @EnvironmentObject var session: Session
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let unit = session.engine.unit(for: instanceID)
@@ -25,10 +24,10 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
-                Button { session.closePluginWindow(instanceID); dismiss() } label: {
+                Button { session.closePluginWindow(instanceID) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "xmark").font(.system(size: 15, weight: .heavy))
-                        Text("CLOSE").font(Hardware.label(12))
+                        Image(systemName: "chevron.left").font(.system(size: 15, weight: .heavy))
+                        Text("PLUG-INS").font(Hardware.label(12))
                     }
                     .foregroundStyle(Color.black.opacity(0.85))
                     .frame(width: 110, height: 40)
@@ -36,19 +35,25 @@ struct PluginWindowView: View {
                 }
                 .buttonStyle(.plain)
             }
-            .padding(12)
+            .padding(.horizontal, 12).padding(.vertical, 4)
             .background(Hardware.rail)
             if let stock {
                 stock.makeFace()
                     .background(Color.black)
             } else if let module {
-                ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: 640)
-                    .padding(24)
+                GeometryReader { g in
+                    ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                    .padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
             } else if let midiModule {
-                ModuleFace500(instanceID: instanceID, midi: midiModule)
-                    .padding(24)
+                GeometryReader { g in
+                    ModuleFace500(instanceID: instanceID, midi: midiModule, approvedHeight: max(200, g.size.height - 24))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                    .padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
             } else if let unit, unit.state == .ready {
@@ -64,8 +69,7 @@ struct PluginWindowView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Hardware.surround.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background(Hardware.surround)
     }
 }
 

@@ -93,6 +93,8 @@ final class Session: ObservableObject {
     // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
     @Published var editorHeight: Double = 360
     @Published var pluginHeight: Double = 260
+    /// Height of the Plug-ins dock while a plug-in's own window is showing in it.
+    @Published var pluginWindowHeight: Double = 560
     @Published var playHeight: Double = 200
     @Published var mixerHeight: Double = 560
     /// The rack drawer inside the Mixer (above the strips), and the module-face height it gives.
@@ -1317,8 +1319,12 @@ final class Session: ObservableObject {
         return nil
     }
 
+    /// Opens a plug-in's own window in the Plug-ins dock (like Logic for iPad: the plug-in
+    /// takes over that pane, the other docks make room, the Play Surface stays at the bottom).
     func openPluginWindow(_ instanceID: UUID) {
-        if !openPluginWindows.contains(instanceID) { openPluginWindows.append(instanceID) }
+        openPluginWindows.removeAll { $0 == instanceID }
+        openPluginWindows.append(instanceID)
+        pluginAreaOpen = true
     }
 
     func closePluginWindow(_ instanceID: UUID) {

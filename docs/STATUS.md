@@ -394,3 +394,8 @@ claimed anywhere.
 ## Frozen playhead / dead meters — WRITTEN, NOT BUILT
 - Cause: `DisplayClock` stopped its display link after ~3 s of silence while stopped, and nothing on the transport path (Space, Play button, keyboard) woke it, so playback ran with the playhead and every meter frozen.
 - Fix: when idle it now drops to 10 Hz instead of stopping, and returns to full rate on the first tick that sees playback or signal (or on `wake()`).
+
+## Logic-style dock layout + plug-in windows in the dock — WRITTEN, NOT BUILT
+- Order top → bottom: Tracks · Editor · Plug-ins · Mixer · bottom button rail · Play Surfaces (always at the very bottom, under the rail).
+- All docks can be open together; each resizes from its drag bar, and the column shrinks the others to make room (no overlapping).
+- Plug-in windows (AUv3 instruments/effects, BreakBoss, MS26, modules) no longer cover the whole screen: they open in the Plug-ins dock, which grows to 560 pt by default and resizes like any dock; ‹ PLUG-INS returns to the plug-in cards. Module faces scale to the window height.
