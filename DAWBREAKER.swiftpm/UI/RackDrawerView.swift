@@ -496,6 +496,7 @@ struct RackDrawerView: View {
         switch slot.source {
         case .internalModule(let id):
             if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return 320 }
+            if id == RedClipStock.descriptor.typeID { return RedClipPanelFace.size.width * h / RedClipPanelFace.size.height + 24 }
             if id == ConsoleEStock.descriptor.typeID { return ConsoleEPanelFace.size.width * h / ConsoleEPanelFace.size.height + 24 }
             if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
             if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
@@ -594,6 +595,13 @@ struct ModuleFaceView: View {
                     ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters)
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
+                }
+            case .internalModule(let typeID) where typeID == RedClipStock.descriptor.typeID:
+                // Red Clip's panel sits in the rack like the 500-series faces.
+                if let rc = session.engine.stockInstance(for: slot.instanceID) as? RedClipInstance {
+                    RedClipPanelFace(face: rc.face, params: rc.face.params)
+                } else {
+                    StockFace(instanceID: slot.instanceID, descriptor: RedClipStock.descriptor)
                 }
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)

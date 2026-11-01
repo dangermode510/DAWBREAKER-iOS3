@@ -427,3 +427,11 @@ claimed anywhere.
 - Hand checks listed in Settings: frozen playhead/meters, dock layout, plug-in window, Console E alignment, MIDI take feel, AUv3 add, hold-to-reorder.
 - Hold-to-reorder is back in the rack: hold the ◀ n ▶ bar over a face → faces wiggle → drag by the bar → DONE.
 - Not done yet: Codemagic running the self-test automatically (needs a simulator test step).
+
+## Red Clip — DAWBREAKER 500-series faceplate — WRITTEN, NOT BUILT
+- Art `Resources/FXFaces/fxface_redclip.jpg` (793 × 1983). `Stock/RedClipPanelFace.swift`, bound to Red Clip's own RCParamStore (presets, A/B, undo, LINK, saved state unchanged; the app and its AUv3 keep their face).
+- 8 knobs (INPUT, CEILING, OUTPUT, WET, DRY, RED, FIRE, BROIL) cut from the art and turned ±135°; WET/DRY follow LINKED/UNLINKED; double-tap resets. Live value readouts under each.
+- 17 keys: LINKED/UNLINKED, RED MODERN/CLASSIC, UNITY GAIN, BOX TONE ×3, DELTA, CLIP MODE ×3, OVERSAMPLING ×3, LINK, BYPASS.
+- Screen = Red Clip's own live waveform screen; IN/OUT L/R LED ladders on the printed scale; CLIP dB readout from the clipper's reduction.
+- User decisions: DRIVE has no knob and keeps its value; CEILING spans the full −36…0 dB.
+- Shown in the rack bay and the plug-in window. Self-test: knob round-trips, ceiling range, keys wired, LED scale, linked WET/DRY, and a 0 dBFS tone through Red Clip in a rack stays under the ceiling.

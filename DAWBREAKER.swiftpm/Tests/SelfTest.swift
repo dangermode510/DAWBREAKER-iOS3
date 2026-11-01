@@ -30,6 +30,7 @@ enum SelfTest {
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
         "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
+        "Red Clip panel: knobs, keys, readouts, meters and the screen sit on the art and move with the sound",
         "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it"
     ]
 
@@ -177,6 +178,7 @@ extension SelfTest {
         midiPlayerRegressions(check)
         consoleEPanelRegressions(check)
         consoleEMeteringRegressions(check)
+        redClipPanelRegressions(check)
         sessionRegressions(check)
     }
 
@@ -261,6 +263,45 @@ extension SelfTest {
         }
         check(abs(m.inputL - -6.02) < 0.5, "R CONSOLE E: IN must read the signal after the plug-ins before it (−6 dB, got \(m.inputL))")
         check(abs(m.outputL - m.inputL) < 1, "R CONSOLE E: OUT at default settings must match IN (got \(m.outputL) vs \(m.inputL))")
+    }
+
+    /// Red Clip panel: knob scales, CEILING's full −36 … 0 range, every key wired, the linked
+    /// Wet / Dry pair, and Red Clip holding its ceiling in a rack.
+    static func redClipPanelRegressions(_ check: (Bool, String) -> Void) {
+        for k in RCPanelLayout.knobs {
+            for v in [k.lo, k.hi, (k.lo + k.hi) / 2] {
+                let back = RCPanelLayout.value(RCPanelLayout.angle(v, k), k)
+                check(abs(back - v) < 0.01, "R RED CLIP: \(k.name) \(v) must survive knob angle round-trip (got \(back))")
+            }
+        }
+        if let ceiling = RCPanelLayout.knobs.first(where: { $0.name == "Ceiling" }) {
+            check(RCPanelLayout.angle(-36, ceiling) == -135 && RCPanelLayout.angle(0, ceiling) == 135,
+                  "R RED CLIP: CEILING must sweep the full −36 … 0 dB")
+        }
+        check(RCPanelLayout.knobs.count == 8 && RCPanelLayout.buttons.count == 17, "R RED CLIP: every printed knob (8) and key (17) must be wired")
+        check(abs(RCPanelLayout.ladderY(for: -12) - 295) < 0.01 && abs(RCPanelLayout.ladderDB(at: 353) - -24) < 0.01,
+              "R RED CLIP: meter LEDs must follow the printed scale")
+
+        let face = FaceModel(isPlugin: true)
+        let store = face.params
+        for b in RCPanelLayout.buttons where !b.toggle {
+            store[b.param] = b.value
+            check(abs(store[b.param] - b.value) < 0.5, "R RED CLIP: \(b.label) must select its setting")
+        }
+        store[.mixUnlink] = 0
+        store.mixerBinding(wet: true).wrappedValue = 70
+        check(abs(store.mixerBinding(wet: false).wrappedValue - 30) < 0.01, "R RED CLIP: linked WET 70 % must show DRY 30 %")
+
+        // In a rack, a 0 dBFS tone comes out at or under the −0.3 dBFS ceiling.
+        let engine = AudioEngine()
+        var p = Project.new(name: "RedClip")
+        p.tracks = [Track(name: "T", kind: .audio)]
+        p.tracks[0].testSignal = TestSignal(frequencyHz: 1000, levelDecibels: 0)
+        _ = try? p.tracks[0].rack.add(typeID: RedClipStock.descriptor.typeID)
+        p.monitorLevel = 1
+        engine.apply(p)
+        let peak = engine.offlinePeak(frames: 48000, measureFrom: 24000)
+        check(peak > 0.5 && peak <= 0.975, String(format: "R RED CLIP: a 0 dBFS tone must come out under the −0.3 dBFS ceiling (got %.3f)", peak))
     }
 
     /// Session: drags reach the engine; an AUv3 added does not re-enter the engine forever;

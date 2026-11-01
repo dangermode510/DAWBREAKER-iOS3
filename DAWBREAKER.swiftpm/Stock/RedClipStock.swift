@@ -50,7 +50,8 @@ final class RedClipInstance: StockInstance {
     }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(RedClipFaceView(face: face))
+        // DAWBREAKER's own 500-series Red Clip panel (the app and its AUv3 keep their face).
+        AnyView(RedClipPanelFace(face: face, params: face.params))
     }
 }
 
