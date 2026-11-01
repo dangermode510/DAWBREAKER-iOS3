@@ -30,6 +30,7 @@ final class DisplayClock: ObservableObject {
     private var moduleMeters: [UUID: ModuleMeter] = [:]
     private var healthCountdown = 0
     private var idleTicks = 0
+    private var idling = false
     private var observers: [NSObjectProtocol] = []
     private(set) var isTicking = false
 
@@ -67,6 +68,7 @@ final class DisplayClock: ObservableObject {
         l.add(to: .main, forMode: .common)
         link = l
         lastTick = 0
+        idling = false
         isTicking = true
     }
 
@@ -80,13 +82,18 @@ final class DisplayClock: ObservableObject {
     func wake() {
         idleTicks = 0
         if link == nil { start() }
+        else if idling {
+            idling = false
+            lastTick = 0
+            link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        }
     }
 
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
         let dt = lastTick == 0 ? 1.0 / 60.0 : min(max(now - lastTick, 1.0 / 240.0), 0.25)
         let expected = reducedRate ? 1.0 / 30.0 : 1.0 / 60.0
-        if lastTick != 0, now - lastTick > expected * 1.8 {
+        if !idling, lastTick != 0, now - lastTick > expected * 1.8 {
             renderDrops += 1
             lateTicks += 1
         } else if lateTicks > 0 {
@@ -96,7 +103,7 @@ final class DisplayClock: ObservableObject {
 
         // Drop to 30 Hz when frames keep arriving late; back to 60 when they stop.
         let wantReduced = lateTicks > 10
-        if wantReduced != reducedRate {
+        if wantReduced != reducedRate && !idling {
             reducedRate = wantReduced
             link.preferredFrameRateRange = wantReduced
                 ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
@@ -127,13 +134,25 @@ final class DisplayClock: ObservableObject {
             health = engine.health
         }
 
-        // Nothing audible, nothing moving, not playing: stop ticking until woken. Meters
-        // have already decayed to the floor by then.
+        // Nothing audible, nothing moving, not playing: idle at 10 Hz instead of stopping.
+        // (Stopping left the playhead and every meter frozen when Play was pressed later,
+        // because nothing on the transport path woke the clock.) The first tick that sees
+        // playback or signal goes straight back to full rate.
         if !anyActive && !newTransport.playing {
             idleTicks += 1
-            if idleTicks > 180 { stop() }
+            if idleTicks > 180 && !idling {
+                idling = true
+                link.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 10, preferred: 10)
+            }
         } else {
             idleTicks = 0
+            if idling {
+                idling = false
+                lastTick = 0
+                link.preferredFrameRateRange = reducedRate
+                    ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
+                    : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            }
         }
     }
 }

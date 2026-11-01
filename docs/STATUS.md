@@ -390,3 +390,7 @@ claimed anywhere.
 - Clips play where they're moved: a drag changed the project on screen only, and its final edit compared against the already-moved copy, saw no change, and never rebuilt the engine (or added an undo step). Drags (move / trim / loop) now remember the project from before the drag (`Session.liveEdit` / `edit`), so the engine always gets the drop.
 - Same bug fixed for dragging the cycle range: the engine kept the old cycle start, so Play/Space with Cycle on jumped back to the wrong bar.
 - Rack drawer: the slot-card row, the instrument bar and the SIGNAL FLOW / ADD EFFECT line are removed. The module faces now fill the drawer's full height (height taken from the space left; width follows each face's proportions). Empty bays (+ SLOT n) add a module, ◀ ▶ reorders, the instrument lives on the Plug-ins pane.
+
+## Frozen playhead / dead meters — WRITTEN, NOT BUILT
+- Cause: `DisplayClock` stopped its display link after ~3 s of silence while stopped, and nothing on the transport path (Space, Play button, keyboard) woke it, so playback ran with the playhead and every meter frozen.
+- Fix: when idle it now drops to 10 Hz instead of stopping, and returns to full rate on the first tick that sees playback or signal (or on `wake()`).
