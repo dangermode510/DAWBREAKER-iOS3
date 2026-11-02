@@ -38,6 +38,7 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "BPM in the top bar → tempo panel: slider, TAP (tap in time), ±1 / ±0.1, ½× / 2×, type a value",
         "B strip › Sends: each SEND knob turns and moves the send; the strip's ✕ closes it (never adds an aux)",
         "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
@@ -576,6 +577,18 @@ enum SelfTest {
         check(offBars == 0 && s.countInBars == 4 && Session.countInChoices == [1, 2, 4], "R COUNT IN: 1, 2 or 4 bars; tapping off and on keeps the length")
         s.countInBars = 0
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
+
+        // Tempo: TAP averages the taps (a 2 s pause restarts); limits 20–400.
+        let tempoBefore = s.project.tempo
+        _ = s.tapTempo(at: 100); _ = s.tapTempo(at: 100.5); _ = s.tapTempo(at: 101.0); let tapped = s.tapTempo(at: 101.5)
+        check(tapped == 120, "R TEMPO: taps every 0.5 s must give 120 BPM (got \(tapped ?? -1))")
+        _ = s.tapTempo(at: 110); let restarted = s.tapTempo(at: 110.75)
+        check(restarted == 80, "R TEMPO: a pause must start a new tap count (0.75 s taps → 80 BPM, got \(restarted ?? -1))")
+        s.setTempo(1000)
+        check(s.project.tempo == 400, "R TEMPO: tempo must stop at 400 BPM")
+        s.setTempoLive(97.3, commit: false); s.setTempoLive(97.3, commit: true)
+        check(s.project.tempo == 97.3, "R TEMPO: the slider must set the tempo when it lets go")
+        s.setTempo(tempoBefore)
 
         // P always opens / closes the Play Surface, even while musical typing owns the letters.
         check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },

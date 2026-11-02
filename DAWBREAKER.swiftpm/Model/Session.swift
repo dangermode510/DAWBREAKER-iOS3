@@ -1158,8 +1158,37 @@ final class Session: ObservableObject {
         engine.post(.monitorLevel(v))
     }
 
+    static let tempoRange: ClosedRange<Double> = 20...400
+
     func setTempo(_ tempo: Double) {
-        edit("Tempo") { $0.tempo = min(max(tempo, 20), 400) }
+        let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+        edit("Tempo") { $0.tempo = t }
+    }
+
+    /// The tempo slider while it moves: the engine follows at once (clicks, MIDI timing), one
+    /// undo step when it lets go (`commit`). Audio regions re-place on commit.
+    func setTempoLive(_ tempo: Double, commit: Bool) {
+        let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+        if commit { edit("Tempo") { $0.tempo = t }; return }
+        liveEdit { $0.tempo = t }
+        let tr = project.transport
+        engine.post(.transportSettings(tempo: t, beatsPerBar: project.timeSignature.beatsPerBar, loopEnabled: tr.loopEnabled,
+                                       loopStartBeats: tr.loopStartBeats, loopEndBeats: tr.loopEndBeats))
+    }
+
+    /// TAP: the tempo of your taps (the average of the last eight intervals). A pause of more
+    /// than two seconds starts a new count.
+    private var tapTimes: [TimeInterval] = []
+    @discardableResult
+    func tapTempo(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double? {
+        if let last = tapTimes.last, time - last > 2 { tapTimes.removeAll() }
+        tapTimes.append(time)
+        if tapTimes.count > 9 { tapTimes.removeFirst(tapTimes.count - 9) }
+        guard tapTimes.count >= 2 else { flash("TAP AGAIN…"); return nil }
+        let intervals = zip(tapTimes.dropFirst(), tapTimes).map { $0 - $1 }
+        let bpm = 60 / (intervals.reduce(0, +) / Double(intervals.count))
+        setTempo(bpm)
+        return project.tempo
     }
 
     func setKey(root: Int, minor: Bool) {

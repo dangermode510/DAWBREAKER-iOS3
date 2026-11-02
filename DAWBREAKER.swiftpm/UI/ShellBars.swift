@@ -71,12 +71,17 @@ struct TopBar: View {
 
             // LCD
             HStack(spacing: 0) {
-                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
-                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4).padding(.horizontal, 12)
+                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(TempoPanel.lcd)
+                    .shadow(color: TempoPanel.lcd.opacity(0.6), radius: 4).padding(.horizontal, 12)
                 divider
-                Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
-                    Text(String(format: "%.0f BPM", session.project.tempo)).font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
+                // BPM: tap for the tempo panel (slider, TAP, ±, ½× / 2×, type a value).
+                Button { tempoEntry = String(format: "%.1f", session.project.tempo); showTempo = true } label: {
+                    Text(session.project.tempo.rounded() == session.project.tempo ? String(format: "%.0f BPM", session.project.tempo) : String(format: "%.1f BPM", session.project.tempo))
+                        .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
                 }.buttonStyle(.plain).padding(.horizontal, 10)
+                .popover(isPresented: $showTempo, arrowEdge: .bottom) {
+                    TempoPanel(entry: $tempoEntry).environmentObject(session)
+                }
                 divider
                 Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white).padding(.horizontal, 10)
                 divider
@@ -157,11 +162,7 @@ struct TopBar: View {
         .padding(.horizontal, 6)
         .frame(height: 66)
         .background(Analog.graphiteDeep)
-        .alert("Tempo", isPresented: $showTempo) {
-            TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
-            Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }
-            Button("Cancel", role: .cancel) {}
-        }
+
     }
 
     /// BAR:BEAT:TICK, zero-padded like the approved LCD (009:01:000).
@@ -263,5 +264,85 @@ private struct TwoSliderGlyph: View {
             ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: 6) }
             ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: -6) }
         }
+    }
+}
+
+
+// MARK: - Tempo panel (from the BPM readout)
+
+struct TempoPanel: View {
+    static let lcd = Color(red: 0.45, green: 0.90, blue: 0.95)
+    @Binding var entry: String
+    @EnvironmentObject var session: Session
+    @State private var dragging = false
+    @State private var tapFlash = false
+
+    var body: some View {
+        let t = session.project.tempo
+        VStack(spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(String(format: "%.1f", t)).font(.system(size: 44, weight: .medium, design: .monospaced)).foregroundStyle(TempoPanel.lcd)
+                    .shadow(color: TempoPanel.lcd.opacity(0.6), radius: 4)
+                Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.dim)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.03, green: 0.06, blue: 0.10)))
+
+            // Slider: the engine follows while it moves; one undo step when it lets go.
+            HStack(spacing: 8) {
+                Text("20").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.dim)
+                Slider(value: Binding(get: { t }, set: { session.setTempoLive($0, commit: false) }),
+                       in: Session.tempoRange, step: 0.5,
+                       onEditingChanged: { editing in if !editing { session.setTempoLive(session.project.tempo, commit: true) } })
+                    .tint(Hardware.capAmber)
+                Text("400").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.dim)
+            }
+
+            HStack(spacing: 8) {
+                step("−1") { session.setTempo(t - 1) }
+                step("−0.1") { session.setTempo(t - 0.1) }
+                step("+0.1") { session.setTempo(t + 0.1) }
+                step("+1") { session.setTempo(t + 1) }
+                step("½×") { session.setTempo(t / 2) }
+                step("2×") { session.setTempo(t * 2) }
+            }
+
+            // TAP: tap in time; the average of your last taps becomes the tempo.
+            Button {
+                session.tapTempo()
+                entry = String(format: "%.1f", session.project.tempo)
+                tapFlash = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { tapFlash = false }
+            } label: {
+                Text("TAP").font(.system(size: 22, weight: .heavy)).kerning(3)
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .frame(maxWidth: .infinity, minHeight: 64)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(tapFlash ? Color.white : Hardware.capAmber))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Tap tempo")
+
+            HStack(spacing: 8) {
+                TextField("BPM", text: $entry).keyboardType(.decimalPad)
+                    .font(.system(size: 15, design: .monospaced)).padding(8)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.08)))
+                    .onSubmit { if let v = Double(entry) { session.setTempo(v) } }
+                HardwareKey(title: "SET", height: 34, tint: Hardware.capAmber) { if let v = Double(entry) { session.setTempo(v) } }
+            }
+        }
+        .padding(18)
+        .frame(width: 380)
+        .background(Hardware.surround)
+        .preferredColorScheme(.dark)
+    }
+
+    private func step(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.07)))
+        }
+        .buttonStyle(.plain)
     }
 }
