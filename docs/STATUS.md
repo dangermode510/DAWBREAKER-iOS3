@@ -530,3 +530,10 @@ claimed anywhere.
 - Send knobs did nothing: the card read the channel's send level once (the view didn't observe the channel's live values), so the knob never redrew and every drag restarted from the stale value. `SendKnob` now observes `ChannelLive`.
 - ✕ added sends: the Sends content overflowed the slim strip; SwiftUI's `.clipped()` hides overflow but still lets it take touches, so the overflowing "+ NEW AUX" key sat under the dock bar's ✕. Every dock now uses `.clipped().contentShape(Rectangle())` (no touches outside its frame) and the dock bars sit above their contents (zIndex), on top of last change's top-alignment + shrink-to-fit.
 - Hand check added.
+
+## Tempo panel (tap tempo, slider, options) — NOT BUILT
+- Tap the BPM in the top bar: a panel opens under it (replaces the old type-in box).
+- Big BPM readout; slider 20–400 (engine follows while you drag, one undo step when you let go).
+- −1 / −0.1 / +0.1 / +1, ½× and 2×, TAP (average of the last 8 taps; a 2 s pause starts over), type a value + SET.
+- Tempo keeps one decimal (e.g. 97.3); the top bar shows the decimal only when there is one.
+- Self-test: R TEMPO checks (taps → 120, restart → 80, limit 400, slider commit).
