@@ -62,7 +62,7 @@ struct RootView: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if session.editorOpen {
                             dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false })
-                            EditorPaneView().frame(height: layout[.editor] ?? 0).clipped()
+                            EditorPaneView().frame(height: layout[.editor] ?? 0).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                         if session.pluginAreaOpen {
@@ -85,7 +85,7 @@ struct RootView: View {
                                         PluginWindowView(instanceID: win).id(win)
                                     }
                                 }
-                                .frame(height: layout[.plugins] ?? 0).clipped()
+                                .frame(height: layout[.plugins] ?? 0).clipped().contentShape(Rectangle())
                             } else {
                                 dockBar(title: "PLUG-INS", dock: .plugins, close: { session.pluginAreaOpen = false })
                                 // The tabs always on top; the cards below scale to fit (never cut).
@@ -93,7 +93,7 @@ struct RootView: View {
                                     InspectorStrip()
                                     if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
                                 }
-                                .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped()
+                                .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                         }
@@ -102,7 +102,7 @@ struct RootView: View {
                         // directly above it, and its FX rack opens above the strips.
                         if session.mixerPaneOpen {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false })
-                            MixerView().frame(height: layout[.mixer] ?? 0).clipped()
+                            MixerView().frame(height: layout[.mixer] ?? 0).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
@@ -118,7 +118,7 @@ struct RootView: View {
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
                 dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped()
+                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().contentShape(Rectangle())
                     .transition(.move(edge: .bottom))
             }
         }
@@ -222,10 +222,12 @@ struct RootView: View {
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
     private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void) -> some View {
         DockDragBar(title: title, onDrag: { dy in session.dragDockBorder(above: dock, dy: Double(dy)) }, onClose: close)
+            .zIndex(2)          // above every dock's contents, so its ✕ can never be covered
     }
 
     private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
         DockDragBar(title: title, onDrag: { dy in height.wrappedValue = min(max(height.wrappedValue - Double(dy), 120), maxHeight) }, onClose: close)
+            .zIndex(2)
     }
 }
 

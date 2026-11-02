@@ -38,6 +38,7 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "B strip › Sends: each SEND knob turns and moves the send; the strip's ✕ closes it (never adds an aux)",
         "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",

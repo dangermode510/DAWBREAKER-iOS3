@@ -78,14 +78,12 @@ struct SendsView: View {
             }
             // This channel's send to the aux
             if let channel {
-                let live = session.live(channel.id)
-                let level = live.sends.count > index ? live.sends[index] : 0
                 let pre = channel.sendPre.count > index ? channel.sendPre[index] : false
                 VStack(spacing: 4) {
                     EngravedLabel(text: "SEND \(index + 1)", size: 8, color: Hardware.dim)
-                    HardwareKnob(value: Binding(get: { level }, set: { session.setSend(channel.id, index: index, level: $0) }),
-                                 spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 44,
-                                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+                    // Watches the channel's live values, so the knob turns and redraws as it is
+                    // dragged (it used to read the level once and never move).
+                    SendKnob(live: session.live(channel.id), channelID: channel.id, index: index)
                     HStack(spacing: 3) {
                         SquareSwitch(title: "PRE", isOn: pre, onColor: Hardware.capAmber, width: 40, height: 20) { session.setSendPre(channel.id, index: index, true) }
                         SquareSwitch(title: "POST", isOn: !pre, onColor: Hardware.capAmber, width: 44, height: 20) { session.setSendPre(channel.id, index: index, false) }
@@ -132,4 +130,20 @@ struct SendsView: View {
     }
 
     static let sendSpec = ParameterSpec(id: "send.level", label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .percent)
+}
+
+
+/// One channel's send to one aux, observing the channel's live values.
+private struct SendKnob: View {
+    @ObservedObject var live: ChannelLive
+    let channelID: UUID
+    let index: Int
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        HardwareKnob(value: Binding(get: { live.sends.count > index ? live.sends[index] : 0 },
+                                    set: { session.setSend(channelID, index: index, level: $0) }),
+                     spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 44,
+                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") })
+    }
 }

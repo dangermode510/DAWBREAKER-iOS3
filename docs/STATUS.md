@@ -525,3 +525,8 @@ claimed anywhere.
 - COUNT IN: tap = on / off; hold (or right-click) = 1, 2 or 4 bars; label shows "COUNT IN 2/4". Takes locate that many bars early; the engine clicks the whole count-in and keeps nothing before the start.
 - R (Record) stays live while the Play Surface is open / musical typing is on (R is not a typing note), so it starts the take with its count-in.
 - Self-test: pan text, count-in lengths and on/off memory, R key.
+
+## Sends knobs + the B strip's ✕ — FIXED, NOT BUILT
+- Send knobs did nothing: the card read the channel's send level once (the view didn't observe the channel's live values), so the knob never redrew and every drag restarted from the stale value. `SendKnob` now observes `ChannelLive`.
+- ✕ added sends: the Sends content overflowed the slim strip; SwiftUI's `.clipped()` hides overflow but still lets it take touches, so the overflowing "+ NEW AUX" key sat under the dock bar's ✕. Every dock now uses `.clipped().contentShape(Rectangle())` (no touches outside its frame) and the dock bars sit above their contents (zIndex), on top of last change's top-alignment + shrink-to-fit.
+- Hand check added.
