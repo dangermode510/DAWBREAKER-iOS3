@@ -96,7 +96,9 @@ struct PianoRollView: View {
             toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.capAmber) { session.setKey(scaleLock: !key.scaleLock) }
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
-            Spacer()
+            Spacer(minLength: 8)
+            rollTools
+            Spacer(minLength: 8)
             Menu {
                 SnapMenuItems(selection: $session.editorSnap, includeMain: true)
             } label: {
@@ -121,6 +123,35 @@ struct PianoRollView: View {
         .padding(.horizontal, 10).frame(height: 40)
         .background(Hardware.surround)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    /// The piano roll's tools, in the header like Logic's: tap one to make it the tool a touch or
+    /// click uses (the same as picking it in the two-finger touch-and-hold bubble; POINTER goes
+    /// back to normal). The ⌘ tool is picked separately in the ⌘ bubble and is marked with ⌘.
+    private var rollTools: some View {
+        HStack(spacing: 2) {
+            ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
+                let on = session.rollTouchTool == t
+                let isCmd = session.rollCmdTool == t
+                Button { session.rollTouchTool = t } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
+                        if t == .pointer { Text("Pointer").font(.system(size: 12, weight: .medium)) }
+                    }
+                    .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+                    .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 32)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.capAmber : Color.white.opacity(0.06)))
+                    .overlay(alignment: .topTrailing) {
+                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Color.black.opacity(0.7) : Hardware.dim).padding(2) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.rawValue.capitalized + (isCmd ? ", command tool" : ""))
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.35)))
     }
 
     private var snapLabel: String {
