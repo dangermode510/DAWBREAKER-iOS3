@@ -281,7 +281,7 @@ struct ProjectsView: View {
                 HStack(spacing: 12) {
                     deckKey("backward.fill", lit: false) { session.returnToStart() }
                     deckKey("stop.fill", lit: false) { session.stop() }
-                    deckKey("play.fill", lit: clock.transport.playing, tint: Analog.playGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
+                    deckKey("play.fill", lit: clock.transport.playing, tint: Analog.playGreen) { session.togglePlay() }
                 }
             }
             Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 70)

@@ -1852,17 +1852,32 @@ final class Session: ObservableObject {
             engine.post(.locate(beats: tr.loopStartBeats))
         }
         engine.post(.play)
+        noteTransport(true)
     }
     func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
     func stop() {
         engine.post(.stop)
+        noteTransport(false)
         if takeInProgress { finishTake() }
     }
+    /// Return / Enter: the playhead to the very start of the song (1 1 1 1), cycle on or off.
     func returnToStart() { engine.post(.returnToStart) }
-    func togglePlay(isPlaying: Bool) {
-        if isPlaying || takeInProgress { stop(); return }
+    /// Space / the Play key: play, or pause if playing. Decided from what this session last
+    /// told the engine (for half a second), then from the engine itself — never from the
+    /// screen's display clock, which updates only 10× a second when idle and made quick
+    /// presses start playback again instead of pausing.
+    func togglePlay() {
+        if isTransportPlaying || takeInProgress { stop(); return }
         play()
     }
+    func togglePlay(isPlaying _: Bool) { togglePlay() }
+
+    private var transportIntent: (playing: Bool, at: TimeInterval)? = nil
+    var isTransportPlaying: Bool {
+        if let i = transportIntent, ProcessInfo.processInfo.systemUptime - i.at < 0.5 { return i.playing }
+        return engine.publishedTransport.playing
+    }
+    private func noteTransport(_ playing: Bool) { transportIntent = (playing, ProcessInfo.processInfo.systemUptime) }
 
     // MARK: Record (Logic-style: the Record button starts a take)
 

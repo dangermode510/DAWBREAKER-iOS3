@@ -54,7 +54,7 @@ struct TopBar: View {
                 key("backward.fill") { session.nudge(bars: -1) }
                 key("backward.end.fill") { session.stop(); session.returnToStart() }
                 key("stop.fill") { session.stop() }
-                key("play.fill", lit: clock.transport.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay(isPlaying: clock.transport.playing) }
+                key("play.fill", lit: clock.transport.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay() }
                 Button { session.recordButton() } label: {
                     ZStack {
                         TransportCap(lit: session.takeInProgress, tint: Analog.recordRed)

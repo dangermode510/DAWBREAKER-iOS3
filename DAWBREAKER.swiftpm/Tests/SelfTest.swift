@@ -34,6 +34,7 @@ enum SelfTest {
         "Tools by touch: two fingers held still → bubble; the pick stays on until Pointer is picked",
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
+        "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
@@ -526,6 +527,24 @@ enum SelfTest {
         s.deleteUnusedTracks()
         check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
 
+        // Space: a quick second press pauses (decided from what was just sent, not the display clock).
+        s.play()
+        s.togglePlay()
+        check(!s.isTransportPlaying, "R KEYS: Space pressed right after Play must pause")
+        s.togglePlay()
+        check(s.isTransportPlaying, "R KEYS: Space when paused must play")
+        s.stop()
+        // Return: the playhead goes to the song start even with Cycle on.
+        let re = AudioEngine()
+        var rp = Project.new(name: "Return")
+        rp.transport.loopEnabled = true; rp.transport.loopStartBeats = 8; rp.transport.loopEndBeats = 16
+        re.apply(rp)
+        re.post(.locate(beats: 10))
+        re.post(.returnToStart)
+        let scratch = SampleBuffer(capacity: 64)
+        re.renderOffline(frames: 64, outL: scratch.pointer, outR: scratch.pointer)
+        check(re.offlinePositionFrames == 0, "R KEYS: Return must put the playhead at the song start, cycle on or off (at frame \(re.offlinePositionFrames))")
+
         // P always opens / closes the Play Surface, even while musical typing owns the letters.
         check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },
               "R KEYS: P must stay the Play Surface key while the Play Surface / typing is on")
@@ -554,6 +573,8 @@ enum SelfTest {
 }
 
 extension AudioEngine {
+    /// Self-test: where the transport is (read after an offline render; main thread).
+    var offlinePositionFrames: Int64 { transportPositionForTests }
     /// Offline helper for the self-test: render `frames` through the current pending
     /// snapshot without an audio device and return the peak after `measureFrom`.
     func offlinePeak(frames: Int, measureFrom: Int = 4096) -> Float {

@@ -397,7 +397,7 @@ private struct TransportCluster: View {
             key("backward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: -1) }
             key("forward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: 1) }
             key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
-            key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay(isPlaying: clock.transport.playing) }
+            key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay() }
             Button { session.recordButton() } label: {
                 ZStack {
                     ConsoleKeyCap(icon: "circle.fill", lit: session.takeInProgress, tint: Hardware.ledRed, iconSize: 1).opacity(session.isArmed ? 1 : 1)

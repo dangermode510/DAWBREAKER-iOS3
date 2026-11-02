@@ -115,7 +115,7 @@ struct ShortcutLayer: View {
             return
         }
         switch s.name {
-        case "Play / Stop": session.togglePlay(isPlaying: clock.transport.playing)
+        case "Play / Stop": session.togglePlay()
         case "Record": session.recordButton()
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()

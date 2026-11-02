@@ -502,3 +502,9 @@ claimed anywhere.
 - Self-test: paste/duplicate/duplicate track/delete unused, P key, zoom grid steps and label, trim snapping.
 - User decision: the finest grid is 1/128 of a BEAT (four times finer than Logic's 1/128 note). Steps now go … 1/16 · 1/32 · 1/64 · 1/128 beat; readout says "1/128 beat" below 1/128 note. Zoom limits raised (roll 2400, tracks 2000 pt/beat) so the finest lines are reachable. Self-test updated.
 - Piano roll header (user: the red-circled space = tools): Pointer · Marquee · Pencil · Scissors buttons, Logic-style. Tapping one sets the tool a touch / click uses (same as the touch-and-hold bubble; Pointer = normal); the current ⌘ tool is marked ⌘.
+
+## Space / Return — WRITTEN, NOT BUILT
+- Space (key, on-screen Play, Projects deck) uses `Session.togglePlay()`: it decides play vs pause from what the session last sent the engine (for 0.5 s), then from the engine — not from the display clock (which updates 10×/s when idle and made quick presses restart playback instead of pausing). The keyboard paths (UIKit key command, raw press, GameController keyboard on every screen incl. full-screen covers) are unchanged; text fields still get their own Space / Return.
+- Cycle on: Space starts at the cycle's first bar (unchanged).
+- Return / Enter (and the to-start keys): the playhead goes to the song start (1 1 1 1) even with Cycle on — user's new rule (was the cycle start).
+- Self-test: quick second Space pauses, Space resumes, Return → frame 0 with Cycle on.

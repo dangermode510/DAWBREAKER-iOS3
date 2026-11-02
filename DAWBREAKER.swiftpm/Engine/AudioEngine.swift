@@ -48,6 +48,8 @@ final class AudioEngine {
     // Transport (audio thread owns position; commands arrive through the mailbox).
     private var playing = false
     private var positionFrames: Int64 = 0
+    /// The self-test reads the transport after an offline render (no audio device running).
+    var transportPositionForTests: Int64 { positionFrames }
     private var tempo: Double = 120
     private var beatsPerBar = 4
     private var loopEnabled = false
@@ -817,7 +819,7 @@ final class AudioEngine {
         case .stop:
             playing = false
         case .returnToStart:
-            positionFrames = loopEnabled ? loopStartFrames : 0
+            positionFrames = 0          // always the song start (user: Return = 0:0, cycle or not)
         case let .locate(beats):
             positionFrames = Int64(beats * 60 / tempo * sampleRate)
         case let .transportSettings(t, bpb, loop, start, end):
