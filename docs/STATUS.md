@@ -514,3 +514,7 @@ claimed anywhere.
 - B strip (user screenshot): the content overflowed the slim 216 pt strip and was centred, so the Track / Sends / Output tabs went off the top and the sliders off the bottom. The pane is top-aligned (tabs always visible) and the Sends cards and the plug-in cards scale to fit.
 - Typing keyboard: C / V no longer change velocity (user). One shared velocity (`Session.noteVelocity`) is set by the piano roll's VEL and the Play Surface's VEL; typed, played and drawn notes all use it.
 - Self-test: FitToHeight scale (shrinks with no floor, never grows, unmeasured = no squeeze).
+
+## Piano roll velocity lane (CPTP look) — WRITTEN, NOT BUILT
+- Under the notes: a red-outlined Velocity tab, Draw / Ramp tools, 127 · 64 · 0 scale, one red stem + dot per note (white when selected), beat / bar lines, playhead. Draw: drag to set the note(s) under the finger (the selected one if a selected note is there). Ramp: drag a line; every note in its span (selected ones if any) gets a velocity on the slope. One undo step per stroke. VELOCITY in the roll header shows / hides it (shown by default).
+- Self-test: Draw sets only the note under the finger, Ramp slopes, lane 127 / 0 mapping.

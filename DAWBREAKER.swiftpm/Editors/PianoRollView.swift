@@ -56,6 +56,10 @@ struct PianoRollView: View {
                     }
                 }
                 .background(Hardware.glass)
+                if session.velocityLaneOpen {
+                    VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth)
+                        .frame(height: 176)
+                }
             } else {
                 VStack(spacing: 10) {
                     Text("PIANO ROLL").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.cream)
@@ -96,6 +100,7 @@ struct PianoRollView: View {
             toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.capAmber) { session.setKey(scaleLock: !key.scaleLock) }
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
+            toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }
             Spacer(minLength: 8)
             rollTools
             Spacer(minLength: 8)
@@ -673,5 +678,130 @@ private struct RollGestures: UIViewRepresentable {
             }
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+
+// MARK: - Velocity lane (CPTP's look: a Velocity tab, Draw / Ramp, 127 · 64 · 0, one red stem
+// with a dot per note, white when selected)
+
+struct VelocityLane: View {
+    let track: Track
+    let region: Region
+    let scrollBeats: Double
+    let labelWidth: CGFloat
+    @EnvironmentObject var session: Session
+    @State private var ramp = false
+    @State private var rampStart: CGPoint? = nil
+    @State private var rampNow: CGPoint? = nil
+
+    static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
+    static let redMuted = Color(red: 0.93, green: 0.16, blue: 0.20).opacity(0.35)
+    private let pad: CGFloat = 8
+
+    private var ppb: Double { session.editorPointsPerBeat }
+    private func x(forSongBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
+    private func contentBeat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb - region.startBeats + region.offsetBeats }
+    static func value(forY y: CGFloat, height h: CGFloat, pad: CGFloat) -> Int { Int((max(0, min(1, 1 - (y - pad) / (h - 2 * pad))) * 127).rounded()) }
+    private func y(forValue v: Int, height h: CGFloat) -> CGFloat { pad + CGFloat(1 - Double(v) / 127) * (h - 2 * pad) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Text("Velocity").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream)
+                    .padding(.horizontal, 14).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
+                Spacer()
+                laneTool("Draw", icon: "pencil", on: !ramp) { ramp = false }
+                laneTool("Ramp", icon: "line.diagonal", on: ramp) { ramp = true }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Hardware.surround)
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Text("127").frame(maxHeight: .infinity, alignment: .top)
+                    Text("64").frame(maxHeight: .infinity, alignment: .center)
+                    Text("0").frame(maxHeight: .infinity, alignment: .bottom)
+                }
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.dim)
+                .padding(.vertical, pad - 6)
+                .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
+                GeometryReader { g in lane(size: g.size) }
+            }
+        }
+        .background(Color(red: 0.07, green: 0.075, blue: 0.085))
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private func laneTool(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(on ? Self.red : Hardware.cream)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Self.red.opacity(0.18) : Color.white.opacity(0.05)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func lane(size: CGSize) -> some View {
+        let h = size.height
+        return Canvas { ctx, sz in
+            // Beat / bar lines and the 64 line, like CPTP.
+            let bpb = session.beatsPerBar
+            var b = scrollBeats.rounded(.down)
+            while b <= scrollBeats + Double(sz.width) / ppb {
+                let xx = x(forSongBeat: b)
+                let bar = abs(b / bpb - (b / bpb).rounded()) < 1e-6
+                ctx.fill(Path(CGRect(x: xx, y: 0, width: 1, height: sz.height)), with: .color(Color.white.opacity(bar ? 0.14 : 0.06)))
+                b += 1
+            }
+            ctx.fill(Path(CGRect(x: 0, y: y(forValue: 64, height: h), width: sz.width, height: 1)), with: .color(Color.white.opacity(0.08)))
+            ctx.fill(Path(CGRect(x: 0, y: sz.height - 1, width: sz.width, height: 1)), with: .color(Color.white.opacity(0.14)))
+            // One stem per note.
+            for n in region.notes {
+                let s = region.startBeats + n.startBeats - region.offsetBeats
+                guard s >= region.startBeats, s < region.endBeats else { continue }
+                let xx = x(forSongBeat: s)
+                guard xx >= -6, xx <= sz.width + 6 else { continue }
+                let top = y(forValue: n.velocity, height: h)
+                let color = session.selectedNoteIDs.contains(n.id) ? Color.white : Self.red
+                ctx.fill(Path(CGRect(x: xx - 1, y: top, width: 2, height: sz.height - 1 - top)), with: .color(color))
+                ctx.fill(Path(ellipseIn: CGRect(x: xx - 5, y: top - 5, width: 10, height: 10)), with: .color(color))
+            }
+            if let a = rampStart, let c = rampNow {
+                var p = Path(); p.move(to: a); p.addLine(to: c)
+                ctx.stroke(p, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+            }
+            let px = x(forSongBeat: session.playheadBeats)
+            if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: sz.height)), with: .color(Hardware.cream.opacity(0.6))) }
+        }
+        .clipShape(Rectangle())
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                if ramp {
+                    if rampStart == nil { rampStart = g.startLocation }
+                    rampNow = g.location
+                } else {
+                    // Draw: the note(s) under the finger take the height of the finger.
+                    session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
+                                          tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: false)
+                }
+            }
+            .onEnded { g in
+                if ramp, let a = rampStart {
+                    session.rampVelocities(regionID: region.id, trackID: track.id,
+                                           from: contentBeat(forX: a.x), Self.value(forY: a.y, height: h, pad: pad),
+                                           to: contentBeat(forX: g.location.x), Self.value(forY: g.location.y, height: h, pad: pad))
+                } else {
+                    session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
+                                          tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: true)
+                }
+                rampStart = nil; rampNow = nil
+            })
     }
 }

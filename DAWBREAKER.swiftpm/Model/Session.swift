@@ -284,6 +284,36 @@ final class Session: ObservableObject {
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
     /// the typing keyboard (C / V no longer change it).
     @Published var noteVelocity = 100
+    /// The piano roll's velocity lane (CPTP-style), under the notes.
+    @Published var velocityLaneOpen = true
+
+    /// The velocity lane: notes whose start is within `tolerance` beats of `atContentBeat` (region
+    /// content beats) get `value`. Only the selected notes if any are selected and one is there.
+    func setVelocities(regionID: UUID, trackID: UUID, nearContentBeat b: Double, tolerance: Double, value: Int, commit: Bool) {
+        let v = max(1, min(127, value))
+        let sel = selectedNoteIDs
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            let near = notes.indices.filter { abs(notes[$0].startBeats - b) <= tolerance }
+            let pick = near.contains { sel.contains(notes[$0].id) } ? near.filter { sel.contains(notes[$0].id) } : near
+            for i in pick { notes[i].velocity = v }
+        }
+    }
+
+    /// Ramp: every note starting between `a` and `b` (content beats) gets a velocity on the
+    /// straight line from `va` to `vb` (only the selected ones if a selection is in that span).
+    func rampVelocities(regionID: UUID, trackID: UUID, from a: Double, _ va: Int, to b: Double, _ vb: Int) {
+        let lo = min(a, b), hi = max(a, b)
+        let sel = selectedNoteIDs
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            var span = notes.indices.filter { notes[$0].startBeats >= lo - 1e-9 && notes[$0].startBeats <= hi + 1e-9 }
+            if span.contains(where: { sel.contains(notes[$0].id) }) { span = span.filter { sel.contains(notes[$0].id) } }
+            for i in span {
+                let t = hi > lo ? (notes[i].startBeats - a) / (b - a) : 0
+                notes[i].velocity = max(1, min(127, Int((Double(va) + (Double(vb) - Double(va)) * t).rounded())))
+            }
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+    }
     /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
     @Published var editorTypingOn = false

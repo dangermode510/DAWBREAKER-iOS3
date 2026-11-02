@@ -36,6 +36,7 @@ enum SelfTest {
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
+        "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
@@ -499,6 +500,16 @@ enum SelfTest {
         s.splitNote(longNote.id, regionID: mr.id, trackID: mt.id, atContentBeat: 1)
         let cutNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(cutNotes.map(\.startBeats) == [0, 1] && cutNotes.map(\.lengthBeats) == [1, 1], "R TOOLS: Scissors must cut a note in two")
+        // Velocity lane: Draw sets the note under the finger; Ramp slopes the notes in its span.
+        s.selectedNoteIDs = []
+        s.setVelocities(regionID: mr.id, trackID: mt.id, nearContentBeat: 1.02, tolerance: 0.05, value: 40, commit: true)
+        let vNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
+        check(vNotes.map(\.velocity) == [100, 40], "R VELOCITY: Draw must set only the note under the finger (got \(vNotes.map(\.velocity)))")
+        s.rampVelocities(regionID: mr.id, trackID: mt.id, from: 0, 20, to: 1, 120)
+        let rNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
+        check(rNotes.map(\.velocity) == [20, 120], "R VELOCITY: Ramp must slope the notes from the start value to the end value (got \(rNotes.map(\.velocity)))")
+        check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,
+              "R VELOCITY: the lane's top is 127 and its bottom 0")
         s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)
         let roll = s.project.track(mt.id)?.region(mr.id)?.notes ?? []
         check(roll.count == 4 && s.selectedNoteIDs.count == 2, "R TOOLS: double-tapping a piano-roll Marquee must cut the notes at its edges and select the section")
