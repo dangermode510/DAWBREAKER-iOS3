@@ -508,3 +508,9 @@ claimed anywhere.
 - Cycle on: Space starts at the cycle's first bar (unchanged).
 - Return / Enter (and the to-start keys): the playhead goes to the song start (1 1 1 1) even with Cycle on — user's new rule (was the cycle start).
 - Self-test: quick second Space pauses, Space resumes, Return → frame 0 with Cycle on.
+
+## Mixer / B strip sizing; typing velocity — WRITTEN, NOT BUILT
+- Mixer strips under the bottom toolbar (user screenshot): `FitToHeight` measured its content through a preference key that didn't update inside the mixer's horizontal ScrollView, so the size stayed 0 and a zero-size, bottom-aligned frame pushed the strips below the window. Now it measures with a GeometryReader (onAppear / onChange), applies no size until measured, has no 40 % floor, and the strips are top-aligned: every strip and the master scale to the mixer's height at any size, with all meters, faders and labels showing.
+- B strip (user screenshot): the content overflowed the slim 216 pt strip and was centred, so the Track / Sends / Output tabs went off the top and the sliders off the bottom. The pane is top-aligned (tabs always visible) and the Sends cards and the plug-in cards scale to fit.
+- Typing keyboard: C / V no longer change velocity (user). One shared velocity (`Session.noteVelocity`) is set by the piano roll's VEL and the Play Surface's VEL; typed, played and drawn notes all use it.
+- Self-test: FitToHeight scale (shrinks with no floor, never grows, unmeasured = no squeeze).

@@ -8,7 +8,7 @@ struct PlaySurfaceView: View {
     @EnvironmentObject var session: Session
     @State private var lowestOctave = 3            // C3 at the left edge
     @State private var octaves = 2
-    @State private var velocity = 100
+    private var velocity: Int { session.noteVelocity }
 
     private var midiTrackID: UUID? {
         guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { return nil }
@@ -64,7 +64,7 @@ struct PlaySurfaceView: View {
             }.buttonStyle(.plain)
             HStack(spacing: 6) {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.dim)
-                Slider(value: Binding(get: { Double(velocity) }, set: { velocity = Int($0) }), in: 1...127)
+                Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
                     .frame(width: 110).tint(Hardware.capAmber)
                 Text("\(velocity)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.cream).frame(width: 28)
             }

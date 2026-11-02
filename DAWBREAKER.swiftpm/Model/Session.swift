@@ -281,6 +281,9 @@ final class Session: ObservableObject {
     private var recordRegionID: UUID?
     /// Piano roll selection (note IDs) in the selected region.
     @Published var selectedNoteIDs: Set<UUID> = []
+    /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
+    /// the typing keyboard (C / V no longer change it).
+    @Published var noteVelocity = 100
     /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.
     @Published var editorTypingOn = false

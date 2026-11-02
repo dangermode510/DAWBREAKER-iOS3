@@ -35,6 +35,8 @@ enum SelfTest {
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
+        "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
+        "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
@@ -544,6 +546,12 @@ enum SelfTest {
         let scratch = SampleBuffer(capacity: 64)
         re.renderOffline(frames: 64, outL: scratch.pointer, outR: scratch.pointer)
         check(re.offlinePositionFrames == 0, "R KEYS: Return must put the playhead at the song start, cycle on or off (at frame \(re.offlinePositionFrames))")
+
+        // Mixer / B strip: content taller than its space scales down to fit (no 40 % floor), and
+        // is never squeezed into an unmeasured zero box.
+        check(FitToHeight<EmptyView>.scale(natural: 900, available: 200) < 0.25 && FitToHeight<EmptyView>.scale(natural: 0, available: 200) == 1
+              && FitToHeight<EmptyView>.scale(natural: 300, available: 600) == 1,
+              "R LAYOUT: mixer strips and B cards must shrink to fit any height and never grow")
 
         // P always opens / closes the Play Surface, even while musical typing owns the letters.
         check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },

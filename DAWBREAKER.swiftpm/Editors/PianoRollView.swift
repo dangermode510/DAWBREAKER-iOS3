@@ -24,7 +24,7 @@ struct PianoRollView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var scrollBeats = 0.0
     @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
-    @State private var velocity = 100
+    private var velocity: Int { session.noteVelocity }
     private let keyWidth: CGFloat = 64
     private let rulerHeight: CGFloat = 24
 
@@ -109,7 +109,7 @@ struct PianoRollView: View {
             }
             HStack(spacing: 4) {
                 EngravedLabel(text: "VEL", size: 8, color: Hardware.dim)
-                Slider(value: Binding(get: { Double(velocity) }, set: { velocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.capAmber)
+                Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.capAmber)
                 Text("\(velocity)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.cream).frame(width: 24)
             }
             HStack(spacing: 2) {

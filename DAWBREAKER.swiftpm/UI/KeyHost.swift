@@ -14,7 +14,7 @@ import UIKit
 //
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
 //   (P always opens / closes the Play Surface, so it is not a note)
-//   Z / X  octave down / up     C / V  velocity down / up
+//   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
 
 struct KeyHost: UIViewRepresentable {
     @ObservedObject var session: Session
@@ -61,7 +61,6 @@ struct KeyHost: UIViewRepresentable {
         }
         private var held: [UIKeyboardHIDUsage: Int] = [:]
         private var octave = 4
-        private var velocity = 100
         private var observers: [NSObjectProtocol] = []
 
         override var canBecomeFirstResponder: Bool { true }
@@ -253,12 +252,11 @@ struct KeyHost: UIViewRepresentable {
                     guard held[code] == nil else { handled = true; continue }
                     let pitch = min(127, max(0, (octave + 1) * 12 + offset))
                     held[code] = pitch
-                    session?.liveNoteOn(pitch, velocity: velocity)
+                    session?.liveNoteOn(pitch, velocity: session?.noteVelocity ?? 100)   // the VEL slider's value
                     handled = true
                 } else if code == .keyboardZ { octave = max(-1, octave - 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
                 else if code == .keyboardX { octave = min(8, octave + 1); session?.flash("TYPING OCTAVE C\(octave)"); handled = true }
-                else if code == .keyboardC { velocity = max(1, velocity - 10); session?.flash("TYPING VELOCITY \(velocity)"); handled = true }
-                else if code == .keyboardV { velocity = min(127, velocity + 10); session?.flash("TYPING VELOCITY \(velocity)"); handled = true }
+
             }
             if !handled { super.pressesBegan(presses, with: event) }
         }

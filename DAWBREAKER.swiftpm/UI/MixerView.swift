@@ -42,7 +42,7 @@ struct MixerView: View {
             // console is always on screen. Sideways scrolling only when there are many tracks.
             GeometryReader { geo in
                 let avail = max(geo.size.height - 12, 60)
-                HStack(alignment: .bottom, spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
                     ScrollView(.horizontal, showsIndicators: true) {
                         FitToHeight(available: avail) {
                             HStack(alignment: .bottom, spacing: 3) {
@@ -64,9 +64,9 @@ struct MixerView: View {
                     }
                     .padding(6)
                 }
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
-            .frame(maxHeight: .infinity, alignment: .bottom)
+            .frame(maxHeight: .infinity, alignment: .top)
             .background(Analog.graphiteDeep)
         }
         .onAppear { clock.wake() }
@@ -384,19 +384,34 @@ struct TrackInspectorView: View {
 
 /// Shows `content` at its natural size, scaled down (never up) to fit `available` height.
 /// Layout takes the scaled size, so neighbours and scroll views see the real footprint.
+/// Scales its content down (never up) so its full natural height fits `available`: every
+/// fader, meter and label stays on screen and keeps animating, just smaller.
+/// The natural size is read straight from a GeometryReader (onAppear / onChange). The old
+/// preference-key version didn't update inside the mixer's ScrollView, so the size stayed
+/// zero, and a zero-size frame pushed the strips down under the bottom toolbar. There's no
+/// lower limit now (it used to stop at 40 %, which let tall content spill out).
 struct FitToHeight<Content: View>: View {
     let available: CGFloat
     @ViewBuilder let content: Content
     @State private var natural: CGSize = .zero
 
+    static func scale(natural: CGFloat, available: CGFloat) -> CGFloat {
+        natural > 0 && available > 0 ? min(1, available / natural) : 1
+    }
+
     var body: some View {
-        let scale = natural.height > 0 ? min(1, max(0.4, available / natural.height)) : 1
+        let scale = Self.scale(natural: natural.height, available: available)
         content
             .fixedSize()
-            .background(GeometryReader { g in Color.clear.preference(key: NaturalSizeKey.self, value: g.size) })
-            .onPreferenceChange(NaturalSizeKey.self) { natural = $0 }
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { natural = g.size }
+                    .onChange(of: g.size) { natural = $0 }
+            })
             .scaleEffect(scale, anchor: .topLeading)
-            .frame(width: natural.width * scale, height: natural.height * scale, alignment: .topLeading)
+            // Until it has been measured, don't squeeze it into a zero-size box.
+            .frame(width: natural.width > 0 ? natural.width * scale : nil,
+                   height: natural.height > 0 ? natural.height * scale : nil, alignment: .topLeading)
     }
 }
 

@@ -88,11 +88,12 @@ struct RootView: View {
                                 .frame(height: layout[.plugins] ?? 0).clipped()
                             } else {
                                 dockBar(title: "PLUG-INS", dock: .plugins, close: { session.pluginAreaOpen = false })
+                                // The tabs always on top; the cards below scale to fit (never cut).
                                 VStack(spacing: 0) {
                                     InspectorStrip()
                                     if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
                                 }
-                                .frame(height: layout[.plugins] ?? 0).clipped()
+                                .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped()
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                         }
@@ -557,7 +558,10 @@ private struct PluginAreaView: View {
         let _ = session.structureVersion
         Group {
             if let id = session.selectedChannelID, let track = session.project.track(id) {
+                GeometryReader { g in
                 ScrollView(.horizontal, showsIndicators: false) {
+                    // The cards shrink to the slim strip's height, so nothing is cut off.
+                    FitToHeight(available: g.size.height) {
                     HStack(alignment: .top, spacing: 16) {
                         if track.supportsInstrument {
                             addCard("MIDI FX") { browserKind = .midiEffect }
@@ -621,6 +625,8 @@ private struct PluginAreaView: View {
                         .padding(.top, 50)
                     }
                     .padding(16)
+                    }
+                }
                 }
             } else {
                 Text("Select a track to see its plug-ins.").font(.system(size: 13)).foregroundStyle(Hardware.dim)

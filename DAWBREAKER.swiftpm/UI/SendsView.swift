@@ -31,17 +31,22 @@ struct SendsView: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
             Rectangle().fill(Hardware.seam).frame(height: 1)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 12) {
-                    ForEach(Array(session.project.buses.enumerated()), id: \.element.id) { index, bus in
-                        sendCard(index: index, bus: bus, channel: isSource ? channel : nil)
-                    }
-                    if session.project.buses.isEmpty {
-                        Text("No aux returns yet. Tap + NEW AUX, then put a reverb or delay in its AUDIO FX.")
-                            .font(.system(size: 12)).foregroundStyle(Hardware.dim).padding(20)
+            GeometryReader { g in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    // Cards shrink to the strip's height so every knob, key and slider shows.
+                    FitToHeight(available: g.size.height) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(Array(session.project.buses.enumerated()), id: \.element.id) { index, bus in
+                                sendCard(index: index, bus: bus, channel: isSource ? channel : nil)
+                            }
+                            if session.project.buses.isEmpty {
+                                Text("No aux returns yet. Tap + NEW AUX, then put a reverb or delay in its AUDIO FX.")
+                                    .font(.system(size: 12)).foregroundStyle(Hardware.dim).padding(20)
+                            }
+                        }
+                        .padding(14)
                     }
                 }
-                .padding(14)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
