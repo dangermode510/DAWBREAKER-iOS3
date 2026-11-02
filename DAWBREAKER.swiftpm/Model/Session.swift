@@ -136,6 +136,59 @@ final class Session: ObservableObject {
         setDockHeight(up, dockHeight(up) + move)
     }
 
+    // MARK: Logic-style sizes (measured from Logic Pro for iPad on a 13-inch iPad)
+    //
+    // Editor, Mixer and a plug-in's window open at 564 pt; the B strip (MIDI FX · instrument ·
+    // audio FX cards) is slim at 216 pt and keeps its size; Play Surfaces opens at 364 pt under
+    // the buttons and drops to ~31 % of the screen when another window is open. When windows
+    // compete, the Tracks area gives way first, down to one track row; then the big windows
+    // share what is left in proportion. The B strip shrinks only if nothing else can.
+
+    static let tracksMinimum: CGFloat = 64
+    static let dockBarHeight: CGFloat = 32
+
+    /// The height a dock wants (the Mixer includes the FX rack drawer above its strips).
+    func preferredHeight(_ d: Dock) -> CGFloat {
+        switch d {
+        case .mixer:
+            let rackOpen = openRackChannelID.flatMap { project.track($0) } != nil
+            return CGFloat(mixerHeight) + (rackOpen ? CGFloat(rackDrawerHeight) + 14 : 0)
+        default: return CGFloat(dockHeight(d))
+        }
+    }
+
+    /// The slim B strip keeps its height; everything else shares.
+    func isSlim(_ d: Dock) -> Bool { d == .plugins && openPluginWindows.isEmpty }
+
+    /// Heights for the open docks in a centre column `column` points tall (bars included).
+    func dockLayout(column: CGFloat) -> [Dock: CGFloat] {
+        let open = openDocks
+        var out: [Dock: CGFloat] = [:]
+        guard !open.isEmpty else { return out }
+        let room = max(0, column - Self.tracksMinimum - CGFloat(open.count) * Self.dockBarHeight)
+        let slim = open.filter { isSlim($0) }, big = open.filter { !isSlim($0) }
+        let slimWant = slim.reduce(0) { $0 + preferredHeight($1) }
+        let bigWant = big.reduce(0) { $0 + preferredHeight($1) }
+        if slimWant + bigWant <= room {
+            for d in open { out[d] = preferredHeight(d) }
+        } else if slimWant < room && big.count > 0 && room - slimWant >= CGFloat(big.count) * CGFloat(Self.dockMinimum) {
+            let k = (room - slimWant) / bigWant
+            for d in slim { out[d] = preferredHeight(d) }
+            for d in big { out[d] = preferredHeight(d) * k }
+        } else {
+            let k = room / max(slimWant + bigWant, 1)
+            for d in open { out[d] = preferredHeight(d) * k }
+        }
+        return out
+    }
+
+    /// Play Surfaces (under the buttons): its own height alone, at most ~31 % of the screen
+    /// while another window is open (Logic: 364 pt alone, 316 pt with the Mixer).
+    func playSurfaceHeight(screen: CGFloat) -> CGFloat {
+        let h = CGFloat(playHeight)
+        return openDocks.isEmpty ? min(h, screen * 0.5) : min(h, screen * 0.31)
+    }
+
     /// The border between Library and Inspector trades width between them; the border next to
     /// the Tracks area just sets that panel's width (the Tracks area takes the rest).
     func dragLibraryBorder(dx: Double, total: CGFloat) {
@@ -199,12 +252,12 @@ final class Session: ObservableObject {
     @Published var bottomPaneHeight: Double = 420
     // Every dock has its own height (drag its bar; double-tap the bar to close it). Several docks
     // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
-    @Published var editorHeight: Double = 360
-    @Published var pluginHeight: Double = 260
+    @Published var editorHeight: Double = 564
+    @Published var pluginHeight: Double = 216
     /// Height of the Plug-ins dock while a plug-in's own window is showing in it.
-    @Published var pluginWindowHeight: Double = 560
-    @Published var playHeight: Double = 200
-    @Published var mixerHeight: Double = 560
+    @Published var pluginWindowHeight: Double = 564
+    @Published var playHeight: Double = 364
+    @Published var mixerHeight: Double = 564
     /// The rack drawer inside the Mixer (above the strips), and the module-face height it gives.
     @Published var rackDrawerHeight: Double = 640
     var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 330))) }

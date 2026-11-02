@@ -55,15 +55,15 @@ struct RootView: View {
                 // Docks share the column; Tracks keeps the rest (never less than 150 pt, so the
                 // arrangement stays visible with every window open). Double-tap a bar to close it.
                 GeometryReader { geo in
-                    let docks = openDockHeights
-                    let available = max(0, geo.size.height - 150 - CGFloat(docks.count) * 32)
-                    let scale = docks.reduce(0, +) > available && available > 0 ? available / docks.reduce(0, +) : 1
+                    // Logic's sizes and give-way order (Session.dockLayout).
+                    let layout = session.dockLayout(column: geo.size.height)
                     VStack(spacing: 0) {
                         TracksAreaView()
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if session.editorOpen {
                             dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false })
-                            EditorPaneView().frame(height: CGFloat(session.editorHeight) * scale).clipped()
+                            EditorPaneView().frame(height: layout[.editor] ?? 0).clipped()
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                         if session.pluginAreaOpen {
                             if let win = session.openPluginWindows.last {
@@ -85,14 +85,15 @@ struct RootView: View {
                                         PluginWindowView(instanceID: win).id(win)
                                     }
                                 }
-                                .frame(height: CGFloat(session.pluginWindowHeight) * scale).clipped()
+                                .frame(height: layout[.plugins] ?? 0).clipped()
                             } else {
                                 dockBar(title: "PLUG-INS", dock: .plugins, close: { session.pluginAreaOpen = false })
                                 VStack(spacing: 0) {
                                     InspectorStrip()
                                     if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
                                 }
-                                .frame(height: CGFloat(session.pluginHeight) * scale).clipped()
+                                .frame(height: layout[.plugins] ?? 0).clipped()
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                             }
                         }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
@@ -100,9 +101,12 @@ struct RootView: View {
                         // directly above it, and its FX rack opens above the strips.
                         if session.mixerPaneOpen {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false })
-                            MixerView().frame(height: mixerDockHeight * scale).clipped()
+                            MixerView().frame(height: layout[.mixer] ?? 0).clipped()
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
+                    // Windows slide up from the bottom edge and back down behind the ones below.
+                    .animation(.easeInOut(duration: 0.25), value: session.openDocks)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -110,13 +114,14 @@ struct RootView: View {
             }
             ViewBar()
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
-            // iPad). Capped at 30 % of the screen so the windows above (and the Tracks area)
-            // always keep their room.
+            // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
                 dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                PlaySurfaceView().frame(height: min(CGFloat(session.playHeight), UIScreen.main.bounds.height * 0.3)).clipped()
+                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped()
+                    .transition(.move(edge: .bottom))
             }
         }
+        .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .overlay(alignment: .bottom) {
@@ -161,11 +166,16 @@ struct RootView: View {
         })
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
-            Button("Start fresh", role: .cancel) { session.declineRecovery() }
+            Button("Start fresh", role: .cancel) { session.declineRecovery(); showOpen = true }
         } message: {
             Text("An autosave from a previous session was found (\(session.recoveryOffer?.name ?? "")).")
         }
-        .onAppear { clock.start() }
+        .onAppear {
+            clock.start()
+            // DAWBREAKER opens on the Projects page (the tapes). If there is unsaved work to
+            // recover, that question comes first; Start fresh then goes to the tapes.
+            if session.recoveryOffer == nil { showOpen = true }
+        }
     }
 
     private var openDockHeights: [CGFloat] {

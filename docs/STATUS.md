@@ -460,3 +460,9 @@ claimed anywhere.
 ## Library / Inspector share one spot (user's choice B) — WRITTEN, NOT BUILT
 - Library and Inspector take turns in one spot on the left: opening one replaces the other. Fader/VU still opens beside it. 45 % width limit unchanged.
 - Self-test updated: Inspector replaces Library and back (Fader stays), width limit, drag clamp.
+
+## Logic window sizes + launch on Projects — WRITTEN, NOT BUILT
+- Measured from the user's two Logic Pro for iPad recordings (13-inch, 1024 pt tall): Editor / Mixer / plug-in window open at 564 pt; the B strip is slim at 216 pt and keeps its size; Play Surfaces 364 pt alone, ~316 pt (31 % of the screen) with another window open; when windows compete the Tracks area gives way first (down to one row, 64 pt), then the big windows share the rest in proportion.
+- `Session.dockLayout(column:)` / `playSurfaceHeight(screen:)` implement it; docks slide up from the bottom and back down (0.25 s).
+- DAWBREAKER now opens on the Projects page (tapes). If there is unsaved work to recover, that prompt comes first; Start fresh then goes to the Projects page (NEW PROJECT is there).
+- Self-test: Mixer alone 564, Play Surface 364 → ≤ 318 with Mixer, Editor + Mixer share equally with Tracks at one row, B stays 216.

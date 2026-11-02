@@ -27,6 +27,8 @@ enum SelfTest {
     static let manualChecks: [String] = [
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
+        "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
+        "E, P, B, X open and close at Logic's sizes and slide in from the bottom; Play Surfaces stays under the buttons",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
@@ -384,6 +386,22 @@ enum SelfTest {
         check(s.pluginHeight == Session.dockMinimum && s.mixerHeight == 400 + (210 - Session.dockMinimum),
               "R LAYOUT: a dock border must stop at the neighbour's minimum and conserve the total")
         s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
+
+        // Logic's sizes (13-inch iPad, centre column ≈ 830 pt).
+        s.editorHeight = 564; s.pluginHeight = 216; s.mixerHeight = 564; s.playHeight = 364
+        s.mixerPaneOpen = true
+        check(s.dockLayout(column: 830)[.mixer] == 564, "R LOGIC: the Mixer alone must open at 564 pt")
+        check(s.playSurfaceHeight(screen: 1024) <= 318, "R LOGIC: Play Surfaces must drop to ~316 pt while the Mixer is open")
+        s.editorOpen = true
+        let em = s.dockLayout(column: 830)
+        let emRoom = 830 - Session.tracksMinimum - 2 * Session.dockBarHeight
+        check(abs((em[.editor] ?? 0) - (em[.mixer] ?? 0)) < 0.5 && abs((em[.editor] ?? 0) + (em[.mixer] ?? 0) - emRoom) < 0.5,
+              "R LOGIC: Editor + Mixer must share the room equally once the Tracks area is down to one row")
+        s.editorOpen = false; s.pluginAreaOpen = true
+        let bm = s.dockLayout(column: 830)
+        check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R LOGIC: the B strip must stay slim (216 pt) and the Mixer give way")
+        s.pluginAreaOpen = false; s.mixerPaneOpen = false
+        check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
 
         // Plug-in windows open in the Plug-ins dock.
         s.pluginAreaOpen = false
