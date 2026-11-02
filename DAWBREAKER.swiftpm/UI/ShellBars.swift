@@ -103,13 +103,25 @@ struct TopBar: View {
                         Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
                     }
                 }.buttonStyle(.plain).accessibilityLabel("Metronome")
-                Button { session.countInOn.toggle() } label: {
+                // COUNT IN: tap turns it on / off; hold (or right-click) picks 1, 2 or 4 bars.
+                Menu {
+                    Button { session.countInBars = 0 } label: {
+                        if session.countInBars == 0 { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+                    }
+                    ForEach(Session.countInChoices, id: \.self) { n in
+                        Button { session.countInBars = n } label: {
+                            if session.countInBars == n { Label("\(n) Bar\(n == 1 ? "" : "s")", systemImage: "checkmark") } else { Text("\(n) Bar\(n == 1 ? "" : "s")") }
+                        }
+                    }
+                } label: {
                     VStack(spacing: 3) {
-                        Text("COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Text(session.countInBars > 1 ? "COUNT IN \(session.countInBars)" : "COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
-                    }.frame(width: 64, height: 44)
-                }.buttonStyle(.plain).accessibilityLabel("Count in").accessibilityValue(session.countInOn ? "On" : "Off")
+                    }.frame(width: 74, height: 44)
+                } primaryAction: { session.countInOn.toggle() }
+                .accessibilityLabel("Count in")
+                .accessibilityValue(session.countInOn ? "\(session.countInBars) bars" : "Off")
                 // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {

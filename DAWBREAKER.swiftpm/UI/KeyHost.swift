@@ -285,8 +285,9 @@ struct KeyHost: UIViewRepresentable {
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
     /// Always live, even while the Play Surface or musical typing owns the letter keys:
-    /// Space, Return, and P (the Play Surface itself, so P always opens AND closes it).
-    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Play Surfaces (Keyboard)"]
+    /// Space, Return, R (record, with its count-in) and P (the Play Surface itself, so P always
+    /// opens AND closes it). R is not a typing note, so it is free to stay the Record key.
+    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Record", "Play Surfaces (Keyboard)"]
 
     /// HID usage → the same input string the shortcut table uses (letters lower-case).
     static let gcInput: [Int: String] = {

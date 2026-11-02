@@ -38,6 +38,7 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
         "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
@@ -563,6 +564,17 @@ enum SelfTest {
         check(FitToHeight<EmptyView>.scale(natural: 900, available: 200) < 0.25 && FitToHeight<EmptyView>.scale(natural: 0, available: 200) == 1
               && FitToHeight<EmptyView>.scale(natural: 300, available: 600) == 1,
               "R LAYOUT: mixer strips and B cards must shrink to fit any height and never grow")
+
+        // Pan readouts (Logic's L64 … C … R63) and count-in lengths; R records with the Play Surface open.
+        check(PanReadout.text(0) == "C" && PanReadout.text(-1) == "L64" && PanReadout.text(1) == "R63" && PanReadout.text(0.5) == "R32" && PanReadout.text(-0.25) == "L16",
+              "R PAN: pan knobs must read L / C / R values like Logic")
+        s.countInBars = 4
+        s.countInOn = false
+        let offBars = s.countInBars
+        s.countInOn = true
+        check(offBars == 0 && s.countInBars == 4 && Session.countInChoices == [1, 2, 4], "R COUNT IN: 1, 2 or 4 bars; tapping off and on keeps the length")
+        s.countInBars = 0
+        check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
 
         // P always opens / closes the Play Surface, even while musical typing owns the letters.
         check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },

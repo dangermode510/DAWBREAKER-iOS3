@@ -519,3 +519,9 @@ claimed anywhere.
 - Under the notes: a red-outlined Velocity tab, Draw / Ramp tools, 127 · 64 · 0 scale, one red stem + dot per note (white when selected), beat / bar lines, playhead. Draw: drag to set the note(s) under the finger (the selected one if a selected note is there). Ramp: drag a line; every note in its span (selected ones if any) gets a velocity on the slope. One undo step per stroke. VELOCITY in the roll header shows / hides it (shown by default).
 - Self-test: Draw sets only the note under the finger, Ramp slopes, lane 127 / 0 mapping.
 - User decision (mixer scroll): keep shrink-to-fit with sideways scroll only (no vertical scroll). No code change.
+
+## Pan values, count-in 1/2/4 bars, R with the Play Surface — WRITTEN, NOT BUILT
+- Pan knobs show their value like Logic (L64 … C … R63) on track headers, mixer strips, the fader strip, and every pan readout (ParameterMap .pan).
+- COUNT IN: tap = on / off; hold (or right-click) = 1, 2 or 4 bars; label shows "COUNT IN 2/4". Takes locate that many bars early; the engine clicks the whole count-in and keeps nothing before the start.
+- R (Record) stays live while the Play Surface is open / musical typing is on (R is not a typing note), so it starts the take with its count-in.
+- Self-test: pan text, count-in lengths and on/off memory, R key.

@@ -224,7 +224,14 @@ final class Session: ObservableObject {
     /// The narrow selected-channel Fader dock (independent of Browser / Inspector).
     @Published var faderDockOpen = false
     /// COUNT IN: when recording starts, one bar of click before the downbeat.
-    @Published var countInOn = false
+    /// Count-in length in bars: 0 = off, 1, 2 or 4 (COUNT IN key: tap = on / off, hold = length).
+    @Published var countInBars = 0 { didSet { if countInBars > 0 { lastCountInBars = countInBars } } }
+    private var lastCountInBars = 1
+    static let countInChoices = [1, 2, 4]
+    var countInOn: Bool {
+        get { countInBars > 0 }
+        set { countInBars = newValue ? max(1, lastCountInBars) : 0 }
+    }
     /// Meter point for every channel meter (PRE / POST fader), remembered between launches.
     @Published var meterPoint: MeterPoint = MeterSettings.point {
         didSet { MeterSettings.point = meterPoint; flash("METERS \(meterPoint.rawValue)-FADER") }
@@ -1959,10 +1966,10 @@ final class Session: ObservableObject {
         engine.setRecording(true)
         startRecordLoop()
         // Count-in: one bar early (may run before bar 1); the engine clicks it and keeps nothing.
-        engine.post(.locate(beats: start - (countInOn ? beatsPerBar : 0)))
+        engine.post(.locate(beats: start - Double(countInBars) * beatsPerBar))
         takeInProgress = true
         play()
-        flash(countInOn ? "COUNT IN… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
+        flash(countInOn ? "COUNT IN \(countInBars) BAR\(countInBars == 1 ? "" : "S")… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
     }
 
     /// Stop ends the take: MIDI notes still held are closed, the audio take is written as a clip.

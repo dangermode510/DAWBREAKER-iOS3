@@ -367,7 +367,7 @@ private struct TrackHeaderRow: View {
                 .frame(minWidth: 90, maxWidth: 150)
                 // Pan knob in the track colour
                 VStack(spacing: 0) {
-                    Text("0").font(.system(size: 7)).foregroundStyle(Analog.engraving)
+                    PanValueText(pan: live.pan, size: 8)
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
                               color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
                     HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)

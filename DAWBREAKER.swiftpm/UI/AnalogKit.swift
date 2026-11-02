@@ -259,3 +259,27 @@ struct SnapMenuItems: View {
         }
     }
 }
+
+
+// MARK: - Pan readout (Logic's scale: −64 … +63, shown as L / C / R)
+
+enum PanReadout {
+    /// `pan` −1 … 1 → "L64" … "C" … "R63".
+    static func text(_ pan: Double) -> String {
+        let v = Int((max(-1, min(1, pan)) * 64).rounded())
+        if v == 0 { return "C" }
+        return v < 0 ? "L\(min(64, -v))" : "R\(min(63, v))"
+    }
+}
+
+/// The pan value under / beside a pan knob.
+struct PanValueText: View {
+    let pan: Double
+    var size: CGFloat = 8
+    var body: some View {
+        Text(PanReadout.text(pan)).font(.system(size: size, weight: .semibold, design: .monospaced))
+            .foregroundStyle(Analog.engraving)
+            .frame(minWidth: size * 3)
+            .accessibilityLabel("Pan \(PanReadout.text(pan))")
+    }
+}

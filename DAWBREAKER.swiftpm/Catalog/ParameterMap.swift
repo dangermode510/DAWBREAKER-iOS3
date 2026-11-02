@@ -126,9 +126,7 @@ struct ParameterSpec: Hashable {
         case .milliseconds:
             return String(format: "%.1f ms", v)
         case .pan:
-            let amount = Int((abs(v) * 100).rounded())
-            if amount == 0 { return "C" }
-            return v < 0 ? "L\(amount)" : "R\(amount)"
+            return PanReadout.text(v)          // Logic's scale: L64 … C … R63
         case .toggle, .steps:
             let index = Int(v.rounded())
             return stepNames.indices.contains(index) ? stepNames[index] : "\(index)"

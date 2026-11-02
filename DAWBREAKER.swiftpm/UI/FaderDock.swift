@@ -51,6 +51,7 @@ struct FaderDock: View {
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
                           color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                PanValueText(pan: live.pan, size: 8)
                 if live.kind == .audio || live.kind == .midi {
                     Button { session.select(channelID); session.toggleRecord() } label: {
                         IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 40, height: 28)

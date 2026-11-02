@@ -107,6 +107,7 @@ private struct ConsoleStripBody: View {
                 Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
                           color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                PanValueText(pan: live.pan, size: 8)
                 Spacer(minLength: 0)
             }
             // Automation mode
