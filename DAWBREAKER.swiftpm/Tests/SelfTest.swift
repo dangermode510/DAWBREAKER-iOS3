@@ -205,10 +205,30 @@ enum SelfTest {
         check(noteOns(first) == 1, "R MIDI: the note on beat 1 must play once")
         // A note is recorded behind the playhead (beat 0.01) and the plan is rebuilt.
         let planB = MidiPlan(events: planA.events + [.init(beat: 0.01, pitch: 64, velocity: 100), .init(beat: 0.3, pitch: 64, velocity: 0)])
-        host.beat = 0.02
+        host.beat = 0.02; host.frame = 480
         let second = player.process(frames: frames, host: host, plan: planB, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
         check(noteOns(second) == 0, "R MIDI: a rebuilt plan must not replay notes behind the playhead (got \(noteOns(second)) note-ons)")
         check((0..<second).allSatisfy { out[$0].b0 & 0xF0 != 0x80 }, "R MIDI: a rebuilt plan must not cut sounding notes")
+
+        // A long recorded note must sound to its end. The engine works the block's beat out from
+        // its frame; that rounds differently from adding the block length, and the player took
+        // every mismatch (about 1 block in 3) for a jump and turned the note off.
+        let held = MidiPlan(events: [.init(beat: 0, pitch: 60, velocity: 100), .init(beat: 8, pitch: 60, velocity: 0)])
+        let longPlayer = MidiTrackPlayer()
+        var offsBeforeEnd = 0, ons = 0
+        var frameAt: Int64 = 0
+        let sr = 48000.0, bpm = 97.0, block = 256
+        while Double(frameAt) / sr * bpm / 60 < 7.9 {
+            let h = HostTiming(tempo: bpm, beat: Double(frameAt) / sr * bpm / 60, playing: true, recording: false,
+                               sampleRate: sr, valid: true, recordFromBeat: 0, frame: frameAt)
+            let n = longPlayer.process(frames: block, host: h, plan: held, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+            for i in 0..<n {
+                if out[i].b0 & 0xF0 == 0x90 && out[i].b2 > 0 { ons += 1 }
+                if out[i].b0 & 0xF0 == 0x80 || (out[i].b0 & 0xF0 == 0x90 && out[i].b2 == 0) { offsBeforeEnd += 1 }
+            }
+            frameAt += Int64(block)
+        }
+        check(ons == 1 && offsBeforeEnd == 0, "R MIDI: a recorded note must play once and hold to its end (\(ons) note-ons, \(offsBeforeEnd) early note-offs)")
 
         // Record: a note 0.1 beat before the record start is kept on the start beat.
         let rec = MidiTrackPlayer()

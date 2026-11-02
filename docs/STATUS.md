@@ -466,3 +466,9 @@ claimed anywhere.
 - `Session.dockLayout(column:)` / `playSurfaceHeight(screen:)` implement it; docks slide up from the bottom and back down (0.25 s).
 - DAWBREAKER now opens on the Projects page (tapes). If there is unsaved work to recover, that prompt comes first; Start fresh then goes to the Projects page (NEW PROJECT is there).
 - Self-test: Mixer alone 564, Play Surface 364 → ≤ 318 with Mixer, Editor + Mixer share equally with Tracks at one row, B stays 216.
+
+## Recorded MIDI cut short on playback — FIXED, NOT BUILT
+- From the user's recording (2026-11-01 18:02): notes sound right while played live, then play back cut short.
+- Cause: `MidiTrackPlayer` decided "seek / loop wrap" by comparing the block's start beat with the previous block's end beat (two Doubles computed different ways). They differ by rounding in ~35–55 % of blocks (measured: 7035 / 20000 at 48 kHz, 120 BPM), and each mismatch released every sounding plan note and skipped past notes already started — so recorded notes stopped a few milliseconds in. Live notes weren't affected.
+- Fix: `HostTiming.frame` carries the exact timeline frame; the player compares whole frames.
+- Self-test: a note held 8 beats at 97 BPM / 48 kHz in 256-frame blocks (beat worked out like the engine does) must play once with no early note-off.

@@ -963,7 +963,8 @@ final class AudioEngine {
         hostClock.beatsPerBar = Double(beatsPerBar)
         hostClock.sampleRate = sampleRate
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
-                          recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60))
+                          recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
+                          frame: positionFrames)
     }
 
     /// Audio thread. A click on every beat crossed in this block, added after the master.

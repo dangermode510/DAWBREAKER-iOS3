@@ -20,6 +20,9 @@ struct HostTiming {
     var valid = false
     /// Notes before this beat (the count-in) are not recorded.
     var recordFromBeat: Double = 0
+    /// The block's first sample frame on the song timeline. Exact (an integer), so the player
+    /// can tell a seek or loop wrap from ordinary playback without comparing fractional beats.
+    var frame: Int64 = 0
 }
 
 /// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
@@ -106,7 +109,10 @@ final class MidiTrackPlayer {
 
     private var cursor = 0
     private var lastPlan: ObjectIdentifier? = nil
-    private var lastBlockEnd = -1.0
+    /// The frame where the previous block ended (Int64.min = none). Continuity is checked in
+    /// whole frames: the old beat comparison failed on rounding in about a third of all
+    /// blocks, and every failure released the sounding notes (recorded notes cut short).
+    private var lastBlockEndFrame = Int64.min
     private var wasPlaying = false
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
@@ -177,10 +183,10 @@ final class MidiTrackPlayer {
         if !host.playing || framesPerBeat <= 0 {
             if wasPlaying { releasePlan(out, &n, capacity: capacity, frame: 0) }
             wasPlaying = false
-            lastBlockEnd = -1
+            lastBlockEndFrame = Int64.min
             return n
         }
-        if b0 != lastBlockEnd || !wasPlaying {
+        if host.frame != lastBlockEndFrame || !wasPlaying {
             // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
             releasePlan(out, &n, capacity: capacity, frame: 0)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
@@ -210,7 +216,7 @@ final class MidiTrackPlayer {
             }
             cursor += 1
         }
-        lastBlockEnd = b1
+        lastBlockEndFrame = host.frame + Int64(frames)
         return n
     }
 
