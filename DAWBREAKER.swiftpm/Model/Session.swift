@@ -1319,7 +1319,7 @@ final class Session: ObservableObject {
     var beatsPerBar: Double { Double(max(project.timeSignature.beatsPerBar, 1)) }
 
     /// The grid line the arrangement draws at the current zoom (bar / beat / quarter-beat).
-    var arrangementLineBeats: Double { pointsPerBeat < 8 ? beatsPerBar : (pointsPerBeat < 40 ? 1 : 0.25) }
+    var arrangementLineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar) }
 
     /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
     var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
@@ -1732,6 +1732,104 @@ final class Session: ObservableObject {
             t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
             p.tracks.append(t)
         }
+    }
+
+    // MARK: Context menus (right-click, two-finger click / tap, touch-and-hold) — Logic's menus
+
+    /// Cut / Copy keep one region here; Paste puts a copy back (new IDs) on a track of its kind.
+    struct ClipboardRegion { var region: Region; var kind: TrackKind }
+    /// A track rename asked for from its menu (the Tracks area shows the name box).
+    @Published var renameTrackRequest: UUID? = nil
+    @Published private(set) var regionClipboard: ClipboardRegion? = nil
+
+    func copyRegionToClipboard(_ id: UUID, trackID: UUID) {
+        guard let t = project.track(trackID), let r = t.region(id) else { return }
+        regionClipboard = ClipboardRegion(region: r, kind: t.kind)
+        flash("COPIED \(r.name.uppercased())")
+    }
+
+    func cutRegion(_ id: UUID, trackID: UUID) {
+        copyRegionToClipboard(id, trackID: trackID)
+        deleteRegion(id, trackID: trackID)
+    }
+
+    /// Paste onto `trackID` if it is the right kind, else the selected track, else the first
+    /// track of that kind; at `atBeat` (snapped).
+    func pasteRegion(onTrack trackID: UUID?, atBeat: Double) {
+        guard let clip = regionClipboard else { flash("NOTHING TO PASTE"); return }
+        let candidates = [trackID, selectedChannelID].compactMap { $0 }
+        guard let target = candidates.first(where: { project.track($0)?.kind == clip.kind })
+                ?? project.tracks.first(where: { $0.kind == clip.kind })?.id else {
+            flash("NO \(clip.kind == .midi ? "MIDI" : "AUDIO") TRACK TO PASTE ONTO"); return
+        }
+        var r = clip.region
+        r.id = UUID()
+        r.startBeats = snapBeat(atBeat)
+        for i in r.notes.indices { r.notes[i].id = UUID() }
+        edit("Paste region") { $0.update(target) { $0.regions.append(r) } }
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+    }
+
+    /// A copy placed straight after the region.
+    func duplicateRegion(_ id: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        copyRegion(id, fromTrack: trackID, rows: 0, toBeat: r.endBeats)
+    }
+
+    func setCycle(toRegion id: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        edit("Cycle to region") { $0.transport.loopStartBeats = r.startBeats; $0.transport.loopEndBeats = r.endBeats; $0.transport.loopEnabled = true }
+        flash("CYCLE \(Int(r.startBeats / beatsPerBar) + 1) – \(Int(r.endBeats / beatsPerBar) + 1)")
+    }
+
+    var playheadBeats: Double { max(0, engine.publishedTransport.positionBeats) }
+
+    func nudgeRegion(_ id: UUID, trackID: UUID, bars: Double) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        moveRegion(id, trackID: trackID, toBeat: max(0, r.startBeats + bars * beatsPerBar), commit: true)
+    }
+
+    /// Duplicate a track (settings, rack, instrument), optionally with its regions. Every
+    /// plug-in gets a fresh instance (its own state), and automation follows the new instances.
+    func duplicateTrack(_ id: UUID, withContent: Bool) {
+        guard let i = project.tracks.firstIndex(where: { $0.id == id }) else { return }
+        var t = project.tracks[i]
+        var remap: [UUID: UUID] = [:]
+        t.id = UUID()
+        t.name = t.name + " COPY"
+        t.solo = false; t.recordArmed = false
+        if t.instrument != nil { let n = UUID(); remap[t.instrument!.instanceID] = n; t.instrument!.instanceID = n }
+        for k in t.rack.slots.indices where t.rack.slots[k] != nil { let n = UUID(); remap[t.rack.slots[k]!.instanceID] = n; t.rack.slots[k]!.instanceID = n }
+        for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { let n = UUID(); remap[t.midiRack.slots[k]!.instanceID] = n; t.midiRack.slots[k]!.instanceID = n }
+        for k in t.automation.indices {
+            switch t.automation[k].target {
+            case .parameter(let inst, let pid): if let n = remap[inst] { t.automation[k].target = .parameter(instance: n, id: pid) }
+            case .dryWet(let inst): if let n = remap[inst] { t.automation[k].target = .dryWet(instance: n) }
+            default: break
+            }
+        }
+        if withContent {
+            for k in t.regions.indices {
+                t.regions[k].id = UUID()
+                for j in t.regions[k].notes.indices { t.regions[k].notes[j].id = UUID() }
+            }
+        } else {
+            t.regions = []
+        }
+        let copy = t
+        edit(withContent ? "Duplicate track with content" : "Duplicate track") { $0.tracks.insert(copy, at: i + 1) }
+        select(copy.id)
+    }
+
+    /// Delete Unused Tracks: every track with no regions on it.
+    func deleteUnusedTracks() {
+        let unused = project.tracks.filter { $0.regions.isEmpty }.map(\.id)
+        guard !unused.isEmpty else { flash("NO UNUSED TRACKS"); return }
+        edit("Delete unused tracks") { p in p.tracks.removeAll { unused.contains($0.id) } }
+        if let sel = selectedChannelID, unused.contains(sel) { select(project.tracks.first?.id) }
+        if let r = openRackChannelID, unused.contains(r) { openRackChannelID = nil }
+        flash("DELETED \(unused.count) UNUSED TRACK\(unused.count == 1 ? "" : "S")")
     }
 
     func removeTrack(_ id: UUID) {

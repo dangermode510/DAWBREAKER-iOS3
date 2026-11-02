@@ -44,7 +44,7 @@ struct PianoRollView: View {
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
                                  size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height))
                             .overlay(RollGestures(onPinch: { scale, horizontal in
-                                if horizontal { session.editorPointsPerBeat = min(400, max(8, session.editorPointsPerBeat * scale)) }
+                                if horizontal { session.editorPointsPerBeat = min(1200, max(8, session.editorPointsPerBeat * scale)) }
                                 else { session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale)) }
                             }, onPan: { dx, dy in
                                 scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
@@ -112,7 +112,7 @@ struct PianoRollView: View {
             }
             HStack(spacing: 2) {
                 small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }
-                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(400, session.editorPointsPerBeat * 1.25) }
+                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(1200, session.editorPointsPerBeat * 1.25) }
             }
             if let region {
                 small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }
@@ -124,14 +124,14 @@ struct PianoRollView: View {
     }
 
     private var snapLabel: String {
-        session.editorSnap == .main ? "Main · \(session.arrangeSnap.label)" : session.editorSnap.label
+        let base = session.editorSnap == .main ? "Main · \(session.arrangeSnap.label)" : session.editorSnap.label
+        // Line snap shows what the zoom has made it: "Line · 1/64".
+        let usesLine = session.editorSnap == .line || (session.editorSnap == .main && session.arrangeSnap == .line)
+        return usesLine ? base + " · " + ZoomGrid.label(lineStep, beatsPerBar: session.beatsPerBar) : base
     }
 
-    /// The grid line the roll draws at its zoom: beat, 1/8, 1/16 or 1/32.
-    private var lineStep: Double {
-        let ppb = session.editorPointsPerBeat
-        return ppb < 24 ? 1 : (ppb < 60 ? 0.5 : (ppb < 140 ? 0.25 : 0.125))
-    }
+    /// The grid line the roll draws at its zoom: finer as you zoom in, down to 1/128 note.
+    private var lineStep: Double { ZoomGrid.lineBeats(pointsPerBeat: session.editorPointsPerBeat, beatsPerBar: session.beatsPerBar) }
 
     /// Snap in beats: the roll's own setting, or the arrangement's when set to Main.
     private var snapStep: Double {
@@ -220,6 +220,12 @@ enum RollGeometry {
     /// and started a selection box, and a tap added its note a row below the finger.)
     static func pitch(forY y: Double, scrollRows: Double, rowHeight: Double) -> Int {
         Int((scrollRows - y / rowHeight).rounded(.up))
+    }
+    /// A trimmed note's length: its end rounded to the nearest grid line, at least one step.
+    static func trimmedLength(start: Double, end: Double, grid: Double) -> Double {
+        guard grid > 0 else { return max(1.0 / 960, end - start) }
+        let snappedEnd = (end / grid).rounded() * grid
+        return max(grid, snappedEnd - start)
     }
 }
 
@@ -434,10 +440,12 @@ private struct NoteGrid: View {
                         }
                     }
                 case let .resize(id, original):
+                    // Trim: the note's END lands on the grid (the snap, or the zoom's line), never
+                    // shorter than one grid step.
                     let dBeats = Double(g.translation.width) / ppb
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
                         if let i = notes.firstIndex(where: { $0.id == id }) {
-                            notes[i].lengthBeats = max(step, snap(original.lengthBeats + dBeats + step / 2))
+                            notes[i].lengthBeats = RollGeometry.trimmedLength(start: original.startBeats, end: original.endBeats + dBeats, grid: step)
                         }
                     }
                 case let .lasso(origin):

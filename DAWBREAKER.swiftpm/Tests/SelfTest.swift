@@ -33,6 +33,9 @@ enum SelfTest {
         "Tools: hold ⌘ over the Tracks area / piano roll → bubble by the pointer; pick Marquee, Pencil, Scissors, Fade; ⌘-drag uses it; let go → Pointer",
         "Tools by touch: two fingers held still → bubble; the pick stays on until Pointer is picked",
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
+        "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
+        "P opens and closes the Play Surface every time, even while it's open and typing is on",
+        "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
@@ -496,6 +499,43 @@ enum SelfTest {
         s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)
         let roll = s.project.track(mt.id)?.region(mr.id)?.notes ?? []
         check(roll.count == 4 && s.selectedNoteIDs.count == 2, "R TOOLS: double-tapping a piano-roll Marquee must cut the notes at its edges and select the section")
+
+        // Context menus: Copy / Paste, Duplicate, Duplicate Track (fresh plug-in instances), Delete Unused.
+        var ct = Track(name: "CT", kind: .midi)
+        var cr = Region(kind: .midi, name: "C", startBeats: 0, lengthBeats: 4)
+        cr.notes = [MidiNote(pitch: 62, startBeats: 0, lengthBeats: 1, velocity: 90)]
+        ct.regions = [cr]
+        _ = try? ct.rack.add(typeID: TrimProcessor.descriptor.typeID)
+        s.edit("Self-test menus") { $0.tracks.append(ct) }
+        s.copyRegionToClipboard(cr.id, trackID: ct.id)
+        s.pasteRegion(onTrack: ct.id, atBeat: 8)
+        let pasted = s.project.track(ct.id)?.regions.first { $0.startBeats == 8 }
+        check(pasted != nil && pasted?.id != cr.id && pasted?.notes.first?.id != cr.notes.first?.id && pasted?.notes.first?.pitch == 62,
+              "R MENUS: Paste must put a copy (new IDs, same notes) at the playhead")
+        s.duplicateRegion(cr.id, trackID: ct.id)
+        check(s.project.track(ct.id)?.regions.contains { $0.startBeats == 4 } == true, "R MENUS: Duplicate must place a copy right after the region")
+        s.duplicateTrack(ct.id, withContent: true)
+        if let i = s.project.tracks.firstIndex(where: { $0.id == ct.id }), s.project.tracks.indices.contains(i + 1) {
+            let dup = s.project.tracks[i + 1]
+            let srcIDs = Set(s.project.tracks[i].rack.loaded.map(\.instanceID)), dupIDs = Set(dup.rack.loaded.map(\.instanceID))
+            check(dup.id != ct.id && dup.regions.count == s.project.tracks[i].regions.count && srcIDs.isDisjoint(with: dupIDs) && !dupIDs.isEmpty,
+                  "R MENUS: Duplicate with Content must copy regions and give every plug-in its own new instance")
+        } else { check(false, "R MENUS: Duplicate with Content must add the copy below the track") }
+        s.duplicateTrack(ct.id, withContent: false)
+        let emptyCopies = s.project.tracks.filter { $0.regions.isEmpty }.count
+        s.deleteUnusedTracks()
+        check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
+
+        // P always opens / closes the Play Surface, even while musical typing owns the letters.
+        check(KeyHost.transportNames.contains("Play Surfaces (Keyboard)") && ShortcutTable.all.contains { $0.name == "Play Surfaces (Keyboard)" },
+              "R KEYS: P must stay the Play Surface key while the Play Surface / typing is on")
+
+        // Zoom grid: finer lines as you zoom in, down to 1/128 note; trims land on the grid.
+        check(ZoomGrid.lineBeats(pointsPerBeat: 20, beatsPerBar: 4) == 1 && ZoomGrid.lineBeats(pointsPerBeat: 60, beatsPerBar: 4) == 0.25
+              && ZoomGrid.lineBeats(pointsPerBeat: 900, beatsPerBar: 4) == ZoomGrid.finest && ZoomGrid.label(ZoomGrid.finest, beatsPerBar: 4) == "1/128",
+              "R GRID: the grid must get finer with zoom, down to 1/128")
+        check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
+              "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 
         // Plug-in windows open in the Plug-ins dock.
         s.pluginAreaOpen = false

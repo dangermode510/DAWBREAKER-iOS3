@@ -12,7 +12,8 @@ import UIKit
 //     letter keys into notes (key down = note on, key up = note off) and suspends every
 //     plain-letter shortcut, so typing a melody never toggles the mixer.
 //
-//   A S D F G H J K L ; '   white keys from C          W E   T Y U   O P   black keys
+//   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
+//   (P always opens / closes the Play Surface, so it is not a note)
 //   Z / X  octave down / up     C / V  velocity down / up
 
 struct KeyHost: UIViewRepresentable {
@@ -113,7 +114,8 @@ struct KeyHost: UIViewRepresentable {
             var out: [UIKeyCommand] = []
             // Space (play/stop) and Return (to start) always work, even while the Play Surface
             // has suspended every other shortcut.
-            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter) && (!suspendAll || KeyHost.transportNames.contains(s.name)) {
+            for s in ShortcutTable.all where !(typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name))
+                && (!suspendAll || KeyHost.transportNames.contains(s.name)) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -201,7 +203,7 @@ struct KeyHost: UIViewRepresentable {
             guard let s = ShortcutTable.all.first(where: { sc in
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
-            if typingActive && s.isPlainLetter { return }          // those letters are piano keys now
+            if typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name) { return }   // piano keys now (P stays the Play Surface key)
             if suspendAll && !KeyHost.transportNames.contains(s.name) { return }
             fireOnce(s, source: .gameController)
         }
@@ -213,7 +215,7 @@ struct KeyHost: UIViewRepresentable {
             .keyboardK: 12, .keyboardL: 14, .keyboardSemicolon: 16, .keyboardQuote: 17,
         ]
         private static let blacks: [UIKeyboardHIDUsage: Int] = [
-            .keyboardW: 1, .keyboardE: 3, .keyboardT: 6, .keyboardY: 8, .keyboardU: 10, .keyboardO: 13, .keyboardP: 15,
+            .keyboardW: 1, .keyboardE: 3, .keyboardT: 6, .keyboardY: 8, .keyboardU: 10, .keyboardO: 13,
         ]
 
         /// ⌘ / ⌥ by themselves (UIKit path; the GameController path does the same).
@@ -284,7 +286,9 @@ struct KeyHost: UIViewRepresentable {
 
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
-    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning"]
+    /// Always live, even while the Play Surface or musical typing owns the letter keys:
+    /// Space, Return, and P (the Play Surface itself, so P always opens AND closes it).
+    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Play Surfaces (Keyboard)"]
 
     /// HID usage → the same input string the shortcut table uses (letters lower-case).
     static let gcInput: [Int: String] = {

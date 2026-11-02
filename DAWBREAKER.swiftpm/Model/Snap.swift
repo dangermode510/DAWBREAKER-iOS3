@@ -11,6 +11,24 @@ import Foundation
 //   None   free placement (1/960-beat ticks)
 //   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
 
+/// The grid that follows the zoom (Logic-style): the finest division whose lines are still at
+/// least `minimumSpacing` points apart, from 4 bars down to 1/128 note (1/32 beat).
+enum ZoomGrid {
+    static let finest = 1.0 / 32          // beats: a 1/128 note
+    static let minimumSpacing = 14.0      // points between grid lines
+    static func lineBeats(pointsPerBeat ppb: Double, beatsPerBar: Double) -> Double {
+        let candidates = [4 * beatsPerBar, 2 * beatsPerBar, beatsPerBar, 2, 1, 0.5, 0.25, 0.125, 1.0 / 16, finest]
+        var best = candidates[0]
+        for c in candidates where c * ppb >= minimumSpacing { best = c }
+        return best
+    }
+    /// The note value a line size equals (shown in the snap readout): "1/16", "1/128", "Bar"…
+    static func label(_ beats: Double, beatsPerBar: Double) -> String {
+        if beats >= beatsPerBar { let bars = Int((beats / beatsPerBar).rounded()); return bars == 1 ? "Bar" : "\(bars) Bars" }
+        return "1/\(Int((4 / beats).rounded()))"
+    }
+}
+
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
     case main, line, cell, none
     case sixthStep, quarterStep, thirdStep, halfStep, step

@@ -22,6 +22,7 @@ struct TracksAreaView: View {
     @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
     @State private var renameText = ""
     @State private var showRename = false
+    @State private var trackRenameText = ""
 
     private let rulerHeight: CGFloat = 36
 
@@ -48,6 +49,12 @@ struct TracksAreaView: View {
                 session.importAudio(from: url, trackID: target, atBeat: clock.transport.positionBeats)
             }
         }
+        .alert("Track name", isPresented: Binding(get: { session.renameTrackRequest != nil }, set: { if !$0 { session.renameTrackRequest = nil } })) {
+            TextField("Name", text: $trackRenameText)
+            Button("Rename") { if let id = session.renameTrackRequest { session.rename(id, trackRenameText) }; session.renameTrackRequest = nil }
+            Button("Cancel", role: .cancel) { session.renameTrackRequest = nil }
+        }
+        .onChange(of: session.renameTrackRequest) { id in trackRenameText = id.flatMap { session.project.track($0)?.name } ?? "" }
         .alert("Region name", isPresented: $showRename) {
             TextField("Name", text: $renameText)
             Button("Rename") { if let t = renameTarget { session.renameRegion(t.region, trackID: t.track, renameText) } }
@@ -134,7 +141,7 @@ struct TracksAreaView: View {
     }
 
     private func zoom(by factor: Double) {
-        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 200)
+        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 600)
     }
 
     // MARK: Track headers
@@ -241,6 +248,7 @@ struct TracksAreaView: View {
                             }
                         }
                         Rectangle().fill(Color.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                            .contextMenu { ArrangementMenu(trackID: nil) }
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
                                     session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
@@ -264,7 +272,7 @@ struct TracksAreaView: View {
                 pinch: { scale, horizontal, anchorX in
                     if horizontal {
                         let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
-                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 200)
+                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 600)
                         session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
                     } else {
                         let h = session.project.tracks.first?.laneHeight ?? 64
@@ -310,6 +318,8 @@ private struct TrackHeaderRow: View {
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Analog.vocalAmber : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
         .onTapGesture { session.select(track.id) }
+        // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu.
+        .contextMenu { TrackMenu(track: track) }
     }
 
     // MARK: Expanded: name, M S R, input, horizontal fader with scale, pan, meter, RACK n/8
@@ -554,18 +564,22 @@ private struct GridView: View {
 
     var body: some View {
         Canvas { context, size in
+            // Lines at the zoom's grid (Logic-style: finer as you zoom in, down to 1/128 note);
+            // bars strongest, beats medium, finer lines faint.
             let ppb = CGFloat(pointsPerBeat)
-            let showBeats = pointsPerBeat >= 10
-            let firstBeat = Int(floor(startBeat))
-            let lastBeat = Int(ceil(startBeat + visibleBeats))
-            for beat in firstBeat...max(firstBeat, lastBeat) {
-                let isBar = Double(beat).truncatingRemainder(dividingBy: beatsPerBar) == 0
-                guard isBar || showBeats else { continue }
-                let x = CGFloat(Double(beat) - startBeat) * ppb
+            let step = ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar)
+            var b = (startBeat / step).rounded(.down) * step
+            let end = startBeat + visibleBeats
+            while b <= end {
+                let isBar = abs(b / beatsPerBar - (b / beatsPerBar).rounded()) < 1e-6
+                let isBeat = abs(b - b.rounded()) < 1e-6
+                let x = CGFloat(b - startBeat) * ppb
                 var path = Path()
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
-                context.stroke(path, with: .color(isBar ? Hardware.dim.opacity(0.6) : Hardware.dim.opacity(0.2)), lineWidth: 1)
+                let c = isBar ? Hardware.dim.opacity(0.6) : (isBeat ? Hardware.dim.opacity(0.28) : Hardware.dim.opacity(0.13))
+                context.stroke(path, with: .color(c), lineWidth: isBar ? 1 : 0.6)
+                b += step
             }
         }
     }
@@ -678,6 +692,7 @@ private struct TrackLaneView: View {
             Rectangle().fill(session.selectedChannelID == track.id ? Hardware.panel.opacity(0.5) : Color.clear)
                 .contentShape(Rectangle())
                 .gesture(emptyLaneDrag)
+                .contextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
                     session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
                     // Pencil tap on an empty lane: a new one-bar region there.
@@ -759,16 +774,8 @@ private struct RegionView: View {
                     session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + e.location.x) / CGFloat(pointsPerBeat)))
                 } else if session.trackTool == .text { onRename(region) }
             })
-            .contextMenu {
-                Button("Rename…") { onRename(region) }
-                Button(region.muted ? "Unmute" : "Mute") { session.setRegionMuted(region.id, trackID: track.id, !region.muted) }
-                Button(region.looped ? "Stop looping" : "Loop") {
-                    session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true)
-                }
-                Button("Split at playhead") { session.splitRegion(trackID: track.id, atBeat: session.engine.publishedTransport.positionBeats) }
-                Divider()
-                Button("Delete", role: .destructive) { session.deleteRegion(region.id, trackID: track.id) }
-            }
+            // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu.
+            .contextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
         }
     }
 
@@ -1094,6 +1101,96 @@ private struct TracksGestures: UIViewRepresentable {
                 parent.pinch(step, horizontal, g.location(in: area).x - CGFloat(parent.headerWidth))
             default: break
             }
+        }
+    }
+}
+
+
+// MARK: - Context menus (Logic Pro for iPad's, with what DAWBREAKER can do today)
+
+/// A region's menu: Cut · Copy · Delete across the top, then Edit, Cycle, Name, Move, Trim,
+/// Split and Loop / Mute.
+private struct RegionMenu: View {
+    let track: Track
+    let region: Region
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ControlGroup {
+            Button { session.cutRegion(region.id, trackID: track.id) } label: { Label("Cut", systemImage: "scissors") }
+            Button { session.copyRegionToClipboard(region.id, trackID: track.id) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button(role: .destructive) { session.deleteRegion(region.id, trackID: track.id) } label: { Label("Delete", systemImage: "trash") }
+        }
+        Menu("Edit") {
+            Button("Paste at Playhead") { session.pasteRegion(onTrack: track.id, atBeat: session.playheadBeats) }
+                .disabled(session.regionClipboard == nil)
+            Button("Duplicate") { session.duplicateRegion(region.id, trackID: track.id) }
+        }
+        Menu("Cycle") {
+            Button("Set Cycle to Region") { session.setCycle(toRegion: region.id, trackID: track.id) }
+        }
+        Menu("Name") {
+            Button("Rename…") { onRename(region) }
+        }
+        Menu("Move") {
+            Button("To Playhead") { session.moveRegion(region.id, trackID: track.id, toBeat: session.playheadBeats, commit: true) }
+            Button("Nudge Left 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: -1) }
+            Button("Nudge Right 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: 1) }
+        }
+        Menu("Trim") {
+            Button("Start to Playhead") { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: session.playheadBeats, commit: true) }
+            Button("End to Playhead") { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: session.playheadBeats, commit: true) }
+        }
+        Menu("Split") {
+            Button("At Playhead") { session.splitRegion(trackID: track.id, atBeat: session.playheadBeats) }
+            if let m = session.tracksMarquee, m.tracks.contains(track.id) {
+                Button("At Marquee Selection") { session.isolateMarquee(m) }
+            }
+        }
+        Divider()
+        Button(region.looped ? "Stop Looping" : "Loop") { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) }
+        Button(region.muted ? "Unmute" : "Mute") { session.setRegionMuted(region.id, trackID: track.id, !region.muted) }
+    }
+}
+
+/// A track's menu: Name and Color, Duplicate (with or without content), Delete.
+private struct TrackMenu: View {
+    let track: Track
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        Text(track.name)
+        Menu("Name and Color") {
+            Button("Rename…") { session.renameTrackRequest = track.id }
+            Menu("Color") {
+                ForEach(TrackColor.allCases, id: \.self) { c in
+                    Button(c.rawValue.capitalized) { session.setColor(track.id, c) }
+                }
+            }
+        }
+        Button("Duplicate") { session.duplicateTrack(track.id, withContent: false) }
+        Button("Duplicate with Content") { session.duplicateTrack(track.id, withContent: true) }
+        Divider()
+        Button("Delete", role: .destructive) { session.removeTrack(track.id) }
+        Button("Delete Unused Tracks", role: .destructive) { session.deleteUnusedTracks() }
+    }
+}
+
+/// Empty space in the arrangement: Paste, new tracks.
+private struct ArrangementMenu: View {
+    let trackID: UUID?
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        Button("Paste at Playhead") { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) }
+            .disabled(session.regionClipboard == nil)
+        Divider()
+        Button("New Audio Track") { session.addTrack(kind: .audio) }
+        Button("New MIDI Track") { session.addTrack(kind: .midi) }
+        if session.tracksMarquee != nil {
+            Divider()
+            Button("Clear Marquee Selection") { session.tracksMarquee = nil }
         }
     }
 }

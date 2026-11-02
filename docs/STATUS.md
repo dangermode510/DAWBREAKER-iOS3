@@ -490,3 +490,13 @@ claimed anywhere.
 - Fade: drag in from an audio region's left half (fade-in) or right half (fade-out); equal-power curves drawn on the region and played by the engine (`RegionPlay.fadeGain`); cuts keep each fade with its own piece; saved in the project (`fadeInBeats` / `fadeOutBeats`, older projects load with none).
 - KeyHost tracks ⌘ / ⌥ on every screen (GameController + UIKit); they reset if the app goes to the background.
 - Self-test: default Pointer, ⌘ tool per window, bubble picks, touch pick stays and resets, Marquee cut keeps fades on the right pieces, ⌥ copy, Pencil region, fade clamp, fade gain curve, Scissors on a note, piano-roll Marquee cut + select.
+
+## Context menus, P key, zoom grid — WRITTEN, NOT BUILT
+- Right-click / two-finger click or tap / touch-and-hold (SwiftUI context menus: all three):
+  - Region: Cut · Copy · Delete row; Edit (Paste at Playhead, Duplicate); Cycle (Set Cycle to Region); Name (Rename); Move (To Playhead, Nudge ±1 bar); Trim (Start / End to Playhead); Split (At Playhead, At Marquee); Loop; Mute.
+  - Track header: Name and Color (Rename, Color); Duplicate; Duplicate with Content (fresh plug-in instances, automation follows); Delete; Delete Unused Tracks.
+  - Empty arrangement / lane: Paste at Playhead, New Audio Track, New MIDI Track, Clear Marquee.
+  - Not built (Logic has them): Select submenu, Takes and Folders, Chords, Bounce or Join, Summing / Folder Stacks, Patches, track Icon.
+- P always opens and closes the Play Surface (it stays live while the Play Surface / musical typing owns the letters; P is no longer a typing note).
+- Zoom grid (`ZoomGrid`): piano roll and Tracks area draw the finest grid whose lines stay ≥ 14 pt apart, from 4 bars down to 1/128 note (1/32 beat); zoom limits raised (roll 1200, tracks 600 pt/beat). "Line" snap follows it and the snap readout shows the value ("Line · 1/64"). Trimming a note snaps its END to the grid (≥ one step).
+- Self-test: paste/duplicate/duplicate track/delete unused, P key, zoom grid steps and label, trim snapping.
