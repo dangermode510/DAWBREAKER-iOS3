@@ -20,11 +20,13 @@ struct MixerView: View {
         VStack(spacing: 0) {
             // The rack drawer opens ABOVE the strips, with its own drag bar (handoff 04).
             if let open = session.openRackChannelID, session.project.track(open) != nil {
+                // The Efx Rack (500 series) rises from behind the strips and sits on top of them.
                 RackDrawerView(channelID: open)
                     .id(open)        // fresh drawer state per track; each track's chain and settings are its own
                     .frame(height: CGFloat(session.rackDrawerHeight))
-                    .transition(.move(edge: .top))
-                DockDragBar(title: "\(session.project.track(open)?.name ?? "") — RACK / AUDIO EFX \(session.project.track(open)?.rack.loadedCount ?? 0)/8",
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .zIndex(0)
+                DockDragBar(title: "\(session.project.track(open)?.name ?? "") — EFX RACK \(session.project.track(open)?.rack.loadedCount ?? 0)/8",
                             onDrag: { dy in session.rackDrawerHeight = min(max(session.rackDrawerHeight + Double(dy), 260), 900) },
                             onClose: { session.closeRack() })
             }
@@ -68,7 +70,9 @@ struct MixerView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .background(Analog.graphiteDeep)
+            .zIndex(1)          // the strips cover the Efx Rack as it slides up from behind them
         }
+        .animation(.spring(response: 0.4, dampingFraction: 0.9), value: session.openRackChannelID)
         .onAppear { clock.wake() }
     }
 }
@@ -128,11 +132,11 @@ private struct StripBody: View {
             } else {
                 Spacer().frame(height: 24)
             }
-            HardwareKey(title: "AUDIO FX \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen && session.rackSection == .audioEffect,
+            HardwareKey(title: "EFX RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen && session.rackSection == .audioEffect,
                         width: 100, height: 24, tint: Hardware.capBlue) {
                 session.toggleRack(channelID, section: .audioEffect)
             }
-            .accessibilityHint("Opens this track's eight audio effect slots")
+            .accessibilityHint("Opens this track's Efx Rack: eight 500-series bays")
 
             // PAN
             HardwareKnob(
@@ -234,7 +238,7 @@ private struct MasterBody: View {
                 VUMeterView(meter: meter, caption: "R").frame(width: 92, height: 62)
             }
             .padding(.bottom, 10)
-            HardwareKey(title: "AUDIO FX \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26, tint: Hardware.capBlue) {
+            HardwareKey(title: "EFX RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26, tint: Hardware.capBlue) {
                 session.toggleRack(channelID, section: .audioEffect)
             }
             HardwareKnob(

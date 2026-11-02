@@ -504,9 +504,10 @@ final class AudioEngine {
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
 
-            var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.slotCount)
-            for (i, slot) in track.rack.slots.prefix(Rack.slotCount).enumerated() {
-                guard let slot else { continue }
+            // Quick Track Audio FX first, then the Efx Rack (Rack.processingOrder).
+            var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.totalSlots)
+            for (i, rackIndex) in Rack.processingOrder.enumerated() {
+                guard track.rack.slots.indices.contains(rackIndex), let slot = track.rack.slots[rackIndex] else { continue }
                 liveInstances.insert(slot.instanceID)
                 let effectiveBypass = slot.bypassed || track.rack.chainBypassed
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)

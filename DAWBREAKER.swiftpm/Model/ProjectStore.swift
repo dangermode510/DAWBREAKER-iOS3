@@ -167,11 +167,15 @@ final class ProjectStore {
         guard p.formatVersion <= Project.currentFormatVersion else {
             throw NSError(domain: "DAWBREAKER", code: 1, userInfo: [NSLocalizedDescriptionKey: "This project was saved by a newer DAWBREAKER."])
         }
-        // Repair rule: every channel has exactly eight slots, whatever the file said.
+        // Repair rule: every channel has exactly sixteen slots (eight Efx Rack bays + eight
+        // Quick Track Audio FX), whatever the file said. An older eight-slot rack moves its
+        // AUv3 effects to Quick Track and keeps its Danger Audio modules in their bays.
         func repair(_ t: inout Track) {
-            if t.rack.slots.count != Rack.slotCount {
-                var slots = Array(t.rack.slots.prefix(Rack.slotCount))
-                while slots.count < Rack.slotCount { slots.append(nil) }
+            if t.rack.slots.count <= Rack.slotCount {
+                t.rack.slots = Rack.migrated(fromOldSlots: t.rack.slots)
+            } else if t.rack.slots.count != Rack.totalSlots {
+                var slots = Array(t.rack.slots.prefix(Rack.totalSlots))
+                while slots.count < Rack.totalSlots { slots.append(nil) }
                 t.rack.slots = slots
             }
             // Drop internal modules whose effect no longer exists rather than loading a

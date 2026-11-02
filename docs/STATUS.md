@@ -549,3 +549,18 @@ claimed anywhere.
 - Every clip, MIDI and audio: start and end grabbers (full-height strips on both edges). Drag = resize. ⌥-drag on a MIDI clip's edge = stretch (notes and loop scale to fit). The old bottom-corner handles are replaced by the grabbers; the selected clip's top-right handle stays.
 - Editor and Mixer bars: ≡ grabber (Logic). Tap = full screen under the top bar (side panels and Tracks hidden, nothing closed); tap again = every window back as it was. Opening another window or closing that one also brings the layout back.
 - Self-test: R SCISSORS, R CLIP EDGES, R GRABBER.
+
+## Quick Track (B), Efx Rack, pan ring — NOT BUILT
+Matched to the user's Logic screen recording (Plug-ins area) and answers: Quick FX play before the Efx Rack; Console E / Red Clip only as 500-series in the Efx Rack; stock MIDI FX in the menu; top-bar fixes wait for the user's list.
+- Rack model: one 16-slot array, two zones. Slots 0–7 = Efx Rack (500 series, what RACK n/8 counts; every rack screen unchanged). Slots 8–15 = Quick Track Audio FX (AUv3 effects). Engine plays 8–15 first, then 0–7. Zones enforced (wrongZone), no drags across zones. Old 8-slot projects migrate: modules keep their bay, AUv3 effects move to Quick Track. Chain presets cover the Efx Rack only and keep Quick Track FX on recall; Clear rack clears the Efx Rack only.
+- Quick Track (UI/QuickTrackView.swift) replaces the old Plug-ins strip: one size (216 pt), no drag bar; swipe the header down to hide (slides away behind the windows below). Header: Track/Channel name, Track · Sends · Output, pencil (edit: ✕ on cards), Automation, ⋯ (Open Efx Rack, Hide).
+  - Track: MIDI FX cards + MIDI FX │ instrument card / + Instrument │ Audio FX cards + Audio FX │ Efx Rack n/8. Compact cards: power, name, up to 4 controls (stepped → value menu, switch, knob). Tap = open; long-press / right-click = Open, Bypass, Replace…, Remove. Cards scale in.
+  - + menus: search, Recent (last 5 per kind, kept between launches), Danger Audio (MIDI FX by Logic's names: Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer, Velocity Processor; instruments MS26, BreakBoss; Audio FX: a link to the 500-series Efx Rack), Audio Units by developer (drill in).
+  - Sends: Send n cards (Send 1 · Aux name, Bus n picker, level knob showing dB while turning) + Send n. Sends menu: buses, Create New Bus (makes an aux, feeds it, shows it with ‹ back), Remove Send. New Track.sendSlots (older projects: every send turned up becomes a slot).
+  - Aux (from a send): the send on the left, the aux's Audio FX on the right.
+  - Output: Stereo Out Audio FX + Mastering (adds / opens the MASTER module in the Stereo Out Efx Rack).
+- Windows slide over the ones above them (z order: Editor < Quick Track < Mixer; each drag bar just above its own window).
+- Mixer: AUDIO FX n/8 keys now read EFX RACK n/8; the rack rises from behind the strips with a spring.
+- Fader dock: green pan ring from centre to the pan position.
+- Not done from the recording: AUv3 and MS26 cards show no knobs (no parameter list read from them yet); the fader dock does not add the aux / Stereo Out strip beside the track strip; no dictation mic in the search fields (the iPad keyboard's mic works).
+- Self-test: R QUICK FX, R QUICK TRACK, R SENDS, R PAN, R MIDI FX; R LAYOUT updated (Quick Track no longer resizes, by request).

@@ -70,6 +70,7 @@ struct RootView: View {
                             dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
                             EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .zIndex(1)
                         }
                         if session.pluginAreaOpen && full == nil {
                             if let win = session.openPluginWindows.last {
@@ -92,15 +93,14 @@ struct RootView: View {
                                     }
                                 }
                                 .frame(height: layout[.plugins] ?? 0).clipped().contentShape(Rectangle())
+                                .zIndex(2)
                             } else {
-                                dockBar(title: "PLUG-INS", dock: .plugins, close: { session.pluginAreaOpen = false })
-                                // The tabs always on top; the cards below scale to fit (never cut).
-                                VStack(spacing: 0) {
-                                    InspectorStrip()
-                                    if session.pluginTab == 1 { SendsView() } else { PluginAreaView() }
-                                }
-                                .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().contentShape(Rectangle())
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                // Quick Track (B): one size, no drag bar (Logic); swipe its header
+                                // down to hide it. It slides away behind the windows below it.
+                                QuickTrackArea()
+                                    .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().contentShape(Rectangle())
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .zIndex(2)
                             }
                         }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
@@ -110,6 +110,7 @@ struct RootView: View {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
                             MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .zIndex(3)
                         }
                     }
                     // Windows slide up from the bottom edge and back down behind the ones below.
@@ -208,7 +209,7 @@ struct RootView: View {
         var h: [CGFloat] = []
         if session.mixerPaneOpen { h.append(mixerDockHeight) }
         if session.editorOpen { h.append(CGFloat(session.editorHeight)) }
-        if session.pluginAreaOpen { h.append(CGFloat(session.openPluginWindows.isEmpty ? session.pluginHeight : session.pluginWindowHeight)) }
+        if session.pluginAreaOpen { h.append(CGFloat(session.dockHeight(.plugins))) }
         return h
     }
 
@@ -234,7 +235,9 @@ struct RootView: View {
                            onClose: close,
                            fullScreen: grabber ? isFull : nil,
                            onFullScreen: grabber ? { session.toggleMaximize(dock) } : nil)
-            .zIndex(2)          // above every dock's contents, so its ✕ can never be covered
+            // Above its own window and every window above it (its ✕ is never covered), under
+            // the windows below, so a window sliding up passes over the ones above it.
+            .zIndex(dock == .editor ? 1.5 : (dock == .plugins ? 2.5 : 3.5))          // above every dock's contents, so its ✕ can never be covered
     }
 
     private func dockBar(title: String, height: Binding<Double>, close: @escaping () -> Void, maxHeight: Double = 1100) -> some View {
@@ -526,211 +529,7 @@ private struct CPUBar: View {
     }
 }
 
-// MARK: - Inspector strip and plug-in area (Logic's bottom pane)
-
-private struct InspectorStrip: View {
-    @EnvironmentObject var session: Session
-    private var tab: Int { session.pluginTab }
-
-    var body: some View {
-        let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Track").font(.system(size: 12)).foregroundStyle(Hardware.dim)
-                Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
-            }
-            .frame(width: 180, alignment: .leading)
-            Spacer()
-            HStack(spacing: 2) {
-                ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
-                    Button { session.pluginTab = i; if i == 2 { session.flash("OUTPUT: ALL CHANNELS FEED THE STEREO MASTER (ROUTING MILESTONE 5)") } } label: {
-                        Text(title).font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(tab == i ? Color.black.opacity(0.85) : Hardware.cream)
-                            .padding(.horizontal, 12).frame(height: 32)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.capAmber : Hardware.panelLight))
-                    }.buttonStyle(.plain)
-                }
-            }
-            Spacer()
-            HStack(spacing: 10) {
-                Image(systemName: "pencil").font(.system(size: 15)).foregroundStyle(Hardware.cream)
-                    .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 5).fill(Hardware.panelLight))
-                let mode = session.selectedChannelID.flatMap { session.project.track($0)?.automationMode } ?? .read
-                Menu {
-                    ForEach(AutomationMode.allCases, id: \.self) { m in
-                        Button(m.rawValue.capitalized) { if let id = session.selectedChannelID { session.setAutomationMode(id, m) } }
-                    }
-                    Divider()
-                    Button(session.automationView ? "Hide automation lanes" : "Show automation lanes") { session.automationView.toggle() }
-                } label: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Automation").font(.system(size: 12)).foregroundStyle(Hardware.dim)
-                        HStack(spacing: 3) {
-                            Text(mode.rawValue.capitalized).font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.dim : Hardware.ledGreen))
-                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
-                        }
-                    }
-                }
-            }
-            .padding(.trailing, 12)
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 56)
-        .background(Hardware.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
-    }
-}
-
-/// The selected track's chain as cards: MIDI FX + | instrument | Audio FX … | Audio FX +.
-private struct PluginAreaView: View {
-    @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
-    @State private var browserKind: PluginKind? = nil
-
-    var body: some View {
-        let _ = session.structureVersion
-        Group {
-            if let id = session.selectedChannelID, let track = session.project.track(id) {
-                GeometryReader { g in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    // The cards shrink to the slim strip's height, so nothing is cut off.
-                    FitToHeight(available: g.size.height) {
-                    HStack(alignment: .top, spacing: 16) {
-                        if track.supportsInstrument {
-                            addCard("MIDI FX") { browserKind = .midiEffect }
-                            ForEach(Array(track.midiRack.loaded.enumerated()), id: \.element.id) { _, m in
-                                card(name: m.displayName, company: m.source.companyName, tint: Hardware.capGreen, bypassed: m.bypassed,
-                                     instance: m.instanceID, isExternal: m.source.isExternal,
-                                     onBypass: { if let i = track.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
-                                     onRemove: { if let i = track.midiRack.slot(withInstance: m.instanceID)?.index { session.removeMidiEffect(channelID: id, at: i) } })
-                            }
-                            Rectangle().fill(Hardware.seam).frame(width: 1, height: 160)
-                            if let inst = track.instrument {
-                                card(name: inst.displayName, company: inst.source.companyName, tint: Hardware.capAmber, bypassed: false,
-                                     instance: inst.instanceID, isExternal: inst.source.isExternal,
-                                     onBypass: nil, onRemove: { session.setInstrument(nil, channelID: id) })
-                            } else {
-                                // Logic's instrument slot menu: stock instruments, then every AUv3
-                                // instrument on the iPad, one submenu per manufacturer.
-                                Menu {
-                                    Section("Danger Audio") {
-                                        ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
-                                            Button(d.displayName) { session.setInstrument(.internalModule(typeID: d.typeID), channelID: id) }
-                                        }
-                                    }
-                                    Menu("AUv3 Instruments") {
-                                        if session.plugins.instruments.isEmpty { Text("None found on this iPad") }
-                                        ForEach(session.plugins.instruments) { company in
-                                            Menu(company.name) {
-                                                ForEach(company.plugins) { p in
-                                                    Button(p.component.name) { session.setInstrument(.auv3(p.component), channelID: id) }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Divider()
-                                    Button("Browse all…") { browserKind = .instrument }
-                                } label: {
-                                    VStack(spacing: 10) {
-                                        Image(systemName: "plus").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.cream)
-                                        Text("INSTRUMENT").font(.system(size: 14)).foregroundStyle(Hardware.cream)
-                                    }
-                                    .frame(width: 150, height: 160)
-                                }
-                            }
-                            Rectangle().fill(Hardware.seam).frame(width: 1, height: 160)
-                        }
-                        ForEach(Array(track.rack.loaded.enumerated()), id: \.element.id) { _, s in
-                            card(name: s.displayName, company: s.source.companyName, tint: Hardware.capBlue, bypassed: s.bypassed,
-                                 instance: s.instanceID, isExternal: s.source.isExternal || s.isStock,
-                                 onBypass: { if let i = track.rack.slot(withInstance: s.instanceID)?.index { session.setBypass(channelID: id, at: i, !s.bypassed) } },
-                                 onRemove: { if let i = track.rack.slot(withInstance: s.instanceID)?.index { session.removeEffect(channelID: id, at: i) } })
-                        }
-                        if !track.rack.isFull { addCard("AUDIO FX") { browserKind = .audioEffect } }
-                        VStack(spacing: 8) {
-                            HardwareKey(title: "RACK \(track.rack.loadedCount)/8", icon: "slider.vertical.3", height: 28, tint: Hardware.capBlue) {
-                                session.toggleMixerPane(); session.openRack(id, section: .audioEffect)
-                            }
-                            HardwareKey(title: "SMART CONTROLS", icon: "dial.medium", height: 28, tint: Hardware.capAmber) {
-                                session.flash("SMART CONTROLS (MACRO KNOBS) — NOT BUILT YET (MILESTONE 3)")
-                            }
-                        }
-                        .padding(.top, 50)
-                    }
-                    .padding(16)
-                    }
-                }
-                }
-            } else {
-                Text("Select a track to see its plug-ins.").font(.system(size: 13)).foregroundStyle(Hardware.dim)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Hardware.surround)
-        .sheet(item: Binding(get: { browserKind.map { KindBox(kind: $0) } }, set: { if $0 == nil { browserKind = nil } })) { box in
-            EffectBrowserView(kind: box.kind) { source in
-                if let id = session.selectedChannelID { session.flash(session.addToSelectedTrack(source, kind: box.kind)); _ = id }
-                browserKind = nil
-            }
-            .environmentObject(session)
-        }
-    }
-
-    private struct KindBox: Identifiable { let kind: PluginKind; var id: String { kind.rawValue } }
-
-    private func addCard(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 10) {
-                Image(systemName: "plus").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.cream)
-                Text(title).font(.system(size: 14)).foregroundStyle(Hardware.cream)
-            }
-            .frame(width: 150, height: 160)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func card(name: String, company: String, tint: Color, bypassed: Bool, instance: UUID, isExternal: Bool,
-                      onBypass: (() -> Void)?, onRemove: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                if let onBypass {
-                    Button(action: onBypass) {
-                        Image(systemName: "power").font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(bypassed ? Hardware.dim : Color.black.opacity(0.85))
-                            .frame(width: 24, height: 24)
-                            .background(Circle().fill(bypassed ? Hardware.panelLight : tint))
-                    }.buttonStyle(.plain)
-                }
-                Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
-            }
-            Text(company).font(.system(size: 11)).foregroundStyle(Hardware.dim)
-            Spacer(minLength: 0)
-            // Plug-in tile: the module's first controls, adjustable right here; double-tap the
-            // tile for the full interface.
-            PluginTileKnobs(instance: instance, tint: tint)
-            ModuleLevelLampRow(meter: clock.meter(module: instance), tint: tint)
-            HStack {
-                Button { session.openPluginWindow(instance) } label: {
-                    Text(isExternal ? "Open" : "Edit").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.amber)
-                }.buttonStyle(.plain)
-                Spacer()
-                Button(action: onRemove) {
-                    Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Hardware.dim)
-                }.buttonStyle(.plain)
-            }
-        }
-        .padding(12)
-        .frame(width: 240, height: 200)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel).overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.5))))
-        .opacity(bypassed ? 0.6 : 1)
-        // Double-tap anywhere on the card opens the plug-in: the AUv3's own interface, or the
-        // Danger Audio instrument / effect page.
-        .contentShape(RoundedRectangle(cornerRadius: 10))
-        .onTapGesture(count: 2) { session.openPluginWindow(instance) }
-    }
-}
+// (Logic's bottom pane is now Quick Track: UI/QuickTrackView.swift.)
 
 /// Up to three of a built-in module's knobs on its Plug-ins tile.
 private struct PluginTileKnobs: View {

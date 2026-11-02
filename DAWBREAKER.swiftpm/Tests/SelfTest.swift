@@ -39,6 +39,13 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
+        "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
+        "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
+        "Quick Track › Output: Stereo Out Audio FX and Mastering",
+        "Mixer: EFX RACK n/8 opens the 500-series rack, sliding up from behind the strips",
+        "Fader dock: green ring on the pan knob shows how far left / right",
+        "Old project with an AUv3 effect in its rack: it moves to Quick Track Audio FX and still sounds",
         "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
         "Every clip (MIDI and audio): drag its start / end grabber to resize; ⌥-drag a MIDI clip's edge to stretch its notes",
         "Editor / Mixer bar: tap the ≡ grabber for full screen, tap again to get every window back",
@@ -80,7 +87,7 @@ enum SelfTest {
 
         // Rack rules
         var rack = Rack()
-        check(rack.slots.count == 8 && rack.loadedCount == 0, "fresh rack must be 0/8")
+        check(rack.slots.count == Rack.totalSlots && rack.loadedCount == 0, "fresh rack must be 0/8 (8 Efx Rack bays + 8 Quick Track Audio FX)")
         check(rack.isValid, "fresh rack must be valid")
         let trim = TrimProcessor.descriptor.typeID
         for _ in 0..<8 { _ = try? rack.add(typeID: trim) }
@@ -104,6 +111,33 @@ enum SelfTest {
         var unknownRefused = false
         do { try dupeRack.load(typeID: "danger.does-not-exist", into: 2) } catch Rack.RackError.unknownEffect { unknownRefused = true } catch {}
         check(unknownRefused, "an unknown effect must not load as a pass-through")
+
+        // Two zones: AUv3 effects → Quick Track Audio FX, 500-series → Efx Rack; Quick FX play first.
+        do {
+            let au = PluginSource.auv3(AUv3Component(type: 0x61756678, subType: 0x54657374, manufacturer: 0x54657374, name: "Test FX", manufacturerName: "Tester"))
+            var z = Rack()
+            let a = try? z.add(au)
+            let m = try? z.add(typeID: trim)
+            check(a != nil && z.slots[Rack.slotCount]?.instanceID == a?.instanceID && z.slots[0]?.instanceID == m?.instanceID,
+                  "R QUICK FX: an AUv3 effect must land in Quick Track Audio FX and a 500-series module in the Efx Rack")
+            check(z.loadedCount == 1 && z.quickLoaded.count == 1 && z.loaded.count == 2, "R QUICK FX: RACK n/8 must count only the Efx Rack")
+            var wrong = false
+            do { try z.load(au, into: 3) } catch Rack.RackError.wrongZone { wrong = true } catch {}
+            var wrong2 = false
+            do { try z.load(typeID: trim, into: Rack.slotCount + 2) } catch Rack.RackError.wrongZone { wrong2 = true } catch {}
+            check(wrong && wrong2, "R QUICK FX: AUv3 effects must stay out of the Efx Rack and 500-series modules out of Quick Track")
+            var across = false
+            do { try z.move(from: 0, to: Rack.slotCount) } catch Rack.RackError.wrongZone { across = true } catch {}
+            check(across, "R QUICK FX: a module must never be dragged across zones")
+            check(Rack.processingOrder.first == Rack.slotCount && Rack.processingOrder.last == Rack.slotCount - 1 && Rack.processingOrder.count == Rack.totalSlots,
+                  "R QUICK FX: the sound must pass Quick Track Audio FX first, then the Efx Rack")
+            // An old eight-slot rack: modules keep their bay, AUv3 effects move to Quick Track.
+            var old: [RackSlot?] = Array(repeating: nil, count: 8)
+            old[2] = z.slots[0]; old[5] = z.slots[Rack.slotCount]
+            let mig = Rack.migrated(fromOldSlots: old)
+            check(mig.count == Rack.totalSlots && mig[2]?.instanceID == m?.instanceID && mig[Rack.slotCount]?.instanceID == a?.instanceID && mig[5] == nil,
+                  "R QUICK FX: older projects must move AUv3 effects to Quick Track and keep 500-series bays")
+        }
 
         // Green slots are separate from blue ones and never count toward AUDIO FX n/8.
         var track = Track(name: "T", kind: .midi)
@@ -428,12 +462,15 @@ enum SelfTest {
 
         // Lower docks: the border between two docks trades height; nothing goes under its minimum.
         s.editorOpen = true; s.pluginAreaOpen = true; s.mixerPaneOpen = true
-        s.editorHeight = 300; s.pluginHeight = 260; s.mixerHeight = 400
-        s.dragDockBorder(above: .plugins, dy: 50)        // border down: Editor grows, Plug-ins shrinks
-        check(s.editorHeight == 350 && s.pluginHeight == 210, "R LAYOUT: a dock border must trade height between its two neighbours")
-        s.dragDockBorder(above: .mixer, dy: -1000)       // border far up: Plug-ins stops at its minimum
-        check(s.pluginHeight == Session.dockMinimum && s.mixerHeight == 400 + (210 - Session.dockMinimum),
+        s.editorHeight = 300; s.mixerHeight = 400
+        // Quick Track is one size: the Mixer's border trades with the Editor above it instead.
+        s.dragDockBorder(above: .mixer, dy: 50)          // border down: Editor grows, Mixer shrinks
+        check(s.editorHeight == 350 && s.mixerHeight == 350 && s.dockHeight(.plugins) == Session.quickTrackHeight,
+              "R LAYOUT: a dock border must trade height between its neighbours and leave Quick Track its one size")
+        s.dragDockBorder(above: .mixer, dy: 1000)        // border far down: the Mixer stops at its minimum
+        check(s.mixerHeight == Session.dockMinimum && s.editorHeight == 350 + (350 - Session.dockMinimum),
               "R LAYOUT: a dock border must stop at the neighbour's minimum and conserve the total")
+        check(!s.hasDragBar(.plugins) && s.hasDragBar(.mixer), "R QUICK TRACK: Quick Track must have no drag bar (swipe its header down to hide it)")
         s.editorOpen = false; s.pluginAreaOpen = false; s.mixerPaneOpen = false
 
         // Logic's sizes (13-inch iPad, centre column ≈ 830 pt).
@@ -448,7 +485,7 @@ enum SelfTest {
               "R LOGIC: Editor + Mixer must share the room equally once the Tracks area is down to one row")
         s.editorOpen = false; s.pluginAreaOpen = true
         let bm = s.dockLayout(column: 830)
-        check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R LOGIC: the B strip must stay slim (216 pt) and the Mixer give way")
+        check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R LOGIC: Quick Track must stay one size (216 pt) and the Mixer give way")
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
         check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
 
@@ -581,6 +618,32 @@ enum SelfTest {
         check(offBars == 0 && s.countInBars == 4 && Session.countInChoices == [1, 2, 4], "R COUNT IN: 1, 2 or 4 bars; tapping off and on keeps the length")
         s.countInBars = 0
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
+
+        // Fader dock pan ring: centred = no arc; hard left / right = the knob's full ±135°.
+        check(PanArc.sweepDegrees(pan: 0) == 0 && PanArc.sweepDegrees(pan: -1) == -135 && PanArc.sweepDegrees(pan: 0.5) == 67.5 && PanArc.sweepDegrees(pan: 3) == 135,
+              "R PAN: the green pan ring must run from the centre to the pan position")
+
+        // Quick Track sends: Send slots feed auxes; Create New Bus makes one and shows it; Remove Send.
+        do {
+            let src = s.project.tracks.first?.id
+            if let src {
+                let busesBefore = s.project.buses.count
+                s.sendToNewBus(src, slot: nil)
+                let t1 = s.project.track(src)
+                check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && (t1?.sendLevels[busesBefore] ?? 0) > 0
+                      && s.quickAuxID == s.project.buses.last?.id,
+                      "R SENDS: Create New Bus must add an aux, feed it from this send and show it")
+                s.removeSend(src, slot: (t1?.sendSlots.count ?? 1) - 1)
+                let t2 = s.project.track(src)
+                check(t2?.sendSlots.contains(busesBefore) == false && (t2?.sendLevels[busesBefore] ?? 1) == 0 && s.quickAuxID == nil,
+                      "R SENDS: Remove Send must drop the slot and its level")
+                if let b = s.project.buses.last?.id { s.removeSendBus(b) }
+            }
+        }
+        // Quick Track menus: MIDI FX use Logic's names; recents are newest first.
+        check(QuickPluginMenu.logicName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.logicName(.arpeggiator) == "Arpeggiator",
+              "R QUICK TRACK: MIDI FX must be listed by Logic's names")
+        check(MidiEffectCatalog.all.count >= 7, "R MIDI FX: the stock Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer and Velocity Processor must be there")
 
         // Scissors: cut on the nearest snap line, or exactly where touched with the snap off;
         // pieces as short as 1/128 beat are allowed.

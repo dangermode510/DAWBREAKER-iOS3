@@ -102,6 +102,110 @@ final class Session: ObservableObject {
         return d
     }
 
+    // MARK: Quick Track (B)
+
+    /// Sends › an aux: Quick Track shows that aux's channel (its send from the track on the
+    /// left, its Audio FX on the right) with ‹ back to the track. nil = the track itself.
+    @Published var quickAuxID: UUID? = nil
+
+    /// Recently picked plug-ins per kind (the RECENT list at the top of each + menu), newest first.
+    @Published private(set) var recentPlugins: [PluginKind: [PluginSource]] = Session.loadRecents()
+    static let recentLimit = 5
+    private static let recentsKey = "quicktrack.recents"
+
+    func noteRecent(_ source: PluginSource, kind: PluginKind) {
+        var list = recentPlugins[kind] ?? []
+        list.removeAll { $0 == source }
+        list.insert(source, at: 0)
+        recentPlugins[kind] = Array(list.prefix(Self.recentLimit))
+        var store: [String: [PluginSource]] = [:]
+        for (k, v) in recentPlugins { store[k.rawValue] = v }
+        if let data = try? JSONEncoder().encode(store) { UserDefaults.standard.set(data, forKey: Self.recentsKey) }
+    }
+
+    private static func loadRecents() -> [PluginKind: [PluginSource]] {
+        guard let data = UserDefaults.standard.data(forKey: recentsKey),
+              let store = try? JSONDecoder().decode([String: [PluginSource]].self, from: data) else { return [:] }
+        var out: [PluginKind: [PluginSource]] = [:]
+        for (k, v) in store { if let kind = PluginKind(rawValue: k) { out[kind] = v } }
+        return out
+    }
+
+    /// Send slot `slot` (nil = a new slot at the end) feeds aux `bus`. Moving a slot to another
+    /// aux carries its level across.
+    func assignSend(_ channelID: UUID, slot: Int?, toBus bus: Int) {
+        guard bus >= 0, bus < project.buses.count, let t = project.track(channelID) else { return }
+        if t.sendSlots.contains(bus) && slot.map({ t.sendSlots.indices.contains($0) && t.sendSlots[$0] == bus }) != true {
+            flash("\(project.buses[bus].name) ALREADY HAS A SEND FROM \(t.name)"); return
+        }
+        let oldBus = slot.flatMap { t.sendSlots.indices.contains($0) ? t.sendSlots[$0] : nil }
+        let level = oldBus.map { t.sendLevels.indices.contains($0) ? t.sendLevels[$0] : 0 } ?? 0.7
+        edit("Send to \(project.buses[bus].name)") { p in
+            p.update(channelID) { t in
+                if let slot, t.sendSlots.indices.contains(slot) { t.sendSlots[slot] = bus } else { t.sendSlots.append(bus) }
+                while t.sendLevels.count <= bus { t.sendLevels.append(0) }
+                if let oldBus, oldBus != bus, t.sendLevels.indices.contains(oldBus) { t.sendLevels[oldBus] = 0 }
+                t.sendLevels[bus] = level
+            }
+        }
+        live(channelID).update(from: project.track(channelID)!)
+    }
+
+    /// Sends › Create New Bus: a new aux, fed by this slot, and Quick Track shows the aux.
+    func sendToNewBus(_ channelID: UUID, slot: Int?) {
+        guard let bus = addSendBus(name: "AUX \(project.buses.count + 1)") else { return }
+        assignSend(channelID, slot: slot, toBus: bus)
+        quickAuxID = project.buses[bus].id
+    }
+
+    /// Sends › Remove Send: the slot goes and its level drops to zero.
+    func removeSend(_ channelID: UUID, slot: Int) {
+        guard let t = project.track(channelID), t.sendSlots.indices.contains(slot) else { return }
+        let bus = t.sendSlots[slot]
+        edit("Remove send") { p in
+            p.update(channelID) { t in
+                t.sendSlots.remove(at: slot)
+                if t.sendLevels.indices.contains(bus) { t.sendLevels[bus] = 0 }
+            }
+        }
+        if let b = project.buses.indices.contains(bus) ? project.buses[bus].id : nil, quickAuxID == b { quickAuxID = nil }
+        live(channelID).update(from: project.track(channelID)!)
+    }
+
+    /// A pick from a Quick Track + menu (or Replace…): instrument, MIDI FX or Audio FX.
+    func quickAdd(_ source: PluginSource, kind: PluginKind, channelID: UUID) {
+        switch kind {
+        case .instrument:
+            setInstrument(source, channelID: channelID)
+        case .midiEffect:
+            if loadMidiEffect(source, channelID: channelID, into: nil) == .full { flash("MIDI FX IS FULL (8/8)"); return }
+        case .audioEffect:
+            if loadEffect(source, channelID: channelID, into: nil) == .full { flash("AUDIO FX IS FULL (8/8)"); return }
+        }
+        noteRecent(source, kind: kind)
+    }
+
+    /// The Efx Rack (500 series) for a channel: opens on top of the Mixer, sliding up from
+    /// behind it.
+    func openEfxRack(_ channelID: UUID) {
+        // (The Mixer and the drawer animate themselves: RootView / MixerView watch these.)
+        if !mixerPaneOpen { mixerPaneOpen = true }
+        openRack(channelID, section: .audioEffect)
+    }
+
+    /// Output › Mastering: the master's MASTER module (glue, width, air, limiter) in its Efx
+    /// Rack; added the first time, then opened.
+    func openMastering() {
+        let masterID = project.master.id
+        if let existing = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
+            openPluginWindow(existing.instanceID); return
+        }
+        if loadEffect(typeID: "danger.master", channelID: masterID, into: nil) == .full { flash("STEREO OUT EFX RACK IS FULL (8/8)"); return }
+        if let added = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
+            openPluginWindow(added.instanceID)
+        }
+    }
+
     /// Opening another window while one is full screen brings the layout back (Logic).
     private func exitFullScreenForNewWindow() { if maximizedDock != nil { maximizedDock = nil } }
 
@@ -119,16 +223,23 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Quick Track (B) is one size (Logic): header + one row of plug-in cards. It has no drag
+    /// bar; swipe its header down to hide it.
+    static let quickTrackHeight = 216.0   // Logic's B strip, measured
+    /// Docks with a drag bar above them (Quick Track has none; a plug-in window does).
+    func hasDragBar(_ d: Dock) -> Bool { !(d == .plugins && openPluginWindows.isEmpty) }
+
     func dockHeight(_ d: Dock) -> Double {
         switch d {
         case .editor: return editorHeight
-        case .plugins: return openPluginWindows.isEmpty ? pluginHeight : pluginWindowHeight
+        case .plugins: return openPluginWindows.isEmpty ? Self.quickTrackHeight : pluginWindowHeight
         case .mixer: return mixerHeight
         }
     }
 
     private func setDockHeight(_ d: Dock, _ h: Double) {
         let v = min(max(h, Self.dockMinimum), 1100)
+        if isSlim(d) { return }                     // Quick Track keeps its one size
         switch d {
         case .editor: editorHeight = v
         case .plugins: if openPluginWindows.isEmpty { pluginHeight = v } else { pluginWindowHeight = v }
@@ -137,10 +248,16 @@ final class Session: ObservableObject {
     }
 
     /// The dock directly above `d` (nil = the Tracks area).
+    /// The resizable dock directly above `d` (nil = the Tracks area). Quick Track never
+    /// resizes, so a border next to it trades with the window above it instead.
     func dockAbove(_ d: Dock) -> Dock? {
         let open = openDocks
-        guard let i = open.firstIndex(of: d), i > 0 else { return nil }
-        return open[i - 1]
+        guard var i = open.firstIndex(of: d), i > 0 else { return nil }
+        while i > 0 {
+            i -= 1
+            if !isSlim(open[i]) { return open[i] }
+        }
+        return nil
     }
 
     /// `dy` > 0: the border moves down (the dock below shrinks, the one above grows).
@@ -183,7 +300,7 @@ final class Session: ObservableObject {
         let open = openDocks
         var out: [Dock: CGFloat] = [:]
         guard !open.isEmpty else { return out }
-        let room = max(0, column - Self.tracksMinimum - CGFloat(open.count) * Self.dockBarHeight)
+        let room = max(0, column - Self.tracksMinimum - CGFloat(open.filter { hasDragBar($0) }.count) * Self.dockBarHeight)
         let slim = open.filter { isSlim($0) }, big = open.filter { !isSlim($0) }
         let slimWant = slim.reduce(0) { $0 + preferredHeight($1) }
         let bigWant = big.reduce(0) { $0 + preferredHeight($1) }
@@ -1119,6 +1236,7 @@ final class Session: ObservableObject {
             func shift(_ t: inout Track) {
                 if t.sendLevels.count > index { t.sendLevels.remove(at: index) }
                 if t.sendPre.count > index { t.sendPre.remove(at: index) }
+                t.sendSlots = t.sendSlots.filter { $0 != index }.map { $0 > index ? $0 - 1 : $0 }
                 t.automation.removeAll { if case .send(let k) = $0.target { return k == index }; return false }
                 for i in t.automation.indices { if case .send(let k) = t.automation[i].target, k > index { t.automation[i].target = .send(k - 1) } }
             }
@@ -1396,8 +1514,9 @@ final class Session: ObservableObject {
             if loadMidiEffect(source, channelID: id, into: nil) == .full { return "\(t.name) MIDI FX is full (8/8)" }
             return "\(source.displayName) → \(t.name) MIDI FX"
         case .audioEffect:
-            if loadEffect(source, channelID: id, into: nil) == .full { return "\(t.name) AUDIO FX is full (8/8)" }
-            return "\(source.displayName) → \(t.name) AUDIO FX"
+            let quick = Rack.zone(for: source) == .quick
+            if loadEffect(source, channelID: id, into: nil) == .full { return quick ? "\(t.name) QUICK TRACK AUDIO FX is full (8/8)" : "\(t.name) EFX RACK is full (8/8)" }
+            return "\(source.displayName) → \(t.name) " + (quick ? "AUDIO FX" : "EFX RACK")
         }
     }
 
@@ -1808,7 +1927,7 @@ final class Session: ObservableObject {
     }
 
     func clearRack(channelID: UUID) {
-        edit("Clear rack") { p in p.update(channelID) { $0.rack = Rack() } }
+        edit("Clear rack") { p in p.update(channelID) { t in for i in Rack.efxRange { t.rack.slots[i] = nil } } }   // the Efx Rack only
     }
 
     func saveChain(channelID: UUID, name: String) {
@@ -1824,7 +1943,11 @@ final class Session: ObservableObject {
 
     /// Recall with fresh instance IDs: the other track keeps its own modules.
     func recallChain(_ chain: ChainPreset, channelID: UUID) {
-        edit("Recall chain \(chain.name)") { p in p.update(channelID) { $0.rack = chain.makeRack() } }
+        edit("Recall chain \(chain.name)") { p in p.update(channelID) { t in
+            var r = chain.makeRack()
+            for i in Rack.quickRange where t.rack.slots.indices.contains(i) { r.slots[i] = t.rack.slots[i] }   // Quick Track FX stay
+            t.rack = r
+        } }
     }
 
     // MARK: Tracks

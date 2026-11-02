@@ -109,6 +109,9 @@ struct Track: Codable, Equatable, Identifiable {
     var sendLevels: [Double] = [0, 0, 0] // 0…1 linear, one per send bus (index = bus order)
     /// Pre-fader per send (false = post-fader, Logic's default).
     var sendPre: [Bool] = []
+    /// Quick Track › Sends: which aux each Send slot feeds, in order (Send 1, Send 2 …), by bus
+    /// index. The level lives in `sendLevels[bus]`, so the mixer's send knobs stay the same.
+    var sendSlots: [Int] = []
     /// Green slots: MIDI processors, before the instrument.
     var midiRack: MidiRack = MidiRack()
     /// The instrument (software instrument tracks). nil on audio tracks and buses.
@@ -148,22 +151,59 @@ struct TestSignal: Codable, Equatable {
 // MARK: - The eight-slot rack
 
 struct Rack: Codable, Equatable {
-    static let slotCount = 8
+    // Two zones in one array, so every lookup by instance (parameters, presets, automation,
+    // plug-in state) finds a module wherever it sits:
+    //   0..<8   the Efx Rack: Danger Audio 500-series modules (incl. Console E, Red Clip)
+    //   8..<16  Quick Track Audio FX: AUv3 effects, picked from the Quick Track area
+    // The SOUND runs Quick Track Audio FX first, then the Efx Rack (engine: `processingOrder`).
+    static let slotCount = 8                       // Efx Rack bays (what RACK n/8 counts)
+    static let quickCount = 8
+    static let totalSlots = slotCount + quickCount
+    static let efxRange = 0..<slotCount
+    static let quickRange = slotCount..<totalSlots
+    /// Slot indices in the order the audio passes through them.
+    static let processingOrder: [Int] = Array(quickRange) + Array(efxRange)
 
-    /// Exactly eight positions, nil = empty. Never resized.
-    var slots: [RackSlot?] = Array(repeating: nil, count: Rack.slotCount)
+    enum Zone { case quick, efx
+        var range: Range<Int> { self == .quick ? Rack.quickRange : Rack.efxRange }
+    }
+    /// Where a plug-in lives: AUv3 effects in Quick Track, Danger Audio modules in the Efx Rack.
+    static func zone(for source: PluginSource) -> Zone { source.isExternal ? .quick : .efx }
+    static func zone(ofIndex i: Int) -> Zone { i >= slotCount ? .quick : .efx }
+
+    /// Exactly sixteen positions, nil = empty. Never resized.
+    var slots: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
     var chainBypassed = false
     var chainPresetName: String = "DEFAULT"
 
-    var loadedCount: Int { slots.compactMap { $0 }.count }
+    /// Efx Rack (500-series) counts, as on every RACK n/8 key.
+    var loadedCount: Int { efxLoaded.count }
     var isFull: Bool { loadedCount >= Rack.slotCount }
+    var firstEmptyIndex: Int? { firstEmptyIndex(in: .efx) }
+    /// Every loaded module, both zones (automation targets, live values).
     var loaded: [RackSlot] { slots.compactMap { $0 } }
-    var firstEmptyIndex: Int? { slots.firstIndex { $0 == nil } }
+    var efxLoaded: [RackSlot] { Rack.efxRange.compactMap { slots.indices.contains($0) ? slots[$0] : nil } }
+    var quickLoaded: [RackSlot] { Rack.quickRange.compactMap { slots.indices.contains($0) ? slots[$0] : nil } }
+    var quickIsFull: Bool { quickLoaded.count >= Rack.quickCount }
+    func firstEmptyIndex(in zone: Zone) -> Int? { zone.range.first { slots.indices.contains($0) && slots[$0] == nil } }
+
+    /// An older eight-slot rack (everything in one row): Danger Audio modules keep their bay,
+    /// AUv3 effects move to Quick Track Audio FX in the same order.
+    static func migrated(fromOldSlots old: [RackSlot?]) -> [RackSlot?] {
+        var out: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
+        var q = Rack.slotCount
+        for (i, s) in old.prefix(Rack.slotCount).enumerated() {
+            guard let s else { continue }
+            if s.source.isExternal { if q < Rack.totalSlots { out[q] = s; q += 1 } }
+            else { out[i] = s }
+        }
+        return out
+    }
 
     /// Chain order = slot order. Empty slots pass through, so processing order is simply the
     /// loaded slots from 1 to 8.
     enum RackError: Error, Equatable {
-        case full, badIndex, emptySlot, unknownEffect
+        case full, badIndex, emptySlot, unknownEffect, wrongZone
     }
 
     /// Load `typeID` into `index`. Replaces whatever was there (the caller decides whether to
@@ -172,6 +212,8 @@ struct Rack: Codable, Equatable {
     @discardableResult
     mutating func load(_ source: PluginSource, into index: Int) throws -> RackSlot {
         guard slots.indices.contains(index) else { throw RackError.badIndex }
+        // 500-series modules only in the Efx Rack; AUv3 effects only in Quick Track.
+        guard Rack.zone(ofIndex: index) == Rack.zone(for: source) else { throw RackError.wrongZone }
         var parameters = ParameterValues()
         if case .internalModule(let typeID) = source {
             if let d = EffectCatalog.descriptor(for: typeID) {
@@ -206,13 +248,15 @@ struct Rack: Codable, Equatable {
     /// in front of it, so the clipper stays last. (Dragging a module by hand still wins.)
     @discardableResult
     mutating func add(_ source: PluginSource) throws -> RackSlot {
-        guard let i = firstEmptyIndex else { throw RackError.full }
+        let zone = Rack.zone(for: source)
+        guard let i = firstEmptyIndex(in: zone) else { throw RackError.full }
+        if zone == .quick { return try load(source, into: i) }
         if Rack.isLastInChain(source) {
-            let last = slots.lastIndex { $0 == nil } ?? i
+            let last = Rack.efxRange.last { slots[$0] == nil } ?? i
             return try load(source, into: last)
         }
         let slot = try load(source, into: i)
-        if let clip = slots.firstIndex(where: { $0.map { Rack.isLastInChain($0.source) } ?? false }), clip < i {
+        if let clip = Rack.efxRange.first(where: { slots[$0].map { Rack.isLastInChain($0.source) } ?? false }), clip < i {
             try move(from: i, to: clip)
         }
         return slot
@@ -233,6 +277,7 @@ struct Rack: Codable, Equatable {
     /// their modules, so the engine keeps their DSP state (a reverb tail survives a reorder).
     mutating func move(from: Int, to: Int) throws {
         guard slots.indices.contains(from), slots.indices.contains(to) else { throw RackError.badIndex }
+        guard Rack.zone(ofIndex: from) == Rack.zone(ofIndex: to) else { throw RackError.wrongZone }   // never across zones
         guard from != to else { return }
         let moving = slots.remove(at: from)
         slots.insert(moving, at: to)
@@ -252,7 +297,7 @@ struct Rack: Codable, Equatable {
 
     /// A rack is valid when it has exactly eight positions and no instance ID repeats.
     var isValid: Bool {
-        guard slots.count == Rack.slotCount else { return false }
+        guard slots.count == Rack.totalSlots else { return false }
         let ids = loaded.map(\.instanceID)
         return Set(ids).count == ids.count
     }
@@ -296,15 +341,17 @@ struct ChainPreset: Codable, Equatable {
 
     init(name: String, rack: Rack) {
         self.name = name
-        self.slots = rack.slots
+        self.slots = Array(rack.slots.prefix(Rack.slotCount))   // the Efx Rack bays only
     }
 
     /// A rack with fresh instance IDs and the preset's name.
+    /// Efx Rack chain presets: only the 500-series bays (Quick Track Audio FX are not part of
+    /// a chain preset; recalling one keeps them, see Session.recallChain).
     func makeRack() -> Rack {
         var rack = Rack()
         rack.chainPresetName = name
         for (i, s) in slots.prefix(Rack.slotCount).enumerated() {
-            guard var s else { continue }
+            guard var s, !s.source.isExternal else { continue }   // AUv3 effects belong in Quick Track
             s.instanceID = UUID()
             rack.slots[i] = s
         }
@@ -332,8 +379,11 @@ extension Track {
         solo = try c.decodeIfPresent(Bool.self, forKey: .solo) ?? false
         recordArmed = try c.decodeIfPresent(Bool.self, forKey: .recordArmed) ?? false
         monitor = try c.decodeIfPresent(MonitorMode.self, forKey: .monitor) ?? .auto
-        sendLevels = try c.decodeIfPresent([Double].self, forKey: .sendLevels) ?? d.sendLevels
+        let levels = try c.decodeIfPresent([Double].self, forKey: .sendLevels) ?? d.sendLevels
+        sendLevels = levels
         sendPre = try c.decodeIfPresent([Bool].self, forKey: .sendPre) ?? []
+        // Older projects: every send that is turned up becomes a Send slot.
+        sendSlots = try c.decodeIfPresent([Int].self, forKey: .sendSlots) ?? levels.indices.filter { levels[$0] > 0 }
         midiRack = try c.decodeIfPresent(MidiRack.self, forKey: .midiRack) ?? MidiRack()
         instrument = try c.decodeIfPresent(InstrumentSlot.self, forKey: .instrument)
         rack = try c.decodeIfPresent(Rack.self, forKey: .rack) ?? Rack()

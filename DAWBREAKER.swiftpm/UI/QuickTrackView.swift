@@ -1,0 +1,675 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Quick Track (B) — Logic for iPad's Plug-ins area, 1:1
+//
+// One size, no drag bar. Header: Track / Channel name, the Track · Sends · Output tabs, the
+// pencil (edit: ✕ on every card), Automation, ⋯. Swipe the header down to hide it.
+//   Track   + MIDI FX │ instrument │ Audio FX cards … + Audio FX
+//   Sends   Send 1 → Aux n cards (level knob, bus picker) … + Send n; tap a send's name to
+//           show that aux (its send on the left, its Audio FX on the right) with ‹ back
+//   Output  the Stereo Out channel: its Audio FX … + Audio FX, and Mastering
+// Quick Track Audio FX are AUv3 effects; Danger Audio's 500-series modules (Console E and
+// Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
+// The sound runs Quick Track Audio FX first, then the Efx Rack.
+
+struct QuickTrackArea: View {
+    @EnvironmentObject var session: Session
+    @State private var editing = false
+
+    var body: some View {
+        let _ = session.structureVersion
+        VStack(spacing: 0) {
+            QuickTrackHeader(editing: $editing)
+            Group {
+                if let aux = session.quickAuxID, let bus = session.project.track(aux) {
+                    QuickAuxView(bus: bus, editing: editing)
+                } else if session.pluginTab == 2 {
+                    QuickChainRow(channel: session.project.master, editing: editing, showMastering: true)
+                } else if let id = session.selectedChannelID, let t = session.project.track(id) {
+                    if session.pluginTab == 1 && (t.kind == .audio || t.kind == .midi) {
+                        QuickSendsRow(track: t)
+                    } else {
+                        QuickChainRow(channel: t, editing: editing, showMastering: false)
+                    }
+                } else {
+                    Text("Select a track").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+            .animation(.easeInOut(duration: 0.2), value: session.pluginTab)
+            .animation(.spring(response: 0.35, dampingFraction: 0.88), value: session.quickAuxID)
+        }
+        .background(Hardware.surround)
+        .onChange(of: session.selectedChannelID) { _ in session.quickAuxID = nil }
+    }
+}
+
+// MARK: Header
+
+private struct QuickTrackHeader: View {
+    @Binding var editing: Bool
+    @EnvironmentObject var session: Session
+    @State private var pull: CGFloat = 0
+
+    var body: some View {
+        let auxMode = session.quickAuxID != nil
+        let track = session.selectedChannelID.flatMap { session.project.track($0) }
+        let onOutput = session.pluginTab == 2 && !auxMode
+        HStack(spacing: 12) {
+            if auxMode {
+                Button { session.quickAuxID = nil } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.cream)
+                        .frame(width: 34, height: 40).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                .accessibilityLabel("Back to the track")
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(onOutput ? "Channel" : "Track").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+            }
+            .frame(width: 170, alignment: .leading)
+            Spacer()
+            if !auxMode {
+                HStack(spacing: 2) {
+                    ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
+                        Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
+                            Text(title).font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(session.pluginTab == i ? Hardware.cream : Hardware.dim)
+                                .padding(.horizontal, 12).frame(height: 28)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(session.pluginTab == i ? Hardware.panelLight : Color.clear))
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+            }
+            Spacer()
+            HStack(spacing: 10) {
+                // Pencil: edit mode (✕ on every card to remove it).
+                Button { withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() } } label: {
+                    Image(systemName: "pencil").font(.system(size: 15))
+                        .foregroundStyle(editing ? Color.black.opacity(0.85) : Hardware.cream)
+                        .frame(width: 36, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.capAmber : Hardware.panelLight))
+                }.buttonStyle(.plain)
+                .accessibilityLabel(editing ? "Done editing" : "Edit plug-ins")
+                let id = onOutput ? session.project.master.id : (track?.id ?? session.project.master.id)
+                let mode = session.project.track(id)?.automationMode ?? .read
+                Menu {
+                    ForEach(AutomationMode.allCases, id: \.self) { m in
+                        Button(m.rawValue.capitalized) { session.setAutomationMode(id, m) }
+                    }
+                    Divider()
+                    Button(session.automationView ? "Hide automation lanes" : "Show automation lanes") { session.automationView.toggle() }
+                } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Automation").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                        HStack(spacing: 3) {
+                            Text(mode.rawValue.capitalized).font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.dim : Hardware.ledGreen))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.dim)
+                        }
+                    }
+                }
+                Menu {
+                    if let t = track {
+                        Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
+                    }
+                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { session.pluginAreaOpen = false } } label: {
+                        Label("Hide Quick Track", systemImage: "chevron.down")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.cream)
+                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .background(Hardware.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+        .offset(y: max(0, pull) * 0.35)
+        .contentShape(Rectangle())
+        // Slide the header down to hide Quick Track (it slides away behind the windows below).
+        .gesture(DragGesture(minimumDistance: 8)
+            .onChanged { g in pull = g.translation.height }
+            .onEnded { g in
+                if g.translation.height > 34 || g.predictedEndTranslation.height > 90 {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { session.pluginAreaOpen = false }
+                }
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { pull = 0 }
+            })
+        .accessibilityHint("Swipe down to hide Quick Track")
+    }
+}
+
+// MARK: Track / Output: the chain row
+
+private struct QuickChainRow: View {
+    let channel: Track
+    let editing: Bool
+    let showMastering: Bool
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let id = channel.id
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .center, spacing: 12) {
+                if channel.supportsInstrument {
+                    ForEach(channel.midiRack.loaded) { m in
+                        QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
+                                  instance: m.instanceID, specs: Array((m.midiDescriptor?.parameters ?? []).prefix(4)), caption: m.source.companyName,
+                                  onOpen: { session.openPluginWindow(m.instanceID) },
+                                  onBypass: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
+                                  onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } })
+                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+                    }
+                    if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
+                    QuickDivider()
+                    if let inst = channel.instrument {
+                        QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: false, editing: editing,
+                                  instance: inst.instanceID, specs: [], caption: inst.source.companyName,
+                                  onOpen: { session.openPluginWindow(inst.instanceID) }, onBypass: nil,
+                                  onRemove: { withAnimation(.spring()) { session.setInstrument(nil, channelID: id) } },
+                                  replaceKind: .instrument, channelID: id)
+                        .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    } else {
+                        QuickAddTile(title: "Instrument", kind: .instrument, channelID: id)
+                    }
+                    QuickDivider()
+                }
+                ForEach(Array(Rack.quickRange), id: \.self) { i in
+                    if let s = channel.rack.slots.indices.contains(i) ? channel.rack.slots[i] : nil {
+                        QuickCard(name: s.displayName, tint: Hardware.capBlue, bypassed: s.bypassed, editing: editing,
+                                  instance: s.instanceID, specs: [], caption: s.source.companyName,
+                                  onOpen: { session.openPluginWindow(s.instanceID) },
+                                  onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
+                                  onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } })
+                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+                    }
+                }
+                if !channel.rack.quickIsFull { QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id) }
+                if showMastering {
+                    Button { session.openMastering() } label: {
+                        VStack(spacing: 8) {
+                            Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.cream)
+                            Text("Mastering").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                        }
+                        .frame(width: 96, height: 104).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                QuickDivider()
+                // The 500-series rack for this channel (opens on top of the Mixer).
+                Button { session.openEfxRack(id) } label: {
+                    VStack(spacing: 6) {
+                        Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.cream)
+                        Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                        Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
+                    }
+                    .frame(width: 90, height: 104).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: chainSignature)
+        }
+    }
+
+    /// Changes whenever a card is added, removed or bypassed, so the row animates.
+    private var chainSignature: [UUID] {
+        channel.midiRack.loaded.map(\.instanceID) + [channel.instrument?.instanceID].compactMap { $0 } + channel.rack.quickLoaded.map(\.instanceID)
+    }
+}
+
+private struct QuickDivider: View {
+    var body: some View { Rectangle().fill(Hardware.seam).frame(width: 1, height: 96) }
+}
+
+// MARK: Add tile (+) and its plug-in menu
+
+private struct QuickAddTile: View {
+    let title: String
+    let kind: PluginKind
+    let channelID: UUID
+    @EnvironmentObject var session: Session
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.cream)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
+                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.dim)
+            }
+            .frame(width: 96, height: 104).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add \(title)")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            QuickPluginMenu(kind: kind) { source in
+                session.quickAdd(source, kind: kind, channelID: channelID)
+                open = false
+            }
+            .environmentObject(session)
+        }
+    }
+}
+
+/// The + menu: search, RECENT, Danger Audio, then Audio Units by developer (drill in).
+struct QuickPluginMenu: View {
+    let kind: PluginKind
+    let onPick: (PluginSource) -> Void
+    @EnvironmentObject var session: Session
+    @State private var query = ""
+
+    private var title: String {
+        switch kind { case .midiEffect: return "MIDI FX"; case .instrument: return "Instrument"; case .audioEffect: return "Audio FX" }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if query.isEmpty {
+                    let recents = (session.recentPlugins[kind] ?? [])
+                    if !recents.isEmpty {
+                        Section("Recent") {
+                            ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName) { onPick(s) } }
+                        }
+                    }
+                    let danger = dangerItems
+                    if !danger.isEmpty {
+                        Section("Danger Audio") {
+                            ForEach(danger, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
+                        }
+                    }
+                    if kind == .audioEffect {
+                        Section("Danger Audio") {
+                            Button {
+                                if let id = session.selectedChannelID { session.openEfxRack(id) }
+                            } label: {
+                                HStack { Text("500-Series Efx Rack"); Spacer(); Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                    Section("Audio Units") {
+                        if companies.isEmpty { Text("None found on this iPad").foregroundStyle(.secondary) }
+                        ForEach(companies) { company in
+                            NavigationLink {
+                                List {
+                                    ForEach(company.plugins) { p in row(p.component.name, detail: nil) { onPick(.auv3(p.component)) } }
+                                }
+                                .navigationTitle(company.name)
+                                .navigationBarTitleDisplayMode(.inline)
+                            } label: { Text(company.name) }
+                        }
+                    }
+                } else {
+                    Section("Results") {
+                        let hits = searchHits
+                        if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
+                        ForEach(hits, id: \.name) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .frame(width: 340, height: 540)
+        .preferredColorScheme(.dark)
+    }
+
+    private struct Item { let name: String; let detail: String?; let source: PluginSource }
+
+    /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
+    /// Audio FX: none here: the 500-series modules live in the Efx Rack.
+    private var dangerItems: [Item] {
+        switch kind {
+        case .midiEffect:
+            return MidiEffectCatalog.all.map { Item(name: QuickPluginMenu.logicName($0.category), detail: $0.displayName, source: .internalModule(typeID: $0.typeID)) }
+        case .instrument:
+            return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
+        case .audioEffect:
+            return []
+        }
+    }
+
+    static func logicName(_ c: MidiEffectCategory) -> String {
+        c.rawValue.lowercased().split(separator: " ").map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+    }
+
+    private var companies: [PluginCompany] {
+        switch kind {
+        case .midiEffect: return session.plugins.midiEffects
+        case .instrument: return session.plugins.instruments
+        case .audioEffect: return session.plugins.audioEffects
+        }
+    }
+
+    private var searchHits: [Item] {
+        let q = query.lowercased()
+        var out = dangerItems.filter { $0.name.lowercased().contains(q) || ($0.detail ?? "").lowercased().contains(q) }
+        for c in companies {
+            for p in c.plugins where p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q) {
+                out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component)))
+            }
+        }
+        return out
+    }
+
+    private func row(_ name: String, detail: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(name).foregroundStyle(.primary)
+                Spacer()
+                if let detail { Text(detail).font(.system(size: 12)).foregroundStyle(.secondary) }
+            }
+            .contentShape(Rectangle())
+        }
+    }
+}
+
+// MARK: A plug-in card (Logic's compact card: power, name, a few controls)
+
+private struct QuickCard: View {
+    let name: String
+    let tint: Color
+    let bypassed: Bool
+    let editing: Bool
+    let instance: UUID
+    let specs: [ParameterSpec]
+    let caption: String
+    let onOpen: () -> Void
+    let onBypass: (() -> Void)?
+    let onRemove: () -> Void
+    var replaceKind: PluginKind? = nil
+    var channelID: UUID? = nil
+    @EnvironmentObject var session: Session
+    @State private var replacing = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Button { onBypass?() } label: {
+                    Image(systemName: "power").font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.black.opacity(bypassed ? 0.5 : 0.85))
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(bypassed ? Hardware.panelLight : tint))
+                }
+                .buttonStyle(.plain)
+                .disabled(onBypass == nil)
+                .accessibilityLabel(bypassed ? "Turn \(name) on" : "Bypass \(name)")
+                Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            if specs.isEmpty {
+                Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.dim).lineLimit(1)
+                Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.dim.opacity(0.8))
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(specs, id: \.id) { spec in
+                        QuickControl(live: session.live(instance: instance, parameter: spec.id), spec: spec, tint: tint,
+                                     set: { session.setParameter(instance: instance, spec.id, value: $0) },
+                                     begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: specs.isEmpty ? 170 : CGFloat(max(170, specs.count * 54 + 24)), height: 96, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(bypassed ? 0.08 : 0.20)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+        .opacity(bypassed ? 0.65 : 1)
+        .overlay(alignment: .topTrailing) {
+            if editing {
+                Button(action: onRemove) {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
+                        .frame(width: 22, height: 22).background(Circle().fill(Hardware.ledRed))
+                }
+                .buttonStyle(.plain)
+                .offset(x: 7, y: -7)
+                .transition(.scale.combined(with: .opacity))
+                .accessibilityLabel("Remove \(name)")
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture { onOpen() }
+        .contextMenu {
+            Button { onOpen() } label: { Label("Open", systemImage: "macwindow") }
+            if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }
+            if replaceKind != nil { Button { replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
+            Button(role: .destructive) { onRemove() } label: { Label("Remove", systemImage: "trash") }
+        }
+        .popover(isPresented: $replacing) {
+            if let kind = replaceKind, let channelID {
+                QuickPluginMenu(kind: kind) { source in
+                    session.quickAdd(source, kind: kind, channelID: channelID)
+                    replacing = false
+                }
+                .environmentObject(session)
+            }
+        }
+    }
+}
+
+/// One control on a card: a value menu for stepped parameters, a switch, or a small knob.
+private struct QuickControl: View {
+    @ObservedObject var live: ParameterLive
+    let spec: ParameterSpec
+    let tint: Color
+    let set: (Double) -> Void
+    let begin: () -> Void
+    let end: () -> Void
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(spec.label.capitalized).font(.system(size: 9)).foregroundStyle(Hardware.dim).lineLimit(1).frame(width: 50)
+            if spec.unit == .steps {
+                Menu {
+                    ForEach(Array(spec.stepNames.enumerated()), id: \.offset) { i, n in
+                        Button(n) { begin(); set(Double(i)); end() }
+                    }
+                } label: {
+                    HStack(spacing: 2) {
+                        Text(spec.stepNames.indices.contains(Int(live.value.rounded())) ? spec.stepNames[Int(live.value.rounded())] : "—")
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7)).foregroundStyle(Hardware.dim)
+                    }
+                    .frame(width: 50, height: 30)
+                }
+            } else if spec.unit == .toggle {
+                Button { begin(); set(live.value >= 0.5 ? 0 : 1); end() } label: {
+                    Text(live.value >= 0.5 ? "On" : "Off").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(live.value >= 0.5 ? Color.black.opacity(0.85) : Hardware.cream)
+                        .frame(width: 40, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(live.value >= 0.5 ? tint : Hardware.panelLight))
+                }.buttonStyle(.plain)
+            } else {
+                HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: tint, diameter: 30, showLabel: false, onBegin: begin, onEnd: end)
+            }
+        }
+    }
+}
+
+// MARK: Sends
+
+private struct QuickSendsRow: View {
+    let track: Track
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .center, spacing: 12) {
+                ForEach(Array(track.sendSlots.enumerated()), id: \.offset) { slot, bus in
+                    if session.project.buses.indices.contains(bus) {
+                        QuickSendCard(track: track, slot: slot, bus: bus, openAux: true)
+                            .transition(.scale(scale: 0.85).combined(with: .opacity))
+                    }
+                }
+                QuickSendAddTile(track: track, slot: nil, title: "Send \(track.sendSlots.count + 1)")
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: track.sendSlots)
+        }
+    }
+}
+
+/// A send: "Send 1 · Aux 2", the bus picker, the level knob (dB while turning).
+private struct QuickSendCard: View {
+    let track: Track
+    let slot: Int
+    let bus: Int
+    let openAux: Bool
+    @EnvironmentObject var session: Session
+    @State private var picking = false
+
+    var body: some View {
+        let busTrack = session.project.buses[bus]
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { if openAux { session.quickAuxID = busTrack.id } } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(Hardware.capBlue).frame(width: 12, height: 12)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("Send \(slot + 1)").font(.system(size: 10)).foregroundStyle(Hardware.dim)
+                            Text(busTrack.name.capitalized).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show \(busTrack.name)")
+                Spacer(minLength: 0)
+                Button { picking = true } label: {
+                    HStack(spacing: 3) {
+                        Text("Bus \(bus + 1)").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.capBlue)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.capBlue)
+                    }
+                }
+                .buttonStyle(.plain)
+                .popover(isPresented: $picking) {
+                    QuickSendsMenu(track: track, slot: slot) { picking = false }.environmentObject(session)
+                }
+            }
+            QuickSendLevel(live: session.live(track.id), channelID: track.id, bus: bus)
+        }
+        .padding(10)
+        .frame(width: 190, height: 96)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Hardware.capBlue.opacity(0.35)))
+    }
+}
+
+private struct QuickSendLevel: View {
+    @ObservedObject var live: ChannelLive
+    let channelID: UUID
+    let bus: Int
+    @EnvironmentObject var session: Session
+    @State private var turning = false
+
+    var body: some View {
+        let v = live.sends.count > bus ? live.sends[bus] : 0
+        VStack(spacing: 2) {
+            Text(v <= 0.0001 ? "-∞ dB" : String(format: "%.1f dB", 20 * log10(v)))
+                .font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.cream)
+                .opacity(turning ? 1 : 0)
+            HardwareKnob(value: Binding(get: { v }, set: { session.setSend(channelID, index: bus, level: $0) }),
+                         spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 40, showLabel: false,
+                         onBegin: { turning = true; session.beginGesture() },
+                         onEnd: { session.endGesture(label: "Send"); withAnimation(.easeOut(duration: 0.6)) { turning = false } })
+        }
+    }
+}
+
+private struct QuickSendAddTile: View {
+    let track: Track
+    let slot: Int?
+    let title: String
+    @EnvironmentObject var session: Session
+    @State private var open = false
+
+    var body: some View {
+        Button { open = true } label: {
+            VStack(spacing: 8) {
+                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.cream)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
+                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.dim)
+            }
+            .frame(width: 96, height: 104).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $open) {
+            QuickSendsMenu(track: track, slot: slot) { open = false }.environmentObject(session)
+        }
+    }
+}
+
+/// The Sends menu: search, every bus (Bus n · Aux name), Create New Bus, Remove Send.
+private struct QuickSendsMenu: View {
+    let track: Track
+    let slot: Int?
+    let done: () -> Void
+    @EnvironmentObject var session: Session
+    @State private var query = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(Array(session.project.buses.enumerated()), id: \.element.id) { i, b in
+                        if query.isEmpty || b.name.lowercased().contains(query.lowercased()) {
+                            Button { session.assignSend(track.id, slot: slot, toBus: i); done() } label: {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text("Bus \(i + 1)").font(.system(size: 11)).foregroundStyle(.secondary)
+                                    Text(b.name.capitalized).foregroundStyle(.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+                Section {
+                    Button { session.sendToNewBus(track.id, slot: slot); done() } label: { Text("Create New Bus").foregroundStyle(Hardware.capBlue) }
+                }
+                if let slot {
+                    Section {
+                        Button(role: .destructive) { session.removeSend(track.id, slot: slot); done() } label: { Text("Remove Send") }
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+            .navigationTitle("Sends")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .frame(width: 320, height: slot == nil ? 360 : 420)
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: An aux, from a send (‹ back to the track)
+
+private struct QuickAuxView: View {
+    let bus: Track
+    let editing: Bool
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let busIndex = session.project.buses.firstIndex(where: { $0.id == bus.id })
+        let track = session.selectedChannelID.flatMap { session.project.track($0) }
+        HStack(spacing: 0) {
+            if let track, let busIndex, let slot = track.sendSlots.firstIndex(of: busIndex) {
+                QuickSendCard(track: track, slot: slot, bus: busIndex, openAux: false)
+                    .padding(.leading, 16)
+                QuickDivider().padding(.horizontal, 12)
+            }
+            QuickChainRow(channel: bus, editing: editing, showMastering: false)
+        }
+        .transition(.move(edge: .trailing).combined(with: .opacity))
+    }
+}

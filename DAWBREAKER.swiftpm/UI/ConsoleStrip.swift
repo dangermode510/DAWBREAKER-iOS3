@@ -55,7 +55,7 @@ private struct ConsoleStripBody: View {
             Button { session.toggleRack(channelID, section: .audioEffect) } label: {
                 VStack(spacing: 0) {
                     Text("RACK /").font(.system(size: 8, weight: .bold))
-                    Text("AUDIO EFX \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
+                    Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
                 }
                 .foregroundStyle(session.openRackChannelID == channelID ? Color.black : .white)
                 .frame(maxWidth: .infinity).frame(height: 30)
@@ -348,7 +348,7 @@ private struct MasterConsoleBody: View {
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
             Button { session.toggleRack(channelID, section: .audioEffect) } label: {
-                Text("RACK / AUDIO EFX \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity).frame(height: 26)
                     .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Analog.vocalAmber : Color(red: 0.12, green: 0.13, blue: 0.15)))
             }.buttonStyle(.plain)
