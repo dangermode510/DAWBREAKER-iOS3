@@ -537,3 +537,8 @@ claimed anywhere.
 - −1 / −0.1 / +0.1 / +1, ½× and 2×, TAP (average of the last 8 taps; a 2 s pause starts over), type a value + SET.
 - Tempo keeps one decimal (e.g. 97.3); the top bar shows the decimal only when there is one.
 - Self-test: R TEMPO checks (taps → 120, restart → 80, limit 400, slider commit).
+
+## Build fix (Codemagic log 2026-11-02) — NOT BUILT
+- `TempoPanel` clashed with BreakBoss's own `TempoPanel` → the top-bar one is now `TopBarTempoPanel` (fixes all 3 BreakBoss errors).
+- SelfTest.swift now imports SwiftUI (it uses `EmptyView` in the layout check).
+- Position LCD colour left exactly as before.

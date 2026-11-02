@@ -71,8 +71,8 @@ struct TopBar: View {
 
             // LCD
             HStack(spacing: 0) {
-                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(TempoPanel.lcd)
-                    .shadow(color: TempoPanel.lcd.opacity(0.6), radius: 4).padding(.horizontal, 12)
+                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4).padding(.horizontal, 12)
                 divider
                 // BPM: tap for the tempo panel (slider, TAP, ±, ½× / 2×, type a value).
                 Button { tempoEntry = String(format: "%.1f", session.project.tempo); showTempo = true } label: {
@@ -80,7 +80,7 @@ struct TopBar: View {
                         .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
                 }.buttonStyle(.plain).padding(.horizontal, 10)
                 .popover(isPresented: $showTempo, arrowEdge: .bottom) {
-                    TempoPanel(entry: $tempoEntry).environmentObject(session)
+                    TopBarTempoPanel(entry: $tempoEntry).environmentObject(session)
                 }
                 divider
                 Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white).padding(.horizontal, 10)
@@ -270,8 +270,7 @@ private struct TwoSliderGlyph: View {
 
 // MARK: - Tempo panel (from the BPM readout)
 
-struct TempoPanel: View {
-    static let lcd = Color(red: 0.45, green: 0.90, blue: 0.95)
+struct TopBarTempoPanel: View {
     @Binding var entry: String
     @EnvironmentObject var session: Session
     @State private var dragging = false
@@ -281,8 +280,8 @@ struct TempoPanel: View {
         let t = session.project.tempo
         VStack(spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(String(format: "%.1f", t)).font(.system(size: 44, weight: .medium, design: .monospaced)).foregroundStyle(TempoPanel.lcd)
-                    .shadow(color: TempoPanel.lcd.opacity(0.6), radius: 4)
+                Text(String(format: "%.1f", t)).font(.system(size: 44, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
                 Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.dim)
             }
             .frame(maxWidth: .infinity)

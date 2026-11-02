@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 import CoreGraphics
+import SwiftUI
 
 // MARK: - Self-test (debug builds)
 //
