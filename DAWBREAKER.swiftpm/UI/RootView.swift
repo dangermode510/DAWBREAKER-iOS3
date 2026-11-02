@@ -133,6 +133,24 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        // The tool bubble: next to the pointer while ⌘ is held, or where two fingers were held.
+        .overlay {
+            if let b = session.toolBubble {
+                GeometryReader { g in
+                    let o = g.frame(in: .global).origin
+                    ZStack(alignment: .topLeading) {
+                        if b.touch {
+                            Color.black.opacity(0.001).onTapGesture { session.toolBubble = nil }
+                        }
+                        ToolBubbleView(bubble: b)
+                            .position(x: min(max(b.point.x - o.x + 110, 120), g.size.width - 120),
+                                      y: min(max(b.point.y - o.y - 40, 40), g.size.height - 40))
+                    }
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: session.toolBubble)
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
@@ -889,4 +907,38 @@ private struct DAWShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+
+// MARK: - Tool bubble (⌘ held, or two-finger touch-and-hold)
+
+struct ToolBubbleView: View {
+    let bubble: Session.ToolBubble
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let tools = (bubble.touch ? [EditTool.pointer] : []) + bubble.window.cmdTools
+        let current = bubble.touch ? (bubble.window == .tracks ? session.tracksTouchTool : session.rollTouchTool) : session.cmdTool(bubble.window)
+        HStack(spacing: 4) {
+            if !bubble.touch {
+                Text("⌘").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.dim).padding(.horizontal, 4)
+            }
+            ForEach(tools, id: \.self) { t in
+                Button { session.pickTool(t) } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: t.symbol).font(.system(size: 17, weight: .semibold))
+                        Text(t.rawValue).font(.system(size: 8, weight: .bold)).kerning(0.5)
+                    }
+                    .foregroundStyle(t == current ? Color.black.opacity(0.85) : Hardware.cream)
+                    .frame(width: 58, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 7).fill(t == current ? Hardware.capAmber : Color.white.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.rawValue)
+            }
+        }
+        .padding(5)
+        .background(RoundedRectangle(cornerRadius: 11).fill(Color(white: 0.12)).shadow(color: .black.opacity(0.6), radius: 10, y: 4))
+        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(0.12)))
+    }
 }

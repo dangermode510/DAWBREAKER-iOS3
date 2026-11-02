@@ -319,7 +319,13 @@ final class Session: ObservableObject {
         }
         rebuildLives()
         pushMIDITarget()
+        // A modifier released while the app was in the background never reports its key-up.
+        modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
+                                                               object: nil, queue: .main) { [weak self] _ in
+            self?.setCmdHeld(false); self?.optionHeld = false
+        }
     }
+    private var modifierReset: NSObjectProtocol?
 
     /// MIDI from keyboards goes to the armed track if there is one, else the selected track.
     private func pushMIDITarget() {
@@ -1402,6 +1408,176 @@ final class Session: ObservableObject {
             liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
         }
         if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+    }
+
+    // MARK: Tools (Pointer primary; ⌘ tool per window; touch-and-hold bubble)
+
+    /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
+    @Published private(set) var cmdHeld = false
+    @Published var optionHeld = false
+    /// Each window's ⌘ tool (Logic's defaults: Marquee in the Tracks area, Pencil in the roll).
+    @Published var tracksCmdTool: EditTool = .marquee
+    @Published var rollCmdTool: EditTool = .pencil
+    /// Picked from the two-finger touch-and-hold bubble: stays on for touch until Pointer is picked.
+    @Published var tracksTouchTool: EditTool = .pointer
+    @Published var rollTouchTool: EditTool = .pointer
+
+    struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool }
+    /// The tool bubble on screen (global coordinates), if any.
+    @Published var toolBubble: ToolBubble? = nil
+    /// Where the pointer last hovered, per window (global coordinates); not published.
+    var pointerWindow: ToolWindow? = nil
+    var pointerPoint: CGPoint = .zero
+    private var cmdUsedForShortcut = false
+
+    func cmdTool(_ w: ToolWindow) -> EditTool { w == .tracks ? tracksCmdTool : rollCmdTool }
+    /// The tool a click / touch uses right now in window `w`.
+    func activeTool(_ w: ToolWindow) -> EditTool {
+        if cmdHeld { return cmdTool(w) }
+        return w == .tracks ? tracksTouchTool : rollTouchTool
+    }
+
+    /// KeyHost: ⌘ went down or up. Held on its own for a moment over the Tracks area or the
+    /// piano roll, the bubble appears next to the pointer; any other key (⌘Z…) cancels it.
+    func setCmdHeld(_ down: Bool) {
+        guard down != cmdHeld else { return }
+        cmdHeld = down
+        if down {
+            cmdUsedForShortcut = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+                guard let self, self.cmdHeld, !self.cmdUsedForShortcut, let w = self.pointerWindow else { return }
+                self.toolBubble = ToolBubble(window: w, point: self.pointerPoint, touch: false)
+            }
+        } else if toolBubble?.touch == false {
+            toolBubble = nil
+        }
+    }
+    /// KeyHost: another key went down while ⌘ was held (a shortcut, not a tool change).
+    func keyPressedWithCmd() { cmdUsedForShortcut = true; if toolBubble?.touch == false { toolBubble = nil } }
+
+    func showTouchToolBubble(_ w: ToolWindow, at point: CGPoint) { toolBubble = ToolBubble(window: w, point: point, touch: true) }
+
+    /// A pick in the bubble. With ⌘ held it sets that window's ⌘ tool; from the touch bubble it
+    /// sets the touch tool (Pointer puts touch back to normal).
+    func pickTool(_ t: EditTool) {
+        guard let b = toolBubble else { return }
+        if b.touch {
+            if b.window == .tracks { tracksTouchTool = t } else { rollTouchTool = t }
+            toolBubble = nil
+            flash(t == .pointer ? "POINTER" : "\(t.rawValue) — TOUCH-AND-HOLD AGAIN FOR POINTER")
+        } else {
+            if b.window == .tracks { tracksCmdTool = t } else { rollCmdTool = t }
+            flash("⌘ = \(t.rawValue)")
+        }
+    }
+
+    // Marquee selections.
+    @Published var tracksMarquee: MarqueeRange? = nil
+    @Published var rollMarquee: MarqueeRange? = nil
+    private var rangePlayToken = 0
+
+    /// Click in a Marquee selection: play just that section, then stop.
+    func playRange(_ m: MarqueeRange) {
+        guard m.end > m.start else { return }
+        rangePlayToken += 1
+        let token = rangePlayToken
+        engine.post(.locate(beats: m.start))
+        engine.post(.play)
+        let seconds = (m.end - m.start) * 60 / max(project.tempo, 1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.rangePlayToken == token, self.engine.publishedTransport.playing else { return }
+            self.engine.post(.stop)
+        }
+    }
+
+    /// Double-click in a Marquee selection (Tracks area): cut the regions under it at both
+    /// edges, so the section becomes its own region(s), and select the section's region.
+    func isolateMarquee(_ m: MarqueeRange) {
+        guard m.end > m.start else { return }
+        edit("Split at selection") { p in
+            for id in m.tracks { p.update(id) { t in t.split(at: m.start); t.split(at: m.end) } }
+        }
+        if let first = m.tracks.first, let r = project.track(first)?.regions.first(where: { abs($0.startBeats - m.start) < 1e-6 }) {
+            selectedRegionID = r.id
+        }
+        tracksMarquee = nil
+    }
+
+    /// Option-drag (Pointer): a copy of the region lands where it was dropped; the original stays.
+    func copyRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
+        guard let from = project.tracks.firstIndex(where: { $0.id == trackID }),
+              var copy = project.tracks[from].regions.first(where: { $0.id == id }) else { return }
+        let to = from + rows
+        guard project.tracks.indices.contains(to), project.tracks[to].kind == project.tracks[from].kind else { return }
+        let start = snapBeat(toBeat)
+        copy.id = UUID()
+        copy.startBeats = start
+        for i in copy.notes.indices { copy.notes[i].id = UUID() }
+        let target = project.tracks[to].id
+        edit("Copy region") { $0.update(target) { $0.regions.append(copy) } }
+        selectedRegionID = copy.id
+        growSong(to: copy.endBeats)
+    }
+
+    /// Pencil in the Tracks area: a new empty region (MIDI on a MIDI track, audio on an audio
+    /// track — an empty audio region is a placeholder to record or paste into).
+    func addEmptyRegion(trackID: UUID, startBeat: Double, lengthBeats: Double) {
+        guard let t = project.track(trackID), t.kind == .midi || t.kind == .audio else { return }
+        let start = snapBeat(startBeat)
+        let length = max(Region.minimumLengthBeats, lengthBeats)
+        let r = Region(kind: t.kind == .midi ? .midi : .audio, name: t.name, startBeats: start, lengthBeats: length)
+        edit("Pencil region") { $0.update(trackID) { $0.regions.append(r) } }
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+    }
+
+    /// Fade tool: drag in from a region's edge. Lengths are clamped so the fades never overlap.
+    func setFade(_ id: UUID, trackID: UUID, fadeIn: Double? = nil, fadeOut: Double? = nil, commit: Bool) {
+        func apply(_ r: inout Region) {
+            if let f = fadeIn { r.fadeInBeats = min(max(0, f), r.lengthBeats - r.fadeOutBeats) }
+            if let f = fadeOut { r.fadeOutBeats = min(max(0, f), r.lengthBeats - r.fadeInBeats) }
+        }
+        if commit { edit("Fade") { $0.update(trackID) { $0.update(region: id, apply) } } }
+        else { liveEdit { $0.update(trackID) { $0.update(region: id, apply) } } }
+    }
+
+    /// Scissors in the piano roll: cut one note in two at `atContentBeat` (region-content beats).
+    func splitNote(_ noteID: UUID, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            guard let i = notes.firstIndex(where: { $0.id == noteID }) else { return }
+            let n = notes[i]
+            guard b > n.startBeats + 1e-6, b < n.endBeats - 1e-6 else { return }
+            var right = n
+            right.id = UUID()
+            right.startBeats = b
+            right.lengthBeats = n.endBeats - b
+            notes[i].lengthBeats = b - n.startBeats
+            notes.append(right)
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+    }
+
+    /// Double-click in a piano-roll Marquee: cut every note crossing its edges, so the section's
+    /// notes stand on their own, and select them.
+    func isolateRollMarquee(_ m: MarqueeRange, regionID: UUID, trackID: UUID, contentOffset: Double) {
+        let a = m.start - contentOffset, b = m.end - contentOffset
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            for edge in [a, b] {
+                for i in notes.indices where notes[i].startBeats < edge - 1e-6 && notes[i].endBeats > edge + 1e-6 {
+                    var right = notes[i]
+                    right.id = UUID()
+                    right.startBeats = edge
+                    right.lengthBeats = notes[i].endBeats - edge
+                    notes[i].lengthBeats = edge - notes[i].startBeats
+                    notes.append(right)
+                }
+            }
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+        if let r = project.track(trackID)?.region(regionID) {
+            selectedNoteIDs = Set(r.notes.filter { $0.startBeats >= a - 1e-6 && $0.endBeats <= b + 1e-6 }.map(\.id))
+        }
+        rollMarquee = nil
     }
 
     func splitRegion(trackID: UUID, atBeat: Double) {

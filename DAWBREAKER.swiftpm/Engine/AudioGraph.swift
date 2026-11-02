@@ -337,8 +337,9 @@ final class ChannelNode {
                     guard source >= 0, source < Int64(buffer.frames) else { f += 1; continue }
                     let i = Int(f - blockStart)
                     let si = Int(source)
-                    l[i] += buffer.left[si] * g
-                    r[i] += buffer.right[si] * g
+                    let gf = (region.fadeInFrames | region.fadeOutFrames) == 0 ? g : g * region.fadeGain(at: f)
+                    l[i] += buffer.left[si] * gf
+                    r[i] += buffer.right[si] * gf
                     f += 1
                 }
             }

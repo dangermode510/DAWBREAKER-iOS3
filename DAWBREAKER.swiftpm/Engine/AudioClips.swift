@@ -119,4 +119,22 @@ struct RegionPlay {
     let startBeats: Double
     let offsetBeats: Double
     let lengthBeats: Double
+    /// Audio: fade-in / fade-out lengths in frames (Fade tool), 0 = none.
+    var fadeInFrames: Int64 = 0
+    var fadeOutFrames: Int64 = 0
+
+    /// Audio thread: the fade gain at timeline frame `f` (1 outside the fades). Equal-power
+    /// curves, so a fade sounds even rather than dipping in the middle.
+    @inline(__always) func fadeGain(at f: Int64) -> Float {
+        var g: Float = 1
+        if fadeInFrames > 0 {
+            let t = Float(f - startFrames) / Float(fadeInFrames)
+            if t < 1 { g *= sinf(max(0, t) * .pi / 2) }
+        }
+        if fadeOutFrames > 0 {
+            let t = Float(endFrames - f) / Float(fadeOutFrames)
+            if t < 1 { g *= sinf(max(0, t) * .pi / 2) }
+        }
+        return g
+    }
 }

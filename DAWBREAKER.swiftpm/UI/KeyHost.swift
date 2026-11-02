@@ -168,8 +168,23 @@ struct KeyHost: UIViewRepresentable {
         private func attachGameControllerKeyboard() {
             guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
-                guard pressed, let self else { return }
-                DispatchQueue.main.async { self.handleGameControllerKey(keyboard, keyCode) }
+                guard let self else { return }
+                // ⌘ / ⌥ held: the tool bubble and Option-drag copy (Session.setCmdHeld).
+                if keyCode == .leftGUI || keyCode == .rightGUI {
+                    let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
+                    DispatchQueue.main.async { self.session?.setCmdHeld(held) }
+                    return
+                }
+                if keyCode == .leftAlt || keyCode == .rightAlt {
+                    let held = pressed || keyboard.button(forKeyCode: keyCode == .leftAlt ? .rightAlt : .leftAlt)?.isPressed == true
+                    DispatchQueue.main.async { self.session?.optionHeld = held }
+                    return
+                }
+                guard pressed else { return }
+                DispatchQueue.main.async {
+                    if self.session?.cmdHeld == true { self.session?.keyPressedWithCmd() }
+                    self.handleGameControllerKey(keyboard, keyCode)
+                }
             }
         }
 
@@ -201,7 +216,17 @@ struct KeyHost: UIViewRepresentable {
             .keyboardW: 1, .keyboardE: 3, .keyboardT: 6, .keyboardY: 8, .keyboardU: 10, .keyboardO: 13, .keyboardP: 15,
         ]
 
+        /// ⌘ / ⌥ by themselves (UIKit path; the GameController path does the same).
+        private func trackModifiers(_ presses: Set<UIPress>, down: Bool) {
+            for press in presses {
+                guard let code = press.key?.keyCode else { continue }
+                if code == .keyboardLeftGUI || code == .keyboardRightGUI { session?.setCmdHeld(down) }
+                if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.optionHeld = down }
+            }
+        }
+
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            trackModifiers(presses, down: true)
             // Fallback for Space and Return/Enter: if a focused control swallowed the key command,
             // the raw key still drives the transport.
             for press in presses {
@@ -237,6 +262,7 @@ struct KeyHost: UIViewRepresentable {
         }
 
         override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            trackModifiers(presses, down: false)
             var handled = false
             for press in presses {
                 guard let key = press.key, let pitch = held.removeValue(forKey: key.keyCode) else { continue }

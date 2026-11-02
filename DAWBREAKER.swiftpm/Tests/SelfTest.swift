@@ -30,6 +30,9 @@ enum SelfTest {
         "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
         "E, P, B, X open and close at Logic's sizes and slide in from the bottom; Play Surfaces stays under the buttons",
         "Piano roll: drag a note (or a selection) by its body to move it on the snap; drag empty grid to select; tap adds a note under the finger",
+        "Tools: hold ⌘ over the Tracks area / piano roll → bubble by the pointer; pick Marquee, Pencil, Scissors, Fade; ⌘-drag uses it; let go → Pointer",
+        "Tools by touch: two fingers held still → bubble; the pick stays on until Pointer is picked",
+        "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
@@ -434,6 +437,65 @@ enum SelfTest {
         check(bm[.plugins] == 216 && (bm[.mixer] ?? 0) < 564, "R LOGIC: the B strip must stay slim (216 pt) and the Mixer give way")
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
         check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
+
+        // Tools: Pointer by default; ⌘ held = the window's ⌘ tool; bubble picks; touch picks stay on.
+        check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer, "R TOOLS: the Pointer must be the default tool")
+        s.setCmdHeld(true)
+        check(s.activeTool(.tracks) == .marquee && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held must give each window its own ⌘ tool")
+        s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
+        s.pickTool(.scissors)
+        check(s.tracksCmdTool == .scissors && s.rollCmdTool == .pencil, "R TOOLS: a bubble pick must change only that window's ⌘ tool")
+        s.setCmdHeld(false)
+        check(s.activeTool(.tracks) == .pointer, "R TOOLS: letting go of ⌘ must return to the Pointer")
+        s.showTouchToolBubble(.pianoRoll, at: .zero)
+        s.pickTool(.marquee)
+        check(s.activeTool(.pianoRoll) == .marquee && s.toolBubble == nil, "R TOOLS: a touch-bubble pick must stay on for touch")
+        s.showTouchToolBubble(.pianoRoll, at: .zero)
+        s.pickTool(.pointer)
+        check(s.activeTool(.pianoRoll) == .pointer, "R TOOLS: picking Pointer in the touch bubble must go back to normal")
+        s.tracksCmdTool = .marquee
+
+        // Marquee double-click, Option-drag copy, Pencil region, Fade, Scissors on notes.
+        var tt = Track(name: "TT", kind: .audio)
+        var tr = Region(kind: .audio, name: "A", startBeats: 0, lengthBeats: 8)
+        tr.fadeInBeats = 1; tr.fadeOutBeats = 1
+        tt.regions = [tr]
+        s.edit("Self-test tools") { $0.tracks.append(tt) }
+        s.isolateMarquee(MarqueeRange(tracks: [tt.id], start: 2, end: 4))
+        let pieces = (s.project.track(tt.id)?.regions ?? []).sorted { $0.startBeats < $1.startBeats }
+        check(pieces.map(\.startBeats) == [0, 2, 4] && pieces.map(\.lengthBeats) == [2, 2, 4],
+              "R TOOLS: double-clicking a Marquee must cut the region at both edges (got \(pieces.map(\.startBeats)))")
+        check(pieces.first?.fadeInBeats == 1 && pieces.first?.fadeOutBeats == 0 && pieces.last?.fadeOutBeats == 1 && pieces.last?.fadeInBeats == 0,
+              "R TOOLS: cutting must keep the fade-in on the first piece and the fade-out on the last")
+        let countBefore = s.project.track(tt.id)?.regions.count ?? 0
+        if let first = pieces.first { s.copyRegion(first.id, fromTrack: tt.id, rows: 0, toBeat: 12) }
+        check((s.project.track(tt.id)?.regions.count ?? 0) == countBefore + 1 && s.project.track(tt.id)?.region(pieces[0].id)?.startBeats == 0,
+              "R TOOLS: ⌥-drag must add a copy and leave the original where it was")
+        s.addEmptyRegion(trackID: tt.id, startBeat: 20, lengthBeats: 4)
+        check(s.project.track(tt.id)?.regions.contains { $0.startBeats == 20 && $0.kind == .audio && $0.audioClipID == nil } == true,
+              "R TOOLS: the Pencil must make an empty region on the track")
+        if let last = pieces.last {
+            s.setFade(last.id, trackID: tt.id, fadeIn: 10, commit: true)
+            let f = s.project.track(tt.id)?.region(last.id)
+            check(f?.fadeInBeats == 3 && f?.fadeOutBeats == 1, "R TOOLS: fades must never overlap (fade-in clamped to 3, got \(f?.fadeInBeats ?? -1))")
+        }
+        let play = RegionPlay(startFrames: 0, endFrames: 1000, offsetFrames: 0, looped: false, gain: 1, buffer: nil, contentFrames: 0,
+                              startBeats: 0, offsetBeats: 0, lengthBeats: 1, fadeInFrames: 100, fadeOutFrames: 100)
+        check(play.fadeGain(at: 0) < 0.01 && abs(play.fadeGain(at: 500) - 1) < 1e-6 && play.fadeGain(at: 999) < 0.02 && abs(play.fadeGain(at: 50) - 0.7071) < 0.01,
+              "R TOOLS: fades must rise from silence and fall to silence (equal-power)")
+
+        var mt = Track(name: "MT", kind: .midi)
+        var mr = Region(kind: .midi, name: "M", startBeats: 0, lengthBeats: 4)
+        let longNote = MidiNote(pitch: 60, startBeats: 0, lengthBeats: 2, velocity: 100)
+        mr.notes = [longNote]
+        mt.regions = [mr]
+        s.edit("Self-test notes") { $0.tracks.append(mt) }
+        s.splitNote(longNote.id, regionID: mr.id, trackID: mt.id, atContentBeat: 1)
+        let cutNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
+        check(cutNotes.map(\.startBeats) == [0, 1] && cutNotes.map(\.lengthBeats) == [1, 1], "R TOOLS: Scissors must cut a note in two")
+        s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)
+        let roll = s.project.track(mt.id)?.region(mr.id)?.notes ?? []
+        check(roll.count == 4 && s.selectedNoteIDs.count == 2, "R TOOLS: double-tapping a piano-roll Marquee must cut the notes at its edges and select the section")
 
         // Plug-in windows open in the Plug-ins dock.
         s.pluginAreaOpen = false

@@ -270,10 +270,15 @@ struct TracksAreaView: View {
                         let h = session.project.tracks.first?.laneHeight ?? 64
                         session.setLaneHeight(h * Double(scale))
                     }
-                })
+                },
+                touchHold: { p in session.showTouchToolBubble(.tracks, at: p) })
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        // Where the pointer is, so the ⌘ tool bubble opens next to it.
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            if case .active(let p) = phase { session.pointerWindow = .tracks; session.pointerPoint = p }
+        }
     }
 }
 
@@ -618,14 +623,77 @@ private struct TrackLaneView: View {
     let pointsPerBeat: Double
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
+    @State private var pencilPreview: (Double, Double)? = nil
+
+    private func beat(at x: CGFloat) -> Double { startBeat + Double(x) / pointsPerBeat }
+
+    /// Drag on an empty part of the lane: Pencil draws a new region as long as the drag;
+    /// Marquee selects a time range (across the tracks the finger passes).
+    private var emptyLaneDrag: some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { g in
+                let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
+                switch session.activeTool(.tracks) {
+                case .pencil:
+                    let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
+                    pencilPreview = (s, e)
+                case .marquee:
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height, laneHeight: track.laneHeight, a: a, b: b)
+                default: break
+                }
+            }
+            .onEnded { _ in
+                if let p = pencilPreview { session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0) }
+                pencilPreview = nil
+            }
+    }
+
+    /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
+    /// finger has passed (rows by the lane height).
+    static func marquee(session: Session, from trackID: UUID, rows dy: CGFloat, laneHeight: Double, a: Double, b: Double) -> MarqueeRange {
+        let tracks = session.project.tracks
+        let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
+        let rows = Int((Double(dy) / max(laneHeight + 2, 24)).rounded())
+        let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
+        let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
+        return MarqueeRange(tracks: ids, start: max(0, session.snapBeat(min(a, b))), end: session.snapBeat(max(a, b)))
+    }
+
+    /// The Marquee band on this lane: click to play just that section, double-click to split
+    /// the regions at its edges.
+    @ViewBuilder private var marqueeOverlay: some View {
+        if let m = session.tracksMarquee, m.tracks.contains(track.id), m.end > m.start {
+            Rectangle().fill(Color.white.opacity(0.16))
+                .overlay(Rectangle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+                .frame(width: CGFloat((m.end - m.start) * pointsPerBeat))
+                .offset(x: CGFloat((m.start - startBeat) * pointsPerBeat))
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { session.isolateMarquee(m) }
+                .onTapGesture { session.playRange(m) }
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(session.selectedChannelID == track.id ? Hardware.panel.opacity(0.5) : Color.clear)
                 .contentShape(Rectangle())
-                .onTapGesture { session.select(track.id); session.selectedRegionID = nil }
+                .gesture(emptyLaneDrag)
+                .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                    session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
+                    // Pencil tap on an empty lane: a new one-bar region there.
+                    if session.activeTool(.tracks) == .pencil {
+                        session.addEmptyRegion(trackID: track.id, startBeat: beat(at: e.location.x), lengthBeats: session.beatsPerBar)
+                    }
+                })
             ForEach(track.regions) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, onRename: onRename)
+            }
+            marqueeOverlay
+            if let pending = pencilPreview {
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.capAmber, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .frame(width: max(4, CGFloat((pending.1 - pending.0) * pointsPerBeat)))
+                    .offset(x: CGFloat((pending.0 - startBeat) * pointsPerBeat))
+                    .allowsHitTesting(false)
             }
         }
         .frame(width: width)
@@ -649,7 +717,8 @@ private struct RegionView: View {
     @State private var dragMode: Mode = .none
     @State private var dragDY: CGFloat = 0
 
-    private enum Mode { case none, move, trimLeft, trimRight, loop }
+    private enum Mode { case none, move, copy, trimLeft, trimRight, loop, marquee, fadeIn, fadeOut }
+    @State private var dragDX: CGFloat = 0
 
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
@@ -676,15 +745,20 @@ private struct RegionView: View {
                     handle.offset(x: w - 10, y: 0)
                 }
             }
+            .overlay(alignment: .topLeading) { fades(height: h) }
             .frame(width: w, height: h)
-            .offset(x: x, y: dragDY)
-            .zIndex(dragDY == 0 ? 0 : 10)
+            .offset(x: x + dragDX, y: dragDY)
+            .zIndex(dragDY == 0 && dragDX == 0 ? 0 : 10)
             .gesture(regionDrag(height: h))
-            .onTapGesture {
+            .simultaneousGesture(SpatialTapGesture().onEnded { e in
                 session.select(track.id)
                 session.selectedRegionID = region.id
-                if session.trackTool == .text { onRename(region) }
-            }
+                session.tracksMarquee = nil
+                // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
+                if session.activeTool(.tracks) == .scissors || session.trackTool == .split {
+                    session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + e.location.x) / CGFloat(pointsPerBeat)))
+                } else if session.trackTool == .text { onRename(region) }
+            })
             .contextMenu {
                 Button("Rename…") { onRename(region) }
                 Button(region.muted ? "Unmute" : "Mute") { session.setRegionMuted(region.id, trackID: track.id, !region.muted) }
@@ -695,6 +769,38 @@ private struct RegionView: View {
                 Divider()
                 Button("Delete", role: .destructive) { session.deleteRegion(region.id, trackID: track.id) }
             }
+        }
+    }
+
+    /// Fade-in / fade-out drawn over an audio region: the faded corner darkened, curve on top.
+    @ViewBuilder private func fades(height h: CGFloat) -> some View {
+        if region.kind == .audio, region.fadeInBeats > 0 || region.fadeOutBeats > 0 {
+            let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
+            Canvas { ctx, sz in
+                func curve(from x0: CGFloat, to x1: CGFloat, rising: Bool) -> Path {
+                    var p = Path()
+                    for i in 0...24 {
+                        let t = CGFloat(i) / 24
+                        let g = sin((rising ? t : 1 - t) * .pi / 2)
+                        let pt = CGPoint(x: x0 + (x1 - x0) * t, y: sz.height * (1 - g))
+                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                    return p
+                }
+                if fi > 0 {
+                    var shade = curve(from: 0, to: fi, rising: true); shade.addLine(to: CGPoint(x: fi, y: 0)); shade.addLine(to: .zero); shade.closeSubpath()
+                    ctx.fill(shade, with: .color(.black.opacity(0.45)))
+                    ctx.stroke(curve(from: 0, to: fi, rising: true), with: .color(Hardware.cream), lineWidth: 1.5)
+                }
+                if fo > 0 {
+                    let x0 = sz.width - fo
+                    var shade = curve(from: x0, to: sz.width, rising: false); shade.addLine(to: CGPoint(x: sz.width, y: 0)); shade.addLine(to: CGPoint(x: x0, y: 0)); shade.closeSubpath()
+                    ctx.fill(shade, with: .color(.black.opacity(0.45)))
+                    ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.cream), lineWidth: 1.5)
+                }
+            }
+            .frame(width: w, height: h)
+            .allowsHitTesting(false)
         }
     }
 
@@ -719,20 +825,40 @@ private struct RegionView: View {
                     session.selectedRegionID = region.id
                     dragStartBeat = region.startBeats
                     let start = g.startLocation
-                    switch session.trackTool {
-                    case .split:
+                    let tool = session.activeTool(.tracks)
+                    if tool == .scissors || session.trackTool == .split {
                         session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + start.x) / CGFloat(pointsPerBeat)))
                         dragMode = .none
                         return
-                    case .loop:
-                        dragMode = .loop
-                    case .pointer, .text, .stretch:
-                        if start.y > height - 16 && start.x < 16 { dragMode = .trimLeft }
-                        else if start.y > height - 16 && start.x > w - 16 { dragMode = .trimRight }
-                        else { dragMode = .move }
+                    }
+                    switch tool {
+                    case .marquee:
+                        dragMode = .marquee
+                    case .fade where region.kind == .audio:
+                        dragMode = start.x < w / 2 ? .fadeIn : .fadeOut
+                    default:
+                        switch session.trackTool {
+                        case .loop:
+                            dragMode = .loop
+                        default:
+                            if start.y > height - 16 && start.x < 16 { dragMode = .trimLeft }
+                            else if start.y > height - 16 && start.x > w - 16 { dragMode = .trimRight }
+                            else { dragMode = session.optionHeld ? .copy : .move }   // ⌥-drag copies
+                        }
                     }
                 }
                 switch dragMode {
+                case .copy:
+                    dragDX = g.translation.width
+                    dragDY = g.translation.height
+                case .marquee:
+                    let a = startBeat + Double((x + g.startLocation.x) / CGFloat(pointsPerBeat))
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
+                                                                  laneHeight: track.laneHeight, a: a, b: beatAtFinger)
+                case .fadeIn:
+                    session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
+                case .fadeOut:
+                    session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: false)
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
                     session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
@@ -758,14 +884,23 @@ private struct RegionView: View {
                     } else {
                         session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
                     }
+                case .copy:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target)
                 case .trimLeft: session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
                 case .trimRight: session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
-                case .none: break
+                case .fadeIn:
+                    session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
+                case .fadeOut:
+                    session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
+                case .marquee, .none: break
                 }
                 dragMode = .none
                 dragStartBeat = nil
                 dragDY = 0
+                dragDX = 0
             }
     }
 }
@@ -841,6 +976,8 @@ private struct TracksGestures: UIViewRepresentable {
     let headerWidth: Double
     let pan: (CGFloat, CGFloat) -> Void
     let pinch: (CGFloat, Bool, CGFloat) -> Void
+    /// Two fingers held still: the touch tool bubble (global point).
+    var touchHold: ((CGPoint) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -877,10 +1014,16 @@ private struct TracksGestures: UIViewRepresentable {
             scroll.allowedScrollTypesMask = .all
             scroll.allowedTouchTypes = []
             scroll.delegate = co
+            let hold = UILongPressGestureRecognizer(target: co, action: #selector(Coordinator.held(_:)))
+            hold.numberOfTouchesRequired = 2
+            hold.minimumPressDuration = 0.45
+            hold.allowableMovement = 12
+            hold.delegate = co
             host.addGestureRecognizer(pan)
             host.addGestureRecognizer(pinch)
             host.addGestureRecognizer(scroll)
-            recognizers = [pan, pinch, scroll]
+            host.addGestureRecognizer(hold)
+            recognizers = [pan, pinch, scroll, hold]
             attachedTo = host
             co.area = self
         }
@@ -896,6 +1039,11 @@ private struct TracksGestures: UIViewRepresentable {
         init(_ parent: TracksGestures) { self.parent = parent }
 
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
+
+        @objc func held(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let area, area.bounds.contains(g.location(in: area)) else { return }
+            parent.touchHold?(g.location(in: nil))
+        }
 
         @objc func panned(_ g: UIPanGestureRecognizer) {
             guard let area else { return }

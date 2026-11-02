@@ -608,7 +608,8 @@ final class AudioEngine {
                     gain: Gain.linear(fromDecibels: Float(region.gainDecibels)),
                     buffer: buffer,
                     contentFrames: Int64(buffer?.frames ?? 0),
-                    startBeats: region.startBeats, offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats))
+                    startBeats: region.startBeats, offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats,
+                    fadeInFrames: Int64(region.fadeInBeats * framesPerBeat), fadeOutFrames: Int64(region.fadeOutBeats * framesPerBeat)))
             }
 
             var player: MidiTrackPlayer? = nil

@@ -478,3 +478,15 @@ claimed anywhere.
 - Fix: `RollGeometry.pitch(forY:)` (rounds up; row p spans its own top to top + height), used by the grid and the keyboard column.
 - Behaviour now (finger, trackpad click-drag, mouse click-drag): drag a note's body → moves it, or the whole selection if it's selected, on the snap; drag its right edge → length; drag empty grid → selection box; tap empty grid → note under the finger.
 - Self-test: touches inside a row resolve to that row at several scroll positions.
+
+## Tools: Pointer primary + ⌘ tool bubble + Marquee / Pencil / Scissors / Fade — WRITTEN, NOT BUILT
+- User decisions: build Fade (audio fades) too; Tracks area AND piano roll; each window remembers its own ⌘ tool; touch uses a two-finger touch-and-hold bubble.
+- Pointer is the default everywhere (select, move, trim corners; ⌥-drag copies a region / notes).
+- Hold ⌘ alone (~0.35 s) over the Tracks area or the piano roll → a bubble by the pointer: Marquee · Pencil · Scissors · Fade (Fade: Tracks area only). ⌘-click/drag uses the picked tool; letting go of ⌘ → Pointer. Any other key with ⌘ (⌘Z…) cancels the bubble. Defaults: Marquee (Tracks), Pencil (piano roll).
+- Touch: two fingers held still ~0.45 s → the same bubble plus POINTER; the pick stays on for touch until POINTER is picked.
+- Marquee: drag a time range (across tracks in the Tracks area); click plays just that section then stops; double-click cuts the regions (or notes) at its edges and selects the section.
+- Pencil: Tracks area — tap = new 1-bar empty region, drag = region as long as the drag (MIDI or audio by track). Piano roll — tap/drag draws a note (drag = length); Pointer taps on empty grid now just deselect.
+- Scissors: cuts a region (Tracks) or a note (piano roll) where clicked, on the snap.
+- Fade: drag in from an audio region's left half (fade-in) or right half (fade-out); equal-power curves drawn on the region and played by the engine (`RegionPlay.fadeGain`); cuts keep each fade with its own piece; saved in the project (`fadeInBeats` / `fadeOutBeats`, older projects load with none).
+- KeyHost tracks ⌘ / ⌥ on every screen (GameController + UIKit); they reset if the app goes to the background.
+- Self-test: default Pointer, ⌘ tool per window, bubble picks, touch pick stays and resets, Marquee cut keeps fades on the right pieces, ⌥ copy, Pencil region, fade clamp, fade gain curve, Scissors on a note, piano-roll Marquee cut + select.

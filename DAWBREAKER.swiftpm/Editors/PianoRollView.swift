@@ -10,10 +10,11 @@ import UIKit
 // Scale Lock read the project's key; ghost notes are the other regions on this track and the
 // other MIDI tracks, drawn faint and never editable from here.
 //
-//   tap empty grid        add a note (one grid step long, at the header's velocity)
-//   drag a note           move it (pitch and time, snapped)
-//   drag a note's tail    change its length
-//   tap a note            select it (shift-tap / lasso add)      double-tap a note  delete it
+//   Pointer (primary): drag a note to move it (or the selection; ⌥-drag copies), drag its tail
+//   for length, drag empty grid to box-select, tap a note to select, double-tap to delete.
+//   ⌘ tool (bubble while ⌘ is held; two-finger touch-and-hold for touch): Pencil draws notes
+//   (drag for length), Scissors cuts a note where tapped, Marquee selects a time range —
+//   tap it to hear just that section, double-tap to cut the notes at its edges.
 //   keyboard column       plays the track (through Scale Lock, recorded when armed)
 //   pinch                 zoom time (horizontal) / rows (vertical)   two-finger drag  scroll
 
@@ -48,7 +49,10 @@ struct PianoRollView: View {
                             }, onPan: { dx, dy in
                                 scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
                                 scrollRows = min(127, max(0, scrollRows + Double(dy) / session.editorRowHeight))
-                            }))
+                            }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) }))
+                            .onContinuousHover(coordinateSpace: .global) { phase in
+                                if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
+                            }
                     }
                 }
                 .background(Hardware.glass)
@@ -234,7 +238,7 @@ private struct NoteGrid: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(id: UUID, original: MidiNote), lasso(origin: CGPoint) }
+    private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(id: UUID, original: MidiNote), lasso(origin: CGPoint), marquee(origin: CGPoint), done }
     @State private var drag: Drag = .none
     @State private var lassoRect: CGRect? = nil
 
@@ -327,6 +331,12 @@ private struct NoteGrid: View {
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
                     if r.width > 14 { ctx.fill(Path(CGRect(x: r.maxX - 5, y: r.minY + 2, width: 3, height: r.height - 4)), with: .color(.white.opacity(0.35))) }
                 }
+                // Marquee: a time range across every pitch.
+                if let m = session.rollMarquee, m.end > m.start {
+                    let band = CGRect(x: x(forBeat: m.start), y: rulerHeight, width: CGFloat((m.end - m.start) * ppb), height: sz.height - rulerHeight)
+                    ctx.fill(Path(band), with: .color(Color.white.opacity(0.12)))
+                    ctx.stroke(Path(band), with: .color(Color.white.opacity(0.75)), lineWidth: 1)
+                }
                 // Lasso.
                 if let l = lassoRect {
                     ctx.fill(Path(l), with: .color(Hardware.capAmber.opacity(0.12)))
@@ -353,6 +363,8 @@ private struct NoteGrid: View {
     }
 
     @State private var lastTapTime: TimeInterval = 0
+    @State private var lastMarqueeTap: TimeInterval = 0
+    @State private var pendingCopy = false
     @State private var lastTapNote: UUID? = nil
 
     private var mainGesture: some Gesture {
@@ -361,7 +373,18 @@ private struct NoteGrid: View {
                 switch drag {
                 case .none:
                     guard g.startLocation.y >= rulerHeight else { return }
-                    if let n = note(at: g.startLocation) {
+                    let tool = session.activeTool(.pianoRoll)
+                    session.beginGesture()
+                    if tool == .marquee {
+                        drag = .marquee(origin: g.startLocation)
+                    } else if let n = note(at: g.startLocation) {
+                        if tool == .scissors {
+                            // Scissors: cut the note where it was touched (on the snap).
+                            let cut = snap(beat(forX: g.startLocation.x)) - region.startBeats + region.offsetBeats
+                            session.splitNote(n.id, regionID: region.id, trackID: track.id, atContentBeat: cut)
+                            drag = .done
+                            return
+                        }
                         let s = region.startBeats + n.startBeats - region.offsetBeats
                         let tailX = x(forBeat: s + n.lengthBeats)
                         if g.startLocation.x > tailX - 10 && n.lengthBeats * ppb > 14 {
@@ -371,13 +394,36 @@ private struct NoteGrid: View {
                             if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
                             var originals: [UUID: MidiNote] = [:]
                             for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
+                            pendingCopy = session.optionHeld      // ⌥-drag: copies, made once the drag moves
                             drag = .move(ids: Array(ids), originals: originals)
                         }
+                    } else if tool == .pencil {
+                        // Pencil: a new note under the finger; dragging sets its length.
+                        let b = snap(beat(forX: g.startLocation.x))
+                        var p = pitch(forY: g.startLocation.y)
+                        if session.project.key.scaleLock { p = MusicScale.snap(p, mask: session.project.key.mask) }
+                        guard p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats else { drag = .done; return }
+                        let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
+                        session.selectedNoteIDs = [n.id]
+                        session.liveNoteOn(p, velocity: velocity)
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(p) }
+                        drag = .resize(id: n.id, original: n)
                     } else {
                         drag = .lasso(origin: g.startLocation)
                     }
-                    session.beginGesture()
                 case let .move(ids, originals):
+                    if pendingCopy && (abs(g.translation.width) > 4 || abs(g.translation.height) > 4) {
+                        // ⌥-drag: leave the originals where they are and move copies of them.
+                        pendingCopy = false
+                        var copies: [UUID: MidiNote] = [:]
+                        for (_, m) in originals { var c = m; c.id = UUID(); copies[c.id] = c }
+                        let added = Array(copies.values)
+                        session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(contentsOf: added) }
+                        session.selectedNoteIDs = Set(copies.keys)
+                        drag = .move(ids: Array(copies.keys), originals: copies)
+                        return
+                    }
                     let dBeats = snap(Double(g.translation.width) / ppb + (ppb > 0 ? 0 : 0))
                     let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
@@ -397,12 +443,47 @@ private struct NoteGrid: View {
                 case let .lasso(origin):
                     lassoRect = CGRect(x: min(origin.x, g.location.x), y: min(origin.y, g.location.y),
                                        width: abs(g.translation.width), height: abs(g.translation.height))
+                case let .marquee(origin):
+                    let a = snap(beat(forX: min(origin.x, g.location.x)))
+                    let b = snap(beat(forX: max(origin.x, g.location.x))) + step
+                    let m = MarqueeRange(tracks: [], start: max(0, a), end: b)
+                    session.rollMarquee = m
+                    // Every note that overlaps the range is selected.
+                    session.selectedNoteIDs = Set(region.notes.filter { n in
+                        let s = region.startBeats + n.startBeats - region.offsetBeats
+                        return s < m.end && s + n.lengthBeats > m.start
+                    }.map(\.id))
+                case .done:
+                    break
                 }
             }
             .onEnded { g in
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                // A tap inside the Marquee range: play just that section; a second tap cuts there.
+                var resizing = false
+                if case .resize = drag { resizing = true }
+                if !moved, !resizing, let m = session.rollMarquee {
+                    let b = beat(forX: g.startLocation.x)
+                    if b >= m.start && b <= m.end {
+                        let now = Date().timeIntervalSinceReferenceDate
+                        if now - lastMarqueeTap < 0.35 {
+                            session.isolateRollMarquee(m, regionID: region.id, trackID: track.id, contentOffset: region.startBeats - region.offsetBeats)
+                            lastMarqueeTap = 0
+                        } else {
+                            session.playRange(m)
+                            lastMarqueeTap = now
+                        }
+                        session.endGesture(label: "Select")
+                        drag = .none
+                        return
+                    }
+                    session.rollMarquee = nil
+                }
                 switch drag {
-                case .none: break
+                case .none, .done: session.endGesture(label: "Edit notes")
+                case .marquee:
+                    if !moved { session.rollMarquee = nil }
+                    session.endGesture(label: "Select")
                 case .move(let ids, _):
                     if moved {
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
@@ -434,19 +515,9 @@ private struct NoteGrid: View {
                         session.selectedNoteIDs = picked
                         session.endGesture(label: "Select")
                     } else if g.startLocation.y >= rulerHeight {
-                        // Tap on empty grid: a new note, snapped, one step long.
-                        let b = snap(beat(forX: g.startLocation.x))
-                        let p = pitch(forY: g.startLocation.y)
-                        if p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats {
-                            let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
-                            session.endGesture(label: "Select")
-                            session.addNote(n, regionID: region.id, trackID: track.id)
-                            session.liveNoteOn(p, velocity: velocity)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(p) }
-                        } else {
-                            session.selectedNoteIDs = []
-                            session.endGesture(label: "Select")
-                        }
+                        // Pointer tap on empty grid: clear the selection (the Pencil draws notes).
+                        session.selectedNoteIDs = []
+                        session.endGesture(label: "Select")
                     } else {
                         // Ruler tap: locate.
                         session.locate(beats: max(0, beat(forX: g.startLocation.x)))
@@ -455,6 +526,7 @@ private struct NoteGrid: View {
                 }
                 drag = .none
                 lassoRect = nil
+                pendingCopy = false
             }
     }
 }
@@ -465,6 +537,8 @@ private struct NoteGrid: View {
 private struct RollGestures: UIViewRepresentable {
     let onPinch: (Double, Bool) -> Void
     let onPan: (CGFloat, CGFloat) -> Void
+    /// Two fingers held still: the touch tool bubble (global point).
+    var onTouchHold: ((CGPoint) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -498,9 +572,15 @@ private struct RollGestures: UIViewRepresentable {
             scroll.allowedScrollTypesMask = .all
             scroll.allowedTouchTypes = []
             scroll.delegate = co
-            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch); host.addGestureRecognizer(scroll)
-            recognizers = [pan, pinch, scroll]
+            let hold = UILongPressGestureRecognizer(target: co, action: #selector(Coordinator.held(_:)))
+            hold.numberOfTouchesRequired = 2
+            hold.minimumPressDuration = 0.45
+            hold.allowableMovement = 12
+            hold.delegate = co
+            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch); host.addGestureRecognizer(scroll); host.addGestureRecognizer(hold)
+            recognizers = [pan, pinch, scroll, hold]
             attachedTo = host
+            co.area = self
         }
     }
 
@@ -509,7 +589,13 @@ private struct RollGestures: UIViewRepresentable {
         private var lastScale: CGFloat = 1
         private var horizontal = true
         private var lastPan: CGPoint = .zero
+        weak var area: UIView?
         init(_ parent: RollGestures) { self.parent = parent }
+
+        @objc func held(_ g: UILongPressGestureRecognizer) {
+            guard g.state == .began, let area, area.bounds.contains(g.location(in: area)) else { return }
+            parent.onTouchHold?(g.location(in: nil))
+        }
 
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
             switch g.state {

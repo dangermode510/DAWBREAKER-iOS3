@@ -12,6 +12,36 @@ import Foundation
 enum RegionKind: String, Codable { case midi, audio }
 
 /// The Tracks Area's tool matrix (local toolbar above the lanes).
+/// The editing tools (Logic-style). The Pointer is always the primary tool; holding ⌘ turns
+/// the pointer into the window's ⌘ tool, picked from the bubble that appears while ⌘ is held
+/// (or, by touch, from the two-finger touch-and-hold bubble, where the pick stays on).
+enum EditTool: String, CaseIterable {
+    case pointer = "POINTER", marquee = "MARQUEE", pencil = "PENCIL", scissors = "SCISSORS", fade = "FADE"
+    var symbol: String {
+        switch self {
+        case .pointer: return "cursorarrow"
+        case .marquee: return "rectangle.dashed"
+        case .pencil: return "pencil"
+        case .scissors: return "scissors"
+        case .fade: return "chart.line.downtrend.xyaxis"
+        }
+    }
+}
+
+/// Which window a tool choice belongs to (each remembers its own).
+enum ToolWindow { case tracks, pianoRoll
+    /// The tools that window's bubble offers (Fade is for audio regions, so Tracks only).
+    var cmdTools: [EditTool] { self == .tracks ? [.marquee, .pencil, .scissors, .fade] : [.marquee, .pencil, .scissors] }
+}
+
+/// A Marquee selection: a time range on one or more tracks (Tracks area), or a time range in
+/// the piano roll (song beats; `tracks` empty).
+struct MarqueeRange: Equatable {
+    var tracks: [UUID]
+    var start: Double
+    var end: Double
+}
+
 enum TrackTool: String, CaseIterable {
     case pointer = "POINTER", loop = "LOOP", split = "SPLIT", text = "TEXT", stretch = "STRETCH"
     var symbol: String {
@@ -43,6 +73,9 @@ struct Region: Codable, Equatable, Identifiable {
     var notes: [MidiNote] = []
     var muted = false
     var gainDecibels: Double = 0
+    /// Audio regions: fade-in / fade-out lengths in beats (Fade tool), 0 = none.
+    var fadeInBeats: Double = 0
+    var fadeOutBeats: Double = 0
 
     var endBeats: Double { startBeats + lengthBeats }
 
@@ -95,6 +128,8 @@ extension Track {
         let cut = beat - left.startBeats
         guard cut >= Region.minimumLengthBeats, left.lengthBeats - cut >= Region.minimumLengthBeats else { return }
         left.lengthBeats = cut
+        left.fadeOutBeats = 0                 // the fade-out stays with the right-hand piece
+        right.fadeInBeats = 0                 // the fade-in stays with the left-hand piece
         right.id = UUID()
         right.startBeats = beat
         right.lengthBeats -= cut
@@ -121,5 +156,7 @@ extension Region {
         notes = try c.decodeIfPresent([MidiNote].self, forKey: .notes) ?? []
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         gainDecibels = try c.decodeIfPresent(Double.self, forKey: .gainDecibels) ?? 0
+        fadeInBeats = try c.decodeIfPresent(Double.self, forKey: .fadeInBeats) ?? 0
+        fadeOutBeats = try c.decodeIfPresent(Double.self, forKey: .fadeOutBeats) ?? 0
     }
 }
