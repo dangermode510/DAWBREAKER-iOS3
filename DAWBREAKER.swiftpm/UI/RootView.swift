@@ -29,8 +29,11 @@ struct RootView: View {
             // Left side: Library · Inspector · Fader/VU, side by side, all open at once if
             // wanted, together never wider than 45 % of the screen; the Tracks area keeps the rest.
             let side = session.leftWidths(total: outer.size.width)
+            // A window made full screen by its grabber covers the side panels and the Tracks
+            // area too; they keep their state and come back when the grabber is tapped again.
+            let full = session.fullScreenDock
             HStack(spacing: 0) {
-                if session.browserOpen {
+                if session.browserOpen && full == nil {
                     BrowserPanel(registry: session.plugins)
                         .frame(width: side.browser)
                         .clipped()
@@ -39,7 +42,7 @@ struct RootView: View {
                             onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
                             onDoubleTap: { session.browserOpen = false })
                 }
-                if session.inspectorOpen {
+                if session.inspectorOpen && full == nil {
                     TrackInspectorPanel()
                         .frame(width: side.inspector)
                         .clipped()
@@ -48,7 +51,7 @@ struct RootView: View {
                             onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
                             onDoubleTap: { session.inspectorOpen = false })
                 }
-                if session.faderDockOpen {
+                if session.faderDockOpen && full == nil {
                     FaderDock().frame(width: side.fader).transition(.move(edge: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
@@ -57,15 +60,18 @@ struct RootView: View {
                 GeometryReader { geo in
                     // Logic's sizes and give-way order (Session.dockLayout).
                     let layout = session.dockLayout(column: geo.size.height)
+                    let fullHeight = max(0, geo.size.height - Session.dockBarHeight)
                     VStack(spacing: 0) {
-                        TracksAreaView()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        if session.editorOpen {
-                            dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false })
-                            EditorPaneView().frame(height: layout[.editor] ?? 0).clipped().contentShape(Rectangle())
+                        if full == nil {
+                            TracksAreaView()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
+                        if session.editorOpen && (full == nil || full == .editor) {
+                            dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
+                            EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
-                        if session.pluginAreaOpen {
+                        if session.pluginAreaOpen && full == nil {
                             if let win = session.openPluginWindows.last {
                                 // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
                                 // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
@@ -100,14 +106,15 @@ struct RootView: View {
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
                         // faders sit at the bottom of the screen; the Plug-ins window always sits
                         // directly above it, and its FX rack opens above the strips.
-                        if session.mixerPaneOpen {
-                            dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false })
-                            MixerView().frame(height: layout[.mixer] ?? 0).clipped().contentShape(Rectangle())
+                        if session.mixerPaneOpen && (full == nil || full == .mixer) {
+                            dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
+                            MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
                     // Windows slide up from the bottom edge and back down behind the ones below.
                     .animation(.easeInOut(duration: 0.25), value: session.openDocks)
+                    .animation(.easeInOut(duration: 0.25), value: session.fullScreenDock)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -220,8 +227,13 @@ struct RootView: View {
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
     /// A lower dock's drag bar: the shared border with the window above it (see
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
-    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void) -> some View {
-        DockDragBar(title: title, onDrag: { dy in session.dragDockBorder(above: dock, dy: Double(dy)) }, onClose: close)
+    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false) -> some View {
+        let isFull = session.fullScreenDock == dock
+        return DockDragBar(title: title,
+                           onDrag: { dy in if !isFull { session.dragDockBorder(above: dock, dy: Double(dy)) } },
+                           onClose: close,
+                           fullScreen: grabber ? isFull : nil,
+                           onFullScreen: grabber ? { session.toggleMaximize(dock) } : nil)
             .zIndex(2)          // above every dock's contents, so its ✕ can never be covered
     }
 
@@ -236,6 +248,9 @@ struct DockDragBar: View {
     let title: String
     let onDrag: (CGFloat) -> Void
     let onClose: () -> Void
+    /// The full-screen grabber (Editor, Mixer): nil = none; true = this window is full screen.
+    var fullScreen: Bool? = nil
+    var onFullScreen: (() -> Void)? = nil
     @State private var last: CGFloat = 0
     var body: some View {
         ZStack {
@@ -243,6 +258,23 @@ struct DockDragBar: View {
             HStack {
                 Text(title).font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.75)).padding(.leading, 12)
                 Spacer()
+                // Grabber (Logic): tap for full screen, tap again to put every window back.
+                if let isFull = fullScreen, let onFullScreen {
+                    Button(action: onFullScreen) {
+                        VStack(spacing: 3) {
+                            Capsule().frame(width: 20, height: 2)
+                            Capsule().frame(width: 20, height: 2)
+                        }
+                        .foregroundStyle(isFull ? Color.black.opacity(0.85) : Color.white.opacity(0.85))
+                        .frame(width: 44, height: 24)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(isFull ? Hardware.capAmber : Color(red: 0.30, green: 0.31, blue: 0.34)))
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isFull ? Hardware.amber : Color.black.opacity(0.6), lineWidth: 1))
+                        .contentShape(Rectangle().inset(by: -8))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                    .accessibilityLabel(isFull ? "Exit full screen \(title)" : "Full screen \(title)")
+                }
                 // Close: a real finger-sized key, not a speck.
                 Button(action: onClose) {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Color.white.opacity(0.9))

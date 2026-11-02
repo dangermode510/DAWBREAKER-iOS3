@@ -91,6 +91,24 @@ final class Session: ObservableObject {
     enum Dock: CaseIterable { case editor, plugins, mixer }
     static let dockMinimum = 120.0
 
+    /// The window whose grabber made it full screen (Logic): it fills the space under the top
+    /// bar; every other window keeps its open/closed state and size, and comes back as it was
+    /// when the grabber is tapped again.
+    @Published var maximizedDock: Dock? = nil
+
+    /// The full-screen window, only while it is still open.
+    var fullScreenDock: Dock? {
+        guard let d = maximizedDock, openDocks.contains(d) else { return nil }
+        return d
+    }
+
+    /// Opening another window while one is full screen brings the layout back (Logic).
+    private func exitFullScreenForNewWindow() { if maximizedDock != nil { maximizedDock = nil } }
+
+    func toggleMaximize(_ d: Dock) {
+        maximizedDock = (fullScreenDock == d) ? nil : d
+    }
+
     var openDocks: [Dock] {
         Dock.allCases.filter {
             switch $0 {
@@ -213,12 +231,12 @@ final class Session: ObservableObject {
     /// Short status line for shortcuts that reach features not built yet.
     @Published var transientMessage: String? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
-    @Published var editorOpen = false
+    @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
-    @Published var mixerPaneOpen = false
+    @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
-    @Published var pluginAreaOpen = false
+    @Published var pluginAreaOpen = false { didSet { if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// Plug-ins dock tab: 0 Track (chain), 1 Sends, 2 Output.
     @Published var pluginTab = 0
     /// The narrow selected-channel Fader dock (independent of Browser / Inspector).
@@ -1649,8 +1667,25 @@ final class Session: ObservableObject {
         rollMarquee = nil
     }
 
+    /// Where a scissors cut lands: the nearest snap line, or exactly under the finger when the
+    /// snap is off ("(none)").
+    func scissorsBeat(_ beat: Double) -> Double { snapBeat(beat) }
+
     func splitRegion(trackID: UUID, atBeat: Double) {
-        edit("Split region") { $0.update(trackID) { $0.split(at: snapBeat(atBeat)) } }
+        let cut = scissorsBeat(atBeat)          // snap first: never read `project` inside an edit
+        edit("Split region") { $0.update(trackID) { $0.split(at: cut) } }
+    }
+
+    /// ⌥-drag on a clip's start or end grabber: stretch the clip and its notes. `original` is
+    /// the clip as it was when the drag began, so the stretch never compounds.
+    func stretchRegion(_ id: UUID, trackID: UUID, original: Region, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        var start = original.startBeats, end = original.endBeats
+        if let l = leftEdgeTo { start = min(snapBeat(l), end - Region.minimumLengthBeats) }
+        if let r = rightEdgeTo { end = max(snapBeat(r), start + Region.minimumLengthBeats) }
+        let new = original.stretched(toStart: max(0, start), end: end)
+        if commit { edit("Stretch region") { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
+        else { liveEdit { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
+        growSong(to: new.endBeats)
     }
 
     func renameRegion(_ id: UUID, trackID: UUID, _ name: String) {

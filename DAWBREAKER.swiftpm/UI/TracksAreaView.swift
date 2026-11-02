@@ -732,8 +732,12 @@ private struct RegionView: View {
     @State private var dragMode: Mode = .none
     @State private var dragDY: CGFloat = 0
 
-    private enum Mode { case none, move, copy, trimLeft, trimRight, loop, marquee, fadeIn, fadeOut }
+    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
     @State private var dragDX: CGFloat = 0
+    /// ⌥-drag of an edge: the clip as it was when the stretch began.
+    @State private var stretchOriginal: Region? = nil
+    /// Scissors held down: where the cut will land (song beats, already on the snap).
+    @State private var cutPreviewBeat: Double? = nil
 
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
@@ -753,14 +757,16 @@ private struct RegionView: View {
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1)
                     .padding(.horizontal, 4).padding(.top, 2)
                     .lineLimit(1)
-                // Corner handles (shown on the selected region).
+                // Start and end grabbers on every clip: drag to resize, ⌥-drag to stretch.
+                edgeGrabber(height: h)
+                edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))))
+                // Top-right handle (shown on the selected region).
                 if isSelected {
-                    handle.offset(x: 0, y: h - 10)
-                    handle.offset(x: w - 10, y: h - 10)
                     handle.offset(x: w - 10, y: 0)
                 }
             }
             .overlay(alignment: .topLeading) { fades(height: h) }
+            .overlay(alignment: .topLeading) { cutLine(height: h) }
             .frame(width: w, height: h)
             .offset(x: x + dragDX, y: dragDY)
             .zIndex(dragDY == 0 && dragDX == 0 ? 0 : 10)
@@ -811,6 +817,32 @@ private struct RegionView: View {
         }
     }
 
+    /// One edge grabber: a darker band the width of the grab zone with a grip line.
+    private func edgeGrabber(height h: CGFloat) -> some View {
+        let z = CGFloat(RegionEdge.zone(width: Double(w)))
+        return ZStack {
+            Rectangle().fill(Color.black.opacity(isSelected ? 0.30 : 0.18))
+            Capsule().fill(Hardware.cream.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
+        }
+        .frame(width: z, height: h)
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+        .allowsHitTesting(false)
+    }
+
+    /// Scissors held down: a line where the cut will land (it follows the snap).
+    @ViewBuilder private func cutLine(height h: CGFloat) -> some View {
+        if let b = cutPreviewBeat, b > region.startBeats, b < region.endBeats {
+            let cx = CGFloat(b - region.startBeats) * CGFloat(pointsPerBeat)
+            ZStack(alignment: .top) {
+                Rectangle().fill(Color.white).frame(width: 2, height: h)
+                Image(systemName: "scissors").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .padding(2).background(Circle().fill(Color.black.opacity(0.7))).offset(y: -2)
+            }
+            .offset(x: cx - 1)
+            .allowsHitTesting(false)
+        }
+    }
+
     private var handle: some View {
         RoundedRectangle(cornerRadius: 2).fill(Hardware.cream).frame(width: 10, height: 10)
     }
@@ -834,8 +866,9 @@ private struct RegionView: View {
                     let start = g.startLocation
                     let tool = session.activeTool(.tracks)
                     if tool == .scissors || session.trackTool == .split {
-                        session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + start.x) / CGFloat(pointsPerBeat)))
-                        dragMode = .none
+                        // Hold and slide: the cut line follows the finger on the snap; let go to cut.
+                        dragMode = .scissors
+                        cutPreviewBeat = session.scissorsBeat(beatAtFinger)
                         return
                     }
                     switch tool {
@@ -848,9 +881,14 @@ private struct RegionView: View {
                         case .loop:
                             dragMode = .loop
                         default:
-                            if start.y > height - 16 && start.x < 16 { dragMode = .trimLeft }
-                            else if start.y > height - 16 && start.x > w - 16 { dragMode = .trimRight }
-                            else { dragMode = session.optionHeld ? .copy : .move }   // ⌥-drag copies
+                            // Start / end grabbers: resize; with ⌥ a MIDI clip's notes stretch to fit.
+                            let stretch = session.optionHeld && region.kind == .midi
+                            switch RegionEdge.hit(x: Double(start.x), width: Double(w)) {
+                            case .start: dragMode = stretch ? .stretchLeft : .trimLeft
+                            case .end: dragMode = stretch ? .stretchRight : .trimRight
+                            case .middle: dragMode = session.optionHeld ? .copy : .move   // ⌥-drag copies
+                            }
+                            if stretch { stretchOriginal = region }
                         }
                     }
                 }
@@ -876,6 +914,12 @@ private struct RegionView: View {
                     session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
                 case .loop:
                     session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
+                case .stretchLeft:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: false) }
+                case .stretchRight:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: false) }
+                case .scissors:
+                    cutPreviewBeat = session.scissorsBeat(beatAtFinger)
                 case .none:
                     break
                 }
@@ -898,6 +942,12 @@ private struct RegionView: View {
                 case .trimLeft: session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
                 case .trimRight: session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
+                case .stretchLeft:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: true) }
+                case .stretchRight:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: true) }
+                case .scissors:
+                    session.splitRegion(trackID: track.id, atBeat: beatAtFinger)
                 case .fadeIn:
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
                 case .fadeOut:
@@ -906,6 +956,8 @@ private struct RegionView: View {
                 }
                 dragMode = .none
                 dragStartBeat = nil
+                stretchOriginal = nil
+                cutPreviewBeat = nil
                 dragDY = 0
                 dragDX = 0
             }

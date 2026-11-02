@@ -542,3 +542,10 @@ claimed anywhere.
 - `TempoPanel` clashed with BreakBoss's own `TempoPanel` → the top-bar one is now `TopBarTempoPanel` (fixes all 3 BreakBoss errors).
 - SelfTest.swift now imports SwiftUI (it uses `EmptyView` in the layout check).
 - Position LCD colour left exactly as before.
+
+## Scissors, clip grabbers, window grabbers — NOT BUILT
+- Scissors (Tracks area): hold on a clip and a cut line follows your finger on the snap; let go to cut. A tap cuts at once. Snap off ("(none)") = exactly where touched. Cuts can now be as close as 1/128 beat to an edge (was ¼ beat).
+- Scissors (piano roll): cut on the NEAREST snap line (was always the line to the left).
+- Every clip, MIDI and audio: start and end grabbers (full-height strips on both edges). Drag = resize. ⌥-drag on a MIDI clip's edge = stretch (notes and loop scale to fit). The old bottom-corner handles are replaced by the grabbers; the selected clip's top-right handle stays.
+- Editor and Mixer bars: ≡ grabber (Logic). Tap = full screen under the top bar (side panels and Tracks hidden, nothing closed); tap again = every window back as it was. Opening another window or closing that one also brings the layout back.
+- Self-test: R SCISSORS, R CLIP EDGES, R GRABBER.

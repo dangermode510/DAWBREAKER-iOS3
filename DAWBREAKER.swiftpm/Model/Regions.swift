@@ -80,6 +80,43 @@ struct Region: Codable, Equatable, Identifiable {
     var endBeats: Double { startBeats + lengthBeats }
 
     static let minimumLengthBeats = 0.25
+    /// Scissors may cut a piece as short as the finest grid line (1/128 beat), so a cut lands
+    /// exactly where the snap puts it, even right next to an edge.
+    static let minimumPieceBeats = 1.0 / 128
+
+    /// ⌥-drag of a MIDI clip's edge: the clip takes `newStart`…`newEnd` and its notes (and loop)
+    /// stretch or squeeze to fit, keeping their places relative to the clip.
+    func stretched(toStart newStart: Double, end newEnd: Double) -> Region {
+        var r = self
+        let newLength = max(Region.minimumLengthBeats, newEnd - newStart)
+        guard lengthBeats > 0 else { return r }
+        let f = newLength / lengthBeats
+        r.startBeats = newStart
+        r.lengthBeats = newLength
+        r.offsetBeats = offsetBeats * f
+        if loopLengthBeats > 0 { r.loopLengthBeats = loopLengthBeats * f }
+        r.notes = notes.map { n in
+            var m = n
+            m.startBeats = n.startBeats * f
+            m.lengthBeats = max(MidiNote.minimumLengthBeats, n.lengthBeats * f)
+            return m
+        }
+        return r
+    }
+}
+
+/// The start / end grabbers every clip has (Pointer tool): a strip on each edge, never more
+/// than a quarter of the clip so a short clip can still be moved from its middle.
+enum RegionEdge {
+    case start, end, middle
+    static let grabWidth: Double = 16
+    static func zone(width w: Double) -> Double { min(grabWidth, w / 4) }
+    static func hit(x: Double, width w: Double) -> RegionEdge {
+        let z = zone(width: w)
+        if x <= z { return .start }
+        if x >= w - z { return .end }
+        return .middle
+    }
 }
 
 /// One note in a MIDI region. `startBeats` is from the region's content start (offsetBeats
@@ -126,7 +163,7 @@ extension Track {
         var left = regions[i]
         var right = regions[i]
         let cut = beat - left.startBeats
-        guard cut >= Region.minimumLengthBeats, left.lengthBeats - cut >= Region.minimumLengthBeats else { return }
+        guard cut >= Region.minimumPieceBeats - 1e-9, left.lengthBeats - cut >= Region.minimumPieceBeats - 1e-9 else { return }
         left.lengthBeats = cut
         left.fadeOutBeats = 0                 // the fade-out stays with the right-hand piece
         right.fadeInBeats = 0                 // the fade-in stays with the left-hand piece

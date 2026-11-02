@@ -39,6 +39,9 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
+        "Every clip (MIDI and audio): drag its start / end grabber to resize; ⌥-drag a MIDI clip's edge to stretch its notes",
+        "Editor / Mixer bar: tap the ≡ grabber for full screen, tap again to get every window back",
         "BPM in the top bar → tempo panel: slider, TAP (tap in time), ±1 / ±0.1, ½× / 2×, type a value",
         "B strip › Sends: each SEND knob turns and moves the send; the strip's ✕ closes it (never adds an aux)",
         "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
@@ -578,6 +581,50 @@ enum SelfTest {
         check(offBars == 0 && s.countInBars == 4 && Session.countInChoices == [1, 2, 4], "R COUNT IN: 1, 2 or 4 bars; tapping off and on keeps the length")
         s.countInBars = 0
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
+
+        // Scissors: cut on the nearest snap line, or exactly where touched with the snap off;
+        // pieces as short as 1/128 beat are allowed.
+        check(RollGeometry.scissorsBeat(2.4, step: 1) == 2 && RollGeometry.scissorsBeat(2.6, step: 1) == 3
+              && abs(RollGeometry.scissorsBeat(2.4, step: SnapValue.tick) - 2.4) <= SnapValue.tick,
+              "R SCISSORS: piano-roll cuts must land on the nearest snap line (or exactly, snap off)")
+        do {
+            var t = Track(name: "cut", kind: .midi)
+            t.regions = [Region(kind: .midi, name: "r", startBeats: 0, lengthBeats: 8)]
+            t.split(at: 1.0 / 64)
+            check(t.regions.count == 2 && t.regions.contains { abs($0.lengthBeats - 1.0 / 64) < 1e-9 },
+                  "R SCISSORS: a cut 1/64 beat from the edge must still cut (fine snap)")
+        }
+        let snapBefore = s.arrangeSnap
+        s.arrangeSnap = .beat
+        check(s.scissorsBeat(2.4) == 2 && s.scissorsBeat(2.6) == 3, "R SCISSORS: clip cuts must land on the nearest snap line")
+        s.arrangeSnap = .none
+        check(abs(s.scissorsBeat(2.4) - 2.4) <= SnapValue.tick, "R SCISSORS: with the snap off a clip cut must land exactly where touched")
+        s.arrangeSnap = snapBefore
+
+        // Clip edges: every clip has a start and an end grabber; ⌥ stretches the notes.
+        check(RegionEdge.hit(x: 4, width: 200) == .start && RegionEdge.hit(x: 196, width: 200) == .end && RegionEdge.hit(x: 100, width: 200) == .middle
+              && RegionEdge.hit(x: 10, width: 24) == .middle,
+              "R CLIP EDGES: the start / end grabbers must sit on each edge (and leave short clips movable)")
+        do {
+            var r = Region(kind: .midi, name: "s", startBeats: 4, lengthBeats: 4)
+            r.notes = [MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1), MidiNote(pitch: 62, startBeats: 3, lengthBeats: 0.5)]
+            let st = r.stretched(toStart: 4, end: 12)
+            check(st.lengthBeats == 8 && st.notes[0].startBeats == 2 && st.notes[0].lengthBeats == 2 && st.notes[1].startBeats == 6 && st.notes[1].lengthBeats == 1,
+                  "R CLIP EDGES: ⌥-stretching a clip to twice its length must double its notes' places and lengths")
+        }
+
+        // Window grabbers: full screen and back; the other windows keep their state.
+        s.editorOpen = true; s.mixerPaneOpen = true
+        s.toggleMaximize(.editor)
+        check(s.fullScreenDock == .editor && s.mixerPaneOpen && s.editorOpen, "R GRABBER: the editor's grabber must make it full screen and keep the mixer open behind it")
+        s.toggleMaximize(.editor)
+        check(s.fullScreenDock == nil && s.editorOpen && s.mixerPaneOpen, "R GRABBER: tapping the grabber again must put every window back")
+        s.toggleMaximize(.mixer)
+        s.pluginAreaOpen = false; s.pluginAreaOpen = true
+        check(s.fullScreenDock == nil, "R GRABBER: opening another window must leave full screen")
+        s.toggleMaximize(.mixer); s.mixerPaneOpen = false
+        check(s.fullScreenDock == nil, "R GRABBER: closing the full-screen window must bring the layout back")
+        s.maximizedDock = nil; s.editorOpen = false; s.pluginAreaOpen = false
 
         // Tempo: TAP averages the taps (a 2 s pause restarts); limits 20–400.
         let tempoBefore = s.project.tempo

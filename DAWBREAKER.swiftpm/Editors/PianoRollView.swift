@@ -249,6 +249,12 @@ private struct KeyboardColumn: View {
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
 
 enum RollGeometry {
+    /// Scissors: the cut lands on the NEAREST snap line (not the one to the left), or exactly
+    /// under the finger when the snap is off (its step is one tick).
+    static func scissorsBeat(_ beat: Double, step: Double) -> Double {
+        guard step > 0 else { return beat }
+        return max(0, (beat / step).rounded() * step)
+    }
     /// Top of pitch `p`'s row, measured down from the top of the rows (below the ruler).
     static func rowTop(_ p: Int, scrollRows: Double, rowHeight: Double) -> Double { (scrollRows - Double(p)) * rowHeight }
     /// The pitch whose row contains `y` (same measure). Row p spans [rowTop(p), rowTop(p) + rowHeight).
@@ -422,7 +428,7 @@ private struct NoteGrid: View {
                     } else if let n = note(at: g.startLocation) {
                         if tool == .scissors {
                             // Scissors: cut the note where it was touched (on the snap).
-                            let cut = snap(beat(forX: g.startLocation.x)) - region.startBeats + region.offsetBeats
+                            let cut = RollGeometry.scissorsBeat(beat(forX: g.startLocation.x), step: step) - region.startBeats + region.offsetBeats
                             session.splitNote(n.id, regionID: region.id, trackID: track.id, atContentBeat: cut)
                             drag = .done
                             return
