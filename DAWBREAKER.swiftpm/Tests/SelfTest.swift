@@ -630,12 +630,14 @@ enum SelfTest {
                 let busesBefore = s.project.buses.count
                 s.sendToNewBus(src, slot: nil)
                 let t1 = s.project.track(src)
-                check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && (t1?.sendLevels[busesBefore] ?? 0) > 0
+                let lvl1 = t1.flatMap { $0.sendLevels.indices.contains(busesBefore) ? $0.sendLevels[busesBefore] : nil } ?? 0
+                check(s.project.buses.count == busesBefore + 1 && t1?.sendSlots.last == busesBefore && lvl1 > 0
                       && s.quickAuxID == s.project.buses.last?.id,
                       "R SENDS: Create New Bus must add an aux, feed it from this send and show it")
                 s.removeSend(src, slot: (t1?.sendSlots.count ?? 1) - 1)
                 let t2 = s.project.track(src)
-                check(t2?.sendSlots.contains(busesBefore) == false && (t2?.sendLevels[busesBefore] ?? 1) == 0 && s.quickAuxID == nil,
+                let lvl = t2.flatMap { $0.sendLevels.indices.contains(busesBefore) ? $0.sendLevels[busesBefore] : nil } ?? 1
+                check(t2?.sendSlots.contains(busesBefore) == false && lvl == 0 && s.quickAuxID == nil,
                       "R SENDS: Remove Send must drop the slot and its level")
                 if let b = s.project.buses.last?.id { s.removeSendBus(b) }
             }
