@@ -198,12 +198,24 @@ private struct KeyboardColumn: View {
         .background(Hardware.rail)
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
-                let i = Int((g.location.y / rowHeight + (scrollRows - scrollRows.rounded(.down))).rounded(.down))
-                let pitch = Int(scrollRows.rounded(.down)) - i
+                let pitch = RollGeometry.pitch(forY: Double(g.location.y), scrollRows: scrollRows, rowHeight: rowHeight)
                 guard pitch >= 0 && pitch <= 127 else { return }
                 if held != pitch { if let h = held { session.liveNoteOff(h) }; held = pitch; session.liveNoteOn(pitch) }
             }
             .onEnded { _ in if let h = held { session.liveNoteOff(h) }; held = nil })
+    }
+}
+
+// MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
+
+enum RollGeometry {
+    /// Top of pitch `p`'s row, measured down from the top of the rows (below the ruler).
+    static func rowTop(_ p: Int, scrollRows: Double, rowHeight: Double) -> Double { (scrollRows - Double(p)) * rowHeight }
+    /// The pitch whose row contains `y` (same measure). Row p spans [rowTop(p), rowTop(p) + rowHeight).
+    /// (It used to round down, which landed every touch one row low: grabbing a note missed it
+    /// and started a selection box, and a tap added its note a row below the finger.)
+    static func pitch(forY y: Double, scrollRows: Double, rowHeight: Double) -> Int {
+        Int((scrollRows - y / rowHeight).rounded(.up))
     }
 }
 
@@ -241,7 +253,7 @@ private struct NoteGrid: View {
     private func x(forBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
     private func beat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb }
     private func y(forPitch p: Int) -> CGFloat { CGFloat((scrollRows - Double(p)) * rowH) + rulerHeight }
-    private func pitch(forY y: CGFloat) -> Int { Int((scrollRows - Double(y - rulerHeight) / rowH).rounded(.down)) + 0 }
+    private func pitch(forY y: CGFloat) -> Int { RollGeometry.pitch(forY: Double(y - rulerHeight), scrollRows: scrollRows, rowHeight: rowH) }
     private func snap(_ b: Double) -> Double { (b / step).rounded(.down) * step }
 
     /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.

@@ -29,6 +29,7 @@ enum SelfTest {
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
         "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
         "E, P, B, X open and close at Logic's sizes and slide in from the bottom; Play Surfaces stays under the buttons",
+        "Piano roll: drag a note (or a selection) by its body to move it on the snap; drag empty grid to select; tap adds a note under the finger",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
@@ -229,6 +230,17 @@ enum SelfTest {
             frameAt += Int64(block)
         }
         check(ons == 1 && offsBeforeEnd == 0, "R MIDI: a recorded note must play once and hold to its end (\(ons) note-ons, \(offsBeforeEnd) early note-offs)")
+
+        // Piano roll: a touch anywhere inside a note's row finds that note's pitch (it used to
+        // land one row low, so notes could not be grabbed to move them).
+        var rowsOK = true
+        for scroll in [72.0, 60.37, 36.5] {
+            for p in [24, 48, 59, 60] {
+                let top = RollGeometry.rowTop(p, scrollRows: scroll, rowHeight: 14)
+                for d in [0.5, 1, 7, 13.5] where RollGeometry.pitch(forY: top + d, scrollRows: scroll, rowHeight: 14) != p { rowsOK = false }
+            }
+        }
+        check(rowsOK, "R PIANO ROLL: a touch inside a note's row must find that row's pitch (grab / move / draw)")
 
         // Record: a note 0.1 beat before the record start is kept on the start beat.
         let rec = MidiTrackPlayer()

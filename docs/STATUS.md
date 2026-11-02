@@ -472,3 +472,9 @@ claimed anywhere.
 - Cause: `MidiTrackPlayer` decided "seek / loop wrap" by comparing the block's start beat with the previous block's end beat (two Doubles computed different ways). They differ by rounding in ~35–55 % of blocks (measured: 7035 / 20000 at 48 kHz, 120 BPM), and each mismatch released every sounding plan note and skipped past notes already started — so recorded notes stopped a few milliseconds in. Live notes weren't affected.
 - Fix: `HostTiming.frame` carries the exact timeline frame; the player compares whole frames.
 - Self-test: a note held 8 beats at 97 BPM / 48 kHz in 256-frame blocks (beat worked out like the engine does) must play once with no early note-off.
+
+## Piano roll: notes couldn't be grabbed to move — FIXED, NOT BUILT
+- Cause: the row → pitch mapping rounded down, so every touch / click inside a note's row resolved to the row BELOW. Pressing a (selected) note missed it, started a selection box and cleared the selection; tapping empty grid also drew the new note one row low. The keyboard column had a related offset after fractional scrolling.
+- Fix: `RollGeometry.pitch(forY:)` (rounds up; row p spans its own top to top + height), used by the grid and the keyboard column.
+- Behaviour now (finger, trackpad click-drag, mouse click-drag): drag a note's body → moves it, or the whole selection if it's selected, on the snap; drag its right edge → length; drag empty grid → selection box; tap empty grid → note under the finger.
+- Self-test: touches inside a row resolve to that row at several scroll positions.
