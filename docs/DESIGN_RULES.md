@@ -60,3 +60,29 @@ These rules build on the locked architecture rules in `HANDOFF_BRIEF.txt` (one p
 - [ ] Audio-thread safe; heavy modes opt-in
 - [ ] Regression pass green
 - [ ] AUv3 and internal module identical
+
+---
+
+## Interface design: touch-first hardware (added 2026-11-02, from Tyrone's brief)
+
+DAWBREAKER is a professional app built for touch, so it combines three approaches. Check every screen against them.
+
+### 1. Natural, touch-first interaction (NUI)
+- **Direct manipulation.** You touch the thing itself, not a tool that stands for it. Pinch to zoom into waveforms and notes. Drag loops and plug-ins straight onto the timeline. Swipe faders.
+- **Playable surfaces.** The screen becomes the instrument: piano keys, drum pads and so on. They respond to several fingers at once, with real velocity and expression.
+
+### 2. Hybrid skeuomorphism
+- **Real-world metaphors.** Knobs turn, sliders slide, and compressor and VU meters twitch like 1970s and 80s hardware, so a producer knows what a control does at a glance.
+- **Realism where it explains, flat where it clears.** Hardware faces and meters look real. Navigation, menus and editing chrome stay flat and quiet.
+
+### 3. Core pillars
+- **Multi-touch Play Surfaces.** On-screen piano, guitar and bass fretboards, violin and cello fingerboards, drum pads and chord strips, so an external controller is never required.
+- **Adaptive Inspector and plug-in area.** Mixer, Inspector and plug-in chain collapse and expand to fit the screen without cluttering the main workspace. An iPad screen is far smaller than studio monitors, so the layout is made of adaptive panels, not floating windows.
+- **Contextual UI.** Controls show and hide with the task. For example, the mixer gives up its room when the piano roll opens.
+- **High-density scaling.** Lots of professional information in an optimized layout. Collapsible menus and slide-out drawers (Library, Inspector) keep the canvas as large as possible.
+
+### Checklist for every screen
+- [ ] Can it be done by touching the object directly (drag, pinch, swipe) rather than through a menu?
+- [ ] Do the controls look and move like the hardware they stand for, while the chrome stays flat?
+- [ ] Does it fit and stay fully usable at every panel size, collapsing rather than clipping?
+- [ ] Does it only show what the current task needs?
