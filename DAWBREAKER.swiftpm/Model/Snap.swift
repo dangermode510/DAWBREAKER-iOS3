@@ -12,12 +12,13 @@ import Foundation
 //   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
 
 /// The grid that follows the zoom (Logic-style): the finest division whose lines are still at
-/// least `minimumSpacing` points apart, from 4 bars down to 1/128 note (1/32 beat).
+/// least `minimumSpacing` points apart, from 4 bars down to 1/128 of a BEAT (user's call:
+/// four times finer than Logic's 1/128 note).
 enum ZoomGrid {
-    static let finest = 1.0 / 32          // beats: a 1/128 note
+    static let finest = 1.0 / 128         // beats
     static let minimumSpacing = 14.0      // points between grid lines
     static func lineBeats(pointsPerBeat ppb: Double, beatsPerBar: Double) -> Double {
-        let candidates = [4 * beatsPerBar, 2 * beatsPerBar, beatsPerBar, 2, 1, 0.5, 0.25, 0.125, 1.0 / 16, finest]
+        let candidates = [4 * beatsPerBar, 2 * beatsPerBar, beatsPerBar, 2, 1, 0.5, 0.25, 0.125, 1.0 / 16, 1.0 / 32, 1.0 / 64, finest]
         var best = candidates[0]
         for c in candidates where c * ppb >= minimumSpacing { best = c }
         return best
@@ -25,6 +26,8 @@ enum ZoomGrid {
     /// The note value a line size equals (shown in the snap readout): "1/16", "1/128", "Bar"…
     static func label(_ beats: Double, beatsPerBar: Double) -> String {
         if beats >= beatsPerBar { let bars = Int((beats / beatsPerBar).rounded()); return bars == 1 ? "Bar" : "\(bars) Bars" }
+        // Note values down to 1/128 note; finer than that, say it in beats ("1/128 beat").
+        if beats < 1.0 / 32 - 1e-9 { return "1/\(Int((1 / beats).rounded())) beat" }
         return "1/\(Int((4 / beats).rounded()))"
     }
 }

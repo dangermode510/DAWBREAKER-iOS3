@@ -35,7 +35,7 @@ enum SelfTest {
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
-        "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128); note trims snap to what's shown",
+        "Pinch out in the piano roll and Tracks area: grid lines get finer (to 1/128 beat); note trims snap to what's shown",
         "Left side: Library and Inspector swap in one spot; Fader/VU opens beside it; dragging wider stops before the arrangement is covered",
         "A plug-in window opens in the Plug-ins dock; ⤢ goes full screen, ⤡ comes back (AUv3 view moves both ways); ‹ PLUG-INS closes",
         "Console E panel: knobs, keys, lamps, meters and fader sit on the art",
@@ -532,8 +532,9 @@ enum SelfTest {
 
         // Zoom grid: finer lines as you zoom in, down to 1/128 note; trims land on the grid.
         check(ZoomGrid.lineBeats(pointsPerBeat: 20, beatsPerBar: 4) == 1 && ZoomGrid.lineBeats(pointsPerBeat: 60, beatsPerBar: 4) == 0.25
-              && ZoomGrid.lineBeats(pointsPerBeat: 900, beatsPerBar: 4) == ZoomGrid.finest && ZoomGrid.label(ZoomGrid.finest, beatsPerBar: 4) == "1/128",
-              "R GRID: the grid must get finer with zoom, down to 1/128")
+              && ZoomGrid.lineBeats(pointsPerBeat: 900, beatsPerBar: 4) == 1.0 / 64 && ZoomGrid.lineBeats(pointsPerBeat: 2000, beatsPerBar: 4) == 1.0 / 128
+              && ZoomGrid.label(1.0 / 32, beatsPerBar: 4) == "1/128" && ZoomGrid.label(ZoomGrid.finest, beatsPerBar: 4) == "1/128 beat",
+              "R GRID: the grid must get finer with zoom, down to 1/128 of a beat")
         check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
               "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 

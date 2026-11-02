@@ -44,7 +44,7 @@ struct PianoRollView: View {
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
                                  size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height))
                             .overlay(RollGestures(onPinch: { scale, horizontal in
-                                if horizontal { session.editorPointsPerBeat = min(1200, max(8, session.editorPointsPerBeat * scale)) }
+                                if horizontal { session.editorPointsPerBeat = min(2400, max(8, session.editorPointsPerBeat * scale)) }
                                 else { session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale)) }
                             }, onPan: { dx, dy in
                                 scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
@@ -112,7 +112,7 @@ struct PianoRollView: View {
             }
             HStack(spacing: 2) {
                 small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }
-                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(1200, session.editorPointsPerBeat * 1.25) }
+                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(2400, session.editorPointsPerBeat * 1.25) }
             }
             if let region {
                 small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }

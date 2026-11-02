@@ -141,7 +141,7 @@ struct TracksAreaView: View {
     }
 
     private func zoom(by factor: Double) {
-        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 600)
+        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 2000)
     }
 
     // MARK: Track headers
@@ -272,7 +272,7 @@ struct TracksAreaView: View {
                 pinch: { scale, horizontal, anchorX in
                     if horizontal {
                         let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
-                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 600)
+                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 2000)
                         session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
                     } else {
                         let h = session.project.tracks.first?.laneHeight ?? 64

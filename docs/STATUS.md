@@ -500,3 +500,4 @@ claimed anywhere.
 - P always opens and closes the Play Surface (it stays live while the Play Surface / musical typing owns the letters; P is no longer a typing note).
 - Zoom grid (`ZoomGrid`): piano roll and Tracks area draw the finest grid whose lines stay ≥ 14 pt apart, from 4 bars down to 1/128 note (1/32 beat); zoom limits raised (roll 1200, tracks 600 pt/beat). "Line" snap follows it and the snap readout shows the value ("Line · 1/64"). Trimming a note snaps its END to the grid (≥ one step).
 - Self-test: paste/duplicate/duplicate track/delete unused, P key, zoom grid steps and label, trim snapping.
+- User decision: the finest grid is 1/128 of a BEAT (four times finer than Logic's 1/128 note). Steps now go … 1/16 · 1/32 · 1/64 · 1/128 beat; readout says "1/128 beat" below 1/128 note. Zoom limits raised (roll 2400, tracks 2000 pt/beat) so the finest lines are reachable. Self-test updated.
