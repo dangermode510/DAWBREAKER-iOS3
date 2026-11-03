@@ -2451,6 +2451,7 @@ final class Session: ObservableObject {
     /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with
     /// Cycle off it resumes where it paused. A take's count-in position is left alone.
     func play() {
+        engine.ensureRunning()
         let tr = project.transport
         let pos = engine.publishedTransport.positionBeats
         _ = pos
@@ -2475,6 +2476,12 @@ final class Session: ObservableObject {
     /// screen's display clock, which updates only 10× a second when idle and made quick
     /// presses start playback again instead of pausing.
     func togglePlay() {
+        // A stopped audio device (interruption, another app) restarts first; until it does,
+        // the last thing it reported can say "playing", and Space would only ever send Stop.
+        if !engine.isDeviceRunning {
+            engine.ensureRunning()
+            if !takeInProgress { play(); return }
+        }
         if isTransportPlaying || takeInProgress { stop(); return }
         play()
     }

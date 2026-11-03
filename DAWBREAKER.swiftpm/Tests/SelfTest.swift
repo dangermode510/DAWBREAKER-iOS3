@@ -748,6 +748,17 @@ enum SelfTest {
             }
         }
 
+        // VU needles: each side reads its own signal (a left-only tone moves L, not R).
+        do {
+            var t = ChannelTelemetry()
+            for i in 0..<480 { t.accumulate(sinf(Float(i) * 0.1) * 0.5, 0) }
+            check(t.rmsLeft > 0.3 && t.rmsLeft < 0.4 && t.rmsRight == 0, "R VU: the L and R needles must read their own side (L \(t.rmsLeft), R \(t.rmsRight))")
+            let batch = ParameterChangeBatch()
+            let first = batch.add(7), second = batch.add(7)
+            check(first && !second && batch.take() == 7 && batch.add(9) && batch.add(9) == false && batch.add(10) == false && batch.take() == nil,
+                  "R READOUT: AUv3 changes must queue one main-thread hop at most, and a many-control change shows nothing")
+        }
+
         // Control bar readout: plug-in faces' value text (Red Clip, Console E) and the tempo.
         check(RedClipStock.text(.inputDB, 3) == "+3.0 dB" && RedClipStock.text(.clipMode, 0) == "HARD" && RedClipStock.text(.mix, 75) == "75%"
               && ConsoleEStock.text(.hfGain, -4.5) == "-4.5 dB" && ConsoleEStock.text(.pad, 1) == "ON"

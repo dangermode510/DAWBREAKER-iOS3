@@ -372,7 +372,9 @@ struct VUMeterView: View {
     }
 
     var body: some View {
-        let vu = meter.vuDecibels - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
+        // Each needle reads its own side ("L" / "R"); any other caption reads both.
+        let measured = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
+        let vu = measured - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
         ZStack {
             RoundedRectangle(cornerRadius: 3).fill(Hardware.rail)
             RoundedRectangle(cornerRadius: 2)

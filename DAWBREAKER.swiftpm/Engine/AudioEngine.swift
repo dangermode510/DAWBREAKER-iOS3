@@ -361,6 +361,10 @@ final class AudioEngine {
         observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: avEngine, queue: .main) { [weak self] _ in
             self?.restartAfterConfigurationChange()
         })
+        observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.configureSession()
+            self?.restartAfterConfigurationChange()
+        })
     }
 
     private func handleInterruption(_ note: Notification) {
@@ -381,6 +385,20 @@ final class AudioEngine {
     private func handleRouteChange() {
         // Headphones in or out, an interface plugged: the sample rate may change.
         restartAfterConfigurationChange()
+    }
+
+    /// Main thread. True while iOS is running the audio device.
+    var isDeviceRunning: Bool { avEngine.isRunning }
+
+    /// Main thread. If the audio device stopped (an interruption that never reported its end,
+    /// another app taking the audio, a route change, Freeze / Bounce pausing it), start it
+    /// again. Space, Play and the display clock's watchdog call this, so the transport never
+    /// sits dead with the playhead and every meter frozen.
+    @discardableResult
+    func ensureRunning() -> Bool {
+        if avEngine.isRunning { return true }
+        restartAfterConfigurationChange()
+        return avEngine.isRunning
     }
 
     private func restartAfterConfigurationChange() {
@@ -910,7 +928,7 @@ final class AudioEngine {
                   AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
                   AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
               let data = buffer.floatChannelData else {
-            post(.stop); try? avEngine.start(); return false
+            post(.stop); ensureRunning(); return false
         }
         var done: Int64 = 0
         while done < totalFrames {
@@ -924,7 +942,7 @@ final class AudioEngine {
         post(.stop)
         post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
         if wasPlaying { post(.play) }
-        try? avEngine.start()
+        ensureRunning()
         return true
     }
 
@@ -947,7 +965,7 @@ final class AudioEngine {
                   AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
                   AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
               let data = buffer.floatChannelData else {
-            post(.stop); if let liveProject { apply(liveProject) }; try? avEngine.start(); return false
+            post(.stop); if let liveProject { apply(liveProject) }; ensureRunning(); return false
         }
         let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { mixL.deallocate(); mixR.deallocate() }
@@ -965,7 +983,7 @@ final class AudioEngine {
         if let liveProject { apply(liveProject) }
         post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
         if wasPlaying { post(.play) }
-        try? avEngine.start()
+        ensureRunning()
         return true
     }
 
@@ -1088,6 +1106,8 @@ final class AudioEngine {
                 staged.consoleGR = max(staged.consoleGR, fresh.consoleGR)
                 staged.prePeakRight = max(staged.prePeakRight, fresh.prePeakRight)
                 staged.sumSquares += fresh.sumSquares
+                staged.sumSquaresLeft += fresh.sumSquaresLeft
+                staged.sumSquaresRight += fresh.sumSquaresRight
                 staged.sampleCount += fresh.sampleCount
                 staged.clipped = staged.clipped || fresh.clipped
                 staged.active = staged.active || fresh.active

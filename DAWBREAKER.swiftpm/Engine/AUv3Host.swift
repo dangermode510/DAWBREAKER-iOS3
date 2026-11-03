@@ -186,17 +186,19 @@ final class AUv3Unit {
     private func observeParameters(_ unit: AUAudioUnit) {
         guard let tree = unit.parameterTree else { return }
         let batch = ParameterChangeBatch()
+        // The observer can fire from the audio thread, hundreds of times a second (some units
+        // move their own parameters). It only records the address under a lock; at most ONE
+        // main-thread hop is ever queued, so the main thread can never be flooded.
         parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
+            guard batch.add(address) else { return }
             DispatchQueue.main.async {
-                guard batch.add(address) else { return }
-                DispatchQueue.main.async {
-                    guard let address = batch.single(), let self, let p = tree?.parameter(withAddress: address) else { return }
-                    var v = p.value
-                    var text = p.string(fromValue: &v)
-                    if text.isEmpty { text = String(format: "%.2f", v) }
-                    if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
-                    self.parameterChanged?(p.displayName.uppercased(), text)
-                }
+                guard let address = batch.take(), let self, let p = tree?.parameter(withAddress: address),
+                      p.flags.contains(.flag_IsWritable) else { return }     // read-only = a meter, not a control
+                var v = p.value
+                var text = p.string(fromValue: &v)
+                if text.isEmpty { text = String(format: "%.2f", v) }
+                if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
+                self.parameterChanged?(p.displayName.uppercased(), text)
             }
         })
     }
@@ -332,18 +334,24 @@ final class AUv3EffectProcessor: AudioProcessor {
     }
 }
 
-/// Main thread. The parameter addresses an AUv3 reported in one run-loop turn.
-final class ParameterChangeBatch {
+/// The parameter addresses an AUv3 reported since the last main-thread look. Any thread adds;
+/// the main thread takes.
+final class ParameterChangeBatch: @unchecked Sendable {
+    private let lock = NSLock()
     private var addresses = Set<AUParameterAddress>()
-    /// Adds one; true when it is the first of a new batch (schedule the flush).
+    private var scheduled = false
+    /// Adds one; true when the caller must schedule the main-thread look (none is pending).
     func add(_ a: AUParameterAddress) -> Bool {
-        let first = addresses.isEmpty
-        addresses.insert(a)
-        return first
+        lock.lock(); defer { lock.unlock() }
+        if addresses.count < 64 { addresses.insert(a) }
+        if scheduled { return false }
+        scheduled = true
+        return true
     }
-    /// Empties the batch: the address if exactly one control moved, else nil.
-    func single() -> AUParameterAddress? {
-        defer { addresses.removeAll() }
+    /// Empties the batch: the address if exactly one control moved, else nil (a preset load).
+    func take() -> AUParameterAddress? {
+        lock.lock(); defer { lock.unlock() }
+        defer { addresses.removeAll(); scheduled = false }
         return addresses.count == 1 ? addresses.first : nil
     }
 }

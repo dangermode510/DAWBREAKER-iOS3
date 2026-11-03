@@ -33,6 +33,9 @@ final class DisplayClock: ObservableObject {
     private var idling = false
     private var observers: [NSObjectProtocol] = []
     private(set) var isTicking = false
+    /// Watchdog: when the audio device last published, and when we last tried to restart it.
+    private var lastFresh: CFTimeInterval = 0
+    private var lastRestartAttempt: CFTimeInterval = 0
 
     var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
@@ -43,6 +46,7 @@ final class DisplayClock: ObservableObject {
             self?.stop()   // the screen is gone; audio continues on its own
         })
         observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.engine.ensureRunning()     // another app may have taken the audio while we were away
             self?.start()
         })
     }
@@ -111,6 +115,15 @@ final class DisplayClock: ObservableObject {
         }
 
         let fresh = engine.fetchTelemetry()
+        // Watchdog: the audio thread publishes every period it renders. A full second with
+        // nothing means iOS stopped the device (the playhead and every meter would sit frozen
+        // and Space would do nothing), so start it again, at most every two seconds.
+        if fresh || lastFresh == 0 { lastFresh = now }
+        else if now - lastFresh > 1.0, now - lastRestartAttempt > 2.0,
+                UIApplication.shared.applicationState == .active, !engine.isDeviceRunning {
+            lastRestartAttempt = now
+            engine.ensureRunning()
+        }
         var anyActive = false
         for (id, t) in engine.publishedChannels {
             let m = meter(id)
@@ -178,11 +191,19 @@ final class ChannelMeter: ObservableObject {
     @Published private(set) var holdRight: Double = -90
     @Published private(set) var clipped = false
     @Published private(set) var vuDecibels: Double = -90    // VU-style average for the master
+    @Published private(set) var vuLeftDecibels: Double = -90  // the L needle
+    @Published private(set) var vuRightDecibels: Double = -90 // the R needle
     @Published private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
     private var vuLinear: Double = 0
+    private var vuLeftLinear: Double = 0
+    private var vuRightLinear: Double = 0
+    /// The last measured RMS, held through display ticks that arrive between audio periods
+    /// (a large buffer publishes less often than the screen draws), so the needles don't dip.
+    private var lastRMS: (both: Double, left: Double, right: Double) = (0, 0, 0)
+    private var staleSeconds = 0.0
     private(set) var isActive = false
 
     /// Release: 20 dB per second (a common digital peak-meter fall). VU: a single-pole
@@ -213,12 +234,25 @@ final class ChannelMeter: ObservableObject {
         let gr = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
         if abs(gr - consoleGR) > 0.2 { consoleGR = gr }
 
-        // VU: average of the period's RMS, smoothed.
-        let rms = fresh ? Double(t.rms) : 0
+        // VU: average of the period's RMS, smoothed. Between audio periods the last reading
+        // is held (up to 0.15 s); after that the needles fall as if the signal stopped.
+        if fresh {
+            lastRMS = (Double(t.rms), Double(t.rmsLeft), Double(t.rmsRight))
+            staleSeconds = 0
+        } else {
+            staleSeconds += dt
+            if staleSeconds > 0.15 { lastRMS = (0, 0, 0) }
+        }
         let a = exp(-dt / vuTau)
-        vuLinear = rms + a * (vuLinear - rms)
-        let vu = Gain.decibels(fromLinear: vuLinear)
-        if abs(vu - vuDecibels) > 0.1 { vuDecibels = max(vu, -90) }
+        vuLinear = lastRMS.both + a * (vuLinear - lastRMS.both)
+        vuLeftLinear = lastRMS.left + a * (vuLeftLinear - lastRMS.left)
+        vuRightLinear = lastRMS.right + a * (vuRightLinear - lastRMS.right)
+        let vu = max(Gain.decibels(fromLinear: vuLinear), -90)
+        let vuL = max(Gain.decibels(fromLinear: vuLeftLinear), -90)
+        let vuR = max(Gain.decibels(fromLinear: vuRightLinear), -90)
+        if abs(vu - vuDecibels) > 0.1 { vuDecibels = vu }
+        if abs(vuL - vuLeftDecibels) > 0.1 { vuLeftDecibels = vuL }
+        if abs(vuR - vuRightDecibels) > 0.1 { vuRightDecibels = vuR }
 
         isActive = nl > -89 || nr > -89 || (fresh && t.active)
     }

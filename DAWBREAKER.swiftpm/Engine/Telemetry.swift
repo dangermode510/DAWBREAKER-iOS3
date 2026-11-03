@@ -18,6 +18,9 @@ struct ChannelTelemetry {
     var peakRight: Float = 0
     var sumSquares: Float = 0
     var sampleCount: Int = 0
+    /// Per side, for the L and R VU needles (frames counted once per side).
+    var sumSquaresLeft: Float = 0
+    var sumSquaresRight: Float = 0
     /// Set when any sample hit or passed ±1.0 since the last publish; the UI latches it.
     var clipped = false
     /// True when the channel produced anything above the silence floor this period, so idle
@@ -39,7 +42,10 @@ struct ChannelTelemetry {
         let al = abs(l), ar = abs(r)
         if al > peakLeft { peakLeft = al }
         if ar > peakRight { peakRight = ar }
-        sumSquares += l * l + r * r
+        let l2 = l * l, r2 = r * r
+        sumSquares += l2 + r2
+        sumSquaresLeft += l2
+        sumSquaresRight += r2
         sampleCount += 2
     }
 
@@ -50,10 +56,14 @@ struct ChannelTelemetry {
 
     mutating func clearForNextPeriod() {
         peakLeft = 0; peakRight = 0; sumSquares = 0; sampleCount = 0; clipped = false; active = false
+        sumSquaresLeft = 0; sumSquaresRight = 0
         prePeakLeft = 0; prePeakRight = 0; consoleGR = 0
     }
 
     var rms: Float { sampleCount > 0 ? (sumSquares / Float(sampleCount)).squareRoot() : 0 }
+    /// One side's RMS this period (sampleCount counts both sides).
+    var rmsLeft: Float { sampleCount > 0 ? (sumSquaresLeft / Float(sampleCount / 2)).squareRoot() : 0 }
+    var rmsRight: Float { sampleCount > 0 ? (sumSquaresRight / Float(sampleCount / 2)).squareRoot() : 0 }
 }
 
 /// Per loaded module. Modules fill the fields that mean something for them.
