@@ -301,6 +301,10 @@ enum SelfTest {
         check(TempoSlider.tempo(start: 120, dx: -8) == 116, "TEMPO: dragging left must slow down in whole BPM")
         check(TempoSlider.tempo(start: 30, dx: -1000) == Session.tempoRange.lowerBound, "TEMPO: the slider must stop at 20 BPM")
         check(TempoSlider.tempo(start: 390, dx: 1000) == Session.tempoRange.upperBound, "TEMPO: the slider must stop at 400 BPM")
+        // Top-bar display: the full BAR:BEAT:TICK, zero-padded, so its width never changes.
+        check(ShellTopBarLCD.position(beats: 0, beatsPerBar: 4) == "001:01:000", "LCD: the start must read 001:01:000")
+        check(ShellTopBarLCD.position(beats: 33.5, beatsPerBar: 4) == "009:02:480", "LCD: bar 9 beat 2 half must read 009:02:480")
+        check(ShellTopBarLCD.position(beats: 3995.25, beatsPerBar: 4).count == 10, "LCD: a long song must keep the full 10-character position")
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

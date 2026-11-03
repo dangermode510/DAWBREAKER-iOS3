@@ -40,7 +40,7 @@ struct TopBar: View {
                             Text(session.project.name).font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                             if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
                         }
-                        Text("ALL PROJECTS").font(.system(size: 10, weight: .semibold)).kerning(2).foregroundStyle(Hardware.textSecondary)
+                        Text("ALL PROJECTS").font(.system(size: 10, weight: .semibold)).kerning(2).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                     }
                 }
             }
@@ -79,16 +79,19 @@ struct TopBar: View {
             // shows just that value, centred, then the position, tempo, metre and key come back.
             ControlBarReadout(readout: session.readout) {
             HStack(spacing: 0) {
-                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                // The whole BAR:BEAT:TICK always shows: one line at its full width, never "0…".
+                Text(lcdPosition).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
                     .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
-                    .padding(.horizontal, 12)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 10)
                 divider
                 // BPM: a horizontal slider right in the display (user's call: no pop-up, no
                 // buttons). Drag left / right to slow down / speed up.
                 TempoSlider()
                     .padding(.horizontal, 6)
                 divider
-                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10)
+                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1).fixedSize().padding(.horizontal, 8)
                 divider
                 Menu {
                     ForEach(0..<12, id: \.self) { root in
@@ -98,13 +101,18 @@ struct TopBar: View {
                     }
                 } label: {
                     Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                }.padding(.horizontal, 10)
+                        .lineLimit(1).fixedSize()
+                }.padding(.horizontal, 8)
             }
             }
+            // The display is never squeezed: it keeps the width its contents need (position,
+            // tempo slider, metre, key on one line each) and the project name gives way instead.
+            .fixedSize(horizontal: true, vertical: false)
             .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black, lineWidth: 2))
             .padding(4).background(GraphitePanel())
+            .layoutPriority(1)
 
             // Metronome · COUNT IN
             HStack(spacing: 4) {
@@ -129,7 +137,7 @@ struct TopBar: View {
                         Text(session.countInBars > 1 ? "COUNT IN \(session.countInBars)" : "COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
-                    }.frame(width: 74, height: 44)
+                    }.frame(width: 64, height: 44)
                 } primaryAction: { session.countInOn.toggle() }
                 .accessibilityLabel("Count in")
                 .accessibilityValue(session.countInOn ? "\(session.countInBars) bars" : "Off")
@@ -139,7 +147,7 @@ struct TopBar: View {
                         Text("TYPING").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         Circle().fill(session.editorTypingOn ? Analog.midiGreen : Color(red: 0.1, green: 0.22, blue: 0.12))
                             .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
-                    }.frame(width: 56, height: 44)
+                    }.frame(width: 50, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
                 DSPLoadLamp(health: clock.health)
             }
@@ -162,7 +170,7 @@ struct TopBar: View {
             Spacer(minLength: 0)
 
             Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Hardware.textPrimary).frame(width: 48, height: 48)
+                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Hardware.textPrimary).frame(width: 44, height: 48)
             }.buttonStyle(.plain).accessibilityLabel("Settings")
                 .padding(.trailing, 8)
         }
@@ -175,12 +183,7 @@ struct TopBar: View {
     /// BAR:BEAT:TICK, zero-padded like the approved LCD (009:01:000).
     private var lcdPosition: String {
         let t = clock.transport
-        let beats = t.positionBeats
-        let bpb = Double(max(t.beatsPerBar, 1))
-        let bar = Int(floor(beats / bpb)) + 1
-        let beat = Int(floor(beats.truncatingRemainder(dividingBy: bpb))) + 1
-        let tick = Int((beats - floor(beats)) * 960)
-        return String(format: "%03d:%02d:%03d", bar, max(1, beat), max(0, tick))
+        return ShellTopBarLCD.position(beats: t.positionBeats, beatsPerBar: t.beatsPerBar)
     }
 
     private var divider: some View { Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 28) }
@@ -193,7 +196,7 @@ struct TopBar: View {
                     .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textDisabled)
                     .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
             }
-            .frame(width: 52, height: 44)
+            .frame(width: TransportCap.width, height: 44)
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
@@ -212,19 +215,33 @@ struct TopBar: View {
     }
 }
 
+/// The display's position text, kept out of the view so the self-test can check it.
+enum ShellTopBarLCD {
+    /// BAR:BEAT:TICK, zero-padded (009:01:000), 960 ticks per beat.
+    static func position(beats: Double, beatsPerBar: Int) -> String {
+        let bpb = Double(max(beatsPerBar, 1))
+        let bar = Int(floor(beats / bpb)) + 1
+        let beat = Int(floor(beats.truncatingRemainder(dividingBy: bpb))) + 1
+        let tick = Int((beats - floor(beats)) * 960)
+        return String(format: "%03d:%02d:%03d", bar, max(1, beat), max(0, tick))
+    }
+}
+
 /// A transport key cap: raised graphite, or lit in its colour.
 struct TransportCap: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let lit: Bool
     let tint: Color
     var dimmed = false
+    /// Cap width. Narrow enough that the top bar leaves the display room for the full position.
+    static let width: CGFloat = 44
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 4)
                 .fill(lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control)
             RoundedRectangle(cornerRadius: 4).strokeBorder(paletteWatch.divider, lineWidth: 1)
         }
-        .frame(width: 52, height: 46)
+        .frame(width: TransportCap.width, height: 46)
     }
 }
 
@@ -303,7 +320,7 @@ struct TempoSlider: View {
     @EnvironmentObject var session: Session
     @State private var dragStart: Double? = nil
 
-    static let width: CGFloat = 96
+    static let width: CGFloat = 88
     /// Points of drag per BPM.
     static let pointsPerBPM: Double = 2
 
@@ -403,7 +420,7 @@ struct DSPLoadLamp: View {
             Text(health.dspOverloads > 0 ? "\(health.bufferFrames) · \(health.dspOverloads)✕" : "\(health.bufferFrames) FR")
                 .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Color.white.opacity(0.6))
         }
-        .frame(width: 70, height: 44)
+        .frame(width: 62, height: 44)
         .accessibilityLabel("DSP load")
         .accessibilityValue(String(format: "%.1f percent at %d frames, %d missed buffers", pct, health.bufferFrames, health.dspOverloads))
     }
