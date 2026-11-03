@@ -35,9 +35,7 @@ struct TracksAreaView: View {
                 HStack(spacing: 0) {
                     headers
                         .frame(width: headerWidth)
-                    Grabber(axis: .vertical,
-                            onDrag: { dx in session.headerWidth = min(max(session.headerWidth + dx, 120), 620) },
-                            onDoubleTap: { session.headerWidth = session.headerWidth >= 300 ? 210 : 560 })
+                    HeaderWidthToggle()
                     lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
                 }
             }
@@ -69,7 +67,7 @@ struct TracksAreaView: View {
         HStack(spacing: 8) {
             // Tracks (header density) · regions · automation (connected nodes).
             HStack(spacing: 2) {
-                iconKey("list.bullet", lit: session.headerWidth >= 300) { withAnimation(.easeOut(duration: 0.15)) { session.headerWidth = session.headerWidth >= 300 ? 210 : 560 } }
+                iconKey("list.bullet", lit: session.headerWidth >= 300) { withAnimation(.easeOut(duration: 0.15)) { session.toggleHeaderWidth() } }
                 iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
                 iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
@@ -345,7 +343,7 @@ private struct TrackHeaderRow: View {
     // MARK: Expanded: name, M S R, input, horizontal fader with scale, pan, meter, RACK n/8
 
     private var expandedBody: some View {
-        ZStack {
+        ZStack(alignment: .leading) {
             DAWPlatinumPlate(screws: true, corner: 0)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -413,13 +411,16 @@ private struct TrackHeaderRow: View {
                 }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
             }
             .padding(.horizontal, 12)
+            // The name and every key stay pinned to the left edge whatever the width (user's call).
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clipped()
     }
 
     // MARK: Compact: number box, name, type well, M S R, meter
 
     private var compactBody: some View {
-        ZStack {
+        ZStack(alignment: .leading) {
             DAWPlatinumPlate(screws: false, corner: 0)
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 5) {
@@ -453,7 +454,9 @@ private struct TrackHeaderRow: View {
                 if session.headerWidth >= 170 { HeaderMeter(meter: clock.meter(track.id)).frame(width: 18).padding(.vertical, 6) }
             }
             .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .clipped()
     }
 
     /// Change Icon: the track's own icon, else waveform (audio) / keys (MIDI).
@@ -1438,5 +1441,43 @@ private struct ArrangeFollower: View {
                     session.scrollBeats = to
                 }
             }
+    }
+}
+
+
+/// The divider between the track headers and the lanes. Like Logic for iPad it has no free
+/// drag: a tap, or a quick drag right / left, switches the headers between their two fixed
+/// sizes (wide and narrow).
+private struct HeaderWidthToggle: View {
+    @EnvironmentObject var session: Session
+    @State private var handled = false
+
+    var body: some View {
+        ZStack {
+            Rectangle().fill(Hardware.rail)
+            Capsule().fill(Hardware.dim).frame(width: 4, height: 44)
+        }
+        .frame(width: 12)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    // Switch as soon as the flick is clear, so it feels immediate.
+                    guard !handled, abs(g.translation.width) > 12 else { return }
+                    handled = true
+                    let open = Session.headerExpandedAfterDrag(Double(g.translation.width), wasExpanded: session.headerExpanded)
+                    withAnimation(.easeOut(duration: 0.18)) { session.setHeaderExpanded(open) }
+                }
+                .onEnded { g in
+                    defer { handled = false }
+                    guard !handled else { return }
+                    // A tap (or a drag too small to count): toggle.
+                    let open = Session.headerExpandedAfterDrag(Double(g.translation.width), wasExpanded: session.headerExpanded)
+                    withAnimation(.easeOut(duration: 0.18)) { session.setHeaderExpanded(open) }
+                })
+        .accessibilityElement()
+        .accessibilityLabel(session.headerExpanded ? "Narrow the track headers" : "Widen the track headers")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { withAnimation(.easeOut(duration: 0.18)) { session.toggleHeaderWidth() } }
     }
 }

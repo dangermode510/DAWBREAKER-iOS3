@@ -440,7 +440,24 @@ final class Session: ObservableObject {
     @Published var browserWidth: Double = 300
     @Published var inspectorWidth: Double = 260
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
-    @Published var headerWidth: Double = 560
+    @Published var headerWidth: Double = Session.headerExpandedWidth
+    /// The track header has two fixed sizes, like Logic for iPad: wide (the full channel header)
+    /// and narrow (number, name, icon, M S I R). Tap the divider, or flick it, to switch.
+    static let headerExpandedWidth: Double = 560
+    static let headerCompactWidth: Double = 210
+    var headerExpanded: Bool { headerWidth >= 300 }
+    func setHeaderExpanded(_ expanded: Bool) {
+        let w = expanded ? Session.headerExpandedWidth : Session.headerCompactWidth
+        guard headerWidth != w else { return }
+        headerWidth = w
+    }
+    func toggleHeaderWidth() { setHeaderExpanded(!headerExpanded) }
+    /// A quick drag on the divider: right opens, left closes; a tiny movement counts as a tap.
+    static func headerExpandedAfterDrag(_ dx: Double, wasExpanded: Bool) -> Bool {
+        if dx > 12 { return true }
+        if dx < -12 { return false }
+        return !wasExpanded
+    }
     /// Inspector: the channel strip / fader section (V).
     @Published var inspectorFaderOpen = false
     @Published private(set) var metronomeOn = false

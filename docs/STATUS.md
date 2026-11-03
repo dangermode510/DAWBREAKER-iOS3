@@ -751,3 +751,11 @@ User: "midi note detection to audio files … stem separation … the midi notes
 - Entry points for other screens (the Audio Editor's Functions menu): `Session.extractNotes / extractDrums / separateStems(regionID:trackID:)`.
 - Prototyped in numpy first: C–F–G–C chords, a melody and a drum pattern with kick+hat, snare+hat and open hats all came out right, apart from octave-hidden chord tones over a C3 bass.
 - Self-test: R EXTRACT NOTES (triad → C4 E4 G4, next note on time, placed under the source in beats, one undo), R EXTRACT DRUMS (kick-snare-kick-snare → 36 38 36 38 on the beat), R STEMS (four files, each the region's length). Hand check: a drum loop → Extract Drums → load BreakBoss on the new track and it plays the same groove; a full song → Stem Separation → solo VOCALS.
+
+
+## Track header divider: two fixed sizes, tap or flick (like Logic for iPad) — NOT BUILT
+
+- The divider between the track headers and the lanes is no longer freely draggable (`HeaderWidthToggle` in `UI/TracksAreaView.swift`). A tap toggles it. A quick drag right opens it, and a quick drag left closes it.
+- It switches between two fixed widths: wide (560 pt, the full channel header) and narrow (210 pt: number, name, icon, M S I R).
+- The header content is pinned to the left edge and clipped. Before, at in-between widths the over-wide header row was centred, cutting off the name and buttons on the left.
+- Self-test: R HEADER WIDTH (two checks). Manual check added.

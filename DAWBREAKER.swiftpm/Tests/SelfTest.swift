@@ -75,6 +75,7 @@ enum SelfTest {
         "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
         "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
         "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo",
+        "Track header divider: tap it, or flick right / left: the headers snap between wide and narrow; the name and buttons stay at the left edge",
         "Right-click an empty lane: Create MIDI / Pattern / Session Player Region land on the clicked bar; Select All and Select All Inside Cycle highlight the regions; Delete removes them"
     ]
 
@@ -790,6 +791,16 @@ enum SelfTest {
                           && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,
                           "R RENDER: only transport moves may be held back while Freeze / Bounce / Join render")
                     check(!s.engine.offlineRenderActive && s.renderJob == nil, "R RENDER: no background render may be left running")
+                    // Track header divider: two fixed sizes, tap or flick (Logic for iPad).
+                    let hadWidth = s.headerWidth
+                    s.setHeaderExpanded(true); let wide = s.headerWidth
+                    s.toggleHeaderWidth(); let narrow = s.headerWidth
+                    check(wide == Session.headerExpandedWidth && narrow == Session.headerCompactWidth,
+                          "R HEADER WIDTH: the track headers must switch between exactly two sizes")
+                    check(Session.headerExpandedAfterDrag(40, wasExpanded: false) && !Session.headerExpandedAfterDrag(-40, wasExpanded: true)
+                          && Session.headerExpandedAfterDrag(2, wasExpanded: false) && !Session.headerExpandedAfterDrag(0, wasExpanded: true),
+                          "R HEADER WIDTH: flick right opens, flick left closes, a tap toggles")
+                    s.headerWidth = hadWidth
                     // Arrangement right-click: Session Player parts stay inside their bars and in key.
                     var dMin = MusicalKey(); dMin.root = 2; dMin.minor = true
                     for style in Session.SessionPlayerStyle.allCases {
