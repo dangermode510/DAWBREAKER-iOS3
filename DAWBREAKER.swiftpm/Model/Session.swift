@@ -1481,7 +1481,26 @@ final class Session: ObservableObject {
 
     func closeRack() {
         // Closing never unloads anything: the snapshot is untouched.
+        if rackFullScreen { toggleRackFullScreen() }
         openRackChannelID = nil
+    }
+
+    /// The rack's ≡ grabber (same as the Mixer's): the rack fills the whole Mixer window and
+    /// the Mixer goes full screen under the top bar; tap again and everything comes back.
+    @Published private(set) var rackFullScreen = false
+    private var rackMadeMixerFullScreen = false
+
+    func toggleRackFullScreen() {
+        if rackFullScreen {
+            rackFullScreen = false
+            if rackMadeMixerFullScreen, maximizedDock == .mixer { maximizedDock = nil }
+            rackMadeMixerFullScreen = false
+        } else {
+            guard openRackChannelID != nil else { return }
+            rackFullScreen = true
+            rackMadeMixerFullScreen = fullScreenDock != .mixer
+            if rackMadeMixerFullScreen { maximizedDock = .mixer }
+        }
     }
 
     @discardableResult

@@ -23,13 +23,18 @@ struct MixerView: View {
                 // The Efx Rack (500 series) rises from behind the strips and sits on top of them.
                 RackDrawerView(channelID: open)
                     .id(open)        // fresh drawer state per track; each track's chain and settings are its own
-                    .frame(height: CGFloat(session.rackDrawerHeight))
+                    // Full screen (its ≡ grabber): the rack takes the whole Mixer window.
+                    .frame(height: session.rackFullScreen ? nil : CGFloat(session.rackDrawerHeight))
+                    .frame(maxHeight: session.rackFullScreen ? .infinity : nil)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .zIndex(0)
                 DockDragBar(title: "\(session.project.track(open)?.name ?? "") — EFX RACK \(session.project.track(open)?.rack.loadedCount ?? 0)/8",
-                            onDrag: { dy in session.rackDrawerHeight = min(max(session.rackDrawerHeight + Double(dy), 260), 900) },
-                            onClose: { session.closeRack() })
+                            onDrag: { dy in if !session.rackFullScreen { session.rackDrawerHeight = min(max(session.rackDrawerHeight + Double(dy), 260), 900) } },
+                            onClose: { session.closeRack() },
+                            fullScreen: session.rackFullScreen,
+                            onFullScreen: { session.toggleRackFullScreen() })
             }
+            if !(session.rackFullScreen && session.openRackChannelID != nil) {
             HStack(spacing: 8) {
                 Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.dim)
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.capAmber, width: 40, height: 18) { session.meterPoint = .pre }
@@ -74,6 +79,7 @@ struct MixerView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .background(Analog.graphiteDeep)
             .zIndex(1)          // the strips cover the Efx Rack as it slides up from behind them
+            }
         }
         .animation(.spring(response: 0.4, dampingFraction: 0.9), value: session.openRackChannelID)
         .onAppear { clock.wake() }

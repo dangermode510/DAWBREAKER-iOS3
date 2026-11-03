@@ -608,3 +608,8 @@ User: "the track freezes, for some reason pressing space bar doesnt play the tra
 - AUv3 readout (previous change): the parameter observer can fire from the audio thread very often; it now records under a lock and queues at most one main-thread hop, and read-only parameters (a plug-in's own meters) are ignored, so it can never flood the main thread.
 - Known limit: Freeze / Bounce / Join still render on the main thread, so the screen holds still until the render finishes (seconds for a long track).
 - Self-test: R VU (per-side RMS), R READOUT (one hop, preset loads show nothing). Hand check: play, switch to another audio app and back, press Space → plays; meters and the master / Projects VUs move with the audio.
+
+## Efx Rack bar gets the ≡ full-screen grabber — NOT BUILT
+User (screenshot): "add the fullscreen button in the mixer to the header below as well".
+- The "TRACK — EFX RACK n/8" bar now has the same ≡ button as the MIXER bar, beside its ✕. Tap: the rack fills the whole Mixer window (strips hidden) and the Mixer goes full screen under the top bar. Tap again (or close the rack): everything comes back as it was. The bar doesn't resize while full screen.
+- Self-test: R GRABBER (rack full screen on and back).

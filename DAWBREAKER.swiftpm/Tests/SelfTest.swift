@@ -743,6 +743,17 @@ enum SelfTest {
                     s.setMute(tid, true)
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
+                    // The Efx Rack's ≡ grabber: rack fills the Mixer, Mixer full screen; again = back.
+                    let hadMixer = s.mixerPaneOpen
+                    s.mixerPaneOpen = true
+                    let hadDock = s.maximizedDock
+                    s.openRack(tid, section: .audioEffect)
+                    s.toggleRackFullScreen()
+                    let full = s.rackFullScreen && s.maximizedDock == .mixer
+                    s.toggleRackFullScreen()
+                    check(full && !s.rackFullScreen && s.maximizedDock == hadDock, "R GRABBER: the Efx Rack's ≡ must go full screen and come back")
+                    s.closeRack()
+                    s.mixerPaneOpen = hadMixer
                 }
                 s.removeTrack(tid)
             }
