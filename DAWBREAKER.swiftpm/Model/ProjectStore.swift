@@ -12,6 +12,8 @@ final class ProjectStore {
     let documents: URL
     let autosaveFolder: URL
     let chainsFolder: URL
+    /// Mixer strip menu › Save Patch: channel strip settings (.dbpatch).
+    let patchesFolder: URL
     /// Imported audio lives here, one file per AudioClip (copied in on import).
     let audioFolder: URL
     private var autosaveWork: DispatchWorkItem?
@@ -26,8 +28,9 @@ final class ProjectStore {
         documents = root
         autosaveFolder = documents.appendingPathComponent("Autosave", isDirectory: true)
         chainsFolder = documents.appendingPathComponent("Chains", isDirectory: true)
+        patchesFolder = documents.appendingPathComponent("Patches", isDirectory: true)
         audioFolder = documents.appendingPathComponent("Audio", isDirectory: true)
-        for folder in [autosaveFolder, chainsFolder, audioFolder] {
+        for folder in [autosaveFolder, chainsFolder, patchesFolder, audioFolder] {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
     }
@@ -141,6 +144,29 @@ final class ProjectStore {
             guard let data = try? Data(contentsOf: url) else { return nil }
             return try? ProjectStore.decoder.decode(ChainPreset.self, from: data)
         }.sorted { $0.name < $1.name }
+    }
+
+    // MARK: Patches (channel strip settings)
+
+    private func patchURL(_ name: String) -> URL {
+        let safe = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        return patchesFolder.appendingPathComponent("\(safe).dbpatch")
+    }
+
+    func savePatch(_ patch: ChannelStripSetting) throws {
+        try write(patch, to: patchURL(patch.name))
+    }
+
+    func listPatches() -> [ChannelStripSetting] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: patchesFolder, includingPropertiesForKeys: nil)) ?? []
+        return items.filter { $0.pathExtension == "dbpatch" }.compactMap { url in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? ProjectStore.decoder.decode(ChannelStripSetting.self, from: data)
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func deletePatch(named name: String) {
+        try? FileManager.default.removeItem(at: patchURL(name))
     }
 
     // MARK: Helpers

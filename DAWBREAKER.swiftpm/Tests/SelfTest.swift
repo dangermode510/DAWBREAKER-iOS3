@@ -268,6 +268,7 @@ enum SelfTest {
         analysisRegressions(check)
         prismEQRegressions(check)
         audioEditorRegressions(check)
+        channelStripRegressions(check)
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)

@@ -111,6 +111,10 @@ final class Session: ObservableObject {
     /// Copy / Paste on a plug-in or send (Model/FXClipboard.swift): what was copied last.
     /// Audio FX paste only into Audio FX, MIDI FX only into MIDI FX, a send only onto a send.
     @Published var fxClipboard: FXClipboard? = nil
+    /// Mixer strip menu › Copy Channel Strip Setting (Model/ChannelStripActions.swift).
+    @Published var stripClipboard: ChannelStripSetting? = nil
+    /// Bumped when a patch is saved or deleted, so Load Patch lists refresh.
+    @Published var patchListVersion = 0
 
     /// Recently picked plug-ins per kind (the RECENT list at the top of each + menu), newest first.
     @Published private(set) var recentPlugins: [PluginKind: [PluginSource]] = Session.loadRecents()

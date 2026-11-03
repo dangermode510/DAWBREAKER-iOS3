@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Mixer strip context menu (2026-11-03, Tyrone)
+
+- Right-click (trackpad) or touch-and-hold a mixer strip's name plate (top) or its level window at the foot of the strip (where Logic's name plate is); the Master strip's name plate too. Built from Tyrone's Logic for iPad screenshot, in the app-drawn menu style:
+  - Rename (a name prompt; not on the Master)
+  - Copy Channel Strip Setting · Paste Channel Strip Setting · Save Patch (name prompt, saved as `Documents/Patches/<name>.dbpatch`) · Load Patch › (every saved patch, plus Delete Patch ›)
+  - Switch Off All Effect Plug-ins (reads Switch On All Effect Plug-ins when every one is already off) · Remove Inactive Plug-ins · Remove All Effect Plug-ins · Remove All Sends
+  - Reset Channel Strip · Delete (both red; Delete asks first and is greyed on the Master)
+- What they act on (`Model/ChannelStripActions.swift`): a channel strip setting / patch holds the instrument, MIDI FX, Audio FX (Quick Track and Efx Rack), console (DESK) settings and input trim, not the fader, pan, mute, solo, sends, regions or automation. Paste / Load give every plug-in a fresh instance (two strips never share one) and only put an instrument or MIDI FX on tracks that take them. Effect plug-ins = Audio FX in both zones plus MIDI FX; the instrument is never removed by these. Reset Channel Strip clears effect plug-ins, sends, console, trim, pan, fader (0 dB), mute and solo; it keeps the instrument, name, colour, regions and automation. Delete removes a track, or an aux (other tracks' sends shift as with Remove Aux).
+- Every item is one undo step. Items that have nothing to act on are greyed out (Paste with an empty clipboard, Remove Inactive with nothing bypassed, Remove All Sends with no sends).
+- Self-test (`Tests/ChannelStripSelfTest.swift`): copy / paste with fresh instances and untouched fader, save / list / load / delete patch, switch off / on and per-plug-in undo, remove inactive / all, remove all sends, reset, delete track and aux, Master can't be deleted, one undo each. Manual check: open the menu on a track strip, an aux and the Master from both the name plate and the level window, by touch and by right-click, and run each item. Not compiled here (no Xcode).
+
 ## Tempo slider, Library drag and drop, sample preview (2026-11-03, Tyrone)
 
 - Tempo (Tyrone: the tempo pop-up drew off the top of the screen, "make the tempo a slider that you slide back and forth", no buttons): the BPM spot in the top bar's display is now a horizontal slider (`TempoSlider`, `UI/ShellBars.swift`). Drag left / right anywhere on it: 2 pt = 1 BPM, whole-BPM steps, 20…400; a thin bar under the number shows where the tempo sits in that range. The engine follows while you drag, letting go is one undo step. The pop-up panel (slider, ±1 / ±0.1 / ½× / 2× keys, TAP, typed entry) is removed. While the slider moves, the display keeps showing it (`setTempoLive(…, announce: false)`) instead of swapping to the "Tempo" readout, which would have hidden the slider mid-drag. VoiceOver: swipe up / down = ±1 BPM.

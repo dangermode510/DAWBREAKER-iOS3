@@ -42,6 +42,7 @@ private struct ConsoleStripBody: View {
     @ObservedObject var meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var showDynamics = false
+    @State private var stripPrompt: MixerStripPrompt? = nil
     @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
     private var track: Track? { session.project.track(channelID) }
@@ -55,6 +56,8 @@ private struct ConsoleStripBody: View {
             Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity).frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
+                .contentShape(Rectangle())
+                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             // Clip preview / aux routing tile
             if isBus {
                 VStack(spacing: 1) {
@@ -163,7 +166,11 @@ private struct ConsoleStripBody: View {
                               meter: meter, tint: track?.color.color ?? Analog.audioBlue,
                               onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                 .frame(width: 84, height: ConsoleStripView.faderHeight(collapsed: collapsed))
+            // The strip's foot (Logic's name plate is at the bottom): same menu as the top plate.
             ValueWindow(text: live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels), width: 70)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
         }
         .padding(6)
         .frame(width: ConsoleStripView.naturalWidth)
@@ -171,6 +178,7 @@ private struct ConsoleStripBody: View {
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Hardware.accent : .clear, lineWidth: 2))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onTapGesture { session.select(channelID) }
+        .mixerStripPrompts($stripPrompt, channelID: channelID)
         .sheet(isPresented: $showDynamics) {
             VStack(spacing: 10) {
                 Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
@@ -475,11 +483,14 @@ private struct MasterConsoleBody: View {
     @State private var monitor: Double = 0.9
     @State private var dim = false
     @State private var dimStore: Double = 0.9
+    @State private var stripPrompt: MixerStripPrompt? = nil
 
     var body: some View {
         VStack(spacing: 8) {
             Text("MASTER").font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
+                .contentShape(Rectangle())
+                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
             Button { session.toggleRack(channelID, section: .audioEffect) } label: {
@@ -521,6 +532,101 @@ private struct MasterConsoleBody: View {
         .padding(8)
         .frame(width: 168)
         .background(GraphitePanel())
+        .mixerStripPrompts($stripPrompt, channelID: channelID)
         .onAppear { monitor = session.project.monitorLevel }
+    }
+}
+
+
+// MARK: - Mixer strip context menu (Model/ChannelStripActions.swift)
+
+/// The text prompts the strip menu opens (Rename, Save Patch, confirm Delete).
+enum MixerStripPrompt: Identifiable, Equatable {
+    case rename, savePatch, delete
+    var id: Self { self }
+}
+
+/// Right-click / touch-and-hold on a mixer strip's name plate or level window.
+struct MixerStripMenu: View {
+    let channelID: UUID
+    @Binding var prompt: MixerStripPrompt?
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let t = session.project.track(channelID)
+        let isMaster = session.project.master.id == channelID
+        Button { prompt = .rename } label: { Label("Rename", systemImage: "pencil") }
+            .disabled(isMaster)
+        Divider()
+        Button { session.copyChannelStrip(channelID) } label: { Label("Copy Channel Strip Setting", systemImage: "doc.on.doc") }
+        Button { session.pasteChannelStrip(channelID) } label: { Label("Paste Channel Strip Setting", systemImage: "doc.on.clipboard") }
+            .disabled(!session.canPasteChannelStrip)
+        Button { prompt = .savePatch } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+        let patches = session.savedPatches
+        Menu("Load Patch") {
+            if patches.isEmpty {
+                Text("No saved patches")
+            } else {
+                ForEach(patches, id: \.name) { patch in
+                    Button(patch.name) { session.loadChannelPatch(patch, onto: channelID) }
+                }
+                Divider()
+                Menu("Delete Patch") {
+                    ForEach(patches, id: \.name) { patch in
+                        Button(patch.name, role: .destructive) { session.deleteChannelPatch(patch) }
+                    }
+                }
+            }
+        }
+        Divider()
+        if t?.hasActiveEffectPlugins == false && (t?.effectPluginCount ?? 0) > 0 {
+            Button { session.setAllEffectPlugins(channelID, on: true) } label: { Label("Switch On All Effect Plug-ins", systemImage: "power") }
+        } else {
+            Button { session.setAllEffectPlugins(channelID, on: false) } label: { Label("Switch Off All Effect Plug-ins", systemImage: "power") }
+                .disabled((t?.effectPluginCount ?? 0) == 0)
+        }
+        Button { session.removeInactivePlugins(channelID) } label: { Label("Remove Inactive Plug-ins", systemImage: "minus.circle") }
+            .disabled(t?.hasInactiveEffectPlugins != true)
+        Button { session.removeAllEffectPlugins(channelID) } label: { Label("Remove All Effect Plug-ins", systemImage: "xmark.circle") }
+            .disabled((t?.effectPluginCount ?? 0) == 0)
+        Button { session.removeAllSends(channelID) } label: { Label("Remove All Sends", systemImage: "arrow.uturn.right.circle") }
+            .disabled(t?.hasSends != true)
+        Divider()
+        Button(role: .destructive) { session.resetChannelStrip(channelID) } label: { Label("Reset Channel Strip", systemImage: "arrow.counterclockwise") }
+        Button(role: .destructive) { prompt = .delete } label: { Label("Delete", systemImage: "trash") }
+            .disabled(!session.canDeleteChannel(channelID))
+    }
+}
+
+private struct MixerStripPrompts: ViewModifier {
+    @Binding var prompt: MixerStripPrompt?
+    let channelID: UUID
+    @EnvironmentObject var session: Session
+    @State private var text = ""
+
+    func body(content: Content) -> some View {
+        let name = session.project.track(channelID)?.name ?? ""
+        content
+            .alert("Rename channel", isPresented: Binding(get: { prompt == .rename }, set: { if !$0 { prompt = nil } })) {
+                TextField("Name", text: $text)
+                Button("Rename") { session.rename(channelID, text); prompt = nil }
+                Button("Cancel", role: .cancel) { prompt = nil }
+            }
+            .alert("Save patch", isPresented: Binding(get: { prompt == .savePatch }, set: { if !$0 { prompt = nil } })) {
+                TextField("Patch name", text: $text)
+                Button("Save") { session.saveChannelPatch(channelID, name: text); prompt = nil }
+                Button("Cancel", role: .cancel) { prompt = nil }
+            } message: { Text("Saves this strip's instrument, MIDI FX, Audio FX and console settings.") }
+            .alert("Delete \(name)?", isPresented: Binding(get: { prompt == .delete }, set: { if !$0 { prompt = nil } })) {
+                Button("Delete", role: .destructive) { session.deleteChannel(channelID); prompt = nil }
+                Button("Cancel", role: .cancel) { prompt = nil }
+            } message: { Text("Undo brings it back.") }
+            .onChange(of: prompt) { p in if p == .rename || p == .savePatch { text = name } }
+    }
+}
+
+extension View {
+    func mixerStripPrompts(_ prompt: Binding<MixerStripPrompt?>, channelID: UUID) -> some View {
+        modifier(MixerStripPrompts(prompt: prompt, channelID: channelID))
     }
 }
