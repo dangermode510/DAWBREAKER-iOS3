@@ -486,7 +486,7 @@ private struct MasterConsoleBody: View {
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
             ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: 110)
             HStack(spacing: 4) {
-                Button { session.flash("MONO CHECK — NOT BUILT YET") } label: { IlluminatedKey(title: "MONO", lit: false, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
+                Button { session.setMonoCheck(!session.monoCheck) } label: { IlluminatedKey(title: "MONO", lit: session.monoCheck, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
                 Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: { IlluminatedKey(title: "DIM", lit: dim, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
             }
             // Master output is a long fader (not a knob), with the monitor level on its own fader beside it.

@@ -135,6 +135,12 @@ struct RootView: View {
         .preferredColorScheme(.dark)
         // The Efx Rack: its own floating window over every other window (drag, resize, ≡, ✕).
         .overlay { RackPopupWindow() }
+        // Freeze / Bounce / Join / Bounce Mix render in the background: the screen keeps moving
+        // and this card shows how far it is. It takes the touches meanwhile, because an edit
+        // mid-render would change what is being rendered.
+        .overlay {
+            if let job = session.renderJob { RenderProgressCard(job: job) }
+        }
         .overlay(alignment: .bottom) {
             if let m = session.transientMessage {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.9))
@@ -790,5 +796,27 @@ struct ToolBubbleView: View {
         .padding(5)
         .background(RoundedRectangle(cornerRadius: 11).fill(Color(white: 0.12)).shadow(color: .black.opacity(0.6), radius: 10, y: 4))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(0.12)))
+    }
+}
+
+/// The card over the screen while a Freeze / Bounce / Join / mix bounce renders in the background.
+struct RenderProgressCard: View {
+    let job: Session.RenderJob
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea().contentShape(Rectangle()).onTapGesture {}
+            VStack(spacing: 10) {
+                Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.cream)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.amber).frame(width: 260)
+                Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Hardware.dim)
+            }
+            .padding(.horizontal, 24).padding(.vertical, 18)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphiteDeep))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.amber.opacity(0.6)))
+            .accessibilityElement(children: .combine)
+        }
+        .transition(.opacity)
     }
 }

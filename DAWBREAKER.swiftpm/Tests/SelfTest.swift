@@ -72,7 +72,9 @@ enum SelfTest {
         "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it",
         "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen",
         "Mixer: track 1 sits at the left edge; meters and the signal trail move inside each fader; COLLAPSE hides trim → READ and the faders run long",
-        "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header"
+        "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
+        "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
+        "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -779,6 +781,11 @@ enum SelfTest {
                     for i in 0..<(SignalTrail.capacity + 30) { trail.push(i % 2 == 0 ? -6 : -.infinity) }
                     check(trail.values.count == SignalTrail.capacity && trail.values.allSatisfy(\.isFinite),
                           "R STRIP METER: the signal trail must stay a fixed size and hold only finite levels")
+                    // Background renders: the transport belongs to the render while it runs.
+                    check(AudioEngine.EngineMessage.play.isTransport && AudioEngine.EngineMessage.locate(beats: 4).isTransport
+                          && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,
+                          "R RENDER: only transport moves may be held back while Freeze / Bounce / Join render")
+                    check(!s.engine.offlineRenderActive && s.renderJob == nil, "R RENDER: no background render may be left running")
                     s.closeRack()
                     s.mixerPaneOpen = hadMixer
                 }

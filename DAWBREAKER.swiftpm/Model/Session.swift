@@ -655,6 +655,23 @@ final class Session: ObservableObject {
     /// The last bounce, for the share sheet.
     @Published var exportURL: URL? = nil
     @Published var bounceProgress: Double? = nil
+    /// The render running in the background (Bounce, Dub, Freeze, Bounce in Place, Join): its
+    /// title and 0…1 progress, for the progress card. Nil when nothing renders. While it runs the
+    /// card covers the screen (an edit mid-render would change what is being rendered).
+    struct RenderJob: Equatable { var title: String; var progress: Double }
+    @Published var renderJob: RenderJob? = nil
+
+    /// Starts a render job's card; the engine's progress updates it; `endRender` removes it.
+    private func beginRender(_ title: String) -> Bool {
+        guard renderJob == nil, !engine.offlineRenderActive else { flash("WAIT — STILL RENDERING"); return false }
+        renderJob = RenderJob(title: title, progress: 0)
+        return true
+    }
+    private func renderProgress(_ p: Double) {
+        renderJob?.progress = p
+        if bounceProgress != nil { bounceProgress = p }
+    }
+    private func endRender() { renderJob = nil; bounceProgress = nil }
 
     /// Bounce the whole song (to the end of the last region plus a tail) to a WAV in Documents/Bounces.
     func bounceMix() {
@@ -666,12 +683,12 @@ final class Session: ObservableObject {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let url = folder.appendingPathComponent("\(project.name) \(stamp).wav")
+        guard beginRender("BOUNCING MIX") else { return }
         bounceProgress = 0
-        flash("BOUNCING…")
-        DispatchQueue.main.async { [self] in
-            let ok = engine.bounce(to: url, frames: frames) { p in bounceProgress = p }
-            bounceProgress = nil
-            if ok { exportURL = url; flash("BOUNCE DONE — \(url.lastPathComponent.uppercased())") } else { flash("BOUNCE FAILED") }
+        engine.bounce(to: url, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
+            guard let self else { return }
+            self.endRender()
+            if ok { self.exportURL = url; self.flash("BOUNCE DONE — \(url.lastPathComponent.uppercased())") } else { self.flash("BOUNCE FAILED") }
         }
     }
 
@@ -692,12 +709,12 @@ final class Session: ObservableObject {
         let base = "\(project.name) \(stamp)"
         let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
         let out = folder.appendingPathComponent("\(base)\(format.fileSuffix)")
+        guard beginRender("DUBBING \(format.label)") else { completion(nil); return }
         bounceProgress = 0
-        flash("DUBBING \(format.label)…")
-        DispatchQueue.main.async { [self] in
-            let ok = engine.bounce(to: wav, frames: frames) { p in bounceProgress = p }
-            bounceProgress = nil
-            guard ok else { flash("DUB FAILED"); completion(nil); return }
+        engine.bounce(to: wav, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
+            guard let self else { return }
+            self.endRender()
+            guard ok else { self.flash("DUB FAILED"); completion(nil); return }
             DispatchQueue.global(qos: .userInitiated).async {
                 let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format) }
                 try? FileManager.default.removeItem(at: wav)
@@ -1321,6 +1338,15 @@ final class Session: ObservableObject {
         if let node = engine.uiSnapshot?.channel(channelID) {
             engine.post(.testTone(node, enabled: true, frequencyHz: signal.frequencyHz, levelDecibels: signal.levelDecibels))
         }
+    }
+
+    /// The master's MONO check: hear the mix summed to mono (monitoring only, not saved,
+    /// never in a bounce). Off at launch.
+    @Published private(set) var monoCheck = false
+    func setMonoCheck(_ on: Bool) {
+        monoCheck = on
+        showReadout(nil, "Mono Check", on ? "On" : "Off")
+        engine.post(.monitorMono(on))
     }
 
     func setMonitorLevel(_ level: Double) {
@@ -2126,6 +2152,7 @@ final class Session: ObservableObject {
         if t.frozenClipID != nil { unfreeze(trackID); return }
         let frames = freezeFrames(for: t)
         guard frames > 0 else { flash("NOTHING TO FREEZE ON \(t.name)"); return }
+        guard beginRender("FREEZING \(t.name)") else { return }
         var withStates = project
         engine.collectPluginStates(into: &withStates)       // plug-ins come back as they were
         project = withStates
@@ -2134,9 +2161,10 @@ final class Session: ObservableObject {
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        flash("FREEZING \(t.name)…")
-        DispatchQueue.main.async { [self] in
-            guard engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates) else { flash("FREEZE FAILED"); return }
+        engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
+                           progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
+            endRender()
+            guard ok else { try? FileManager.default.removeItem(at: url); flash("FREEZE FAILED"); return }
             let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
                                  sampleRate: engine.sampleRate, frames: frames, channels: 2)
             edit("Freeze \(t.name)") { p in
@@ -2169,6 +2197,7 @@ final class Session: ObservableObject {
         guard t.frozenClipID == nil else { flash("UNFREEZE \(t.name) FIRST"); return }
         let frames = Int64(r.lengthBeats * 60 / max(project.tempo, 1) * engine.sampleRate)
         guard frames > 0 else { return }
+        guard beginRender("BOUNCING \(r.name.uppercased())") else { return }
         var live = project
         engine.collectPluginStates(into: &live)
         project = live
@@ -2178,11 +2207,10 @@ final class Session: ObservableObject {
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        flash("BOUNCING \(r.name.uppercased())…")
-        DispatchQueue.main.async { [self] in
-            guard engine.renderTrack(trackID, preRack: false, fromBeat: r.startBeats, frames: frames, to: url, using: solo, restore: live) else {
-                flash("BOUNCE FAILED"); return
-            }
+        engine.renderTrack(trackID, preRack: false, fromBeat: r.startBeats, frames: frames, to: url, using: solo, restore: live,
+                           progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
+            endRender()
+            guard ok else { try? FileManager.default.removeItem(at: url); flash("BOUNCE FAILED"); return }
             let clip = AudioClip(id: clipID, name: "\(r.name) BNC", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
             var newTrack = Track(name: "\(t.name) BNC", kind: .audio)
             newTrack.color = t.color
@@ -2219,6 +2247,7 @@ final class Session: ObservableObject {
             return
         }
         let frames = Int64((end - start) * 60 / max(project.tempo, 1) * engine.sampleRate)
+        guard beginRender("JOINING \(parts.count) REGIONS") else { return }
         var live = project
         engine.collectPluginStates(into: &live)
         project = live
@@ -2228,9 +2257,10 @@ final class Session: ObservableObject {
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        flash("JOINING…")
-        DispatchQueue.main.async { [self] in
-            guard engine.renderTrack(trackID, preRack: true, fromBeat: start, frames: frames, to: url, using: only, restore: live) else { flash("JOIN FAILED"); return }
+        engine.renderTrack(trackID, preRack: true, fromBeat: start, frames: frames, to: url, using: only, restore: live,
+                           progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
+            endRender()
+            guard ok else { try? FileManager.default.removeItem(at: url); flash("JOIN FAILED"); return }
             let clip = AudioClip(id: clipID, name: "\(parts[0].name) JOIN", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
             let joined = Region(kind: .audio, name: parts[0].name, startBeats: start, lengthBeats: end - start, audioClipID: clipID)
             edit("Join") { p in

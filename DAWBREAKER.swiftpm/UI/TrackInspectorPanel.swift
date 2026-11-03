@@ -105,7 +105,22 @@ struct TrackInspectorPanel: View {
         row("Velocity Offset") { notBuilt("Milestone 3") }
         row("Key Limit") { notBuilt("Milestone 3") }
         row("Velocity Limit") { notBuilt("Milestone 3") }
-        row("Freeze Mode") { notBuilt("Milestone 5 — Freeze") }
+        // Freeze renders after the plug-ins (Logic's "Post FX"); tap to freeze / unfreeze.
+        row("Freeze Mode") {
+            if track.kind == .audio || track.kind == .midi {
+                Button { session.toggleFreeze(track.id) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "snowflake").font(.system(size: 12, weight: .semibold))
+                        Text(track.frozenClipID != nil ? "Post FX · Frozen" : "Post FX · Freeze").font(.system(size: 15))
+                    }
+                    .foregroundStyle(track.frozenClipID != nil ? Color(red: 0.45, green: 0.75, blue: 1.0) : Hardware.cream)
+                }
+                .buttonStyle(.plain)
+                .disabled(session.renderJob != nil)
+            } else {
+                value("—")
+            }
+        }
         row("No Transpose") { notBuilt("Milestone 3") }
         row("No Reset") { notBuilt("Milestone 3") }
     }

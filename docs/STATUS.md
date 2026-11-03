@@ -39,11 +39,15 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 
 | # | Milestone | State |
 |---|-----------|-------|
-| 1 | Workstation shell, project/track model, transport, audio path, mixer; every track's RACK button opens its own empty eight-slot drawer | **Built, not yet run on a device** |
-| 2 | Vertical slice: gain/trim, EQ, compressor, tape processor, delay/reverb with real telemetry and animation; save/restore and reorder/bypass tests | Not started (TRIM exists) |
-| 3 | Instrument, MIDI and effect families from the catalogs; PIANO ROLL, STEP, LIBRARY | Not started |
-| 4 | Recording, editing, arrangement, AUv3 hosting, automation, rendering/export, TUNE, monitoring, Freeze/Bounce/Flatten/Commit, live mixing, recovery | Not started |
-| 5 | Profiling, on-device audio and visual tests, builds and screenshots, limitations list | Not started |
+Updated 2026-11-03 from what the code holds. The rows further down were written at Milestone 1 and are older.
+
+| # | Milestone | State |
+|---|-----------|-------|
+| 1 | Workstation shell, project/track model, transport, audio path, mixer; every track's RACK button opens its own empty eight-slot drawer | **Done** |
+| 2 | Vertical slice: gain/trim, EQ, compressor, tape processor, delay/reverb with real telemetry and animation; save/restore and reorder/bypass tests | **Done**: Red Clip, Console E, MS26, BreakBoss, PRISM EQ, 500-series modules, console EQ/dynamics. |
+| 3 | Instrument, MIDI and effect families from the catalogs; PIANO ROLL, STEP, LIBRARY | **Mostly done**: piano roll, BreakBoss step sequencer, internal MIDI FX, AUv3 instruments. Still to build: Library patches, loops, presets and favorites; MIDI Learn; the Inspector's transpose, velocity and limit rows. |
+| 4 | Recording, editing, arrangement, AUv3 hosting, automation, rendering/export, TUNE, monitoring, Freeze/Bounce/Flatten/Commit, live mixing, recovery | **Mostly done**: MIDI and audio recording, arrangement, AUv3, automation, Bounce/Dub export, Freeze/Bounce in Place/Join in the background, MONO check. Still to build: the Audio Editor (fades, stretch, Flex), Tuner/TUNE, Flashback Capture, Takes/Folders, MP3. |
+| 5 | Profiling, on-device audio and visual tests, builds and screenshots, limitations list | **In progress**: Tyrone is testing on the device and preparing release (2026-11-03). |
 
 ## What Milestone 1 contains
 
@@ -616,7 +620,7 @@ User: "the track freezes, for some reason pressing space bar doesnt play the tra
 - Fixes: `AudioEngine.ensureRunning()` (re-activates the audio session and starts the device). Called by Space / Play, on returning to the foreground, after every Freeze / Bounce / Join / song bounce, and on media-services reset. Display-clock watchdog: one second with no audio periods while the app is active → restart (at most every 2 s). Space on a stopped device starts it and plays (no more Stop-only presses).
 - VU meters: L and R needles now read their own side (they both showed the L+R average). Between audio periods the reading is held up to 0.15 s instead of feeding silence, so needles no longer sag or flicker with large buffers.
 - AUv3 readout (previous change): the parameter observer can fire from the audio thread very often; it now records under a lock and queues at most one main-thread hop, and read-only parameters (a plug-in's own meters) are ignored, so it can never flood the main thread.
-- Known limit: Freeze / Bounce / Join still render on the main thread, so the screen holds still until the render finishes (seconds for a long track).
+- ~~Known limit: Freeze / Bounce / Join still render on the main thread.~~ Fixed 2026-11-03: they now render in the background (see "Background renders" below).
 - Self-test: R VU (per-side RMS), R READOUT (one hop, preset loads show nothing). Hand check: play, switch to another audio app and back, press Space → plays; meters and the master / Projects VUs move with the audio.
 
 ## Efx Rack bar gets the ≡ full-screen grabber — NOT BUILT
@@ -697,3 +701,17 @@ User: "lets remove the rack efxs window, and make it a resize able popup window 
   - R STRIP COLLAPSE: fader length.
   - Two new manual checks: left edge, meters in the fader, collapse; and clips staying on their headers while docks open and close.
 - Not checked here: no Swift compiler in this environment, so the first compile is Codemagic's.
+
+## Background renders (Freeze, Bounce in Place, Join, Bounce Mix, Dub); master MONO check; Inspector Freeze row — NOT BUILT
+
+- Every offline render now runs on its own queue (`AudioEngine.runOffline`), so the screen keeps moving. While it runs, a card shows its name and the percentage (`RenderProgressCard` in `UI/RootView.swift`).
+- The card takes touches until the render finishes, and keyboard shortcuts wait. An edit mid-render would change what is being rendered.
+- The device stays paused during the render:
+  - The watchdog, `ensureRunning` and route-change restarts all leave it alone.
+  - Transport messages from the UI are dropped (`EngineMessage.isTransport`).
+  - The render's finish puts back the project, the playhead and play state, then restarts the device.
+- The render thread never frees old graph snapshots; the main thread's display tick does that. A failed render deletes its half-written file.
+- Master **MONO** now works. It sums the live output to mono (L+R)/2 for monitoring only; bounces stay stereo, and it isn't saved.
+- Inspector › More › **Freeze Mode** is now live ("Post FX · Freeze / Frozen"), with the same toggle as the header's Freeze key.
+- Self-test: R RENDER (two checks). Manual checks added for the four renders and for MONO.
+- Not checked here: no Swift compiler in this environment.

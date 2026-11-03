@@ -110,6 +110,8 @@ struct ShortcutLayer: View {
     }
 
     private func perform(_ s: Shortcut) {
+        // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
+        if session.renderJob != nil { return }
         if let when = s.notBuiltUntil {
             session.flash("\(s.name.uppercased()) — NOT BUILT YET (\(when.uppercased()))")
             return

@@ -569,7 +569,8 @@ final class GraphSnapshot {
     func render(frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64, monitorLevel: inout SmoothedValue,
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
-                outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil) {
+                outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
+                monoMonitor: Bool = false) {
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }
@@ -617,7 +618,10 @@ final class GraphSnapshot {
         let ml = m.left.pointer, mr = m.right.pointer
         for i in 0..<frames {
             let g = monitorLevel.step()
-            let a = ml[i] * g, b = mr[i] * g
+            var a = ml[i] * g, b = mr[i] * g
+            // MONO check on the master: what you hear is (L + R) / 2 on both sides. Monitoring
+            // only; bounces and the meters are unchanged.
+            if monoMonitor { let s = (a + b) * 0.5; a = s; b = s }
             outL[i] = a.isFinite ? a : 0
             outR[i] = b.isFinite ? b : 0
         }

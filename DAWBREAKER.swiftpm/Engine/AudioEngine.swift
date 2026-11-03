@@ -58,6 +58,8 @@ final class AudioEngine {
     private var loopStartFrames: Int64 = 0
     private var loopEndFrames: Int64 = 0
     private var monitorLevel = SmoothedValue(0.9)
+    /// Audio thread. The master's MONO check (live output only; offline renders stay stereo).
+    private var monoMonitor = false
 
     // Telemetry publish (guarded by telemetryLock).
     private let telemetryLock = RealtimeLock()
@@ -416,11 +418,13 @@ final class AudioEngine {
     @discardableResult
     func ensureRunning() -> Bool {
         if avEngine.isRunning { return true }
+        if offlineRenderActive { return false }      // paused on purpose; the render restarts it
         restartAfterConfigurationChange()
         return avEngine.isRunning
     }
 
     private func restartAfterConfigurationChange() {
+        guard !offlineRenderActive else { return }  // the render's finish restarts the device
         let session = AVAudioSession.sharedInstance()
         let newRate = session.sampleRate > 0 ? session.sampleRate : sampleRate
         let rateChanged = abs(newRate - sampleRate) > 0.5
@@ -805,11 +809,27 @@ final class AudioEngine {
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
         case monitorLevel(Double)
+        case monitorMono(Bool)
+
+        /// Messages that move the song position or start / stop it.
+        var isTransport: Bool {
+            switch self {
+            case .play, .stop, .returnToStart, .locate, .record, .recordFrom: return true
+            default: return false
+            }
+        }
     }
 
     /// Main thread. Never blocks the audio thread; the audio thread may skip a block if it
     /// finds the lock busy, which only delays the change by one block.
     func post(_ message: EngineMessage) {
+        // An offline render owns the transport; a stray Space or locate would move it mid-render.
+        if offlineRenderActive, message.isTransport { return }
+        enqueue(message)
+    }
+
+    /// Main thread. `post` without the render gate (the render's own transport moves).
+    private func enqueue(_ message: EngineMessage) {
         mailboxLock.withLock {
             if mailboxCount == mailbox.count {
                 // Full: drop the oldest. The next UI tick re-sends current values.
@@ -890,6 +910,8 @@ final class AudioEngine {
             loopEndFrames = Int64(end * 60 / tempo * sampleRate)
         case let .monitorLevel(v):
             monitorLevel.set(v)
+        case let .monitorMono(on):
+            monoMonitor = on
         }
     }
 
@@ -929,7 +951,7 @@ final class AudioEngine {
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
-                        outL: outL + offset, outR: outR + offset)
+                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor)
             renderMetronome(frames: n, outL: outL + offset, outR: outR + offset)
             advanceTransport(frames: n)
             offset += n
@@ -949,82 +971,120 @@ final class AudioEngine {
         if load >= 1 { dspOverloads &+= 1 }
     }
 
-    /// Main thread. Bounce: stops the device, renders the song from the start through every
-    /// track, rack, bus and the master rack (effects included) into a 24-bit WAV, then puts the
-    /// transport back and restarts the device. Returns false if the file could not be written.
-    func bounce(to url: URL, frames totalFrames: Int64, progress: (Double) -> Void) -> Bool {
-        let wasPlaying = playing
-        let resumeAt = positionFrames
-        avEngine.pause()
-        post(.stop); post(.locate(beats: 0)); post(.play)
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(AudioEngine.maximumFrames)),
-              let file = try? AVAudioFile(forWriting: url, settings: [
-                  AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-                  AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
-              let data = buffer.floatChannelData else {
-            post(.stop); ensureRunning(); return false
-        }
-        var done: Int64 = 0
-        while done < totalFrames {
-            let n = Int(min(Int64(AudioEngine.maximumFrames), totalFrames - done))
-            renderOffline(frames: n, outL: data[0], outR: data[1])
-            buffer.frameLength = AVAudioFrameCount(n)
-            try? file.write(from: buffer)
-            done += Int64(n)
-            progress(Double(done) / Double(totalFrames))
-        }
-        post(.stop)
-        post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
-        if wasPlaying { post(.play) }
-        ensureRunning()
-        return true
+    // MARK: Offline renders (Bounce, Freeze, Bounce in Place, Join)
+
+    /// The open WAV of a background render (a class, so the render queue can close it).
+    private final class OfflineWriter {
+        var file: AVAudioFile?
+        init(_ file: AVAudioFile) { self.file = file }
+    }
+
+    /// Main thread. True while a bounce / freeze / join renders on `renderQueue`. Meanwhile the
+    /// device stays paused (nothing restarts it), and transport messages from the UI are dropped
+    /// so the render owns the song position.
+    private(set) var offlineRenderActive = false
+    private let renderQueue = DispatchQueue(label: "DAWBREAKER.offline-render", qos: .userInitiated)
+
+    /// Main thread. Bounce: pauses the device, renders the song from the start through every
+    /// track, rack, bus and the master rack (effects included) into a 24-bit WAV OFF the main
+    /// thread (the screen keeps moving), then puts the transport back and restarts the device.
+    /// `progress` and `completion` arrive on the main thread; completion gets false if the file
+    /// could not be written or another render is running.
+    func bounce(to url: URL, frames totalFrames: Int64, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
+        runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: url,
+                   using: nil, restore: nil, progress: progress, completion: completion)
     }
 
     /// Main thread. One track's sound, from `fromBeat` for `totalFrames`, into a 24-bit stereo
     /// WAV at `url`: after its plug-ins (Freeze, Bounce in Place) or its source alone (`preRack`,
-    /// for joining audio). Fader, pan, mute and sends are not in it. `project` (optional) is
+    /// for joining audio). Fader, pan, mute and sends are not in it. `renderProject` (optional) is
     /// rendered instead of the live one, e.g. with the other regions muted; the live project is
-    /// put back afterwards. The device pauses meanwhile, like the mix bounce.
+    /// put back afterwards. Renders off the main thread, like the mix bounce.
     func renderTrack(_ trackID: UUID, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
-                     using renderProject: Project? = nil, restore liveProject: Project? = nil) -> Bool {
+                     using renderProject: Project? = nil, restore liveProject: Project? = nil,
+                     progress: @escaping (Double) -> Void = { _ in }, completion: @escaping (Bool) -> Void) {
+        runOffline(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
+                   using: renderProject, restore: liveProject, progress: progress, completion: completion)
+    }
+
+    /// Main thread. The shared body of every offline render. The device is paused first, so
+    /// the render queue is the only thread running the graph (it plays the audio thread's part:
+    /// snapshot adoption, mailbox, transport). Everything that touches the session or AVAudioEngine
+    /// happens back on the main thread.
+    private func runOffline(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+                            using renderProject: Project?, restore liveProject: Project?,
+                            progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
+        guard !offlineRenderActive else { completion(false); return }
         let wasPlaying = playing
-        let resumeAt = positionFrames
+        let resumeBeats = Double(positionFrames) / sampleRate * tempo / 60
+        offlineRenderActive = true
         avEngine.pause()
         if let renderProject { apply(renderProject) }
-        post(.stop); post(.locate(beats: fromBeat)); post(.play)
+        enqueue(.stop); enqueue(.locate(beats: fromBeat)); enqueue(.play)
+
+        let finish: (Bool) -> Void = { [weak self] ok in
+            guard let self else { completion(ok); return }
+            self.enqueue(.stop)
+            if let liveProject { self.apply(liveProject) }
+            self.enqueue(.locate(beats: resumeBeats))
+            if wasPlaying { self.enqueue(.play) }
+            self.offlineRenderActive = false
+            self.ensureRunning()
+            completion(ok)
+        }
+
         let block = AudioEngine.maximumFrames
-        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
+        guard totalFrames > 0,
+              let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)),
-              let file = try? AVAudioFile(forWriting: url, settings: [
+              let opened = try? AVAudioFile(forWriting: url, settings: [
                   AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
                   AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
               let data = buffer.floatChannelData else {
-            post(.stop); if let liveProject { apply(liveProject) }; ensureRunning(); return false
+            finish(false); return
         }
-        let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
-        defer { mixL.deallocate(); mixR.deallocate() }
-        var done: Int64 = 0
-        while done < totalFrames {
-            let n = Int(min(Int64(block), totalFrames - done))
-            data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
-            renderOffline(frames: n, outL: mixL, outR: mixR,
-                          capture: CaptureTap(channelID: trackID, preRack: preRack, left: data[0], right: data[1]))
-            buffer.frameLength = AVAudioFrameCount(n)
-            try? file.write(from: buffer)
-            done += Int64(n)
+        // Held only through this box, and let go on the render queue, so the WAV is closed
+        // (header written) before completion runs.
+        let writer = OfflineWriter(opened)
+        progress(0)
+        renderQueue.async { [self] in
+            let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
+            var done: Int64 = 0
+            var lastPercent = -1
+            var ok = true
+            while done < totalFrames {
+                let n = Int(min(Int64(block), totalFrames - done))
+                if let trackID {
+                    data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
+                    renderOffline(frames: n, outL: mixL, outR: mixR,
+                                  capture: CaptureTap(channelID: trackID, preRack: preRack, left: data[0], right: data[1]),
+                                  freeRetired: false)
+                } else {
+                    renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
+                }
+                buffer.frameLength = AVAudioFrameCount(n)
+                do { try writer.file?.write(from: buffer) } catch { ok = false; break }
+                done += Int64(n)
+                let fraction = Double(done) / Double(totalFrames)
+                let percent = Int(fraction * 100)
+                if percent != lastPercent {
+                    lastPercent = percent
+                    DispatchQueue.main.async { progress(fraction) }
+                }
+            }
+            mixL.deallocate(); mixR.deallocate()
+            writer.file = nil
+            let result = ok
+            DispatchQueue.main.async { finish(result) }
         }
-        post(.stop)
-        if let liveProject { apply(liveProject) }
-        post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
-        if wasPlaying { post(.play) }
-        ensureRunning()
-        return true
     }
 
     /// Renders without an audio device, for the self-test and the bounce. Same
     /// steps as the realtime path, in blocks of `maximumFrames`.
-    func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil) {
+    /// `freeRetired` false (the background render) leaves old snapshots for the main thread's
+    /// display tick to free, so plug-ins are never released off the main thread.
+    func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
+                       freeRetired: Bool = true) {
         var offset = 0
         while offset < frames {
             adoptPendingSnapshot()
@@ -1044,7 +1104,7 @@ final class AudioEngine {
             }
             offset += n
         }
-        drainRetired()
+        if freeRetired { drainRetired() }
     }
 
     /// Audio thread.

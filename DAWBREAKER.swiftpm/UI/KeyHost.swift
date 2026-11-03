@@ -228,6 +228,8 @@ struct KeyHost: UIViewRepresentable {
 
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             trackModifiers(presses, down: true)
+            // A background render (Freeze / Bounce / Join) owns the transport and the graph.
+            if session?.renderJob != nil { super.pressesBegan(presses, with: event); return }
             // Fallback for Space and Return/Enter: if a focused control swallowed the key command,
             // the raw key still drives the transport.
             for press in presses {
