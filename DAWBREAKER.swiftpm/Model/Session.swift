@@ -1671,10 +1671,12 @@ final class Session: ObservableObject {
 
     static let tempoRange: ClosedRange<Double> = 20...400
 
-    func setTempo(_ tempo: Double) {
+    /// `announce: false` keeps the control bar's display as it is (the Tap to Tempo pop-up shows
+    /// the number itself and hangs from the display, so the display must not blank under it).
+    func setTempo(_ tempo: Double, announce: Bool = true) {
         let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
         edit("Tempo") { $0.tempo = t }
-        showReadout(nil, "Tempo", Self.tempoText(t))
+        if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
     }
 
     /// "97.3 BPM", or "120 BPM" when there is no decimal (as the top bar shows it).
@@ -1698,17 +1700,39 @@ final class Session: ObservableObject {
 
     /// TAP: the tempo of your taps (the average of the last eight intervals). A pause of more
     /// than two seconds starts a new count.
-    private var tapTimes: [TimeInterval] = []
+    /// `announce: false` (the Tap to Tempo pop-up) skips the toast and the display readout; the
+    /// pop-up shows the count and the tempo itself.
+    private(set) var tapTimes: [TimeInterval] = []
     @discardableResult
-    func tapTempo(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Double? {
-        if let last = tapTimes.last, time - last > 2 { tapTimes.removeAll() }
+    func tapTempo(at time: TimeInterval = ProcessInfo.processInfo.systemUptime, announce: Bool = true) -> Double? {
+        if let last = tapTimes.last, time - last > Self.tapResetGap { tapTimes.removeAll() }
         tapTimes.append(time)
         if tapTimes.count > 9 { tapTimes.removeFirst(tapTimes.count - 9) }
-        guard tapTimes.count >= 2 else { flash("TAP AGAIN…"); return nil }
+        guard tapTimes.count >= 2 else { if announce { flash("TAP AGAIN…") }; return nil }
         let intervals = zip(tapTimes.dropFirst(), tapTimes).map { $0 - $1 }
         let bpm = 60 / (intervals.reduce(0, +) / Double(intervals.count))
-        setTempo(bpm)
+        setTempo(bpm, announce: announce)
         return project.tempo
+    }
+
+    /// A pause longer than this (seconds) starts a new tap count.
+    static let tapResetGap: TimeInterval = 2
+
+    /// How many taps the current count holds (0 once a pause has started a new count).
+    func tapCount(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Int {
+        guard let last = tapTimes.last, time - last <= Self.tapResetGap else { return 0 }
+        return tapTimes.count
+    }
+
+    /// Forget the taps (the pop-up closing), so the next visit starts a fresh count.
+    func resetTapTempo() { tapTimes.removeAll() }
+
+    /// A typed tempo: "128", "97.3" or "97,3"; nil when it isn't a number. Clamped to 20…400.
+    static func parseTempo(_ text: String) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "BPM", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
+        guard let v = Double(cleaned), v.isFinite else { return nil }
+        return min(max(v, tempoRange.lowerBound), tempoRange.upperBound)
     }
 
     func setKey(root: Int, minor: Bool) {

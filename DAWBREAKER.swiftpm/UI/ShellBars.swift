@@ -93,8 +93,8 @@ struct TopBar: View {
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10)
                 divider
-                // BPM: a horizontal slider right in the display (user's call: no pop-up, no
-                // buttons). Drag left / right to slow down / speed up.
+                // BPM: a horizontal slider right in the display. Drag left / right to slow down /
+                // speed up; tap it for the Tap to Tempo pop-up (Tyrone, 2026-11-03).
                 TempoSlider()
                     .padding(.horizontal, 6)
                 divider
@@ -332,11 +332,16 @@ private struct TwoSliderGlyph: View {
 /// 1 BPM (whole numbers while dragging; a decimal tempo moves by whole BPM from where it was),
 /// so a short drag is fine control and a long one sweeps the range. The engine follows while it
 /// moves; letting go is one undo step. The bar under the number shows where the tempo sits in
-/// 20…400 BPM. It stays inside the display's own box (nothing pops up over the screen).
+/// 20…400 BPM. A tap without moving (less than `tapSlop` points) opens the Tap to Tempo pop-up
+/// below the display, like Logic Pro for iPad; the display itself keeps its size.
 struct TempoSlider: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var dragStart: Double? = nil
+    @State private var showTapTempo = false
+
+    /// Movement (points) under which a touch is a tap, not a drag.
+    static let tapSlop: CGFloat = 4
 
     static let width: CGFloat = 88
     /// Points of drag per BPM.
@@ -373,23 +378,164 @@ struct TempoSlider: View {
         .frame(width: TempoSlider.width, height: 40)
         .background(RoundedRectangle(cornerRadius: 4).fill(dragStart == nil ? Color.clear : Color.white.opacity(0.08)))
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 2)
+        // One gesture decides tap vs drag, so the two never fight: a touch that never travels
+        // `tapSlop` points is a tap (pop-up); past that it drags the tempo.
+        .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
-                let start = dragStart ?? t
-                if dragStart == nil { dragStart = start }
+                if dragStart == nil {
+                    guard abs(g.translation.width) >= TempoSlider.tapSlop || abs(g.translation.height) >= TempoSlider.tapSlop else { return }
+                    dragStart = t
+                }
+                guard let start = dragStart else { return }
                 let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
                 if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
             }
             .onEnded { _ in
+                if dragStart == nil { showTapTempo = true; return }
                 dragStart = nil
                 session.setTempoLive(session.project.tempo, commit: true, announce: false)
             })
+        .popover(isPresented: $showTapTempo, arrowEdge: .bottom) {
+            TapTempoPanel().environmentObject(session).paletteScene()
+        }
         .accessibilityElement()
         .accessibilityLabel("Tempo")
         .accessibilityValue(Session.tempoText(t))
+        .accessibilityHint("Drag to change. Double-tap for Tap to Tempo.")
+        .accessibilityAction { showTapTempo = true }
         .accessibilityAdjustableAction { dir in
             session.setTempo(t + (dir == .increment ? 1 : -1))
         }
+    }
+}
+
+
+// MARK: - Tap to Tempo pop-up (tap the BPM in the display)
+
+/// Logic Pro for iPad's tempo pop-up: the tempo large, a big Tap to Tempo pad (tap in time;
+/// the average of the last eight gaps becomes the tempo, a 2 s pause starts a new count),
+/// −1 / −0.1 / +0.1 / +1 nudges, ½× / 2×, and a field to type a tempo. Every change is one
+/// undo step and the engine follows at once. Flat palette surfaces, no glow.
+struct TapTempoPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @State private var entry = ""
+    @State private var taps = 0
+    @State private var padLit = false
+    @State private var invalidEntry = false
+    @FocusState private var entryFocused: Bool
+
+    static let width: CGFloat = 340
+
+    var body: some View {
+        let t = session.project.tempo
+        VStack(spacing: 12) {
+            // The tempo, large.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t))
+                    .font(.system(size: 40, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .lineLimit(1).fixedSize()
+                Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Analog.navyGlass))
+            .accessibilityElement(children: .combine)
+
+            // The pad. Fires on touch-down so the tap lands where the finger hits, not on lift.
+            VStack(spacing: 4) {
+                Text("TAP TO TEMPO").font(.system(size: 20, weight: .heavy)).kerning(2)
+                Text(tapHint).font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .opacity(0.75)
+            }
+            .foregroundStyle(padLit ? Hardware.accent : Hardware.accentInk)
+            .frame(maxWidth: .infinity)
+            .frame(height: 120)
+            .background(RoundedRectangle(cornerRadius: 8).fill(padLit ? Hardware.accentInk : Hardware.accent))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !padLit { tap() } }
+                .onEnded { _ in padLit = false })
+            .accessibilityElement()
+            .accessibilityLabel("Tap to Tempo")
+            .accessibilityValue(tapHint)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { tap(); padLit = false }
+
+            // Nudges.
+            HStack(spacing: 6) {
+                step("−1") { set(t - 1) }
+                step("−0.1") { set(t - 0.1) }
+                step("+0.1") { set(t + 0.1) }
+                step("+1") { set(t + 1) }
+            }
+            HStack(spacing: 6) {
+                step("½×") { set(t / 2) }
+                step("2×") { set(t * 2) }
+            }
+
+            // Type a tempo.
+            HStack(spacing: 6) {
+                TextField("BPM", text: $entry)
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 15, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 44)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.glass))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(invalidEntry ? Analog.recordRed : Color.clear, lineWidth: 1.5))
+                    .focused($entryFocused)
+                    .paletteFocusRing(entryFocused, corner: 5)
+                    .onSubmit(applyEntry)
+                    .onChange(of: entry) { _ in invalidEntry = false }
+                    .accessibilityLabel("Type a tempo")
+                HardwareKey(title: "SET", highlighted: true, width: 72, height: 44, tint: Hardware.accent, action: applyEntry)
+            }
+        }
+        .padding(16)
+        .frame(width: TapTempoPanel.width)
+        .background(Hardware.popover.ignoresSafeArea())
+        .onAppear { entry = Self.entryText(session.project.tempo); session.resetTapTempo() }
+        .onDisappear { session.resetTapTempo() }
+    }
+
+    /// "TAP IN TIME", "TAP AGAIN…", then "8 TAPS".
+    private var tapHint: String {
+        switch taps {
+        case 0: return "TAP IN TIME"
+        case 1: return "TAP AGAIN…"
+        default: return "\(taps) TAPS"
+        }
+    }
+
+    private func tap() {
+        padLit = true
+        if session.tapTempo(announce: false) != nil { entry = Self.entryText(session.project.tempo) }
+        taps = session.tapCount()
+    }
+
+    private func set(_ bpm: Double) {
+        session.setTempo(bpm, announce: false)
+        entry = Self.entryText(session.project.tempo)
+    }
+
+    private func applyEntry() {
+        guard let v = Session.parseTempo(entry) else { invalidEntry = true; return }
+        set(v)
+        entryFocused = false
+    }
+
+    /// The field's text for a tempo: "120" or "97.3".
+    static func entryText(_ t: Double) -> String {
+        t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t)
+    }
+
+    private func step(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 14, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(PaletteRaised(corner: 5))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

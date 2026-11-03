@@ -78,7 +78,7 @@ enum SelfTest {
         "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
         "Every clip (MIDI and audio): drag its start / end grabber to resize; ⌥-drag a MIDI clip's edge to stretch its notes",
         "Editor / Mixer bar: tap the ≡ grabber for full screen, tap again to get every window back",
-        "BPM in the top bar → tempo panel: slider, TAP (tap in time), ±1 / ±0.1, ½× / 2×, type a value",
+        "BPM in the top bar: drag left / right changes the tempo; a plain tap opens the Tap to Tempo pop-up (tap the pad in time → tempo follows, count shows; −1 / −0.1 / +0.1 / +1, ½× / 2×, type a value + SET); the display keeps its size and the whole position still shows",
         "B strip › Sends: each SEND knob turns and moves the send; the strip's ✕ closes it (never adds an aux)",
         "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
@@ -1047,6 +1047,18 @@ enum SelfTest {
         check(tapped == 120, "R TEMPO: taps every 0.5 s must give 120 BPM (got \(tapped ?? -1))")
         _ = s.tapTempo(at: 110); let restarted = s.tapTempo(at: 110.75)
         check(restarted == 80, "R TEMPO: a pause must start a new tap count (0.75 s taps → 80 BPM, got \(restarted ?? -1))")
+        // Tap to Tempo pop-up: the count it shows, typed values, quiet taps.
+        s.resetTapTempo()
+        _ = s.tapTempo(at: 200, announce: false); _ = s.tapTempo(at: 200.6, announce: false)
+        check(s.tapCount(at: 200.7) == 2, "R TAP TO TEMPO: the pop-up must count the taps")
+        check(s.tapCount(at: 203) == 0, "R TAP TO TEMPO: a 2 s pause must show a fresh count")
+        check(s.project.tempo == 100, "R TAP TO TEMPO: 0.6 s taps must give 100 BPM (got \(s.project.tempo))")
+        s.resetTapTempo()
+        check(s.tapCount(at: 200.7) == 0, "R TAP TO TEMPO: closing the pop-up must forget the taps")
+        check(Session.parseTempo("128") == 128 && Session.parseTempo(" 97,3 ") == 97.3 && Session.parseTempo("90 bpm") == 90,
+              "R TAP TO TEMPO: typed tempos must read as numbers (comma decimals, BPM suffix)")
+        check(Session.parseTempo("abc") == nil && Session.parseTempo("") == nil, "R TAP TO TEMPO: a typed non-number must be refused")
+        check(Session.parseTempo("5") == 20 && Session.parseTempo("999") == 400, "R TAP TO TEMPO: typed tempos must clamp to 20…400")
         s.setTempo(1000)
         check(s.project.tempo == 400, "R TEMPO: tempo must stop at 400 BPM")
         s.setTempoLive(97.3, commit: false); s.setTempoLive(97.3, commit: true)

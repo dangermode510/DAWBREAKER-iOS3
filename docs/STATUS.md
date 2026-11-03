@@ -5,6 +5,18 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Tap to Tempo pop-up on the BPM (2026-11-03, Tyrone)
+
+- Tapping the BPM in the top bar's display now opens a small **Tap to Tempo** pop-up below it, like Logic Pro for iPad (`TapTempoPanel` in `UI/ShellBars.swift`). Dragging the BPM left / right still changes the tempo as before: one gesture tells them apart (a touch that moves less than 4 pt is a tap), so they never fight.
+- The pop-up holds:
+  - the tempo, large;
+  - a big **TAP TO TEMPO** pad. It fires on touch-down, and the average of the last eight gaps between taps becomes the tempo. A pause over 2 s starts a new count. The pad shows TAP IN TIME, TAP AGAIN…, then the number of taps;
+  - −1 / −0.1 / +0.1 / +1 nudges and ½× / 2×;
+  - a field to type a tempo ("128", "97.3", "97,3" or "90 BPM") with SET. A non-number gets a red edge and changes nothing. Values clamp to 20…400.
+- Every change is one undo step and the engine follows at once. While the pop-up is open, the display does not blank to the "Tempo" readout, so the pop-up stays anchored to a visible number. Taps are forgotten when it closes.
+- The transport display keeps the size it has, so the full BAR:BEAT:TICK still shows. The pop-up is the standard iPad popover, the only thing drawn over the screen here, and it closes on a tap outside.
+- Self-test: tap count, pause reset, reset on close, typed-value parsing and clamping. The manual-check list has the new BPM line.
+
 ## Settings window: App Settings and Project Settings (2026-11-03, Tyrone)
 
 - The top bar's settings key is now a wrench. It opens a pop-up window over the workspace with **App Settings / Project Settings** tabs at the top centre and an ✕ at the top right. Tapping outside the window, Esc or ⌘W also closes it. A sidebar on the left picks the page, and the page scrolls on the right (`UI/SettingsWindow.swift`). Built from Tyrone's 16 + 4 screenshots, drawn in DAWBREAKER's palette with the app-drawn menus. Everything the old Audio sheet held moved into the new pages: the palette picker and knob values (App › View), the engine status (App › Audio › General), the buffer size (App › Audio › Devices), self-test and keyboard shortcuts (App › General), New / Open project (Project › General), and MIDI status (App › MIDI).
