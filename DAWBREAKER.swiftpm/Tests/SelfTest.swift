@@ -338,6 +338,11 @@ enum SelfTest {
         check(CEPanelLayout.faderY(for: 0) == 1723, "R CONSOLE E: fader 0 dB must sit on the printed 0 mark")
         check(abs(CEPanelLayout.faderDB(for: CEPanelLayout.faderY(for: -7.3)) - -7.3) < 0.05, "R CONSOLE E: fader must round-trip")
         check(CEPanelLayout.buttons.count == 20 && CEPanelLayout.knobs.count == 21, "R CONSOLE E: every printed knob (21) and key (20) must be wired")
+        // Bigger panels (user): 2.2× the fitted size in a 600-tall bay, never wider than the space.
+        let fit = 600 / ConsoleEPanelFace.size.height
+        check(abs(PanelZoom.scale(panel: ConsoleEPanelFace.size, in: CGSize(width: 2000, height: 600), zoom: 2.2) - fit * 2.2) < 1e-6
+              && PanelZoom.scale(panel: ConsoleEPanelFace.size, in: CGSize(width: 300, height: 600), zoom: 2.2) <= 300 / ConsoleEPanelFace.size.width + 1e-6,
+              "R CONSOLE E: Red Clip / Console E panels must draw 2.2× bigger, within the width they're given")
     }
 
     /// Console E in a chain: IN reads what the plug-ins before it send, OUT what it passes on.

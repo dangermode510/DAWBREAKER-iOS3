@@ -621,3 +621,9 @@ User: "copy an audio/midi efx, it remembers the plugin settings, and paste to an
 - Sends: hold a send card in Quick Track › Sends for Copy · Paste · Remove; hold + Send n to paste as a new send. The aux, level and pre/post go together. Pasting onto a track that already sends to that aux just sets that send (never two sends to one aux).
 - Code: `Model/FXClipboard.swift` (`Session.fxClipboard`, copy/paste funnel through `edit`), cards in `UI/QuickTrackView.swift`, drawer menu in `UI/RackDrawerView.swift`.
 - Self-test: R FX PASTE (settings and bypass carried, new instance, original untouched, Audio FX ↔ MIDI FX refused both ways, send aux/level/pre carried, no duplicate send). Hand check: load an AUv3 on track 1, change a knob in its window, Copy, Paste on track 2's + Audio FX, open it: same setting.
+
+## Red Clip and Console E panels much bigger — NOT BUILT
+User: "please make the text and the knobs on redclip and console e much bigger".
+- Both panels (in the Efx Rack and in their plug-in window) are drawn 2.2× bigger than "whole panel fits the height" (`PanelZoom`, `RedClipPanelFace.zoom`, `ConsoleEPanelFace.zoom`): every knob, key, printed label, readout and meter grows together, and the panel scrolls up/down to reach the rest. Never wider than the space it is given. In the rack each takes a 2.2× wider bay.
+- Knobs and the Console E fader still turn by dragging on them; drag on the panel between controls to scroll.
+- Self-test: R CONSOLE E (2.2× scale, width limit). Hand check: knobs still turn inside the scrolling panel.

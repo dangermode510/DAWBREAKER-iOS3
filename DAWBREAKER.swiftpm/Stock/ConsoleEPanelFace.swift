@@ -16,17 +16,21 @@ struct ConsoleEPanelFace: View {
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     static let size = CGSize(width: 793, height: 1983)
+    /// Drawn this much bigger than "whole panel fits the height" (user: "much bigger" text and
+    /// knobs); the panel fills the width it is given and scrolls up/down.
+    static let zoom: CGFloat = 2.2
 
     var body: some View {
         GeometryReader { geo in
-            let s = min(geo.size.width / Self.size.width, geo.size.height / Self.size.height)
-            CEPanel(model: model, meterState: model.meterState, scale: s)
-                .frame(width: Self.size.width, height: Self.size.height)
-                .scaleEffect(s, anchor: .topLeading)
-                .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
-                .frame(width: geo.size.width, height: geo.size.height)
+            let s = PanelZoom.scale(panel: Self.size, in: geo.size, zoom: Self.zoom)
+            ScrollView(.vertical, showsIndicators: true) {
+                CEPanel(model: model, meterState: model.meterState, scale: s)
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .scaleEffect(s, anchor: .topLeading)
+                    .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
         .onReceive(tick) { _ in
             if let m = meters.read() {
                 model.updateMeters(inputL: m.inputL, inputR: m.inputR, outputL: m.outputL, outputR: m.outputR,

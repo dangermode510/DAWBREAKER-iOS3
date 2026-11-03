@@ -17,17 +17,21 @@ struct RedClipPanelFace: View {
     private let sync = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     static let size = CGSize(width: 793, height: 1983)
+    /// How much bigger than "whole panel fits the height" the panel is drawn (user: "much
+    /// bigger" text and knobs). The panel fills the width it is given and scrolls up/down.
+    static let zoom: CGFloat = 2.2
 
     var body: some View {
         GeometryReader { geo in
-            let s = min(geo.size.width / Self.size.width, geo.size.height / Self.size.height)
-            RCPanel(face: face, params: params)
-                .frame(width: Self.size.width, height: Self.size.height)
-                .scaleEffect(s, anchor: .topLeading)
-                .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
-                .frame(width: geo.size.width, height: geo.size.height)
+            let s = PanelZoom.scale(panel: Self.size, in: geo.size, zoom: Self.zoom)
+            ScrollView(.vertical, showsIndicators: true) {
+                RCPanel(face: face, params: params)
+                    .frame(width: Self.size.width, height: Self.size.height)
+                    .scaleEffect(s, anchor: .topLeading)
+                    .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
         // Values the host or a preset wrote straight into shared memory show on the face.
         .onReceive(sync) { _ in params.syncFromShared() }
     }

@@ -101,3 +101,13 @@ enum StockCatalog {
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
     static func stock(of kind: PluginKind) -> [StockDescriptor] { all.filter { $0.kind == kind } }
 }
+
+/// Tall stock panels (Red Clip, Console E) drawn larger than "fits the height": `zoom` × the
+/// fitted size, but never wider than the space; whatever is taller scrolls.
+enum PanelZoom {
+    static func scale(panel: CGSize, in space: CGSize, zoom: CGFloat) -> CGFloat {
+        guard panel.width > 0, panel.height > 0, space.width > 0, space.height > 0 else { return 1 }
+        let fit = min(space.width / panel.width, space.height / panel.height)
+        return min(fit * zoom, space.width / panel.width)
+    }
+}
