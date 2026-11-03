@@ -19,10 +19,12 @@ import Foundation
 final class AudioEngine {
     static let maximumFrames = 4096
     static let bufferFrameChoices = [64, 128, 256, 512, 1024]
-    private static let bufferFramesKey = "DAWBREAKER.BufferFrames.v1"
-    /// Low-latency goal from the brief: 128 frames on supported hardware. Debug builds from
-    /// Swift Playgrounds run the DSP much slower than Release, so they start at 256.
-    static let defaultBufferFrames: Int = _isDebugAssertConfiguration() ? 256 : 128
+    /// v2: everyone starts again at 128 (user: "app needs to run ultra low latency at 128"),
+    /// whatever was saved before; a later choice in Settings is kept.
+    private static let bufferFramesKey = "DAWBREAKER.BufferFrames.v2"
+    /// 128 frames (2.7 ms at 48 kHz) on every build. Swift Playgrounds debug builds run the DSP
+    /// slower than Release; the DSP meter shows when that's too much.
+    static let defaultBufferFrames: Int = 128
 
     private let avEngine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
@@ -72,6 +74,16 @@ final class AudioEngine {
     private(set) var sampleRate: Double = 48000
     private(set) var health = EngineHealth()
     private var overruns = 0
+    // DSP load: render time ÷ the buffer's duration, measured on the audio thread every
+    // buffer (two clock reads, no locks). Whole-word fields the main thread reads ~1×/s.
+    private var dspLoadAverage: Float = 0
+    private var dspLoadPeak: Float = 0
+    private var dspOverloads = 0
+    private let ticksToSeconds: Double = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return Double(info.numer) / Double(info.denom) / 1_000_000_000
+    }()
 
     // Plug-ins (main thread owns the dictionary; the audio thread only sees units through
     // the snapshot). `midiInput` feeds the per-block event buffer below.
@@ -288,9 +300,12 @@ final class AudioEngine {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
             try session.setPreferredSampleRate(48000)
-            let frames = preferredBufferFrames
-            try session.setPreferredIOBufferDuration(Double(frames) / 48000)
             try session.setActive(true)
+            // The buffer in frames at the rate the hardware actually runs (44.1 kHz on some
+            // interfaces), asked for after activation so it isn't overridden.
+            let frames = preferredBufferFrames
+            let rate = session.sampleRate > 0 ? session.sampleRate : 48000
+            try session.setPreferredIOBufferDuration(Double(frames) / rate)
         } catch {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
@@ -439,6 +454,9 @@ final class AudioEngine {
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         health.requestedBufferFrames = preferredBufferFrames
         health.renderOverruns = overruns
+        health.dspLoad = Double(dspLoadAverage)
+        health.dspPeak = Double(dspLoadPeak)
+        health.dspOverloads = dspOverloads
         health.snapshotGeneration = generation
         health.running = avEngine.isRunning
         if avEngine.isRunning { health.statusText = "Running" }
@@ -875,6 +893,8 @@ final class AudioEngine {
 
     /// Audio thread.
     private func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) {
+        let started = mach_absolute_time()
+        defer { measureLoad(started: started, frames: frameCount) }
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard buffers.count >= 2,
               let outL = buffers[0].mData?.assumingMemoryBound(to: Float.self),
@@ -912,6 +932,17 @@ final class AudioEngine {
         }
 
         publishTelemetry(snap)
+    }
+
+    /// Audio thread. How much of the buffer's time this render took. Over 100 % the device
+    /// missed its deadline: a click or "static" in the output.
+    @inline(__always) private func measureLoad(started: UInt64, frames: Int) {
+        guard frames > 0, sampleRate > 0 else { return }
+        let seconds = Double(mach_absolute_time() &- started) * ticksToSeconds
+        let load = Float(seconds / (Double(frames) / sampleRate))
+        dspLoadAverage += (load - dspLoadAverage) * 0.02          // ~50 buffers
+        dspLoadPeak = max(load, dspLoadPeak * 0.999)               // falls slowly
+        if load >= 1 { dspOverloads &+= 1 }
     }
 
     /// Main thread. Bounce: stops the device, renders the song from the start through every

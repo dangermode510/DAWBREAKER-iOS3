@@ -627,3 +627,12 @@ User: "please make the text and the knobs on redclip and console e much bigger".
 - Both panels (in the Efx Rack and in their plug-in window) are drawn 2.2× bigger than "whole panel fits the height" (`PanelZoom`, `RedClipPanelFace.zoom`, `ConsoleEPanelFace.zoom`): every knob, key, printed label, readout and meter grows together, and the panel scrolls up/down to reach the rest. Never wider than the space it is given. In the rack each takes a 2.2× wider bay.
 - Knobs and the Console E fader still turn by dragging on them; drag on the panel between controls to scroll.
 - Self-test: R CONSOLE E (2.2× scale, width limit). Hand check: knobs still turn inside the scrolling panel.
+
+## Ultra-low latency at 128, DSP meter, static — NOT BUILT
+User: "app needs to run ultra low latency at 128" / "like 2% at 128" / "im hearing a lot of static".
+- Buffer: 128 frames (2.7 ms at 48 kHz) is the default on every build now, Swift Playgrounds included (was 256 there). Saved choices start over at 128 once (key v2); Settings still offers 64…1024. The buffer is requested in frames at the rate the hardware really runs (44.1 kHz interfaces got the wrong size) and after the session is active, so iOS doesn't override it.
+- DSP meter: the audio thread times every render (two clock reads, no locks) against the buffer's duration. Top bar shows "DSP x %" (green < 40 %, amber < 70 %, red above or when the peak nears 100 %) with the buffer size, and a count of missed buffers. Settings shows DSP LOAD (average and peak) and MISSED BUFFERS. A missed buffer is exactly what "static" / clicks are, so this tells us whether the static is CPU.
+- Render path trimmed: the pan law (cos + sin) is computed once per block when pan is at rest instead of twice per sample on every channel; trim at 0 dB skips its loop. Master output turns NaN / infinity from a misbehaving plug-in into silence instead of noise.
+- Not measured here: the 2 % target needs the iPad (no device or Xcode in this environment). Read DSP x % in the top bar with the user's project at 128. Third-party AUv3s run out of process and usually cost the most; Swift Playgrounds debug builds run the DSP several times slower than the Codemagic Release build, so judge 2 % on the Release build.
+- Possible static sources still to rule out on the device if the DSP meter stays low: input monitoring with the mic and speaker (feedback), Bluetooth output (forces big buffers), clipping above 0 dBFS on the master.
+- Self-test: R LATENCY (128 default, pan law in the fast path).

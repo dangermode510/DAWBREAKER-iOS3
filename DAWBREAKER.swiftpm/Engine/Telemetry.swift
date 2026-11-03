@@ -114,6 +114,11 @@ struct EngineHealth {
     var bufferMilliseconds: Double = 0
     var requestedBufferFrames: Int = 0
     var renderOverruns: Int = 0
+    /// Audio-thread load: share of each buffer's time spent rendering (0.02 = 2 %), its
+    /// slowly falling peak, and how many buffers missed their deadline (heard as clicks).
+    var dspLoad: Double = 0
+    var dspPeak: Double = 0
+    var dspOverloads: Int = 0
     var snapshotGeneration: Int = 0
     var running = false
     var statusText = "Audio stopped"

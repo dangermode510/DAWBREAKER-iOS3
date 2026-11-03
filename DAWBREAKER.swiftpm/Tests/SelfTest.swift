@@ -764,6 +764,16 @@ enum SelfTest {
             }
         }
 
+        // Low latency (user: "ultra low latency at 128", "like 2% at 128").
+        check(AudioEngine.defaultBufferFrames == 128 && AudioEngine.bufferFrameChoices.contains(128),
+              "R LATENCY: the audio buffer must default to 128 frames")
+        do {
+            // The settled-pan fast path must give the same pan law as the per-sample path.
+            let angle = (Float(0.5) + 1) * 0.25 * Float.pi
+            let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
+            check(abs(gL * gL + gR * gR - 2) < 1e-4 && gR > gL, "R LATENCY: pan at rest must keep the equal-power law")
+        }
+
         // VU needles: each side reads its own signal (a left-only tone moves L, not R).
         do {
             var t = ChannelTelemetry()

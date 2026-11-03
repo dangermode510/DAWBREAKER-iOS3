@@ -139,6 +139,7 @@ struct TopBar: View {
                             .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
                     }.frame(width: 56, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
+                DSPLoadLamp(health: clock.health)
             }
             .padding(5).background(GraphitePanel(screws: false))
 
@@ -376,5 +377,25 @@ struct ControlBarReadout<Position: View>: View {
             }
         .animation(.easeOut(duration: 0.15), value: readout.title)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - DSP load (top bar)
+
+/// The audio thread's load at the current buffer ("DSP 2 %"), green / amber / red, and the
+/// buffer size under it. Red, or a count of missed buffers, means clicks or static.
+struct DSPLoadLamp: View {
+    let health: EngineHealth
+    var body: some View {
+        let pct = health.dspLoad * 100
+        let color: Color = health.dspPeak >= 0.9 || pct >= 70 ? Analog.recordRed : pct >= 40 ? Analog.vocalAmber : Analog.midiGreen
+        VStack(spacing: 2) {
+            Text(String(format: pct < 10 ? "DSP %.1f%%" : "DSP %.0f%%", pct)).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(color)
+            Text(health.dspOverloads > 0 ? "\(health.bufferFrames) · \(health.dspOverloads)✕" : "\(health.bufferFrames) FR")
+                .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Color.white.opacity(0.6))
+        }
+        .frame(width: 70, height: 44)
+        .accessibilityLabel("DSP load")
+        .accessibilityValue(String(format: "%.1f percent at %d frames, %d missed buffers", pct, health.bufferFrames, health.dspOverloads))
     }
 }

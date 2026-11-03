@@ -370,10 +370,12 @@ final class ChannelNode {
     /// latency-aligned for free.
     @inline(__always) func renderRack(slots: [SlotNode?], frames: Int) {
         let l = left.pointer, r = right.pointer
-        for i in 0..<frames {
-            let g = trim.step()
-            l[i] *= g
-            r[i] *= g
+        if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
+            for i in 0..<frames {
+                let g = trim.step()
+                l[i] *= g
+                r[i] *= g
+            }
         }
         let block = StereoBlock(left: l, right: r, frames: frames)
         if consoleActive {
@@ -392,18 +394,33 @@ final class ChannelNode {
         let l = left.pointer, r = right.pointer
         let shouldSound = !mute && (!soloActive || solo || kind == .master)
         audible.set(shouldSound ? 1 : 0)
-        for i in 0..<frames {
-            telemetry.accumulatePre(l[i], r[i])
-            let g = fader.step() * audible.step()
-            let p = pan.step()
-            let angle = (p + 1) * 0.25 * Float.pi
-            let gL = cosf(angle) * 1.41421356
-            let gR = sinf(angle) * 1.41421356
-            let a = l[i] * g * gL
-            let b = r[i] * g * gR
-            l[i] = a
-            r[i] = b
-            telemetry.accumulate(a, b)
+        if pan.isSettled {
+            // Pan at rest (almost always): the pan law once per block, not cos/sin per sample.
+            let angle = (pan.current + 1) * 0.25 * Float.pi
+            let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
+            for i in 0..<frames {
+                telemetry.accumulatePre(l[i], r[i])
+                let g = fader.step() * audible.step()
+                let a = l[i] * g * gL
+                let b = r[i] * g * gR
+                l[i] = a
+                r[i] = b
+                telemetry.accumulate(a, b)
+            }
+        } else {
+            for i in 0..<frames {
+                telemetry.accumulatePre(l[i], r[i])
+                let g = fader.step() * audible.step()
+                let p = pan.step()
+                let angle = (p + 1) * 0.25 * Float.pi
+                let gL = cosf(angle) * 1.41421356
+                let gR = sinf(angle) * 1.41421356
+                let a = l[i] * g * gL
+                let b = r[i] * g * gR
+                l[i] = a
+                r[i] = b
+                telemetry.accumulate(a, b)
+            }
         }
         telemetry.finishBlock()
     }
@@ -595,11 +612,14 @@ final class GraphSnapshot {
         m.renderRack(slots: master.slots, frames: frames)
         m.renderFaderAndPan(frames: frames, soloActive: false)
 
+        // A plug-in that blows up (NaN / infinity) must not reach the speakers as noise or
+        // stick the device: anything non-finite leaves as silence.
         let ml = m.left.pointer, mr = m.right.pointer
         for i in 0..<frames {
             let g = monitorLevel.step()
-            outL[i] = ml[i] * g
-            outR[i] = mr[i] * g
+            let a = ml[i] * g, b = mr[i] * g
+            outL[i] = a.isFinite ? a : 0
+            outR[i] = b.isFinite ? b : 0
         }
     }
 }

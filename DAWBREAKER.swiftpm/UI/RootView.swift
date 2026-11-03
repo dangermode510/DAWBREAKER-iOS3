@@ -620,6 +620,8 @@ private struct SettingsView: View {
                 statusRow("BUFFER (ACTUAL)", "\(h.bufferFrames) frames · \(String(format: "%.2f", h.bufferMilliseconds)) ms")
                 statusRow("BUFFER (REQUESTED)", "\(h.requestedBufferFrames) frames")
                 statusRow("RENDER OVERRUNS", "\(h.renderOverruns)")
+                statusRow("DSP LOAD", String(format: "%.1f %% (peak %.1f %%)", h.dspLoad * 100, h.dspPeak * 100))
+                statusRow("MISSED BUFFERS", "\(h.dspOverloads)\(h.dspOverloads > 0 ? " · heard as clicks / static" : "")")
                 statusRow("DISPLAY DROPS", "\(clock.renderDrops)\(clock.reducedRate ? " · running at 30 Hz" : "")")
                 statusRow("GRAPH GENERATION", "\(h.snapshotGeneration)")
             }
