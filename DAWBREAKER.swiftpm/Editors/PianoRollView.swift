@@ -656,7 +656,7 @@ private struct NoteGrid: View {
 // MARK: - Pinch / two-finger pan (UIKit, attached to the hosting view so SwiftUI's
 // single-finger drags stay free — the same pattern as the Tracks Area)
 
-private struct RollGestures: UIViewRepresentable {
+struct RollGestures: UIViewRepresentable {
     let onPinch: (Double, Bool) -> Void
     let onPan: (CGFloat, CGFloat) -> Void
     /// Two fingers held still: the touch tool bubble (global point).

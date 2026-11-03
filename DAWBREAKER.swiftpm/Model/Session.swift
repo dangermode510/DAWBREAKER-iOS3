@@ -404,6 +404,8 @@ final class Session: ObservableObject {
     }
     @Published var scrollY: Double = 0
     @Published var selectedRegionID: UUID? = nil
+    /// The audio editor's own state (tool, selection, zoom, clipboard): Model/AudioEditing.swift.
+    let audioEditor = AudioEditorModel()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
     @Published var analyzingClipIDs: Set<UUID> = []
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
@@ -1054,7 +1056,7 @@ final class Session: ObservableObject {
     private var liveEditBase: Project? = nil
 
     /// A live, screen-only change during a drag; the drag's last step goes through `edit`.
-    private func liveEdit(_ change: (inout Project) -> Void) {
+    func liveEdit(_ change: (inout Project) -> Void) {
         if liveEditBase == nil { liveEditBase = project }
         change(&project)
         structureVersion += 1

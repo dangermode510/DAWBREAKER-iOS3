@@ -1,0 +1,835 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - The audio editor (E on an audio track)
+//
+// The track's regions shown large: a bar ruler with the cycle range, each region's name band,
+// and its waveform split into left / right channels with an amplitude scale (100 … −100 % or
+// dBFS). The waveform shows the region as it plays: trim, loop, gain and fades included.
+//
+// Toolbar, left to right:
+//   ▭ / ⌇           region view / the track's automation under the waveform
+//   ⬚ Select        enters Select mode (below)
+//   Trim            drag a region to move it (the selection moves together), drag an edge to trim
+//   Loop            drag right from a region: its audio repeats to fill
+//   Split           tap to cut there; hold and slide to place the cut, let go to cut
+//   Stretch         drag a region's end: its audio is time-stretched to the new length (pitch kept)
+//   Copy            drag a region: a copy lands where you let go
+//   Snap            the editor's own grid (Line follows the zoom: 1/16 → 1/32 as you zoom in)
+//   …               zoom, waveform zoom, follow playhead, amplitude scale
+//   ═               editor full screen (tap again to bring every window back)
+// Select mode:      ⬚ Select (tap to leave) · Selection ▾ · Functions ▾ · Cut · Copy · Paste · Delete
+//                   tap regions to add / remove them; drag across the waveform for a time range.
+// Two fingers scroll; pinch horizontally to zoom time, vertically to zoom the waveform.
+
+struct AudioEditorView: View {
+    let trackID: UUID
+    @ObservedObject var model: AudioEditorModel
+    @EnvironmentObject var session: Session
+
+    @State private var renameText = ""
+    @State private var showRename = false
+    @State private var showNormalize = false
+    @State private var showStemInfo = false
+    @State private var showTakesInfo = false
+    @State private var showImporter = false
+    @State private var laneWidth: CGFloat = 800
+
+    static let rulerHeight: CGFloat = 28
+    static let scaleWidth: CGFloat = 46
+    static let nameBand: CGFloat = 18
+
+    var body: some View {
+        let _ = session.structureVersion
+        VStack(spacing: 0) {
+            toolbar
+            if let track = session.project.track(trackID) {
+                editorBody(track)
+            }
+        }
+        .background(Hardware.surround)
+        .onAppear { arrive() }
+        .onChange(of: trackID) { _ in arrive() }
+        .alert("Region name", isPresented: $showRename) {
+            TextField("Name", text: $renameText)
+            Button("Rename") { session.audioRename(trackID, renameText) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Normalize Region Gain", isPresented: $showNormalize, titleVisibility: .visible) {
+            Button("To 0 dBFS") { session.audioNormalize(trackID, targetDecibels: 0) }
+            Button("To −1 dBFS") { session.audioNormalize(trackID, targetDecibels: -1) }
+            Button("To −3 dBFS") { session.audioNormalize(trackID, targetDecibels: -3) }
+            Button("To −6 dBFS") { session.audioNormalize(trackID, targetDecibels: -6) }
+            Button("Reset Region Gain (0 dB)") { session.audioResetGain(trackID) }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Sets each selected region's gain so its loudest peak reaches the level you pick. The audio file is not changed.") }
+        .alert("Stem Splitter", isPresented: $showStemInfo) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Separating a region into vocals, drums, bass and other needs an on-device separation model. It is not built yet; it is listed in docs/STATUS.md.") }
+        .alert("Takes and Folders", isPresented: $showTakesInfo) {
+            Button("OK", role: .cancel) {}
+        } message: { Text("Take folders and quick-swipe comping arrive with cycle recording (Milestone 4). Until then use Join to make one region from several.") }
+        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                session.importAudio(from: url, trackID: trackID, atBeat: session.playheadBeats)
+            }
+        }
+    }
+
+    private func arrive() {
+        let first = model.trackID != trackID
+        model.focus(on: trackID)
+        if first, let r = session.project.track(trackID)?.sortedRegions.first {
+            model.scrollBeats = max(0, r.startBeats - 1)
+        }
+    }
+
+    // MARK: Toolbar
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 2) {
+                key("rectangle", lit: !model.showAutomation) { model.showAutomation = false }
+                key("point.topleft.down.to.point.bottomright.curvepath", lit: model.showAutomation) { model.showAutomation.toggle() }
+            }
+            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+            Spacer(minLength: 4)
+            if model.selectMode { selectRow } else { toolRow }
+            Spacer(minLength: 4)
+            snapMenu
+            moreMenu
+            Button { session.toggleMaximize(.editor) } label: {
+                VStack(spacing: 3) { Capsule().frame(width: 20, height: 2); Capsule().frame(width: 20, height: 2) }
+                    .foregroundStyle(session.fullScreenDock == .editor ? Color.black.opacity(0.85) : Hardware.cream)
+                    .frame(width: 40, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(session.fullScreenDock == .editor ? Hardware.capAmber : Hardware.rail))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Editor full screen")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 44)
+        .background(BrushedMetal(dark: true))
+    }
+
+    private var toolRow: some View {
+        HStack(spacing: 2) {
+            key("rectangle.dashed", lit: false) {
+                model.selectMode = true
+            }
+            .accessibilityLabel("Select mode")
+            ForEach(AudioEditorTool.allCases, id: \.self) { t in toolKey(t) }
+        }
+        .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+    }
+
+    /// A tool key: the chosen tool shows its name next to its icon.
+    private func toolKey(_ t: AudioEditorTool) -> some View {
+        let on = model.tool == t
+        return Button { model.tool = t } label: {
+            HStack(spacing: 6) {
+                Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
+                if on { Text(t.rawValue).font(.system(size: 14, weight: .medium)) }
+            }
+            .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+            .padding(.horizontal, on ? 12 : 0)
+            .frame(minWidth: 40).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.capAmber : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(t.rawValue) tool")
+    }
+
+    private var selectRow: some View {
+        HStack(spacing: 6) {
+            Button { model.selectMode = false; model.range = nil } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "rectangle.dashed").font(.system(size: 14, weight: .semibold))
+                    Text("Select").font(.system(size: 14, weight: .medium))
+                }
+                .foregroundStyle(Color.black.opacity(0.85)).padding(.horizontal, 12).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.capAmber))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Leave Select mode")
+            Menu { selectionMenu } label: { menuLabel("Selection") }
+            Menu { functionsMenu } label: { menuLabel("Functions") }
+            let has = hasOperands
+            key("scissors", lit: false) { session.audioCut(trackID) }.disabled(!has).opacity(has ? 1 : 0.4).accessibilityLabel("Cut")
+            key("doc.on.doc", lit: false) { session.audioCopy(trackID) }.disabled(!has).opacity(has ? 1 : 0.4).accessibilityLabel("Copy")
+            let canPaste = !model.clipboard.isEmpty
+            key("doc.on.clipboard", lit: false) { session.audioPaste(trackID) }.disabled(!canPaste).opacity(canPaste ? 1 : 0.4).accessibilityLabel("Paste")
+            key("trash", lit: false) { session.audioDelete(trackID) }.disabled(!has).opacity(has ? 1 : 0.4).accessibilityLabel("Delete")
+        }
+        .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+    }
+
+    private var hasOperands: Bool { model.range != nil || !session.audioTargets(trackID).isEmpty }
+
+    private func menuLabel(_ title: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title).font(.system(size: 14, weight: .medium))
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+        }
+        .foregroundStyle(Hardware.cream).padding(.horizontal, 10).frame(height: 30)
+    }
+
+    @ViewBuilder private var selectionMenu: some View {
+        Button("Select All") { session.audioSelectAll(trackID) }
+        Button("Select All Following of Same Track") { session.audioSelectFollowingSameTrack(trackID) }
+        Button("Select All Following") { session.audioSelectFollowing(trackID) }
+        Button("Select All on Focused Track") { session.audioSelectAll(trackID) }
+        Button("Select All Inside Cycle on Focused Track") { session.audioSelectInsideCycle(trackID) }
+        Divider()
+        Button("Deselect All") { session.audioDeselectAll() }
+    }
+
+    @ViewBuilder private var functionsMenu: some View {
+        let targets = session.audioTargets(trackID)
+        let none = targets.isEmpty
+        Menu("Edit") {
+            Button("Undo") { session.undo() }
+            Button("Redo") { session.redo() }
+            Divider()
+            Button("Duplicate") { session.audioDuplicate(trackID) }.disabled(none)
+            Menu("Repeat") {
+                ForEach([1, 2, 3, 4, 8], id: \.self) { n in Button("\(n)×") { session.audioRepeat(trackID, times: n) } }
+            }.disabled(none)
+            Button(targets.allSatisfy(\.muted) && !none ? "Unmute" : "Mute") { session.audioSetMuted(trackID, !(targets.allSatisfy(\.muted))) }.disabled(none)
+            Button(targets.allSatisfy(\.looped) && !none ? "Loop Off" : "Loop On") { session.audioSetLooped(trackID, !(targets.allSatisfy(\.looped))) }.disabled(none)
+            Button("Join") { session.audioJoin(trackID) }.disabled(targets.count < 2)
+            Button("Bounce in Place") { if let r = targets.first { session.bounceInPlace(r.id, trackID: trackID) } }.disabled(targets.count != 1)
+        }
+        Menu("Cycle") {
+            Button("Set Cycle to Selection") { session.audioCycleToSelection(trackID) }.disabled(none && model.range == nil)
+            Button(session.project.transport.loopEnabled ? "Cycle Off" : "Cycle On") { session.toggleLoop() }
+            Button("Select All Inside Cycle") { session.audioSelectInsideCycle(trackID) }
+        }
+        Button("Takes and Folders…") { showTakesInfo = true }
+        Menu("Name and Color") {
+            Button("Rename…") { renameText = targets.first?.name ?? ""; showRename = true }.disabled(none)
+            Button("Name Regions by Track Name") { session.audioNameByTrack(trackID) }.disabled(none)
+            Menu("Color") {
+                Button("Track Color") { session.audioSetColor(trackID, nil) }
+                ForEach(TrackColor.allCases, id: \.self) { c in Button(c.rawValue.capitalized) { session.audioSetColor(trackID, c) } }
+            }.disabled(none)
+        }
+        Button("Stem Splitter…") { showStemInfo = true }
+        Menu("Move") {
+            Button("To Playhead") { session.audioMoveToPlayhead(trackID) }
+            Button("Nudge Left \(snapText)") { session.audioNudge(trackID, beats: -nudgeBeats) }
+            Button("Nudge Right \(snapText)") { session.audioNudge(trackID, beats: nudgeBeats) }
+            Button("Nudge Left 1 Bar") { session.audioNudge(trackID, beats: -session.beatsPerBar) }
+            Button("Nudge Right 1 Bar") { session.audioNudge(trackID, beats: session.beatsPerBar) }
+        }.disabled(none)
+        Menu("Trim") {
+            Button("Start to Playhead") { session.audioTrimStartToPlayhead(trackID) }.disabled(none)
+            Button("End to Playhead") { session.audioTrimEndToPlayhead(trackID) }.disabled(none)
+            Button("Remove Overlaps") { session.audioRemoveOverlaps(trackID) }
+        }
+        Menu("Split") {
+            Button("At Playhead") { session.audioSplitAtPlayhead(trackID) }
+            Button("At Cycle Locators") { session.audioSplitAtLocators(trackID) }
+            Button("At Selection Range") { session.audioSplitAtRange(trackID) }.disabled(model.range == nil)
+        }
+        Menu("Chords") {
+            Button("Detect Key") { if let r = targets.first { session.runClipAction(.keyDetect, regionID: r.id, trackID: trackID) } }.disabled(none)
+            Button("Detect Key and Match Project") { if let r = targets.first { session.runClipAction(.detectAndMatch, regionID: r.id, trackID: trackID) } }.disabled(none)
+        }
+        Button("Normalize Region Gain…") { showNormalize = true }.disabled(none)
+        Menu("Tempo") {
+            Button("Match Track Tempo (\(Session.tempoText(session.project.tempo)))") { if let r = targets.first { session.runClipAction(.matchTrackTempo, regionID: r.id, trackID: trackID) } }
+            Button("Track Match (Project Tempo to Audio)") { if let r = targets.first { session.runClipAction(.trackMatch, regionID: r.id, trackID: trackID) } }
+        }.disabled(none)
+    }
+
+    private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar) }
+    private var snapText: String { ZoomGrid.label(nudgeBeats, beatsPerBar: session.beatsPerBar) }
+
+    private var snapMenu: some View {
+        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) } label: {
+            VStack(spacing: 1) {
+                Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                HStack(spacing: 3) {
+                    Text(model.snap == .line || model.snap == .cell ? snapText : model.snap.label)
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                }
+            }
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button { model.zoom(by: 1.5, anchorX: Double(laneWidth) / 2) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+            Button { model.zoom(by: 1 / 1.5, anchorX: Double(laneWidth) / 2) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+            Button { zoomToFit() } label: { Label("Zoom to Fit Regions", systemImage: "arrow.left.and.right.square") }
+            Divider()
+            Button { model.waveZoom = min(model.waveZoom * 1.5, 32) } label: { Label("Waveform Zoom In", systemImage: "arrow.up.and.down") }
+            Button { model.waveZoom = max(model.waveZoom / 1.5, 1) } label: { Label("Waveform Zoom Out", systemImage: "arrow.down.forward.and.arrow.up.backward") }
+            Button("Reset Waveform Zoom") { model.waveZoom = 1 }
+            Divider()
+            Toggle("Follow Playhead", isOn: $model.follow)
+            Toggle("Amplitude in dBFS", isOn: $model.scaleInDecibels)
+            Divider()
+            Button { showImporter = true } label: { Label("Import Audio File…", systemImage: "square.and.arrow.down") }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
+                .frame(width: 40, height: 30).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+        }
+    }
+
+    private func zoomToFit() {
+        guard let t = session.project.track(trackID), let a = t.regions.map(\.startBeats).min(), let b = t.regions.map(\.endBeats).max(), b > a else { return }
+        let span = (b - a) * 1.08
+        model.pointsPerBeat = min(max(Double(laneWidth) / span, AudioEditorModel.minPointsPerBeat), AudioEditorModel.maxPointsPerBeat)
+        model.scrollBeats = max(0, a - (b - a) * 0.04)
+    }
+
+    private func key(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) { ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.capAmber, width: 40, height: 30, iconSize: 14) }
+            .buttonStyle(.plain)
+    }
+
+    // MARK: Body
+
+    private func editorBody(_ track: Track) -> some View {
+        GeometryReader { geo in
+            let w = max(1, geo.size.width - Self.scaleWidth)
+            let autoH: CGFloat = model.showAutomation ? min(140, geo.size.height * 0.35) : 0
+            let laneH = max(60, geo.size.height - Self.rulerHeight - autoH)
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    Rectangle().fill(Hardware.panel).frame(width: Self.scaleWidth, height: Self.rulerHeight)
+                    AERuler(model: model, width: w).frame(width: w, height: Self.rulerHeight)
+                }
+                HStack(spacing: 0) {
+                    AEScale(model: model, stereo: isStereo(track), height: laneH)
+                        .frame(width: Self.scaleWidth, height: laneH)
+                    AELane(track: track, model: model, width: w, height: laneH)
+                        .frame(width: w, height: laneH)
+                        .clipped()
+                }
+                if model.showAutomation {
+                    HStack(spacing: 0) {
+                        Text("VOL").font(Hardware.label(9)).foregroundStyle(Hardware.dim).frame(width: Self.scaleWidth, height: autoH).background(Hardware.panel)
+                        AutomationLaneView(track: track, width: w, startBeat: model.scrollBeats, pointsPerBeat: model.pointsPerBeat)
+                            .frame(width: w, height: autoH).clipped()
+                    }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                AEPlayhead(model: model, height: geo.size.height)
+                    .frame(width: w, height: geo.size.height)
+                    .offset(x: Self.scaleWidth)
+                    .allowsHitTesting(false)
+            }
+            .overlay(RollGestures(onPinch: { scale, horizontal in
+                if horizontal { model.zoom(by: scale, anchorX: Double(w) / 2) }
+                else { model.waveZoom = min(max(model.waveZoom * scale, 1), 32) }
+            }, onPan: { dx, _ in
+                if abs(dx) > 2, model.follow, session.engine.publishedTransport.playing { model.follow = false }
+                model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
+            }))
+            .background(AEFollower(model: model, visibleBeats: Double(w) / model.pointsPerBeat))
+            .onAppear { laneWidth = w }
+            .onChange(of: geo.size.width) { _ in laneWidth = w }
+        }
+    }
+
+    private func isStereo(_ track: Track) -> Bool {
+        let ids = Set(track.regions.compactMap(\.audioClipID))
+        let clips = session.project.audioClips.filter { ids.contains($0.id) }
+        return clips.isEmpty || clips.contains { $0.channels > 1 }
+    }
+}
+
+// MARK: - Ruler (bars, cycle range; tap or drag to move the playhead)
+
+private struct AERuler: View {
+    @ObservedObject var model: AudioEditorModel
+    let width: CGFloat
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let tr = session.project.transport
+        let bpb = session.beatsPerBar
+        Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.panel))
+            let ppb = model.pointsPerBeat
+            // Cycle range: bright when on, faint when off.
+            let cx0 = CGFloat((tr.loopStartBeats - model.scrollBeats) * ppb), cx1 = CGFloat((tr.loopEndBeats - model.scrollBeats) * ppb)
+            if cx1 > 0, cx0 < size.width {
+                let band = CGRect(x: cx0, y: 0, width: cx1 - cx0, height: size.height * 0.55)
+                ctx.fill(Path(band), with: .color(Color(red: 0.80, green: 0.74, blue: 0.30).opacity(tr.loopEnabled ? 0.95 : 0.30)))
+            }
+            let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: bpb)
+            let labelEvery = max(1.0, (60 / (bpb * ppb)).rounded(.up))     // bars between numbers
+            var b = (model.scrollBeats / line).rounded(.down) * line
+            let end = model.scrollBeats + Double(size.width) / ppb
+            while b <= end {
+                let x = CGFloat((b - model.scrollBeats) * ppb)
+                let isBar = abs(b / bpb - (b / bpb).rounded()) < 1e-6
+                let tick = isBar ? size.height : size.height * 0.3
+                ctx.fill(Path(CGRect(x: x, y: size.height - tick, width: 1, height: tick)), with: .color(Color.white.opacity(isBar ? 0.45 : 0.2)))
+                if isBar {
+                    let bar = Int((b / bpb).rounded())
+                    if Double(bar).truncatingRemainder(dividingBy: labelEvery) == 0 {
+                        ctx.draw(Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundColor(Hardware.cream),
+                                 at: CGPoint(x: x + 4, y: 8), anchor: .leading)
+                    }
+                }
+                b += line
+            }
+            ctx.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)), with: .color(.black))
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            session.locate(beats: model.scrollBeats + Double(g.location.x) / model.pointsPerBeat)
+        })
+        .accessibilityLabel("Ruler; tap to move the playhead")
+    }
+}
+
+// MARK: - Amplitude scale
+
+private struct AEScale: View {
+    @ObservedObject var model: AudioEditorModel
+    let stereo: Bool
+    let height: CGFloat
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.panel))
+            let wave = size.height - AudioEditorView.nameBand
+            let channels = stereo ? 2 : 1
+            let chH = wave / CGFloat(channels)
+            for c in 0..<channels {
+                let mid = AudioEditorView.nameBand + chH * (CGFloat(c) + 0.5)
+                for f in [1.0, 0.5, 0.0, -0.5, -1.0] {
+                    let y = mid - CGFloat(f) * (chH / 2 - 4)
+                    ctx.fill(Path(CGRect(x: size.width - 6, y: y, width: 6, height: 1)), with: .color(Color.white.opacity(0.35)))
+                    ctx.draw(Text(label(f)).font(.system(size: 10, design: .monospaced)).foregroundColor(Hardware.dim),
+                             at: CGPoint(x: size.width - 9, y: y), anchor: .trailing)
+                }
+            }
+        }
+    }
+
+    private func label(_ f: Double) -> String {
+        let a = f / model.waveZoom
+        if model.scaleInDecibels {
+            if abs(a) < 1e-9 { return "-∞" }
+            return String(format: "%.0f", 20 * log10(abs(a)))
+        }
+        return "\(Int((a * 100).rounded()))"
+    }
+}
+
+// MARK: - The lane: regions, waveforms, tools
+
+private struct AELane: View {
+    let track: Track
+    @ObservedObject var model: AudioEditorModel
+    let width: CGFloat
+    let height: CGFloat
+    @EnvironmentObject var session: Session
+
+    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, range }
+    @State private var mode: Mode = .none
+    @State private var originals: [Region] = []
+    @State private var target: Region? = nil
+    @State private var previewBeat: Double? = nil
+    @State private var ghostDelta: Double = 0
+
+    private var ppb: Double { model.pointsPerBeat }
+    private func beat(_ x: CGFloat) -> Double { model.scrollBeats + Double(x) / ppb }
+    private func x(_ beat: Double) -> CGFloat { CGFloat((beat - model.scrollBeats) * ppb) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            AEGrid(model: model, beatsPerBar: session.beatsPerBar)
+            ForEach(track.sortedRegions) { r in
+                if x(r.endBeats) > -2 && x(r.startBeats) < width + 2 {
+                    regionView(r)
+                }
+            }
+            overlays
+            if track.regions.isEmpty { emptyHint }
+        }
+        .frame(width: width, height: height)
+        .contentShape(Rectangle())
+        .gesture(drag)
+    }
+
+    private func regionView(_ r: Region) -> some View {
+        let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
+        let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
+        return AERegionView(region: r, trackColor: track.color, selected: selected, analysing: r.audioClipID.map { session.analyzingClipIDs.contains($0) } ?? false,
+                            visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
+                            buffer: r.audioClipID.flatMap { session.engine.clips.buffer(for: $0) },
+                            stereo: (session.project.audioClips.first { $0.id == r.audioClipID }?.channels ?? 2) > 1,
+                            tempo: session.project.tempo, sampleRate: session.engine.sampleRate)
+            .frame(width: max(2, x1 - x0), height: height)
+            .offset(x: x0)
+    }
+
+    @ViewBuilder private var overlays: some View {
+        // Time range (Select mode).
+        if let r = model.range {
+            Rectangle().fill(Color.white.opacity(0.16))
+                .overlay(Rectangle().strokeBorder(Hardware.cream.opacity(0.8), lineWidth: 1))
+                .frame(width: max(1, x(r.upperBound) - x(r.lowerBound)), height: height)
+                .offset(x: x(r.lowerBound))
+                .allowsHitTesting(false)
+        }
+        // Split: where the cut will land.
+        if mode == .split, let b = previewBeat {
+            ZStack(alignment: .top) {
+                Rectangle().fill(Color.white).frame(width: 2, height: height)
+                Image(systemName: "scissors").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                    .padding(3).background(Circle().fill(Color.black.opacity(0.7)))
+            }
+            .offset(x: x(b) - 1)
+            .allowsHitTesting(false)
+        }
+        // Stretch: the new length, with the factor.
+        if mode == .stretch, let t = target, let b = previewBeat, b > t.startBeats {
+            let f = (b - t.startBeats) / max(t.lengthBeats, 1e-9)
+            ZStack(alignment: .topTrailing) {
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                Text(String(format: "×%.2f", f)).font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Color.black).padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.amber)).padding(4)
+            }
+            .frame(width: max(2, x(b) - x(t.startBeats)), height: height)
+            .offset(x: x(t.startBeats))
+            .allowsHitTesting(false)
+        }
+        // Copy: ghosts where the copies will land.
+        if mode == .copy {
+            ForEach(originals) { o in
+                let s = session.audioSnap(o.startBeats + ghostDelta)
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.cream.opacity(0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.cream, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                    .frame(width: max(2, CGFloat(o.lengthBeats * ppb)), height: height)
+                    .offset(x: x(s))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    private var emptyHint: some View {
+        VStack(spacing: 8) {
+            Text("NO AUDIO ON THIS TRACK YET").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.cream)
+            Text("Drag a file from the browser onto the track, record into it, or use … › Import Audio File.")
+                .font(.system(size: 12)).foregroundStyle(Hardware.dim)
+        }
+        .frame(width: width, height: height)
+        .allowsHitTesting(false)
+    }
+
+    private func region(at p: CGPoint) -> Region? {
+        let b = beat(p.x)
+        return track.sortedRegions.last { $0.startBeats <= b && $0.endBeats >= b }
+    }
+
+    /// The regions a drag carries: the selection when the touched region is in it.
+    private func carried(_ r: Region) -> [Region] {
+        if model.selection.contains(r.id) {
+            return track.sortedRegions.filter { model.selection.contains($0.id) }
+        }
+        return [r]
+    }
+
+    private func pick(_ r: Region?) {
+        session.select(track.id)
+        session.selectedRegionID = r?.id
+        if let r { model.selection = [r.id] } else { model.selection = [] }
+        model.range = nil
+    }
+
+    // MARK: Gesture: one finger, the current tool
+
+    private var drag: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                if mode == .none {
+                    guard moved || model.tool == .split && !model.selectMode else { return }
+                    begin(g)
+                }
+                update(g)
+            }
+            .onEnded { g in
+                let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
+                if mode == .none || (mode == .split && !moved) {
+                    tap(at: g.location)
+                } else {
+                    finish(g)
+                }
+                mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0
+            }
+    }
+
+    private func begin(_ g: DragGesture.Value) {
+        let hit = region(at: g.startLocation)
+        target = hit
+        if model.selectMode { mode = .range; return }
+        switch model.tool {
+        case .split:
+            mode = .split
+        case .trim:
+            guard let r = hit else { mode = .range; return }
+            let local = Double(g.startLocation.x - x(r.startBeats))
+            switch RegionEdge.hit(x: local, width: r.lengthBeats * ppb) {
+            case .start: mode = .trimLeft; originals = [r]
+            case .end: mode = .trimRight; originals = [r]
+            case .middle: mode = .move; originals = carried(r)
+            }
+            if !model.selection.contains(r.id) { pick(r) }
+        case .loop:
+            guard let r = hit else { mode = .range; return }
+            mode = .loop; originals = [r]; pick(r)
+        case .stretch:
+            guard let r = hit else { mode = .range; return }
+            mode = .stretch; originals = [r]; pick(r)
+        case .copy:
+            guard let r = hit else { mode = .range; return }
+            mode = .copy; originals = carried(r)
+            if !model.selection.contains(r.id) { pick(r) }
+        }
+    }
+
+    private func update(_ g: DragGesture.Value) {
+        let b = beat(g.location.x)
+        let d = Double(g.translation.width) / ppb
+        switch mode {
+        case .move: session.audioMove(originals, trackID: track.id, by: d, commit: false)
+        case .trimLeft: if let o = originals.first { session.audioTrim(o, trackID: track.id, leftTo: b, commit: false) }
+        case .trimRight: if let o = originals.first { session.audioTrim(o, trackID: track.id, rightTo: b, commit: false) }
+        case .loop: if let o = originals.first { session.audioLoop(o, trackID: track.id, rightTo: b, commit: false) }
+        case .split, .stretch: previewBeat = session.audioSnap(b)
+        case .copy: ghostDelta = d
+        case .range:
+            let a = session.audioSnap(beat(g.startLocation.x)), e = session.audioSnap(b)
+            model.range = a == e ? nil : min(a, e)...max(a, e)
+        case .none: break
+        }
+    }
+
+    private func finish(_ g: DragGesture.Value) {
+        let b = beat(g.location.x)
+        let d = Double(g.translation.width) / ppb
+        switch mode {
+        case .move: session.audioMove(originals, trackID: track.id, by: d, commit: true)
+        case .trimLeft: if let o = originals.first { session.audioTrim(o, trackID: track.id, leftTo: b, commit: true) }
+        case .trimRight: if let o = originals.first { session.audioTrim(o, trackID: track.id, rightTo: b, commit: true) }
+        case .loop: if let o = originals.first { session.audioLoop(o, trackID: track.id, rightTo: b, commit: true) }
+        case .split: session.audioSplit(track.id, at: b)
+        case .stretch: if let o = originals.first { session.audioStretch(o, trackID: track.id, toLength: session.audioSnap(b) - o.startBeats) }
+        case .copy: session.audioCopyDrag(originals, trackID: track.id, by: d)
+        case .range:
+            // Outside Select mode a range drawn on empty space selects the regions it touches.
+            if !model.selectMode, let r = model.range {
+                model.selection = Set(track.regions.filter { $0.endBeats > r.lowerBound && $0.startBeats < r.upperBound }.map(\.id))
+                model.range = nil
+            }
+        case .none: break
+        }
+    }
+
+    private func tap(at p: CGPoint) {
+        let hit = region(at: p)
+        if model.selectMode {
+            model.range = nil
+            guard let r = hit else { model.selection = []; return }
+            session.select(track.id)
+            if model.selection.contains(r.id) { model.selection.remove(r.id) } else { model.selection.insert(r.id) }
+            session.selectedRegionID = model.selection.contains(r.id) ? r.id : model.selection.first
+            return
+        }
+        if model.tool == .split, hit != nil {
+            session.audioSplit(track.id, at: beat(p.x))
+            return
+        }
+        pick(hit)
+        if hit == nil { session.locate(beats: beat(p.x)) }
+    }
+}
+
+// MARK: - Grid behind the regions
+
+private struct AEGrid: View {
+    @ObservedObject var model: AudioEditorModel
+    let beatsPerBar: Double
+
+    var body: some View {
+        Canvas { ctx, size in
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.glass))
+            let ppb = model.pointsPerBeat
+            let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: beatsPerBar)
+            var b = (model.scrollBeats / line).rounded(.down) * line
+            let end = model.scrollBeats + Double(size.width) / ppb
+            while b <= end {
+                let x = CGFloat((b - model.scrollBeats) * ppb)
+                let isBar = abs(b / beatsPerBar - (b / beatsPerBar).rounded()) < 1e-6
+                ctx.fill(Path(CGRect(x: x, y: 0, width: 1, height: size.height)), with: .color(Color.white.opacity(isBar ? 0.13 : 0.05)))
+                b += line
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - One region: name band and waveform (left / right), as it plays
+
+private struct AERegionView: View {
+    let region: Region
+    let trackColor: TrackColor
+    let selected: Bool
+    let analysing: Bool
+    let visibleStart: Double
+    let visibleEnd: Double
+    let pointsPerBeat: Double
+    let waveZoom: Double
+    let buffer: ClipBuffer?
+    let stereo: Bool
+    let tempo: Double
+    let sampleRate: Double
+
+    private var tint: Color { (region.color ?? trackColor).color }
+
+    var body: some View {
+        let band = AudioEditorView.nameBand
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(tint.darker(0.55).opacity(region.muted ? 0.35 : 0.85))
+            Rectangle().fill(tint.lighter(0.25).opacity(selected ? 0.95 : 0.7)).frame(height: band)
+            HStack(spacing: 6) {
+                Text(region.name + (region.looped ? " ⟳" : "")).font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.black.opacity(0.8)).lineLimit(1)
+                if abs(region.gainDecibels) > 0.05 {
+                    Text(String(format: "%+.1f dB", region.gainDecibels)).font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.black.opacity(0.7))
+                }
+                if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
+                if analysing { ProgressView().scaleEffect(0.5).frame(width: 12, height: 12) }
+            }
+            .padding(.horizontal, 6).frame(height: band)
+            Canvas { ctx, size in draw(&ctx, size: size) }
+                .padding(.top, band)
+        }
+        .overlay(Rectangle().strokeBorder(selected ? Hardware.cream : tint.opacity(0.8), lineWidth: selected ? 2 : 1))
+        .allowsHitTesting(false)
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize) {
+        guard let buffer, buffer.frames > 0, size.width > 0 else { return }
+        let fpb = sampleRate * 60 / max(tempo, 1)
+        let contentFrames = Double(buffer.frames)
+        let channels = stereo ? 2 : 1
+        let chH = size.height / CGFloat(channels)
+        let gain = Gain.linear(fromDecibels: region.gainDecibels)
+        let columns = Int(size.width.rounded(.up))
+        let framesPerColumn = fpb / pointsPerBeat
+        let usePeaks = framesPerColumn >= Double(ClipBuffer.peakBlock * 2)
+        let color = tint.lighter(0.55)
+        for c in 0..<channels {
+            let mid = chH * (CGFloat(c) + 0.5)
+            ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 1)), with: .color(Color.white.opacity(0.18)))
+        }
+        var paths = [Path](repeating: Path(), count: channels)
+        for col in 0..<columns {
+            let songBeat = visibleStart + Double(col) / pointsPerBeat
+            guard songBeat < region.endBeats else { break }
+            let inRegion = songBeat - region.startBeats
+            guard inRegion >= 0 else { continue }
+            var f0 = (region.offsetBeats + inRegion) * fpb
+            if region.looped { f0 = f0.truncatingRemainder(dividingBy: contentFrames) }
+            guard f0 >= 0, f0 < contentFrames else { continue }
+            let g = gain * fade(inRegion)
+            for c in 0..<channels {
+                let (lo, hi) = usePeaks ? peakRange(buffer, from: f0, count: framesPerColumn) : sampleRange(buffer, channel: stereo ? c : -1, from: f0, count: framesPerColumn)
+                let mid = chH * (CGFloat(c) + 0.5)
+                let amp = (chH / 2 - 4) * CGFloat(waveZoom * g)
+                let yTop = mid - min(chH / 2, CGFloat(hi) * amp), yBot = mid - max(-chH / 2, CGFloat(lo) * amp)
+                paths[c].move(to: CGPoint(x: CGFloat(col) + 0.5, y: yTop))
+                paths[c].addLine(to: CGPoint(x: CGFloat(col) + 0.5, y: max(yBot, yTop + 1)))
+            }
+        }
+        for p in paths { ctx.stroke(p, with: .color(color), lineWidth: 1) }
+    }
+
+    /// The fade gain at `b` beats into the region (equal-power, like the engine).
+    private func fade(_ b: Double) -> Double {
+        var g = 1.0
+        if region.fadeInBeats > 0, b < region.fadeInBeats { g *= sin(max(0, b / region.fadeInBeats) * .pi / 2) }
+        let toEnd = region.lengthBeats - b
+        if region.fadeOutBeats > 0, toEnd < region.fadeOutBeats { g *= sin(max(0, toEnd / region.fadeOutBeats) * .pi / 2) }
+        return g
+    }
+
+    /// Zoomed out: the peak overview (symmetric).
+    private func peakRange(_ b: ClipBuffer, from f: Double, count: Double) -> (Float, Float) {
+        let peaks = b.peaks
+        guard !peaks.isEmpty else { return (0, 0) }
+        let i0 = min(peaks.count - 1, Int(f) / ClipBuffer.peakBlock)
+        let i1 = min(peaks.count - 1, max(i0, Int(f + count) / ClipBuffer.peakBlock))
+        var p: Float = 0
+        for i in i0...i1 { p = max(p, peaks[i]) }
+        return (-p, p)
+    }
+
+    /// Zoomed in: the real samples of one channel (-1 = both mixed for mono clips).
+    private func sampleRange(_ b: ClipBuffer, channel: Int, from f: Double, count: Double) -> (Float, Float) {
+        let i0 = max(0, min(b.frames - 1, Int(f)))
+        let i1 = max(i0, min(b.frames - 1, Int(f + max(count, 1))))
+        var lo: Float = .greatestFiniteMagnitude, hi: Float = -.greatestFiniteMagnitude
+        for i in i0...i1 {
+            let s: Float = channel == 0 ? b.left[i] : channel == 1 ? b.right[i] : 0.5 * (b.left[i] + b.right[i])
+            lo = min(lo, s); hi = max(hi, s)
+        }
+        return (lo, hi)
+    }
+}
+
+// MARK: - Playhead and follow
+
+private struct AEPlayhead: View {
+    @ObservedObject var model: AudioEditorModel
+    let height: CGFloat
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        let x = CGFloat((clock.transport.positionBeats - model.scrollBeats) * model.pointsPerBeat)
+        ZStack(alignment: .topLeading) {
+            if x >= -6 {
+                Rectangle().fill(Color.white.opacity(0.9)).frame(width: 1, height: height).offset(x: x)
+                Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.9))
+                    .offset(x: x - 5, y: AudioEditorView.rulerHeight - 11)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
+}
+
+private struct AEFollower: View {
+    @ObservedObject var model: AudioEditorModel
+    let visibleBeats: Double
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .onChange(of: clock.transport.positionFrames) { _ in
+                guard model.follow, clock.transport.playing else { return }
+                if let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+                    model.scrollBeats = to
+                }
+            }
+    }
+}

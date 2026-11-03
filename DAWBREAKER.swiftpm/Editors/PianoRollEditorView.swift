@@ -25,7 +25,7 @@ struct EditorPaneView: View {
                     PianoRollView(trackID: id)
                 }
             case .audio:
-                placeholder("AUDIO EDITOR", "The audio editor (waveform cuts, fades, stretch, pitch) arrives with recording in Milestone 4. Press E to go back.")
+                AudioEditorView(trackID: id, model: session.audioEditor)
             case .bus, .master:
                 placeholder("EDITOR", "Buses and the master have no editor. Select a track and press E.")
             }

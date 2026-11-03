@@ -109,6 +109,12 @@ struct ShortcutLayer: View {
         return (r.id, id)
     }
 
+    /// The audio track the Editor shows, when it has focus (Cmd-X / C / V / A act on its regions).
+    private var audioEditorTrack: UUID? {
+        guard editorHasFocus, let id = session.selectedChannelID, session.project.track(id)?.kind == .audio else { return nil }
+        return id
+    }
+
     private func perform(_ s: Shortcut) {
         // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
         if session.renderJob != nil { return }
@@ -140,6 +146,10 @@ struct ShortcutLayer: View {
         case "Fast Rewind 8 bars": session.nudge(bars: -8)
         case "Undo": session.undo()
         case "Redo": session.redo()
+        case "Cut selected notes (editor)" where audioEditorTrack != nil: session.audioCut(audioEditorTrack!)
+        case "Copy selected notes (editor)" where audioEditorTrack != nil: session.audioCopy(audioEditorTrack!)
+        case "Paste notes (editor)" where audioEditorTrack != nil: session.audioPaste(audioEditorTrack!)
+        case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Cut selected notes (editor)":
             if let (rid, tid) = editingRegion { session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid) }
         case "Copy selected notes (editor)":
@@ -148,6 +158,8 @@ struct ShortcutLayer: View {
             if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
                 session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
             }
+        case "Delete selection" where audioEditorTrack != nil && (!session.audioEditor.selection.isEmpty || session.audioEditor.range != nil):
+            session.audioDelete(audioEditorTrack!)
         case "Delete selection": session.deleteSelection(atBeat: clock.transport.positionBeats)
         case "Transpose notes up a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 1) }
         case "Transpose notes down a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -1) }

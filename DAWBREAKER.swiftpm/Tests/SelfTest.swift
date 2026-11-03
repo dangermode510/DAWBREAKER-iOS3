@@ -253,6 +253,7 @@ enum SelfTest {
         sessionRegressions(check)
         analysisRegressions(check)
         prismEQRegressions(check)
+        audioEditorRegressions(check)
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

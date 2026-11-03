@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Audio editor (2026-11-03)
+
+- The Editor pane (E) on an audio track is now a real audio editor (`Editors/AudioEditorView.swift`, commands in `Model/AudioEditing.swift`), laid out like a pro tablet DAW's audio track editor from Tyrone's reference recording. Original look in DAWBREAKER's hardware style; no third-party art or names.
+- Shows every region on the track: bar ruler with the cycle range (tap / drag to move the playhead), the region's name band (gain shown when not 0 dB), and the waveform split into left / right with an amplitude scale (100 … −100 %, or dBFS from … ›). The waveform is what plays: trim, loop, region gain and fades included; real samples when zoomed in, the peak overview when zoomed out. Pinch sideways = zoom time, pinch up/down = waveform zoom, two fingers = scroll; Follow Playhead.
+- Toolbar: region view / automation view (the track's automation lane under the waveform) · Select · Trim (drag middle = move, the selection moves together; drag edges = trim, never before the file's start or past its end) · Loop (drag right to repeat) · Split (tap, or hold and slide to place the cut) · Stretch (drag the end: offline time-stretch, pitch kept, from the original file; shows ×factor while dragging) · Copy (drag = copy, ghost shows where it lands) · Snap (editor's own; Line follows zoom: 1/16 → 1/32…) · … (zoom in/out/fit, waveform zoom, follow, dBFS scale, import) · ═ full screen.
+- Select mode: Select (tap to leave) · Selection ▾ (Select All, All Following of Same Track, All Following, All on Focused Track, All Inside Cycle on Focused Track, Deselect All) · Functions ▾ · Cut · Copy · Paste (at the playhead, spacing kept) · Delete. Taps toggle regions; a drag draws a time range, and Cut / Copy / Delete act on just that section (one undo step).
+- Functions ▾: Edit (Undo, Redo, Duplicate, Repeat 1–8×, Mute/Unmute, Loop On/Off, Join, Bounce in Place) · Cycle (Set Cycle to Selection, Cycle On/Off, Select Inside Cycle) · Name and Color (Rename, Name by Track, Color) · Move (To Playhead, Nudge by snap / 1 bar) · Trim (Start/End to Playhead, Remove Overlaps) · Split (At Playhead, At Cycle Locators, At Selection Range) · Chords (Detect Key, Detect and Match) · Normalize Region Gain… (0 / −1 / −3 / −6 dBFS, or reset; the file is not changed) · Tempo (Match Track Tempo, Track Match).
+- Keyboard with the editor focused on an audio track: Cmd-X / C / V / A and Delete act on the audio editor's selection.
+- Not built yet (the menu items say so when tapped): Takes and Folders (take folders and comping arrive with cycle recording) and Stem Splitter (needs an on-device separation model). Chord detection to a chord track is not built; Chords offers key detection.
+- Self-test (`Tests/AudioEditorSelfTest.swift`): snap, every Selection item, copy/paste spacing, cut + undo, range delete as one undo, trim limits, multi-region move, Loop, Repeat, Remove Overlaps, Nudge, Copy tool, Split on the grid. Not compiled here (no Xcode); first build in Codemagic. Manual check on device: open an audio track's editor (E), try each tool and both menus, normalize a quiet region and watch the waveform grow, stretch a region and play it.
+
 ## PRISM EQ — stock parametric EQ (2026-11-03)
 
 - New built-in audio effect **PRISM EQ** (Audio FX browser › EQ, "STOCK · BUILT IN"). Original design; no third-party code, art or names.
