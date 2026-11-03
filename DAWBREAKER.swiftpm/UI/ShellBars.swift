@@ -17,9 +17,6 @@ struct TopBar: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
-    @State private var showTempo = false
-    @State private var tempoEntry = ""
-
     var body: some View {
         HStack(spacing: 10) {
             // Project name · ALL PROJECTS
@@ -86,14 +83,10 @@ struct TopBar: View {
                     .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
                     .padding(.horizontal, 12)
                 divider
-                // BPM: tap for the tempo panel (slider, TAP, ±, ½× / 2×, type a value).
-                Button { tempoEntry = String(format: "%.1f", session.project.tempo); showTempo = true } label: {
-                    Text(session.project.tempo.rounded() == session.project.tempo ? String(format: "%.0f BPM", session.project.tempo) : String(format: "%.1f BPM", session.project.tempo))
-                        .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                }.buttonStyle(.plain).padding(.horizontal, 10)
-                .popover(isPresented: $showTempo, arrowEdge: .bottom) {
-                    TopBarTempoPanel(entry: $tempoEntry).environmentObject(session).paletteScene()
-                }
+                // BPM: a horizontal slider right in the display (user's call: no pop-up, no
+                // buttons). Drag left / right to slow down / speed up.
+                TempoSlider()
+                    .padding(.horizontal, 6)
                 divider
                 Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10)
                 divider
@@ -298,86 +291,70 @@ private struct TwoSliderGlyph: View {
 }
 
 
-// MARK: - Tempo panel (from the BPM readout)
+// MARK: - Tempo slider (in the BPM spot of the display)
 
-struct TopBarTempoPanel: View {
+/// The tempo as a horizontal slider: drag back and forth anywhere on it. Each 2 pt of travel is
+/// 1 BPM (whole numbers while dragging; a decimal tempo moves by whole BPM from where it was),
+/// so a short drag is fine control and a long one sweeps the range. The engine follows while it
+/// moves; letting go is one undo step. The bar under the number shows where the tempo sits in
+/// 20…400 BPM. It stays inside the display's own box (nothing pops up over the screen).
+struct TempoSlider: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @Binding var entry: String
     @EnvironmentObject var session: Session
-    @State private var dragging = false
-    @State private var tapFlash = false
-    @FocusState private var entryFocused: Bool
+    @State private var dragStart: Double? = nil
+
+    static let width: CGFloat = 96
+    /// Points of drag per BPM.
+    static let pointsPerBPM: Double = 2
+
+    /// The tempo a drag of `dx` points gives, starting from `start` (clamped, whole BPM steps).
+    static func tempo(start: Double, dx: Double) -> Double {
+        let steps = (dx / pointsPerBPM).rounded()
+        return min(max(start + steps, Session.tempoRange.lowerBound), Session.tempoRange.upperBound)
+    }
 
     var body: some View {
         let t = session.project.tempo
-        VStack(spacing: 14) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(String(format: "%.1f", t)).font(.system(size: 44, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
-                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
-                Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+        let range = Session.tempoRange
+        let fraction = (t - range.lowerBound) / (range.upperBound - range.lowerBound)
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                Text(Session.tempoText(t))
+                    .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.glass))
-
-            // Slider: the engine follows while it moves; one undo step when it lets go.
-            HStack(spacing: 8) {
-                Text("20").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                Slider(value: Binding(get: { t }, set: { session.setTempoLive($0, commit: false) }),
-                       in: Session.tempoRange, step: 0.5,
-                       onEditingChanged: { editing in if !editing { session.setTempoLive(session.project.tempo, commit: true) } })
-                    .tint(Hardware.accent)
-                Text("400").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+            // The track: where the tempo sits in its range.
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.16))
+                    Capsule().fill(Analog.lcdCyan).frame(width: max(4, g.size.width * CGFloat(min(max(fraction, 0), 1))))
+                }
             }
-
-            HStack(spacing: 8) {
-                step("−1") { session.setTempo(t - 1) }
-                step("−0.1") { session.setTempo(t - 0.1) }
-                step("+0.1") { session.setTempo(t + 0.1) }
-                step("+1") { session.setTempo(t + 1) }
-                step("½×") { session.setTempo(t / 2) }
-                step("2×") { session.setTempo(t * 2) }
-            }
-
-            // TAP: tap in time; the average of your last taps becomes the tempo.
-            Button {
-                session.tapTempo()
-                entry = String(format: "%.1f", session.project.tempo)
-                tapFlash = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { tapFlash = false }
-            } label: {
-                Text("TAP").font(.system(size: 22, weight: .heavy)).kerning(3)
-                    .foregroundStyle(Hardware.accentInk)
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(tapFlash ? Color.white : Hardware.accent))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Tap tempo")
-
-            HStack(spacing: 8) {
-                TextField("BPM", text: $entry).keyboardType(.decimalPad)
-                    .font(.system(size: 15, design: .monospaced)).padding(8)
-                    .foregroundStyle(Hardware.textPrimary)
-                    .frame(minHeight: 44)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.glass))
-                    .focused($entryFocused)
-                    .paletteFocusRing(entryFocused, corner: 5)
-                    .onSubmit { if let v = Double(entry) { session.setTempo(v) } }
-                HardwareKey(title: "SET", highlighted: true, height: 44, tint: Hardware.accent) { if let v = Double(entry) { session.setTempo(v) } }
-            }
+            .frame(height: 4)
         }
-        .padding(18)
-        .frame(width: 380)
-        .background(Hardware.popover.ignoresSafeArea())
-    }
-
-    private func step(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(PaletteRaised(corner: 5))
+        .frame(width: TempoSlider.width, height: 40)
+        .background(RoundedRectangle(cornerRadius: 4).fill(dragStart == nil ? Color.clear : Color.white.opacity(0.08)))
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 2)
+            .onChanged { g in
+                let start = dragStart ?? t
+                if dragStart == nil { dragStart = start }
+                let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
+                if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
+            }
+            .onEnded { _ in
+                dragStart = nil
+                session.setTempoLive(session.project.tempo, commit: true, announce: false)
+            })
+        .accessibilityElement()
+        .accessibilityLabel("Tempo")
+        .accessibilityValue(Session.tempoText(t))
+        .accessibilityAdjustableAction { dir in
+            session.setTempo(t + (dir == .increment ? 1 : -1))
         }
-        .buttonStyle(.plain)
     }
 }
 

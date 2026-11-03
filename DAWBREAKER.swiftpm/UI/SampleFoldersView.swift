@@ -1,17 +1,29 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import AVFoundation
 import UniformTypeIdentifiers
 
 // MARK: - Sample Folders (Browser → YOUR SOUNDS)
 //
 // Folders the user picks from Files (iCloud Drive, On My iPad, a USB drive…) are kept as
-// security-scoped bookmarks, so they come back after a relaunch. Their audio files list here;
-// tap one to put it on the selected audio track at the playhead (or a new track), or drag it
-// onto a lane. The file is copied into the project's Audio folder on use, so the project
-// stays whole even if the drive goes away.
+// security-scoped bookmarks, so they come back after a relaunch. Their audio files list here.
+// Tap a sound to select it and hear it in the preview player at the bottom (play / stop, a
+// cursor you drag back and forth to scrub, preview volume). Nothing is added by a tap (user's
+// call, 2026-11-03): drag a sound, or a whole folder, onto a track lane, the empty space under
+// the tracks, or an editor. The file is copied into the project's Audio folder when it lands,
+// so the project stays whole even if the drive goes away.
+//
+// Security scope: only the bookmarked top folder can be opened; its subfolders and files are
+// readable while it is open. Every folder here remembers its top folder's bookmark (`scope`).
 
 final class SampleFolders: ObservableObject {
-    struct Folder: Identifiable { let id: String; let name: String; let url: URL }
+    struct Folder: Identifiable, Equatable {
+        let id: String
+        let name: String
+        let url: URL
+        /// The bookmark of the top folder the user added (opens this folder and everything in it).
+        let scope: Data
+    }
     @Published private(set) var folders: [Folder] = []
     private let key = "DAWBREAKER.SampleFolders"
 
@@ -29,7 +41,7 @@ final class SampleFolders: ObservableObject {
 
     func remove(_ folder: Folder) {
         var list = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
-        list.removeAll { ($0.base64EncodedString()) == folder.id }
+        list.removeAll { $0 == folder.scope }
         UserDefaults.standard.set(list, forKey: key)
         reload()
     }
@@ -39,34 +51,48 @@ final class SampleFolders: ObservableObject {
         folders = list.compactMap { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
-            return Folder(id: data.base64EncodedString(), name: url.lastPathComponent, url: url)
+            return Folder(id: data.base64EncodedString(), name: url.lastPathComponent, url: url, scope: data)
         }
     }
 
     static let audioExtensions: Set<String> = ["wav", "aif", "aiff", "caf", "m4a", "mp3", "flac", "aac"]
 
-    func files(in folder: Folder) -> [URL] {
-        let access = folder.url.startAccessingSecurityScopedResource()
-        defer { if access { folder.url.stopAccessingSecurityScopedResource() } }
-        let items = (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
-        return items.filter { SampleFolders.audioExtensions.contains($0.pathExtension.lowercased()) }
+    /// Runs `body` with a top folder open (security scope). `nil` runs it as it is.
+    static func withAccess<T>(bookmark: Data?, _ body: () -> T) -> T {
+        guard let bookmark else { return body() }
+        var stale = false
+        guard let root = try? URL(resolvingBookmarkData: bookmark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return body() }
+        let access = root.startAccessingSecurityScopedResource()
+        defer { if access { root.stopAccessingSecurityScopedResource() } }
+        return body()
+    }
+
+    /// The audio files directly in a folder, by name (the caller has the folder open).
+    static func audioFiles(in url: URL) -> [URL] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return items.filter { audioExtensions.contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
     }
 
+    func files(in folder: Folder) -> [URL] {
+        SampleFolders.withAccess(bookmark: folder.scope) { SampleFolders.audioFiles(in: folder.url) }
+    }
+
     func subfolders(in folder: Folder) -> [Folder] {
-        let access = folder.url.startAccessingSecurityScopedResource()
-        defer { if access { folder.url.stopAccessingSecurityScopedResource() } }
-        let items = (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
-        return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            .map { Folder(id: folder.id + "/" + $0.lastPathComponent, name: $0.lastPathComponent, url: $0) }
+        SampleFolders.withAccess(bookmark: folder.scope) { () -> [Folder] in
+            let items = (try? FileManager.default.contentsOfDirectory(at: folder.url, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+            return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+                .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+                .map { Folder(id: folder.id + "/" + $0.lastPathComponent, name: $0.lastPathComponent, url: $0, scope: folder.scope) }
+        }
     }
 }
 
 struct SampleFoldersView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
     @StateObject private var store = SampleFolders()
+    @StateObject private var preview = SamplePreview()
     @State private var open: SampleFolders.Folder? = nil
     @State private var showPicker = false
 
@@ -94,15 +120,17 @@ struct SampleFoldersView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let open {
-                        ForEach(store.subfolders(in: open)) { sub in folderRow(sub) }
-                        ForEach(store.files(in: open), id: \.self) { url in fileRow(url) }
-                        if store.files(in: open).isEmpty && store.subfolders(in: open).isEmpty {
+                        let subs = store.subfolders(in: open)
+                        let files = store.files(in: open)
+                        ForEach(subs) { sub in folderRow(sub) }
+                        ForEach(files, id: \.self) { url in fileRow(url, in: open) }
+                        if files.isEmpty && subs.isEmpty {
                             Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                         }
                     } else if store.folders.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
-                            Text("Its audio files list here. Tap one to put it on the selected audio track at the playhead, or drag it onto a lane.")
+                            Text("Tap a sound to preview it. Drag a sound, or a whole folder, onto a track, the space under the tracks, or an editor to add it.")
                                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         }.padding(14)
                     } else {
@@ -112,10 +140,16 @@ struct SampleFoldersView: View {
                     }
                 }
             }
+            // The preview player sits under the list in its own box (it never covers a row).
+            if preview.fileURL != nil {
+                Rectangle().fill(Hardware.seam).frame(height: 1)
+                SamplePreviewPanel(preview: preview)
+            }
         }
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
+        .onDisappear { preview.unload() }
     }
 
     private func folderRow(_ f: SampleFolders.Folder) -> some View {
@@ -128,30 +162,277 @@ struct SampleFoldersView: View {
             }
             .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
-        }.buttonStyle(.plain)
-    }
-
-    private func fileRow(_ url: URL) -> some View {
-        Button {
-            let target = session.selectedChannelID.flatMap { id in session.project.track(id)?.kind == .audio ? id : nil }
-            withFolderAccess(url) { session.importAudio(from: url, trackID: target, atBeat: clock.transport.positionBeats) }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "waveform").foregroundStyle(Hardware.capBlue).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                Spacer()
-            }
-            .padding(.horizontal, 14).frame(height: 36).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onDrag { DragPayload(kind: .sample, fileURL: url).itemProvider }
+        // A whole folder drags too: its sounds land end to end on one audio track.
+        .onDrag { DragPayload(kind: .folder, fileURL: f.url, scopeBookmark: f.scope).itemProvider }
+        .accessibilityHint("Drag onto a track or an editor to add every sound in it")
     }
 
-    private func withFolderAccess(_ url: URL, _ body: () -> Void) {
-        guard let folder = open else { body(); return }
-        let access = folder.url.startAccessingSecurityScopedResource()
-        defer { if access { folder.url.stopAccessingSecurityScopedResource() } }
-        body()
+    private func fileRow(_ url: URL, in folder: SampleFolders.Folder) -> some View {
+        let selected = preview.fileURL == url
+        return Button { preview.select(url, scope: folder.scope) } label: {
+            HStack(spacing: 10) {
+                Image(systemName: selected && preview.isPlaying ? "speaker.wave.2.fill" : "waveform")
+                    .foregroundStyle(selected ? Hardware.accent : Hardware.capBlue).frame(width: 22)
+                Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 14).frame(height: 36)
+            .background(selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint("Tap to preview. Drag onto a track or an editor to add it.")
+        .onDrag { DragPayload(kind: .sample, fileURL: url, scopeBookmark: folder.scope).itemProvider }
+    }
+}
+
+// MARK: - Preview player
+
+/// The Library's preview: one sound at a time, outside the project and the mixer (like
+/// Logic's browser preview). It keeps the sound's folder open while the sound is selected.
+final class SamplePreview: ObservableObject {
+    @Published private(set) var fileURL: URL? = nil
+    @Published private(set) var duration: TimeInterval = 0
+    @Published private(set) var isPlaying = false
+    /// Peak overview, 0…1, for the scrub strip.
+    @Published private(set) var peaks: [Float] = []
+    @Published var volume: Double = SamplePreview.savedVolume { didSet { applyVolume() } }
+
+    static let volumeKey = "DAWBREAKER.PreviewVolume"
+    static let peakCount = 160
+    static var savedVolume: Double {
+        let v = UserDefaults.standard.object(forKey: volumeKey) as? Double ?? 0.8
+        return min(max(v, 0), 1)
+    }
+
+    private var player: AVAudioPlayer?
+    private var scopeRoot: URL?
+    private var scopeOpen = false
+    private var wasPlayingBeforeScrub = false
+    private var endCheck: Timer?
+
+    var currentTime: TimeInterval { player?.currentTime ?? 0 }
+
+    /// Selects a sound and plays it from the start (tap the same sound again to replay).
+    func select(_ url: URL, scope: Data) {
+        if url == fileURL, player != nil { player?.currentTime = 0; play(); return }
+        unload()
+        var stale = false
+        if let root = try? URL(resolvingBookmarkData: scope, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+            scopeOpen = root.startAccessingSecurityScopedResource()
+            scopeRoot = root
+        }
+        fileURL = url
+        guard let p = try? AVAudioPlayer(contentsOf: url) else {
+            duration = 0
+            return
+        }
+        p.prepareToPlay()
+        player = p
+        duration = p.duration
+        applyVolume()
+        loadPeaks(url)
+        play()
+    }
+
+    func play() {
+        guard let player else { return }
+        if player.currentTime >= duration - 0.01 { player.currentTime = 0 }
+        player.play()
+        isPlaying = true
+        watchEnd()
+    }
+
+    func stop() {
+        player?.pause()
+        isPlaying = false
+        endCheck?.invalidate(); endCheck = nil
+    }
+
+    func togglePlay() { isPlaying ? stop() : play() }
+
+    /// Scrubbing: the sound pauses under the finger and picks up from there when it lets go.
+    func scrub(to fraction: Double, ended: Bool) {
+        guard let player, duration > 0 else { return }
+        if !ended, isPlaying || wasPlayingBeforeScrub {
+            if isPlaying { wasPlayingBeforeScrub = true; player.pause(); isPlaying = false }
+        }
+        player.currentTime = min(max(fraction, 0), 1) * duration
+        objectWillChange.send()
+        if ended {
+            if wasPlayingBeforeScrub { wasPlayingBeforeScrub = false; play() }
+        }
+    }
+
+    func unload() {
+        stop()
+        player = nil
+        fileURL = nil
+        duration = 0
+        peaks = []
+        wasPlayingBeforeScrub = false
+        if scopeOpen, let scopeRoot { scopeRoot.stopAccessingSecurityScopedResource() }
+        scopeOpen = false
+        scopeRoot = nil
+    }
+
+    private func applyVolume() {
+        player?.volume = Float(min(max(volume, 0), 1))
+        UserDefaults.standard.set(volume, forKey: SamplePreview.volumeKey)
+    }
+
+    /// The player finished by itself: the cursor stops at the end, the play key goes out.
+    private func watchEnd() {
+        endCheck?.invalidate()
+        endCheck = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            if self.player?.isPlaying != true, self.isPlaying {
+                self.isPlaying = false
+                t.invalidate()
+                self.endCheck = nil
+            }
+        }
+    }
+
+    /// Reads the file once in the background for the strip's overview.
+    private func loadPeaks(_ url: URL) {
+        let count = SamplePreview.peakCount
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = SamplePreview.peaks(of: url, count: count)
+            DispatchQueue.main.async {
+                guard let self, self.fileURL == url else { return }
+                self.peaks = result
+            }
+        }
+    }
+
+    static func peaks(of url: URL, count: Int) -> [Float] {
+        guard count > 0, let file = try? AVAudioFile(forReading: url) else { return [] }
+        let total = file.length
+        guard total > 0 else { return [] }
+        let chunk: AVAudioFrameCount = 16384
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: chunk) else { return [] }
+        var out = [Float](repeating: 0, count: count)
+        var position: AVAudioFramePosition = 0
+        while position < total {
+            buffer.frameLength = 0
+            do { try file.read(into: buffer, frameCount: chunk) } catch { break }
+            let n = Int(buffer.frameLength)
+            if n == 0 { break }
+            guard let data = buffer.floatChannelData else { break }
+            let channels = Int(buffer.format.channelCount)
+            for i in 0..<n {
+                var v: Float = 0
+                for c in 0..<channels { v = max(v, abs(data[c][i])) }
+                let bin = min(count - 1, Int(Double(position + AVAudioFramePosition(i)) / Double(total) * Double(count)))
+                if v > out[bin] { out[bin] = v }
+            }
+            position += AVAudioFramePosition(n)
+        }
+        let top = max(out.max() ?? 0, 0.0001)
+        return out.map { min($0 / top, 1) }
+    }
+}
+
+/// Play / stop, the scrub strip (overview + cursor, drag back and forth), time, and the
+/// preview volume under it.
+struct SamplePreviewPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var preview: SamplePreview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Button { preview.togglePlay() } label: {
+                    Image(systemName: preview.isPlaying ? "stop.fill" : "play.fill")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(preview.isPlaying ? Hardware.accentInk : Hardware.textPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(preview.isPlaying ? Hardware.accent : Hardware.panelLight))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(preview.isPlaying ? "Stop preview" : "Play preview")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(preview.fileURL?.lastPathComponent ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !preview.isPlaying)) { _ in
+                        Text("\(SamplePreviewPanel.clock(preview.currentTime)) / \(SamplePreviewPanel.clock(preview.duration))")
+                            .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            ScrubStrip(preview: preview).frame(height: 48)
+            // Preview volume (only the preview; the project's mix is untouched).
+            HStack(spacing: 8) {
+                Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                Slider(value: $preview.volume, in: 0...1)
+                    .tint(Hardware.accent)
+                    .accessibilityLabel("Preview volume")
+                Image(systemName: "speaker.wave.3.fill").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                Text("\(Int((preview.volume * 100).rounded()))%").font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Hardware.textSecondary).frame(width: 36, alignment: .trailing)
+            }
+        }
+        .padding(10)
+        .background(Hardware.panel)
+    }
+
+    static func clock(_ t: TimeInterval) -> String {
+        let s = max(0, t)
+        return String(format: "%d:%05.2f", Int(s) / 60, s.truncatingRemainder(dividingBy: 60))
+    }
+}
+
+/// The sound's overview with the playback cursor. Touch anywhere to put the cursor there and
+/// drag back and forth to scrub; letting go carries on playing if it was playing.
+private struct ScrubStrip: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var preview: SamplePreview
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = max(geo.size.width, 1), h = geo.size.height
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !preview.isPlaying)) { _ in
+                let fraction = preview.duration > 0 ? min(max(preview.currentTime / preview.duration, 0), 1) : 0
+                Canvas { ctx, size in
+                    let peaks = preview.peaks
+                    if !peaks.isEmpty {
+                        let step = size.width / CGFloat(peaks.count)
+                        for (i, p) in peaks.enumerated() {
+                            let bh = max(1, CGFloat(p) * (size.height - 6))
+                            let x = CGFloat(i) * step
+                            let played = x <= CGFloat(fraction) * size.width
+                            ctx.fill(Path(CGRect(x: x, y: (size.height - bh) / 2, width: max(1, step - 1), height: bh)),
+                                     with: .color(played ? Hardware.accent : Hardware.textSecondary.opacity(0.6)))
+                        }
+                    } else {
+                        ctx.fill(Path(CGRect(x: 0, y: size.height / 2 - 0.5, width: size.width, height: 1)), with: .color(Hardware.textSecondary.opacity(0.6)))
+                    }
+                    let cx = min(max(CGFloat(fraction) * size.width, 1), size.width - 1)
+                    ctx.fill(Path(CGRect(x: cx - 1, y: 0, width: 2, height: size.height)), with: .color(Hardware.textPrimary))
+                }
+                .frame(width: w, height: h)
+            }
+            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in preview.scrub(to: Double(g.location.x / w), ended: false) }
+                .onEnded { g in preview.scrub(to: Double(g.location.x / w), ended: true) })
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Preview position")
+        .accessibilityValue(SamplePreviewPanel.clock(preview.currentTime))
+        .accessibilityAdjustableAction { dir in
+            guard preview.duration > 0 else { return }
+            let now = preview.currentTime / preview.duration
+            preview.scrub(to: now + (dir == .increment ? 0.05 : -0.05), ended: true)
+        }
     }
 }

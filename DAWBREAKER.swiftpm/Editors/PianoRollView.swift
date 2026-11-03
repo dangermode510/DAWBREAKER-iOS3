@@ -90,6 +90,11 @@ struct PianoRollView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Hardware.surround)
             }
         }
+        // Library drops (plug-ins, sounds, sample folders): onto this track at the beat under
+        // the finger (left of the grid = the grid's first beat).
+        .libraryDrop(trackID: trackID) { p in
+            scrollBeats + Double(max(0, p.x - keyWidth)) / session.editorPointsPerBeat
+        }
         .onAppear {
             if let region { scrollBeats = max(0, region.startBeats) }
             if let top = region?.notes.map(\.pitch).max() { scrollRows = Double(min(127, top + 6)) } else { scrollRows = 72 }

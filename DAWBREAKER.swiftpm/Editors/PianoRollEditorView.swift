@@ -18,6 +18,8 @@ struct EditorPaneView: View {
                         if session.stepSequencerTracks.contains(id) {
                             SequencerView(controller: bb.controller, loop: bb.controller.screenPattern)
                                 .id(id)
+                                // Library drops: onto this track, at the playhead (the step grid has no song beats).
+                                .libraryDrop(trackID: id) { _ in session.playheadBeats }
                         } else {
                             PianoRollView(trackID: id)
                         }
@@ -26,12 +28,18 @@ struct EditorPaneView: View {
                     PianoRollView(trackID: id)
                 }
             case .audio:
-                AudioEditorView(trackID: id, model: session.audioEditor)
+                // Library drops: onto this track at the beat under the finger.
+                let model = session.audioEditor
+                AudioEditorView(trackID: id, model: model)
+                    .libraryDrop(trackID: id) { p in model.scrollBeats + Double(p.x - AudioEditorView.scaleWidth) / model.pointsPerBeat }
             case .bus, .master:
                 placeholder("EDITOR", "Buses and the master have no editor. Select a track and press E.")
+                    .libraryDrop(trackID: nil) { _ in session.playheadBeats }
             }
         } else {
+            // No track: a dropped instrument or sound makes a new track.
             placeholder("EDITOR", "Select a track and press E.")
+                .libraryDrop(trackID: nil) { _ in session.playheadBeats }
         }
     }
 

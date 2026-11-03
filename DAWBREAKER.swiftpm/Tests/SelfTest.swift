@@ -270,6 +270,35 @@ enum SelfTest {
         audioEditorRegressions(check)
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
+        libraryDragAndTempoRegressions(check)
+    }
+
+    /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).
+    static func libraryDragAndTempoRegressions(_ check: (Bool, String) -> Void) {
+        // Payloads survive the trip through the drag pasteboard, folder bookmark included.
+        let bookmark = Data([1, 2, 3, 4])
+        let folder = DragPayload(kind: .folder, fileURL: URL(fileURLWithPath: "/tmp/Kicks"), scopeBookmark: bookmark)
+        let back = DragPayload.decode(folder.encoded)
+        check(back?.kind == .folder && back?.fileURL?.lastPathComponent == "Kicks" && back?.scopeBookmark == bookmark,
+              "DRAG: a sample folder payload must decode with its folder and bookmark")
+        let plugin = DragPayload(kind: .plugin, source: .internalModule(typeID: "danger.ms26"), pluginKind: .instrument)
+        check(DragPayload.decode(plugin.encoded)?.pluginKind == .instrument, "DRAG: an instrument payload must decode as an instrument")
+        check(DragPayload.decode("hello") == nil, "DRAG: text that is not ours must be ignored")
+        // A drag starting closes an open app-drawn menu (its catcher would block the drop).
+        let menu = DAWMenuPresenter()
+        menu.open(anchor: .zero, content: AnyView(Text("menu")))
+        _ = plugin.itemProvider
+        check(!menu.isOpen, "DRAG: starting a Library drag must close the open menu")
+        // A dropped folder lays its sounds end to end.
+        let a = UUID(), b = UUID()
+        let laid = Session.endToEnd([(a, "A", 4), (b, "B", 2.5)], from: 8)
+        check(laid.count == 2 && laid[0].startBeats == 8 && laid[1].startBeats == 12 && laid[1].endBeats == 14.5 && laid[1].audioClipID == b,
+              "DRAG: folder sounds must be placed end to end from the drop beat")
+        // Tempo slider: 2 pt per BPM, whole steps, clamped to the range.
+        check(TempoSlider.tempo(start: 120, dx: 20) == 130, "TEMPO: dragging right 20 pt must add 10 BPM")
+        check(TempoSlider.tempo(start: 120, dx: -8) == 116, "TEMPO: dragging left must slow down in whole BPM")
+        check(TempoSlider.tempo(start: 30, dx: -1000) == Session.tempoRange.lowerBound, "TEMPO: the slider must stop at 20 BPM")
+        check(TempoSlider.tempo(start: 390, dx: 1000) == Session.tempoRange.upperBound, "TEMPO: the slider must stop at 400 BPM")
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

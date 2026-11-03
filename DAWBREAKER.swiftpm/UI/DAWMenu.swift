@@ -55,6 +55,18 @@ final class DAWMenuPresenter: ObservableObject {
     weak var hostView: UIView?
 
     private(set) var areas: [UUID: Area] = [:]
+    private var dragObserver: NSObjectProtocol?
+
+    init() {
+        // A Library drag that starts from a touch-and-hold (which opened the row's menu) must
+        // not leave the menu's tap-outside catcher over the lanes and editors it is dropped on.
+        // Posted on the main thread when the drag lifts; queue nil runs this at once.
+        dragObserver = NotificationCenter.default.addObserver(forName: DragPayload.dragBegan, object: nil, queue: nil) { [weak self] _ in
+            self?.close()
+        }
+    }
+
+    deinit { if let dragObserver { NotificationCenter.default.removeObserver(dragObserver) } }
 
     func open(anchor: CGRect, content: AnyView) {
         self.anchor = anchor
@@ -639,6 +651,9 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
                 // Moving on after the menu opened is a drag (a plug-in or sample being
                 // dragged out): the menu gets out of the way, like the system menu did.
                 if hypot(p.x - holdStart.x, p.y - holdStart.y) > 14 { presenter?.close() }
+            case .cancelled:
+                // The system took the touch over (a drag lifted): the menu gets out of the way.
+                presenter?.close()
             default: break
             }
         }

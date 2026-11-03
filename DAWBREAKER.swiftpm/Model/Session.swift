@@ -1437,9 +1437,11 @@ final class Session: ObservableObject {
 
     /// The tempo slider while it moves: the engine follows at once (clicks, MIDI timing), one
     /// undo step when it lets go (`commit`). Audio regions re-place on commit.
-    func setTempoLive(_ tempo: Double, commit: Bool) {
+    /// `announce: false` keeps the control bar's display as it is: the top bar's tempo slider
+    /// lives in that display and shows the number itself, so it must not be hidden mid-drag.
+    func setTempoLive(_ tempo: Double, commit: Bool, announce: Bool = true) {
         let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
-        showReadout(nil, "Tempo", Self.tempoText(t))
+        if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
         if commit { edit("Tempo") { $0.tempo = t }; return }
         liveEdit { $0.tempo = t }
         let tr = project.transport
@@ -2107,20 +2109,7 @@ final class Session: ObservableObject {
     /// Copies an audio file into Documents/Audio, registers it and places a region at `beat`
     /// on `trackID` (or on a new audio track when nil).
     func importAudio(from url: URL, trackID: UUID?, atBeat: Double) {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        guard let info = AudioClipStore.describe(url) else { flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return }
-        let clipID = UUID()
-        let fileName = "\(clipID.uuidString).\(url.pathExtension.isEmpty ? "wav" : url.pathExtension)"
-        let target = store.audioFolder.appendingPathComponent(fileName)
-        do {
-            try FileManager.default.copyItem(at: url, to: target)
-        } catch {
-            flash("IMPORT FAILED: \(error.localizedDescription)")
-            return
-        }
-        let clip = AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: fileName,
-                             sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
+        guard let clip = copyAudioIntoProject(url) else { return }
         let length = clip.lengthBeats(tempo: project.tempo)
         let region = Region(kind: .audio, name: clip.name, startBeats: snapBeat(atBeat), lengthBeats: max(Region.minimumLengthBeats, length),
                             audioClipID: clip.id)
@@ -2138,6 +2127,61 @@ final class Session: ObservableObject {
         selectedRegionID = region.id
         growSong(to: region.endBeats)
         flash("\(clip.name.uppercased()) IMPORTED")
+    }
+
+    /// Copies an audio file into the project's Audio folder and describes it (the caller has
+    /// any security scope open). Says what went wrong and returns nil when it can't.
+    private func copyAudioIntoProject(_ url: URL) -> AudioClip? {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        guard let info = AudioClipStore.describe(url) else { flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return nil }
+        let clipID = UUID()
+        let fileName = "\(clipID.uuidString).\(url.pathExtension.isEmpty ? "wav" : url.pathExtension)"
+        let target = store.audioFolder.appendingPathComponent(fileName)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            flash("IMPORT FAILED: \(error.localizedDescription)")
+            return nil
+        }
+        return AudioClip(id: clipID, name: url.deletingPathExtension().lastPathComponent, fileName: fileName,
+                         sampleRate: info.sampleRate, frames: info.frames, channels: info.channels)
+    }
+
+    /// A Sample Folder dropped from the Library: its sounds end to end from `atBeat` on one
+    /// audio track (`trackID` if it is an audio track, else a new one named `newTrackName`),
+    /// as one undo step. Returns how many were placed.
+    @discardableResult
+    func importAudioFiles(_ urls: [URL], trackID: UUID?, atBeat: Double, newTrackName: String) -> Int {
+        let clips = urls.compactMap { copyAudioIntoProject($0) }
+        guard !clips.isEmpty else { return 0 }
+        let regions = Session.endToEnd(clips.map { ($0.id, $0.name, max(Region.minimumLengthBeats, $0.lengthBeats(tempo: project.tempo))) },
+                                       from: snapBeat(atBeat))
+        edit("Import \(newTrackName)") { p in
+            p.audioClips.append(contentsOf: clips)
+            if let trackID, let t = p.track(trackID), t.kind == .audio {
+                p.update(trackID) { $0.regions.append(contentsOf: regions) }
+            } else {
+                var track = Track(name: newTrackName, kind: .audio)
+                track.color = TrackColor.allCases[p.tracks.count % TrackColor.allCases.count]
+                track.regions = regions
+                p.tracks.append(track)
+            }
+        }
+        selectedRegionID = regions.first?.id
+        if let end = regions.last?.endBeats { growSong(to: end) }
+        flash("\(clips.count) SOUND\(clips.count == 1 ? "" : "S") FROM \(newTrackName) PLACED")
+        return clips.count
+    }
+
+    /// Regions laid end to end from `start`, in order (clip id, name, length in beats).
+    static func endToEnd(_ items: [(UUID, String, Double)], from start: Double) -> [Region] {
+        var beat = start
+        return items.map { item in
+            let r = Region(kind: .audio, name: item.1, startBeats: beat, lengthBeats: item.2, audioClipID: item.0)
+            beat += item.2
+            return r
+        }
     }
 
     // MARK: Plug-in windows
