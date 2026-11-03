@@ -236,7 +236,7 @@ private struct CEPanelKnob: View {
         }
     }
 
-    private var knobBody: some View {
+    @ViewBuilder private var knobBody: some View {
         let v = model.value(knob.parameter)
         let angle = CEPanelScale.angle(for: v, knob)
         let d = knob.r * 2

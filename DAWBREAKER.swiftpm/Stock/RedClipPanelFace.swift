@@ -255,7 +255,7 @@ private struct RCPanelKnob: View {
         }
     }
 
-    private var knobBody: some View {
+    @ViewBuilder private var knobBody: some View {
         let v = binding.wrappedValue
         let angle = RCPanelLayout.angle(v, knob)
         let d = knob.r * 2

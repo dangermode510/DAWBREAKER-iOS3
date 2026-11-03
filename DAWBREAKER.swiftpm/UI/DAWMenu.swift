@@ -617,7 +617,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             presenter?.openContextMenu(at: g.location(in: self))
         }
 
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let presenter, !presenter.isOpen else { return false }
             return presenter.area(at: g.location(in: self)) != nil
         }

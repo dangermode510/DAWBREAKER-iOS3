@@ -320,9 +320,9 @@ private struct PrismDisplay: View {
 
     private func hit(_ p: CGPoint, _ geo: PrismGeometry) -> Int? {
         var best: (Int, CGFloat)?
-        let p = shown
+        let patch = shown
         for i in model.usedBands {
-            let q = nodePoint(i, p.bands[i], geo, scale: p.gainScale)
+            let q = nodePoint(i, patch.bands[i], geo, scale: patch.gainScale)
             let d = hypot(q.x - p.x, q.y - p.y)
             if d < 34, d < (best?.1 ?? .infinity) { best = (i, d) }
         }
