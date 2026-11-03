@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Codemagic compile fixes (2026-11-03)
+
+- Console E and Red Clip panel knobs: `knobBody` is now `@ViewBuilder` (it starts with `let`s, so Swift had no return to infer `some View` from).
+- App-drawn menus: the touch-and-hold probe's `gestureRecognizerShouldBegin` is marked `override` (UIView already declares it; the same method still answers as the recognizers' delegate).
+- PRISM EQ: node hit-testing no longer shadows the touch point with the patch (`let patch = shown`), so the distance uses the touch's x / y again.
+- Manual check: on device, double-tap / drag a Console E and a Red Clip knob, long-press a track header for its menu, and drag a PRISM EQ node. Not compiled here (no Xcode); verified by the next Codemagic build.
+
 ## App-drawn menus (2026-11-03, Tyrone chose "Build app-drawn menus")
 
 - Every menu in the app is drawn by DAWBREAKER in the current palette (`UI/DAWMenu.swift`): popover-role panel (opaque, so a red clip behind never tints it), 44 pt rows, icon column, destructive items in red, disabled items dimmed, checked items with a checkmark plus a 3 pt accent edge and the VoiceOver selected trait, a separate accent focus ring for the keyboard, Esc closes, tap outside closes, submenus slide in inside the same panel with a ‹ back row (works on narrow screens), long menus scroll, larger text widens the panel, Reduce Motion drops the animation.
