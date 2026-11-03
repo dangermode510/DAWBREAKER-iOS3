@@ -206,7 +206,9 @@ struct TracksAreaView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .offset(y: -session.scrollY)
-                .clipped().dawMenuClip()
+                // clipped() hides what overflows but SwiftUI still hit-tests it; the content shape
+                // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
+                .clipped().contentShape(Rectangle()).dawMenuClip()
             }
         }
         .background(Hardware.panel)
@@ -292,7 +294,9 @@ struct TracksAreaView: View {
                 // that taller size, the VStack then overflowed, got centred, and pushed the ruler
                 // (cycle band, bar numbers) up off the top of the screen (user's bug).
                 .frame(width: size.width, height: max(0, size.height - rulerHeight), alignment: .topLeading)
-                .clipped().dawMenuClip()
+                // Hit-testing too: lanes scrolled up (or the empty drop space below them) must
+                // never take taps meant for the ruler, the toolbar or the docks.
+                .clipped().contentShape(Rectangle()).dawMenuClip()
             }
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
             ArrangeFollower(visibleBeats: visibleBeats)
@@ -312,6 +316,7 @@ struct TracksAreaView: View {
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        .contentShape(Rectangle())
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
         // (Shift: track height). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.

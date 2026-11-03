@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Tracks toolbar taps work again (2026-11-03)
+
+- Bug (Tyrone): none of the Tracks area's toolbar keys (header width, regions / automation, tools) responded. Same cause as the missing ruler below: the overflowing lanes column was centred upward and sat over the toolbar, and SwiftUI's `clipped()` only hides overflow, it still hit-tests it, so the lanes (regions, the empty drop space) took every tap meant for the toolbar.
+- Fix (`UI/TracksAreaView.swift`): besides the fixed-height lanes box (below), the headers column, the lanes box and the whole arrangement area now carry `.contentShape(Rectangle())` after `clipped()`, so content scrolled or overflowing outside them can never take touches from the toolbar, the ruler or the docks.
+- Manual check: tap each toolbar key above the track headers and lanes (header width, regions, automation, tool picks, +); scroll the tracks down and tap the ruler and the toolbar again; open a dock and tap its controls just under the lanes.
+
 ## Cycle ruler back in the Tracks area (2026-11-03)
 
 - Bug (Tyrone): after the update the Tracks area had no cycle band, no loop points and no bar ruler. Cause: since the dock fix (cfcfba6) the lanes stack is deliberately taller than the area (tracks + a screen of empty drop space), and the lanes box used `maxHeight: .infinity`, which reports that taller size. The ruler + lanes column then overflowed, SwiftUI centred it, and the ruler (cycle band, bar numbers, locate strip) was pushed up off the top.
