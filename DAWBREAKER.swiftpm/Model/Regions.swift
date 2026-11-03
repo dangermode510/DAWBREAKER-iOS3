@@ -76,8 +76,32 @@ struct Region: Codable, Equatable, Identifiable {
     /// Audio regions: fade-in / fade-out lengths in beats (Fade tool), 0 = none.
     var fadeInBeats: Double = 0
     var fadeOutBeats: Double = 0
+    /// Name and Color › Color: the region's own color (nil = the track's).
+    var color: TrackColor? = nil
 
     var endBeats: Double { startBeats + lengthBeats }
+
+    /// The notes exactly as playback hears them (loops unrolled, trimmed), in song beats —
+    /// the same rule as `MidiPlan.build`. Join uses it so a joined clip sounds the same.
+    func playedNotes() -> [MidiNote] {
+        guard kind == .midi else { return [] }
+        var out: [MidiNote] = []
+        let period = looped ? max(loopLengthBeats > 0 ? loopLengthBeats : lengthBeats, Region.minimumLengthBeats) : .infinity
+        var repeatStart = 0.0
+        while repeatStart < lengthBeats {
+            let windowEnd = min(period, lengthBeats - repeatStart)
+            for n in notes {
+                let s = n.startBeats - offsetBeats
+                guard s >= 0, s < windowEnd else { continue }
+                let e = min(n.endBeats - offsetBeats, windowEnd)
+                guard e > s else { continue }
+                out.append(MidiNote(pitch: n.pitch, startBeats: startBeats + repeatStart + s, lengthBeats: e - s, velocity: n.velocity))
+            }
+            if period == .infinity { break }
+            repeatStart += period
+        }
+        return out
+    }
 
     static let minimumLengthBeats = 0.25
     /// Scissors may cut a piece as short as the finest grid line (1/128 beat), so a cut lands
@@ -195,5 +219,6 @@ extension Region {
         gainDecibels = try c.decodeIfPresent(Double.self, forKey: .gainDecibels) ?? 0
         fadeInBeats = try c.decodeIfPresent(Double.self, forKey: .fadeInBeats) ?? 0
         fadeOutBeats = try c.decodeIfPresent(Double.self, forKey: .fadeOutBeats) ?? 0
+        color = try c.decodeIfPresent(TrackColor.self, forKey: .color)
     }
 }

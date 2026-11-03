@@ -39,6 +39,14 @@ enum SelfTest {
         "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
+        "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
+        "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
+        "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Name and Color, Mute Region",
+        "Empty grid menu: Create Track, Paste, Insert Silence / Delete Section (Marquee selection or Cycle)",
+        "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
+        "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",
+        "Piano roll: scroll bar on the right reaches the lowest and highest notes",
+        "Top display: turning pan / volume / a send / any knob shows its name and value, then the position comes back",
         "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
@@ -646,6 +654,86 @@ enum SelfTest {
         check(QuickPluginMenu.logicName(.velocityProcessor) == "Velocity Processor" && QuickPluginMenu.logicName(.arpeggiator) == "Arpeggiator",
               "R QUICK TRACK: MIDI FX must be listed by Logic's names")
         check(MidiEffectCatalog.all.count >= 7, "R MIDI FX: the stock Arpeggiator, Chord Trigger, Modulator, Note Repeater, Randomizer, Transposer and Velocity Processor must be there")
+
+        // Follow Playhead: turn the page only when the playhead runs off the view.
+        check(Session.followScroll(scroll: 0, visible: 16, playhead: 8) == nil
+              && abs((Session.followScroll(scroll: 0, visible: 16, playhead: 15) ?? -1) - 14.2) < 1e-9
+              && abs((Session.followScroll(scroll: 20, visible: 16, playhead: 4) ?? -1) - 3.2) < 1e-9,
+              "R FOLLOW: the view must page with the playhead (and back after Return)")
+        // Piano roll vertical scroll: the whole MIDI range, 0 to 127, nothing past it.
+        check(RollGeometry.clampedScrollRows(200, visibleRows: 30) == 127 && RollGeometry.clampedScrollRows(-5, visibleRows: 30) == 29
+              && RollGeometry.clampedScrollRows(60, visibleRows: 30) == 60,
+              "R ROLL SCROLL: the roll must scroll from the lowest MIDI note to the highest")
+
+        // Join (MIDI): one region with every note as it played, loops unrolled.
+        do {
+            var a = Region(kind: .midi, name: "A", startBeats: 0, lengthBeats: 4)
+            a.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1)]
+            a.looped = true; a.loopLengthBeats = 2           // plays at 0 and 2
+            var b = Region(kind: .midi, name: "B", startBeats: 8, lengthBeats: 4)
+            b.notes = [MidiNote(pitch: 64, startBeats: 1, lengthBeats: 1)]
+            let j = Session.joinedMidiRegion([b, a])
+            check(j.startBeats == 0 && j.lengthBeats == 12 && j.notes.map(\.startBeats) == [0, 2, 9] && j.notes.map(\.pitch) == [60, 60, 64] && !j.looped,
+                  "R JOIN: joined MIDI must hold every note exactly where it played")
+        }
+        // Insert Silence / Delete Section: later regions and automation move; crossing regions are cut.
+        do {
+            var t = Track(name: "SEC", kind: .midi)
+            t.regions = [Region(kind: .midi, name: "x", startBeats: 0, lengthBeats: 8), Region(kind: .midi, name: "y", startBeats: 12, lengthBeats: 4)]
+            t.automation = [AutomationLane(target: .volume, points: [AutomationPoint(beat: 2, value: 0), AutomationPoint(beat: 13, value: 1)])]
+            var ins = t
+            Session.insertSilence(&ins, at: 4, length: 4)
+            let starts = ins.sortedRegions.map(\.startBeats)
+            check(starts == [0, 8, 16] && ins.automation[0].points.map(\.beat) == [2, 17],
+                  "R SECTION: Insert Silence must cut at the start and push everything after it later")
+            var del = t
+            Session.deleteSection(&del, from: 4, to: 12)
+            check(del.sortedRegions.map(\.startBeats) == [0, 4] && del.sortedRegions.first?.lengthBeats == 4 && del.automation[0].points.map(\.beat) == [2, 5],
+                  "R SECTION: Delete Section must remove what is inside and pull everything after it back")
+        }
+        // Region color: its own color, saved and loaded; nil = the track's.
+        do {
+            var r = Region(kind: .midi, name: "c", startBeats: 0, lengthBeats: 4)
+            r.color = .violet
+            let back = try? JSONDecoder().decode(Region.self, from: JSONEncoder().encode(r))
+            check(back?.color == .violet, "R REGION COLOR: a region's color must save and load")
+        }
+        // Track icon and freeze fields save and load; header buttons toggle.
+        do {
+            var t = Track(name: "ICON", kind: .midi)
+            t.icon = "guitars"; t.frozenClipID = UUID()
+            let back = try? JSONDecoder().decode(Track.self, from: JSONEncoder().encode(t))
+            check(back?.icon == "guitars" && back?.frozenClipID == t.frozenClipID, "R TRACK MENU: a track's icon and freeze must save and load")
+            let had = s.headerButtons
+            s.toggleHeaderButton(.freeze)
+            check(s.headerButtons.contains(.freeze) != had.contains(.freeze), "R TRACK MENU: Configure Track Header must toggle a header button")
+            s.headerButtons = had
+            check(s.freezeFrames(for: Track(name: "E", kind: .midi)) == 0, "R FREEZE: an empty track must have nothing to freeze")
+        }
+        // Piano roll menu: Quantize, Nudge, Velocity on the notes (all when none is selected).
+        do {
+            s.addTrack(kind: .midi)
+            if let tid = s.project.tracks.last?.id {
+                s.addMidiRegion(trackID: tid, atBeat: 0)
+                if let rid = s.project.track(tid)?.regions.first?.id {
+                    s.addNote(MidiNote(pitch: 60, startBeats: 1.1, lengthBeats: 0.5), regionID: rid, trackID: tid)
+                    s.selectedNoteIDs = []
+                    s.quantizeNotes(regionID: rid, trackID: tid, step: 0.5)
+                    let q = s.project.track(tid)?.region(rid)?.notes.first?.startBeats ?? -1
+                    s.nudgeNotes(regionID: rid, trackID: tid, by: 0.25)
+                    let n = s.project.track(tid)?.region(rid)?.notes.first?.startBeats ?? -1
+                    s.setNoteVelocity(regionID: rid, trackID: tid, value: 33, commit: true)
+                    let v = s.project.track(tid)?.region(rid)?.notes.first?.velocity ?? -1
+                    check(abs(q - 1.0) < 1e-9 && abs(n - 1.25) < 1e-9 && v == 33,
+                          "R ROLL MENU: Quantize, Nudge and Velocity must change the notes (got \(q), \(n), \(v))")
+                    // Control bar readout: pan shows the track, Pan and Logic's value.
+                    s.setPan(tid, 0.5)
+                    check((s.readout.title ?? "").contains("Pan") && s.readout.value == "R32", "R READOUT: the control bar must show the value being changed")
+                    s.setPan(tid, 0)
+                }
+                s.removeTrack(tid)
+            }
+        }
 
         // Scissors: cut on the nearest snap line, or exactly where touched with the snap off;
         // pieces as short as 1/128 beat are allowed.

@@ -387,6 +387,18 @@ final class Session: ObservableObject {
     @Published var showMasterTrack = false
     @Published var editorSnap: SnapValue = .main
     @Published var scrollBeats: Double = 0
+    /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
+    /// so the playhead stays in view. Scrolling by hand while playing turns it off.
+    @Published var followArrange = true
+    @Published var followRoll = true
+
+    /// Where a following view should scroll to (nil = leave it): when the playhead runs past
+    /// the right edge (or is left of the view), the page turns so it sits near the left.
+    static func followScroll(scroll: Double, visible: Double, playhead: Double) -> Double? {
+        guard visible > 0 else { return nil }
+        if playhead < scroll || playhead > scroll + visible * 0.92 { return max(0, playhead - visible * 0.05) }
+        return nil
+    }
     @Published var scrollY: Double = 0
     @Published var selectedRegionID: UUID? = nil
     @Published var trackTool: TrackTool = .pointer
@@ -1074,6 +1086,7 @@ final class Session: ObservableObject {
         let v = min(max(decibels, -120), 6)
         project.update(channelID) { $0.faderDecibels = v }
         live(channelID).faderDecibels = v
+        showReadout(channelID, "Volume", v <= -119 ? "-∞ dB" : String(format: "%+.1f dB", v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
         latch(channelID, .volume, v)
     }
@@ -1082,6 +1095,7 @@ final class Session: ObservableObject {
         let v = min(max(pan, -1), 1)
         project.update(channelID) { $0.pan = v }
         live(channelID).pan = v
+        showReadout(channelID, "Pan", PanReadout.text(v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelPan(node, value: v)) }
         latch(channelID, .pan, v)
     }
@@ -1174,6 +1188,7 @@ final class Session: ObservableObject {
         let v = min(max(decibels, -24), 24)
         project.update(channelID) { $0.inputTrimDecibels = v }
         live(channelID).trimDecibels = v
+        showReadout(channelID, "Trim", String(format: "%+.1f dB", v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelTrim(node, decibels: v)) }
     }
 
@@ -1187,6 +1202,8 @@ final class Session: ObservableObject {
         let l = live(channelID)
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v
+        showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
+                    v <= 0.0001 ? "-∞ dB" : String(format: "%+.1f dB", 20 * log10(v)))
         latch(channelID, .send(index), v)
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
     }
@@ -1359,6 +1376,7 @@ final class Session: ObservableObject {
             isConsole = true
         }
         live(instance: instance, parameter: id).value = stored
+        readoutForParameter(instance: instance, id: id, value: stored)
         if isConsole {
             if let node = engine.uiSnapshot?.channel(instance), let t = project.track(instance) {
                 engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
@@ -1828,7 +1846,7 @@ final class Session: ObservableObject {
         structureVersion += 1
     }
 
-    private func growSong(to beat: Double) {
+    func growSong(to beat: Double) {
         let bars = Int((beat / beatsPerBar).rounded(.up)) + 4
         if bars > project.lengthBars { project.lengthBars = bars }
     }
@@ -1958,6 +1976,316 @@ final class Session: ObservableObject {
             var t = Track(name: kind == .midi ? "MIDI \(n)" : "AUDIO \(n)", kind: kind)
             t.color = kind == .midi ? .green : .blue          // audio blue, MIDI green by default
             p.tracks.append(t)
+        }
+    }
+
+    // MARK: Control bar readout (Logic): the value being changed shows in the top display
+
+    /// Its own small object, so a pan drag redraws only the display, not the app.
+    let readout = ReadoutLive()
+
+    /// "VOCALS · Pan" / "R12": shown in the top-bar display while it changes, then the
+    /// playhead position comes back.
+    /// A plug-in knob: "MIDI 1 · ECHO · TIME" / "250.0 ms".
+    private func readoutForParameter(instance: UUID, id: ParameterID, value: Double) {
+        for c in project.allChannels {
+            if let f = c.rack.slot(withInstance: instance), let spec = f.slot.descriptor?.spec(id) {
+                readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if let f = c.midiRack.slot(withInstance: instance), let spec = f.slot.midiDescriptor?.spec(id) {
+                readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
+                readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return
+            }
+        }
+    }
+
+    func showReadout(_ channelID: UUID?, _ what: String, _ value: String) {
+        let name = channelID.flatMap { project.track($0)?.name }
+        readout.show(title: name.map { "\($0) · \(what)" } ?? what, value: value)
+    }
+
+    // MARK: Track header menu: icon, header buttons, Freeze
+
+    /// Change Icon: the choices (SF Symbols), shown in place of the ♫ in the header.
+    static let trackIcons: [String] = ["music.note", "pianokeys", "guitars", "mic", "music.mic", "headphones", "speaker.wave.2",
+                                       "waveform", "metronome", "music.quarternote.3", "tuningfork", "dial.medium",
+                                       "slider.vertical.3", "bolt", "flame", "sparkles", "star", "heart", "moon", "sun.max", "cloud",
+                                       "hifispeaker", "radio", "tv", "gamecontroller", "person", "person.2", "hand.raised", "music.note.list"]
+
+    func setTrackIcon(_ trackID: UUID, _ icon: String?) {
+        edit("Track icon") { $0.update(trackID) { $0.icon = icon } }
+    }
+
+    /// Configure Track Header: which buttons every track header shows (Logic's list).
+    enum HeaderButton: String, CaseIterable, Codable { case mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
+    static let defaultHeaderButtons: Set<HeaderButton> = [.mute, .solo, .record, .input]
+    private static let headerKey = "trackheader.buttons"
+    @Published var headerButtons: Set<HeaderButton> = Session.loadHeaderButtons() {
+        didSet { UserDefaults.standard.set(headerButtons.map(\.rawValue), forKey: Session.headerKey) }
+    }
+    private static func loadHeaderButtons() -> Set<HeaderButton> {
+        guard let raw = UserDefaults.standard.stringArray(forKey: headerKey) else { return defaultHeaderButtons }
+        return Set(raw.compactMap(HeaderButton.init(rawValue:)))
+    }
+    func toggleHeaderButton(_ b: HeaderButton) {
+        if headerButtons.contains(b) { headerButtons.remove(b) } else { headerButtons.insert(b) }
+    }
+
+    /// New Software Instrument: a MIDI track, selected, with Quick Track open on its
+    /// Instrument slot so the instrument can be picked right away.
+    func addSoftwareInstrumentTrack() {
+        addTrack(kind: .midi)
+        if let t = project.tracks.last { select(t.id) }
+        pluginTab = 0
+        if !pluginAreaOpen { pluginAreaOpen = true }
+    }
+
+    /// The song beats a track's freeze covers: from the start to its last region's end plus a
+    /// two-second tail (reverbs, delays, releases).
+    func freezeFrames(for track: Track) -> Int64 {
+        let lastEnd = track.regions.filter { !$0.muted }.map(\.endBeats).max() ?? 0
+        guard lastEnd > 0 else { return 0 }
+        return Int64((lastEnd * 60 / max(project.tempo, 1) + 2.0) * engine.sampleRate)
+    }
+
+    /// Freeze: renders the track after its plug-ins (before fader, pan and sends) and plays
+    /// that instead; its instrument, MIDI FX, regions and plug-ins stop using the CPU. Again on a
+    /// frozen track = Unfreeze.
+    func toggleFreeze(_ trackID: UUID) {
+        guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi else { return }
+        if t.frozenClipID != nil { unfreeze(trackID); return }
+        let frames = freezeFrames(for: t)
+        guard frames > 0 else { flash("NOTHING TO FREEZE ON \(t.name)"); return }
+        var withStates = project
+        engine.collectPluginStates(into: &withStates)       // plug-ins come back as they were
+        project = withStates
+        let clipID = UUID()
+        try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
+        let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
+        flash("FREEZING \(t.name)…")
+        DispatchQueue.main.async { [self] in
+            guard engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url) else { flash("FREEZE FAILED"); return }
+            let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
+                                 sampleRate: engine.sampleRate, frames: frames, channels: 2)
+            edit("Freeze \(t.name)") { p in
+                p.audioClips.append(clip)
+                p.update(trackID) { $0.frozenClipID = clipID }
+            }
+            flash("\(t.name) FROZEN")
+        }
+    }
+
+    func unfreeze(_ trackID: UUID) {
+        guard let t = project.track(trackID), let clipID = t.frozenClipID else { return }
+        edit("Unfreeze \(t.name)") { p in
+            p.update(trackID) { $0.frozenClipID = nil }
+            p.audioClips.removeAll { $0.id == clipID }
+        }
+        flash("\(t.name) UNFROZEN")
+    }
+
+    // MARK: Region menu: Bounce in Place, Join, color
+
+    func setRegionColor(_ regionID: UUID, trackID: UUID, _ color: TrackColor?) {
+        edit("Region color") { $0.update(trackID) { $0.update(region: regionID) { $0.color = color } } }
+    }
+
+    /// Bounce in Place: the region through the track's plug-ins to audio, on a new audio track
+    /// right under it; the original region is muted (Logic's default).
+    func bounceInPlace(_ regionID: UUID, trackID: UUID) {
+        guard let t = project.track(trackID), let r = t.region(regionID), t.kind != .bus else { return }
+        guard t.frozenClipID == nil else { flash("UNFREEZE \(t.name) FIRST"); return }
+        let frames = Int64(r.lengthBeats * 60 / max(project.tempo, 1) * engine.sampleRate)
+        guard frames > 0 else { return }
+        var live = project
+        engine.collectPluginStates(into: &live)
+        project = live
+        var solo = live
+        solo.update(trackID) { tt in for i in tt.regions.indices where tt.regions[i].id != regionID { tt.regions[i].muted = true } }
+        let clipID = UUID()
+        try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
+        let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
+        flash("BOUNCING \(r.name.uppercased())…")
+        DispatchQueue.main.async { [self] in
+            guard engine.renderTrack(trackID, preRack: false, fromBeat: r.startBeats, frames: frames, to: url, using: solo, restore: live) else {
+                flash("BOUNCE FAILED"); return
+            }
+            let clip = AudioClip(id: clipID, name: "\(r.name) BNC", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
+            var newTrack = Track(name: "\(t.name) BNC", kind: .audio)
+            newTrack.color = t.color
+            newTrack.regions = [Region(kind: .audio, name: clip.name, startBeats: r.startBeats, lengthBeats: r.lengthBeats, audioClipID: clipID)]
+            edit("Bounce in Place") { p in
+                p.audioClips.append(clip)
+                p.update(trackID) { $0.update(region: regionID) { $0.muted = true } }
+                let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
+                p.tracks.insert(newTrack, at: min(at, p.tracks.count))
+            }
+            flash("BOUNCED TO \(newTrack.name)")
+        }
+    }
+
+    /// The regions Join would merge on a track: every region the Marquee selection touches.
+    func joinCandidates(trackID: UUID) -> [Region] {
+        guard let m = tracksMarquee, m.tracks.contains(trackID), let t = project.track(trackID) else { return [] }
+        return t.sortedRegions.filter { $0.endBeats > m.start && $0.startBeats < m.end }
+    }
+
+    /// Join: the regions in the Marquee selection become one. MIDI notes merge exactly as they
+    /// play (loops unrolled); audio is rendered (the regions alone, before the plug-ins).
+    func joinRegions(trackID: UUID) {
+        let parts = joinCandidates(trackID: trackID)
+        guard parts.count >= 2, let t = project.track(trackID) else { flash("SELECT TWO OR MORE REGIONS WITH THE MARQUEE TOOL"); return }
+        guard Set(parts.map(\.kind)).count == 1 else { flash("JOIN: ALL MIDI OR ALL AUDIO"); return }
+        let start = parts.map(\.startBeats).min() ?? 0, end = parts.map(\.endBeats).max() ?? 0
+        let ids = Set(parts.map(\.id))
+        if parts[0].kind == .midi {
+            let joined = Session.joinedMidiRegion(parts)
+            edit("Join") { p in p.update(trackID) { tt in tt.regions.removeAll { ids.contains($0.id) }; tt.regions.append(joined) } }
+            selectedRegionID = joined.id
+            tracksMarquee = nil
+            return
+        }
+        let frames = Int64((end - start) * 60 / max(project.tempo, 1) * engine.sampleRate)
+        var live = project
+        engine.collectPluginStates(into: &live)
+        project = live
+        var only = live
+        only.update(trackID) { tt in for i in tt.regions.indices where !ids.contains(tt.regions[i].id) { tt.regions[i].muted = true } }
+        let clipID = UUID()
+        try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
+        let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
+        flash("JOINING…")
+        DispatchQueue.main.async { [self] in
+            guard engine.renderTrack(trackID, preRack: true, fromBeat: start, frames: frames, to: url, using: only, restore: live) else { flash("JOIN FAILED"); return }
+            let clip = AudioClip(id: clipID, name: "\(parts[0].name) JOIN", fileName: url.lastPathComponent, sampleRate: engine.sampleRate, frames: frames, channels: 2)
+            let joined = Region(kind: .audio, name: parts[0].name, startBeats: start, lengthBeats: end - start, audioClipID: clipID)
+            edit("Join") { p in
+                p.audioClips.append(clip)
+                p.update(trackID) { tt in tt.regions.removeAll { ids.contains($0.id) }; tt.regions.append(joined) }
+            }
+            selectedRegionID = joined.id
+            tracksMarquee = nil
+            flash("JOINED \(parts.count) REGIONS ON \(t.name)")
+        }
+    }
+
+    /// MIDI Join: one region from the first start to the last end holding every note as heard.
+    static func joinedMidiRegion(_ parts: [Region]) -> Region {
+        let start = parts.map(\.startBeats).min() ?? 0, end = parts.map(\.endBeats).max() ?? 0
+        var r = Region(kind: .midi, name: parts.sorted { $0.startBeats < $1.startBeats }.first?.name ?? "MIDI", startBeats: start, lengthBeats: end - start)
+        r.notes = parts.filter { !$0.muted }.flatMap { $0.playedNotes() }.map { n in
+            var m = n; m.id = UUID(); m.startBeats = n.startBeats - start; return m
+        }.sorted { $0.startBeats < $1.startBeats }
+        return r
+    }
+
+    // MARK: Workspace menu: Insert Silence, Delete Section
+
+    /// The section the workspace menu works on: the Marquee selection, else the cycle range.
+    var editSection: (start: Double, end: Double)? {
+        if let m = tracksMarquee, m.end > m.start { return (m.start, m.end) }
+        let tr = project.transport
+        if tr.loopEnabled, tr.loopEndBeats > tr.loopStartBeats { return (tr.loopStartBeats, tr.loopEndBeats) }
+        return nil
+    }
+
+    /// Insert Silence: everything from the section's start moves later by its length (regions
+    /// crossing the start are cut there first; automation moves too).
+    func insertSilence() {
+        guard let sec = editSection else { flash("SELECT A SECTION WITH THE MARQUEE TOOL OR SET THE CYCLE"); return }
+        let len = sec.end - sec.start
+        edit("Insert Silence") { p in
+            for i in p.tracks.indices { Session.insertSilence(&p.tracks[i], at: sec.start, length: len) }
+            p.lengthBars += Int((len / Double(max(p.timeSignature.beatsPerBar, 1))).rounded(.up))
+        }
+        tracksMarquee = nil
+    }
+
+    /// Delete Section: what is inside the section goes, everything after it moves earlier to
+    /// close the gap (regions crossing its edges are cut there first; automation too).
+    func deleteSection() {
+        guard let sec = editSection else { flash("SELECT A SECTION WITH THE MARQUEE TOOL OR SET THE CYCLE"); return }
+        edit("Delete Section") { p in
+            for i in p.tracks.indices { Session.deleteSection(&p.tracks[i], from: sec.start, to: sec.end) }
+        }
+        tracksMarquee = nil
+    }
+
+    /// Cut every region crossing `beat` (bounded, in case a cut is refused).
+    static func cutAll(_ t: inout Track, at beat: Double) {
+        var guardCount = 0
+        while guardCount < 64, t.regions.contains(where: { $0.startBeats < beat - 1e-9 && $0.endBeats > beat + 1e-9 }) {
+            let before = t.regions.count
+            t.split(at: beat)
+            if t.regions.count == before { break }
+            guardCount += 1
+        }
+    }
+
+    static func insertSilence(_ t: inout Track, at start: Double, length len: Double) {
+        guard len > 0 else { return }
+        cutAll(&t, at: start)
+        for i in t.regions.indices where t.regions[i].startBeats >= start - 1e-9 { t.regions[i].startBeats += len }
+        for k in t.automation.indices {
+            for j in t.automation[k].points.indices where t.automation[k].points[j].beat >= start { t.automation[k].points[j].beat += len }
+        }
+    }
+
+    static func deleteSection(_ t: inout Track, from start: Double, to end: Double) {
+        let len = end - start
+        guard len > 0 else { return }
+        cutAll(&t, at: start)
+        cutAll(&t, at: end)
+        t.regions.removeAll { $0.startBeats >= start - 1e-9 && $0.endBeats <= end + 1e-9 }
+        for i in t.regions.indices where t.regions[i].startBeats >= end - 1e-9 { t.regions[i].startBeats -= len }
+        for k in t.automation.indices {
+            t.automation[k].points.removeAll { $0.beat > start && $0.beat < end }
+            for j in t.automation[k].points.indices where t.automation[k].points[j].beat >= end { t.automation[k].points[j].beat -= len }
+        }
+    }
+
+    // MARK: Piano roll menu: Quantize, Velocity, Nudge (Transpose: transposeSelectedNotes)
+
+    /// The notes a roll command works on: the selection, or every note when none is selected.
+    private func rollTargets(_ r: Region) -> Set<UUID> {
+        selectedNoteIDs.isEmpty ? Set(r.notes.map(\.id)) : selectedNoteIDs
+    }
+
+    /// Quantize: note starts to the nearest `step` (song beats, the roll's snap).
+    func quantizeNotes(regionID: UUID, trackID: UUID, step: Double) {
+        guard step > 0, let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r)
+        edit("Quantize") { p in
+            p.update(trackID) { $0.update(region: regionID) { r in
+                for i in r.notes.indices where ids.contains(r.notes[i].id) {
+                    let song = r.startBeats + r.notes[i].startBeats - r.offsetBeats
+                    let q = (song / step).rounded() * step
+                    r.notes[i].startBeats = max(0, q - r.startBeats + r.offsetBeats)
+                }
+            } }
+        }
+    }
+
+    /// Nudge: the notes move by `beats` (one grid step left or right).
+    func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r)
+        edit(beats < 0 ? "Nudge left" : "Nudge right") { p in
+            p.update(trackID) { $0.update(region: regionID) { r in
+                for i in r.notes.indices where ids.contains(r.notes[i].id) { r.notes[i].startBeats = max(0, r.notes[i].startBeats + beats) }
+            } }
+        }
+    }
+
+    /// Velocity: every target note to `value` (1…127); live while the slider moves, one undo
+    /// step when it lets go.
+    func setNoteVelocity(regionID: UUID, trackID: UUID, value: Int, commit: Bool) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r), v = max(1, min(127, value))
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            for i in notes.indices where ids.contains(notes[i].id) { notes[i].velocity = v }
         }
     }
 
@@ -2298,4 +2626,25 @@ final class ParameterLive: ObservableObject {
     static let dryWetID: ParameterID = "module.dryWet"
     @Published var value: Double
     init(value: Double) { self.value = value }
+}
+
+
+/// The control-bar display's "what just changed" line (Logic): title + value, cleared about
+/// 1.5 s after the last change. Main thread.
+final class ReadoutLive: ObservableObject {
+    @Published private(set) var title: String? = nil
+    @Published private(set) var value: String = ""
+    private var serial = 0
+    static let holdSeconds = 1.5
+
+    func show(title: String, value: String) {
+        if self.title != title { self.title = title }
+        if self.value != value { self.value = value }
+        serial += 1
+        let mine = serial
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReadoutLive.holdSeconds) { [weak self] in
+            guard let self, self.serial == mine else { return }
+            self.title = nil
+        }
+    }
 }

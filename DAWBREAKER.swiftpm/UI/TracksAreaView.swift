@@ -124,6 +124,9 @@ struct TracksAreaView: View {
                     }
                 }
             }
+            // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
+            iconKey("arrow.right.to.line", lit: session.followArrange) { session.followArrange.toggle() }
+                .accessibilityLabel(session.followArrange ? "Follow playhead on" : "Follow playhead off")
             iconKey("ellipsis", lit: false) { session.flash("MORE — ZOOM: PINCH THE LANES; − / + KEYS: CMD − / CMD =") }
         }
         .padding(.horizontal, 10)
@@ -260,10 +263,12 @@ struct TracksAreaView: View {
                 .clipped()
             }
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
+            ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
                 headerWidth: session.headerWidth + 12,
                 pan: { dx, dy in
+                    if abs(dx) > 2, session.followArrange, clock.transport.playing { session.followArrange = false }   // Logic: scrolling releases Catch
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
                     let extra = session.automationView ? automationLaneHeight + 2 : 0
                     let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
@@ -329,11 +334,20 @@ private struct TrackHeaderRow: View {
             DAWPlatinumPlate(screws: true, corner: 0)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                    HStack(spacing: 6) {
+                        Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color)
+                        Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                    }
                     HStack(spacing: 4) {
-                        key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) }
-                        key("S", live.solo, Analog.vocalAmber) { session.setSolo(track.id, !live.solo) }
-                        if track.kind == .audio || track.kind == .midi {
+                        if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) } }
+                        if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber) { session.setSolo(track.id, !live.solo) } }
+                        if track.kind == .audio && session.headerButtons.contains(.input) {
+                            key("I", live.monitor == .on, Analog.vocalAmber) { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                        }
+                        if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
+                            freezeKey(w: 32, h: 28)
+                        }
+                        if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                             Button { session.select(track.id); session.toggleRecord() } label: {
                                 IlluminatedKey(title: "R", lit: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id),
                                                litColor: Analog.recordRed, width: 32, height: 28)
@@ -401,13 +415,17 @@ private struct TrackHeaderRow: View {
                     }
                     HStack(spacing: 3) {
                         // Type well: waveform for audio, notes for MIDI, in the track colour.
-                        Image(systemName: track.kind == .midi ? "pianokeys" : "waveform").font(.system(size: 12, weight: .bold))
+                        Image(systemName: trackIcon).font(.system(size: 12, weight: .bold))
                             .foregroundStyle(track.color.color).frame(width: 34, height: 26)
                             .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.08, green: 0.09, blue: 0.11)))
                         if session.headerWidth >= 150 {
-                            key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) }
-                            key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) }
-                            if track.kind != .bus {
+                            if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) } }
+                            if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) } }
+                            if track.kind == .audio && session.headerButtons.contains(.input) {
+                                key("I", live.monitor == .on, Analog.vocalAmber, w: 24, h: 24) { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                            }
+                            if track.kind != .bus && session.headerButtons.contains(.freeze) { freezeKey(w: 24, h: 24) }
+                            if track.kind != .bus && session.headerButtons.contains(.record) {
                                 Button { session.select(track.id); session.toggleRecord() } label: {
                                     IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 24, height: 24, dark: false)
                                         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
@@ -421,6 +439,18 @@ private struct TrackHeaderRow: View {
             }
             .padding(.horizontal, 8)
         }
+    }
+
+    /// Change Icon: the track's own icon, else waveform (audio) / keys (MIDI).
+    private var trackIcon: String { track.icon ?? (track.kind == .midi ? "pianokeys" : "waveform") }
+
+    /// Freeze (❄): lit while the track plays its render.
+    private func freezeKey(w: CGFloat, h: CGFloat) -> some View {
+        Button { session.toggleFreeze(track.id) } label: {
+            IlluminatedKey(title: "❄", lit: track.frozenClipID != nil, litColor: Analog.audioBlue, width: w, height: h)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)")
     }
 
     private var panColor: Color {
@@ -742,7 +772,8 @@ private struct RegionView: View {
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
     private var isSelected: Bool { session.selectedRegionID == region.id }
-    private var tint: Color { track.color.color }
+    /// Name and Color › Color: the region's own color, else the track's.
+    private var tint: Color { (region.color ?? track.color).color }
 
     var body: some View {
         GeometryReader { geo in
@@ -767,6 +798,13 @@ private struct RegionView: View {
             }
             .overlay(alignment: .topLeading) { fades(height: h) }
             .overlay(alignment: .topLeading) { cutLine(height: h) }
+            // A frozen track plays its render: its regions show dimmed with a snowflake.
+            .overlay(alignment: .topTrailing) {
+                if track.frozenClipID != nil {
+                    Image(systemName: "snowflake").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.9)).padding(4)
+                }
+            }
+            .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: w, height: h)
             .offset(x: x + dragDX, y: dragDY)
             .zIndex(dragDY == 0 && dragDX == 0 ? 0 : 10)
@@ -1172,18 +1210,46 @@ private struct RegionMenu: View {
         ControlGroup {
             Button { session.cutRegion(region.id, trackID: track.id) } label: { Label("Cut", systemImage: "scissors") }
             Button { session.copyRegionToClipboard(region.id, trackID: track.id) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button { session.pasteRegion(onTrack: track.id, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                .disabled(session.regionClipboard == nil)
             Button(role: .destructive) { session.deleteRegion(region.id, trackID: track.id) } label: { Label("Delete", systemImage: "trash") }
         }
+        Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
+            Label(region.looped ? "Loop Off" : "Loop", systemImage: "arrow.triangle.2.circlepath")
+        }
+        Button { session.splitRegion(trackID: track.id, atBeat: session.playheadBeats) } label: {
+            Label("Split at Playhead", systemImage: "scissors")
+        }
+        .disabled(!(region.startBeats < session.playheadBeats && region.endBeats > session.playheadBeats))
+        if let m = session.tracksMarquee, m.tracks.contains(track.id) {
+            Button("Split at Marquee Selection") { session.isolateMarquee(m) }
+        }
+        Menu {
+            Button { session.bounceInPlace(region.id, trackID: track.id) } label: { Label("Bounce in Place", systemImage: "waveform.badge.plus") }
+            let joinCount = session.joinCandidates(trackID: track.id).count
+            Button { session.joinRegions(trackID: track.id) } label: {
+                Label(joinCount >= 2 ? "Join \(joinCount) Regions" : "Join (select with the Marquee)", systemImage: "rectangle.compress.vertical")
+            }
+            .disabled(joinCount < 2)
+        } label: { Label("Bounce and Join", systemImage: "square.stack.3d.down.right") }
+        Menu {
+            Button("Rename…") { onRename(region) }
+            Menu("Color") {
+                Button("Track Color") { session.setRegionColor(region.id, trackID: track.id, nil) }
+                ForEach(TrackColor.allCases, id: \.self) { c in
+                    Button(c.rawValue.capitalized) { session.setRegionColor(region.id, trackID: track.id, c) }
+                }
+            }
+        } label: { Label("Name and Color", systemImage: "paintpalette") }
+        Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
+            Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
+        }
+        Divider()
         Menu("Edit") {
-            Button("Paste at Playhead") { session.pasteRegion(onTrack: track.id, atBeat: session.playheadBeats) }
-                .disabled(session.regionClipboard == nil)
             Button("Duplicate") { session.duplicateRegion(region.id, trackID: track.id) }
         }
         Menu("Cycle") {
             Button("Set Cycle to Region") { session.setCycle(toRegion: region.id, trackID: track.id) }
-        }
-        Menu("Name") {
-            Button("Rename…") { onRename(region) }
         }
         Menu("Move") {
             Button("To Playhead") { session.moveRegion(region.id, trackID: track.id, toBeat: session.playheadBeats, commit: true) }
@@ -1194,55 +1260,102 @@ private struct RegionMenu: View {
             Button("Start to Playhead") { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: session.playheadBeats, commit: true) }
             Button("End to Playhead") { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: session.playheadBeats, commit: true) }
         }
-        Menu("Split") {
-            Button("At Playhead") { session.splitRegion(trackID: track.id, atBeat: session.playheadBeats) }
-            if let m = session.tracksMarquee, m.tracks.contains(track.id) {
-                Button("At Marquee Selection") { session.isolateMarquee(m) }
-            }
-        }
-        Divider()
-        Button(region.looped ? "Stop Looping" : "Loop") { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) }
-        Button(region.muted ? "Unmute" : "Mute") { session.setRegionMuted(region.id, trackID: track.id, !region.muted) }
     }
 }
 
-/// A track's menu: Name and Color, Duplicate (with or without content), Delete.
+/// A track's menu (long-press / right-click its header): new tracks, Duplicate, Delete,
+/// Rename / Color / Icon, Configure Track Header, Freeze.
 private struct TrackMenu: View {
     let track: Track
     @EnvironmentObject var session: Session
 
     var body: some View {
         Text(track.name)
-        Menu("Name and Color") {
+        Menu {
+            Button("Audio Track") { session.addTrack(kind: .audio) }
+            Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+            Button("Aux") { session.addSendBus() }
+        } label: { Label("New Track", systemImage: "plus") }
+        Button { session.addTrack(kind: .audio) } label: { Label("New Audio Track", systemImage: "waveform") }
+        Button { session.addSoftwareInstrumentTrack() } label: { Label("New Software Instrument", systemImage: "pianokeys") }
+        Divider()
+        Button { session.duplicateTrack(track.id, withContent: false) } label: { Label("Duplicate Track", systemImage: "plus.square.on.square") }
+        Button("Duplicate with Content") { session.duplicateTrack(track.id, withContent: true) }
+        Button(role: .destructive) { session.removeTrack(track.id) } label: { Label("Delete Track", systemImage: "trash") }
+        Button("Delete Unused Tracks", role: .destructive) { session.deleteUnusedTracks() }
+        Divider()
+        Menu {
             Button("Rename…") { session.renameTrackRequest = track.id }
             Menu("Color") {
                 ForEach(TrackColor.allCases, id: \.self) { c in
                     Button(c.rawValue.capitalized) { session.setColor(track.id, c) }
                 }
             }
+            Menu("Change Icon") {
+                Button("Default") { session.setTrackIcon(track.id, nil) }
+                ForEach(Session.trackIcons, id: \.self) { name in
+                    Button { session.setTrackIcon(track.id, name) } label: { Label(name, systemImage: name) }
+                }
+            }
+        } label: { Label("Rename Track or Change Icon", systemImage: "pencil") }
+        Menu {
+            ForEach(Session.HeaderButton.allCases, id: \.self) { b in
+                Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
+            }
+        } label: { Label("Configure Track Header", systemImage: "switch.2") }
+        if track.kind == .audio || track.kind == .midi {
+            Button { session.toggleFreeze(track.id) } label: {
+                Label(track.frozenClipID != nil ? "Unfreeze" : "Freeze", systemImage: "snowflake")
+            }
         }
-        Button("Duplicate") { session.duplicateTrack(track.id, withContent: false) }
-        Button("Duplicate with Content") { session.duplicateTrack(track.id, withContent: true) }
-        Divider()
-        Button("Delete", role: .destructive) { session.removeTrack(track.id) }
-        Button("Delete Unused Tracks", role: .destructive) { session.deleteUnusedTracks() }
     }
 }
 
-/// Empty space in the arrangement: Paste, new tracks.
+/// Empty space in the arrangement: Create Track, Paste, Insert Silence, Delete Section.
 private struct ArrangementMenu: View {
     let trackID: UUID?
     @EnvironmentObject var session: Session
 
     var body: some View {
-        Button("Paste at Playhead") { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) }
+        Menu {
+            Button("Audio Track") { session.addTrack(kind: .audio) }
+            Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+            Button("Aux") { session.addSendBus() }
+        } label: { Label("Create Track", systemImage: "plus") }
+        Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
             .disabled(session.regionClipboard == nil)
         Divider()
-        Button("New Audio Track") { session.addTrack(kind: .audio) }
-        Button("New MIDI Track") { session.addTrack(kind: .midi) }
+        let section = session.editSection
+        Button { session.insertSilence() } label: { Label("Insert Silence", systemImage: "arrow.right.to.line") }
+            .disabled(section == nil)
+        Button(role: .destructive) { session.deleteSection() } label: { Label("Delete Section", systemImage: "arrow.left.to.line") }
+            .disabled(section == nil)
+        if section == nil {
+            Text("Select a section with the Marquee, or set the Cycle")
+        }
         if session.tracksMarquee != nil {
             Divider()
             Button("Clear Marquee Selection") { session.tracksMarquee = nil }
         }
+    }
+}
+
+
+/// Follow Playhead for the Tracks area: watches the clock (only this tiny view redraws at the
+/// display rate) and turns the page when the playhead runs off the right edge.
+private struct ArrangeFollower: View {
+    let visibleBeats: Double
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .allowsHitTesting(false)
+            .onChange(of: clock.transport.positionFrames) { _ in
+                guard session.followArrange, clock.transport.playing else { return }
+                if let to = Session.followScroll(scroll: session.scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+                    session.scrollBeats = to
+                }
+            }
     }
 }

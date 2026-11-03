@@ -24,6 +24,9 @@ struct PianoRollView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var scrollBeats = 0.0
     @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
+    /// The menu's Velocity…: a quick slider for the selected notes.
+    @State private var showVelocity = false
+    @State private var menuVelocity = 100.0
     private var velocity: Int { session.noteVelocity }
     private let keyWidth: CGFloat = 64
     private let rulerHeight: CGFloat = 24
@@ -47,9 +50,22 @@ struct PianoRollView: View {
                                 if horizontal { session.editorPointsPerBeat = min(2400, max(8, session.editorPointsPerBeat * scale)) }
                                 else { session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale)) }
                             }, onPan: { dx, dy in
+                                if abs(dx) > 2, session.followRoll, clock.transport.playing { session.followRoll = false }   // scrolling releases Follow
                                 scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
-                                scrollRows = min(127, max(0, scrollRows + Double(dy) / session.editorRowHeight))
+                                scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
+                                                                            visibleRows: visibleRows(geo))
                             }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) }))
+                            // Vertical scroll bar: the whole MIDI range, lowest note to highest.
+                            .overlay(alignment: .trailing) {
+                                RollScrollBar(scrollRows: $scrollRows, visibleRows: visibleRows(geo))
+                                    .padding(.top, rulerHeight)
+                            }
+                            .background(RollFollower(scrollBeats: $scrollBeats,
+                                                     visibleBeats: Double(geo.size.width - keyWidth) / session.editorPointsPerBeat))
+                            // Right-click / long-press in the note editor: Quantize, Velocity,
+                            // Transpose, Nudge (the selected notes, or all of them if none is).
+                            .contextMenu { rollMenu(track: track, region: region) }
+                            .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region) }
                             .onContinuousHover(coordinateSpace: .global) { phase in
                                 if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
                             }
@@ -80,6 +96,55 @@ struct PianoRollView: View {
         .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
     }
 
+    /// Quantize / Nudge step: the snap, or the grid line when the snap is off.
+    private var commandStep: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
+
+    @ViewBuilder private func rollMenu(track: Track, region: Region) -> some View {
+        let scope = session.selectedNoteIDs.isEmpty ? "All Notes" : "\(session.selectedNoteIDs.count) Selected"
+        Text(scope)
+        Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
+            Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))", systemImage: "square.grid.3x3")
+        }
+        Button {
+            let ids = session.selectedNoteIDs.isEmpty ? Set(region.notes.map(\.id)) : session.selectedNoteIDs
+            let vs = region.notes.filter { ids.contains($0.id) }.map(\.velocity)
+            menuVelocity = vs.isEmpty ? Double(session.noteVelocity) : Double(vs.reduce(0, +)) / Double(vs.count)
+            showVelocity = true
+        } label: { Label("Velocity…", systemImage: "slider.horizontal.3") }
+        Menu {
+            Button("Up a Semitone") { session.transposeSelectedNotes(regionID: region.id, trackID: track.id, by: 1) }
+            Button("Down a Semitone") { session.transposeSelectedNotes(regionID: region.id, trackID: track.id, by: -1) }
+            Button("Up an Octave") { session.transposeSelectedNotes(regionID: region.id, trackID: track.id, by: 12) }
+            Button("Down an Octave") { session.transposeSelectedNotes(regionID: region.id, trackID: track.id, by: -12) }
+        } label: { Label("Transpose", systemImage: "arrow.up.arrow.down") }
+        .disabled(session.selectedNoteIDs.isEmpty)
+        Menu {
+            Button("Left \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: -commandStep) }
+            Button("Right \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: commandStep) }
+        } label: { Label("Nudge", systemImage: "arrow.left.and.right") }
+    }
+
+    private func velocityPopover(track: Track, region: Region) -> some View {
+        VStack(spacing: 12) {
+            Text("VELOCITY").font(Hardware.label(11)).kerning(1.5).foregroundStyle(Hardware.cream)
+            Text("\(Int(menuVelocity.rounded()))").font(.system(size: 32, weight: .medium, design: .monospaced)).foregroundStyle(VelocityLane.red)
+            Slider(value: $menuVelocity, in: 1...127, step: 1, onEditingChanged: { editing in
+                if !editing { session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(menuVelocity), commit: true) }
+            })
+            .tint(VelocityLane.red)
+            .onChange(of: menuVelocity) { v in session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(v), commit: false) }
+            Text(session.selectedNoteIDs.isEmpty ? "All notes in the region" : "\(session.selectedNoteIDs.count) selected notes")
+                .font(.system(size: 11)).foregroundStyle(Hardware.dim)
+        }
+        .padding(18)
+        .frame(width: 300)
+        .background(Hardware.surround)
+        .preferredColorScheme(.dark)
+    }
+
+    /// How many note rows the grid shows.
+    private func visibleRows(_ geo: GeometryProxy) -> Double { max(1, Double(geo.size.height - rulerHeight) / session.editorRowHeight) }
+
     // MARK: Header
 
     private func header(track: Track?, region: Region?) -> some View {
@@ -101,6 +166,7 @@ struct PianoRollView: View {
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }
+            toggle("FOLLOW", on: session.followRoll, tint: Hardware.capAmber) { session.followRoll.toggle() }
             Spacer(minLength: 8)
             rollTools
             Spacer(minLength: 8)
@@ -249,6 +315,12 @@ private struct KeyboardColumn: View {
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
 
 enum RollGeometry {
+    /// Vertical scroll limits: the top row can go up to the highest MIDI note (127) and down
+    /// until the lowest note (0) sits on the bottom row — the whole range, nothing past it.
+    static func clampedScrollRows(_ rows: Double, visibleRows: Double) -> Double {
+        let lowest = min(127, max(0, visibleRows - 1))
+        return min(127, max(lowest, rows))
+    }
     /// Scissors: the cut lands on the NEAREST snap line (not the one to the left), or exactly
     /// under the finger when the snap is off (its step is one tick).
     static func scissorsBeat(_ beat: Double, step: Double) -> Double {
@@ -809,5 +881,63 @@ struct VelocityLane: View {
                 }
                 rampStart = nil; rampNow = nil
             })
+    }
+}
+
+
+/// The piano roll's vertical scroll bar: the thumb is the visible rows out of all 128 notes;
+/// drag it (or tap the track) to jump anywhere from the lowest note to the highest.
+private struct RollScrollBar: View {
+    @Binding var scrollRows: Double
+    let visibleRows: Double
+    @State private var grabRows: Double? = nil
+
+    var body: some View {
+        GeometryReader { g in
+            let h = g.size.height
+            let frac = min(1, visibleRows / 128)
+            let thumbH = max(28, h * frac)
+            let travel = max(1, h - thumbH)
+            let lowest = min(127, max(0, visibleRows - 1))
+            let range = max(0.0001, 127 - lowest)
+            let t = (127 - RollGeometry.clampedScrollRows(scrollRows, visibleRows: visibleRows)) / range   // 0 = top (highest notes)
+            ZStack(alignment: .top) {
+                Capsule().fill(Color.white.opacity(0.06)).frame(width: 6)
+                Capsule().fill(Hardware.cream.opacity(0.55)).frame(width: 6, height: thumbH)
+                    .offset(y: travel * t)
+            }
+            .frame(width: 14, height: h)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { d in
+                    let y = min(max(0, d.location.y - thumbH / 2), travel)
+                    scrollRows = RollGeometry.clampedScrollRows(127 - Double(y / travel) * range, visibleRows: visibleRows)
+                })
+        }
+        .frame(width: 14)
+        .accessibilityElement()
+        .accessibilityLabel("Piano roll vertical scroll")
+        .accessibilityAdjustableAction { dir in
+            scrollRows = RollGeometry.clampedScrollRows(scrollRows + (dir == .increment ? 12 : -12), visibleRows: visibleRows)
+        }
+    }
+}
+
+/// Follow Playhead for the piano roll: pages the roll with the playhead while playing.
+private struct RollFollower: View {
+    @Binding var scrollBeats: Double
+    let visibleBeats: Double
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+
+    var body: some View {
+        Color.clear
+            .allowsHitTesting(false)
+            .onChange(of: clock.transport.positionFrames) { _ in
+                guard session.followRoll, clock.transport.playing else { return }
+                if let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+                    scrollBeats = to
+                }
+            }
     }
 }

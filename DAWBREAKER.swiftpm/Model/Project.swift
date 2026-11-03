@@ -123,6 +123,11 @@ struct Track: Codable, Equatable, Identifiable {
     /// Lane height on the Tracks Area, points (pinch vertically to change).
     var laneHeight: Double = 104
     var color: TrackColor = .amber
+    /// Change Icon: an SF Symbol shown in place of the ♫ in the track header (nil = the default).
+    var icon: String? = nil
+    /// Freeze: the track's render (after its plug-ins), played instead of its instrument,
+    /// regions and plug-ins. nil = not frozen.
+    var frozenClipID: UUID? = nil
     /// Automation lanes and the track's mode (OFF / READ / LATCH).
     var automation: [AutomationLane] = []
     var automationMode: AutomationMode = .read
@@ -390,6 +395,8 @@ extension Track {
         regions = try c.decodeIfPresent([Region].self, forKey: .regions) ?? []
         laneHeight = try c.decodeIfPresent(Double.self, forKey: .laneHeight) ?? d.laneHeight
         color = try c.decodeIfPresent(TrackColor.self, forKey: .color) ?? d.color
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        frozenClipID = try c.decodeIfPresent(UUID.self, forKey: .frozenClipID)
         automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]

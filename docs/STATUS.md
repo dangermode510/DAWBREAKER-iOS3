@@ -564,3 +564,18 @@ Matched to the user's Logic screen recording (Plug-ins area) and answers: Quick 
 - Fader dock: green pan ring from centre to the pan position.
 - Not done from the recording: AUv3 and MS26 cards show no knobs (no parameter list read from them yet); the fader dock does not add the aux / Stereo Out strip beside the track strip; no dictation mic in the search fields (the iPad keyboard's mic works).
 - Self-test: R QUICK FX, R QUICK TRACK, R SENDS, R PAN, R MIDI FX; R LAYOUT updated (Quick Track no longer resizes, by request).
+
+## Context menus, Freeze, Bounce/Join, Follow Playhead, roll scroll, control-bar readout — NOT BUILT
+User's answers: icon replaces the header's type well (DAWBREAKER's ♫/waveform); build Freeze; build Bounce in Place and Join.
+- Track header menu: New Track (Audio / Software Instrument / Aux), New Audio Track, New Software Instrument (MIDI track + Quick Track open on its Instrument slot), Duplicate Track (settings, no regions) + Duplicate with Content, Delete Track, Delete Unused Tracks, Rename Track or Change Icon (Rename, Color, 29 icons), Configure Track Header (Mute, Solo, Record Enable, Input Monitoring, Freeze — remembered on this iPad), Freeze / Unfreeze.
+- Header: icon shows in the type well (compact) and beside the name (expanded); M / S / I / ❄ / R follow Configure Track Header.
+- Freeze: offline render of the track after its plug-ins (before fader/pan/sends) from the start to its last region + 2 s; the track then plays that file only (instrument, MIDI FX, regions and plug-ins not processed). Plug-in states are collected first; Unfreeze restores. Frozen regions show dimmed with ❄.
+- Engine: CaptureTap in the graph render (offline only) copies one track before or after its rack; AudioEngine.renderTrack writes it to a 24-bit WAV, optionally rendering a temporary project (others muted) and putting the live one back.
+- Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead (+ at Marquee), Bounce and Join (Bounce in Place → new "… BNC" audio track under it, original muted; Join → the Marquee's regions on that track: MIDI merges notes exactly as played, audio renders the regions alone), Name and Color (rename, region color), Mute Region; the earlier Edit / Cycle / Move / Trim submenus stay.
+- Empty grid menu: Create Track, Paste, Insert Silence, Delete Section (Marquee selection, else the Cycle range; all tracks, regions cut at the edges, automation moves).
+- Piano roll menu: Quantize (to the snap; selected notes or all), Velocity… (slider popover, one undo step), Transpose (±semitone / ±octave), Nudge (±one snap).
+- Follow Playhead: Tracks area (arrow-to-line key by Snap) and piano roll (FOLLOW) page with playback; scrolling sideways by hand while playing turns it off (Logic's Catch).
+- Piano roll: vertical scroll limited to the MIDI range (0–127; nothing beyond, C10 does not exist in MIDI) and a scroll bar on the right to jump anywhere.
+- Control bar: pan / volume / trim / sends / any plug-in or console knob show "TRACK · WHAT" and the value in the top display for 1.5 s (own small object: no app-wide redraws).
+- Self-test: R FOLLOW, R ROLL SCROLL, R JOIN, R SECTION, R REGION COLOR, R TRACK MENU, R FREEZE, R ROLL MENU, R READOUT.
+- Not done: Freeze/Bounce render is not covered by the self-test (needs the device paused) — hand check.

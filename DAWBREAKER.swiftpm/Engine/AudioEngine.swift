@@ -600,6 +600,16 @@ final class AudioEngine {
 
             let framesPerBeat = sampleRate * 60 / max(project.tempo, 1)
             var plays: [RegionPlay] = []
+            // A frozen track plays its render from the song start: no instrument, MIDI or
+            // plug-ins run (they stay in the project for Unfreeze).
+            if let frozen = track.frozenClipID, let buffer = clips.buffer(for: frozen) {
+                let lengthBeats = Double(buffer.frames) / framesPerBeat
+                let play = RegionPlay(startFrames: 0, endFrames: Int64(buffer.frames), offsetFrames: 0, looped: false, gain: 1,
+                                      buffer: buffer, contentFrames: Int64(buffer.frames),
+                                      startBeats: 0, offsetBeats: 0, lengthBeats: lengthBeats, fadeInFrames: 0, fadeOutFrames: 0)
+                return ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
+                                    inputMonitor: false, automation: nil, player: nil, plan: nil, preview: nil, regions: [play])
+            }
             for region in track.regions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
                 let buffer = region.audioClipID.flatMap { clips.buffer(for: $0) }
                 if region.kind == .audio && buffer == nil { continue }
@@ -909,9 +919,50 @@ final class AudioEngine {
         return true
     }
 
+    /// Main thread. One track's sound, from `fromBeat` for `totalFrames`, into a 24-bit stereo
+    /// WAV at `url`: after its plug-ins (Freeze, Bounce in Place) or its source alone (`preRack`,
+    /// for joining audio). Fader, pan, mute and sends are not in it. `project` (optional) is
+    /// rendered instead of the live one, e.g. with the other regions muted; the live project is
+    /// put back afterwards. The device pauses meanwhile, like the mix bounce.
+    func renderTrack(_ trackID: UUID, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+                     using renderProject: Project? = nil, restore liveProject: Project? = nil) -> Bool {
+        let wasPlaying = playing
+        let resumeAt = positionFrames
+        avEngine.pause()
+        if let renderProject { apply(renderProject) }
+        post(.stop); post(.locate(beats: fromBeat)); post(.play)
+        let block = AudioEngine.maximumFrames
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)),
+              let file = try? AVAudioFile(forWriting: url, settings: [
+                  AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                  AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
+              let data = buffer.floatChannelData else {
+            post(.stop); if let liveProject { apply(liveProject) }; try? avEngine.start(); return false
+        }
+        let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        defer { mixL.deallocate(); mixR.deallocate() }
+        var done: Int64 = 0
+        while done < totalFrames {
+            let n = Int(min(Int64(block), totalFrames - done))
+            data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
+            renderOffline(frames: n, outL: mixL, outR: mixR,
+                          capture: CaptureTap(channelID: trackID, preRack: preRack, left: data[0], right: data[1]))
+            buffer.frameLength = AVAudioFrameCount(n)
+            try? file.write(from: buffer)
+            done += Int64(n)
+        }
+        post(.stop)
+        if let liveProject { apply(liveProject) }
+        post(.locate(beats: Double(resumeAt) / sampleRate * tempo / 60))
+        if wasPlaying { post(.play) }
+        try? avEngine.start()
+        return true
+    }
+
     /// Renders without an audio device, for the self-test and the bounce. Same
     /// steps as the realtime path, in blocks of `maximumFrames`.
-    func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+    func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil) {
         var offset = 0
         while offset < frames {
             adoptPendingSnapshot()
@@ -922,7 +973,8 @@ final class AudioEngine {
                 snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),
-                            outL: outL + offset, outR: outR + offset)
+                            outL: outL + offset, outR: outR + offset,
+                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, left: $0.left + offset, right: $0.right + offset) })
                 advanceTransport(frames: n)
             } else {
                 (outL + offset).update(repeating: 0, count: n)

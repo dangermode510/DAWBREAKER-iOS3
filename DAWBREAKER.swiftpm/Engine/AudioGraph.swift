@@ -544,11 +544,12 @@ final class GraphSnapshot {
     }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
-    /// routed to the track whose ID is `midiTarget`.
+    /// routed to the track whose ID is `midiTarget`. `capture` (offline renders only: Freeze,
+    /// Bounce in Place, Join) copies one track's sound out, before or after its plug-ins.
     func render(frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64, monitorLevel: inout SmoothedValue,
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
-                outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+                outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil) {
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }
@@ -567,7 +568,13 @@ final class GraphSnapshot {
             n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
                            midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
                            inputL: inputL, inputR: inputR)
+            if let c = capture, c.channelID == n.id, c.preRack {
+                c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
+            }
             n.renderRack(slots: t.slots, frames: frames)
+            if let c = capture, c.channelID == n.id, !c.preRack {
+                c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
+            }
             let sendCount = min(buses.count, ChannelNode.maxSends)
             // Pre-fader sends: after the rack, before fader and pan.
             for k in 0..<sendCount where n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
@@ -592,4 +599,15 @@ final class GraphSnapshot {
             outR[i] = mr[i] * g
         }
     }
+}
+
+
+/// Offline renders only: where one track's sound is copied out of the graph.
+struct CaptureTap {
+    let channelID: UUID
+    /// true = the track's source alone (regions / instrument), false = after its plug-ins
+    /// (before the fader, pan and sends).
+    let preRack: Bool
+    let left: UnsafeMutablePointer<Float>
+    let right: UnsafeMutablePointer<Float>
 }
