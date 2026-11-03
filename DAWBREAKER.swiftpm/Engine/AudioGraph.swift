@@ -505,6 +505,9 @@ struct ChannelEntry {
     /// The track's regions on the timeline, sorted by start, in frames at the snapshot's tempo.
     /// Empty on a MIDI track means "the roll plays from the song start" (no regions placed yet).
     let regions: [RegionPlay]
+    /// Freeze: `regions` holds the track's render (already through its trim, console and
+    /// plug-ins), so the rack stage is skipped. Fader, pan, sends and automation still run.
+    var frozen = false
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -571,7 +574,7 @@ final class GraphSnapshot {
             if let c = capture, c.channelID == n.id, c.preRack {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
             }
-            n.renderRack(slots: t.slots, frames: frames)
+            if !t.frozen { n.renderRack(slots: t.slots, frames: frames) }
             if let c = capture, c.channelID == n.id, !c.preRack {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
             }

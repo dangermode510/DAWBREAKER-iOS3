@@ -602,13 +602,12 @@ final class AudioEngine {
             var plays: [RegionPlay] = []
             // A frozen track plays its render from the song start: no instrument, MIDI or
             // plug-ins run (they stay in the project for Unfreeze).
+            var frozenPlay: RegionPlay? = nil
             if let frozen = track.frozenClipID, let buffer = clips.buffer(for: frozen) {
                 let lengthBeats = Double(buffer.frames) / framesPerBeat
-                let play = RegionPlay(startFrames: 0, endFrames: Int64(buffer.frames), offsetFrames: 0, looped: false, gain: 1,
-                                      buffer: buffer, contentFrames: Int64(buffer.frames),
-                                      startBeats: 0, offsetBeats: 0, lengthBeats: lengthBeats, fadeInFrames: 0, fadeOutFrames: 0)
-                return ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
-                                    inputMonitor: false, automation: nil, player: nil, plan: nil, preview: nil, regions: [play])
+                frozenPlay = RegionPlay(startFrames: 0, endFrames: Int64(buffer.frames), offsetFrames: 0, looped: false, gain: 1,
+                                        buffer: buffer, contentFrames: Int64(buffer.frames),
+                                        startBeats: 0, offsetBeats: 0, lengthBeats: lengthBeats, fadeInFrames: 0, fadeOutFrames: 0)
             }
             for region in track.regions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
                 let buffer = region.audioClipID.flatMap { clips.buffer(for: $0) }
@@ -656,6 +655,11 @@ final class AudioEngine {
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
+            if let frozenPlay {
+                // Frozen: only the render plays; volume / pan / send automation still runs.
+                return ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
+                                    inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
+            }
             return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
                                 inputMonitor: track.kind == .audio && track.recordArmed && track.monitor != .off, automation: automation, player: player, plan: plan, preview: preview, regions: plays)
         }

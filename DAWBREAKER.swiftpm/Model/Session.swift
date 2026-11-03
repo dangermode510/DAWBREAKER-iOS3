@@ -2061,12 +2061,14 @@ final class Session: ObservableObject {
         var withStates = project
         engine.collectPluginStates(into: &withStates)       // plug-ins come back as they were
         project = withStates
+        var straight = withStates
+        straight.transport.loopEnabled = false            // the render runs straight through, Cycle or not
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
         flash("FREEZING \(t.name)…")
         DispatchQueue.main.async { [self] in
-            guard engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url) else { flash("FREEZE FAILED"); return }
+            guard engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates) else { flash("FREEZE FAILED"); return }
             let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
                                  sampleRate: engine.sampleRate, frames: frames, channels: 2)
             edit("Freeze \(t.name)") { p in
@@ -2103,6 +2105,7 @@ final class Session: ObservableObject {
         engine.collectPluginStates(into: &live)
         project = live
         var solo = live
+        solo.transport.loopEnabled = false
         solo.update(trackID) { tt in for i in tt.regions.indices where tt.regions[i].id != regionID { tt.regions[i].muted = true } }
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
@@ -2152,6 +2155,7 @@ final class Session: ObservableObject {
         engine.collectPluginStates(into: &live)
         project = live
         var only = live
+        only.transport.loopEnabled = false
         only.update(trackID) { tt in for i in tt.regions.indices where !ids.contains(tt.regions[i].id) { tt.regions[i].muted = true } }
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)

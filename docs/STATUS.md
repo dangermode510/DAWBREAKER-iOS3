@@ -579,3 +579,4 @@ User's answers: icon replaces the header's type well (DAWBREAKER's ♫/waveform)
 - Control bar: pan / volume / trim / sends / any plug-in or console knob show "TRACK · WHAT" and the value in the top display for 1.5 s (own small object: no app-wide redraws).
 - Self-test: R FOLLOW, R ROLL SCROLL, R JOIN, R SECTION, R REGION COLOR, R TRACK MENU, R FREEZE, R ROLL MENU, R READOUT.
 - Not done: Freeze/Bounce render is not covered by the self-test (needs the device paused) — hand check.
+- Review fixes: a frozen track skips the rack stage on playback (its render already has trim, console and plug-ins — no double trim); volume / pan / send automation keeps running on frozen tracks; Freeze, Bounce in Place and audio Join render with Cycle off so they run straight through.
