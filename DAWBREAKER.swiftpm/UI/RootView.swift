@@ -170,7 +170,22 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.12), value: session.toolBubble)
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
-        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(session).environmentObject(clock).paletteScene() }
+        // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
+        // its scrim (the one intentional cover: a tap on it closes the window).
+        .overlay {
+            if showSettings {
+                SettingsWindow(isPresented: $showSettings)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: showSettings)
+        // Settings › App › Automation › Move Track Automation with Regions = Ask.
+        .confirmationDialog("Move the track automation too?",
+                            isPresented: Binding(get: { session.automationMoveOffer != nil }, set: { if !$0 { session.declineAutomationMove() } }),
+                            titleVisibility: .visible) {
+            Button("Move Automation") { session.acceptAutomationMove() }
+            Button("Keep in Place", role: .cancel) { session.declineAutomationMove() }
+        } message: { Text("The moved regions have track automation under them. Change the default in Settings › App Settings › Automation.") }
         // The system share sheet keeps its native look (OS presentation).
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
@@ -230,7 +245,7 @@ struct RootView: View {
     }
 
     private var editorTitle: String {
-        guard let id = session.selectedChannelID, let t = session.project.track(id) else { return "EDITOR" }
+        guard let id = session.editorTrackID, let t = session.project.track(id) else { return "EDITOR" }
         if t.kind == .audio { return "AUDIO EDITOR" }
         return session.stepSequencerTracks.contains(id) ? "STEP SEQUENCER" : "MIDI WINDOW · PIANO ROLL"
     }
@@ -616,171 +631,6 @@ private struct BottomToolbar: View {
         .buttonStyle(.plain)
     }
 }
-
-// MARK: - Settings (audio status)
-
-private struct SettingsView: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
-    @Environment(\.dismiss) private var dismiss
-    @State private var bufferChoice = AudioEngine.defaultBufferFrames
-    @State private var selfTest: SelfTest.Report? = nil
-    @State private var selfTestRunning = false
-    @AppStorage(KnobValueTag.alwaysKey) private var knobValuesAlways = true
-
-    var body: some View {
-        let h = clock.health
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("AUDIO").font(.system(size: 16, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.textPrimary)
-                Spacer()
-                Button("Done") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minWidth: 44, minHeight: 44)
-            }
-            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 8)
-            // One scrolling column: every row keeps its natural height, so nothing is squeezed
-            // into its neighbour when the sheet is shorter than the settings.
-            ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 16) {
-            // Settings › Appearance › Color Palette: live; recolours every window at once.
-            ColorPalettePicker()
-            Divider().background(Hardware.seam)
-            Group {
-                statusRow("STATUS", h.statusText)
-                statusRow("SAMPLE RATE", String(format: "%.0f Hz", h.sampleRate))
-                statusRow("BUFFER (ACTUAL)", "\(h.bufferFrames) frames · \(String(format: "%.2f", h.bufferMilliseconds)) ms")
-                statusRow("BUFFER (REQUESTED)", "\(h.requestedBufferFrames) frames")
-                statusRow("RENDER OVERRUNS", "\(h.renderOverruns)")
-                statusRow("DSP LOAD", String(format: "%.1f %% (peak %.1f %%)", h.dspLoad * 100, h.dspPeak * 100))
-                statusRow("MISSED BUFFERS", "\(h.dspOverloads)\(h.dspOverloads > 0 ? " · heard as clicks / static" : "")")
-                statusRow("DISPLAY DROPS", "\(clock.renderDrops)\(clock.reducedRate ? " · running at 30 Hz" : "")")
-                statusRow("GRAPH GENERATION", "\(h.snapshotGeneration)")
-            }
-            Text("The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Round-trip latency is measured on the device in a later milestone and shown here when it is.")
-                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-            VStack(alignment: .leading, spacing: 6) {
-                EngravedLabel(text: "REQUESTED BUFFER", size: 9)
-                HStack(spacing: 4) {
-                    ForEach(AudioEngine.bufferFrameChoices, id: \.self) { n in
-                        SquareSwitch(title: "\(n)", isOn: bufferChoice == n, onColor: Hardware.accent, width: 54) {
-                            bufferChoice = n
-                            session.engine.preferredBufferFrames = n
-                        }
-                    }
-                }
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                EngravedLabel(text: "KNOB VALUES", size: 9)
-                HStack(spacing: 4) {
-                    SquareSwitch(title: "ALWAYS", isOn: knobValuesAlways, onColor: Hardware.accent, width: 76) { knobValuesAlways = true }
-                    SquareSwitch(title: "WHILE TURNING", isOn: !knobValuesAlways, onColor: Hardware.accent, width: 110) { knobValuesAlways = false }
-                }
-            }
-            selfTestSection
-            Group {
-            Divider().background(Hardware.seam)
-            EngravedLabel(text: "PROJECT", size: 9)
-            HStack {
-                HardwareKey(title: "NEW PROJECT", icon: "doc") { session.newProject(); dismiss() }
-                Menu {
-                    let urls = session.store.listProjects()
-                    if urls.isEmpty { Text("No saved projects") }
-                    ForEach(urls, id: \.self) { url in
-                        Button(url.deletingPathExtension().lastPathComponent) { session.open(url); dismiss() }
-                    }
-                } label: {
-                    HardwareKeyLabel(title: "OPEN…", icon: "folder")
-                }
-            }
-            Text("Projects are saved in Files › On My iPad › DAWBREAKER.").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-            }
-            Group {
-            Divider().background(Hardware.seam)
-            MIDIStatusRows(midi: session.engine.midiInput, registry: session.plugins)
-            Divider().background(Hardware.seam)
-            EngravedLabel(text: "KEYBOARD SHORTCUTS", size: 9)
-            ShortcutListView()
-            }
-            }
-            .padding(.horizontal, 20).padding(.bottom, 20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .frame(width: 520)
-        .background(Hardware.popover.ignoresSafeArea())
-        .onAppear { bufferChoice = session.engine.preferredBufferFrames }
-    }
-
-    private struct MIDIStatusRows: View {
-        @PaletteWatch() private var paletteWatch: ColorPalette
-        @ObservedObject var midi: MIDIInput
-        @ObservedObject var registry: PluginRegistry
-        var body: some View {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    EngravedLabel(text: "MIDI INPUT", size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
-                    Text(midi.statusText).font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
-                    Spacer()
-                }
-                HStack {
-                    EngravedLabel(text: "AUv3 ON THIS iPAD", size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
-                    Text("\(registry.totalCount) extensions · \(registry.instruments.count + registry.midiEffects.count + registry.audioEffects.count) company groups")
-                        .font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
-                    Spacer()
-                }
-                Text("MIDI keyboards play the armed track's instrument, or the selected track's when none is armed.")
-                    .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-            }
-        }
-    }
-
-    // SELF-TEST: every automatic check (rack rules, save/restore, engine levels and one
-    // regression check per bug fixed), plus the list of things a person checks on the iPad.
-    @ViewBuilder private var selfTestSection: some View {
-        Divider().background(Hardware.seam)
-        HStack(spacing: 10) {
-            EngravedLabel(text: "SELF-TEST", size: 9)
-            Spacer()
-            if selfTestRunning {
-                Text("RUNNING…").font(Hardware.label(10)).foregroundStyle(Hardware.accent)
-            } else if let r = selfTest {
-                Text(r.summary).font(Hardware.label(10)).foregroundStyle(r.failures.isEmpty ? Hardware.ledGreen : Color.red)
-            }
-            HardwareKey(title: "RUN SELF-TEST", icon: "checkmark.seal", height: 26) {
-                selfTestRunning = true
-                // Next run-loop turn, so RUNNING… shows while the checks render audio.
-                DispatchQueue.main.async {
-                    selfTest = MainActor.assumeIsolated { SelfTest.runReport() }
-                    selfTestRunning = false
-                }
-            }
-        }
-        if let r = selfTest {
-            // Inline (the whole sheet scrolls): no nested scroll view squeezing the list.
-            Group {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(r.failures, id: \.self) { f in
-                        Text("✕ " + f).font(.system(size: 10, design: .monospaced)).foregroundStyle(Color.red)
-                    }
-                    Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(8)).foregroundStyle(Hardware.textSecondary).padding(.top, 4)
-                    ForEach(SelfTest.manualChecks, id: \.self) { m in
-                        Text("☐ " + m).font(.system(size: 10)).foregroundStyle(Hardware.textPrimary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-
-    private func statusRow(_ label: String, _ value: String) -> some View {
-        HStack {
-            EngravedLabel(text: label, size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
-            Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
-            Spacer()
-        }
-    }
-}
-
 
 private struct ShareItem: Identifiable { let url: URL; var id: URL { url } }
 

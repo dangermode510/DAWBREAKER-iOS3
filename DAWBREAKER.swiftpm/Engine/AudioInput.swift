@@ -82,17 +82,22 @@ final class RecordingWriter {
     private let buffer: AVAudioPCMBuffer
     let sampleRate: Double
 
-    init?(url: URL, sampleRate: Double, startFrame: Int64) {
+    /// Settings › App › Recording › File Type and Bit Depth pick the file (the URL's extension
+    /// matches the type: .wav, .aif, .caf). AIFF is big-endian integer; WAVE and CAF can hold float.
+    init?(url: URL, sampleRate: Double, startFrame: Int64, bitDepth: Int = 24, isFloat: Bool = false) {
         self.url = url
         self.startFrame = startFrame
         self.sampleRate = sampleRate
         guard let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buf = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { return nil }
         buffer = buf
+        let aiff = ["aif", "aiff"].contains(url.pathExtension.lowercased())
+        let float = isFloat && !aiff
         do {
             file = try AVAudioFile(forWriting: url, settings: [
                 AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-                AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false
+                AVLinearPCMBitDepthKey: float ? 32 : bitDepth, AVLinearPCMIsFloatKey: float,
+                AVLinearPCMIsBigEndianKey: aiff, AVLinearPCMIsNonInterleaved: false
             ])
         } catch { return nil }
     }

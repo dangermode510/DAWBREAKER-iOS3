@@ -78,8 +78,8 @@ extension Session {
         selectedRegionIDs = all
         // The single selection must be one of the set, or setting it would clear the set.
         selectedRegionID = hits.first ?? base.first
-        if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }), selectedChannelID != t.id {
-            select(t.id)
+        if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }) {
+            selectTrackForRegion(t.id)      // Settings › App › General › Select Track on Region Selection
         }
     }
 

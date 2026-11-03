@@ -17,6 +17,14 @@ struct TopBar: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
+
+    /// "COUNT IN", "COUNT IN 2" (bars) or "COUNT IN 3/4" (beats).
+    private var countInTitle: String {
+        let c = session.countIn.isNone ? CountIn(bars: 1, beats: 0) : session.countIn
+        if c.bars == 1 { return "COUNT IN" }
+        return c.bars > 0 ? "COUNT IN \(c.bars)" : "COUNT IN \(c.beats)/4"
+    }
+
     var body: some View {
         HStack(spacing: 10) {
             // Project name · ALL PROJECTS
@@ -122,25 +130,34 @@ struct TopBar: View {
                         Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
                     }
                 }.buttonStyle(.plain).accessibilityLabel("Metronome")
-                // COUNT IN: tap turns it on / off; hold (or right-click) picks 1, 2 or 4 bars.
+                // COUNT IN: tap turns it on / off; hold (or right-click) picks the length, the same
+                // list as Settings › Project › Recording › Count-in (saved with the project).
                 Menu {
-                    Button { session.countInBars = 0 } label: {
-                        if session.countInBars == 0 { MenuCheckedLabel("Off") } else { Text("Off") }
+                    Button { session.setCountIn(.none) } label: {
+                        if session.countIn.isNone { MenuCheckedLabel("None") } else { Text("None") }
                     }
-                    ForEach(Session.countInChoices, id: \.self) { n in
-                        Button { session.countInBars = n } label: {
-                            if session.countInBars == n { MenuCheckedLabel("\(n) Bar\(n == 1 ? "" : "s")") } else { Text("\(n) Bar\(n == 1 ? "" : "s")") }
+                    ForEach(CountIn.barChoices, id: \.self) { c in
+                        Button { session.setCountIn(c) } label: {
+                            if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
+                        }
+                    }
+                    Menu("Beats") {
+                        ForEach(CountIn.beatChoices, id: \.self) { c in
+                            Button { session.setCountIn(c) } label: {
+                                if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
+                            }
                         }
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Text(session.countInBars > 1 ? "COUNT IN \(session.countInBars)" : "COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        Text(countInTitle).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
                     }.frame(width: 64, height: 44)
                 } primaryAction: { session.countInOn.toggle() }
                 .accessibilityLabel("Count in")
-                .accessibilityValue(session.countInOn ? "\(session.countInBars) bars" : "Off")
+                .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
                 // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {
@@ -169,8 +186,9 @@ struct TopBar: View {
 
             Spacer(minLength: 0)
 
+            // The wrench: Settings (App Settings / Project Settings window, UI/SettingsWindow.swift).
             Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Hardware.textPrimary).frame(width: 44, height: 48)
+                Image(systemName: "wrench.and.screwdriver.fill").font(.system(size: 21)).foregroundStyle(Hardware.textPrimary).frame(width: 44, height: 48)
             }.buttonStyle(.plain).accessibilityLabel("Settings")
                 .padding(.trailing, 8)
         }

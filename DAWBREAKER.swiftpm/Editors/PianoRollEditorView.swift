@@ -9,7 +9,7 @@ struct EditorPaneView: View {
 
     var body: some View {
         let _ = session.structureVersion
-        if let id = session.selectedChannelID, let track = session.project.track(id) {
+        if let id = session.editorTrackID, let track = session.project.track(id) {
             switch track.kind {
             case .midi:
                 if let bb = session.breakBoss(on: id) {

@@ -22,7 +22,12 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>DAWBREAKER records and monitors audio from your microphone or audio interface.</string>
 
-    <!-- Audio keeps running when the iPad is locked or another app is in front. -->
+    <!-- Settings › App Settings › MIDI › Bluetooth MIDI Devices (iOS's pairing screen). -->
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>DAWBREAKER connects to Bluetooth MIDI keyboards and controllers you pick in Settings.</string>
+
+    <!-- Audio keeps running when the iPad is locked or another app is in front
+         (Settings › App Settings › General › Run in Background turns this off). -->
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>

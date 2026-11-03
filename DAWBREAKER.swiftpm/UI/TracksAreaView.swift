@@ -246,7 +246,11 @@ struct TracksAreaView: View {
                     session.locate(beats: beat)
                 }
                 ZStack(alignment: .topLeading) {
-                    GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                    // Settings › App › View › Grid Lines › Placement: Background (behind the
+                    // regions, here) or Foreground (over them, below).
+                    if AppSettings.shared.gridPlacement == .background {
+                        GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                    }
                     VStack(spacing: 2) {
                         ForEach(session.project.tracks) { track in
                             TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
@@ -299,6 +303,14 @@ struct TracksAreaView: View {
                                     session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
                                 }
                             }
+                    }
+                    // Grid Lines in the Foreground: drawn over the regions, taking no touches
+                    // (a decoration on purpose, listed in docs/STATUS.md).
+                    .overlay(alignment: .topLeading) {
+                        if AppSettings.shared.gridPlacement == .foreground {
+                            GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                                .allowsHitTesting(false)
+                        }
                     }
                     // Content space for the drag-select (x from the lanes' left, y from the first
                     // lane's top, unaffected by scrolling) and the box itself, drawn above the
@@ -395,7 +407,7 @@ private struct TrackHeaderRow: View {
         }
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Hardware.accent : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
-        .onTapGesture { session.select(track.id) }
+        .onTapGesture { session.selectTrackFromHeader(track.id) }
         // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu.
         .dawContextMenu { TrackMenu(track: track) }
     }
@@ -950,7 +962,11 @@ private struct RegionView: View {
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Name and Color › Color: the region's own color, else the track's.
-    private var tint: Color { (region.color ?? track.color).color }
+    /// Settings › App › View › Region Color: Individual (the region's own colour, else the
+    /// track's) or As Track Color (always the track's).
+    private var tint: Color {
+        AppSettings.shared.regionColor == .asTrackColor ? track.color.color : (region.color ?? track.color).color
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -997,7 +1013,7 @@ private struct RegionView: View {
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero ? 0 : 10)
             .gesture(regionDrag(height: h))
             .simultaneousGesture(SpatialTapGesture().onEnded { e in
-                session.select(track.id)
+                session.selectTrackForRegion(track.id)
                 // Shift-click adds the region to the selection or takes it out.
                 if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
@@ -1090,7 +1106,7 @@ private struct RegionView: View {
             .onChanged { g in
                 let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
                 if dragMode == .none {
-                    session.select(track.id)
+                    session.selectTrackForRegion(track.id)
                     session.selectedRegionID = region.id
                     dragStartBeat = region.startBeats
                     let start = g.startLocation
@@ -1469,9 +1485,16 @@ private struct RegionMenu: View {
         Menu {
             Button("Rename…") { onRename(region) }
             Menu("Color") {
-                Button("Track Color") { session.setRegionColor(region.id, trackID: track.id, nil) }
-                ForEach(TrackColor.allCases, id: \.self) { c in
-                    Button(c.rawValue.capitalized) { session.setRegionColor(region.id, trackID: track.id, c) }
+                if AppSettings.shared.regionColor == .asTrackColor {
+                    // Regions show their track's colour (Settings › App › View): colour the track.
+                    ForEach(TrackColor.allCases, id: \.self) { c in
+                        Button(c.rawValue.capitalized) { session.setColor(track.id, c) }
+                    }
+                } else {
+                    Button("Track Color") { session.setRegionColor(region.id, trackID: track.id, nil) }
+                    ForEach(TrackColor.allCases, id: \.self) { c in
+                        Button(c.rawValue.capitalized) { session.setRegionColor(region.id, trackID: track.id, c) }
+                    }
                 }
             }
         } label: { Label("Name and Color", systemImage: "paintpalette") }
@@ -1484,6 +1507,7 @@ private struct RegionMenu: View {
             Button { session.runClipAction(.matchTrackTempo, regionID: region.id, trackID: track.id) } label: {
                 Label("Match Track Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "metronome")
             }
+            .disabled(!session.project.settings.flexMode.flexOn)      // Settings › Project › Flex › Flex Off
             Button { session.runClipAction(.trackMatch, regionID: region.id, trackID: track.id) } label: {
                 Label("Track Match (Project Tempo to Audio)", systemImage: "arrow.left.arrow.right")
             }

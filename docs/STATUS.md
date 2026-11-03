@@ -5,6 +5,65 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Settings window: App Settings and Project Settings (2026-11-03, Tyrone)
+
+- The top bar's settings key is now a wrench. It opens a pop-up window over the workspace with **App Settings / Project Settings** tabs at the top centre and an ✕ at the top right. Tapping outside the window, Esc or ⌘W also closes it. A sidebar on the left picks the page, and the page scrolls on the right (`UI/SettingsWindow.swift`). Built from Tyrone's 16 + 4 screenshots, drawn in DAWBREAKER's palette with the app-drawn menus. Everything the old Audio sheet held moved into the new pages: the palette picker and knob values (App › View), the engine status (App › Audio › General), the buffer size (App › Audio › Devices), self-test and keyboard shortcuts (App › General), New / Open project (Project › General), and MIDI status (App › MIDI).
+- **Project Settings** (saved inside the project file, `Project.settings`; changing one is not an undo step, and undo / redo of other edits keeps them):
+  - General: *Only load plug-ins needed for project playback* (on by default). When a project opens, tracks with nothing to play (no unmuted regions, not armed) and frozen tracks keep their plug-ins and state in the project but don't load them. They load as soon as the track is selected, armed or given a region.
+  - Audio: *Sample Rate* 44.1 / 48 / 88.2 / 96 kHz. The engine restarts at that rate and every plug-in is prepared again. The footer says when the device runs a different rate.
+  - Recording: *Count-in* None, 1–4 Bars, 1/4 … 16/4. The top bar's COUNT IN key shows the same list (beats in a submenu), and tap still turns it off and back on to the last length. It is now saved with the project.
+  - Flex: *Flex & Smart Tempo* has five modes:
+    - Flex Off: no stretching, and Match Track Tempo is greyed out.
+    - Smart Tempo Off: audio is left as it comes in.
+    - Smart Tempo On: imported audio is analysed and matched to the project tempo.
+    - + Align Bars: the region's start then goes to the nearest bar.
+    - + Align Bars and Beats: the region is first trimmed to its first downbeat.
+  - Flex also has *Trim Start of New Regions*: imported regions start at their first downbeat (onset found, then refined to the sample).
+  - Synchronization › General: *Sync Mode* Internal / External MIDI Clock. External follows Start, Stop, Continue, Song Position and the tempo (24 ticks per beat) from any enabled MIDI input.
+  - Synchronization › MIDI: a DESTINATION table (Port Name | Clock | Delay [ms] −500…500 | PDC) for every MIDI destination plus a virtual port, "DAWBREAKER Virtual Out", that other apps can listen to (`Engine/MIDIClock.swift`). Clock is stamped from the audio thread's host time, so it is sample-accurate and not tied to the screen.
+  - Synchronization › MIDI Clock:
+    - *Mode*: Send Song Position Pointer (Stop, SPP, Continue on every locate) or Pattern (Start from the top each time).
+    - *Clock Start*: a bar position, edited as bar / beat / division / tick.
+  - Metronome:
+    - SOURCE table (Use | Note Event | Note | Velocity) with Bar G5 127, Group D#5 119, Beat C5 112 and Division C2 60 (off), as in the screenshot. Groups follow the time signature: beat 3 in 4/4, beat 4 in 6/8, 3+2+2 in 7/8. Note sets the click pitch and Velocity its level.
+    - Tone (round to woody tick) and Volume.
+    - Output 1-2 / 3-4 …: with a multi-output interface, the click plays on its own pair while the mix stays on 1-2 (`Engine/Metronome.swift`). The count-in uses the same click.
+  - Tuning:
+    - *Tune* −50…+50 ct around 440 Hz. The preview voice reads a tuned note table; MS26, BreakBoss and AUv3 instruments get it as a pitch-bend offset, with a keyboard's wheel added on top.
+    - *Software Instrument Scale*: Equal Tempered, Just (major / minor), Pythagorean, Meantone, Werckmeister III or Kirnberger III, built on the project key (`Engine/Tuning.swift`).
+- **App Settings** (saved on this iPad for every project, `AppSettings` in `Model/Settings.swift`):
+  - General: *Run in Background* (off lets go of the audio when the app leaves the screen, unless a take is recording, and takes it back on return), *Select Regions on Track Selection*, *Select Track on Region Selection* (off: picking a region leaves the track selection alone; the Editors pane follows the region either way).
+  - Audio › Devices:
+    - *Autoselect Audio Devices*: when off, the input picked in the Input list is kept and asked for again when devices change.
+    - Output: the current output, plus iOS's route picker.
+    - *iPad Microphone* orientation (Front / Back / Bottom, Stereo / Mono, from what the iPad offers).
+    - *I/O Buffer Size*.
+    - *Input Gain*: the interface's own gain when iOS allows it, otherwise the engine scales the input.
+  - Audio › General: this tab was not in the screenshots, so I designed it. It has *Software Monitoring* (armed audio tracks hear their input; off for direct monitoring) and the engine status rows.
+  - Recording:
+    - *File Type* WAVE (BWF) / AIFF / CAF and *Bit Depth* 16 / 24 / 32-bit Float (no float in AIFF). Takes are written in that format.
+    - *Overlapping MIDI Recordings* Cycle On / Cycle Off: Merge (as before), Replace (notes from earlier passes that the new take records over are removed, pass by pass in Cycle), or New Region (each take or pass gets its own region).
+  - MIDI › In/Out:
+    - *Bluetooth MIDI Devices* opens iOS's pairing screen.
+    - A table of every MIDI input with a *Use* switch (a port that is off is ignored).
+  - MIDI › Articulation Switches: a Name | Parameter | Set table. *MIDI Remote*, *MIDI Channel* and *Octave Offset* can each be Global or Per Track (kept with the track).
+    - With Remote on, the 12 keys from the octave offset pick the target track's articulation instead of playing. The key goes to its instrument straight away and again each time playback starts, and is never recorded.
+    - The page shows and clears the selected track's current articulation key.
+  - Automation: *Move Track Automation with Regions* Never / Always (default) / Ask.
+    - Always: the automation under a moved region moves with it (Move, Nudge, group moves). Points already in the new span are replaced. On a move to another track, volume, pan and sends go along and plug-in lanes stay.
+    - Ask: a question after the move. "Move Automation" is its own undo step.
+  - View:
+    - *Region Color*: Individual, or As Track Color (regions show the track colour, and the region Color menu colours the track).
+    - *Grid Lines Placement*: Background, or Foreground (drawn over the regions).
+    - *MIDI Data Display as*: MIDI 1.0 / 0.0–127.9 / Percent, for the velocity readouts in the piano roll, its VEL popover, the Play Surface and the metronome table.
+- What can't be built as shown:
+  - **Ableton Link** needs Ableton's LinkKit library, which needs a licence from Ableton and is not in this project. Sync Mode offers External MIDI Clock instead, and the footer says so.
+  - **Software Instrument Scale** retunes only the built-in preview voice. iOS gives a host no per-note tuning hook into another app's instrument, so AUv3 and stock instruments follow Tune but keep their own scale (the footer says so).
+- Overlays (intentional, listed as the rules ask):
+  - The Settings window and its dimmed scrim sit over the workspace. Tapping the scrim closes the window.
+  - Foreground grid lines are drawn over the regions with `allowsHitTesting(false)`.
+  - Nothing else is layered. Scroll areas are clipped with a matching `contentShape`. 500-series and plug-in faces are untouched.
+- Self-test (`Tests/SettingsSelfTest.swift`, SETTINGS …): count-in lengths and the COUNT IN toggle, metronome groups / events / pitch and level / click rendering, tuning table and bend offset, clock and SPP parsing, tempo from ticks, bar positions, articulation keys, MIDI value display, every recording format writes and reads back, automation follow (same track, across tracks, trim isn't a move), first-downbeat detection, Flex modes, settings save / old-project defaults, settings not undone, selection links, deferred plug-ins loading on select. The count-in regression check was updated. Thirteen manual checks were added to the list (one per page). Not compiled here (no Xcode).
 ## Snap follows pinch / trackpad zoom, Logic-style (2026-11-03, Tyrone)
 
 - Ask (Tyrone, screen recording of Logic Pro for iPad): when you spread or pinch to zoom on the trackpad (or the screen), the snap value should change with the zoom. In Logic the Snap readout walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → 1/32 → 1/64 as you zoom in and back to Bar as you zoom out.

@@ -26,6 +26,19 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Settings window: tap the wrench; the window opens over the workspace with App Settings / Project Settings at the top and ✕ at the right; every sidebar page opens, scrolls and lines up (no clipped or overlapping rows); tapping outside, ✕, Esc and ⌘W close it; every menu in it opens over the window",
+        "Settings › Project › Metronome: switch Division on (16ths click), turn Bar off (downbeat clicks as a beat), change a Note (pitch) and Velocity (level), Tone and Volume while playing; with an interface of 4+ outputs pick Output 3-4 and the click moves there while the mix stays on 1-2",
+        "Settings › Project › Tuning: Tune +50 ct while a MIDI track plays the preview voice, MS26 and an AUv3 synth; all go sharp together; Just Intonation changes the preview voice's thirds only",
+        "Settings › Project › Synchronization: turn Clock on for a hardware drum machine or the DAWBREAKER Virtual Out port in another app; Play starts it in time, a locate jumps it (Song Position), Delay and PDC shift it; External MIDI Clock follows a drum machine's Start / Stop / tempo",
+        "Settings › Project › Audio: pick 44.1 kHz, then 96 kHz; audio restarts at the new rate with every plug-in still loaded; on a device that can't run it the footer says the rate in use",
+        "Settings › Project › Flex: Smart Tempo On + Align Bars, import a loop at another tempo; it is stretched to the project and starts on a bar; Trim Start trims silence before the first hit; Flex Off greys out Match Track Tempo",
+        "Settings › Project › General: open a big project with Only load plug-ins needed on; empty / frozen tracks load their plug-ins when selected or armed",
+        "Settings › App › Audio: Autoselect off then pick an input; plug in a USB interface (Autoselect on switches to it); the output row opens the route picker; iPad Microphone orientation and Input Gain change the recorded level",
+        "Settings › App › Recording: record a take as AIFF 16-bit and CAF 32-bit Float; both play and show in Files; Cycle On = Replace re-records each pass, New Region makes a region per pass",
+        "Settings › App › MIDI: Bluetooth MIDI Devices opens iOS's pairing screen; switching a port off silences that keyboard only; Articulation MIDI Remote on, the lowest 12 keys switch a keyswitched AUv3's articulation, are not recorded, and the articulation comes back on Play",
+        "Settings › App › Automation: Always / Never / Ask while dragging a region with volume automation under it (Ask shows the question; Move Automation is its own undo step)",
+        "Settings › App › View: Region Color As Track Color hides region colours (colouring a region colours the track); Grid Lines Foreground draws the grid over regions without blocking taps; Display as Percent shows velocity in %",
+        "Settings › App › General: Run in Background off, switch apps (audio stops), come back (audio restarts); Select Regions on Track Selection / Select Track on Region Selection behave as named",
         "Menus (app-drawn): open the track menu over a red clip, the region menu, Name and Color › Color, the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; touch-and-hold and right-click both open context menus; dragging a plug-in out of the browser still works",
         "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
@@ -275,6 +288,7 @@ enum SelfTest {
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)
+        settingsRegressions(check)
     }
 
     /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).
@@ -757,12 +771,13 @@ enum SelfTest {
         // Pan readouts (Logic's L64 … C … R63) and count-in lengths; R records with the Play Surface open.
         check(PanReadout.text(0) == "C" && PanReadout.text(-1) == "L64" && PanReadout.text(1) == "R63" && PanReadout.text(0.5) == "R32" && PanReadout.text(-0.25) == "L16",
               "R PAN: pan knobs must read L / C / R values like Logic")
-        s.countInBars = 4
+        s.setCountIn(CountIn(bars: 4, beats: 0))
         s.countInOn = false
-        let offBars = s.countInBars
+        let offCount = s.countIn
         s.countInOn = true
-        check(offBars == 0 && s.countInBars == 4 && Session.countInChoices == [1, 2, 4], "R COUNT IN: 1, 2 or 4 bars; tapping off and on keeps the length")
-        s.countInBars = 0
+        check(offCount.isNone && s.countIn == CountIn(bars: 4, beats: 0) && CountIn.barChoices.map(\.bars) == [1, 2, 3, 4],
+              "R COUNT IN: None, 1–4 bars or 1/4 … 16/4; tapping off and on keeps the length")
+        s.setCountIn(.none)
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
 
         // Fader dock pan ring: centred = no arc; hard left / right = the knob's full ±135°.

@@ -170,7 +170,8 @@ struct ShortcutLayer: View {
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":
-            if !session.openPluginWindows.isEmpty { session.hideAllPluginWindows() }
+            if showSettings { showSettings = false }      // the Settings window first
+            else if !session.openPluginWindows.isEmpty { session.hideAllPluginWindows() }
             else if session.editorOpen || session.mixerPaneOpen { session.editorOpen = false; session.mixerPaneOpen = false }
             else if session.openRackChannelID != nil { session.closeRack() }
             else if session.leftPanel != nil { session.leftPanel = nil }

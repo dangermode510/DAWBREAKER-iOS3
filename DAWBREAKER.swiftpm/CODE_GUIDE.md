@@ -20,7 +20,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/RealtimeLock.swift` | The audio-safe lock, fixed sample buffers, the integer sample delay. |
 | `Engine/AUv3Host.swift` | Loads an AUv3 and drives its render block from our graph; `AUv3EffectProcessor` for rack slots. |
 | `Engine/PluginRegistry.swift` | Scans the AUv3s installed on the iPad, grouped by company. |
-| `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block. |
+| `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block; ports switched off in Settings, articulation remote keys, clock messages to the follower. |
 | `Engine/AudioAnalysis.swift` | Pitch (YIN), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
 | `Engine/LiveInputAnalyzer.swift` | Live note / cents / tempo of the incoming audio: input-callback tap → background queue → Inspector readout. |
 | `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file, for Match Track Tempo. |
@@ -34,7 +34,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker. Rules in `docs/DESIGN_RULES.md`. |
 | `UI/DAWMenu.swift` | **App-drawn menus**: the app's `Menu` (replaces SwiftUI's), `.dawContextMenu` (touch-and-hold / right-click), `MenuCheckedLabel`, `.dawMenuClip()`, the panel and its presenter per scene. |
 | `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
-| `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders, audio settings. |
+| `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders; hosts the Settings window. |
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
@@ -48,6 +48,15 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Editors/AudioEditorView.swift`, `Model/AudioEditing.swift` | The audio editor (E on an audio track): waveform view, tools, Select mode, Selection / Functions menus; its commands go through the session's edit funnel. |
 | `Model/AudioTakesChords.swift`, `Engine/ChordDetection.swift` | Take folders (pack, choose take, comp, unpack, flatten) and chord detection / chord track for audio regions. |
 | `Tests/SelfTest.swift` | Checks the core rules at launch in debug builds. |
+| `Model/Settings.swift` | **Settings** data: `ProjectSettings` (saved in `Project.settings`, changed only with `Session.updateSettings`, never an undo step) and `AppSettings` (this iPad, UserDefaults; after writing one call `Session.appSettingsChanged`). |
+| `UI/SettingsWindow.swift` | The wrench's window: App Settings / Project Settings tabs, sidebar pages, every row from the screenshots. |
+| `Engine/Metronome.swift` | Metronome Bar / Group / Beat / Division events, tone, volume, output pair; the click voice (audio thread). |
+| `Engine/MIDIClock.swift` | MIDI clock out (Song Position / Pattern, per-destination delay and PDC, the DAWBREAKER Virtual Out port) and the External MIDI Clock follower. |
+| `Engine/Tuning.swift` | Software instrument Tune and Scale: the note → Hz table the preview voice reads, the pitch-bend offset other instruments get. |
+| `Engine/AudioDevices.swift` | Settings › Audio › Devices: autoselect / input, output route, iPad microphone orientation, input gain. |
+| `Model/AutomationFollow.swift` | Move Track Automation with Regions (Never / Always / Ask). |
+| `Model/SelectionLinks.swift` | Select Regions on Track Selection, Select Track on Region Selection, the editor's track. |
+| `Tests/SettingsSelfTest.swift` | One self-test per setting that changes behaviour. |
 
 ## The rules that keep it fast and honest
 

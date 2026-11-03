@@ -1,11 +1,11 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Preview synth + metronome click
+// MARK: - Preview synth
 //
 // A MIDI track with no instrument is still audible: this small polyphonic synth (labelled
-// PREVIEW SYNTH on the strip) sounds its regions and live keys. The metronome uses the same
-// voice code for its click. Fixed voice pool, no allocation on the audio thread.
+// PREVIEW SYNTH on the strip) sounds its regions and live keys. Its notes follow the project's
+// tuning table (Engine/Tuning.swift). The metronome has its own voice (Engine/Metronome.swift). Fixed voice pool, no allocation on the audio thread.
 
 final class PreviewSynth {
     private struct Voice {
@@ -42,7 +42,7 @@ final class PreviewSynth {
         }
         clock &+= 1
         voices[slot].pitch = pitch
-        voices[slot].increment = 440.0 * pow(2.0, Double(pitch - 69) / 12.0) / sampleRate
+        voices[slot].increment = Tuning.frequency(pitch) / sampleRate   // Settings › Project › Tuning
         voices[slot].gate = true
         voices[slot].velocity = Float(velocity) / 127
         voices[slot].age = clock
@@ -101,33 +101,5 @@ final class PreviewSynth {
             }
             frame = runEnd
         }
-    }
-
-    // MARK: Metronome
-
-    private var clickLevel: Float = 0
-    private var clickPhase: Double = 0
-    private var clickInc: Double = 0
-    private var clickAt = -1
-
-    /// Audio thread. Schedule a click (accent = bar start) at `frame` of the next render.
-    @inline(__always) func click(frame: Int, accent: Bool) {
-        clickAt = frame
-        clickInc = (accent ? 1760.0 : 1320.0) / sampleRate
-    }
-
-    /// Audio thread. Adds the click (if any) to `left`/`right`. Returns true while it still rings.
-    @inline(__always) func renderClick(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) -> Bool {
-        let decay = Float(1.0 / (0.03 * sampleRate))
-        for i in 0..<frames {
-            if i == clickAt { clickLevel = 1; clickPhase = 0; clickAt = -1 }
-            guard clickLevel > 0.0005 else { left[i] = 0; right[i] = 0; continue }
-            let s = Float(sin(clickPhase * 2 * .pi)) * clickLevel * 0.5
-            left[i] = s; right[i] = s
-            clickPhase += clickInc
-            if clickPhase >= 1 { clickPhase -= 1 }
-            clickLevel -= decay
-        }
-        return clickLevel > 0.0005 || clickAt >= 0
     }
 }

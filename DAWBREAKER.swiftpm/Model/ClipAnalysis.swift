@@ -12,6 +12,15 @@ import Foundation
 //   Detect and Match   Key Detect, then the project key becomes that key and Scale Lock turns
 //                      on (live notes, the piano roll's drawn / moved notes, the Play Surface).
 //
+// Settings › Project › Flex decides what happens to audio as it is imported or dropped in:
+//   Flex Off                      no time-stretching (Match Track Tempo is unavailable).
+//   Flex On, Smart Tempo Off      audio stays as it is; Match Track Tempo on request.
+//   Flex On, Smart Tempo On       new audio is analysed and matched to the project tempo.
+//   … + Align Bars                then its start is put on the nearest bar.
+//   … + Align Bars and Beats      its start is first trimmed to the first downbeat (first strong
+//                                 onset), so that downbeat lands on the bar.
+//   Trim Start of New Regions     new regions start at their first downbeat (any Flex mode).
+//
 // Detection and stretching run on a background queue; each result lands as one undoable
 // edit through `Session.edit`, after looking the region up again (it may have been deleted
 // or moved meanwhile). Results are kept on the AudioClip, so a second ask is instant.
@@ -42,6 +51,9 @@ extension Session {
     }
 
     func runClipAction(_ action: ClipAction, regionID: UUID, trackID: UUID) {
+        if action == .matchTrackTempo && !project.settings.flexMode.flexOn {
+            flash("FLEX IS OFF — TURN IT ON IN SETTINGS › PROJECT › FLEX"); return
+        }
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
             flash("\(action.rawValue.uppercased()): PICK AN AUDIO REGION"); return
         }
@@ -162,7 +174,7 @@ extension Session {
         return src
     }
 
-    private func matchTrackTempo(sourceTempo: Double, clipID: UUID, regionID: UUID, trackID: UUID) {
+    private func matchTrackTempo(sourceTempo: Double, clipID: UUID, regionID: UUID, trackID: UUID, then: (() -> Void)? = nil) {
         guard let current = project.audioClips.first(where: { $0.id == clipID }) else { return }
         // Always stretch from the original file, not a stretch of a stretch.
         let original = current.stretchedFrom.flatMap { id in project.audioClips.first { $0.id == id } } ?? current
@@ -172,6 +184,7 @@ extension Session {
         if abs(src - target) < 0.05 && original.id == current.id {
             edit(ClipAction.matchTrackTempo.rawValue) { storeDetection(&$0, clipID: clipID, tempo: sourceTempo) }
             flash("ALREADY AT \(Self.tempoText(target))")
+            then?()
             return
         }
         let rate = target / src
@@ -214,7 +227,109 @@ extension Session {
                 }
                 if let r = self.project.track(trackID)?.region(regionID) { self.growSong(to: r.endBeats) }
                 self.flash("MATCHED TO \(Self.tempoText(target))")
+                then?()
             }
         }
+    }
+
+    // MARK: Flex & Smart Tempo on new audio (Settings › Project › Flex)
+
+    /// Main thread. Audio just placed (import, Library drop): trim to the first downbeat, run
+    /// Smart Tempo and align to the bar as the project's Flex settings say.
+    func processNewAudio(regionIDs: [UUID]) {
+        let s = project.settings
+        let trim = s.trimStartOfNewRegions || s.flexMode.alignsBeats
+        guard trim || s.flexMode.smartTempo else { return }
+        for rid in regionIDs {
+            guard let track = project.tracks.first(where: { $0.region(rid) != nil }), let region = track.region(rid),
+                  let clip = audioClip(for: region) else { continue }
+            let trackID = track.id
+            let smart = { [weak self] in
+                guard let self, s.flexMode.smartTempo else { return }
+                self.smartTempo(regionID: rid, trackID: trackID, alignBars: s.flexMode.alignsBars)
+            }
+            if trim { trimToFirstDownbeat(clip: clip, regionID: rid, trackID: trackID, then: smart) } else { smart() }
+        }
+    }
+
+    /// Smart Tempo: detect the clip's tempo and stretch it to the project's; then (Align Bars)
+    /// put the region's start on the nearest bar.
+    private func smartTempo(regionID: UUID, trackID: UUID, alignBars: Bool) {
+        guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
+        detect(clip, tempo: true, key: false) { [weak self] tempo, _ in
+            guard let self else { return }
+            guard let tempo else { self.flash("SMART TEMPO: NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
+            self.matchTrackTempo(sourceTempo: tempo, clipID: clip.id, regionID: regionID, trackID: trackID) { [weak self] in
+                guard alignBars else { return }
+                self?.alignToBar(regionID: regionID, trackID: trackID)
+            }
+        }
+    }
+
+    /// Align Bars: the region's start moves to the nearest bar line.
+    func alignToBar(regionID: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let bar = Double(max(project.timeSignature.beatsPerBar, 1))
+        let start = max(0, (r.startBeats / bar).rounded() * bar)
+        guard abs(start - r.startBeats) > 1e-6 else { return }
+        edit("Align to Bar") { $0.update(trackID) { $0.update(region: regionID) { $0.startBeats = start } } }
+    }
+
+    /// Trim Start of New Regions: the region starts at the clip's first strong onset (its first
+    /// downbeat); the audio before it is trimmed off (still in the file, so it can be dragged back).
+    private func trimToFirstDownbeat(clip: AudioClip, regionID: UUID, trackID: UUID, then: @escaping () -> Void) {
+        let buffer = engine.clips.buffer(for: clip.id)
+        let engineRate = engine.sampleRate
+        let url = store.audioFolder.appendingPathComponent(clip.fileName)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var mono: [Float] = []
+            var rate = 22050.0
+            if let buffer {
+                let m = AudioAnalysis.monoDecimated(left: buffer.left, right: buffer.right, frames: buffer.frames,
+                                                    sampleRate: engineRate, maxSeconds: 30)
+                mono = m.samples; rate = m.rate
+            } else if let decoded = AudioClipStore.decode(url, to: 22050) {
+                let m = AudioAnalysis.monoDecimated(left: decoded.left, right: decoded.right, frames: decoded.frames,
+                                                    sampleRate: 22050, maxSeconds: 30)
+                mono = m.samples; rate = m.rate
+            }
+            let seconds = Session.firstDownbeatSeconds(mono, sampleRate: rate)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let seconds, seconds > 0.005, let r = self.project.track(trackID)?.region(regionID) {
+                    let beats = seconds * self.project.tempo / 60
+                    if beats < r.lengthBeats - Region.minimumLengthBeats {
+                        self.edit("Trim Start") { p in
+                            p.update(trackID) { t in
+                                t.update(region: regionID) { r in
+                                    r.offsetBeats += beats
+                                    r.lengthBeats -= beats
+                                    r.fadeInBeats = 0
+                                }
+                            }
+                        }
+                    }
+                }
+                then()
+            }
+        }
+    }
+
+    /// Seconds to the first strong onset: the onset envelope's first frame at 30 % of its
+    /// loudest finds the spot, then the samples under that frame give the exact start (the first
+    /// one at 30 % of the loudest there). Nil for silence.
+    static func firstDownbeatSeconds(_ mono: [Float], sampleRate: Double) -> Double? {
+        guard !mono.isEmpty else { return nil }
+        let o = AudioAnalysis.onsetEnvelope(mono, sampleRate: sampleRate)
+        guard let peak = o.envelope.max(), peak > 0,
+              let i = o.envelope.firstIndex(where: { $0 >= peak * 0.3 }) else { return nil }
+        let start = min(mono.count - 1, i * AudioAnalysis.onsetHop)
+        let end = min(mono.count, start + AudioAnalysis.onsetFFT + AudioAnalysis.onsetHop * 2)
+        var loudest: Float = 0
+        for k in start..<end { loudest = max(loudest, abs(mono[k])) }
+        guard loudest > 0, let j = (start..<end).first(where: { abs(mono[$0]) >= loudest * 0.3 }) else {
+            return Double(start) / sampleRate
+        }
+        return Double(j) / sampleRate
     }
 }

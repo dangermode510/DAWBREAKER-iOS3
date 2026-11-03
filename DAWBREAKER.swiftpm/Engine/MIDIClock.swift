@@ -1,0 +1,321 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
+import CoreMIDI
+import Foundation
+
+// MARK: - MIDI clock out and external clock in (Settings › Project › Synchronization)
+//
+// OUT  The audio thread works out, for every block, where the 24-per-quarter-note clock ticks
+//      fall and stamps each with the host time its audio reaches the output (the block's own
+//      timestamp + the frame offset). Start / Stop / Continue and Song Position Pointer go the
+//      same way when the transport starts, stops or jumps (a cycle jump included). Events go
+//      into a fixed ring (try-lock, no allocation); a sender queue drains it every 2 ms and
+//      MIDISends them, timestamped, to every destination that has Clock on, adding that row's
+//      Delay and, with PDC on, the audio output's latency so the clock lines up with what you
+//      hear. "DAWBREAKER Virtual Out" is a virtual source other apps can listen to.
+//      Pattern mode: Start every time Play is pressed, nothing on a jump. Song Position Pointer
+//      mode: SPP + Continue (Start at the clock start), Stop + SPP + Continue on every jump.
+//      Clock Start: nothing is sent before that bar position, and SPP counts from it.
+// IN   Sync Mode › External MIDI Clock: Start / Continue / Stop / SPP drive the transport and
+//      the tempo follows the incoming clock (averaged over a beat).
+
+final class MIDIClockOutput: ObservableObject {
+    static let virtualName = "DAWBREAKER Virtual Out"
+
+    /// Destinations shown in Settings (hardware, network sessions, other apps), plus ours.
+    @Published private(set) var destinationNames: [String] = []
+
+    private struct Event { var bytes: (UInt8, UInt8, UInt8) = (0, 0, 0); var length = 1; var hostTime: UInt64 = 0 }
+
+    // Ring the audio thread fills and the sender drains.
+    private let ringLock = RealtimeLock()
+    private var ring = [Event](repeating: Event(), count: 1024)
+    private var ringHead = 0, ringCount = 0
+
+    // Audio-thread state.
+    private var wasPlaying = false
+    private var sentStart = false
+    private var expectedFrame: Int64 = 0
+
+    // Set on the main thread, read on the audio thread (whole words).
+    private(set) var enabled = false
+    private(set) var songPositionMode = true
+    private(set) var startBeat: Double = 0
+
+    // CoreMIDI (main thread sets up; the sender queue sends).
+    private var client = MIDIClientRef()
+    private var outPort = MIDIPortRef()
+    private var virtualSource = MIDIEndpointRef()
+    private struct Target { var endpoint: MIDIEndpointRef; var isVirtual: Bool; var delayHost: Int64; var pdc: Bool }
+    private let targetLock = NSLock()
+    private var targets: [Target] = []
+    private var pdcHost: Int64 = 0
+    private let queue = DispatchQueue(label: "DAWBREAKER.midi-clock", qos: .userInteractive)
+    private var timer: DispatchSourceTimer?
+
+    static let hostPerSecond: Double = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return 1_000_000_000 * Double(info.denom) / Double(info.numer)
+    }()
+    static func hostTicks(seconds: Double) -> Int64 { Int64(seconds * hostPerSecond) }
+
+    init() {
+        let status = MIDIClientCreateWithBlock("DAWBREAKER Clock" as CFString, &client) { [weak self] _ in
+            DispatchQueue.main.async { self?.refreshDestinations() }
+        }
+        if status == noErr {
+            MIDIOutputPortCreate(client, "DAWBREAKER Clock Out" as CFString, &outPort)
+            MIDISourceCreate(client, MIDIClockOutput.virtualName as CFString, &virtualSource)
+        }
+        refreshDestinations()
+    }
+
+    deinit {
+        timer?.cancel()
+        if virtualSource != 0 { MIDIEndpointDispose(virtualSource) }
+        if outPort != 0 { MIDIPortDispose(outPort) }
+        if client != 0 { MIDIClientDispose(client) }
+    }
+
+    // MARK: Main thread
+
+    func refreshDestinations() {
+        var names: [String] = []
+        for i in 0..<MIDIGetNumberOfDestinations() {
+            let e = MIDIGetDestination(i)
+            guard e != 0 else { continue }
+            names.append(MIDIClockOutput.name(of: e, fallback: "MIDI Out \(i + 1)"))
+        }
+        names.append(MIDIClockOutput.virtualName)
+        if names != destinationNames { destinationNames = names }
+        if let last = lastSettings { configure(last.destinations, mode: last.mode, startBeat: last.startBeat, pdcSeconds: last.pdc) }
+    }
+
+    private var lastSettings: (destinations: [String: ClockDestination], mode: ClockMode, startBeat: Double, pdc: Double)?
+
+    /// Main thread. Which destinations get clock, the mode, where the clock starts (beats) and the
+    /// output latency PDC rows add.
+    func configure(_ destinations: [String: ClockDestination], mode: ClockMode, startBeat: Double, pdcSeconds: Double) {
+        lastSettings = (destinations, mode, startBeat, pdcSeconds)
+        var list: [Target] = []
+        for i in 0..<MIDIGetNumberOfDestinations() {
+            let e = MIDIGetDestination(i)
+            guard e != 0, let d = destinations[MIDIClockOutput.name(of: e, fallback: "MIDI Out \(i + 1)")], d.clock else { continue }
+            list.append(Target(endpoint: e, isVirtual: false, delayHost: MIDIClockOutput.hostTicks(seconds: d.delayMilliseconds / 1000), pdc: d.pdc))
+        }
+        if virtualSource != 0, let d = destinations[MIDIClockOutput.virtualName], d.clock {
+            list.append(Target(endpoint: virtualSource, isVirtual: true, delayHost: MIDIClockOutput.hostTicks(seconds: d.delayMilliseconds / 1000), pdc: d.pdc))
+        }
+        targetLock.lock()
+        targets = list
+        pdcHost = MIDIClockOutput.hostTicks(seconds: max(0, pdcSeconds))
+        targetLock.unlock()
+        songPositionMode = mode == .songPositionPointer
+        startBeat = max(0, startBeat)
+        let on = !list.isEmpty
+        if on && timer == nil {
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now(), repeating: .milliseconds(2), leeway: .microseconds(500))
+            t.setEventHandler { [weak self] in self?.sendPending() }
+            t.resume()
+            timer = t
+        } else if !on, let t = timer {
+            t.cancel()
+            timer = nil
+        }
+        enabled = on
+    }
+
+    static func name(of endpoint: MIDIEndpointRef, fallback: String) -> String {
+        var unmanaged: Unmanaged<CFString>?
+        if MIDIObjectGetStringProperty(endpoint, kMIDIPropertyDisplayName, &unmanaged) == noErr, let unmanaged {
+            return unmanaged.takeRetainedValue() as String
+        }
+        return fallback
+    }
+
+    // MARK: Audio thread
+
+    @inline(__always) private func push(_ b0: UInt8, _ b1: UInt8 = 0, _ b2: UInt8 = 0, length: Int = 1, at host: UInt64) {
+        guard ringLock.tryLock() else { return }
+        if ringCount < ring.count {
+            ring[(ringHead + ringCount) % ring.count] = Event(bytes: (b0, b1, b2), length: length, hostTime: host)
+            ringCount += 1
+        }
+        ringLock.unlock()
+    }
+
+    /// Audio thread, once per rendered sub-block, before the transport advances.
+    @inline(__always) func audioBlock(hostTime: UInt64, frames: Int, sampleRate: Double, tempo: Double, positionFrames: Int64, playing: Bool) {
+        guard enabled, sampleRate > 0, tempo > 0 else { wasPlaying = playing; return }
+        let hostPerFrame = MIDIClockOutput.hostPerSecond / sampleRate
+        func host(_ frame: Double) -> UInt64 { hostTime &+ UInt64(max(0, frame) * hostPerFrame) }
+        guard playing else {
+            if wasPlaying && sentStart { push(0xFC, at: hostTime) }
+            wasPlaying = false
+            sentStart = false
+            return
+        }
+        let framesPerBeat = sampleRate * 60 / tempo
+        let framesPerTick = framesPerBeat / 24
+        let startFrame = startBeat * framesPerBeat
+        let pos = Double(positionFrames)
+        let jumped = wasPlaying && positionFrames != expectedFrame
+        if !wasPlaying || jumped {
+            if songPositionMode {
+                if sentStart { push(0xFC, at: hostTime) }
+                sentStart = false
+                if pos >= startFrame - 0.5 {
+                    let sixteenths = Int(((pos - startFrame) / framesPerBeat * 4).rounded(.down))
+                    if sixteenths <= 0 {
+                        push(0xFA, at: hostTime)
+                    } else {
+                        let v = min(sixteenths, 16383)
+                        push(0xF2, UInt8(v & 0x7F), UInt8((v >> 7) & 0x7F), length: 3, at: hostTime)
+                        push(0xFB, at: hostTime)
+                    }
+                    sentStart = true
+                }
+            } else if !wasPlaying {
+                sentStart = false
+                if pos >= startFrame - 0.5 { push(0xFA, at: hostTime); sentStart = true }
+            }
+        }
+        let end = pos + Double(frames)
+        if !sentStart && startFrame >= pos && startFrame < end {
+            push(0xFA, at: host(startFrame - pos))
+            sentStart = true
+        }
+        if sentStart {
+            var k = ((pos - startFrame) / framesPerTick).rounded(.up)
+            if k < 0 { k = 0 }
+            while true {
+                let f = startFrame + k * framesPerTick
+                if f >= end { break }
+                push(0xF8, at: host(f - pos))
+                k += 1
+            }
+        }
+        wasPlaying = true
+        expectedFrame = positionFrames + Int64(frames)
+    }
+
+    // MARK: Sender queue
+
+    private func sendPending() {
+        var events: [Event] = []
+        ringLock.lock()
+        while ringCount > 0 {
+            events.append(ring[ringHead])
+            ringHead = (ringHead + 1) % ring.count
+            ringCount -= 1
+        }
+        ringLock.unlock()
+        guard !events.isEmpty else { return }
+        targetLock.lock()
+        let list = targets
+        let pdc = pdcHost
+        targetLock.unlock()
+        let now = Int64(mach_absolute_time())
+        var storage = [UInt8](repeating: 0, count: 2048)
+        for t in list {
+            // At most 64 events per packet list (each packet is ~14 bytes), so it never fills.
+            var from = 0
+            while from < events.count {
+                let chunk = events[from..<min(events.count, from + 64)]
+                from += chunk.count
+                storage.withUnsafeMutableBytes { raw in
+                    guard let base = raw.baseAddress else { return }
+                    let packets = base.assumingMemoryBound(to: MIDIPacketList.self)
+                    var packet = MIDIPacketListInit(packets)
+                    for e in chunk {
+                        var stamp = Int64(bitPattern: e.hostTime) + t.delayHost + (t.pdc ? pdc : 0)
+                        if stamp < now { stamp = 0 }   // late: send now
+                        let bytes: [UInt8] = [e.bytes.0, e.bytes.1, e.bytes.2]
+                        packet = bytes.withUnsafeBufferPointer { b in
+                            MIDIPacketListAdd(packets, raw.count, packet, MIDITimeStamp(stamp), e.length, b.baseAddress!)
+                        }
+                    }
+                    if t.isVirtual { MIDIReceived(t.endpoint, packets) } else { MIDISend(outPort, t.endpoint, packets) }
+                }
+            }
+        }
+    }
+}
+
+/// Sync Mode › External MIDI Clock: the transport and tempo follow incoming clock.
+final class MIDIClockFollower {
+    /// Main thread callbacks (set by the session).
+    var onStart: (() -> Void)?
+    var onContinue: (() -> Void)?
+    var onStop: (() -> Void)?
+    /// Song position in 16th notes from the clock start.
+    var onSongPosition: ((Int) -> Void)?
+    var onTempo: ((Double) -> Void)?
+
+    /// Main thread writes; the MIDI thread reads.
+    var active = false
+
+    private let lock = NSLock()
+    private var intervals = [UInt64](repeating: 0, count: 24)
+    private var intervalIndex = 0
+    private var intervalCount = 0
+    private var lastTick: UInt64 = 0
+    private var lastReport: UInt64 = 0
+    private var lastTempo: Double = 0
+    private static let hostPerSecond: Double = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return 1_000_000_000 * Double(info.denom) / Double(info.numer)
+    }()
+
+    /// MIDI thread. A system realtime / common message from any input.
+    func handle(status: UInt8, data1: UInt8, data2: UInt8, timeStamp: UInt64) {
+        guard active else { return }
+        let t = timeStamp != 0 ? timeStamp : mach_absolute_time()
+        switch status {
+        case 0xF8: tick(at: t)
+        case 0xFA:
+            reset()
+            DispatchQueue.main.async { [weak self] in self?.onStart?() }
+        case 0xFB: DispatchQueue.main.async { [weak self] in self?.onContinue?() }
+        case 0xFC: DispatchQueue.main.async { [weak self] in self?.onStop?() }
+        case 0xF2:
+            let v = Int(data1) | (Int(data2) << 7)
+            DispatchQueue.main.async { [weak self] in self?.onSongPosition?(v) }
+        default: break
+        }
+    }
+
+    private func reset() {
+        lock.lock(); intervalCount = 0; intervalIndex = 0; lastTick = 0; lock.unlock()
+    }
+
+    private func tick(at t: UInt64) {
+        lock.lock()
+        if lastTick != 0 && t > lastTick {
+            intervals[intervalIndex] = t - lastTick
+            intervalIndex = (intervalIndex + 1) % intervals.count
+            intervalCount = min(intervalCount + 1, intervals.count)
+        }
+        lastTick = t
+        var bpm: Double? = nil
+        if intervalCount >= 12 && Double(t &- lastReport) > MIDIClockFollower.hostPerSecond * 0.25 {
+            var sum: UInt64 = 0
+            for i in 0..<intervalCount { sum &+= intervals[i] }
+            let secondsPerTick = Double(sum) / Double(intervalCount) / MIDIClockFollower.hostPerSecond
+            let value = 60 / (secondsPerTick * 24)
+            if value.isFinite, value >= 20, value <= 400, abs(value - lastTempo) >= 0.05 {
+                bpm = (value * 100).rounded() / 100
+                lastTempo = value
+            }
+            lastReport = t
+        }
+        lock.unlock()
+        if let bpm { DispatchQueue.main.async { [weak self] in self?.onTempo?(bpm) } }
+    }
+
+    /// The tempo a run of clock intervals (seconds per tick) means. For the self-test.
+    static func tempo(secondsPerTick: Double) -> Double { 60 / (secondsPerTick * 24) }
+}

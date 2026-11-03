@@ -1,7 +1,9 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
 import Combine
 import CoreGraphics
 import Foundation
+import UIKit
 
 // MARK: - Session: the one place edits go through
 //
@@ -365,14 +367,18 @@ final class Session: ObservableObject {
     @Published var pluginTab = 0
     /// The narrow selected-channel Fader dock (independent of Browser / Inspector).
     @Published var faderDockOpen = false
-    /// COUNT IN: when recording starts, one bar of click before the downbeat.
-    /// Count-in length in bars: 0 = off, 1, 2 or 4 (COUNT IN key: tap = on / off, hold = length).
-    @Published var countInBars = 0 { didSet { if countInBars > 0 { lastCountInBars = countInBars } } }
-    private var lastCountInBars = 1
-    static let countInChoices = [1, 2, 4]
+    /// COUNT IN: clicks before the take's first beat. Saved with the project
+    /// (Settings › Project › Recording › Count-in: None, 1–4 bars or 1/4 … 16/4); the COUNT IN
+    /// key turns it off and back on to the last length used.
+    var countIn: CountIn { project.settings.countIn }
+    private var lastCountIn = CountIn(bars: 1, beats: 0)
     var countInOn: Bool {
-        get { countInBars > 0 }
-        set { countInBars = newValue ? max(1, lastCountInBars) : 0 }
+        get { !countIn.isNone }
+        set { setCountIn(newValue ? lastCountIn : .none) }
+    }
+    func setCountIn(_ c: CountIn) {
+        if !c.isNone { lastCountIn = c }
+        updateSettings { $0.countIn = c }
     }
     /// Meter point for every channel meter (PRE / POST fader), remembered between launches.
     @Published var meterPoint: MeterPoint = MeterSettings.point {
@@ -476,6 +482,11 @@ final class Session: ObservableObject {
     /// Notes held while recording: pitch → (song beat, velocity).
     private var openRecordNotes: [Int: (Double, Int)] = [:]
     private var recordRegionID: UUID?
+    /// Where the take started (beats), the latest note start written, and the notes written in
+    /// this pass (Replace keeps them; a new cycle pass starts a fresh set).
+    private var takeStartBeat: Double = 0
+    private var lastRecordedBeat: Double = -Double.infinity
+    private var passNoteIDs = Set<UUID>()
     /// Piano roll selection (note IDs) in the selected region.
     @Published var selectedNoteIDs: Set<UUID> = []
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and
@@ -555,6 +566,7 @@ final class Session: ObservableObject {
         }
         rebuildLives()
         pushMIDITarget()
+        wireSettings()
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
@@ -562,11 +574,198 @@ final class Session: ObservableObject {
         }
     }
     private var modifierReset: NSObjectProtocol?
+    private var backgroundWatch: NSObjectProtocol?
+    private var foregroundWatch: NSObjectProtocol?
+    private var routeWatch: NSObjectProtocol?
+    /// Move Track Automation with Regions = Ask: the question shown after a region move
+    /// (Model/AutomationFollow.swift).
+    @Published var automationMoveOffer: AutomationMoveOffer? = nil
 
     /// MIDI from keyboards goes to the armed track if there is one, else the selected track.
     private func pushMIDITarget() {
         let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
-        engine.post(.midiTarget(armed ?? selectedChannelID))
+        let target = armed ?? selectedChannelID
+        engine.post(.midiTarget(target))
+        // Articulation remote keys follow the track the MIDI goes to (Per Track settings).
+        engine.midiInput.setArticulationRemote(AppSettings.shared.remote(for: target.flatMap { project.track($0) }))
+    }
+
+    // MARK: Settings (Model/Settings.swift; the window is UI/SettingsWindow.swift)
+
+    /// Changes Settings › Project. Saved with the project, not an undo step; the engine,
+    /// metronome, tuning and MIDI clock follow at once.
+    func updateSettings(_ change: (inout ProjectSettings) -> Void) {
+        var s = project.settings
+        change(&s)
+        guard s != project.settings else { return }
+        project.settings = s
+        settingsVersion += 1
+        store.scheduleAutosave(project)
+        applySettingsToEngine()
+        if !s.onlyLoadNeededPlugins, !engine.deferredPluginTracks.isEmpty {
+            engine.deferredPluginTracks = []
+            engine.apply(project)
+            structureVersion += 1
+        }
+    }
+
+    /// A track's own articulation-switch settings (Settings › App › MIDI › Articulation
+    /// Switches, the Per Track rows). Saved with the project, not an undo step.
+    func updateArticulation(_ trackID: UUID, _ change: (inout TrackArticulation) -> Void) {
+        guard let t = project.track(trackID) else { return }
+        var a = t.articulation ?? TrackArticulation()
+        change(&a)
+        guard a != t.articulation else { return }
+        project.update(trackID) { $0.articulation = a }
+        store.scheduleAutosave(project)
+        engine.apply(project)
+        structureVersion += 1
+        settingsVersion += 1
+        pushMIDITarget()
+    }
+
+    /// A remote key was pressed: the track the MIDI goes to switches to that articulation (the
+    /// engine sends the key to its instrument now and again whenever playback starts).
+    func pickArticulation(_ note: Int) {
+        let armed = project.tracks.first { $0.recordArmed && $0.instrument != nil }?.id
+        guard let id = armed ?? selectedChannelID, project.track(id) != nil else { return }
+        updateArticulation(id) { $0.currentKey = note }
+        showReadout(nil, "Articulation", AudioAnalysis.noteName(note))
+    }
+
+    /// The project settings the engine was last given (with the bits of the project they use).
+    private struct AppliedSettings: Equatable {
+        var settings: ProjectSettings
+        var beatsPerBar: Int
+        var root: Int
+    }
+
+    /// Main thread. Hands the project settings to the engine when they (or the time signature
+    /// or key they depend on) changed.
+    func applySettingsToEngine(force: Bool = false) {
+        let s = project.settings
+        let bpb = project.timeSignature.beatsPerBar
+        let stamp = AppliedSettings(settings: s, beatsPerBar: bpb, root: project.key.root)
+        guard force || stamp != appliedSettings else { return }
+        let old = appliedSettings?.settings
+        appliedSettings = stamp
+        engine.setSampleRate(s.sampleRate.hz)
+        engine.setMetronomeConfig(MetronomeConfig.make(s.metronome, beatsPerBar: bpb))
+        Tuning.apply(s.tuning, root: project.key.root)
+        engine.midiClock.configure(s.clockDestinations, mode: s.clockMode, startBeat: s.clockStart.beats(beatsPerBar: bpb),
+                                   pdcSeconds: AVAudioSession.sharedInstance().outputLatency)
+        engine.clockFollower.active = s.syncMode == .midiClock
+        if let old, old.syncMode != s.syncMode {
+            flash(s.syncMode == .midiClock ? "FOLLOWING EXTERNAL MIDI CLOCK" : "INTERNAL CLOCK")
+        }
+    }
+    private var appliedSettings: AppliedSettings? = nil
+
+    /// Main thread. After an App Settings value is written: the engine, MIDI input and the
+    /// Tracks area pick it up. `devices` (the Audio › Devices rows) also asks the audio session
+    /// for the input, microphone and gain again; other settings leave the route alone.
+    func appSettingsChanged(devices: Bool = false) {
+        let app = AppSettings.shared
+        engine.softwareMonitoring = app.softwareMonitoring
+        if devices {
+            AudioDevices.applyInput(autoselect: app.autoselectAudioDevices, uid: app.preferredInputUID)
+            if !app.microphoneOrientation.isEmpty { AudioDevices.applyMicrophone(app.microphoneOrientation) }
+            applyInputGain()
+        }
+        engine.midiInput.setDisabledSources(app.disabledMIDIInputs)
+        pushMIDITarget()
+        engine.apply(project)
+        settingsVersion += 1
+        structureVersion += 1
+    }
+
+    /// Settings › App › Audio › Input Gain: the interface's own gain when it has one, else the
+    /// engine scales the input.
+    func applyInputGain() {
+        let g = AppSettings.shared.inputGain
+        engine.softwareInputGain = AudioDevices.applyInputGain(g) ? 1 : Float(g)
+    }
+
+    /// External MIDI Clock: the project tempo follows the incoming clock (not an undo step, like
+    /// a tempo that is played rather than edited).
+    private func followExternalTempo(_ bpm: Double) {
+        let t = (min(max(bpm, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 100).rounded() / 100
+        guard abs(t - project.tempo) >= 0.1 else { return }
+        project.tempo = t
+        engine.apply(project)
+        structureVersion += 1
+        store.scheduleAutosave(project)
+    }
+
+    /// Bumped by every settings change (the settings window and the Tracks area redraw).
+    @Published private(set) var settingsVersion = 0
+
+    /// Only load plug-ins needed for project playback: on open, tracks with nothing to play
+    /// (no unmuted regions, not armed) and frozen tracks wait to load their plug-ins until
+    /// they are selected, armed or given a region.
+    private func deferPlugins(for p: Project) {
+        guard p.settings.onlyLoadNeededPlugins else { engine.deferredPluginTracks = []; return }
+        let first = p.tracks.first?.id
+        engine.deferredPluginTracks = Set(p.tracks.filter { t in
+            guard t.kind == .audio || t.kind == .midi, t.id != first else { return false }
+            if t.frozenClipID != nil { return true }
+            return !t.recordArmed && !t.regions.contains { !$0.muted }
+        }.map(\.id))
+    }
+
+    /// Loads a deferred track's plug-ins (it was selected, armed or given a region).
+    func loadDeferredPlugins(_ trackID: UUID) {
+        guard engine.deferredPluginTracks.contains(trackID) else { return }
+        if let t = project.track(trackID), t.frozenClipID != nil, !t.recordArmed, selectedChannelID != trackID { return }
+        engine.deferredPluginTracks.remove(trackID)
+        engine.apply(project)
+        structureVersion += 1
+    }
+
+    /// Settings › Project › Synchronization: the transport follows external MIDI clock; App
+    /// Settings › General › Run in Background.
+    private func wireSettings() {
+        let f = engine.clockFollower
+        f.onStart = { [weak self] in
+            guard let self, self.project.settings.syncMode == .midiClock else { return }
+            self.engine.post(.locate(beats: 0)); self.play()
+        }
+        f.onContinue = { [weak self] in
+            guard let self, self.project.settings.syncMode == .midiClock else { return }
+            self.play()
+        }
+        f.onStop = { [weak self] in
+            guard let self, self.project.settings.syncMode == .midiClock else { return }
+            self.stop()
+        }
+        f.onSongPosition = { [weak self] sixteenths in
+            guard let self, self.project.settings.syncMode == .midiClock else { return }
+            self.engine.post(.locate(beats: Double(sixteenths) / 4))
+        }
+        f.onTempo = { [weak self] bpm in
+            guard let self, self.project.settings.syncMode == .midiClock else { return }
+            self.followExternalTempo(bpm)
+        }
+        engine.midiInput.onArticulationKey = { [weak self] note in self?.pickArticulation(note) }
+        backgroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                                                 object: nil, queue: .main) { [weak self] _ in
+            guard let self, !AppSettings.shared.runInBackground, !self.takeInProgress else { return }
+            self.engine.suspendForBackground()
+        }
+        foregroundWatch = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                                 object: nil, queue: .main) { [weak self] _ in
+            self?.engine.resumeFromBackground()
+        }
+        routeWatch = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+            // Autoselect off: the picked input is asked for again when devices come and go.
+            guard let self else { return }
+            let app = AppSettings.shared
+            if !app.autoselectAudioDevices { AudioDevices.applyInput(autoselect: false, uid: app.preferredInputUID) }
+            self.settingsVersion += 1
+        }
+        applySettingsToEngine(force: true)
+        appSettingsChanged(devices: true)
     }
 
     // MARK: Observable boxes
@@ -791,8 +990,12 @@ final class Session: ObservableObject {
         let t = engine.publishedTransport
         if t.recordingAudio && audioWriter == nil {
             let id = UUID()
-            let url = store.audioFolder.appendingPathComponent("\(id.uuidString).wav")
-            audioWriter = RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames)
+            // Settings › App › Recording › File Type and Bit Depth.
+            let app = AppSettings.shared
+            let depth = app.recordingBitDepth.available(for: app.recordingFileType) ? app.recordingBitDepth : .b24
+            let url = store.audioFolder.appendingPathComponent("\(id.uuidString).\(app.recordingFileType.fileExtension)")
+            audioWriter = RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames,
+                                          bitDepth: depth.rawValue, isFloat: depth.isFloat)
             engine.recordRing.clear()
         }
         if let w = audioWriter {
@@ -852,13 +1055,27 @@ final class Session: ObservableObject {
     }
 
     private func writeRecordedNote(trackID: UUID, pitch: Int, start: Double, end: Double, velocity: Int) {
-        // The region: the one being recorded into, else the region under the note, else a new one.
+        // Settings › App › Recording › Overlapping MIDI Recordings (Cycle on / Cycle off).
+        let cycling = project.transport.loopEnabled
+        let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
+        // A cycle pass starts again when a note lands well before the last one (the playhead wrapped).
+        if cycling && start < lastRecordedBeat - 0.25 {
+            passNoteIDs.removeAll()
+            if mode == .newRegion { recordRegionID = nil }
+            lastRecordedBeat = start
+        } else {
+            lastRecordedBeat = max(lastRecordedBeat, start)
+        }
+        // The region: the one being recorded into, else (Merge / Replace) the region under the
+        // note, else a new one. New Region always starts its own.
         var regionID = recordRegionID
-        if regionID == nil, let t = project.track(trackID) {
+        if regionID == nil, mode != .newRegion, let t = project.track(trackID) {
             regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
         }
         if regionID == nil {
-            let barStart = floor(start / beatsPerBar) * beatsPerBar
+            let passStart = cycling ? project.transport.loopStartBeats : takeStartBeat
+            let barStart = mode == .newRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
+                                              : floor(start / beatsPerBar) * beatsPerBar
             let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
             project.update(trackID) { $0.regions.append(r) }
             regionID = r.id
@@ -869,9 +1086,19 @@ final class Session: ObservableObject {
         // Read everything from `self` BEFORE the in-place update: touching `project` (beatsPerBar
         // reads it) inside its own mutation is a Swift exclusivity violation and aborts the app.
         let beatsPerBar = self.beatsPerBar
+        let replaceFrom = project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat
+        let keep = passNoteIDs
+        let note = MidiNote(pitch: pitch, startBeats: 0, lengthBeats: end - start, velocity: velocity)
+        passNoteIDs.insert(note.id)
         project.update(trackID) { t in
             t.update(region: rid) { r in
-                let note = MidiNote(pitch: pitch, startBeats: start - r.startBeats + r.offsetBeats, lengthBeats: end - start, velocity: velocity)
+                // Replace: notes from before this pass that start inside what it has recorded over go.
+                if mode == .replace {
+                    let lo = replaceFrom - r.startBeats + r.offsetBeats, hi = end - r.startBeats + r.offsetBeats
+                    r.notes.removeAll { !keep.contains($0.id) && $0.startBeats >= lo && $0.startBeats < hi }
+                }
+                var note = note
+                note.startBeats = start - r.startBeats + r.offsetBeats
                 r.notes.append(note)
                 // Grow to whole bars so the take keeps going past the region's end.
                 let needed = end - r.startBeats
@@ -1086,8 +1313,18 @@ final class Session: ObservableObject {
         var copy = project
         try change(&copy)
         guard copy != base else { return }
+        // Settings › App › Automation › Move Track Automation with Regions.
+        var askAbout: Project? = nil
+        if Session.isRegionMove(label), let moved = Session.automationFollowingRegions(from: base, to: copy) {
+            switch AppSettings.shared.moveAutomationWithRegions {
+            case .always: copy = moved
+            case .ask: askAbout = moved
+            case .never: break
+            }
+        }
         history.push(base, label: label)
         commit(copy)
+        if let askAbout { automationMoveOffer = AutomationMoveOffer(after: copy, moved: askAbout) }
     }
 
     /// The project before a live drag began (see `edit`).
@@ -1103,6 +1340,14 @@ final class Session: ObservableObject {
     private func commit(_ newProject: Project) {
         project = newProject
         prunePlayers()
+        applySettingsToEngine()
+        // A deferred track that now has something to play (a region, an arm) loads its plug-ins.
+        if !engine.deferredPluginTracks.isEmpty {
+            let needed = project.tracks.filter { t in
+                engine.deferredPluginTracks.contains(t.id) && t.frozenClipID == nil && (t.recordArmed || t.regions.contains { !$0.muted })
+            }.map(\.id)
+            engine.deferredPluginTracks.subtract(needed)
+        }
         engine.apply(project)
         store.scheduleAutosave(newProject)
         rebuildLives()
@@ -1112,6 +1357,7 @@ final class Session: ObservableObject {
 
     func select(_ channelID: UUID?) {
         selectedChannelID = channelID
+        if let channelID { loadDeferredPlugins(channelID) }
         // An open FX rack follows the selected track (like Logic's plug-in window "link"):
         // every track keeps its own chain and every module keeps its own saved parameters,
         // so switching tracks just shows that track's rack as it was left.
@@ -1123,12 +1369,14 @@ final class Session: ObservableObject {
     }
 
     func undo() {
-        guard let p = history.undo(current: project) else { return }
+        guard var p = history.undo(current: project) else { return }
+        p.settings = project.settings       // project settings are not undo steps (like Logic)
         commit(p)
     }
 
     func redo() {
-        guard let p = history.redo(current: project) else { return }
+        guard var p = history.redo(current: project) else { return }
+        p.settings = project.settings
         commit(p)
     }
 
@@ -2138,6 +2386,7 @@ final class Session: ObservableObject {
         selectedRegionID = region.id
         growSong(to: region.endBeats)
         flash("\(clip.name.uppercased()) IMPORTED")
+        processNewAudio(regionIDs: [region.id])      // Settings › Project › Flex
     }
 
     /// Copies an audio file into the project's Audio folder and describes it (the caller has
@@ -2182,6 +2431,7 @@ final class Session: ObservableObject {
         selectedRegionID = regions.first?.id
         if let end = regions.last?.endBeats { growSong(to: end) }
         flash("\(clips.count) SOUND\(clips.count == 1 ? "" : "S") FROM \(newTrackName) PLACED")
+        processNewAudio(regionIDs: regions.map(\.id))      // Settings › Project › Flex
         return clips.count
     }
 
@@ -2851,12 +3101,17 @@ final class Session: ObservableObject {
         }
         engine.post(.recordFrom(beats: start))
         engine.setRecording(true)
+        takeStartBeat = start
+        lastRecordedBeat = -Double.infinity
+        passNoteIDs.removeAll()
         startRecordLoop()
-        // Count-in: one bar early (may run before bar 1); the engine clicks it and keeps nothing.
-        engine.post(.locate(beats: start - Double(countInBars) * beatsPerBar))
+        // Count-in (Settings › Project › Recording): early by its length (may run before bar 1);
+        // the engine clicks it and keeps nothing.
+        let countBeats = countIn.lengthBeats(beatsPerBar: project.timeSignature.beatsPerBar)
+        engine.post(.locate(beats: start - countBeats))
         takeInProgress = true
         play()
-        flash(countInOn ? "COUNT IN \(countInBars) BAR\(countInBars == 1 ? "" : "S")… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
+        flash(countInOn ? "COUNT IN \(countIn.label.uppercased())… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
     }
 
     /// Stop ends the take: MIDI notes still held are closed, the audio take is written as a clip.
@@ -2902,6 +3157,7 @@ final class Session: ObservableObject {
             let p = try store.load(url)
             history.clear()
             selectedNoteIDs = []
+            deferPlugins(for: p)
             commit(p)
             select(p.tracks.first?.id)
             openRackChannelID = nil
@@ -2913,6 +3169,7 @@ final class Session: ObservableObject {
     func newProject() {
         history.clear()
         selectedNoteIDs = []
+        engine.deferredPluginTracks = []
         commit(Project.new())
         select(project.tracks.first?.id)
         openRackChannelID = nil
@@ -2923,6 +3180,7 @@ final class Session: ObservableObject {
         recoveryOffer = nil
         history.clear()
         selectedNoteIDs = []
+        deferPlugins(for: p)
         commit(p)
         select(p.tracks.first?.id)
     }

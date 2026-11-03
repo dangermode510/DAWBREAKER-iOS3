@@ -10,6 +10,13 @@ import Foundation
 // ring that the audio thread drains at the start of each block. Notes therefore reach an
 // instrument without touching the main thread. Which track receives them is the engine's
 // `midiTarget` (the selected track, or the armed one).
+//
+// Settings › App › MIDI:
+//   In/Out                 a port switched off there is still listed but its notes are ignored.
+//   Articulation Switches  with MIDI Remote on, the 12 keys from the octave offset (on the chosen
+//                          channel) pick the target track's articulation instead of playing.
+// Settings › Project › Synchronization › External MIDI Clock: Start / Stop / Continue / Song
+// Position / clock ticks from any enabled port go to `clockFollower`.
 
 final class MIDIInput: ObservableObject {
     @Published private(set) var sourceNames: [String] = []
@@ -27,6 +34,25 @@ final class MIDIInput: ObservableObject {
     private var ringHead = 0
     private var ringCount = 0
     private let ringCapacity = 1024
+
+    // Settings (main thread writes under `parserLock`; the MIDI thread reads under it).
+    private var disabledNames = Set<String>()
+    private var sourceNamesByRef: [UInt: String] = [:]
+    private var remote = ArticulationRemote()
+    /// Main thread: a remote key was pressed (its note number).
+    var onArticulationKey: ((Int) -> Void)?
+    /// External MIDI Clock (set once by the engine).
+    weak var clockFollower: MIDIClockFollower?
+
+    /// Main thread. Ports switched off in Settings › App › MIDI › In/Out (by name).
+    func setDisabledSources(_ names: Set<String>) {
+        parserLock.lock(); disabledNames = names; parserLock.unlock()
+    }
+
+    /// Main thread. The articulation keys for the track the MIDI goes to now.
+    func setArticulationRemote(_ r: ArticulationRemote) {
+        parserLock.lock(); remote = r; parserLock.unlock()
+    }
 
     init() {
         ring = Array(repeating: AUv3Unit.MIDIEventBytes(), count: ringCapacity)
@@ -85,17 +111,24 @@ final class MIDIInput: ObservableObject {
         guard inputPort != 0 else { return }
         let sourceCount = MIDIGetNumberOfSources()
         var names: [String] = []
+        var byRef: [UInt: String] = [:]
         var currentlyVisible = Set<MIDIEndpointRef>()
         for index in 0..<sourceCount {
             let source = MIDIGetSource(index)
             guard source != 0 else { continue }
             currentlyVisible.insert(source)
-            names.append(displayName(for: source, fallbackIndex: index + 1))
+            let name = displayName(for: source, fallbackIndex: index + 1)
+            // DAWBREAKER's own clock output (Engine/MIDIClock.swift) is never an input: following
+            // our own clock would feed back on itself.
+            if name == MIDIClockOutput.virtualName { currentlyVisible.remove(source); continue }
+            names.append(name)
+            byRef[UInt(source)] = name
             if !connectedSources.contains(source) {
                 let status = MIDIPortConnectSource(inputPort, source, UnsafeMutableRawPointer(bitPattern: UInt(source)))
                 if status == noErr { connectedSources.insert(source) }
             }
         }
+        parserLock.lock(); sourceNamesByRef = byRef; parserLock.unlock()
         let disappeared = connectedSources.subtracting(currentlyVisible)
         for source in disappeared {
             MIDIPortDisconnectSource(inputPort, source)
@@ -120,20 +153,42 @@ final class MIDIInput: ObservableObject {
 
     private func receive(_ packetList: UnsafePointer<MIDIPacketList>, source: UInt) {
         parserLock.lock()
+        // A port switched off in Settings › App › MIDI › In/Out: ignored entirely.
+        if let name = sourceNamesByRef[source], disabledNames.contains(name) {
+            parserLock.unlock()
+            return
+        }
+        let remote = self.remote
         var parser = parsers[source] ?? MIDIByteParser()
         var messages: [MIDIMessage] = []
+        var system: [(MIDIMessage, UInt64)] = []
         let packetOffset = MemoryLayout<MIDIPacketList>.offset(of: \.packet)!
         let dataOffset = MemoryLayout<MIDIPacket>.offset(of: \.data)!
         var packet = UnsafeRawPointer(packetList).advanced(by: packetOffset).assumingMemoryBound(to: MIDIPacket.self)
         for _ in 0..<packetList.pointee.numPackets {
             let data = UnsafeRawPointer(packet).advanced(by: dataOffset).assumingMemoryBound(to: UInt8.self)
             let bytes = Array(UnsafeBufferPointer(start: data, count: Int(packet.pointee.length)))
-            messages.append(contentsOf: parser.consume(bytes))
+            let stamp = packet.pointee.timeStamp
+            messages.append(contentsOf: parser.consume(bytes) { system.append(($0, stamp)) })
             packet = UnsafePointer(MIDIPacketNext(packet))
         }
         parsers[source] = parser
         parserLock.unlock()
-        for m in messages { push(status: m.status, data1: m.data1, data2: m.data2) }
+        if let follower = clockFollower {
+            for (m, stamp) in system { follower.handle(status: m.status, data1: m.data1, data2: m.data2, timeStamp: stamp) }
+        }
+        for m in messages {
+            // Articulation remote keys pick the articulation; they never play or record.
+            let command = m.status & 0xF0
+            if command == 0x90 || command == 0x80, remote.isRemoteKey(Int(m.data1), channel: Int(m.status & 0x0F)) {
+                if command == 0x90 && m.data2 > 0 {
+                    let note = Int(m.data1)
+                    DispatchQueue.main.async { [weak self] in self?.onArticulationKey?(note) }
+                }
+                continue
+            }
+            push(status: m.status, data1: m.data1, data2: m.data2)
+        }
     }
 
     /// Any thread. Drops the event if the ring is full (the audio thread drains it every block).
@@ -166,10 +221,17 @@ struct MIDIByteParser {
     private var systemRemaining = 0
     private var inSysEx = false
 
-    mutating func consume(_ bytes: [UInt8]) -> [MIDIMessage] {
+    private var systemStatus: UInt8 = 0
+    private var systemData: [UInt8] = []
+
+    mutating func consume(_ bytes: [UInt8]) -> [MIDIMessage] { consume(bytes) { _ in } }
+
+    /// Same, and every realtime byte (clock, start, continue, stop) and Song Position Pointer
+    /// goes to `system` as it completes (they never break a channel message around them).
+    mutating func consume(_ bytes: [UInt8], system: (MIDIMessage) -> Void) -> [MIDIMessage] {
         var result: [MIDIMessage] = []
         for byte in bytes {
-            if byte >= 0xF8 { continue }
+            if byte >= 0xF8 { system(MIDIMessage(status: byte, data1: 0, data2: 0)); continue }
             if inSysEx {
                 if byte == 0xF7 { inSysEx = false }
                 continue
@@ -183,10 +245,19 @@ struct MIDIByteParser {
                     runningStatus = 0
                     inSysEx = byte == 0xF0
                     systemRemaining = byte == 0xF2 ? 2 : ((byte == 0xF1 || byte == 0xF3) ? 1 : 0)
+                    systemStatus = byte
+                    systemData.removeAll(keepingCapacity: true)
                 }
                 continue
             }
-            if systemRemaining > 0 { systemRemaining -= 1; continue }
+            if systemRemaining > 0 {
+                systemRemaining -= 1
+                systemData.append(byte)
+                if systemRemaining == 0 && systemStatus == 0xF2 && systemData.count == 2 {
+                    system(MIDIMessage(status: 0xF2, data1: systemData[0], data2: systemData[1]))
+                }
+                continue
+            }
             guard runningStatus >= 0x80 && runningStatus < 0xF0 else { continue }
             pending.append(byte)
             let command = runningStatus & 0xF0

@@ -133,7 +133,7 @@ struct PianoRollView: View {
     private func velocityPopover(track: Track, region: Region) -> some View {
         VStack(spacing: 12) {
             Text("VELOCITY").font(Hardware.label(11)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
-            Text("\(Int(menuVelocity.rounded()))").font(.system(size: 32, weight: .medium, design: .monospaced)).foregroundStyle(VelocityLane.red)
+            Text(MIDIValueDisplay.current.text(menuVelocity.rounded())).font(.system(size: 32, weight: .medium, design: .monospaced)).foregroundStyle(VelocityLane.red)
             Slider(value: $menuVelocity, in: 1...127, step: 1, onEditingChanged: { editing in
                 if !editing { session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(menuVelocity), commit: true) }
             })
@@ -186,7 +186,7 @@ struct PianoRollView: View {
             HStack(spacing: 4) {
                 EngravedLabel(text: "VEL", size: 8, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.accent)
-                Text("\(velocity)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).frame(width: 24)
+                Text(MIDIValueDisplay.current.text(velocity)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1).frame(width: 40)
             }
             HStack(spacing: 2) {
                 small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }

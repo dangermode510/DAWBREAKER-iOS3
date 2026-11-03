@@ -160,6 +160,20 @@ final class ChannelNode {
     let midiScratchA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let midiScratchB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let midiScratchCapacity = 2048
+    /// What reaches the instrument after Tune and the articulation switch are folded in.
+    let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    static let instrumentEventCapacity = ChannelNode.rollEventCapacity + 40
+
+    // Settings › Project › Tuning (Tune) for instruments outside the built-in table: the bend
+    // offset last sent to this track's instrument (audio thread).
+    var sentBendOffset = 0
+    // Settings › App › MIDI › Articulation Switches: the track's articulation key (note number,
+    // −1 none). Sent to the instrument when it changes and again whenever playback starts.
+    var articulationKey = -1
+    var articulationPending = false
+    var wasPlaying = false
+    /// Main thread only: the articulation key last sent through the mailbox.
+    var appliedArticulationKey = -1
 
     /// Built-in console channel processing (E-series style: HPF/LPF, gate, compressor, 4-band
     /// EQ), the same DSP as the DESK module. Position: after the input trim, BEFORE the eight
@@ -181,9 +195,58 @@ final class ChannelNode {
         midiScratchA.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
         midiScratchB = .allocate(capacity: ChannelNode.midiScratchCapacity)
         midiScratchB.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
+        instrumentEvents = .allocate(capacity: ChannelNode.instrumentEventCapacity)
+        instrumentEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.instrumentEventCapacity)
     }
 
-    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate() }
+    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate(); instrumentEvents.deallocate() }
+
+    /// Audio thread. The events an instrument (AUv3 or built-in) gets this block: the Tune bend
+    /// when it changed or playback starts (on all 16 channels), the articulation key when it changed or playback just
+    /// started, then the block's own events with any pitch bend moved by the Tune offset.
+    @inline(__always) func instrumentMIDI(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int,
+                                          playing: Bool) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
+        let offset = Tuning.bendOffset
+        let started = playing && !wasPlaying
+        wasPlaying = playing
+        let sendKey = articulationKey >= 0 && (articulationPending || started)
+        articulationPending = false
+        guard offset != sentBendOffset || sendKey || offset != 0 else { return (events, count) }
+        let out = instrumentEvents
+        var n = 0
+        func add(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, at frame: Int, length: Int = 3) {
+            guard n < ChannelNode.instrumentEventCapacity else { return }
+            var e = AUv3Unit.MIDIEventBytes()
+            e.sampleOffset = Int32(max(0, frame))
+            e.length = length
+            e.b0 = b0; e.b1 = b1; e.b2 = b2
+            out[n] = e
+            n += 1
+        }
+        // Sent when Tune changes, and again at every start (a plug-in loaded since then gets it too).
+        if offset != sentBendOffset || (started && offset != 0) {
+            let v = max(0, min(16383, 8192 + offset))
+            for ch in 0..<16 { add(0xE0 | UInt8(ch), UInt8(v & 0x7F), UInt8(v >> 7), at: 0) }
+            sentBendOffset = offset
+        }
+        if sendKey {
+            let key = UInt8(min(127, articulationKey))
+            add(0x90, key, 100, at: 0)
+            add(0x80, key, 0, at: max(0, frames - 1))
+        }
+        for i in 0..<count {
+            guard n < ChannelNode.instrumentEventCapacity else { break }
+            var e = events[i]
+            if e.b0 & 0xF0 == 0xE0 && offset != 0 {
+                // A wheel bend rides on top of the Tune offset (its centre is the tuned pitch).
+                let v = max(0, min(16383, (Int(e.b1) | (Int(e.b2) << 7)) + offset))
+                e.b1 = UInt8(v & 0x7F); e.b2 = UInt8(v >> 7)
+            }
+            out[n] = e
+            n += 1
+        }
+        return (UnsafePointer(out), n)
+    }
 
     func configureSmoothing(sampleRate: Double) {
         console.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
@@ -260,16 +323,17 @@ final class ChannelNode {
 
         if let synth = entry.stockInstrument {
             // Built-in instrument: the MIDI after the MIDI FX chain, or the roll's output.
+            var src = midi, srcCount = inCount
             if let previous = lastStage {
                 var n = 0
                 let out = rollEvents
                 previous.drainMIDIOutput { e in
                     if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
                 }
-                synth.render(block, midi: UnsafePointer(out), midiCount: n)
-            } else {
-                synth.render(block, midi: midi, midiCount: inCount)
+                src = UnsafePointer(out); srcCount = n
             }
+            let (events, count) = instrumentMIDI(src, count: srcCount, frames: frames, playing: playing)
+            synth.render(block, midi: events, midiCount: count)
             var pk: Float = 0
             for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
             instrumentPeak = max(instrumentPeak, pk)
@@ -277,13 +341,19 @@ final class ChannelNode {
         }
 
         if let inst = entry.instrument, inst.isReadyForAudio {
+            var src = midi, srcCount = inCount
             if let previous = lastStage {
-                previous.drainMIDIOutput { e in inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
-            } else {
-                for i in 0..<inCount {
-                    let e = midi[i]
-                    inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                var n = 0
+                let out = rollEvents
+                previous.drainMIDIOutput { e in
+                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
                 }
+                src = UnsafePointer(out); srcCount = n
+            }
+            let (events, count) = instrumentMIDI(src, count: srcCount, frames: frames, playing: playing)
+            for i in 0..<count {
+                let e = events[i]
+                inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
             }
             if !inst.render(block, withInput: false) {
                 left.clear(frames)

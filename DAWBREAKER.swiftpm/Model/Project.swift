@@ -28,6 +28,8 @@ struct Project: Codable, Equatable {
     var audioClips: [AudioClip] = []
     /// Song length shown on the ruler, bars. Grows as regions are placed.
     var lengthBars: Int = 32
+    /// Settings › Project Settings (Model/Settings.swift): saved with the song.
+    var settings: ProjectSettings = ProjectSettings()
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -137,6 +139,8 @@ struct Track: Codable, Equatable, Identifiable {
     /// and the rack can be heard before recording exists. Never on for a saved production mix;
     /// the inspector shows it as TEST SIGNAL in amber while active.
     var testSignal: TestSignal? = nil
+    /// Settings › App › MIDI › Articulation Switches, when a setting is Per Track (nil = defaults).
+    var articulation: TrackArticulation? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -401,6 +405,7 @@ extension Track {
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]
         testSignal = try c.decodeIfPresent(TestSignal.self, forKey: .testSignal)
+        articulation = try? c.decodeIfPresent(TrackArticulation.self, forKey: .articulation)
     }
 }
 
@@ -431,5 +436,6 @@ extension Project {
         monitorLevel = try c.decodeIfPresent(Double.self, forKey: .monitorLevel) ?? d.monitorLevel
         audioClips = try c.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
         lengthBars = try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars
+        settings = (try? c.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
     }
 }

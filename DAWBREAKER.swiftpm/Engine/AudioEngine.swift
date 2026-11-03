@@ -115,8 +115,27 @@ final class AudioEngine {
     private var midiProcessors: [UUID: MidiProcessor] = [:]
     private var liveMidiProcessors = Set<UUID>()
     private var previews: [UUID: PreviewSynth] = [:]
-    // The DAW's metronome: a click on every beat while playing, mixed after the master.
-    private let clickSynth = PreviewSynth()
+    // The DAW's metronome (Engine/Metronome.swift): Bar / Group / Beat / Division clicks while
+    // playing, on the output pair Settings › Project › Metronome picks, after the master.
+    private let metronome = MetronomeClick()
+    /// Audio thread's copy of the metronome settings (arrives through the mailbox).
+    private var metronomeConfig = MetronomeConfig()
+    /// MIDI clock to other devices and apps (Engine/MIDIClock.swift).
+    let midiClock = MIDIClockOutput()
+    /// Sync Mode › External MIDI Clock: incoming clock drives the transport.
+    let clockFollower = MIDIClockFollower()
+    /// Settings › App › Audio › Input Gain when the interface has no gain of its own (whole word).
+    var softwareInputGain: Float = 1
+    /// Settings › App › Audio › General › Software Monitoring: armed audio tracks hear their input.
+    var softwareMonitoring = true
+    /// Settings › Project › General › Only load plug-ins needed for project playback: tracks whose
+    /// plug-ins are not loaded yet (no regions, not selected, not armed, or frozen). Main thread.
+    var deferredPluginTracks: Set<UUID> = []
+    /// Output channels the source node renders (2, or the interface's count when the metronome
+    /// plays on another pair). Changed only while the device is stopped.
+    private var outputChannels = 2
+    /// The sample rate the project asks for (Settings › Project › Audio).
+    private(set) var requestedSampleRate: Double = 48000
     /// Record arm (R). Live notes are recorded while this is on and the transport plays.
     private var recording = false
     /// First frame a take may keep (start of the cycle / clip / playhead; never the count-in).
@@ -160,6 +179,7 @@ final class AudioEngine {
         inputR.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
+        midiInput.clockFollower = clockFollower
     }
 
     deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate() }
@@ -206,6 +226,85 @@ final class AudioEngine {
     }
 
     func setMetronome(_ on: Bool) { post(.metronome(on)) }
+    func setMetronomeConfig(_ c: MetronomeConfig) {
+        post(.metronomeConfig(c))
+        configureOutputChannels(forClickPair: c.outputPair)
+    }
+
+    // MARK: Settings that reach the device (main thread)
+
+    /// Settings › Project › Audio › Sample Rate. iOS gives the nearest rate the device runs; the
+    /// graph is rebuilt for it (every plug-in re-prepared) like after a route change.
+    func setSampleRate(_ hz: Double) {
+        guard abs(hz - requestedSampleRate) > 0.5 else { return }
+        requestedSampleRate = hz
+        guard sourceNode != nil, !offlineRenderActive else { return }
+        avEngine.stop()
+        configureSession()                       // asks for the new rate, updates `sampleRate`
+        let actual = AVAudioSession.sharedInstance().sampleRate > 0 ? AVAudioSession.sharedInstance().sampleRate : sampleRate
+        sampleRate = actual
+        metronome.prepare(sampleRate: actual)
+        for p in previews.values { p.prepare(sampleRate: actual) }
+        monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: actual)
+        reconnectSourceNode()
+        rebuildProcessorsOnNextApply = true
+        do { try avEngine.start(); health.running = true; health.statusText = "Running" } catch {
+            health.statusText = "Audio failed to restart: \(error.localizedDescription)"
+        }
+        pluginStateChanged?()                    // the session re-applies: everything rebuilt at the new rate
+        refreshHealth()
+    }
+
+    /// The source node's format follows the engine rate and the output channel count.
+    private func outputFormat() -> AVAudioFormat {
+        if outputChannels > 2, let layout = AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | UInt32(outputChannels)) {
+            return AVAudioFormat(standardFormatWithSampleRate: sampleRate, channelLayout: layout)
+        }
+        return AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+    }
+
+    /// Main thread, with the device stopped (or about to restart): connect the source node again
+    /// in the current format.
+    private func reconnectSourceNode() {
+        guard let node = sourceNode else { return }
+        let format = outputFormat()
+        avEngine.disconnectNodeOutput(node)
+        avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
+        avEngine.disconnectNodeOutput(avEngine.mainMixerNode)
+        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: outputChannels > 2 ? format : nil)
+    }
+
+    /// The metronome on Output 3-4 (or higher) needs the interface's channels: the source node
+    /// renders every channel then (the mix on 1-2, the click on its pair). Back to stereo on 1-2.
+    private func configureOutputChannels(forClickPair pair: Int) {
+        let hardware = AudioDevices.outputChannels
+        let wanted = (pair > 0 && hardware >= (pair + 1) * 2) ? hardware : 2
+        guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
+        avEngine.stop()
+        if wanted > 2 { try? AVAudioSession.sharedInstance().setPreferredOutputNumberOfChannels(wanted) }
+        outputChannels = wanted
+        reconnectSourceNode()
+        do { try avEngine.start(); health.running = true } catch { health.statusText = "Output change failed: \(error.localizedDescription)" }
+        refreshHealth()
+    }
+
+    /// Settings › App › General › Run in Background off: the app lets go of the audio device when
+    /// it goes to the background (iOS then suspends it) and takes it back on return.
+    private(set) var suspendedForBackground = false
+    func suspendForBackground() {
+        guard !suspendedForBackground, !offlineRenderActive else { return }
+        suspendedForBackground = true
+        post(.stop)
+        avEngine.pause()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        health.running = false
+        health.statusText = "Paused in the background"
+    }
+    func resumeFromBackground() {
+        guard suspendedForBackground else { return }
+        suspendedForBackground = false
+        restartAfterConfigurationChange()
+    }
     func setRecording(_ on: Bool) { post(.record(on)) }
 
     // MARK: Plug-in units (main thread)
@@ -309,7 +408,7 @@ final class AudioEngine {
             } else {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
-            try session.setPreferredSampleRate(48000)
+            try session.setPreferredSampleRate(requestedSampleRate)
             try session.setActive(true)
             // The buffer in frames at the rate the hardware actually runs (44.1 kHz on some
             // interfaces), asked for after activation so it isn't overridden.
@@ -320,7 +419,7 @@ final class AudioEngine {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
         sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
-        clickSynth.prepare(sampleRate: sampleRate)
+        metronome.prepare(sampleRate: sampleRate)
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
     }
@@ -368,8 +467,8 @@ final class AudioEngine {
     private func installSourceNodeIfNeeded() {
         guard sourceNode == nil else { return }
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        let node = AVAudioSourceNode(format: format) { [unowned self] _, _, frameCount, bufferList -> OSStatus in
-            self.render(frameCount: Int(frameCount), bufferList: bufferList)
+        let node = AVAudioSourceNode(format: format) { [unowned self] _, timestamp, frameCount, bufferList -> OSStatus in
+            self.render(frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
             return noErr
         }
         sourceNode = node
@@ -425,19 +524,22 @@ final class AudioEngine {
     func ensureRunning() -> Bool {
         if avEngine.isRunning { return true }
         if offlineRenderActive { return false }      // paused on purpose; the render restarts it
+        if suspendedForBackground { return false }   // Run in Background off: back on return
         restartAfterConfigurationChange()
         return avEngine.isRunning
     }
 
     private func restartAfterConfigurationChange() {
         guard !offlineRenderActive else { return }  // the render's finish restarts the device
+        guard !suspendedForBackground else { return }
         let session = AVAudioSession.sharedInstance()
         let newRate = session.sampleRate > 0 ? session.sampleRate : sampleRate
         let rateChanged = abs(newRate - sampleRate) > 0.5
         if rateChanged {
             sampleRate = newRate
-            clickSynth.prepare(sampleRate: newRate)
+            metronome.prepare(sampleRate: newRate)
             for p in previews.values { p.prepare(sampleRate: newRate) }
+            reconnectSourceNode()
             // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
             // brand-new snapshot; nothing the audio thread holds is touched in place.
             rebuildProcessorsOnNextApply = true
@@ -515,6 +617,9 @@ final class AudioEngine {
             let n = existingNode ?? ChannelNode(id: track.id, kind: track.kind, maximumFrames: maxFrames)
             let isNew = existingNode == nil
             if isNew { n.configureSmoothing(sampleRate: sampleRate) }
+            // Only load plug-ins needed for project playback: a deferred track keeps its plug-ins
+            // in the project (state and all) but none are loaded until it is needed.
+            let deferred = deferredPluginTracks.contains(track.id)
 
             let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
             let pres = (0..<ChannelNode.maxSends).map { track.sendPre.count > $0 ? track.sendPre[$0] : false }
@@ -558,10 +663,19 @@ final class AudioEngine {
                                             pan: track.pan, sends: sends, sendPre: pres, mute: track.mute, solo: track.solo,
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
+            // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
+            let articulationKey = track.articulation?.currentKey ?? -1
+            if isNew {
+                n.articulationKey = articulationKey
+                n.articulationPending = articulationKey >= 0
+            } else if n.appliedArticulationKey != articulationKey {
+                post(.articulation(n, key: articulationKey))
+            }
+            n.appliedArticulationKey = articulationKey
 
             // Quick Track Audio FX first, then the Efx Rack (Rack.processingOrder).
             var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.totalSlots)
-            for (i, rackIndex) in Rack.processingOrder.enumerated() {
+            for (i, rackIndex) in Rack.processingOrder.enumerated() where !deferred {
                 guard track.rack.slots.indices.contains(rackIndex), let slot = track.rack.slots[rackIndex] else { continue }
                 liveInstances.insert(slot.instanceID)
                 let effectiveBypass = slot.bypassed || track.rack.chainBypassed
@@ -622,7 +736,7 @@ final class AudioEngine {
 
             // Green slots: MIDI processors (AUv3 only for now; internal ones are Milestone 3).
             var midiStages: [MidiStage] = []
-            for m in track.midiRack.slots.prefix(MidiRack.slotCount) {
+            for m in track.midiRack.slots.prefix(MidiRack.slotCount) where !deferred {
                 guard let m else { continue }
                 if let component = m.source.auv3Component {
                     liveInstances.insert(m.instanceID)
@@ -638,7 +752,7 @@ final class AudioEngine {
 
             var instrument: AUv3Unit? = nil
             var stockInstrument: StockInstrument? = nil
-            if let inst = track.instrument {
+            if !deferred, let inst = track.instrument {
                 if let component = inst.source.auv3Component {
                     liveInstances.insert(inst.instanceID)
                     instrument = unit(for: inst.instanceID, component: component, kind: .instrument, savedState: inst.auState)
@@ -721,7 +835,7 @@ final class AudioEngine {
             }
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the track.
-            let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil
+            let preview = (player != nil && !hasInstrument && !(deferred && track.instrument != nil)) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             if let frozenPlay {
                 // Frozen: only the render plays; volume / pan / send automation still runs.
@@ -729,7 +843,7 @@ final class AudioEngine {
                                     inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
             }
             return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
-                                inputMonitor: track.kind == .audio && track.recordArmed && track.monitor != .off, automation: automation, player: player, plan: plan, preview: preview, regions: plays)
+                                inputMonitor: softwareMonitoring && track.kind == .audio && track.recordArmed && track.monitor != .off, automation: automation, player: player, plan: plan, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -821,6 +935,8 @@ final class AudioEngine {
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
         case midiTarget(UUID?)
         case metronome(Bool)
+        case metronomeConfig(MetronomeConfig)
+        case articulation(ChannelNode, key: Int)
         case record(Bool)
         /// Recording only keeps what lands at or after this beat (the count-in bar is never kept).
         case recordFrom(beats: Double)
@@ -909,6 +1025,11 @@ final class AudioEngine {
             midiTarget = id
         case let .metronome(on):
             metronomeOn = on
+        case let .metronomeConfig(c):
+            metronomeConfig = c
+        case let .articulation(n, key):
+            n.articulationKey = key
+            n.articulationPending = key >= 0
         case let .record(on):
             recording = on
         case let .recordFrom(beats):
@@ -937,13 +1058,20 @@ final class AudioEngine {
     // MARK: Render
 
     /// Audio thread.
-    private func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>) {
+    private func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64) {
         let started = mach_absolute_time()
         defer { measureLoad(started: started, frames: frameCount) }
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard buffers.count >= 2,
               let outL = buffers[0].mData?.assumingMemoryBound(to: Float.self),
               let outR = buffers[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+        // More than two channels (the metronome on Output 3-4 …): the mix stays on 1-2 and every
+        // other channel starts silent; the click is added to its pair below.
+        if buffers.count > 2 {
+            for c in 2..<buffers.count {
+                buffers[c].mData?.assumingMemoryBound(to: Float.self).update(repeating: 0, count: frameCount)
+            }
+        }
 
         adoptPendingSnapshot()
         drainMailbox()
@@ -959,6 +1087,9 @@ final class AudioEngine {
         let midiCount = midiInput.drain(into: blockMIDI, capacity: blockMIDICapacity)
         let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
         if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
+        // Input Gain when the interface has none of its own (Settings › App › Audio).
+        let gain = softwareInputGain
+        if inputEnabled && gain != 1 { for i in 0..<inFrames { inputL[i] *= gain; inputR[i] *= gain } }
         // Record: while the transport records and plays, the input goes to the record ring too.
         let shouldRecord = inputEnabled && recording && playing && anyArmedAudio && positionFrames >= max(0, recordFromFrames)
         if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
@@ -971,7 +1102,9 @@ final class AudioEngine {
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
                         outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor)
-            renderMetronome(frames: n, outL: outL + offset, outR: outR + offset)
+            renderMetronome(frames: n, buffers: buffers, offset: offset)
+            midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
+                                 frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
             advanceTransport(frames: n)
             offset += n
         }
@@ -1164,33 +1297,46 @@ final class AudioEngine {
                           frame: positionFrames)
     }
 
-    /// Audio thread. A click on every beat crossed in this block, added after the master.
-    @inline(__always) private func renderMetronome(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
-        // The metronome, or the count-in bar (before the take's first frame, or before zero) even with it off.
+    /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
+    /// Settings › Project › Metronome), added after the master on the chosen output pair.
+    @inline(__always) private func renderMetronome(frames: Int, buffers: UnsafeMutableAudioBufferListPointer, offset: Int) {
+        // The metronome, or the count-in (before the take's first frame, or before zero) even with it off.
         let inCountIn = positionFrames < 0 || (recording && positionFrames < recordFromFrames)
-        guard (metronomeOn || inCountIn), playing else { return }
-        let framesPerBeat = sampleRate * 60 / tempo
-        let startBeat = Double(positionFrames) / framesPerBeat
-        let endBeat = Double(positionFrames + Int64(frames)) / framesPerBeat
-        var beat = startBeat.rounded(.up)
-        if beat < startBeat { beat += 1 }
-        var any = false
-        while beat < endBeat {
-            let frame = Int(((beat - startBeat) * framesPerBeat).rounded())
-            let index = Int(beat) % max(beatsPerBar, 1)
-            clickSynth.click(frame: max(0, min(frames - 1, frame)), accent: index == 0)
-            any = true
-            beat += 1
+        let config = metronomeConfig
+        if (metronomeOn || inCountIn) && playing && tempo > 0 {
+            let div = max(config.divisionsPerBeat, 1)
+            let framesPerStep = sampleRate * 60 / tempo / Double(div)
+            let startStep = Double(positionFrames) / framesPerStep
+            let endStep = Double(positionFrames + Int64(frames)) / framesPerStep
+            var step = startStep.rounded(.up)
+            while step < endStep {
+                let index = Int64(step)
+                // The count-in always clicks the beats, even with every event switched off.
+                var kind = config.event(atStep: index, beatsPerBar: beatsPerBar)
+                if kind == nil && inCountIn && index % Int64(div) == 0 { kind = .beat }
+                if let kind {
+                    var sound = config.sound(kind)
+                    if inCountIn && !config.beatOn && kind == .beat { sound = (config.beatHz, max(sound.level, 0.8)) }
+                    let frame = Int(((step - startStep) * framesPerStep).rounded())
+                    metronome.schedule(frame: max(0, min(frames - 1, frame)), hz: sound.hz, level: sound.level)
+                }
+                step += 1
+            }
         }
-        guard any || clickSynthBusy else { return }
-        clickSynthBusy = clickSynth.renderClick(frames: frames, left: clickL.pointer, right: clickR.pointer)
+        guard metronome.isBusy else { return }
+        metronome.render(frames: frames, tone: config.tone, volume: config.volume, left: clickL.pointer, right: clickR.pointer)
+        // Output 1-2 is buffers 0/1; Output 3-4 is 2/3 … (falls back to 1-2 if the pair is gone).
+        var pair = config.outputPair
+        if (pair + 1) * 2 > buffers.count { pair = 0 }
+        guard let l = buffers[pair * 2].mData?.assumingMemoryBound(to: Float.self),
+              let r = buffers[pair * 2 + 1].mData?.assumingMemoryBound(to: Float.self) else { return }
+        let ol = l + offset, or = r + offset
         let cl = clickL.pointer, cr = clickR.pointer
         for i in 0..<frames {
-            outL[i] += cl[i]
-            outR[i] += cr[i]
+            ol[i] += cl[i]
+            or[i] += cr[i]
         }
     }
-    private var clickSynthBusy = false
 
     /// Audio thread. Position advances only while playing; monitoring and tails keep rendering
     /// regardless (the graph renders every block whether or not the transport runs).
