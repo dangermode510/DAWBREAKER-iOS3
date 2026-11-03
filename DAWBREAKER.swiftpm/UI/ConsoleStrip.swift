@@ -17,6 +17,13 @@ struct ConsoleStripView: View {
     /// The mixer draws every strip (and the master) at this scale, so a strip is exactly as wide
     /// as an empty effect slot and its labels, knobs and faders grow with it (user's call).
     static let mixerScale: CGFloat = RackDrawerView.emptySlotWidth / naturalWidth
+    /// Hides trim → automation mode on every strip (user's call), giving the fader that room.
+    static let collapsedKey = "DAWBREAKER.MixerStripsCollapsed.v1"
+    /// Fader travel with the channel section open, and with it collapsed: the collapsed fader
+    /// takes the height the hidden section used, so the strip keeps its overall height.
+    static let openFaderHeight: CGFloat = 150
+    static let collapsedFaderHeight: CGFloat = 530
+    static func faderHeight(collapsed: Bool) -> CGFloat { collapsed ? collapsedFaderHeight : openFaderHeight }
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -33,6 +40,7 @@ private struct ConsoleStripBody: View {
     @ObservedObject var meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var showDynamics = false
+    @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
     private var track: Track? { session.project.track(channelID) }
     private var isSelected: Bool { session.selectedChannelID == channelID }
@@ -67,62 +75,74 @@ private struct ConsoleStripBody: View {
                 .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Analog.vocalAmber : Color(red: 0.12, green: 0.13, blue: 0.15)))
             }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
 
-            // Input trim
-            VStack(spacing: 1) {
-                HStack(spacing: 2) {
-                    Text("-20").font(.system(size: 6)); Spacer()
-                    ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
-                              color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") })
-                    Spacer(); Text("+20").font(.system(size: 6))
-                }.foregroundStyle(Analog.engraving)
-                ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
-            }
-            row("HPF", consoleKnob("desk.hpf", color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 20), value: hzText("desk.hpf", off: 20))
-            // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
-            HStack(spacing: 4) {
-                VStack(spacing: 0) {
-                    Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
-                    ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 22,
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0)
+            // Collapse / expand the channel section (trim → automation mode) on every strip.
+            Button { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: collapsed ? "chevron.down" : "chevron.up").font(.system(size: 7, weight: .bold))
+                    Text(collapsed ? "CHANNEL" : "COLLAPSE").font(.system(size: 7, weight: .bold))
                 }
-                lamp("COMP", on: consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
-                lamp("GATE", on: consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
-                Button { showDynamics = true } label: {
-                    Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.14, green: 0.15, blue: 0.17)))
-                }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
-            }
-            eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
-            eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
-            eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
-            eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
-            // AUX 1 / AUX 2
-            if !isBus {
-                ForEach(0..<2, id: \.self) { i in
+                .foregroundStyle(Analog.engraving)
+                .frame(maxWidth: .infinity).frame(height: 16)
+                .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.12)))
+            }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
+            if !collapsed {
+                // Input trim
+                VStack(spacing: 1) {
                     HStack(spacing: 2) {
-                        Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                        ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
-                                  color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0)
-                        Text(i < session.project.buses.count ? "" : "—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
-                        Spacer(minLength: 0)
+                        Text("-20").font(.system(size: 6)); Spacer()
+                        ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
+                                  color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") })
+                        Spacer(); Text("+20").font(.system(size: 6))
+                    }.foregroundStyle(Analog.engraving)
+                    ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
+                }
+                row("HPF", consoleKnob("desk.hpf", color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 20), value: hzText("desk.hpf", off: 20))
+                // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
+                HStack(spacing: 4) {
+                    VStack(spacing: 0) {
+                        Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
+                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 22,
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0)
+                    }
+                    lamp("COMP", on: consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
+                    lamp("GATE", on: consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
+                    Button { showDynamics = true } label: {
+                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 18)
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.14, green: 0.15, blue: 0.17)))
+                    }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
+                }
+                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
+                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
+                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
+                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
+                // AUX 1 / AUX 2
+                if !isBus {
+                    ForEach(0..<2, id: \.self) { i in
+                        HStack(spacing: 2) {
+                            Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                            ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
+                                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0)
+                            Text(i < session.project.buses.count ? "" : "—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
-            }
-            HStack(spacing: 2) {
-                Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                          color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
-                PanValueText(pan: live.pan, size: 8)
-                Spacer(minLength: 0)
-            }
-            // Automation mode
-            if let t = track, live.kind != .master {
-                Menu {
-                    ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
-                } label: {
-                    HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
-                        .foregroundStyle(.white).padding(.horizontal, 6).frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
+                HStack(spacing: 2) {
+                    Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                              color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                    PanValueText(pan: live.pan, size: 8)
+                    Spacer(minLength: 0)
+                }
+                // Automation mode
+                if let t = track, live.kind != .master {
+                    Menu {
+                        ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
+                    } label: {
+                        HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
+                            .foregroundStyle(.white).padding(.horizontal, 6).frame(height: 20)
+                            .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
+                    }
                 }
             }
             // M S R
@@ -136,21 +156,11 @@ private struct ConsoleStripBody: View {
                     }.buttonStyle(.plain)
                 }
             }
-            // Long fader + meter + exact level
-            HStack(alignment: .top, spacing: 4) {
-                StripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                    .frame(width: 30, height: 120)
-                VStack(spacing: 0) {
-                    ForEach(["12", "0", "-12", "-24", "-36", "-60"], id: \.self) { m in
-                        Text(m).font(.system(size: 6)).foregroundStyle(Analog.engraving).frame(height: 20)
-                    }
-                }
-                HStack(spacing: 1) {
-                    LEDBar(decibels: meter.leftDecibels, segments: 18, width: 4)
-                    LEDBar(decibels: meter.rightDecibels, segments: 18, width: 4)
-                }.frame(height: 120)
-            }
+            // Long fader; the meters and the live signal sit INSIDE its track, on its scale lines.
+            MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                              meter: meter, tint: track?.color.color ?? Analog.audioBlue,
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                .frame(width: 84, height: ConsoleStripView.faderHeight(collapsed: collapsed))
             ValueWindow(text: live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels), width: 70)
         }
         .padding(6)
@@ -327,6 +337,116 @@ struct StripFader: View {
     }
 }
 
+/// A long fader whose recessed track carries the channel's L/R meters and a live signal trail,
+/// drawn on the same dB scale as the fader's own lines (user's call: meters and signal INSIDE
+/// the fader, between the lines). A level therefore reads against the very line the cap uses.
+struct MeteredStripFader: View {
+    @Binding var decibels: Double
+    @ObservedObject var meter: ChannelMeter
+    var tint: Color = Analog.audioBlue
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+    @State private var start: Double? = nil
+    @State private var trail = SignalTrail()
+
+    static let capHeight: CGFloat = 36
+    /// The printed scale lines, dB.
+    static let marks: [Double] = [6, 0, -6, -12, -24, -36, -60]
+
+    /// Where a dB value sits in a fader `height` tall: the travel of the cap's centre line.
+    static func y(forDecibels dB: Double, height: CGFloat) -> CGFloat {
+        let travel = max(height - capHeight, 1)
+        return capHeight / 2 + travel * CGFloat(1 - LongFader.position(forDecibels: dB))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let w = geo.size.width, h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.88))
+                Canvas { ctx, size in draw(ctx, size) }
+                IvoryCap(width: min(30, w * 0.4), height: Self.capHeight)
+                    .position(x: w / 2, y: Self.y(forDecibels: decibels, height: h))
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { g in
+                    if start == nil { start = LongFader.position(forDecibels: decibels); onBegin() }
+                    decibels = LongFader.decibels(forPosition: min(1, max(0, (start ?? 0) - Double(g.translation.height / max(h - Self.capHeight, 1)))))
+                }
+                .onEnded { _ in start = nil; onEnd() })
+            .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
+        }
+        .onChange(of: meter.leftDecibels) { _ in trail.push(max(meter.leftDecibels, meter.rightDecibels)) }
+        .accessibilityElement()
+        .accessibilityLabel("Volume")
+        .accessibilityValue(decibels <= -119 ? "minus infinity" : String(format: "%.1f dB", decibels))
+    }
+
+    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
+        let w = size.width, h = size.height, mid = w / 2
+        let top = Self.capHeight / 2, bottom = h - Self.capHeight / 2
+        // Live signal trail: a mirrored waveform scrolling up from the bottom, oldest at the top.
+        let points = trail.values
+        if points.count > 1 {
+            let span = bottom - top
+            let step = span / CGFloat(SignalTrail.capacity - 1)
+            var path = Path()
+            for (i, dB) in points.enumerated() {
+                let y = bottom - CGFloat(points.count - 1 - i) * step
+                let amp = CGFloat(min(1, pow(10, max(-90, dB) / 20)))
+                let half = max(0.5, amp * (mid - 3))
+                path.addRect(CGRect(x: mid - half, y: y - step / 2, width: half * 2, height: max(1, step)))
+            }
+            ctx.fill(path, with: .color(tint.opacity(0.35)))
+        }
+        // Scale lines and their numbers.
+        for m in Self.marks {
+            let y = Self.y(forDecibels: m, height: h)
+            ctx.fill(Path(CGRect(x: 2, y: y - 0.25, width: w - 4, height: 0.5)), with: .color(.white.opacity(m == 0 ? 0.45 : 0.22)))
+            let label = m > 0 ? "+\(Int(m))" : "\(Int(m))"
+            ctx.draw(Text(label).font(.system(size: 6, weight: .semibold)).foregroundColor(.white.opacity(0.6)),
+                     at: CGPoint(x: 3, y: y - 1), anchor: .bottomLeading)
+        }
+        // The fader slot.
+        ctx.fill(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.black))
+        ctx.stroke(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.white.opacity(0.18)), lineWidth: 0.5)
+        // L / R meters either side of the slot, on the fader's scale.
+        bar(ctx, x: mid - 13, width: 5, decibels: meter.leftDecibels, hold: meter.holdLeft, height: h)
+        bar(ctx, x: mid + 8, width: 5, decibels: meter.rightDecibels, hold: meter.holdRight, height: h)
+    }
+
+    private func bar(_ ctx: GraphicsContext, x: CGFloat, width: CGFloat, decibels dB: Double, hold: Double, height h: CGFloat) {
+        let bottom = Self.y(forDecibels: -120, height: h), top = Self.y(forDecibels: 6, height: h)
+        ctx.fill(Path(CGRect(x: x, y: top, width: width, height: bottom - top)), with: .color(.white.opacity(0.06)))
+        // Green to -12, yellow to -3, red above: each band filled up to the level.
+        let bands: [(lo: Double, hi: Double, color: Color)] = [
+            (-120, -12, Color(red: 0.25, green: 0.85, blue: 0.3)),
+            (-12, -3, Color(red: 0.95, green: 0.82, blue: 0.2)),
+            (-3, 6, Analog.recordRed)
+        ]
+        for band in bands where dB > band.lo {
+            let y0 = Self.y(forDecibels: band.lo, height: h)
+            let y1 = Self.y(forDecibels: min(dB, band.hi), height: h)
+            ctx.fill(Path(CGRect(x: x, y: y1, width: width, height: max(0, y0 - y1))), with: .color(band.color))
+        }
+        if hold > -89 {
+            let y = Self.y(forDecibels: min(hold, 6), height: h)
+            ctx.fill(Path(CGRect(x: x, y: y - 0.75, width: width, height: 1.5)), with: .color(hold > -3 ? Analog.recordRed : .white))
+        }
+    }
+}
+
+/// The recent peak levels behind MeteredStripFader's signal trail (a small fixed ring).
+struct SignalTrail {
+    static let capacity = 120
+    private(set) var values: [Double] = []
+    mutating func push(_ decibels: Double) {
+        values.append(decibels.isFinite ? decibels : -90)
+        if values.count > Self.capacity { values.removeFirst(values.count - Self.capacity) }
+    }
+}
+
 /// Master: L/R VU meters, MASTER OUT peak meters, output readout, MONITOR, MONO / DIM, fader.
 struct MasterConsoleStrip: View {
     let channelID: UUID
@@ -372,12 +492,10 @@ private struct MasterConsoleBody: View {
             // Master output is a long fader (not a knob), with the monitor level on its own fader beside it.
             HStack(alignment: .bottom, spacing: 6) {
                 VStack(spacing: 3) {
-                    HStack(spacing: 4) {
-                        StripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                                   onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
-                            .frame(width: 34, height: 220)
-                        HStack(spacing: 1) { LEDBar(decibels: meter.leftDecibels, segments: 26, width: 5); LEDBar(decibels: meter.rightDecibels, segments: 26, width: 5) }.frame(height: 220)
-                    }
+                    MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                                      meter: meter, tint: Analog.vocalAmber,
+                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
+                        .frame(width: 84, height: 220)
                     Text("MASTER").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
                 }
                 VStack(spacing: 3) {

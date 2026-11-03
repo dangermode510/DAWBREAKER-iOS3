@@ -12,6 +12,8 @@ import SwiftUI
 struct MixerView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    /// Collapses trim → automation mode on every strip so the faders run long (user's call).
+    @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
     var body: some View {
         // Watching `structureVersion` (via the session) lays out strips again only when a
@@ -24,6 +26,9 @@ struct MixerView: View {
                 Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.dim)
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.capAmber, width: 40, height: 18) { session.meterPoint = .pre }
                 SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.capAmber, width: 44, height: 18) { session.meterPoint = .post }
+                SquareSwitch(title: collapsed ? "▼ CHANNEL" : "▲ COLLAPSE", isOn: collapsed, onColor: Hardware.capAmber, width: 84, height: 18) {
+                    withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
+                }
                 Spacer()
                 HardwareKey(title: "+ AUX", height: 20, tint: Hardware.capBlue) { session.addSendBus() }
             }
@@ -35,21 +40,26 @@ struct MixerView: View {
             // on its own and stays pinned on the right.
             GeometryReader { geo in
                 HStack(alignment: .top, spacing: 0) {
-                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                        FixedScale(scale: ConsoleStripView.mixerScale) {
-                            HStack(alignment: .bottom, spacing: 3) {
-                                ForEach(session.project.tracks) { track in
-                                    ConsoleStripView(channelID: track.id)
+                    // A 2-D ScrollView centres content smaller than itself; the min frame pins
+                    // track 1 to the left edge (and the strips to the top) instead (user's call).
+                    GeometryReader { viewport in
+                        ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                            FixedScale(scale: ConsoleStripView.mixerScale) {
+                                HStack(alignment: .bottom, spacing: 3) {
+                                    ForEach(session.project.tracks) { track in
+                                        ConsoleStripView(channelID: track.id)
+                                    }
+                                    // SEND 1 / SEND 2 … aux returns, immediately left of the master.
+                                    Rectangle().fill(Color.black).frame(width: 3)
+                                    ForEach(session.project.buses) { bus in
+                                        ConsoleStripView(channelID: bus.id)
+                                    }
+                                    AddTrackStrip()
                                 }
-                                // SEND 1 / SEND 2 … aux returns, immediately left of the master.
-                                Rectangle().fill(Color.black).frame(width: 3)
-                                ForEach(session.project.buses) { bus in
-                                    ConsoleStripView(channelID: bus.id)
-                                }
-                                AddTrackStrip()
                             }
+                            .padding(6)
+                            .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
                         }
-                        .padding(6)
                     }
                     ScrollView(.vertical, showsIndicators: true) {
                         FixedScale(scale: ConsoleStripView.mixerScale) {

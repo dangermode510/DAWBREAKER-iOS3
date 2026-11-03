@@ -200,6 +200,10 @@ struct TracksAreaView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                // Same top-pinned layout as the lanes (see `lanes`), so a header and its clips
+                // share one y however tall the area is.
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .offset(y: -session.scrollY)
                 .clipped()
             }
@@ -250,7 +254,9 @@ struct TracksAreaView: View {
                                     .frame(height: automationLaneHeight)
                             }
                         }
-                        Rectangle().fill(Color.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                        // Empty space under the last track (a drop target); a fixed height so the
+                        // stack keeps its natural size (see below).
+                        Rectangle().fill(Color.clear).frame(maxWidth: .infinity).frame(height: max(120, size.height)).contentShape(Rectangle())
                             .contextMenu { ArrangementMenu(trackID: nil) }
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
@@ -258,8 +264,14 @@ struct TracksAreaView: View {
                                 }
                             }
                     }
+                    // Pin the lanes to the top at their natural height. Without this, when the
+                    // area got shorter than the tracks (a dock opening) the overflowing stack was
+                    // centred, pushing every clip up off its track header (user's bug).
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .offset(y: -session.scrollY)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .clipped()
             }
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)

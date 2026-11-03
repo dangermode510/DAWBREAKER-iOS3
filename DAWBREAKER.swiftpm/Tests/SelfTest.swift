@@ -70,7 +70,9 @@ enum SelfTest {
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
         "Red Clip panel: knobs, keys, readouts, meters and the screen sit on the art and move with the sound",
         "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it",
-        "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen"
+        "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen",
+        "Mixer: track 1 sits at the left edge; meters and the signal trail move inside each fader; COLLAPSE hides trim → READ and the faders run long",
+        "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -765,6 +767,18 @@ enum SelfTest {
                     check(s.preferredHeight(.mixer) == CGFloat(s.mixerHeight), "R RACK WINDOW: an open rack must not add height to the Mixer")
                     let o = RackPopupWindow.clampedOrigin(CGPoint(x: 5000, y: -40), size: CGSize(width: 600, height: 400), in: CGSize(width: 1300, height: 900))
                     check(o.x == 700 && o.y == 0, "R RACK WINDOW: the floating rack must never be dragged off screen")
+                    // Mixer strips: meters inside the fader on its own lines; collapse lengthens the fader.
+                    let fh: CGFloat = 300
+                    check(abs(MeteredStripFader.y(forDecibels: 6, height: fh) - MeteredStripFader.capHeight / 2) < 0.01
+                          && abs(MeteredStripFader.y(forDecibels: -120, height: fh) - (fh - MeteredStripFader.capHeight / 2)) < 0.01
+                          && MeteredStripFader.y(forDecibels: 0, height: fh) < MeteredStripFader.y(forDecibels: -12, height: fh),
+                          "R STRIP METER: the meters inside the fader must use the fader's own scale (+6 top, -∞ bottom)")
+                    check(ConsoleStripView.faderHeight(collapsed: true) > ConsoleStripView.faderHeight(collapsed: false) * 3,
+                          "R STRIP COLLAPSE: collapsing the channel section must make the fader much longer")
+                    var trail = SignalTrail()
+                    for i in 0..<(SignalTrail.capacity + 30) { trail.push(i % 2 == 0 ? -6 : -.infinity) }
+                    check(trail.values.count == SignalTrail.capacity && trail.values.allSatisfy(\.isFinite),
+                          "R STRIP METER: the signal trail must stay a fixed size and hold only finite levels")
                     s.closeRack()
                     s.mixerPaneOpen = hadMixer
                 }

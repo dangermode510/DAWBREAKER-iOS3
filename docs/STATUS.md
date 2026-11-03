@@ -685,3 +685,15 @@ User: "lets remove the rack efxs window, and make it a resize able popup window 
 - RACK / EFX RACK / MIDI FX on any strip (or the track menus) open the rack as a floating window over every other window (`UI/RackPopupWindow.swift`): drag the title bar to move it, drag the amber corner grip to resize (min 420 × 300), ≡ (or double-tap the title) fills the screen and back, ✕ closes. It can't be dragged off screen. Position and size stay for the session. Everything inside is the same rack (slots, faces, chain bypass, presets, copy / paste); faces size to the window's height.
 - The earlier "≡ on the EFX RACK bar makes the Mixer full screen" is replaced by the window's own ≡.
 - Self-test: R GRABBER (window full screen and back, docks untouched), R RACK WINDOW (mixer height unchanged, stays on screen).
+
+## Mixer strips: meters inside the fader, collapsible channel section, left-aligned; clips stay on their tracks (2026-11-03)
+
+- Each mixer strip's fader is now `MeteredStripFader` (`UI/ConsoleStrip.swift`). Its recessed track has the printed scale lines (+6 … -60) and the L/R meters on either side of the slot. A live signal trail (a mirrored waveform scrolling up) sits behind them. The meters use the fader's own dB scale, so a level reads against the same line the cap uses. The master fader uses it too.
+- New **COLLAPSE** control, in the mixer's top row and on every strip. It hides trim, HPF, dynamics, EQ, AUX, pan and automation mode on all strips, and the fader grows from 150 to 530 pt, taking the hidden section's room. The choice is remembered (`DAWBREAKER.MixerStripsCollapsed.v1`).
+- The mixer's 2-D scroll view no longer centres the strips. They are pinned top-left, so track 1 sits at the left edge.
+- Fixed clips jumping onto the wrong track when a dock (Mixer, Editor) opened or closed (`UI/TracksAreaView.swift`). When the arrangement got shorter than the tracks, the lane stack overflowed and SwiftUI centred it, which pushed the ruler and every clip up. The headers stayed pinned to the top. Both stacks are now pinned top-leading at their natural height, so a header and its clips always share one y.
+- Self-test:
+  - R STRIP METER: meter mapping and signal trail bounds.
+  - R STRIP COLLAPSE: fader length.
+  - Two new manual checks: left edge, meters in the fader, collapse; and clips staying on their headers while docks open and close.
+- Not checked here: no Swift compiler in this environment, so the first compile is Codemagic's.
