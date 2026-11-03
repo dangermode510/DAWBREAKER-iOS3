@@ -69,7 +69,8 @@ enum SelfTest {
         "MIDI take with count-in: first note on bar 1 kept, held notes not cut, no double notes",
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
         "Red Clip panel: knobs, keys, readouts, meters and the screen sit on the art and move with the sound",
-        "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it"
+        "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it",
+        "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -247,6 +248,7 @@ enum SelfTest {
         redClipPanelRegressions(check)
         sessionRegressions(check)
         analysisRegressions(check)
+        prismEQRegressions(check)
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

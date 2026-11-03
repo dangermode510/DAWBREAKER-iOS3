@@ -94,6 +94,7 @@ enum StockCatalog {
     static let all: [StockDescriptor] = [
         RedClipStock.descriptor,
         ConsoleEStock.descriptor,
+        PrismEQStock.descriptor,
         MS26Stock.descriptor,
         BreakBossStock.descriptor
     ]

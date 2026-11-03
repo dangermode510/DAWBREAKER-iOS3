@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## PRISM EQ — stock parametric EQ (2026-11-03)
+
+- New built-in audio effect **PRISM EQ** (Audio FX browser › EQ, "STOCK · BUILT IN"). Original design; no third-party code, art or names.
+- DSP (`Engine/PrismEQDSP.swift`): up to 24 bands; shapes Bell, Low Shelf, High Shelf, Low Cut, High Cut, Notch, Band Pass, Tilt; cut slopes 6/12/18/24/36/48/72/96 dB/oct (Butterworth, Q adds resonance); per-band Stereo / Left / Right / Mid / Side; per-band dynamic EQ (threshold + range, cut or lift, 2:1 above threshold, global attack/release); hold-to-solo a band; global gain SCALE and OUTPUT. Zero latency.
+- Real-time safety: all memory allocated in `init`/`prepare`; band settings arrive through a `tryLock` mailbox (never waits); filters are trapezoidal SVFs redesigned per 32-sample sub-block only while a band moves (or is dynamic), so drags and dynamic moves glide without zipper noise. Bands at 0 dB are skipped. No allocation, printing or UI access in `process`.
+- Face (`UI/PrismEQFace.swift`): spectrum analyzer (pre / post / both, 4096-point FFT at 30 Hz, +3 dB/oct tilt), every band's curve plus the total, numbered nodes. Double-tap empty display = add band (cut/shelf/bell chosen by where you tap), drag node = frequency + gain (Q for cuts/notch/band-pass), pinch = Q, double-tap node = on/off. Band strip: shape, slope, placement, FREQ/GAIN/Q, DYNAMIC + THRESH/RANGE, HOLD SOLO, DELETE. Header: analyzer mode, display range ±3…30 dB, ATTACK, RELEASE, SCALE, OUTPUT, reset/starter menu.
+- The drawn curve is computed from the exact same filter sections as the audio. State is saved per slot (`PrismPatch` JSON; older/partial patches load with defaults, values clamped).
+- Self-test (`Tests/PrismEQSelfTest.swift`): fresh EQ is a wire; measured gain matches the drawn curve for every shape (±0.35 dB); cut slopes; SCALE/OUTPUT; mid/side/left placement; dynamic band cuts loud in-band signal only; solo; save round-trip; catalog + rack load. Manual check added to Settings › SELF-TEST.
+- Not yet: host automation / MIDI learn of EQ bands, undo of EQ edits, linear-phase mode, external sidechain, M/S total curve (the total curve sums every band; non-stereo bands draw dashed). Not compiled here (no Xcode); first build in Codemagic.
+
 ## Archive syntax fix (2026-10-31)
 
 - Escaped the `MidiStage.internal` case declaration in `Engine/AudioGraph.swift` with backticks.
