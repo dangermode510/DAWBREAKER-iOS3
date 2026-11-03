@@ -100,9 +100,87 @@ import Foundation
               "R DETECT AND MATCH: project key must become F minor with Scale Lock on")
         check(MusicScale.snap(66, mask: s.project.key.mask) != 66, "R DETECT AND MATCH: Scale Lock must fold F# (not in F minor) into the key")
 
+        extractionRegressions(check)
+
         // Old projects decode without the new clip fields.
         let old = #"{"id":"\#(UUID().uuidString)","name":"X","fileName":"x.wav","sampleRate":48000,"frames":10,"channels":2}"#
         let decoded = try? JSONDecoder().decode(AudioClip.self, from: Data(old.utf8))
         check(decoded != nil && decoded?.detectedKey == nil && decoded?.detectedTempo == nil, "R CLIP DECODE: a clip saved before key/tempo detection must still open")
+    }
+
+    /// Extract Notes, Extract Drums, Stem Separation.
+    static func extractionRegressions(_ check: (Bool, String) -> Void) {
+        let rate = 22050.0
+        // A C major triad, 0.5 s, then an F (65) alone: six harmonics with a decay, like a keyboard.
+        func note(_ m: Int, at start: Double, for seconds: Double, into x: inout [Float]) {
+            let f = 440 * pow(2, Double(m - 69) / 12)
+            let first = Int(start * rate)
+            for i in 0..<Int(seconds * rate) where first + i < x.count {
+                let t = Double(i) / rate
+                var s = 0.0
+                for h in 1...6 { s += sin(2 * .pi * f * Double(h) * t) / pow(Double(h), 1.2) }
+                x[first + i] += Float(s * exp(-t * 2) * 0.15)
+            }
+        }
+        var keys = [Float](repeating: 0, count: Int(1.5 * rate))
+        for m in [60, 64, 67] { note(m, at: 0, for: 0.5, into: &keys) }
+        note(65, at: 0.5, for: 0.8, into: &keys)
+        let notes = AudioToMIDI.extractNotes(keys, sampleRate: rate)
+        let chord = Set(notes.filter { $0.start < 0.1 }.map(\.pitch))
+        check(chord == [60, 64, 67], "R EXTRACT NOTES: a C major triad must give C4 E4 G4 (got \(chord.sorted()))")
+        check(notes.contains { $0.pitch == 65 && abs($0.start - 0.5) < 0.08 }, "R EXTRACT NOTES: the F after the chord must start at 0.5 s")
+
+        // Kick · snare · kick · snare at 120 BPM.
+        var drums = [Float](repeating: 0, count: Int(2.5 * rate))
+        var seed: UInt32 = 7
+        for (i, isKick) in [true, false, true, false].enumerated() {
+            let start = Int(Double(i) * 0.5 * rate)
+            var phase = 0.0
+            for k in 0..<Int((isKick ? 0.45 : 0.25) * rate) where start + k < drums.count {
+                let t = Double(k) / rate
+                if isKick {
+                    phase += 2 * .pi * (50 + 100 * exp(-t * 30)) / rate
+                    drums[start + k] += Float(0.9 * sin(phase) * exp(-t * 12))
+                } else {
+                    seed = seed &* 1664525 &+ 1013904223
+                    let noise = Double(seed) / 4294967296.0 * 2 - 1
+                    drums[start + k] += Float(0.5 * noise * exp(-t * 25) + 0.4 * sin(2 * .pi * 190 * t) * exp(-t * 30))
+                }
+            }
+        }
+        let hits = AudioToMIDI.extractDrums(drums, sampleRate: rate)
+        check(hits.map(\.pitch) == [36, 38, 36, 38] && hits.enumerated().allSatisfy { abs($0.element.start - Double($0.offset) * 0.5) < 0.03 },
+              "R EXTRACT DRUMS: kick-snare-kick-snare must map to 36 38 36 38 on the beat (got \(hits.map(\.pitch)))")
+
+        // Stems: four files, each as long as the source.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-Stems-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let count = 30000
+        let l = (0..<count).map { (i: Int) -> Float in Float(0.2 * sin(Double(i) * 0.05)) + (i % 6000 < 40 ? 0.5 : 0) }
+        let r = l
+        let urls = (0..<4).map { folder.appendingPathComponent("stem\($0).wav") }
+        let ok = l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in
+            StemSeparator.separate(left: lp.baseAddress!, right: rp.baseAddress!, count: count, sampleRate: 48000, to: urls)
+        } }
+        let lengths = urls.map { AudioClipStore.describe($0)?.frames ?? -1 }
+        check(ok && lengths.allSatisfy { $0 == Int64(count) }, "R STEMS: four stems, each exactly as long as the region (got \(lengths))")
+
+        // Placing: notes land on a new MIDI track under the source, in beats from the region start.
+        let sf = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: sf) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: sf))
+        var a = Track(name: "GTR", kind: .audio)
+        let region = Region(kind: .audio, name: "RIFF", startBeats: 4, lengthBeats: 8)
+        a.regions = [region]
+        let other = Track(name: "KEYS", kind: .midi)
+        s.edit("Self-test") { $0.tempo = 120; $0.tracks = [a, other] }
+        s.placeExtractedNotes([AudioToMIDI.Note(pitch: 62, start: 0.5, end: 1.0, velocity: 90)], kind: .notes, region: region, trackID: a.id, tempo: 120)
+        let placed = s.project.tracks.count == 3 ? s.project.tracks[1] : nil
+        let mr = placed?.regions.first
+        check(placed?.kind == .midi && mr?.startBeats == 4 && mr?.lengthBeats == 8 && mr?.notes.first?.startBeats == 1 && mr?.notes.first?.lengthBeats == 1,
+              "R EXTRACT NOTES: a new MIDI track right under the source, region lined up, note at 0.5 s = beat 1")
+        s.undo()
+        check(s.project.tracks.count == 2, "R EXTRACT NOTES: one undo removes the extracted track")
     }
 }

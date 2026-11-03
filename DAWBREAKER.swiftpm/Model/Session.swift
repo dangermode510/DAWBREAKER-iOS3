@@ -419,6 +419,8 @@ final class Session: ObservableObject {
     let audioEditor = AudioEditorModel()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
     @Published var analyzingClipIDs: Set<UUID> = []
+    /// Region menu › Audio jobs in progress, by region: "STEMS 35 %" (Model/AudioExtraction.swift).
+    @Published var regionJobStatus: [UUID: String] = [:]
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     @Published var trackTool: TrackTool = .pointer

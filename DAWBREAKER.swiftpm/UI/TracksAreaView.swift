@@ -1288,6 +1288,19 @@ private struct RegionMenu: View {
             Button { session.runClipAction(.detectAndMatch, regionID: region.id, trackID: track.id) } label: {
                 Label("Detect and Match (Project Key + Scale Lock)", systemImage: "lock")
             }
+            // Audio › audio-to-MIDI and stems (Model/AudioExtraction.swift). For a dense mix,
+            // separate the stems first, then extract from the one you want.
+            Menu {
+                Button { session.extractNotes(regionID: region.id, trackID: track.id) } label: {
+                    Label("Extract Notes", systemImage: "pianokeys")
+                }
+                Button { session.extractDrums(regionID: region.id, trackID: track.id) } label: {
+                    Label("Extract Drums", systemImage: "circle.grid.2x2")
+                }
+                Button { session.separateStems(regionID: region.id, trackID: track.id) } label: {
+                    Label("Stem Separation", systemImage: "square.3.layers.3d")
+                }
+            } label: { Label("Audio", systemImage: "waveform") }
         }
         Divider()
         Menu("Edit") {

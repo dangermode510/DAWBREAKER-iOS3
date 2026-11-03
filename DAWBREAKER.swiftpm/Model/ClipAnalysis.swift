@@ -37,6 +37,7 @@ extension Session {
         if let k = clip.detectedKey { parts.append(k.label) }
         if let t = clip.detectedTempo { parts.append(Session.tempoText(t)) }
         if analyzingClipIDs.contains(clip.id) { parts.append("ANALYSING…") }
+        if let job = regionJobStatus[region.id] { parts.append(job) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 

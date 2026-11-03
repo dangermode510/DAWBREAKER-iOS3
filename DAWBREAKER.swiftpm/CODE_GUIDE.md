@@ -24,6 +24,9 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/AudioAnalysis.swift` | Pitch (YIN), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
 | `Engine/LiveInputAnalyzer.swift` | Live note / cents / tempo of the incoming audio: input-callback tap → background queue → Inspector readout. |
 | `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file, for Match Track Tempo. |
+| `Engine/AudioToMIDI.swift` | Extract Notes (polyphonic) and Extract Drums (onsets → GM kick/snare/hats). |
+| `Engine/StemSeparator.swift` | Drums / bass / vocals / other split, streamed to four WAVs. |
+| `Model/AudioExtraction.swift` | Region menu › Audio: runs those in the background, places the new tracks, shows progress. |
 | `Model/ClipAnalysis.swift` | Region menu: Match Track Tempo, Track Match, Key Detect, Detect and Match. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |
