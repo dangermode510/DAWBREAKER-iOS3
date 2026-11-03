@@ -686,7 +686,7 @@ User: "lets remove the rack efxs window, and make it a resize able popup window 
 - The earlier "≡ on the EFX RACK bar makes the Mixer full screen" is replaced by the window's own ≡.
 - Self-test: R GRABBER (window full screen and back, docks untouched), R RACK WINDOW (mixer height unchanged, stays on screen).
 
-## Mixer strips: meters inside the fader, collapsible channel section, left-aligned; clips stay on their tracks (2026-11-03)
+## Mixer strips: meters inside the fader, collapsible channel section, left-aligned; clips stay on their tracks — NOT BUILT
 
 - Each mixer strip's fader is now `MeteredStripFader` (`UI/ConsoleStrip.swift`). Its recessed track has the printed scale lines (+6 … -60) and the L/R meters on either side of the slot. A live signal trail (a mirrored waveform scrolling up) sits behind them. The meters use the fader's own dB scale, so a level reads against the same line the cap uses. The master fader uses it too.
 - New **COLLAPSE** control, in the mixer's top row and on every strip. It hides trim, HPF, dynamics, EQ, AUX, pan and automation mode on all strips, and the fader grows from 150 to 530 pt, taking the hidden section's room. The choice is remembered (`DAWBREAKER.MixerStripsCollapsed.v1`).
