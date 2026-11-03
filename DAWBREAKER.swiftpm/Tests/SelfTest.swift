@@ -765,6 +765,22 @@ enum SelfTest {
             }
         }
 
+        // SCOPE: VIEW turns to LISSAJOUS (printed left of WAVE); pairs stay matched; mono is vertical.
+        do {
+            if let knob = ApprovedFaces.layout(for: "danger.scope")?.knobs.first(where: { $0.id == "scope.mode" }) {
+                check(FaceKnob.printedOrder(knob, steps: 3) == [2, 0, 1], "R SCOPE: VIEW must turn LISSAJOUS · WAVE · SPECTRUM in printed order")
+            }
+            let buf = ScopeBuffer()
+            buf.push(0.9)                                   // leaves the ring on an odd position
+            for k in 0..<1500 { buf.pushPair(Float(k), -Float(k)) }
+            var out = [Float](repeating: 0, count: ScopeBuffer.size)
+            buf.copy(into: &out)
+            var matched = true
+            for k in stride(from: 0, to: ScopeBuffer.size, by: 2) where out[k] != -out[k + 1] { matched = false }
+            let mono = ScopeLissajous.point(l: 0.5, r: 0.5)
+            check(matched && abs(mono.x) < 1e-6 && mono.y > 0.7, "R SCOPE: Lissajous pairs must stay L/R matched and mono must draw vertical")
+        }
+
         // Low latency (user: "ultra low latency at 128", "like 2% at 128").
         check(AudioEngine.defaultBufferFrames == 128 && AudioEngine.bufferFrameChoices.contains(128),
               "R LATENCY: the audio buffer must default to 128 frames")

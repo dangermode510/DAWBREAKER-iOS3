@@ -84,6 +84,15 @@ final class ScopeBuffer {
         ring[pos] = x; pos += 1; if pos >= ScopeBuffer.size { pos = 0 }
         lock.unlock()
     }
+    /// Lissajous: L and R written together (L at even, R at odd), so a pair can never be
+    /// split by a skipped write and the UI always reads matching samples.
+    @inline(__always) func pushPair(_ l: Float, _ r: Float) {
+        guard lock.tryLock() else { return }
+        if pos & 1 == 1 { pos += 1; if pos >= ScopeBuffer.size { pos = 0 } }
+        ring[pos] = l; ring[pos + 1] = r
+        pos += 2; if pos >= ScopeBuffer.size { pos = 0 }
+        lock.unlock()
+    }
     /// Main thread: oldest → newest into `out` (must hold `size` floats).
     func copy(into out: inout [Float]) {
         lock.lock()
@@ -101,12 +110,13 @@ final class ScopeModule: ModuleBase {
                      .steps("scope.source", label: "SOURCE", names: ["L+R", "LEFT", "RIGHT", "SIDE"], defaultIndex: 0),
                      .db("scope.gain", "GAIN", -24, 24, 0)],
         dryWetIsCorrelated: true, make: { ScopeModule(descriptor: ScopeModule.descriptor) })
-    let bufferA = ScopeBuffer(), bufferB = ScopeBuffer()
+    /// WAVE / SPECTRUM: the chosen source, one sample after another. LISSAJOUS: L, R pairs.
+    let bufferA = ScopeBuffer()
     override func render(_ b: StereoBlock) {
         let g = dbToLin(p(I.gain)), src = step(I.source), liss = step(I.mode) == 2
         for i in 0..<b.frames {
             let l = b.left[i], r = b.right[i]
-            if liss { bufferA.push(l * g); bufferB.push(r * g); continue }
+            if liss { bufferA.pushPair(l * g, r * g); continue }
             let x: Float
             switch src { case 1: x = l; case 2: x = r; case 3: x = (l - r) * 0.5; default: x = (l + r) * 0.5 }
             bufferA.push(x * g)

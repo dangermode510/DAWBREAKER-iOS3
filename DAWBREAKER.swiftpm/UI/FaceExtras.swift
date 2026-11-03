@@ -41,7 +41,9 @@ struct FaceExtraView: View {
         case .noteWindow(let r, let dark):
             noteWindow(rect(r), dark: dark)
         case .scope(let r):
-            ScopeScreen500(instanceID: instanceID, rect: rect(r), mode: Int(v("scope.mode").rounded()), gain: v("scope.gain"))
+            ScopeScreen500(instanceID: instanceID, rect: rect(r),
+                           mode: session.live(instance: instanceID, parameter: "scope.mode"),
+                           gain: session.live(instance: instanceID, parameter: "scope.gain"))
         case .rotors(let rotors):
             if !vinylMode {
                 RotorsView500(instanceID: instanceID, rotors: rotors, image: image, size: size, meter: meter)
@@ -111,72 +113,82 @@ struct FaceExtraView: View {
 struct ScopeScreen500: View {
     let instanceID: UUID
     let rect: CGRect
-    let mode: Int
-    let gain: Double
+    /// The VIEW and GAIN knobs' live values, watched here so turning VIEW redraws the screen
+    /// at once (the face around it doesn't redraw for a knob).
+    @ObservedObject var mode: ParameterLive
+    @ObservedObject var gain: ParameterLive
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @State private var a = [Float](repeating: 0, count: ScopeBuffer.size)
-    @State private var b = [Float](repeating: 0, count: ScopeBuffer.size)
+    @State private var scratch = ScopeScratch()
 
     var body: some View {
         let module = session.engine.uiSnapshot?.slot(instanceID)?.processor as? ScopeModule
         let green = Color(red: 0.45, green: 1.0, blue: 0.85)
-        Canvas { ctx, sz in
-            // Phosphor glass (covers the art's demo trace), then the graticule.
-            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: sz.width * 0.02),
-                     with: .linearGradient(Gradient(colors: [Color(red: 0.03, green: 0.13, blue: 0.11), Color(red: 0.02, green: 0.09, blue: 0.08)]),
-                                           startPoint: .zero, endPoint: CGPoint(x: 0, y: sz.height)))
-            for k in 1..<10 {
-                let x = sz.width * CGFloat(k) / 10
-                ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: sz.height)) }, with: .color(green.opacity(k == 5 ? 0.28 : 0.12)), lineWidth: 0.7)
-            }
-            for k in 1..<8 {
-                let y = sz.height * CGFloat(k) / 8
-                ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: sz.width, y: y)) }, with: .color(green.opacity(k == 4 ? 0.28 : 0.12)), lineWidth: 0.7)
-            }
-            guard module != nil else { return }
-            let g = Float(pow(10, gain / 20))
-            var path = Path()
-            switch mode {
-            case 2:   // Lissajous (L against R)
-                let c = CGPoint(x: sz.width / 2, y: sz.height / 2)
-                for i in stride(from: 0, to: ScopeBuffer.size, by: 2) {
-                    let x = c.x + CGFloat((a[i] - b[i]) * 0.5 * g) * sz.width * 0.45
-                    let y = c.y - CGFloat((a[i] + b[i]) * 0.5 * g) * sz.height * 0.45
-                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+        let view = Int(mode.value.rounded())
+        let g = Float(pow(10, gain.value / 20))
+        // Redrawn every display frame (also while stopped: a live input or a held note still
+        // moves the trace), straight from what the module captured.
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: module == nil)) { _ in
+            Canvas { ctx, sz in
+                let a = scratch.refresh(from: module)
+                // Phosphor glass (covers the art's demo trace), then the graticule.
+                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: sz), cornerRadius: sz.width * 0.02),
+                         with: .linearGradient(Gradient(colors: [Color(red: 0.03, green: 0.13, blue: 0.11), Color(red: 0.02, green: 0.09, blue: 0.08)]),
+                                               startPoint: .zero, endPoint: CGPoint(x: 0, y: sz.height)))
+                if view == 2 {
+                    // Lissajous graticule: the mono (vertical) and side (horizontal) axes and the
+                    // L / R diagonals, like a goniometer.
+                    let c = CGPoint(x: sz.width / 2, y: sz.height / 2), r = min(sz.width, sz.height) * 0.45
+                    for (dx, dy, o) in [(0.0, 1.0, 0.28), (1.0, 0.0, 0.28), (0.7071, 0.7071, 0.14), (-0.7071, 0.7071, 0.14)] {
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: c.x - CGFloat(dx) * r, y: c.y - CGFloat(dy) * r)); $0.addLine(to: CGPoint(x: c.x + CGFloat(dx) * r, y: c.y + CGFloat(dy) * r)) },
+                                   with: .color(green.opacity(o)), lineWidth: 0.7)
+                    }
+                    ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(green.opacity(0.12)), lineWidth: 0.7)
+                    let font = Font.system(size: max(7, sz.height * 0.06), weight: .bold, design: .monospaced)
+                    ctx.draw(Text("L").font(font).foregroundColor(green.opacity(0.5)), at: CGPoint(x: c.x - r * 0.72, y: c.y - r * 0.78))
+                    ctx.draw(Text("R").font(font).foregroundColor(green.opacity(0.5)), at: CGPoint(x: c.x + r * 0.72, y: c.y - r * 0.78))
+                } else {
+                    for k in 1..<10 {
+                        let x = sz.width * CGFloat(k) / 10
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: sz.height)) }, with: .color(green.opacity(k == 5 ? 0.28 : 0.12)), lineWidth: 0.7)
+                    }
+                    for k in 1..<8 {
+                        let y = sz.height * CGFloat(k) / 8
+                        ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: sz.width, y: y)) }, with: .color(green.opacity(k == 4 ? 0.28 : 0.12)), lineWidth: 0.7)
+                    }
                 }
-            case 1:   // spectrum: 64 log bands from a light DFT
-                let bands = ScopeScreen500.bands(a, sampleRate: clock.transport.sampleRate)
-                let w = sz.width / CGFloat(bands.count)
-                for (i, m) in bands.enumerated() {
-                    let db = max(-60, 20 * log10(Double(m * g) + 1e-6))
-                    let h = CGFloat((db + 60) / 60) * sz.height
-                    path.addRect(CGRect(x: CGFloat(i) * w + 1, y: sz.height - h, width: max(1, w - 2), height: h))
+                guard module != nil else { return }
+                switch view {
+                case 2:
+                    ScopeLissajous.draw(a, gain: g, in: &ctx, size: sz, color: green)
+                case 1:   // spectrum: 64 log bands from a light DFT
+                    var path = Path()
+                    let bands = ScopeScreen500.bands(a, sampleRate: clock.transport.sampleRate)
+                    let w = sz.width / CGFloat(bands.count)
+                    for (i, m) in bands.enumerated() {
+                        let db = max(-60, 20 * log10(Double(m * g) + 1e-6))
+                        let h = CGFloat((db + 60) / 60) * sz.height
+                        path.addRect(CGRect(x: CGFloat(i) * w + 1, y: sz.height - h, width: max(1, w - 2), height: h))
+                    }
+                    ctx.fill(path, with: .color(green.opacity(0.8)))
+                default:  // waveform, triggered on a rising zero crossing
+                    var path = Path()
+                    var start = 0
+                    for i in 1..<(a.count / 4) where a[i - 1] <= 0 && a[i] > 0 { start = i; break }
+                    let n = a.count - start
+                    for i in 0..<n {
+                        let x = CGFloat(i) / CGFloat(max(1, n - 1)) * sz.width
+                        let y = sz.height / 2 - CGFloat(max(-1, min(1, a[start + i] * g))) * sz.height * 0.46
+                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
+                    }
+                    ctx.stroke(path, with: .color(green.opacity(0.35)), lineWidth: 5)
+                    ctx.stroke(path, with: .color(green), lineWidth: 1.6)
                 }
-            default:  // waveform, triggered on a rising zero crossing
-                var start = 0
-                for i in 1..<(a.count / 4) where a[i - 1] <= 0 && a[i] > 0 { start = i; break }
-                let n = a.count - start
-                for i in 0..<n {
-                    let x = CGFloat(i) / CGFloat(max(1, n - 1)) * sz.width
-                    let y = sz.height / 2 - CGFloat(max(-1, min(1, a[start + i] * g))) * sz.height * 0.46
-                    if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
-                }
-            }
-            if mode == 1 { ctx.fill(path, with: .color(green.opacity(0.8))) }
-            else {
-                ctx.stroke(path, with: .color(green.opacity(0.35)), lineWidth: 5)
-                ctx.stroke(path, with: .color(green), lineWidth: 1.6)
             }
         }
         .frame(width: rect.width, height: rect.height)
         .position(x: rect.midX, y: rect.midY)
         .allowsHitTesting(false)
-        .onReceive(clock.$transport) { _ in
-            guard let m = module else { return }
-            m.bufferA.copy(into: &a)
-            if mode == 2 { m.bufferB.copy(into: &b) }
-        }
     }
 
     static func bands(_ a: [Float], sampleRate: Double) -> [Float] {
@@ -284,5 +296,42 @@ struct VinylView500: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
         .allowsHitTesting(false)
+    }
+}
+
+/// The scope's capture, copied once per drawn frame (a reference, so a Canvas can refill it
+/// without touching view state).
+final class ScopeScratch {
+    private(set) var a = [Float](repeating: 0, count: ScopeBuffer.size)
+    func refresh(from module: ScopeModule?) -> [Float] {
+        module?.bufferA.copy(into: &a)
+        return a
+    }
+}
+
+/// LISSAJOUS (goniometer): each L, R pair is one point. Mono sits on the vertical line, wide
+/// stereo spreads sideways, out-of-phase lies flat. Drawn in four age bands, oldest faint and
+/// newest bright, like phosphor fading.
+enum ScopeLissajous {
+    /// The screen point for one pair, in a unit square centred on 0 (x = side, y = mid).
+    static func point(l: Float, r: Float) -> (x: Float, y: Float) { ((l - r) * 0.70710678, (l + r) * 0.70710678) }
+
+    static func draw(_ pairs: [Float], gain: Float, in ctx: inout GraphicsContext, size: CGSize, color: Color) {
+        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+        let r = min(size.width, size.height) * 0.45
+        let count = pairs.count / 2
+        let bands = 4, perBand = max(1, count / bands)
+        for band in 0..<bands {
+            var path = Path()
+            let from = band * perBand, to = band == bands - 1 ? count : from + perBand
+            for k in from..<to {
+                let p = point(l: pairs[2 * k] * gain, r: pairs[2 * k + 1] * gain)
+                let pt = CGPoint(x: c.x + CGFloat(max(-1.2, min(1.2, p.x))) * r, y: c.y - CGFloat(max(-1.2, min(1.2, p.y))) * r)
+                if k == from { path.move(to: pt) } else { path.addLine(to: pt) }
+            }
+            let age = Double(band + 1) / Double(bands)
+            if band == bands - 1 { ctx.stroke(path, with: .color(color.opacity(0.3)), lineWidth: 4) }
+            ctx.stroke(path, with: .color(color.opacity(0.2 + 0.8 * age)), lineWidth: band == bands - 1 ? 1.6 : 1)
+        }
     }
 }

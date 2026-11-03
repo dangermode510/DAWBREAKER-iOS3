@@ -336,6 +336,16 @@ private struct FaceKnobView: View {
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in
+                    if let order = stopOrder {
+                        // A selector whose choices are printed out of value order (SCOPE's VIEW:
+                        // LISSAJOUS · WAVE · SPECTRUM, left to right): the drag walks the
+                        // printed positions, so turning toward a label always reaches it.
+                        let i = min(order.count - 1, max(0, Int(live.value.rounded())))
+                        if start == nil { start = Double(order.firstIndex(of: i) ?? 0) / Double(max(1, order.count - 1)); begin() }
+                        let n = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 220))
+                        set(Double(order[Int((n * Double(order.count - 1)).rounded())]))
+                        return
+                    }
                     if start == nil { start = spec.normalized(live.value); begin() }
                     let n = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 220))
                     set(spec.denormalized(n))
@@ -343,6 +353,18 @@ private struct FaceKnobView: View {
                 .onEnded { _ in start = nil; end() })
             .onTapGesture(count: 2) { begin(); set(spec.defaultValue); end() }
             .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(spec.formatted(live.value))
+    }
+
+    /// Step indices in printed order (most anticlockwise first), when the stops say where each
+    /// choice is printed and that isn't value order; nil otherwise.
+    private var stopOrder: [Int]? { FaceKnob.printedOrder(knob, steps: spec.stepNames.count) }
+}
+
+extension FaceKnob {
+    static func printedOrder(_ knob: FaceKnob, steps: Int) -> [Int]? {
+        guard let stops = knob.stops, steps > 1, stops.count >= steps else { return nil }
+        let order = (0..<steps).sorted { stops[$0] < stops[$1] }
+        return order == Array(0..<steps) ? nil : order
     }
 }
 

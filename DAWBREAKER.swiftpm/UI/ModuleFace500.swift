@@ -266,7 +266,6 @@ struct ScopeFace: View {
     let mode: Int
     @EnvironmentObject var clock: DisplayClock
     @State private var a = [Float](repeating: 0, count: ScopeBuffer.size)
-    @State private var b = [Float](repeating: 0, count: ScopeBuffer.size)
     @State private var spectrum = [Float](repeating: 0, count: 64)
 
     var body: some View {
@@ -289,13 +288,7 @@ struct ScopeFace: View {
                         ctx.fill(Path(CGRect(x: CGFloat(i) * w + 1, y: size.height - h, width: w - 2, height: h)), with: .color(Hardware.ledGreen.opacity(0.85)))
                     }
                 case 2:
-                    var path = Path()
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    for i in stride(from: 0, to: ScopeBuffer.size, by: 2) {
-                        let x = c.x + CGFloat((a[i] - b[i]) * 0.5) * size.width * 0.45, y = c.y - CGFloat((a[i] + b[i]) * 0.5) * size.height * 0.45
-                        if i == 0 { path.move(to: CGPoint(x: x, y: y)) } else { path.addLine(to: CGPoint(x: x, y: y)) }
-                    }
-                    ctx.stroke(path, with: .color(Hardware.ledGreen), lineWidth: 1)
+                    ScopeLissajous.draw(a, gain: 1, in: &ctx, size: size, color: Hardware.ledGreen)
                 default:
                     var path = Path()
                     let n = ScopeBuffer.size
@@ -317,7 +310,6 @@ struct ScopeFace: View {
 
     private func refresh() {
         module.bufferA.copy(into: &a)
-        if mode == 2 { module.bufferB.copy(into: &b) }
         if mode == 1 { spectrum = ScopeFace.bands(a, sampleRate: clock.transport.sampleRate) }
     }
 
