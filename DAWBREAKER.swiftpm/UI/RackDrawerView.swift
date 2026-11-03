@@ -487,14 +487,18 @@ struct RackDrawerView: View {
     }
 
     /// Natural width of the face in slot `index` at the drawer's face height.
+    /// An empty slot's width. The mixer's channel strips use the same width (user's call),
+    /// so a strip lines up with a slot.
+    static let emptySlotWidth: CGFloat = 120
+
     private func faceWidth(at index: Int, height h: CGFloat) -> CGFloat {
         if isMidi {
-            guard summary(index) != nil else { return 120 }
+            guard summary(index) != nil else { return Self.emptySlotWidth }
             if let t = track, t.midiRack.slots.indices.contains(index), let m = t.midiRack.slots[index], let id = m.source.internalTypeID,
                let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
             return 380
         }
-        guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return 120 }
+        guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return Self.emptySlotWidth }
         switch slot.source {
         case .internalModule(let id):
             if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return 320 }

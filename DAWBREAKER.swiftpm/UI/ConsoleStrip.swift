@@ -12,6 +12,11 @@ import SwiftUI
 // header and the Fader dock.
 
 struct ConsoleStripView: View {
+    /// The strip as laid out (before the mixer scales it).
+    static let naturalWidth: CGFloat = 104
+    /// The mixer draws every strip (and the master) at this scale, so a strip is exactly as wide
+    /// as an empty effect slot and its labels, knobs and faders grow with it (user's call).
+    static let mixerScale: CGFloat = RackDrawerView.emptySlotWidth / naturalWidth
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -149,7 +154,7 @@ private struct ConsoleStripBody: View {
             ValueWindow(text: live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels), width: 70)
         }
         .padding(6)
-        .frame(width: 104)
+        .frame(width: ConsoleStripView.naturalWidth)
         .background(DAWPlatinumPlate(screws: true, corner: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Analog.vocalAmber : .clear, lineWidth: 2))
         .onTapGesture { session.select(channelID) }

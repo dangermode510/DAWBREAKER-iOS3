@@ -36,7 +36,7 @@ enum SelfTest {
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
-        "Mixer: strips and master fill the mixer's height at any size (all meters, faders, labels moving); B strip: Track/Sends/Output tabs always on top, cards never cut",
+        "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
@@ -610,11 +610,13 @@ enum SelfTest {
         re.renderOffline(frames: 64, outL: scratch.pointer, outR: scratch.pointer)
         check(re.offlinePositionFrames == 0, "R KEYS: Return must put the playhead at the song start, cycle on or off (at frame \(re.offlinePositionFrames))")
 
-        // Mixer / B strip: content taller than its space scales down to fit (no 40 % floor), and
+        // B strip: content taller than its space scales down to fit (no 40 % floor), and
         // is never squeezed into an unmeasured zero box.
         check(FitToHeight<EmptyView>.scale(natural: 900, available: 200) < 0.25 && FitToHeight<EmptyView>.scale(natural: 0, available: 200) == 1
               && FitToHeight<EmptyView>.scale(natural: 300, available: 600) == 1,
-              "R LAYOUT: mixer strips and B cards must shrink to fit any height and never grow")
+              "R LAYOUT: B cards must shrink to fit any height and never grow")
+        check(abs(ConsoleStripView.naturalWidth * ConsoleStripView.mixerScale - RackDrawerView.emptySlotWidth) < 0.01 && ConsoleStripView.mixerScale >= 1,
+              "R LAYOUT: a mixer strip must be exactly as wide as an effect slot, never shrunk")
 
         // Pan readouts (Logic's L64 … C … R63) and count-in lengths; R records with the Play Surface open.
         check(PanReadout.text(0) == "C" && PanReadout.text(-1) == "L64" && PanReadout.text(1) == "R63" && PanReadout.text(0.5) == "R32" && PanReadout.text(-0.25) == "L16",

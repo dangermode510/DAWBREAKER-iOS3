@@ -592,3 +592,10 @@ User: "the top control bar should also display parameter change values … volum
 - Plug-in faces: Red Clip, Console E, MS26 and BreakBoss report every control moved on their own panels ("TRACK · PLUG-IN · CONTROL" / value, in the panel's own units). AUv3s report through their parameter tree while their window is open (so a plug-in's own LFOs never take over the display). Preset loads that move many controls at once are not shown.
 - Self-test: R READOUT (fader volume, Mute, Red Clip / Console E value text, tempo text).
 - Hand check on the iPad: turn an MS26 knob and a third-party AUv3 knob; the top display shows the name and value for 1.5 s.
+
+## Mixer strips as wide as an effect slot, vertical scroll — NOT BUILT
+User: "the width of the track faders in the mixer window needs to be the same width as the effect slots, also give the mixer a vertical scrolling" / "the mixer tracks are sooooo small i cant read anything".
+- Replaces the earlier decision (shrink-to-fit, sideways scroll only). Strips no longer shrink to the dock's height.
+- Every strip (tracks, aux returns, + AUDIO / + MIDI, master) is drawn at one fixed scale so a track strip is exactly as wide as an empty effect slot (120 pt; `RackDrawerView.emptySlotWidth`). Names, knobs, faders and meters all grow with it (about 2.5× bigger than they were in the screenshot).
+- The strips scroll sideways AND up/down; the master stays pinned on the right and scrolls up/down on its own.
+- Self-test: R LAYOUT (strip width = slot width, never shrunk). Hand check: shorten the mixer and scroll down to the faders.

@@ -39,14 +39,14 @@ struct MixerView: View {
             }
             .padding(.horizontal, 8).frame(height: 24)
             .background(Analog.graphiteDeep)
-            // Like Logic's mixer, the strips size themselves to the dock: drag the mixer taller
-            // or shorter and every strip (and the master) scales to fit the height, so the whole
-            // console is always on screen. Sideways scrolling only when there are many tracks.
+            // Strips keep their full size, each as wide as an effect slot, and the mixer scrolls:
+            // sideways for many tracks, up and down when the dock is shorter than a strip
+            // (user's call; replaces the old shrink-to-fit). The master scrolls up and down
+            // on its own and stays pinned on the right.
             GeometryReader { geo in
-                let avail = max(geo.size.height - 12, 60)
                 HStack(alignment: .top, spacing: 0) {
-                    ScrollView(.horizontal, showsIndicators: true) {
-                        FitToHeight(available: avail) {
+                    ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                        FixedScale(scale: ConsoleStripView.mixerScale) {
                             HStack(alignment: .bottom, spacing: 3) {
                                 ForEach(session.project.tracks) { track in
                                     ConsoleStripView(channelID: track.id)
@@ -61,10 +61,13 @@ struct MixerView: View {
                         }
                         .padding(6)
                     }
-                    FitToHeight(available: avail) {
-                        MasterConsoleStrip(channelID: session.project.master.id)
+                    ScrollView(.vertical, showsIndicators: true) {
+                        FixedScale(scale: ConsoleStripView.mixerScale) {
+                            MasterConsoleStrip(channelID: session.project.master.id)
+                        }
+                        .padding(6)
                     }
-                    .padding(6)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             }
@@ -414,6 +417,27 @@ struct FitToHeight<Content: View>: View {
             })
             .scaleEffect(scale, anchor: .topLeading)
             // Until it has been measured, don't squeeze it into a zero-size box.
+            .frame(width: natural.width > 0 ? natural.width * scale : nil,
+                   height: natural.height > 0 ? natural.height * scale : nil, alignment: .topLeading)
+    }
+}
+
+/// Draws its content at a fixed scale (labels, knobs, faders and meters all grow together)
+/// and takes the scaled size in layout, so scroll views scroll the real footprint.
+struct FixedScale<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: Content
+    @State private var natural: CGSize = .zero
+
+    var body: some View {
+        content
+            .fixedSize()
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { natural = g.size }
+                    .onChange(of: g.size) { natural = $0 }
+            })
+            .scaleEffect(scale, anchor: .topLeading)
             .frame(width: natural.width > 0 ? natural.width * scale : nil,
                    height: natural.height > 0 ? natural.height * scale : nil, alignment: .topLeading)
     }
