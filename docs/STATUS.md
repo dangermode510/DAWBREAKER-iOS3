@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Context menus open again (2026-11-03)
+
+- Bug (Tyrone): no context menu opened anywhere (touch-and-hold or trackpad right-click). The app-drawn menus' recognisers were attached to the nearest UIKit view controller's view above an invisible probe. SwiftUI can wrap that probe in its own small container controller, so the recognisers sat on a view no touch ever reached; if the probe joined the window before its controller chain was complete they were never attached at all.
+- Fix (`UI/DAWMenu.swift`): the touch-and-hold (0.5 s, one finger, still) and secondary-click recognisers now go on the window itself, which sees every touch, and are re-attached on layout if they were missed. Each presenter only answers touches on its own hierarchy (the outermost controller's view, so a sheet's menus never open the main window's and vice versa) and inside its own content. `dawHostingRoot` now returns that outermost root, which the menu buttons' popover fallback also uses.
+- Unchanged: every context menu that was there is still registered: track headers (track menu), regions (region menu with Cut / Copy / Delete, Edit, Cycle, Name, Move, Trim, Audio: Match Track Tempo, Track Match, Key Detect, Detect and Match, Extract Notes / Drums, Stem Separation), lanes and the empty arrangement (Create MIDI / Pattern / Session Player Region, Paste, Select All, Select All Inside Cycle), Piano Roll notes, Quick Track cards and sends, AUv3 and sample folders, the bottom view-bar wells. The mixer had no context menu before and has none now.
+- Manual check: on device, touch and hold (and right-click with a trackpad) a track header, a region, an empty lane, empty space under the tracks, a Piano Roll note, a Quick Track card and a sample folder; each opens its menu at the finger; a sheet's menus only answer inside the sheet. Not compiled here (no Xcode).
+
 ## Flat shell: old hardware look removed, no hidden cover-ups (2026-11-03, Tyrone)
 
 - Tyrone: remove the old faceplate look from the app and keep only the new palette UI; everything aligned, no overlays or cover-ups. Plug-in faces (Red Clip, Console E, MS26, BreakBoss, PRISM EQ and every 500-series module) are untouched, as Tyrone chose.

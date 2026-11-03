@@ -532,14 +532,19 @@ struct DAWContextMenu<Items: View>: ViewModifier {
 
 // MARK: - UIKit bridges
 
-/// The root view of the UIKit hosting controller a view lives in.
+/// The root view of the hosted hierarchy a view lives in: the view of the OUTERMOST view
+/// controller on its responder chain before the window (the app's root controller, or a
+/// presented sheet / full-screen cover). The nearest controller is not enough: SwiftUI can
+/// wrap a representable in its own small container controller, and recognisers attached to
+/// that container never saw a touch on the rest of the screen (context menus never opened).
 func dawHostingRoot(of view: UIView) -> UIView? {
-    var v: UIView? = view
-    while let s = v {
-        if s.next is UIViewController { return s }
-        v = s.superview
+    var r: UIResponder? = view
+    var outermost: UIViewController?
+    while let x = r, !(x is UIWindow) {
+        if let vc = x as? UIViewController { outermost = vc }
+        r = x.next
     }
-    return nil
+    return outermost?.viewIfLoaded
 }
 
 /// Finds the UIKit host of a menu label (to tell whether the nearest presenter can draw it).
@@ -572,14 +577,40 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
     final class Probe: UIView, UIGestureRecognizerDelegate {
         weak var presenter: DAWMenuPresenter?
         private weak var attachedTo: UIView?
+        private weak var scopeRoot: UIView?
         private var recognizers: [UIGestureRecognizer] = []
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            attach()
+        }
+
+        // SwiftUI can put the probe in the window before its controller chain is complete;
+        // attaching again on layout means the recognisers are never left out.
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            attach()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if attachedTo == nil || attachedTo !== window { attach() }
+        }
+
+        /// The recognisers go on the WINDOW (every touch in it passes there, whatever view
+        /// SwiftUI hit-tests); `owns(_:)` keeps each presenter to touches on its own hierarchy.
+        private func attach() {
+            guard let window else {
+                if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
+                recognizers.removeAll(); attachedTo = nil
+                return
+            }
+            scopeRoot = dawHostingRoot(of: self)
+            presenter?.hostView = scopeRoot
+            if attachedTo === window, !recognizers.isEmpty { return }
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
             recognizers.removeAll()
-            guard window != nil, let root = dawHostingRoot(of: self) else { return }
-            presenter?.hostView = root
+            let root: UIView = window
             let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
             hold.minimumPressDuration = 0.5
             hold.allowableMovement = 10
@@ -618,8 +649,17 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
         }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard let presenter, !presenter.isOpen else { return false }
+            guard g.view === attachedTo, let presenter, !presenter.isOpen, owns(g) else { return false }
             return presenter.area(at: g.location(in: self)) != nil
+        }
+
+        /// The touch is inside this presenter's content and on its hierarchy (not on a sheet,
+        /// cover or another window's content drawn over it).
+        private func owns(_ g: UIGestureRecognizer) -> Bool {
+            guard bounds.contains(g.location(in: self)), let window else { return false }
+            guard let scopeRoot = scopeRoot ?? dawHostingRoot(of: self) else { return true }
+            guard let hit = window.hitTest(g.location(in: window), with: nil) else { return true }
+            return hit === scopeRoot || hit.isDescendant(of: scopeRoot)
         }
 
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
