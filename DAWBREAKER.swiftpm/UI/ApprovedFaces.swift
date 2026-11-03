@@ -333,6 +333,9 @@ private struct FaceKnobView: View {
             .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
             .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
             .allowsHitTesting(false)
+        // The value: a small tag under the knob, a big one above it while it turns.
+        KnobValueTag(text: spec.formatted(live.value), active: start != nil, fontSize: max(8, min(13, r * 0.42)))
+            .position(x: c.x, y: start != nil ? c.y - r - max(12, r * 0.5) : c.y + r + max(7, r * 0.3))
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { g in

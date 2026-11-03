@@ -329,6 +329,8 @@ struct GearKnob: View {
                 .foregroundStyle(editing ? style.accent : style.print)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: diameter + 22, height: 10)
+            // The value under the name (Settings › KNOB VALUES: ALWAYS).
+            if !editing { KnobValueTag(text: spec.formatted(live.value), active: false, fontSize: 7.5) }
         }
     }
 

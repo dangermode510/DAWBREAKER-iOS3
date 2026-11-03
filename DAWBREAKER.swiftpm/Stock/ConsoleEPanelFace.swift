@@ -226,7 +226,17 @@ private struct CEPanelKnob: View {
     let knob: CEPanelKnobSpec
     @State private var startAngle: Double? = nil
 
+    /// The knob, plus its value: a small tag under it, and a big one above it while it turns
+    /// (user: every stock knob shows its value).
     var body: some View {
+        Group {
+            knobBody
+            KnobValueTag(text: ConsoleEStock.text(knob.parameter, model.value(knob.parameter)), active: startAngle != nil, fontSize: 26)
+                .position(x: knob.x, y: startAngle != nil ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+        }
+    }
+
+    private var knobBody: some View {
         let v = model.value(knob.parameter)
         let angle = CEPanelScale.angle(for: v, knob)
         let d = knob.r * 2

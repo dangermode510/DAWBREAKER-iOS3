@@ -605,6 +605,7 @@ private struct SettingsView: View {
     @State private var bufferChoice = AudioEngine.defaultBufferFrames
     @State private var selfTest: SelfTest.Report? = nil
     @State private var selfTestRunning = false
+    @AppStorage(KnobValueTag.alwaysKey) private var knobValuesAlways = true
 
     var body: some View {
         let h = clock.health
@@ -636,6 +637,13 @@ private struct SettingsView: View {
                             session.engine.preferredBufferFrames = n
                         }
                     }
+                }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                EngravedLabel(text: "KNOB VALUES", size: 9)
+                HStack(spacing: 4) {
+                    SquareSwitch(title: "ALWAYS", isOn: knobValuesAlways, onColor: Hardware.capAmber, width: 76) { knobValuesAlways = true }
+                    SquareSwitch(title: "WHILE TURNING", isOn: !knobValuesAlways, onColor: Hardware.capAmber, width: 110) { knobValuesAlways = false }
                 }
             }
             selfTestSection

@@ -237,7 +237,25 @@ private struct RCPanelKnob: View {
         }
     }
 
+    /// The knob, plus its value: a small tag under it, and a big one above it while it turns
+    /// (user: every stock knob shows its value).
     var body: some View {
+        let v = binding.wrappedValue
+        let text: String = {
+            switch knob.target {
+            case .param(let p): return RedClipStock.text(p, v)
+            case .wet: return String(format: "%.0f%% WET", v)
+            case .dry: return String(format: "%.0f%% DRY", v)
+            }
+        }()
+        Group {
+            knobBody
+            KnobValueTag(text: text, active: startAngle != nil, fontSize: 26)
+                .position(x: knob.x, y: startAngle != nil ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+        }
+    }
+
+    private var knobBody: some View {
         let v = binding.wrappedValue
         let angle = RCPanelLayout.angle(v, knob)
         let d = knob.r * 2

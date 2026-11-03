@@ -661,3 +661,10 @@ User: "the 500 series scope knob doesnt turn to lissajous, please create the ani
 User: "top bar needs undo and redo buttons".
 - Two transport-style keys right after the project name: ↶ Undo, ↷ Redo. They use the same 200-step history as ⌘Z / ⇧⌘Z and the project menu, are greyed out and disabled when there is nothing to undo or redo, and VoiceOver reads what they will undo ("Undo Volume").
 - Manual check added to the self-test list.
+
+## Values on every stock knob — NOT BUILT
+User: "we need knob values for all stock plugins and knobs, theres no values, values should also read in control bar".
+- Every knob on the 500-series faces, Red Clip, Console E, the generic module and gear faces now shows its value in its own units: a small dark tag under the knob, and a big amber one above the knob while it turns (above, so the finger doesn't cover it).
+- Settings › KNOB VALUES: ALWAYS (default) or WHILE TURNING (tags only appear while a knob turns).
+- Control bar: every one of these knobs already reports through `Session.setParameter` (500-series, console, MIDI FX) or the stock readout hooks (Red Clip, Console E, MS26, BreakBoss; commit 1473fd4). None of it has been on a device yet; if the control bar still shows nothing after this build, that's a bug to chase with a screen recording.
+- Not changed: MS26's and BreakBoss's own faceplates are their apps' code (ported, not edited here). BreakBoss already shows each knob's value on its screen; both report to the control bar.

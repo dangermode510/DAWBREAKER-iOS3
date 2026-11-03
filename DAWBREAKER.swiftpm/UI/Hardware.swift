@@ -151,6 +151,8 @@ struct HardwareKnob: View {
                 EngravedLabel(text: editing ? spec.formatted(value) : spec.label,
                               size: 8, color: editing ? Hardware.amber : Hardware.cream)
                     .frame(height: 10)
+                // The value under the name (Settings › KNOB VALUES: ALWAYS).
+                if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8) }
             }
         }
     }
@@ -617,5 +619,34 @@ struct LCDGlass<Content: View>: View {
                     RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.06), lineWidth: 1).padding(2)
                 }
             )
+    }
+}
+
+// MARK: - Knob value tag
+
+/// A knob's value, in its units. Small and dark under the knob (when Settings › KNOB VALUES is
+/// ALWAYS, the default); big and amber above it while the knob turns (always). Never takes
+/// touches.
+struct KnobValueTag: View {
+    static let alwaysKey = "DAWBREAKER.KnobValuesAlways.v1"
+    let text: String
+    let active: Bool
+    let fontSize: CGFloat
+    @AppStorage(KnobValueTag.alwaysKey) private var always = true
+
+    var body: some View {
+        if active || always {
+            let size = active ? fontSize * 1.35 : fontSize
+            Text(text)
+                .font(.system(size: size, weight: .bold, design: .monospaced))
+                .lineLimit(1)
+                .foregroundStyle(active ? Color.black : Color(red: 1.0, green: 0.86, blue: 0.58))
+                .padding(.horizontal, size * 0.4).padding(.vertical, size * 0.12)
+                .background(RoundedRectangle(cornerRadius: size * 0.3).fill(active ? Hardware.amber : Color.black.opacity(0.78)))
+                .fixedSize()
+                .shadow(color: .black.opacity(active ? 0.5 : 0), radius: 3, y: 2)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
