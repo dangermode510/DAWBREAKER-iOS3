@@ -1685,6 +1685,9 @@ final class Session: ObservableObject {
     /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
     var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
 
+    /// The arrangement's Snap readout: Line / Cell show what the zoom has made them (Logic-style).
+    var arrangementSnapReadout: String { arrangeSnap.readout(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
+
     /// Snap a beat to the arrangement's snap setting.
     func snapBeat(_ beat: Double) -> Double {
         let grid = arrangementSnapBeats

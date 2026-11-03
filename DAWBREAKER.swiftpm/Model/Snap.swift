@@ -6,7 +6,9 @@ import Foundation
 // The full FL Studio-style snap list, shared by the arrangement and the piano roll.
 // A "step" is a sixteenth note (¼ beat in 4/4), as in FL's step sequencer.
 //   Main   piano roll only: follow the arrangement's snap
-//   Line   the grid line the current zoom draws (adaptive)
+//   Line   the grid line the current zoom draws (adaptive, Logic's Smart snap: pinch or
+//          trackpad-spread and it walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → … → 1/128 beat;
+//          zoomed further out than one bar per line it stays on Bar, as Logic does)
 //   Cell   half of that line (adaptive, finer)
 //   None   free placement (1/960-beat ticks)
 //   1/6 step … Bar, plus 2 and 4 bars for long arrangement moves.
@@ -87,12 +89,23 @@ enum SnapValue: String, CaseIterable, Codable, Identifiable {
 
     static let tick = 1.0 / 960
 
+    /// Line and Cell follow the zoom; the rest are fixed sizes.
+    var followsZoom: Bool { self == .line || self == .cell }
+
+    /// What the Snap readout shows: the value the zoom has made an adaptive snap ("Bar", "1/4",
+    /// "1/16", "1/128 beat"…), or a fixed snap's own name.
+    func readout(beatsPerBar: Double, lineBeats: Double) -> String {
+        followsZoom ? ZoomGrid.label(beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats), beatsPerBar: beatsPerBar) : label
+    }
+
     /// Grid size in beats. `lineBeats` is the grid line the view currently draws; `main`
     /// resolves to the arrangement's snap before calling this.
     func beats(beatsPerBar: Double, lineBeats: Double) -> Double {
+        // The adaptive snaps never go coarser than one bar, even when the grid draws 2 or 4 bars.
+        let line = min(lineBeats, beatsPerBar)
         switch self {
-        case .main, .line: return lineBeats
-        case .cell: return lineBeats / 2
+        case .main, .line: return line
+        case .cell: return line / 2
         case .none: return SnapValue.tick
         case .sixthStep: return 0.25 / 6
         case .quarterStep: return 0.25 / 4

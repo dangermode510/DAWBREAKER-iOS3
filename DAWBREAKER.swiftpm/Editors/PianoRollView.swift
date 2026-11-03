@@ -176,7 +176,7 @@ struct PianoRollView: View {
             rollTools
             Spacer(minLength: 8)
             Menu {
-                SnapMenuItems(selection: $session.editorSnap, includeMain: true)
+                SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
             } label: {
                 VStack(spacing: 0) {
                     Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
@@ -232,9 +232,9 @@ struct PianoRollView: View {
 
     private var snapLabel: String {
         let base = session.editorSnap == .main ? "Main · \(session.arrangeSnap.label)" : session.editorSnap.label
-        // Line snap shows what the zoom has made it: "Line · 1/64".
-        let usesLine = session.editorSnap == .line || (session.editorSnap == .main && session.arrangeSnap == .line)
-        return usesLine ? base + " · " + ZoomGrid.label(lineStep, beatsPerBar: session.beatsPerBar) : base
+        // Line / Cell show what the zoom has made them: "Line · 1/64".
+        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
+        return v.followsZoom ? base + " · " + ZoomGrid.label(snapStep, beatsPerBar: session.beatsPerBar) : base
     }
 
     /// The grid line the roll draws at its zoom: finer as you zoom in, down to 1/128 note.

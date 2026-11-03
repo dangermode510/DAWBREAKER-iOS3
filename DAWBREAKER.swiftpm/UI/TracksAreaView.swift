@@ -115,15 +115,22 @@ struct TracksAreaView: View {
             Spacer()
             // Snap
             Menu {
-                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false)
+                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
+                    v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
+                }
             } label: {
+                // Line (the default) reads out what the zoom has made it, live while you pinch
+                // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Logic's Smart snap).
+                // Fixed width so the readout changing never shifts the keys beside it.
                 VStack(spacing: 1) {
                     Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     HStack(spacing: 3) {
                         Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
+                .frame(width: 92)
             }
             // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
             iconKey("arrow.right.to.line", lit: session.followArrange) { session.followArrange.toggle() }
@@ -135,7 +142,7 @@ struct TracksAreaView: View {
         .background(BrushedMetal(dark: true))
     }
 
-    private var snapLabel: String { session.arrangeSnap.label }
+    private var snapLabel: String { session.arrangementSnapReadout }
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -577,6 +584,16 @@ private struct HorizontalFader: View {
     }
 }
 
+/// How many bars apart the ruler numbers its bars: the smallest power of two that keeps the
+/// numbers at least 44 points apart.
+enum RulerBars {
+    static func step(pointsPerBar: Double) -> Int {
+        var step = 1
+        while Double(step) * pointsPerBar < 44 && step < 1 << 20 { step *= 2 }
+        return step
+    }
+}
+
 private struct RulerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let startBeat: Double
@@ -597,19 +614,38 @@ private struct RulerView: View {
         let x1 = CGFloat(loop.loopEndBeats - startBeat) * ppb
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Hardware.rail)
-            // Bar numbers and lines in the lower half.
-            let firstBar = Int(floor(startBeat / beatsPerBar))
+            // Ticks at the zoom's grid (the same lines the lanes draw and Line snap uses):
+            // beats taller, finer divisions short, so the ruler subdivides as you zoom in.
+            let lineStep = ZoomGrid.lineBeats(pointsPerBeat: Double(ppb), beatsPerBar: beatsPerBar)
+            if lineStep < beatsPerBar {
+                Canvas { context, size in
+                    var b = (startBeat / lineStep).rounded(.down) * lineStep
+                    let end = startBeat + visibleBeats
+                    while b <= end {
+                        let onBar = abs(b / beatsPerBar - (b / beatsPerBar).rounded()) < 1e-6
+                        if !onBar {
+                            let onBeat = abs(b - b.rounded()) < 1e-6
+                            let x = CGFloat(b - startBeat) * ppb
+                            let h: CGFloat = onBeat ? 7 : 4
+                            context.fill(Path(CGRect(x: x, y: size.height - h, width: 1, height: h)),
+                                         with: .color(Hardware.textSecondary.opacity(onBeat ? 0.45 : 0.3)))
+                        }
+                        b += lineStep
+                    }
+                }
+                .frame(width: width, height: height)
+                .allowsHitTesting(false)
+            }
+            // Bar numbers and lines in the lower half, every 1, 2, 4, 8, 16… bars (Logic's
+            // steps when zoomed out: 1, 17, 33…), counted from bar 1 so they never jump as
+            // the area scrolls.
+            let barStep = RulerBars.step(pointsPerBar: Double(ppb) * beatsPerBar)
+            let firstBar = Int(floor(startBeat / beatsPerBar)) / barStep * barStep
             let lastBar = Int(ceil((startBeat + visibleBeats) / beatsPerBar))
-            let barStep = max(1, Int(ceil(44 / (CGFloat(beatsPerBar) * ppb))))
             ForEach(Array(stride(from: firstBar, through: lastBar, by: barStep)), id: \.self) { bar in
                 let x = CGFloat(Double(bar) * beatsPerBar - startBeat) * ppb
                 Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).offset(x: x + 4, y: cycleH + 2)
                 Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: height - cycleH).offset(x: x, y: cycleH)
-                if ppb * CGFloat(beatsPerBar) > 60 {
-                    ForEach(1..<Int(beatsPerBar), id: \.self) { b in
-                        Rectangle().fill(Hardware.textSecondary.opacity(0.4)).frame(width: 1, height: 6).offset(x: x + CGFloat(b) * ppb, y: height - 6)
-                    }
-                }
             }
             // Cycle bar (Logic's yellow band): drag the body to move, the ends to resize.
             RoundedRectangle(cornerRadius: 3)

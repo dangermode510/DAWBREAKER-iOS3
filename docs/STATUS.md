@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Snap follows pinch / trackpad zoom, Logic-style (2026-11-03, Tyrone)
+
+- Ask (Tyrone, screen recording of Logic Pro for iPad): when you spread or pinch to zoom on the trackpad (or the screen), the snap value should change with the zoom. In Logic the Snap readout walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → 1/32 → 1/64 as you zoom in and back to Bar as you zoom out.
+- Before: the arrangement's default snap (Line) already snapped to the grid line the zoom drew, but the toolbar readout only ever said "Line", so you could not see the snap change; and zoomed far out, Line snapped to 2 or 4 bars.
+- Now (`Model/Snap.swift`, `Model/Session.swift`, `UI/TracksAreaView.swift`): with Line (the default), the Tracks area's Snap readout shows the live value while you pinch, spread or use ⌘− / ⌘=: Bar, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64, 1/128, then 1/128 beat at the deepest zoom. Moves, trims, drops, the playhead and scissors already used that value. Zoomed further out than a bar per grid line, the snap stays on Bar, as in Logic; the grid lines keep thinning out to 2 and 4 bars. Cell shows its value (half the line) the same way. A fixed snap (Beat, Step, Bar…) keeps its value at every zoom, as before.
+- The Snap menu shows the current value beside Line and Cell ("Line (1/16)"), in the Tracks area, the Piano Roll and the Audio Editor. The Piano Roll readout ("Line · 1/16") now shows the capped snap too, so it also says Bar when zoomed right out.
+- The ruler follows the zoom as well: ticks at the same grid as the lanes (beats taller, finer divisions short), so it subdivides as you zoom in, and bar numbers every 1, 2, 4, 8, 16… bars (1, 17, 33… when zoomed right out), counted from bar 1 so they no longer jump while you scroll.
+- Alignment: the Snap readout has a fixed width (92 pt), so the value changing never shifts the Follow and More keys beside it. No overlays added. 500-series plug-in faces untouched. No iOS 17-only APIs.
+- Self-test (`Tests/SelfTest.swift`, R SNAP ZOOM): the readout sequence across zoom levels, Line stops at one bar, a zoomed-in move lands on the finer snap, a fixed snap ignores zoom, ruler bar steps. Manual check: in the Tracks area with Snap on Line, spread two fingers on the trackpad and watch the readout go Bar → 1/2 → 1/4 → 1/8 → 1/16 … and the ruler ticks subdivide; drag a region at each step and see it land on that value; pinch back out to Bar. Not compiled here (no Xcode).
+
 ## Drag-select in the Tracks area (2026-11-03, Tyrone)
 
 - Bug (Tyrone, screen recording): with the Pointer, click-dragging on empty space in the arrangement did nothing. It now draws a drag-select box (rubber band) and selects every region the box touches, on every track it crosses, live as it grows. Works with a mouse or trackpad click-drag and a one-finger drag on the screen. It starts on any empty lane space and on the empty area under the last track, so it also draws in a project with no tracks yet (nothing to select there). Shift-drag adds to what is already selected; Shift-click on a region adds it or takes it out; a click on empty space clears the selection. A two-finger scroll never draws a box (a box started by the first finger is taken back and the selection restored).

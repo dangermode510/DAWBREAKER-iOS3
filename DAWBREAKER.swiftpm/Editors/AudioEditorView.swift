@@ -276,7 +276,7 @@ struct AudioEditorView: View {
     private var snapText: String { ZoomGrid.label(nudgeBeats, beatsPerBar: session.beatsPerBar) }
 
     private var snapMenu: some View {
-        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) } label: {
+        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: model.lineBeats) } } label: {
             VStack(spacing: 1) {
                 Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 3) {

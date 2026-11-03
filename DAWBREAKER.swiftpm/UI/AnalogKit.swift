@@ -225,6 +225,8 @@ struct SnapMenuItems: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var selection: SnapValue
     let includeMain: Bool
+    /// What Line / Cell come to at the view's current zoom ("1/16"), shown beside them.
+    var adaptiveValue: (SnapValue) -> String? = { _ in nil }
 
     var body: some View {
         if includeMain { item(.main) }
@@ -235,13 +237,15 @@ struct SnapMenuItems: View {
     }
 
     private func item(_ v: SnapValue) -> some View {
-        Button {
+        let note = v.followsZoom ? adaptiveValue(v) : v.noteValue
+        let title = note.map { "\(v.label)  (\($0))" } ?? v.label
+        return Button {
             selection = v
         } label: {
             if selection == v {
-                MenuCheckedLabel(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label)
+                MenuCheckedLabel(title)
             } else {
-                Text(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label)
+                Text(title)
             }
         }
     }

@@ -1047,6 +1047,29 @@ enum SelfTest {
               && ZoomGrid.lineBeats(pointsPerBeat: 900, beatsPerBar: 4) == 1.0 / 64 && ZoomGrid.lineBeats(pointsPerBeat: 2000, beatsPerBar: 4) == 1.0 / 128
               && ZoomGrid.label(1.0 / 32, beatsPerBar: 4) == "1/128" && ZoomGrid.label(ZoomGrid.finest, beatsPerBar: 4) == "1/128 beat",
               "R GRID: the grid must get finer with zoom, down to 1/128 of a beat")
+        // Snap follows zoom (Logic's Smart snap): pinch / trackpad-spread walks the Line snap
+        // and its readout Bar → 1/2 → 1/4 → 1/8 → 1/16 → 1/32 → 1/64 → 1/128 → 1/128 beat,
+        // never coarser than a bar; the ruler numbers bars 1, 2, 4, 8, 16… apart.
+        do {
+            let snapWas = s.arrangeSnap, ppbWas = s.pointsPerBeat
+            s.arrangeSnap = .line
+            var readouts: [String] = []
+            for ppb in [2.0, 5, 8, 16, 30, 60, 120, 240, 480, 2000] { s.pointsPerBeat = ppb; readouts.append(s.arrangementSnapReadout) }
+            let bpb = s.beatsPerBar
+            if bpb == 4 {
+                check(readouts == ["Bar", "Bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/128 beat"],
+                      "R SNAP ZOOM: the Snap readout must follow the zoom like Logic (got \(readouts))")
+            }
+            s.pointsPerBeat = 2
+            check(s.arrangementSnapBeats == bpb && s.snapBeat(bpb * 1.4) == bpb, "R SNAP ZOOM: zoomed right out, Line snap must stop at one bar")
+            s.pointsPerBeat = 60
+            check(abs(s.snapBeat(2.3) - 2.25) < 1e-9, "R SNAP ZOOM: zoomed in, a move must land on the finer snap")
+            s.arrangeSnap = .beat
+            check(s.arrangementSnapReadout == "Beat" && s.arrangementSnapBeats == 1, "R SNAP ZOOM: a fixed snap must keep its value whatever the zoom")
+            s.arrangeSnap = snapWas; s.pointsPerBeat = ppbWas
+            check(RulerBars.step(pointsPerBar: 64) == 1 && RulerBars.step(pointsPerBar: 8) == 8 && RulerBars.step(pointsPerBar: 3) == 16,
+                  "R SNAP ZOOM: ruler bar numbers must step 1, 2, 4, 8, 16… with zoom")
+        }
         check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
               "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 
