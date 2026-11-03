@@ -656,3 +656,8 @@ User: "the 500 series scope knob doesnt turn to lissajous, please create the ani
 - The screen also only redrew when something else on the face changed, and only while the transport moved. It now watches VIEW and GAIN itself and redraws every display frame (also while stopped, e.g. live input).
 - Lissajous (goniometer) animation from the real audio: L and R are captured as matched pairs (one lock per pair, so a skipped write can never shift L against R; before they were two separate buffers read at different moments). Mono is a vertical line, wide stereo spreads sideways, out-of-phase lies flat. Graticule with the mid / side axes, the L and R diagonals and a ring; the trace fades from old (dim) to new (bright) like phosphor. GAIN scales it. Same drawing in the generic SCOPE face.
 - Self-test: R SCOPE (printed knob order, matched pairs, mono vertical).
+
+## Undo / Redo keys in the top bar — NOT BUILT
+User: "top bar needs undo and redo buttons".
+- Two transport-style keys right after the project name: ↶ Undo, ↷ Redo. They use the same 200-step history as ⌘Z / ⇧⌘Z and the project menu, are greyed out and disabled when there is nothing to undo or redo, and VoiceOver reads what they will undo ("Undo Volume").
+- Manual check added to the self-test list.

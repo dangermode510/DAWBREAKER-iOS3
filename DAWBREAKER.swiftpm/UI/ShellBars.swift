@@ -49,6 +49,14 @@ struct TopBar: View {
             .padding(.horizontal, 10).frame(height: 54)
             .background(GraphitePanel())
 
+            // Undo · Redo (user: "top bar needs undo and redo buttons"): the same history as
+            // ⌘Z / ⇧⌘Z and the project menu; greyed out when there is nothing to undo or redo.
+            HStack(spacing: 3) {
+                historyKey("arrow.uturn.backward", enabled: history.canUndo, label: "Undo", detail: history.undoLabel) { session.undo() }
+                historyKey("arrow.uturn.forward", enabled: history.canRedo, label: "Redo", detail: history.redoLabel) { session.redo() }
+            }
+            .padding(5).background(GraphitePanel(screws: false))
+
             // Transport
             HStack(spacing: 3) {
                 key("backward.fill") { session.nudge(bars: -1) }
@@ -182,6 +190,21 @@ struct TopBar: View {
     }
 
     private var divider: some View { Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 28) }
+
+    private func historyKey(_ icon: String, enabled: Bool, label: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            ZStack {
+                TransportCap(lit: false, tint: Analog.vocalAmber)
+                Image(systemName: icon).font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(.white.opacity(enabled ? 1 : 0.28))
+                    .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+            }
+            .frame(width: 52, height: 44)
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(detail.isEmpty ? label : "\(label) \(detail)")
+    }
 
     private func key(_ icon: String, lit: Bool = false, tint: Color = Analog.vocalAmber, alwaysTint: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {

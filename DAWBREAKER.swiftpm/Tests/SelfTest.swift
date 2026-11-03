@@ -46,6 +46,7 @@ enum SelfTest {
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
         "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",
         "Piano roll: scroll bar on the right reaches the lowest and highest notes",
+        "Top bar: Undo / Redo keys after the project name; greyed out with nothing to undo / redo; same history as ⌘Z",
         "Top display: turning pan / volume / a send / any knob replaces the whole display with just the value (pan +25, volume -1.0 dB), then everything comes back",
         "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
