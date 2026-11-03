@@ -75,6 +75,7 @@ enum SelfTest {
         "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
         "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
         "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo",
+        "Tracks area with a trackpad: spread two fingers to zoom in, pinch to zoom out, around the pointer; Shift-pinch changes track height; a finger pinch on the screen still zooms",
         "Track header divider: tap it, or flick right / left: the headers snap between wide and narrow; the name and buttons stay at the left edge",
         "Right-click an empty lane: Create MIDI / Pattern / Session Player Region land on the clicked bar; Select All and Select All Inside Cycle highlight the regions; Delete removes them"
     ]

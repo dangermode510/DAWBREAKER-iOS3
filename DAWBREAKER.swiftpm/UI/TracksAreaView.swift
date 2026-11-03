@@ -19,6 +19,8 @@ struct TracksAreaView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showImporter = false
+    /// The trackpad pinch's last scale, so each change applies only its own step.
+    @State private var trackpadScale: CGFloat? = nil
     @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
     @State private var renameText = ""
     @State private var showRename = false
@@ -215,6 +217,18 @@ struct TracksAreaView: View {
         let ppb = session.pointsPerBeat
         let bpb = session.beatsPerBar
         let visibleBeats = Double(size.width) / ppb
+        // Zoom: horizontal keeps the beat under `anchorX` (points from the lanes' left edge)
+        // where it is; vertical changes every lane's height.
+        let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in
+            if horizontal {
+                let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
+                session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 2000)
+                session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
+            } else {
+                let h = session.project.tracks.first?.laneHeight ?? 64
+                session.setLaneHeight(h * Double(scale))
+            }
+        }
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
                 RulerView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, width: size.width,
@@ -287,23 +301,33 @@ struct TracksAreaView: View {
                     let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
                     session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
                 },
-                pinch: { scale, horizontal, anchorX in
-                    if horizontal {
-                        let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
-                        session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 2000)
-                        session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
-                    } else {
-                        let h = session.project.tracks.first?.laneHeight ?? 64
-                        session.setLaneHeight(h * Double(scale))
-                    }
-                },
-                touchHold: { p in session.showTouchToolBubble(.tracks, at: p) })
+                pinch: zoom,
+                touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
+                touchPinch: { on in session.touchPinchActive = on })
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
+        // (Shift: track height). Touch-screen pinches stay with TracksGestures, which reads the
+        // finger angle; this one skips while a touch pinch is running so they never double up.
+        .simultaneousGesture(
+            MagnificationGesture()
+                .onChanged { value in
+                    guard !session.touchPinchActive else { trackpadScale = nil; return }
+                    let last = trackpadScale ?? 1
+                    trackpadScale = value
+                    let step = value / max(last, 0.0001)
+                    let anchor = min(max(session.lanePointerX ?? size.width / 2, 0), size.width)
+                    zoom(step, !session.shiftHeld, anchor)
+                }
+                .onEnded { _ in trackpadScale = nil })
         // Where the pointer is, so the ⌘ tool bubble opens next to it.
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let p) = phase { session.pointerWindow = .tracks; session.pointerPoint = p }
+        }
+        // ...and in the lanes' own space, the anchor for trackpad zoom.
+        .onContinuousHover { phase in
+            if case .active(let p) = phase { session.lanePointerX = p.x } else { session.lanePointerX = nil }
         }
     }
 }
@@ -1107,6 +1131,8 @@ private struct TracksGestures: UIViewRepresentable {
     let pinch: (CGFloat, Bool, CGFloat) -> Void
     /// Two fingers held still: the touch tool bubble (global point).
     var touchHold: ((CGPoint) -> Void)? = nil
+    /// A finger pinch started / ended (the trackpad zoom stands aside meanwhile).
+    var touchPinch: ((Bool) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -1164,6 +1190,8 @@ private struct TracksGestures: UIViewRepresentable {
         private var lastPan: CGPoint = .zero
         private var lastScale: CGFloat = 1
         private var horizontal = true
+        private var touching = false
+        var touchPinchActive: ((Bool) -> Void)? { parent.touchPinch }
 
         init(_ parent: TracksGestures) { self.parent = parent }
 
@@ -1211,6 +1239,11 @@ private struct TracksGestures: UIViewRepresentable {
             switch g.state {
             case .began:
                 lastScale = 1
+                // A trackpad pinch has no touches: the SwiftUI MagnificationGesture on the lanes
+                // takes it (around the pointer). Only finger pinches are handled here.
+                touching = g.numberOfTouches >= 2
+                guard touching else { return }
+                touchPinchActive?(true)
                 if g.numberOfTouches >= 2 {
                     let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
                     horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
@@ -1218,10 +1251,13 @@ private struct TracksGestures: UIViewRepresentable {
                     horizontal = !g.modifierFlags.contains(.shift)   // trackpad pinch: grid; Shift-pinch: track height
                 }
             case .changed:
+                guard touching else { return }
                 let step = g.scale / max(lastScale, 0.0001)
                 lastScale = g.scale
                 parent.pinch(step, horizontal, g.location(in: area).x - CGFloat(parent.headerWidth))
-            default: break
+            default:
+                if touching { touchPinchActive?(false) }
+                touching = false
             }
         }
     }

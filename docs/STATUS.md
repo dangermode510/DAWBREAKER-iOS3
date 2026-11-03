@@ -759,3 +759,9 @@ User: "midi note detection to audio files … stem separation … the midi notes
 - It switches between two fixed widths: wide (560 pt, the full channel header) and narrow (210 pt: number, name, icon, M S I R).
 - The header content is pinned to the left edge and clipped. Before, at in-between widths the over-wide header row was centred, cutting off the name and buttons on the left.
 - Self-test: R HEADER WIDTH (two checks). Manual check added.
+
+## Trackpad pinch zooms the Tracks area — NOT BUILT
+
+- A trackpad or touchpad pinch in the Tracks area now zooms horizontally. Spreading the fingers zooms in, pinching zooms out, and the bar under the pointer stays put. Shift-pinch changes track height. This runs through a SwiftUI `MagnificationGesture` on the lanes, which iPadOS feeds trackpad pinches to.
+- Finger pinches on the screen stay with the UIKit recognizer in `TracksGestures`, which reads the finger angle (horizontal = zoom, vertical = height). That recognizer now ignores the trackpad (which reports no touches) and tells the session while it runs (`touchPinchActive`), so the two never zoom twice.
+- Shift is now tracked by `KeyHost` (`Session.shiftHeld`). Manual check added; this needs a trackpad on the device, so there is no self-test line.

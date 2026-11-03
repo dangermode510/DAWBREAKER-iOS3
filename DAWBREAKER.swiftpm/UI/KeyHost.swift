@@ -223,6 +223,7 @@ struct KeyHost: UIViewRepresentable {
                 guard let code = press.key?.keyCode else { continue }
                 if code == .keyboardLeftGUI || code == .keyboardRightGUI { session?.setCmdHeld(down) }
                 if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.optionHeld = down }
+                if code == .keyboardLeftShift || code == .keyboardRightShift { session?.shiftHeld = down }
             }
         }
 

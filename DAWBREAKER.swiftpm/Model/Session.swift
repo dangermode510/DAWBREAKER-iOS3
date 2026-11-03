@@ -554,7 +554,7 @@ final class Session: ObservableObject {
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.setCmdHeld(false); self?.optionHeld = false
+            self?.setCmdHeld(false); self?.optionHeld = false; self?.shiftHeld = false
         }
     }
     private var modifierReset: NSObjectProtocol?
@@ -1882,6 +1882,12 @@ final class Session: ObservableObject {
     /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
     @Published private(set) var cmdHeld = false
     @Published var optionHeld = false
+    /// Shift held (not published: read by the trackpad zoom, Shift-pinch = track height).
+    var shiftHeld = false
+    /// A finger pinch is zooming the Tracks area; the trackpad pinch path stands aside.
+    var touchPinchActive = false
+    /// The pointer's x in the Tracks lanes (trackpad zoom anchors there); nil when it is elsewhere.
+    var lanePointerX: CGFloat? = nil
     /// Each window's ⌘ tool (Logic's defaults: Marquee in the Tracks area, Pencil in the roll).
     @Published var tracksCmdTool: EditTool = .marquee
     @Published var rollCmdTool: EditTool = .pencil
