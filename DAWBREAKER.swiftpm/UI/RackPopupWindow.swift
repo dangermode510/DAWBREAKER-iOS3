@@ -30,7 +30,7 @@ struct RackPopupWindow: View {
                     RackDrawerView(channelID: open)
                         .id(open)        // fresh drawer state per track; each track's chain is its own
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
+                        .clipped().contentShape(Rectangle())
                 }
                 .frame(width: size.width, height: size.height)
                 .background(Hardware.surround)

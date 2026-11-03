@@ -56,7 +56,7 @@ struct TopBar: View {
                 historyKey("arrow.uturn.backward", enabled: history.canUndo, label: "Undo", detail: history.undoLabel) { session.undo() }
                 historyKey("arrow.uturn.forward", enabled: history.canRedo, label: "Redo", detail: history.redoLabel) { session.redo() }
             }
-            .padding(5).background(GraphitePanel(screws: false))
+            .padding(5).background(GraphitePanel())
 
             // Transport
             HStack(spacing: 3) {
@@ -76,7 +76,7 @@ struct TopBar: View {
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
             }
             .padding(5)
-            .background(GraphitePanel(screws: false))
+            .background(GraphitePanel())
 
             // LCD. Logic: while a value changes (pan, volume, a send, any knob) the WHOLE display
             // shows just that value, centred, then the position, tempo, metre and key come back.
@@ -111,7 +111,7 @@ struct TopBar: View {
             .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black, lineWidth: 2))
-            .padding(4).background(GraphitePanel(screws: false))
+            .padding(4).background(GraphitePanel())
 
             // Metronome · COUNT IN
             HStack(spacing: 4) {
@@ -150,7 +150,7 @@ struct TopBar: View {
                 }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
                 DSPLoadLamp(health: clock.health)
             }
-            .padding(5).background(GraphitePanel(screws: false))
+            .padding(5).background(GraphitePanel())
 
             // A solo anywhere silences every other track; say so loudly, tap to clear all solos.
             if session.project.allChannels.contains(where: { $0.solo }) {
@@ -228,14 +228,10 @@ struct TransportCap: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 4)
-                .fill(LinearGradient(colors: lit ? [tint.lighter(0.15), tint.darker(dimmed ? 0.45 : 0.15)] : [paletteWatch.controlTop, paletteWatch.controlBottom],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                .opacity(dimmed ? 0.75 : 1)
-            RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, .black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-            if lit && !dimmed { RoundedRectangle(cornerRadius: 4).fill(tint.opacity(0.35)).blur(radius: 6) }
+                .fill(lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control)
+            RoundedRectangle(cornerRadius: 4).strokeBorder(paletteWatch.divider, lineWidth: 1)
         }
         .frame(width: 52, height: 46)
-        .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1.5)
     }
 }
 

@@ -37,7 +37,7 @@ struct RootView: View {
                 if session.browserOpen && full == nil {
                     BrowserPanel(registry: session.plugins)
                         .frame(width: side.browser)
-                        .clipped().dawMenuClip()
+                        .clipped().contentShape(Rectangle()).dawMenuClip()
                         .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
                             onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
@@ -46,7 +46,7 @@ struct RootView: View {
                 if session.inspectorOpen && full == nil {
                     TrackInspectorPanel()
                         .frame(width: side.inspector)
-                        .clipped().dawMenuClip()
+                        .clipped().contentShape(Rectangle()).dawMenuClip()
                         .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
                             onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
@@ -147,6 +147,7 @@ struct RootView: View {
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
                     .padding(.bottom, 60)
+                    .allowsHitTesting(false)      // a toast never eats a tap on what is under it
                     .transition(.opacity)
             }
         }
@@ -403,8 +404,6 @@ private struct ControlBar: View {
         }
         .frame(height: 56)
         .background(BrushedMetal())
-        .overlay(alignment: .topLeading) { ScrewHead().padding(6) }
-        .overlay(alignment: .topTrailing) { ScrewHead().padding(6) }
         .alert("Tempo", isPresented: $showTempo) {
             TextField("BPM", text: $tempoEntry).keyboardType(.decimalPad)
             Button("Set") { if let t = Double(tempoEntry) { session.setTempo(t) } }

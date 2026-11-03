@@ -337,13 +337,13 @@ struct AudioEditorView: View {
                         .frame(width: Self.scaleWidth, height: laneH)
                     AELane(track: track, model: model, width: w, height: laneH)
                         .frame(width: w, height: laneH)
-                        .clipped()
+                        .clipped().contentShape(Rectangle())
                 }
                 if model.showAutomation {
                     HStack(spacing: 0) {
                         Text("VOL").font(Hardware.label(9)).foregroundStyle(Hardware.textSecondary).frame(width: Self.scaleWidth, height: autoH).background(Hardware.panel)
                         AutomationLaneView(track: track, width: w, startBeat: model.scrollBeats, pointsPerBeat: model.pointsPerBeat)
-                            .frame(width: w, height: autoH).clipped()
+                            .frame(width: w, height: autoH).clipped().contentShape(Rectangle())
                     }
                 }
             }

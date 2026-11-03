@@ -472,7 +472,7 @@ private struct NoteGrid: View {
             .contentShape(Rectangle())
             .gesture(mainGesture)
         }
-        .clipped().dawMenuClip()
+        .clipped().contentShape(Rectangle()).dawMenuClip()
     }
 
     private func note(at pt: CGPoint) -> MidiNote? {

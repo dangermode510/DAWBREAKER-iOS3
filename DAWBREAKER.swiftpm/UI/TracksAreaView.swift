@@ -358,11 +358,10 @@ private struct TrackHeaderRow: View {
     var body: some View {
         let selected = session.selectedChannelID == track.id
         HStack(spacing: 0) {
-            // Number column in the track colour, with a fastener.
+            // Number column in the track colour.
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [track.color.color.lighter(0.1), track.color.color.darker(0.2)], startPoint: .top, endPoint: .bottom)
+                track.color.color
                 Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
-                ScrewHead().padding(3)
             }
             .frame(width: expanded ? 46 : 0)
             .clipped()
@@ -379,7 +378,7 @@ private struct TrackHeaderRow: View {
 
     private var expandedBody: some View {
         ZStack(alignment: .leading) {
-            DAWPlatinumPlate(screws: true, corner: 0)
+            DAWPlatinumPlate(corner: 0)
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -449,14 +448,14 @@ private struct TrackHeaderRow: View {
             // The name and every key stay pinned to the left edge whatever the width (user's call).
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .clipped()
+        .clipped().contentShape(Rectangle())
     }
 
     // MARK: Compact: number box, name, type well, M S R, meter
 
     private var compactBody: some View {
         ZStack(alignment: .leading) {
-            DAWPlatinumPlate(screws: false, corner: 0)
+            DAWPlatinumPlate(corner: 0)
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
@@ -491,7 +490,7 @@ private struct TrackHeaderRow: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .clipped()
+        .clipped().contentShape(Rectangle())
     }
 
     /// Change Icon: the track's own icon, else waveform (audio) / keys (MIDI).

@@ -83,22 +83,15 @@ struct EngravedLabel: View {
     }
 }
 
-/// A panel with a thin bevel and seam, the enclosure every module and strip sits in.
+/// A flat panel in the palette: one fill and a 1 pt divider edge. No bevel, gradient or shadow.
 struct PanelBackground: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var fill: Color = Hardware.panel
     var corner: CGFloat = 3
     var body: some View {
         RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(
-                LinearGradient(colors: [fill.opacity(1.0), fill.opacity(0.92)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(Hardware.bevel, lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.5), radius: 2, x: 1, y: 1)
+            .fill(fill)
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
     }
 }
 
@@ -523,7 +516,6 @@ struct HardwareKeyLabel: View {
             RoundedRectangle(cornerRadius: 3)
                 .fill(highlighted ? tint : Hardware.panelLight)
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
-                .shadow(color: highlighted ? tint.opacity(0.45) : .black.opacity(0.4), radius: 3, x: 1, y: 1)
         )
     }
 }
@@ -577,38 +569,21 @@ struct DryWetSlider: View {
 
 // MARK: - Analog materials (console surfaces)
 
-/// Brushed aluminium: a vertical gradient with fine horizontal grain, a top highlight and a
-/// bottom seam. Used for the control bar, the bottom toolbar and the track header rail.
+/// A flat bar surface (top bar, bottom bar, header rail): the palette's bar colour and a 1 pt
+/// divider on its bottom edge. (Kept under its old name so every call site follows; the
+/// brushed grain, highlights and screws are gone.)
 struct BrushedMetal: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var dark = false
     var body: some View {
-        ZStack {
-            // Matte bar in the palette's bar roles (light from above).
-            LinearGradient(colors: dark ? [paletteWatch.barTop, paletteWatch.barBottom]
-                                        : [paletteWatch.panelRaised, paletteWatch.panel],
-                           startPoint: .top, endPoint: .bottom)
-            // Matte: no grain.
-
-            VStack { Rectangle().fill(Color.white.opacity(0.14)).frame(height: 1); Spacer(); Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1) }
+        VStack(spacing: 0) {
+            (dark ? paletteWatch.barBottom : paletteWatch.panel)
+            paletteWatch.divider.frame(height: 1)
         }
     }
 }
 
-/// A machined screw head for panel corners.
-struct ScrewHead: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    var body: some View {
-        ZStack {
-            Circle().fill(RadialGradient(colors: [Color(red: 0.42, green: 0.43, blue: 0.44), Hardware.panel], center: .topLeading, startRadius: 0, endRadius: 8))
-            Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 0.8)
-            Rectangle().fill(Color.black.opacity(0.55)).frame(width: 6, height: 1.2).rotationEffect(.degrees(35))
-        }
-        .frame(width: 9, height: 9)
-    }
-}
-
-/// A chunky console key cap: raised, bevelled, lit from inside when on.
+/// A flat console key: control fill, or filled with its colour when on. No bevel, glow or shadow.
 struct ConsoleKeyCap: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let icon: String
@@ -619,17 +594,12 @@ struct ConsoleKeyCap: View {
     var iconSize: CGFloat = 17
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(LinearGradient(colors: lit ? [tint.opacity(1), tint.opacity(0.78)] : [paletteWatch.controlTop, paletteWatch.controlBottom],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-            if lit { RoundedRectangle(cornerRadius: 5).fill(tint.opacity(0.35)).blur(radius: 6).padding(-2) }
+            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(lit ? tint : paletteWatch.control)
+            RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1)
             Image(systemName: icon).font(.system(size: iconSize, weight: .bold))
                 .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                .shadow(color: lit ? tint.opacity(0.8) : .clear, radius: 3)
         }
         .frame(width: width, height: height)
-        .shadow(color: .black.opacity(0.55), radius: 1.5, x: 0, y: 1.5)
     }
 }
 
@@ -644,9 +614,7 @@ struct LCDGlass<Content: View>: View {
             .background(
                 ZStack {
                     RoundedRectangle(cornerRadius: 6).fill(Hardware.glass)
-                    RoundedRectangle(cornerRadius: 6).fill(Hardware.amber.opacity(0.06))
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.8), lineWidth: 2)
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.06), lineWidth: 1).padding(2)
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(paletteWatch.divider, lineWidth: 1)
                 }
             )
     }

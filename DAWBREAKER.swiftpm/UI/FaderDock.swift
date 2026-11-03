@@ -27,10 +27,7 @@ struct FaderDock: View {
         }
         .frame(maxHeight: .infinity)
         .background(
-            ZStack {
-                LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)
-                VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(3)
-            }
+            Hardware.panel
         )
         .overlay(alignment: .trailing) { Rectangle().fill(Color.black.opacity(0.8)).frame(width: 1) }
     }

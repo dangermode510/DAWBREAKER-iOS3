@@ -167,7 +167,7 @@ private struct ConsoleStripBody: View {
         }
         .padding(6)
         .frame(width: ConsoleStripView.naturalWidth)
-        .background(DAWPlatinumPlate(screws: true, corner: 2))
+        .background(DAWPlatinumPlate(corner: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Hardware.accent : .clear, lineWidth: 2))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onTapGesture { session.select(channelID) }

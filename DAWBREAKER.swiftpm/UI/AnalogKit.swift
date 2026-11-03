@@ -33,34 +33,23 @@ enum Analog {
     static let aux = Color(red: 0.18, green: 0.45, blue: 0.90)
 }
 
-/// A satin platinum plate with fine grain, bevel and a screw in each corner.
+/// A flat strip plate (track headers, console strips): the raised-panel fill and a 1 pt
+/// divider edge. No grain, bevel, screws or shadow.
 struct DAWPlatinumPlate: View {
-    var screws = true
     var corner: CGFloat = 3
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
-        ZStack {
-            // Matte: a flat raised-panel fill, one restrained upper-left highlight on the edge.
-            RoundedRectangle(cornerRadius: corner).fill(LinearGradient(colors: [palette.panelRaised, palette.panel], startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: corner).strokeBorder(LinearGradient(colors: [palette.highlight, .black.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-            if screws {
-                VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(3)
-            }
-        }
-        .shadow(color: .black.opacity(0.5), radius: 1.5, x: 1, y: 1.5)
+        RoundedRectangle(cornerRadius: corner).fill(palette.panelRaised)
+            .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(palette.divider, lineWidth: 1))
     }
 }
 
-/// Graphite frame panel (dark rails, docks, toolbar) with screws.
+/// A flat frame panel (bars, docks, toolbars): the bar fill and a 1 pt divider edge.
 struct GraphitePanel: View {
-    var screws = true
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [palette.barTop, palette.barBottom], startPoint: .top, endPoint: .bottom)
-            VStack { Rectangle().fill(.white.opacity(0.08)).frame(height: 1); Spacer(); Rectangle().fill(.black.opacity(0.8)).frame(height: 1) }
-            if screws { VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(4) }
-        }
+        RoundedRectangle(cornerRadius: 3).fill(palette.barBottom)
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1))
     }
 }
 
@@ -75,16 +64,12 @@ struct MetalWell: View {
     var body: some View {
         let tint = self.tint ?? palette.accent
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(palette.well)
-            RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: lit ? [tint.opacity(0.95), tint.opacity(0.78)] : [palette.controlTop, palette.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .padding(3)
-            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [palette.highlight, .black.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).padding(3)
+            RoundedRectangle(cornerRadius: 4).fill(lit ? tint : palette.control)
+            RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider, lineWidth: 1)
             Image(systemName: icon).font(.system(size: size * 0.4, weight: .regular))
                 .foregroundStyle(lit ? palette.accentInk : palette.textPrimary)
         }
         .frame(width: size, height: size * 0.82)
-        .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1.5)
     }
 }
 
@@ -100,15 +85,12 @@ struct IlluminatedKey: View {
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: lit ? [litColor, litColor.opacity(0.8)] : [palette.controlTop, palette.controlBottom],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [palette.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 3).fill(lit ? litColor : palette.control)
+            RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1)
             Text(title).font(.system(size: height * 0.5, weight: .semibold))
                 .foregroundStyle(lit ? .white : palette.textPrimary)
         }
         .frame(width: width, height: height)
-        .shadow(color: .black.opacity(0.45), radius: 1, x: 0.5, y: 1)
     }
 }
 
