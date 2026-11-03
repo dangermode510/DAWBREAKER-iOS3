@@ -67,23 +67,46 @@ def token(style):
     return signing_input.decode() + "." + b64url(der_signature_to_raw(der))
 
 
+# App Store Connect sometimes answers slowly or drops the connection (a build once failed on a
+# 60 s read timeout). Every call retries network errors, 429 and 5xx with growing waits.
+CALL_ATTEMPTS = 5
+CALL_TIMEOUT = 120
+RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
 def call(method, path, body=None, style=None):
     style = style or os.environ.get("ASC_TOKEN_STYLE", "team")
     data = json.dumps(body).encode() if body is not None else None
-    request = urllib.request.Request(API + path, data=data, method=method)
-    request.add_header("Authorization", "Bearer " + token(style))
-    if data is not None:
-        request.add_header("Content-Type", "application/json")
-    try:
-        with urllib.request.urlopen(request, timeout=60) as response:
-            raw = response.read()
-            return response.status, (json.loads(raw) if raw else {})
-    except urllib.error.HTTPError as error:
-        raw = error.read()
+    last_problem = ""
+    for attempt in range(1, CALL_ATTEMPTS + 1):
+        request = urllib.request.Request(API + path, data=data, method=method)
+        request.add_header("Authorization", "Bearer " + token(style))
+        if data is not None:
+            request.add_header("Content-Type", "application/json")
         try:
-            return error.code, json.loads(raw)
-        except Exception:
-            return error.code, {"raw": raw.decode(errors="replace")[:400]}
+            with urllib.request.urlopen(request, timeout=CALL_TIMEOUT) as response:
+                raw = response.read()
+                return response.status, (json.loads(raw) if raw else {})
+        except urllib.error.HTTPError as error:
+            raw = error.read()
+            try:
+                js = json.loads(raw)
+            except Exception:
+                js = {"raw": raw.decode(errors="replace")[:400]}
+            if error.code not in RETRY_STATUS or attempt == CALL_ATTEMPTS:
+                return error.code, js
+            last_problem = f"HTTP {error.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as error:
+            last_problem = f"{type(error).__name__}: {error}"
+            if attempt == CALL_ATTEMPTS:
+                # Reported like an HTTP failure (status 0) so callers print a clear message
+                # instead of a traceback.
+                return 0, {"raw": f"no answer from App Store Connect after {CALL_ATTEMPTS} tries ({last_problem})"}
+        wait = min(5 * 2 ** (attempt - 1), 60)
+        print(f"App Store Connect {method} {path.split('?')[0]}: {last_problem}; retrying in {wait} s "
+              f"({attempt}/{CALL_ATTEMPTS - 1})", file=sys.stderr)
+        time.sleep(wait)
+    return 0, {"raw": "no answer from App Store Connect"}
 
 
 def problem(js):

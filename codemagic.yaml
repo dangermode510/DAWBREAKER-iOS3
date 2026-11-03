@@ -129,10 +129,16 @@ workflows:
           fi
           echo "The App Store Connect key reads fine."
           if [ -z "$APPLE_TEAM_ID" ]; then
-            APPLE_TEAM_ID=$(ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ASC_KEY_PATH="$SIGNING/AuthKey.p8" \
-              python3 codemagic/scripts/asc.py team-id | tail -1 | tr -d '[:space:]')
+            # asc.py retries each call itself; two whole tries on top cover a longer outage.
+            for try_number in 1 2; do
+              APPLE_TEAM_ID=$(ASC_KEY_ID="$ASC_KEY_ID" ASC_ISSUER_ID="$ASC_ISSUER_ID" ASC_KEY_PATH="$SIGNING/AuthKey.p8" \
+                python3 codemagic/scripts/asc.py team-id | tail -1 | tr -d '[:space:]')
+              [ ${#APPLE_TEAM_ID} -eq 10 ] && break
+              [ "$try_number" -lt 2 ] && { echo "Team ID lookup didn't answer; trying again in 30 s."; sleep 30; }
+            done
             if [ ${#APPLE_TEAM_ID} -ne 10 ]; then
-              echo "Couldn't read the Team ID from App Store Connect; add APPLE_TEAM_ID to the app_store_connect group."
+              echo "Couldn't read the Team ID from App Store Connect (it didn't answer). Run the build again, or pin it:"
+              echo "add APPLE_TEAM_ID (10 characters, developer.apple.com > Account > Membership details) to the app_store_connect group."
               exit 1
             fi
             echo "APPLE_TEAM_ID: read from App Store Connect"

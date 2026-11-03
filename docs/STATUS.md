@@ -784,3 +784,10 @@ User: "midi note detection to audio files … stem separation … the midi notes
 - A trackpad or touchpad pinch in the Tracks area now zooms horizontally. Spreading the fingers zooms in, pinching zooms out, and the bar under the pointer stays put. Shift-pinch changes track height. This runs through a SwiftUI `MagnificationGesture` on the lanes, which iPadOS feeds trackpad pinches to.
 - Finger pinches on the screen stay with the UIKit recognizer in `TracksGestures`, which reads the finger angle (horizontal = zoom, vertical = height). That recognizer now ignores the trackpad (which reports no touches) and tells the session while it runs (`touchPinchActive`), so the two never zoom twice.
 - Shift is now tracked by `KeyHost` (`Session.shiftHeld`). Manual check added; this needs a trackpad on the device, so there is no self-test line.
+
+## Codemagic: App Store Connect calls retry (build failed on a Team ID timeout)
+
+- A build failed in step 3: `asc.py team-id` hit a 60 s read timeout on `/v1/bundleIds`, so the step stopped with "add APPLE_TEAM_ID".
+- Every App Store Connect call in `codemagic/scripts/asc.py` now retries network errors, timeouts, HTTP 429 and 5xx up to 5 times. The waits grow 5/10/20/40 s, the timeout is 120 s, and each retry is logged on stderr. If App Store Connect still doesn't answer, the call reports status 0 with a plain message instead of a traceback.
+- `codemagic.yaml` runs the Team ID lookup twice, 30 s apart, before giving up. The failure message now says where to find the Team ID. A pinned `APPLE_TEAM_ID` still skips the lookup.
+- Checked here: the retry path, by calling `asc.call` with a fake connection that times out twice and then answers (returns 200), and one that never answers (returns status 0 after 5 tries). `codemagic.yaml` parses.
