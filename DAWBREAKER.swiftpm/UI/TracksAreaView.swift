@@ -784,10 +784,20 @@ private struct RegionView: View {
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.cream : tint, lineWidth: isSelected ? 2 : 1))
                 content(height: h)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
-                Text(region.name + (region.looped ? " ⟳" : ""))
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1)
-                    .padding(.horizontal, 4).padding(.top, 2)
-                    .lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(region.name + (region.looped ? " ⟳" : ""))
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1)
+                        .lineLimit(1)
+                    // Key Detect / tempo label on an analysed audio clip.
+                    if let tag = session.analysisLabel(for: region) {
+                        Text(tag).font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.black.opacity(0.85))
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.85)))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 4).padding(.top, 2)
                 // Start and end grabbers on every clip: drag to resize, ⌥-drag to stretch.
                 edgeGrabber(height: h)
                 edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))))
@@ -1243,6 +1253,22 @@ private struct RegionMenu: View {
         } label: { Label("Name and Color", systemImage: "paintpalette") }
         Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
             Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
+        }
+        if region.kind == .audio {
+            // Tempo and key of the imported audio (Model/ClipAnalysis.swift).
+            Divider()
+            Button { session.runClipAction(.matchTrackTempo, regionID: region.id, trackID: track.id) } label: {
+                Label("Match Track Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "metronome")
+            }
+            Button { session.runClipAction(.trackMatch, regionID: region.id, trackID: track.id) } label: {
+                Label("Track Match (Project Tempo to Audio)", systemImage: "arrow.left.arrow.right")
+            }
+            Button { session.runClipAction(.keyDetect, regionID: region.id, trackID: track.id) } label: {
+                Label("Key Detect", systemImage: "music.note")
+            }
+            Button { session.runClipAction(.detectAndMatch, regionID: region.id, trackID: track.id) } label: {
+                Label("Detect and Match (Project Key + Scale Lock)", systemImage: "lock")
+            }
         }
         Divider()
         Menu("Edit") {

@@ -165,6 +165,12 @@ struct AudioClip: Codable, Equatable, Identifiable {
     var sampleRate: Double
     var frames: Int64
     var channels: Int
+    /// Tempo / key found by the region menu's detectors (nil until detected). Older projects
+    /// decode without them.
+    var detectedTempo: Double? = nil
+    var detectedKey: MusicalKey? = nil
+    /// Match Track Tempo: the clip this one was time-stretched from.
+    var stretchedFrom: UUID? = nil
 
     var seconds: Double { Double(frames) / max(sampleRate, 1) }
     func lengthBeats(tempo: Double) -> Double { seconds * tempo / 60 }

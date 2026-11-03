@@ -7,6 +7,7 @@ struct TrackInspectorPanel: View {
     @EnvironmentObject var session: Session
     @State private var generalOpen = true
     @State private var moreOpen = false
+    @State private var inputAnalysisOpen = true
     @State private var nameDraft = ""
     @State private var editingName = false
 
@@ -19,6 +20,11 @@ struct TrackInspectorPanel: View {
                     VStack(spacing: 0) {
                         section("General", open: $generalOpen) { general(track) }
                         section("More", open: $moreOpen) { more(track) }
+                        if track.kind == .audio {
+                            section("Input Pitch and Tempo", open: $inputAnalysisOpen) {
+                                InputAnalysisReadout(analyzer: session.liveAnalyzer)
+                            }
+                        }
                         section("Channel strip (fader)", open: $session.inspectorFaderOpen) {
                             TrackInspectorView(channelID: id).frame(height: 420)
                         }
@@ -146,5 +152,55 @@ struct TrackInspectorPanel: View {
     private func notBuilt(_ when: String) -> some View {
         Text("NOT BUILT · \(when.uppercased())").font(.system(size: 9, weight: .bold, design: .monospaced)).kerning(1)
             .foregroundStyle(Hardware.amber)
+    }
+}
+
+/// Live pitch, note and tempo of the incoming audio (mic or interface). Watches only the
+/// analyzer, so the inspector doesn't redraw 20 times a second.
+struct InputAnalysisReadout: View {
+    @ObservedObject var analyzer: LiveInputAnalyzer
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Detect").font(.system(size: 15)).foregroundStyle(Hardware.dim)
+                Spacer()
+                Button { analyzer.toggle() } label: {
+                    Text(analyzer.running ? "ON" : "OFF")
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .foregroundStyle(analyzer.running ? Color.black.opacity(0.85) : Hardware.cream)
+                        .frame(width: 56, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 5).fill(analyzer.running ? Hardware.capAmber : Hardware.rail))
+                }.buttonStyle(.plain)
+            }
+            .padding(.horizontal, 12).frame(minHeight: 46)
+            if analyzer.running {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(analyzer.heldNote).font(.system(size: 34, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                        .frame(minWidth: 90, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(analyzer.pitch.map { String(format: "%+.0f ¢", $0.cents) } ?? "—")
+                            .font(.system(size: 15, weight: .medium, design: .monospaced))
+                            .foregroundStyle(abs(analyzer.pitch?.cents ?? 99) <= 5 ? Hardware.capGreen : Hardware.amber)
+                        Text(analyzer.pitch.map { String(format: "%.1f Hz", $0.hz) } ?? "no pitch")
+                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.dim)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                HStack {
+                    Text("Tempo").font(.system(size: 15)).foregroundStyle(Hardware.dim)
+                    Spacer()
+                    Text(analyzer.tempo.map { Session.tempoText($0.bpm) } ?? "listening…")
+                        .font(.system(size: 15, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+                    if let t = analyzer.tempo {
+                        Button("SET") { session.setTempo(t.bpm) }
+                            .font(.system(size: 12, weight: .bold)).buttonStyle(.bordered)
+                    }
+                }
+                .padding(.horizontal, 12).frame(minHeight: 46)
+            }
+        }
     }
 }

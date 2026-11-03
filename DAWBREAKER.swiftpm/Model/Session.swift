@@ -405,6 +405,10 @@ final class Session: ObservableObject {
     }
     @Published var scrollY: Double = 0
     @Published var selectedRegionID: UUID? = nil
+    /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
+    @Published var analyzingClipIDs: Set<UUID> = []
+    /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
+    lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     @Published var trackTool: TrackTool = .pointer
     /// Workspace panel sizes (points), dragged by their grabbers.
     @Published var bottomPaneHeight: Double = 420

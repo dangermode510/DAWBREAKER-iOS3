@@ -245,6 +245,7 @@ enum SelfTest {
         consoleEMeteringRegressions(check)
         redClipPanelRegressions(check)
         sessionRegressions(check)
+        analysisRegressions(check)
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

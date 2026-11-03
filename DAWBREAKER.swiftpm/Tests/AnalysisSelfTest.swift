@@ -1,0 +1,108 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: pitch, tempo and key detection, and the region menu's four actions
+//
+// Synthetic signals with known answers (the same ones the detectors were tuned against):
+// sines for YIN, a click-and-kick track for the tempo, I–IV–V–I / i–iv–V–i chords for the key.
+
+@MainActor extension SelfTest {
+    static func analysisRegressions(_ check: (Bool, String) -> Void) {
+        // Pitch (48 kHz, 2048-sample window like the live analyzer).
+        func tone(_ hz: Double, rate: Double = 48000, count: Int = 2048) -> [Float] {
+            (0..<count).map { (i: Int) -> Float in
+                let t = Double(i) / rate
+                return Float(0.3 * sin(2 * .pi * hz * t) + 0.1 * sin(4 * .pi * hz * t))
+            }
+        }
+        let a4 = AudioAnalysis.pitch(tone(440), sampleRate: 48000)
+        check(a4?.midi == 69 && abs(a4?.cents ?? 99) < 3 && a4?.noteName == "A4", "R PITCH: 440 Hz must read A4 ±3 ¢ (got \(a4?.noteName ?? "nil") \(a4?.cents ?? 0))")
+        let e2 = AudioAnalysis.pitch(tone(82.41), sampleRate: 48000)
+        check(e2?.midi == 40 && e2?.noteName == "E2", "R PITCH: 82.41 Hz must read E2 (got \(e2?.noteName ?? "nil"))")
+        let sharp = AudioAnalysis.pitch(tone(1000), sampleRate: 48000)
+        check(sharp?.midi == 83 && abs((sharp?.cents ?? 0) - 21.7) < 3, "R PITCH: 1 kHz must read B5 +22 ¢")
+        check(AudioAnalysis.pitch([Float](repeating: 0, count: 2048), sampleRate: 48000) == nil, "R PITCH: silence must read no pitch")
+
+        // Tempo: noise clicks with a low thump on every beat, accent on beat one, 12 s at 22.05 kHz.
+        func clicks(_ bpm: Double, seconds: Double = 12, rate: Double = 22050) -> [Float] {
+            let n = Int(seconds * rate)
+            var x = [Float](repeating: 0, count: n)
+            var seed: UInt32 = 12345
+            var noise = [Float](repeating: 0, count: 4000)
+            for i in 0..<noise.count { seed = seed &* 1664525 &+ 1013904223; noise[i] = Float(Double(seed) / 4294967296.0 * 2 - 1) }
+            var beat = 0
+            var t = 0.0
+            while Int(t * rate) < n {
+                let start = Int(t * rate), amp: Float = beat % 4 == 0 ? 1 : 0.6
+                for k in 0..<min(4000, n - start) {
+                    let fk = Float(k)
+                    x[start + k] += amp * noise[k] * expf(-fk / 400)
+                    x[start + k] += 0.5 * amp * sinf(2 * .pi * 60 * fk / Float(rate)) * expf(-fk / 1500)
+                }
+                t += 60 / bpm; beat += 1
+            }
+            return x
+        }
+        for bpm in [95.0, 120, 140] {
+            let found = AudioAnalysis.tempo(clicks(bpm), sampleRate: 22050)?.bpm ?? 0
+            check(abs(found - bpm) <= 0.5, "R TEMPO: a \(Int(bpm)) BPM click track must read \(Int(bpm)) ±0.5 (got \(found))")
+        }
+        check(AudioAnalysis.loopCorrected(119.4, seconds: 8, beatsPerBar: 4) == 120, "R TEMPO: an 8 s loop read as 119.4 must snap to 120 (4 bars)")
+        check(Session.stretchSource(tempo: 64, project: 120) == 128, "R TEMPO: Match Track Tempo must take a half-time reading as double time")
+
+        // Key: four chords, one second each, three harmonics with a decay.
+        func chords(_ list: [[Int]], rate: Double = 22050) -> [Float] {
+            var out: [Float] = []
+            let n = Int(rate)
+            for chord in list {
+                for i in 0..<n {
+                    let t = Double(i) / rate
+                    var s = 0.0
+                    for m in chord {
+                        let f = 440 * pow(2, Double(m - 69) / 12)
+                        for h in 1...3 { s += sin(2 * .pi * f * Double(h) * t) / Double(h) }
+                    }
+                    out.append(Float(s * exp(-t * 1.5) * 0.1))
+                }
+            }
+            return out
+        }
+        let cMajor = AudioAnalysis.key(chords([[48, 60, 64, 67], [53, 60, 65, 69], [55, 59, 62, 67], [48, 60, 64, 67]]), sampleRate: 22050)
+        check(cMajor?.root == 0 && cMajor?.minor == false, "R KEY: C–F–G–C must read C major (got \(cMajor?.label ?? "nil"))")
+        let aMinor = AudioAnalysis.key(chords([[45, 57, 60, 64], [50, 57, 62, 65], [52, 56, 59, 64], [45, 57, 60, 64]]), sampleRate: 22050)
+        check(aMinor?.root == 9 && aMinor?.minor == true, "R KEY: Am–Dm–E–Am must read A minor (got \(aMinor?.label ?? "nil"))")
+
+        // The menu's actions on the project (detection results handed in directly).
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        let clip = AudioClip(name: "LOOP", fileName: "none.wav", sampleRate: 48000, frames: 48000 * 4, channels: 2)
+        var track = Track(name: "A", kind: .audio)
+        let region = Region(kind: .audio, name: "LOOP", startBeats: 4, lengthBeats: 8, audioClipID: clip.id)   // 4 s at 120
+        track.regions = [region]
+        s.edit("Self-test audio") { $0.tempo = 120; $0.audioClips.append(clip); $0.tracks.append(track) }
+
+        s.trackMatch(90, clipID: clip.id, regionID: region.id, trackID: track.id)
+        let r1 = s.project.track(track.id)?.region(region.id)
+        check(s.project.tempo == 90 && abs((r1?.lengthBeats ?? 0) - 6) < 1e-9 && r1?.startBeats == 4,
+              "R TRACK MATCH: project tempo must become the clip's and the region still hold its 4 s (got \(s.project.tempo) BPM, \(r1?.lengthBeats ?? 0) beats)")
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedTempo == 90, "R TRACK MATCH: the clip must keep its detected tempo")
+        s.undo()
+        check(s.project.tempo == 120 && s.project.track(track.id)?.region(region.id)?.lengthBeats == 8, "R TRACK MATCH: one undo must restore tempo and region")
+
+        let fMinor = MusicalKey(root: 5, minor: true, scaleID: "minor")
+        s.applyKey(fMinor, clipID: clip.id, matchProject: false)
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedKey == fMinor && !s.project.key.scaleLock,
+              "R KEY DETECT: the clip must be labelled and the project key left alone")
+        check(s.analysisLabel(for: region)?.hasPrefix("F MIN") == true, "R KEY DETECT: the region must show F MIN (got \(s.analysisLabel(for: region) ?? "nil"))")
+        s.applyKey(fMinor, clipID: clip.id, matchProject: true)
+        check(s.project.key.root == 5 && s.project.key.minor && s.project.key.scaleID == "minor" && s.project.key.scaleLock,
+              "R DETECT AND MATCH: project key must become F minor with Scale Lock on")
+        check(MusicScale.snap(66, mask: s.project.key.mask) != 66, "R DETECT AND MATCH: Scale Lock must fold F# (not in F minor) into the key")
+
+        // Old projects decode without the new clip fields.
+        let old = #"{"id":"\#(UUID().uuidString)","name":"X","fileName":"x.wav","sampleRate":48000,"frames":10,"channels":2}"#
+        let decoded = try? JSONDecoder().decode(AudioClip.self, from: Data(old.utf8))
+        check(decoded != nil && decoded?.detectedKey == nil && decoded?.detectedTempo == nil, "R CLIP DECODE: a clip saved before key/tempo detection must still open")
+    }
+}
