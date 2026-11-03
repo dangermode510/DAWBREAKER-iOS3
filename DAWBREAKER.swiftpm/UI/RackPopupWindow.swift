@@ -10,6 +10,7 @@ import SwiftUI
 // to bring it back), ✕ closes it. Where it sits and its size are remembered for the session.
 
 struct RackPopupWindow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var moveStart: CGPoint? = nil
     @State private var sizeStart: CGSize? = nil
@@ -54,27 +55,27 @@ struct RackPopupWindow: View {
         let count = session.rackSection == .midiEffect ? "MIDI FX \(track.midiRack.loadedCount)/\(MidiRack.slotCount)"
                                                          : "EFX RACK \(track.rack.loadedCount)/\(Rack.slotCount)"
         return HStack(spacing: 6) {
-            Image(systemName: "rectangle.3.group").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.amber)
+            Image(systemName: "rectangle.3.group").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.accent)
                 .padding(.leading, 12)
-            Text("\(track.name) — \(count)").font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.85))
+            Text("\(track.name) — \(count)").font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1)
             Spacer()
-            Capsule().fill(Color.white.opacity(0.4)).frame(width: 60, height: 5)
+            Capsule().fill(Hardware.textSecondary.opacity(0.6)).frame(width: 60, height: 5)
             Spacer()
             Button { session.toggleRackFullScreen() } label: {
                 VStack(spacing: 3) { Capsule().frame(width: 20, height: 2); Capsule().frame(width: 20, height: 2) }
-                    .foregroundStyle(full ? Color.black.opacity(0.85) : Color.white.opacity(0.85))
+                    .foregroundStyle(full ? Hardware.accentInk : Hardware.textPrimary)
                     .frame(width: 44, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(full ? Hardware.capAmber : Color(red: 0.30, green: 0.31, blue: 0.34)))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(full ? Hardware.amber : Color.black.opacity(0.6), lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(full ? Hardware.accent : Hardware.control))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(full ? Hardware.accent : Color.black.opacity(0.6), lineWidth: 1))
                     .contentShape(Rectangle().inset(by: -8))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(full ? "Exit full screen Efx Rack" : "Full screen Efx Rack")
             Button { session.closeRack() } label: {
-                Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Color.white.opacity(0.9))
+                Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 52, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.30, green: 0.31, blue: 0.34)))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
                     .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                     .contentShape(Rectangle().inset(by: -8))
             }
@@ -83,7 +84,7 @@ struct RackPopupWindow: View {
             .accessibilityLabel("Close Efx Rack")
         }
         .frame(height: RackPopupWindow.titleHeight)
-        .background(LinearGradient(colors: [Color(red: 0.22, green: 0.23, blue: 0.25), Color(red: 0.12, green: 0.125, blue: 0.14)], startPoint: .top, endPoint: .bottom))
+        .background(LinearGradient(colors: [Hardware.popover, Hardware.panel], startPoint: .top, endPoint: .bottom))
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -108,7 +109,7 @@ struct RackPopupWindow: View {
                     p.move(to: CGPoint(x: 26 - d, y: 26)); p.addLine(to: CGPoint(x: 26, y: 26 - d))
                 }
             }
-            .stroke(Hardware.amber.opacity(0.85), lineWidth: 1.5)
+            .stroke(Hardware.accent.opacity(0.85), lineWidth: 1.5)
             .frame(width: 26, height: 26)
             .padding(4)
         }

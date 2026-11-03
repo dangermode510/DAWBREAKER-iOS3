@@ -280,7 +280,7 @@ struct ApprovedFaceView: View {
                     }
                 }
             } else {
-                Rectangle().fill(Hardware.panel).frame(width: W, height: H)
+                Rectangle().fill(Hardware.Art.panel).frame(width: W, height: H)
                     .overlay(Text("FACE ART MISSING: \(name)").font(Hardware.label(9)).foregroundStyle(Hardware.amber))
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in

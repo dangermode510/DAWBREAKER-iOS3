@@ -10,15 +10,37 @@ import SwiftUI
 // right, mostly square edges.
 
 enum Hardware {
-    // Surfaces
-    static let surround = Color(red: 0.10, green: 0.10, blue: 0.105)
-    static let panel = Color(red: 0.16, green: 0.165, blue: 0.17)
-    static let panelLight = Color(red: 0.22, green: 0.225, blue: 0.23)
-    static let strip = Color(red: 0.19, green: 0.195, blue: 0.20)
-    static let rail = Color(red: 0.07, green: 0.07, blue: 0.075)
-    static let glass = Color(red: 0.05, green: 0.05, blue: 0.055)
+    // Surfaces: semantic roles from the selected colour palette (UI/Palette.swift). Every
+    // app-owned screen reads these, so Settings › Appearance › Color Palette recolours all of
+    // them. Never write a literal grey for a surface; pick the role.
+    static var surround: Color { ColorPalette.current.canvas }      // the workspace behind everything
+    static var panel: Color { ColorPalette.current.panel }          // strips, docks, side panels
+    static var panelLight: Color { ColorPalette.current.control }   // raised keys, rows, caps
+    static var strip: Color { ColorPalette.current.panelRaised }    // a strip a step above the panel
+    static var rail: Color { ColorPalette.current.well }            // recessed wells: lanes, slots
+    static var glass: Color { ColorPalette.current.well }           // displays and meter glass
+    static var popover: Color { ColorPalette.current.popover }      // menus, sheets, floating windows
+    static var control: Color { ColorPalette.current.control }
+    static var accent: Color { ColorPalette.current.accent }        // navigation, selection, focus
+    static var accentInk: Color { ColorPalette.current.accentInk }  // text on a filled accent
+    static var textPrimary: Color { ColorPalette.current.textPrimary }
+    static var textSecondary: Color { ColorPalette.current.textSecondary }
+    static var textDisabled: Color { ColorPalette.current.textDisabled }
+    static var selection: Color { ColorPalette.current.selectionFill }
+    static var backdrop: Color { ColorPalette.current.backdrop }
     static let seam = Color.black.opacity(0.55)
     static let bevel = Color.white.opacity(0.07)
+
+    /// Fixed surfaces for approved plug-in and tape-machine artwork: these never follow the
+    /// palette, so a face looks the same in every palette (the window around it does follow).
+    enum Art {
+        static let surround = Color(red: 0.10, green: 0.10, blue: 0.105)
+        static let panel = Color(red: 0.16, green: 0.165, blue: 0.17)
+        static let panelLight = Color(red: 0.22, green: 0.225, blue: 0.23)
+        static let strip = Color(red: 0.19, green: 0.195, blue: 0.20)
+        static let rail = Color(red: 0.07, green: 0.07, blue: 0.075)
+        static let glass = Color(red: 0.05, green: 0.05, blue: 0.055)
+    }
 
     // Caps
     static let capRed = Color(red: 0.78, green: 0.18, blue: 0.16)
@@ -47,9 +69,10 @@ enum Hardware {
 
 /// Engraved cream caption.
 struct EngravedLabel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let text: String
     var size: CGFloat = 9
-    var color: Color = Hardware.cream
+    var color: Color = Hardware.textPrimary
     var body: some View {
         Text(text)
             .font(Hardware.label(size))
@@ -62,6 +85,7 @@ struct EngravedLabel: View {
 
 /// A panel with a thin bevel and seam, the enclosure every module and strip sits in.
 struct PanelBackground: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var fill: Color = Hardware.panel
     var corner: CGFloat = 3
     var body: some View {
@@ -83,6 +107,7 @@ struct PanelBackground: View {
 /// A machined knob with a fixed skirt (labels never rotate) and a rotating cap + pointer.
 /// Vertical drag, 270° sweep, value shown while editing. Double-tap returns the default.
 struct HardwareKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double          // raw value in the parameter's units
     let spec: ParameterSpec
     var cap: Color = Hardware.capBlack
@@ -107,7 +132,7 @@ struct HardwareKnob: View {
                     .frame(width: diameter + 8, height: diameter + 8)
                 ForEach(0..<11, id: \.self) { i in
                     Rectangle()
-                        .fill(Hardware.dim.opacity(0.7))
+                        .fill(Hardware.textSecondary.opacity(0.7))
                         .frame(width: 1, height: i % 5 == 0 ? 4 : 2.5)
                         .offset(y: -(diameter / 2 + 2))
                         .rotationEffect(.degrees(-135 + Double(i) * 27))
@@ -149,7 +174,7 @@ struct HardwareKnob: View {
 
             if showLabel {
                 EngravedLabel(text: editing ? spec.formatted(value) : spec.label,
-                              size: 8, color: editing ? Hardware.amber : Hardware.cream)
+                              size: 8, color: editing ? Hardware.amber : Hardware.textPrimary)
                     .frame(height: 10)
                 // The value under the name (Settings › KNOB VALUES: ALWAYS).
                 if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8) }
@@ -183,6 +208,7 @@ struct HardwareKnob: View {
 /// double-tap returns to 0 dB. Travel is the SSL-style curve: 0 dB sits at ~75 % of the
 /// slot, +6 at the top, -inf at the bottom.
 struct LongFader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     var height: CGFloat = 180
     var onBegin: () -> Void = {}
@@ -215,7 +241,7 @@ struct LongFader: View {
             ZStack(alignment: .top) {
                 // Slot
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.black)
+                    .fill(paletteWatch.well)
                     .frame(width: 5)
                     .padding(.vertical, capH / 2)
                     .frame(maxWidth: .infinity)
@@ -223,20 +249,21 @@ struct LongFader: View {
                 ForEach([6.0, 0, -6, -12, -24, -60], id: \.self) { mark in
                     let y = capH / 2 + travel * (1 - CGFloat(LongFader.position(forDecibels: mark)))
                     HStack(spacing: 2) {
-                        Rectangle().fill(Hardware.dim).frame(width: 5, height: 1)
+                        Rectangle().fill(Hardware.textSecondary).frame(width: 5, height: 1)
                         Spacer(minLength: 0)
                     }
                     .frame(maxWidth: .infinity)
                     .offset(y: y)
                 }
                 // Cap
+                // Raised cap in the palette's control role; a bright index line marks the level.
                 RoundedRectangle(cornerRadius: 2)
                     .fill(
-                        LinearGradient(colors: [Hardware.ivory, Hardware.ivory.opacity(0.82)],
-                                       startPoint: .top, endPoint: .bottom)
+                        LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
-                    .overlay(Rectangle().fill(Color.black.opacity(0.5)).frame(height: 2))
-                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.5), lineWidth: 1))
+                    .overlay(Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                     .frame(width: 26, height: capH)
                     .shadow(color: .black.opacity(0.6), radius: 2, x: 1, y: 2)
                     .offset(y: travel * (1 - pos))
@@ -273,6 +300,7 @@ struct LongFader: View {
 /// Vertical LED ladder, dBFS. 24 segments: green to -6, yellow to -1, red above. Driven only
 /// by a `ChannelMeter`; shows the floor when silent.
 struct LEDMeterView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ChannelMeter
     var height: CGFloat = 180
     var stereo = true
@@ -337,6 +365,7 @@ struct LEDMeterView: View {
 /// 0 VU = -18 dBFS (sine RMS). The needle angle is a mathematical map of the VU value;
 /// ballistics come from `ChannelMeter.vuDecibels`.
 struct VUMeterView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ChannelMeter
     let caption: String
     var referenceDBFS: Double = -18
@@ -422,6 +451,7 @@ struct VUMeterView: View {
 
 /// Square console switch: lit color when on, dark when off.
 struct SquareSwitch: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     let isOn: Bool
     let onColor: Color
@@ -433,11 +463,11 @@ struct SquareSwitch: View {
         Button(action: action) {
             Text(title)
                 .font(Hardware.label(9))
-                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Hardware.cream.opacity(0.8))
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Hardware.textPrimary.opacity(0.8))
                 .frame(width: width, height: height)
                 .background(
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(isOn ? onColor : Hardware.capBlack)
+                        .fill(isOn ? onColor : Hardware.control)
                         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                         .shadow(color: isOn ? onColor.opacity(0.5) : .clear, radius: 3)
                 )
@@ -450,13 +480,14 @@ struct SquareSwitch: View {
 
 /// Wide labelled key (RACK 0/8, ADD EFFECT, SAVE...).
 struct HardwareKey: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     var icon: String? = nil
     var highlighted = false
     var width: CGFloat? = nil
     var height: CGFloat = 28
-    /// Lit color when highlighted (amber by default; green for MIDI FX, blue for AUDIO FX).
-    var tint: Color = Hardware.capAmber
+    /// Lit color when highlighted (the palette accent by default; green for MIDI FX, blue for AUDIO FX).
+    var tint: Color = Hardware.accent
     let action: () -> Void
 
     var body: some View {
@@ -469,21 +500,23 @@ struct HardwareKey: View {
 
 /// The face of a `HardwareKey` on its own, for `Menu` labels and the like.
 struct HardwareKeyLabel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     var icon: String? = nil
     var highlighted = false
     var width: CGFloat? = nil
     var height: CGFloat = 28
-    var tint: Color = Hardware.capAmber
+    var tint: Color = Hardware.accent
 
-    private var lightText: Bool { highlighted && tint == Hardware.capAmber }
+    /// Near-black ink on the light fills (amber, every palette accent).
+    private var lightText: Bool { highlighted && (tint == Hardware.capAmber || tint == Hardware.accent) }
 
     var body: some View {
         HStack(spacing: 5) {
             if let icon { Image(systemName: icon).font(.system(size: 11, weight: .semibold)) }
             Text(title).font(Hardware.label(10)).kerning(1)
         }
-        .foregroundStyle(highlighted ? (lightText ? Color.black.opacity(0.9) : Color.white) : Hardware.cream)
+        .foregroundStyle(highlighted ? (lightText ? Hardware.accentInk : Color.white) : Hardware.textPrimary)
         .padding(.horizontal, 10)
         .frame(width: width, height: height)
         .background(
@@ -497,6 +530,7 @@ struct HardwareKeyLabel: View {
 
 /// The Dry/Wet slider every module carries. Horizontal, 0 = DRY, 1 = WET.
 struct DryWetSlider: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
@@ -546,23 +580,16 @@ struct DryWetSlider: View {
 /// Brushed aluminium: a vertical gradient with fine horizontal grain, a top highlight and a
 /// bottom seam. Used for the control bar, the bottom toolbar and the track header rail.
 struct BrushedMetal: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var dark = false
     var body: some View {
         ZStack {
-            LinearGradient(colors: dark ? [Color(red: 0.21, green: 0.215, blue: 0.22), Color(red: 0.15, green: 0.155, blue: 0.16), Color(red: 0.18, green: 0.185, blue: 0.19)]
-                                        : [Color(red: 0.30, green: 0.31, blue: 0.32), Color(red: 0.22, green: 0.225, blue: 0.235), Color(red: 0.26, green: 0.265, blue: 0.275)],
+            // Matte bar in the palette's bar roles (light from above).
+            LinearGradient(colors: dark ? [paletteWatch.barTop, paletteWatch.barBottom]
+                                        : [paletteWatch.panelRaised, paletteWatch.panel],
                            startPoint: .top, endPoint: .bottom)
-            Canvas { ctx, size in
-                var y: CGFloat = 0
-                var seed: UInt32 = 7
-                while y < size.height {
-                    seed = seed &* 1664525 &+ 1013904223
-                    let a = Double(seed % 1000) / 1000 * 0.035
-                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.white.opacity(a)))
-                    y += 2
-                }
-            }
-            .allowsHitTesting(false)
+            // Matte: no grain.
+
             VStack { Rectangle().fill(Color.white.opacity(0.14)).frame(height: 1); Spacer(); Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1) }
         }
     }
@@ -570,9 +597,10 @@ struct BrushedMetal: View {
 
 /// A machined screw head for panel corners.
 struct ScrewHead: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         ZStack {
-            Circle().fill(RadialGradient(colors: [Color(red: 0.42, green: 0.43, blue: 0.44), Color(red: 0.16, green: 0.165, blue: 0.17)], center: .topLeading, startRadius: 0, endRadius: 8))
+            Circle().fill(RadialGradient(colors: [Color(red: 0.42, green: 0.43, blue: 0.44), Hardware.panel], center: .topLeading, startRadius: 0, endRadius: 8))
             Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 0.8)
             Rectangle().fill(Color.black.opacity(0.55)).frame(width: 6, height: 1.2).rotationEffect(.degrees(35))
         }
@@ -582,6 +610,7 @@ struct ScrewHead: View {
 
 /// A chunky console key cap: raised, bevelled, lit from inside when on.
 struct ConsoleKeyCap: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let icon: String
     var lit: Bool
     var tint: Color
@@ -591,12 +620,12 @@ struct ConsoleKeyCap: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(LinearGradient(colors: lit ? [tint.opacity(1), tint.opacity(0.78)] : [Color(red: 0.20, green: 0.205, blue: 0.21), Color(red: 0.11, green: 0.11, blue: 0.115)],
-                                     startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: lit ? [tint.opacity(1), tint.opacity(0.78)] : [paletteWatch.controlTop, paletteWatch.controlBottom],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
             RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(LinearGradient(colors: [Color.white.opacity(0.22), Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
             if lit { RoundedRectangle(cornerRadius: 5).fill(tint.opacity(0.35)).blur(radius: 6).padding(-2) }
             Image(systemName: icon).font(.system(size: iconSize, weight: .bold))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.cream)
+                .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.textPrimary)
                 .shadow(color: lit ? tint.opacity(0.8) : .clear, radius: 3)
         }
         .frame(width: width, height: height)
@@ -606,6 +635,7 @@ struct ConsoleKeyCap: View {
 
 /// Backlit LCD glass: warm amber phosphor on dark glass with an inner shadow and a faint scanline.
 struct LCDGlass<Content: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
@@ -613,7 +643,7 @@ struct LCDGlass<Content: View>: View {
             .foregroundStyle(Hardware.amber)
             .background(
                 ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(red: 0.09, green: 0.07, blue: 0.03), Color(red: 0.05, green: 0.04, blue: 0.02)], startPoint: .top, endPoint: .bottom))
+                    RoundedRectangle(cornerRadius: 6).fill(Hardware.glass)
                     RoundedRectangle(cornerRadius: 6).fill(Hardware.amber.opacity(0.06))
                     RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.8), lineWidth: 2)
                     RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.06), lineWidth: 1).padding(2)
@@ -628,6 +658,7 @@ struct LCDGlass<Content: View>: View {
 /// ALWAYS, the default); big and amber above it while the knob turns (always). Never takes
 /// touches.
 struct KnobValueTag: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     static let alwaysKey = "DAWBREAKER.KnobValuesAlways.v1"
     let text: String
     let active: Bool

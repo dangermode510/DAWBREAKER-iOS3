@@ -11,6 +11,7 @@ import SwiftUI
 // Editors / Plug-ins / Mixer, Play Surfaces. No labels, no Tracks button, no eighth icon.
 
 struct TopBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var showSettings: Bool
     @Binding var showOpen: Bool
     @EnvironmentObject var session: Session
@@ -24,7 +25,7 @@ struct TopBar: View {
             // Project name · ALL PROJECTS
             HStack(spacing: 10) {
                 Button { session.save(); showOpen = true } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                    Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 34, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("All Projects")
                 Menu {
@@ -39,10 +40,10 @@ struct TopBar: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
-                            Text(session.project.name).font(.system(size: 18, weight: .bold)).foregroundStyle(.white).lineLimit(1)
+                            Text(session.project.name).font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                             if session.lastSaveError != nil { Circle().fill(Analog.recordRed).frame(width: 7, height: 7) }
                         }
-                        Text("ALL PROJECTS").font(.system(size: 10, weight: .semibold)).kerning(2).foregroundStyle(Color.white.opacity(0.7))
+                        Text("ALL PROJECTS").font(.system(size: 10, weight: .semibold)).kerning(2).foregroundStyle(Hardware.textSecondary)
                     }
                 }
             }
@@ -88,13 +89,13 @@ struct TopBar: View {
                 // BPM: tap for the tempo panel (slider, TAP, ±, ½× / 2×, type a value).
                 Button { tempoEntry = String(format: "%.1f", session.project.tempo); showTempo = true } label: {
                     Text(session.project.tempo.rounded() == session.project.tempo ? String(format: "%.0f BPM", session.project.tempo) : String(format: "%.1f BPM", session.project.tempo))
-                        .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
+                        .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                 }.buttonStyle(.plain).padding(.horizontal, 10)
                 .popover(isPresented: $showTempo, arrowEdge: .bottom) {
-                    TopBarTempoPanel(entry: $tempoEntry).environmentObject(session)
+                    TopBarTempoPanel(entry: $tempoEntry).environmentObject(session).paletteScene()
                 }
                 divider
-                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white).padding(.horizontal, 10)
+                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10)
                 divider
                 Menu {
                     ForEach(0..<12, id: \.self) { root in
@@ -103,12 +104,12 @@ struct TopBar: View {
                         }
                     }
                 } label: {
-                    Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
+                    Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                 }.padding(.horizontal, 10)
             }
             }
             .frame(height: 50)
-            .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Color(red: 0.05, green: 0.09, blue: 0.14), Analog.navyGlass], startPoint: .top, endPoint: .bottom)))
+            .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black, lineWidth: 2))
             .padding(4).background(GraphitePanel(screws: false))
 
@@ -132,7 +133,7 @@ struct TopBar: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Text(session.countInBars > 1 ? "COUNT IN \(session.countInBars)" : "COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Text(session.countInBars > 1 ? "COUNT IN \(session.countInBars)" : "COUNT IN").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
                             .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
                     }.frame(width: 74, height: 44)
@@ -142,7 +143,7 @@ struct TopBar: View {
                 // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {
-                        Text("TYPING").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Text("TYPING").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         Circle().fill(session.editorTypingOn ? Analog.midiGreen : Color(red: 0.1, green: 0.22, blue: 0.12))
                             .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
                     }.frame(width: 56, height: 44)
@@ -168,13 +169,13 @@ struct TopBar: View {
             Spacer(minLength: 0)
 
             Button { showSettings = true } label: {
-                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Color.white.opacity(0.85)).frame(width: 48, height: 48)
+                Image(systemName: "gearshape.fill").font(.system(size: 22)).foregroundStyle(Hardware.textPrimary).frame(width: 48, height: 48)
             }.buttonStyle(.plain).accessibilityLabel("Settings")
                 .padding(.trailing, 8)
         }
         .padding(.horizontal, 6)
         .frame(height: 66)
-        .background(Analog.graphiteDeep)
+        .background(Hardware.panel)
 
     }
 
@@ -196,7 +197,7 @@ struct TopBar: View {
             ZStack {
                 TransportCap(lit: false, tint: Analog.vocalAmber)
                 Image(systemName: icon).font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(.white.opacity(enabled ? 1 : 0.28))
+                    .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textDisabled)
                     .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
             }
             .frame(width: 52, height: 44)
@@ -220,16 +221,17 @@ struct TopBar: View {
 
 /// A transport key cap: raised graphite, or lit in its colour.
 struct TransportCap: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let lit: Bool
     let tint: Color
     var dimmed = false
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 4)
-                .fill(LinearGradient(colors: lit ? [tint.lighter(0.15), tint.darker(dimmed ? 0.45 : 0.15)] : [Color(red: 0.24, green: 0.25, blue: 0.27), Color(red: 0.11, green: 0.115, blue: 0.13)],
-                                     startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: lit ? [tint.lighter(0.15), tint.darker(dimmed ? 0.45 : 0.15)] : [paletteWatch.controlTop, paletteWatch.controlBottom],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
                 .opacity(dimmed ? 0.75 : 1)
-            RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [.white.opacity(0.25), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 4).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, .black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
             if lit && !dimmed { RoundedRectangle(cornerRadius: 4).fill(tint.opacity(0.35)).blur(radius: 6) }
         }
         .frame(width: 52, height: 46)
@@ -239,6 +241,7 @@ struct TransportCap: View {
 
 /// Bottom view control bar: seven wells, three groups.
 struct ViewBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
     var body: some View {
@@ -265,18 +268,20 @@ struct ViewBar: View {
         Button(action: action) {
             ZStack {
                 MetalWell(icon: custom == nil ? icon : "", lit: lit, size: 64)
-                if let custom { custom.foregroundStyle(lit ? Color.black.opacity(0.85) : .white) }
+                if let custom { custom.foregroundStyle(lit ? Hardware.accentInk : Hardware.textPrimary) }
             }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "Shown" : "Hidden")
+        .accessibilityAddTraits(lit ? .isSelected : [])
         .contextMenu { Text(name) }
     }
 }
 
 /// The handoff's Fader icon: one vertical slider.
 private struct SingleSliderGlyph: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         ZStack {
             Rectangle().frame(width: 2.5, height: 26)
@@ -287,6 +292,7 @@ private struct SingleSliderGlyph: View {
 
 /// The handoff's Inspector icon: two horizontal sliders.
 private struct TwoSliderGlyph: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         VStack(spacing: 7) {
             ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: 6) }
@@ -299,10 +305,12 @@ private struct TwoSliderGlyph: View {
 // MARK: - Tempo panel (from the BPM readout)
 
 struct TopBarTempoPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var entry: String
     @EnvironmentObject var session: Session
     @State private var dragging = false
     @State private var tapFlash = false
+    @FocusState private var entryFocused: Bool
 
     var body: some View {
         let t = session.project.tempo
@@ -310,20 +318,20 @@ struct TopBarTempoPanel: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(String(format: "%.1f", t)).font(.system(size: 44, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
                     .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
-                Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.dim)
+                Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color(red: 0.03, green: 0.06, blue: 0.10)))
+            .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.glass))
 
             // Slider: the engine follows while it moves; one undo step when it lets go.
             HStack(spacing: 8) {
-                Text("20").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.dim)
+                Text("20").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                 Slider(value: Binding(get: { t }, set: { session.setTempoLive($0, commit: false) }),
                        in: Session.tempoRange, step: 0.5,
                        onEditingChanged: { editing in if !editing { session.setTempoLive(session.project.tempo, commit: true) } })
-                    .tint(Hardware.capAmber)
-                Text("400").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.dim)
+                    .tint(Hardware.accent)
+                Text("400").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
             }
 
             HStack(spacing: 8) {
@@ -343,9 +351,9 @@ struct TopBarTempoPanel: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { tapFlash = false }
             } label: {
                 Text("TAP").font(.system(size: 22, weight: .heavy)).kerning(3)
-                    .foregroundStyle(Color.black.opacity(0.85))
+                    .foregroundStyle(Hardware.accentInk)
                     .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(tapFlash ? Color.white : Hardware.capAmber))
+                    .background(RoundedRectangle(cornerRadius: 8).fill(tapFlash ? Color.white : Hardware.accent))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Tap tempo")
@@ -353,22 +361,25 @@ struct TopBarTempoPanel: View {
             HStack(spacing: 8) {
                 TextField("BPM", text: $entry).keyboardType(.decimalPad)
                     .font(.system(size: 15, design: .monospaced)).padding(8)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.08)))
+                    .foregroundStyle(Hardware.textPrimary)
+                    .frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.glass))
+                    .focused($entryFocused)
+                    .paletteFocusRing(entryFocused, corner: 5)
                     .onSubmit { if let v = Double(entry) { session.setTempo(v) } }
-                HardwareKey(title: "SET", height: 34, tint: Hardware.capAmber) { if let v = Double(entry) { session.setTempo(v) } }
+                HardwareKey(title: "SET", highlighted: true, height: 44, tint: Hardware.accent) { if let v = Double(entry) { session.setTempo(v) } }
             }
         }
         .padding(18)
         .frame(width: 380)
-        .background(Hardware.surround)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())
     }
 
     private func step(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.07)))
+            Text(title).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(PaletteRaised(corner: 5))
         }
         .buttonStyle(.plain)
     }
@@ -377,6 +388,7 @@ struct TopBarTempoPanel: View {
 
 /// The control-bar display: the position normally; the changed value while one is changing.
 struct ControlBarReadout<Position: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var readout: ReadoutLive
     @ViewBuilder let position: () -> Position
 
@@ -408,6 +420,7 @@ struct ControlBarReadout<Position: View>: View {
 /// The audio thread's load at the current buffer ("DSP 2 %"), green / amber / red, and the
 /// buffer size under it. Red, or a count of missed buffers, means clicks or static.
 struct DSPLoadLamp: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let health: EngineHealth
     var body: some View {
         let pct = health.dspLoad * 100

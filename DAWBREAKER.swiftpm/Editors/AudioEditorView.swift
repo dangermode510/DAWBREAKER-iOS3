@@ -25,6 +25,7 @@ import UniformTypeIdentifiers
 // Two fingers scroll; pinch horizontally to zoom time, vertically to zoom the waveform.
 
 struct AudioEditorView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let trackID: UUID
     @ObservedObject var model: AudioEditorModel
     @EnvironmentObject var session: Session
@@ -94,9 +95,9 @@ struct AudioEditorView: View {
             moreMenu
             Button { session.toggleMaximize(.editor) } label: {
                 VStack(spacing: 3) { Capsule().frame(width: 20, height: 2); Capsule().frame(width: 20, height: 2) }
-                    .foregroundStyle(session.fullScreenDock == .editor ? Color.black.opacity(0.85) : Hardware.cream)
+                    .foregroundStyle(session.fullScreenDock == .editor ? Color.black.opacity(0.85) : Hardware.textPrimary)
                     .frame(width: 40, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(session.fullScreenDock == .editor ? Hardware.capAmber : Hardware.rail))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(session.fullScreenDock == .editor ? Hardware.accent : Hardware.rail))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Editor full screen")
@@ -125,10 +126,10 @@ struct AudioEditorView: View {
                 Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                 if on { Text(t.rawValue).font(.system(size: 14, weight: .medium)) }
             }
-            .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+            .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
             .padding(.horizontal, on ? 12 : 0)
             .frame(minWidth: 40).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.capAmber : Color.clear))
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -143,7 +144,7 @@ struct AudioEditorView: View {
                     Text("Select").font(.system(size: 14, weight: .medium))
                 }
                 .foregroundStyle(Color.black.opacity(0.85)).padding(.horizontal, 12).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.capAmber))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.accent))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Leave Select mode")
@@ -166,7 +167,7 @@ struct AudioEditorView: View {
             Text(title).font(.system(size: 14, weight: .medium))
             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
         }
-        .foregroundStyle(Hardware.cream).padding(.horizontal, 10).frame(height: 30)
+        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10).frame(height: 30)
     }
 
     @ViewBuilder private var selectionMenu: some View {
@@ -277,11 +278,11 @@ struct AudioEditorView: View {
     private var snapMenu: some View {
         Menu { SnapMenuItems(selection: $model.snap, includeMain: false) } label: {
             VStack(spacing: 1) {
-                Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 3) {
                     Text(model.snap == .line || model.snap == .cell ? snapText : model.snap.label)
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.cream)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
             }
         }
@@ -302,7 +303,7 @@ struct AudioEditorView: View {
             Divider()
             Button { showImporter = true } label: { Label("Import Audio File…", systemImage: "square.and.arrow.down") }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
+            Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 40, height: 30).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
         }
     }
@@ -315,7 +316,7 @@ struct AudioEditorView: View {
     }
 
     private func key(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.capAmber, width: 40, height: 30, iconSize: 14) }
+        Button(action: action) { ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.accent, width: 40, height: 30, iconSize: 14) }
             .buttonStyle(.plain)
     }
 
@@ -340,7 +341,7 @@ struct AudioEditorView: View {
                 }
                 if model.showAutomation {
                     HStack(spacing: 0) {
-                        Text("VOL").font(Hardware.label(9)).foregroundStyle(Hardware.dim).frame(width: Self.scaleWidth, height: autoH).background(Hardware.panel)
+                        Text("VOL").font(Hardware.label(9)).foregroundStyle(Hardware.textSecondary).frame(width: Self.scaleWidth, height: autoH).background(Hardware.panel)
                         AutomationLaneView(track: track, width: w, startBeat: model.scrollBeats, pointsPerBeat: model.pointsPerBeat)
                             .frame(width: w, height: autoH).clipped()
                     }
@@ -375,6 +376,7 @@ struct AudioEditorView: View {
 // MARK: - Ruler (bars, cycle range; tap or drag to move the playhead)
 
 private struct AERuler: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     let width: CGFloat
     @EnvironmentObject var session: Session
@@ -403,7 +405,7 @@ private struct AERuler: View {
                 if isBar {
                     let bar = Int((b / bpb).rounded())
                     if Double(bar).truncatingRemainder(dividingBy: labelEvery) == 0 {
-                        ctx.draw(Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundColor(Hardware.cream),
+                        ctx.draw(Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundColor(Hardware.textPrimary),
                                  at: CGPoint(x: x + 4, y: 8), anchor: .leading)
                     }
                 }
@@ -422,6 +424,7 @@ private struct AERuler: View {
 // MARK: - Amplitude scale
 
 private struct AEScale: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     let stereo: Bool
     let height: CGFloat
@@ -437,7 +440,7 @@ private struct AEScale: View {
                 for f in [1.0, 0.5, 0.0, -0.5, -1.0] {
                     let y = mid - CGFloat(f) * (chH / 2 - 4)
                     ctx.fill(Path(CGRect(x: size.width - 6, y: y, width: 6, height: 1)), with: .color(Color.white.opacity(0.35)))
-                    ctx.draw(Text(label(f)).font(.system(size: 10, design: .monospaced)).foregroundColor(Hardware.dim),
+                    ctx.draw(Text(label(f)).font(.system(size: 10, design: .monospaced)).foregroundColor(Hardware.textSecondary),
                              at: CGPoint(x: size.width - 9, y: y), anchor: .trailing)
                 }
             }
@@ -457,6 +460,7 @@ private struct AEScale: View {
 // MARK: - The lane: regions, waveforms, tools
 
 private struct AELane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     @ObservedObject var model: AudioEditorModel
     let width: CGFloat
@@ -507,7 +511,7 @@ private struct AELane: View {
         // Time range (Select mode).
         if let r = model.range {
             Rectangle().fill(Color.white.opacity(0.16))
-                .overlay(Rectangle().strokeBorder(Hardware.cream.opacity(0.8), lineWidth: 1))
+                .overlay(Rectangle().strokeBorder(Hardware.textPrimary.opacity(0.8), lineWidth: 1))
                 .frame(width: max(1, x(r.upperBound) - x(r.lowerBound)), height: height)
                 .offset(x: x(r.lowerBound))
                 .allowsHitTesting(false)
@@ -516,7 +520,7 @@ private struct AELane: View {
         if mode == .split, let b = previewBeat {
             ZStack(alignment: .top) {
                 Rectangle().fill(Color.white).frame(width: 2, height: height)
-                Image(systemName: "scissors").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "scissors").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .padding(3).background(Circle().fill(Color.black.opacity(0.7)))
             }
             .offset(x: x(b) - 1)
@@ -526,10 +530,10 @@ private struct AELane: View {
         if mode == .stretch, let t = target, let b = previewBeat, b > t.startBeats {
             let f = (b - t.startBeats) / max(t.lengthBeats, 1e-9)
             ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.amber, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
                 Text(String(format: "×%.2f", f)).font(.system(size: 12, weight: .bold, design: .monospaced))
                     .foregroundStyle(Color.black).padding(.horizontal, 5).padding(.vertical, 2)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.amber)).padding(4)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent)).padding(4)
             }
             .frame(width: max(2, x(b) - x(t.startBeats)), height: height)
             .offset(x: x(t.startBeats))
@@ -539,8 +543,8 @@ private struct AELane: View {
         if mode == .copy {
             ForEach(originals) { o in
                 let s = session.audioSnap(o.startBeats + ghostDelta)
-                RoundedRectangle(cornerRadius: 3).fill(Hardware.cream.opacity(0.12))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.cream, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.textPrimary.opacity(0.12))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
                     .frame(width: max(2, CGFloat(o.lengthBeats * ppb)), height: height)
                     .offset(x: x(s))
                     .allowsHitTesting(false)
@@ -550,9 +554,9 @@ private struct AELane: View {
 
     private var emptyHint: some View {
         VStack(spacing: 8) {
-            Text("NO AUDIO ON THIS TRACK YET").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.cream)
+            Text("NO AUDIO ON THIS TRACK YET").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
             Text("Drag a file from the browser onto the track, record into it, or use … › Import Audio File.")
-                .font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
         }
         .frame(width: width, height: height)
         .allowsHitTesting(false)
@@ -690,6 +694,7 @@ private struct AELane: View {
 // MARK: - Grid behind the regions
 
 private struct AEGrid: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     let beatsPerBar: Double
 
@@ -714,6 +719,7 @@ private struct AEGrid: View {
 // MARK: - One region: name band and waveform (left / right), as it plays
 
 private struct AERegionView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let region: Region
     let trackColor: TrackColor
     let selected: Bool
@@ -756,7 +762,7 @@ private struct AERegionView: View {
             Canvas { ctx, size in draw(&ctx, size: size) }
                 .padding(.top, band)
         }
-        .overlay(Rectangle().strokeBorder(selected ? Hardware.cream : tint.opacity(0.8), lineWidth: selected ? 2 : 1))
+        .overlay(Rectangle().strokeBorder(selected ? Hardware.textPrimary : tint.opacity(0.8), lineWidth: selected ? 2 : 1))
         .allowsHitTesting(false)
     }
 
@@ -850,6 +856,7 @@ private struct AERegionView: View {
 // MARK: - Playhead and follow
 
 private struct AEPlayhead: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
@@ -869,6 +876,7 @@ private struct AEPlayhead: View {
 }
 
 private struct AEFollower: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var model: AudioEditorModel
     let visibleBeats: Double
     @EnvironmentObject var clock: DisplayClock

@@ -10,6 +10,7 @@ import SwiftUI
 // makes one and turns this channel's send up in one step, like Logic's send menu.
 
 struct SendsView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var renaming: UUID? = nil
     @State private var renameText = ""
@@ -22,7 +23,7 @@ struct SendsView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text(isSource ? "SENDS FROM \(channel?.name ?? "")" : "AUX RETURNS")
-                    .font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.cream)
+                    .font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.textPrimary)
                 Spacer()
                 if isSource, let id = channelID {
                     HardwareKey(title: "SEND TO NEW AUX", icon: "arrow.turn.down.right", height: 28, tint: Hardware.capBlue) { session.sendToNewAux(from: id) }
@@ -41,7 +42,7 @@ struct SendsView: View {
                             }
                             if session.project.buses.isEmpty {
                                 Text("No aux returns yet. Tap + NEW AUX, then put a reverb or delay in its AUDIO FX.")
-                                    .font(.system(size: 12)).foregroundStyle(Hardware.dim).padding(20)
+                                    .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(20)
                             }
                         }
                         .padding(14)
@@ -65,7 +66,7 @@ struct SendsView: View {
             // Return name + color
             HStack(spacing: 6) {
                 Circle().fill(bus.color.color).frame(width: 8, height: 8)
-                Text(bus.name).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(bus.name).font(.system(size: 12, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
                 Menu {
                     Button("Rename…") { renameText = bus.name; renaming = bus.id }
@@ -73,35 +74,35 @@ struct SendsView: View {
                     Divider()
                     Button("Remove aux", role: .destructive) { session.removeSendBus(bus.id) }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.dim).frame(width: 28, height: 24)
+                    Image(systemName: "ellipsis").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textSecondary).frame(width: 28, height: 24)
                 }
             }
             // This channel's send to the aux
             if let channel {
                 let pre = channel.sendPre.count > index ? channel.sendPre[index] : false
                 VStack(spacing: 4) {
-                    EngravedLabel(text: "SEND \(index + 1)", size: 8, color: Hardware.dim)
+                    EngravedLabel(text: "SEND \(index + 1)", size: 8, color: Hardware.textSecondary)
                     // Watches the channel's live values, so the knob turns and redraws as it is
                     // dragged (it used to read the level once and never move).
                     SendKnob(live: session.live(channel.id), channelID: channel.id, index: index)
                     HStack(spacing: 3) {
-                        SquareSwitch(title: "PRE", isOn: pre, onColor: Hardware.capAmber, width: 40, height: 20) { session.setSendPre(channel.id, index: index, true) }
-                        SquareSwitch(title: "POST", isOn: !pre, onColor: Hardware.capAmber, width: 44, height: 20) { session.setSendPre(channel.id, index: index, false) }
+                        SquareSwitch(title: "PRE", isOn: pre, onColor: Hardware.accent, width: 40, height: 20) { session.setSendPre(channel.id, index: index, true) }
+                        SquareSwitch(title: "POST", isOn: !pre, onColor: Hardware.accent, width: 44, height: 20) { session.setSendPre(channel.id, index: index, false) }
                     }
                 }
             } else {
-                Text("Select a track to set its send").font(.system(size: 10)).foregroundStyle(Hardware.dim).frame(height: 90)
+                Text("Select a track to set its send").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).frame(height: 90)
             }
             Rectangle().fill(Hardware.seam).frame(height: 1)
             // The aux return itself: its level, mute, and its own eight-slot rack.
             HStack(spacing: 6) {
-                EngravedLabel(text: "RETURN", size: 7, color: Hardware.dim)
+                EngravedLabel(text: "RETURN", size: 7, color: Hardware.textSecondary)
                 Text(String(format: "%.1f dB", busLive.faderDecibels)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.amber)
             }
             Slider(value: Binding(get: { LongFader.position(forDecibels: busLive.faderDecibels) },
                                   set: { session.setFader(bus.id, decibels: LongFader.decibels(forPosition: $0)) }),
                    in: 0...1, onEditingChanged: { editing in editing ? session.beginGesture() : session.endGesture(label: "Aux level") })
-                .tint(Hardware.capAmber).frame(width: 130)
+                .tint(Hardware.accent).frame(width: 130)
             HStack(spacing: 4) {
                 SquareSwitch(title: "M", isOn: busLive.mute, onColor: Hardware.capAmber, width: 30, height: 22) { session.setMute(bus.id, !busLive.mute) }
                 HardwareKey(title: "AUDIO FX \(bus.rack.loadedCount)/\(Rack.slotCount)", width: 104, height: 26, tint: Hardware.capBlue) {
@@ -115,10 +116,10 @@ struct SendsView: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(bus.rack.loaded.enumerated()), id: \.offset) { i, slot in
                     Text("\(i + 1). \(slot.displayName)\(slot.bypassed ? " (BYP)" : "")").font(.system(size: 9, design: .monospaced))
-                        .foregroundStyle(slot.bypassed ? Hardware.dim : Hardware.cream).lineLimit(1)
+                        .foregroundStyle(slot.bypassed ? Hardware.textSecondary : Hardware.textPrimary).lineLimit(1)
                 }
                 if bus.rack.loadedCount == 0 {
-                    Text("empty — add a reverb or delay").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    Text("empty — add a reverb or delay").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
             }
             .frame(width: 150, alignment: .leading)
@@ -135,6 +136,7 @@ struct SendsView: View {
 
 /// One channel's send to one aux, observing the channel's live values.
 private struct SendKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ChannelLive
     let channelID: UUID
     let index: Int

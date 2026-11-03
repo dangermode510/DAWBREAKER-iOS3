@@ -26,6 +26,9 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
+        "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
+        "Colour palette: dB scales, waveforms, selected rows, keyboard focus ring and disabled controls readable in every palette; device Light/Dark switch keeps the chosen palette",
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
         "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
@@ -240,6 +243,10 @@ enum SelfTest {
         let mutedPeak = engine.offlinePeak(frames: 48000, measureFrom: 24000)
         check(mutedPeak < 0.001, String(format: "muted track must be silent (got %.4f)", mutedPeak))
 
+        // Colour palettes (Settings › Appearance): spec tokens, fallback, contrast, stacking.
+        let paletteFailures = PaletteSelfTest.failures()
+        check(paletteFailures.isEmpty, paletteFailures.joined(separator: "; "))
+
         regressions(check)
         return report
     }
@@ -426,6 +433,21 @@ enum SelfTest {
         defer { try? FileManager.default.removeItem(at: folder) }
         let engine = AudioEngine()
         let s = Session(engine: engine, store: ProjectStore(root: folder))
+
+        // Switching the colour palette is not an edit: no undo step, no project change, the
+        // saved choice is the stable ID, and the user's own choice is put back afterwards.
+        do {
+            let store = PaletteStore.shared
+            let before = store.paletteID
+            let trackCount = s.project.tracks.count
+            for id in PaletteID.allCases {
+                store.select(id)
+                check(ColorPalette.current.id == id && UserDefaults.standard.string(forKey: PaletteStore.storageKey) == id.rawValue,
+                      "PALETTE: selecting \(id.name) must recolour at once and save the stable ID")
+            }
+            check(!s.history.canUndo && s.project.tracks.count == trackCount, "PALETTE: a palette switch must not write into the project's undo history")
+            store.select(before)
+        }
 
         // Clip moved by a drag plays where it was dropped.
         var t = Track(name: "M", kind: .midi)

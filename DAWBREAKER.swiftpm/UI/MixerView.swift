@@ -10,6 +10,7 @@ import SwiftUI
 // for the inspector: input trim, monitor mode, rename, TEST SIGNAL.
 
 struct MixerView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     /// Collapses trim → automation mode on every strip so the faders run long (user's call).
@@ -23,10 +24,10 @@ struct MixerView: View {
             // Tracks and faders only (user): the Efx Rack is its own floating window
             // (UI/RackPopupWindow.swift), opened from each strip's RACK key.
             HStack(spacing: 8) {
-                Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.dim)
-                SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.capAmber, width: 40, height: 18) { session.meterPoint = .pre }
-                SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.capAmber, width: 44, height: 18) { session.meterPoint = .post }
-                SquareSwitch(title: collapsed ? "▼ CHANNEL" : "▲ COLLAPSE", isOn: collapsed, onColor: Hardware.capAmber, width: 84, height: 18) {
+                Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.accent, width: 40, height: 18) { session.meterPoint = .pre }
+                SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.accent, width: 44, height: 18) { session.meterPoint = .post }
+                SquareSwitch(title: collapsed ? "▼ CHANNEL" : "▲ COLLAPSE", isOn: collapsed, onColor: Hardware.accent, width: 84, height: 18) {
                     withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
                 }
                 Spacer()
@@ -81,6 +82,7 @@ struct MixerView: View {
 // MARK: - A channel strip
 
 struct ChannelStripView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -94,6 +96,7 @@ struct ChannelStripView: View {
 }
 
 private struct StripBody: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
     @ObservedObject var meter: ChannelMeter
@@ -112,7 +115,7 @@ private struct StripBody: View {
             Button { showInspector = true } label: {
                 Text(live.name)
                     .font(Hardware.label(11))
-                    .foregroundStyle(live.testSignalOn ? Hardware.amber : Hardware.cream)
+                    .foregroundStyle(live.testSignalOn ? Hardware.amber : Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
                     .frame(height: 20)
@@ -121,6 +124,7 @@ private struct StripBody: View {
             .popover(isPresented: $showInspector) {
                 TrackInspectorView(channelID: channelID)
                     .environmentObject(session)
+                    .paletteScene()
             }
 
             // Green: MIDI FX (before the instrument). Blue: AUDIO FX (the eight inserts).
@@ -190,7 +194,7 @@ private struct StripBody: View {
                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Fader") }
                 )
             }
-            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.dim)
+            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.textSecondary)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 8)
@@ -199,7 +203,7 @@ private struct StripBody: View {
             PanelBackground(fill: Hardware.strip)
                 .overlay(
                     RoundedRectangle(cornerRadius: 3)
-                        .strokeBorder(isSelected ? Hardware.capAmber.opacity(0.9) : .clear, lineWidth: 1.5)
+                        .strokeBorder(isSelected ? Hardware.accent.opacity(0.9) : .clear, lineWidth: 1.5)
                 )
         )
         .contentShape(Rectangle())
@@ -210,6 +214,7 @@ private struct StripBody: View {
 // MARK: - Master
 
 struct MasterStripView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -221,6 +226,7 @@ struct MasterStripView: View {
 }
 
 private struct MasterBody: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
     @ObservedObject var meter: ChannelMeter
@@ -233,7 +239,7 @@ private struct MasterBody: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("MASTER").font(Hardware.label(11)).foregroundStyle(Hardware.cream).frame(height: 20)
+            Text("MASTER").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary).frame(height: 20)
             HStack(spacing: 6) {
                 VUMeterView(meter: meter, caption: "L").frame(width: 92, height: 62)
                 VUMeterView(meter: meter, caption: "R").frame(width: 92, height: 62)
@@ -254,7 +260,7 @@ private struct MasterBody: View {
                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master fader") }
                 )
             }
-            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.dim)
+            EngravedLabel(text: live.faderDecibels <= -119 ? "-inf" : String(format: "%+.1f", live.faderDecibels), size: 8, color: Hardware.textSecondary)
         }
         .padding(10)
         .frame(width: 220)
@@ -266,6 +272,7 @@ private struct MasterBody: View {
 // MARK: - Add track
 
 private struct AddTrackStrip: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     var body: some View {
         VStack(spacing: 10) {
@@ -283,6 +290,7 @@ private struct AddTrackStrip: View {
 // MARK: - Track inspector (tap the name)
 
 struct TrackInspectorView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @EnvironmentObject var session: Session
     @State private var name = ""
@@ -308,6 +316,7 @@ struct TrackInspectorView: View {
     }
 
     private struct InspectorBody: View {
+        @PaletteWatch() private var paletteWatch: ColorPalette
         let channelID: UUID
         @ObservedObject var live: ChannelLive
         @Binding var name: String
@@ -319,10 +328,10 @@ struct TrackInspectorView: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    EngravedLabel(text: "TRACK", size: 9, color: Hardware.dim)
+                    EngravedLabel(text: "TRACK", size: 9, color: Hardware.textSecondary)
                     TextField("Name", text: $name, onCommit: { session.rename(channelID, name) })
                         .font(Hardware.readout(14))
-                        .foregroundStyle(Hardware.cream)
+                        .foregroundStyle(Hardware.textPrimary)
                         .textFieldStyle(.plain)
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass))
@@ -343,13 +352,13 @@ struct TrackInspectorView: View {
                             }
                         }
                         Text("Monitoring hardware arrives with recording (Milestone 4).")
-                            .font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                            .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
                 Divider().background(Hardware.seam)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        EngravedLabel(text: "TEST SIGNAL", size: 9, color: toneOn ? Hardware.amber : Hardware.cream)
+                        EngravedLabel(text: "TEST SIGNAL", size: 9, color: toneOn ? Hardware.amber : Hardware.textPrimary)
                         Spacer()
                         SquareSwitch(title: toneOn ? "ON" : "OFF", isOn: toneOn, onColor: Hardware.capAmber, width: 44) {
                             toneOn.toggle()
@@ -357,7 +366,7 @@ struct TrackInspectorView: View {
                         }
                     }
                     Text("A labelled sine for checking the signal path before recording exists. It is not a sound source for your mix and is saved as a test signal, nothing else.")
-                        .font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                        .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     HStack(spacing: 18) {
                         HardwareKnob(value: Binding(get: { toneHz }, set: { toneHz = $0; pushTone() }), spec: TrackInspectorView.hzSpec, cap: Hardware.capAmber, diameter: 34,
                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Test signal") })
@@ -396,6 +405,7 @@ struct TrackInspectorView: View {
 /// zero, and a zero-size frame pushed the strips down under the bottom toolbar. There's no
 /// lower limit now (it used to stop at 40 %, which let tall content spill out).
 struct FitToHeight<Content: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let available: CGFloat
     @ViewBuilder let content: Content
     @State private var natural: CGSize = .zero
@@ -423,6 +433,7 @@ struct FitToHeight<Content: View>: View {
 /// Draws its content at a fixed scale (labels, knobs, faders and meters all grow together)
 /// and takes the scaled size in layout, so scroll views scroll the real footprint.
 struct FixedScale<Content: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let scale: CGFloat
     @ViewBuilder let content: Content
     @State private var natural: CGSize = .zero

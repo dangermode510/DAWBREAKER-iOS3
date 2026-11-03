@@ -10,6 +10,7 @@ import SwiftUI
 // a knob here, a MIDI assignment and a preset all point at the same ParameterID.
 
 struct ModuleFace500: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
     let parameters: [ParameterSpec]
     let categoryLabel: String
@@ -68,9 +69,9 @@ struct ModuleFace500: View {
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Rectangle().fill(tint).frame(width: 4, height: 14)
-                Text(categoryLabel).font(Hardware.label(7)).kerning(1).foregroundStyle(Hardware.dim)
+                Text(categoryLabel).font(Hardware.label(7)).kerning(1).foregroundStyle(Hardware.textSecondary)
                 Spacer()
-                Text("DANGER AUDIO").font(Hardware.label(6)).kerning(1).foregroundStyle(Hardware.dim.opacity(0.7))
+                Text("DANGER AUDIO").font(Hardware.label(6)).kerning(1).foregroundStyle(Hardware.textSecondary.opacity(0.7))
             }
             HStack(alignment: .top, spacing: 10) {
                 if showsLevel {
@@ -145,13 +146,14 @@ struct ModuleFace500: View {
         case .modulation: return Hardware.capGreen
         case .pitch: return Color(red: 0.85, green: 0.45, blue: 0.18)
         case .imaging: return Color(red: 0.75, green: 0.70, blue: 0.30)
-        case .utility: return Hardware.dim
+        case .utility: return Hardware.textSecondary
         }
     }
 }
 
 /// A stepped selector (ratio, mode, sync) that cycles with a tap and offers the list on long press.
 struct ParameterSelector: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let tint: Color
@@ -178,6 +180,7 @@ struct ParameterSelector: View {
 
 /// Gain-reduction lamp column for dynamics modules (0 at the top, more reduction lights downward).
 struct GainReductionLamp: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ModuleMeter
     private static let steps: [Double] = [1, 3, 6, 10, 15, 20]
     var body: some View {
@@ -193,6 +196,7 @@ struct GainReductionLamp: View {
 
 /// Note name and cents from a pitch tracker's telemetry (TUNE, TUNER).
 struct PitchReadout: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ModuleMeter
     var body: some View {
         let hz = meter.detectedHz
@@ -202,27 +206,28 @@ struct PitchReadout: View {
         let cents = hz > 0 ? Int(((midi - Double(nearest)) * 100).rounded()) : 0
         let name = hz > 0 ? "\(MusicalKey.noteNames[((nearest % 12) + 12) % 12])\(nearest / 12 - 1)" : "—"
         HStack(spacing: 10) {
-            Text(name).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundStyle(hz > 0 ? Hardware.ledGreen : Hardware.dim)
+            Text(name).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundStyle(hz > 0 ? Hardware.ledGreen : Hardware.textSecondary)
                 .frame(width: 70, alignment: .leading)
             ZStack {
-                Capsule().fill(Hardware.rail).frame(height: 10)
-                Rectangle().fill(Hardware.dim).frame(width: 1, height: 14)
+                Capsule().fill(Hardware.Art.rail).frame(height: 10)
+                Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: 14)
                 Circle().fill(abs(cents) <= 5 ? Hardware.ledGreen : Hardware.ledYellow).frame(width: 10, height: 10)
                     .offset(x: CGFloat(max(-50, min(50, cents))) * 1.2)
                     .opacity(hz > 0 ? 1 : 0)
             }
             .frame(width: 130)
-            Text(hz > 0 ? String(format: "%+d¢  %.1f Hz", cents, hz) : "no signal").font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.dim)
+            Text(hz > 0 ? String(format: "%+d¢  %.1f Hz", cents, hz) : "no signal").font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                 .frame(width: 110, alignment: .leading)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
     }
 }
 
 // MARK: - REEL: two reels that turn with the transport
 
 struct ReelFace: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var meter: ModuleMeter
     let ips: Int
@@ -233,9 +238,9 @@ struct ReelFace: View {
             HStack(spacing: 18) {
                 reel(angle: t * 120 * speed, fill: 0.72)
                 VStack(spacing: 3) {
-                    Rectangle().fill(Hardware.dim).frame(width: 46, height: 2)
-                    Text(clock.transport.playing ? "ROLLING" : "STOP").font(Hardware.label(7)).kerning(1).foregroundStyle(clock.transport.playing ? Hardware.ledGreen : Hardware.dim)
-                    Rectangle().fill(Hardware.dim).frame(width: 46, height: 2)
+                    Rectangle().fill(Hardware.textSecondary).frame(width: 46, height: 2)
+                    Text(clock.transport.playing ? "ROLLING" : "STOP").font(Hardware.label(7)).kerning(1).foregroundStyle(clock.transport.playing ? Hardware.ledGreen : Hardware.textSecondary)
+                    Rectangle().fill(Hardware.textSecondary).frame(width: 46, height: 2)
                 }
                 reel(angle: t * 120 * speed * 1.25, fill: 0.5)
             }
@@ -247,11 +252,11 @@ struct ReelFace: View {
             Circle().fill(Color(red: 0.32, green: 0.25, blue: 0.18)).frame(width: 54 * fill + 14, height: 54 * fill + 14)   // tape pack
             Circle().fill(Hardware.capBlack).frame(width: 54, height: 54).opacity(0.001)
             ZStack {
-                Circle().stroke(Hardware.dim, lineWidth: 2).frame(width: 54, height: 54)
+                Circle().stroke(Hardware.textSecondary, lineWidth: 2).frame(width: 54, height: 54)
                 ForEach(0..<3, id: \.self) { k in
-                    Capsule().fill(Hardware.cream).frame(width: 6, height: 20).offset(y: -16).rotationEffect(.degrees(Double(k) * 120))
+                    Capsule().fill(Hardware.textPrimary).frame(width: 6, height: 20).offset(y: -16).rotationEffect(.degrees(Double(k) * 120))
                 }
-                Circle().fill(Hardware.cream).frame(width: 10, height: 10)
+                Circle().fill(Hardware.textPrimary).frame(width: 10, height: 10)
             }
             .rotationEffect(.degrees(angle))
         }
@@ -262,6 +267,7 @@ struct ReelFace: View {
 // MARK: - SCOPE: waveform / spectrum / Lissajous from the module's buffer
 
 struct ScopeFace: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let module: ScopeModule
     let mode: Int
     @EnvironmentObject var clock: DisplayClock
@@ -271,12 +277,12 @@ struct ScopeFace: View {
     var body: some View {
         TimelineView(.animation) { _ in
             Canvas { ctx, size in
-                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.glass))
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.Art.glass))
                 // Graticule
                 for k in 1..<4 {
                     let y = size.height * CGFloat(k) / 4, x = size.width * CGFloat(k) / 4
-                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Hardware.dim.opacity(0.25)), lineWidth: 0.5)
-                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Hardware.dim.opacity(0.25)), lineWidth: 0.5)
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Hardware.textSecondary.opacity(0.25)), lineWidth: 0.5)
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Hardware.textSecondary.opacity(0.25)), lineWidth: 0.5)
                 }
                 switch mode {
                 case 1:

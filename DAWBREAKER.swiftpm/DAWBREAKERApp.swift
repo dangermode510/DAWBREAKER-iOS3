@@ -39,7 +39,9 @@ struct DAWBREAKERApp: App {
             RootView()
                 .environmentObject(core.session)
                 .environmentObject(core.clock)
-                .preferredColorScheme(.dark)
+                // The selected colour palette (Settings › Appearance), injected into this
+                // scene; every new window (scene) gets the same call, so all windows match.
+                .paletteScene()
                 .statusBarHidden(true)
                 .persistentSystemOverlays(.hidden)
         }

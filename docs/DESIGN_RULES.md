@@ -86,3 +86,30 @@ DAWBREAKER is a professional app built for touch, so it combines three approache
 - [ ] Do the controls look and move like the hardware they stand for, while the chrome stays flat?
 - [ ] Does it fit and stay fully usable at every panel size, collapsing rather than clipping?
 - [ ] Does it only show what the current task needs?
+
+---
+
+## Colour palettes and semantic roles (added 2026-11-03, from Tyrone's palette brief)
+
+Settings › Appearance › Color Palette offers **Studio Black** (default), **Graphite** and **Midnight Blue**. One design, three colourings: typography, spacing, shapes, icons, light direction, layouts and touch targets are identical in all three. The source of truth is `DAWBREAKER.swiftpm/UI/Palette.swift`.
+
+| Role | Studio Black | Graphite | Midnight Blue | Use it for |
+|---|---|---|---|---|
+| Canvas | #0E0E10 | #252528 | #0D1423 | The workspace behind everything (timeline, behind strips) |
+| Panel | #1C1C1E | #333337 | #182235 | Strips, docks, bars, side panels |
+| Popover | #252529 | #404045 | #202D44 | Menus, popovers, sheets, floating windows, modal cards |
+| Control | #303035 | #505058 | #2C3C56 | Raised keys, caps, rows, toggles |
+| Recessed well | #08080A | #19191C | #080E18 | Lanes, fader slots, meter glass, LCDs, text fields |
+| Accent | #4DA3FF | #FF9A60 | #64D9C3 | Navigation, selection, focus — nothing else |
+
+Shared in every palette: primary text #F3F4F6, secondary text #B6BAC3, near-black ink (#0A0B0D) on filled accent buttons.
+
+**The rule for every screen, now and later**
+- App-owned panels, rows, keys, toggles, faders, focused fields, disabled states and modal backdrops take their colour from a role: `Hardware.surround / panel / popover / control / rail (well) / glass / accent / accentInk / textPrimary / textSecondary / textDisabled / selection / backdrop`, or `ColorPalette` directly. Never write a literal grey for a surface.
+- Every new app-owned `View` carries `@PaletteWatch() private var paletteWatch: ColorPalette` so it recolours in place. Every separately hosted view (sheet, popover, full-screen cover, floating window, a new scene) ends with `.paletteScene()`.
+- Fixed, never from the palette: track and region colours (the project's), Record red, meter thresholds and overload red, the playhead, the fader index line, Solo / Mute / Arm lamp colours, the orange DAWBREAKER mark, approved plug-in and tape-machine artwork (`Hardware.Art`, `Hardware.cream`, `Hardware.dim`), OS file pickers, share sheets, permission prompts and third-party AUv3 views.
+- Material is matte with subtly raised controls. Dials, caps and pressed keys get one restrained upper-left highlight and a short lower-right shadow (`PaletteRaised`). Lists, waveforms, grids and numeric displays stay crisp and flat.
+- Selection uses the accent (outline or fill with ink); keyboard focus is a separate 2 pt accent ring (`.paletteFocusRing`); a checked row in an app-drawn list gets a checkmark and a 3 pt accent edge (`.paletteChecked`) plus the accessibility selected trait.
+- Modal backdrops use `Hardware.backdrop` (black 62 %) and cards use the popover role, so colourful clips behind never fight the labels.
+- Secondary text belongs on surfaces (≥ 4.5:1); put primary text on controls. The self-test checks these contrasts for every palette.
+- Changing the palette is never an edit: no undo step, no engine rebuild, no autosave, no view identity reset.

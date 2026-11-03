@@ -194,7 +194,7 @@ struct PrismEQFace: View {
             PrismBandChips(model: model)
             PrismBandEditor(model: model)
         }
-        .background(Hardware.surround)
+        .background(Hardware.Art.surround)
         .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
         .onDisappear { model.endGesture() }
         .onReceive(tick) { _ in
@@ -557,7 +557,7 @@ private struct PrismBandChips: View {
                             if b.dynamic && b.shape.hasGain { Text("DYN").font(Hardware.label(8)).foregroundStyle(Hardware.amber) }
                         }
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(sel ? Hardware.panelLight : Hardware.panel))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(sel ? Hardware.Art.panelLight : Hardware.Art.panel))
                         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(sel ? PrismPalette.color(i) : Color.clear, lineWidth: 1.5))
                     }
                     .buttonStyle(.plain)
@@ -609,7 +609,7 @@ private struct PrismBandEditor: View {
         }
         .frame(height: 104)
         .frame(maxWidth: .infinity)
-        .background(Hardware.panel)
+        .background(Hardware.Art.panel)
     }
 
     @ViewBuilder
@@ -634,7 +634,7 @@ private struct PrismBandEditor: View {
                             Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
                         }
                         .padding(.horizontal, 8).padding(.vertical, 6)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
                     }
                     if b.shape.hasSlope {
                         Menu {
@@ -647,7 +647,7 @@ private struct PrismBandEditor: View {
                                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
                             }
                             .padding(.horizontal, 8).padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
                         }
                     }
                     PrismSegment(title: nil, options: PrismPlacement.allCases.map(\.short), selected: b.placement.rawValue) { v in
@@ -689,7 +689,7 @@ private struct PrismBandEditor: View {
                     }
                     .foregroundStyle(Hardware.ledRed)
                     .frame(width: 56, height: 52)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.glass))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Art.glass))
                 }
                 .buttonStyle(.plain)
             }
@@ -710,7 +710,7 @@ private struct PrismSoloButton: View {
         }
         .foregroundStyle(on ? Color.black : Hardware.amber)
         .frame(width: 66, height: 52)
-        .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.amber : Hardware.glass))
+        .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.amber : Hardware.Art.glass))
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in model.setSolo(band) }
             .onEnded { _ in model.setSolo(nil) })
@@ -748,7 +748,7 @@ struct PrismDial: View {
         let t = norm(value)
         VStack(spacing: 3) {
             ZStack {
-                Circle().fill(Hardware.glass)
+                Circle().fill(Hardware.Art.glass)
                 Circle().trim(from: 0.125, to: 0.875).stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .rotationEffect(.degrees(90))
                 Circle().trim(from: 0.125, to: 0.125 + 0.75 * t).stroke(color, style: StrokeStyle(lineWidth: 4, lineCap: .round))
@@ -790,7 +790,7 @@ private struct PrismSegment: View {
                         Text(options[k]).font(Hardware.label(9))
                             .foregroundStyle(k == selected ? Color.black.opacity(0.85) : Hardware.cream)
                             .frame(minWidth: 26).padding(.horizontal, 5).padding(.vertical, 5)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(k == selected ? Hardware.amber : Hardware.glass))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(k == selected ? Hardware.amber : Hardware.Art.glass))
                     }
                     .buttonStyle(.plain)
                 }
@@ -811,7 +811,7 @@ private struct PrismToggle: View {
                 Text(title).font(Hardware.label(9)).foregroundStyle(Hardware.cream)
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
         }
         .buttonStyle(.plain)
     }

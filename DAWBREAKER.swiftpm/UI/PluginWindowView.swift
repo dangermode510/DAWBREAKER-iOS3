@@ -9,6 +9,7 @@ import UIKit
 // open or closed; the window only ever talks to the unit's parameters.
 
 struct PluginWindowView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
     /// True when this is the full-screen copy (⤡ returns to the dock).
     var fullScreen = false
@@ -22,16 +23,16 @@ struct PluginWindowView: View {
         let stockName = session.stockDescriptor(for: instanceID)?.displayName ?? module?.displayName ?? midiModule?.displayName
         VStack(spacing: 0) {
             HStack {
-                Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(1)
-                EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.dim)
+                Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).kerning(1)
+                EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
                 Button { session.togglePluginWindowFullScreen() } label: {
                     Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 17, weight: .heavy))
-                        .foregroundStyle(Hardware.cream)
-                        .frame(width: 52, height: 40)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.panelLight))
+                        .foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 52, height: 44)
+                        .background(PaletteRaised(corner: 5))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fullScreen ? "Back to the Plug-ins dock" : "Full screen")
@@ -40,14 +41,14 @@ struct PluginWindowView: View {
                         Image(systemName: "chevron.left").font(.system(size: 15, weight: .heavy))
                         Text("PLUG-INS").font(Hardware.label(12))
                     }
-                    .foregroundStyle(Color.black.opacity(0.85))
-                    .frame(width: 110, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.amber))
+                    .foregroundStyle(Hardware.accentInk)
+                    .frame(width: 110, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.accent))
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
-            .background(Hardware.rail)
+            .background(Hardware.panel)   // the window frame follows the palette; the face inside does not
             if let stock {
                 stock.makeFace()
                     .background(Color.black)
@@ -74,7 +75,7 @@ struct PluginWindowView: View {
                 VStack(spacing: 8) {
                     Spacer()
                     Text(unit?.state.label ?? "NOT LOADED").font(Hardware.label(12)).foregroundStyle(Hardware.amber)
-                    Text("The plug-in's window opens once it reports READY.").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                    Text("The plug-in's window opens once it reports READY.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -90,6 +91,9 @@ private struct AUViewControllerHost: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let container = UIViewController()
         container.view.backgroundColor = .black
+        // Third-party AUv3 content keeps its native presentation: stop the app's palette
+        // accent (window tint) from reaching the extension's own controls.
+        container.view.tintColor = .systemBlue
         let placeholder = UILabel()
         placeholder.text = "Loading plug-in view…"
         placeholder.textColor = .lightGray

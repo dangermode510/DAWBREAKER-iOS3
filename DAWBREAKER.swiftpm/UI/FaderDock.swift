@@ -10,6 +10,7 @@ import SwiftUI
 // Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
 
 struct FaderDock: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -20,14 +21,14 @@ struct FaderDock: View {
                 DockBody(channelID: id, live: session.live(id), meter: clock.meter(id))
             } else {
                 Spacer()
-                Text("SELECT\nA TRACK").font(.system(size: 9, weight: .bold)).multilineTextAlignment(.center).foregroundStyle(Hardware.dim)
+                Text("SELECT\nA TRACK").font(.system(size: 9, weight: .bold)).multilineTextAlignment(.center).foregroundStyle(Hardware.textSecondary)
                 Spacer()
             }
         }
         .frame(maxHeight: .infinity)
         .background(
             ZStack {
-                LinearGradient(colors: [Color(red: 0.17, green: 0.175, blue: 0.19), Color(red: 0.10, green: 0.105, blue: 0.12)], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)
                 VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(3)
             }
         )
@@ -35,6 +36,7 @@ struct FaderDock: View {
     }
 
     private struct DockBody: View {
+        @PaletteWatch() private var paletteWatch: ColorPalette
         let channelID: UUID
         @ObservedObject var live: ChannelLive
         @ObservedObject var meter: ChannelMeter
@@ -42,7 +44,7 @@ struct FaderDock: View {
 
         var body: some View {
             VStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(.white).frame(width: 40, height: 30)
+                Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary).frame(width: 40, height: 30)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.4)))
                     .padding(.top, 14)
                 Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Analog.cream).lineLimit(1).frame(width: 56)
@@ -74,6 +76,7 @@ struct FaderDock: View {
 
 /// Brushed-silver inset track, recessed slot, scale, ribbed ivory cap; a thin meter beside it.
 struct DockFader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     @ObservedObject var meter: ChannelMeter
     var onBegin: () -> Void = {}
@@ -87,15 +90,15 @@ struct DockFader: View {
             let travel = h - capH
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .top) {
-                // Brushed silver inset
+                // Recessed inset (palette well), crisp flat scale ticks
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: [Color(red: 0.72, green: 0.73, blue: 0.74), Color(red: 0.55, green: 0.56, blue: 0.58), Color(red: 0.68, green: 0.69, blue: 0.70)], startPoint: .leading, endPoint: .trailing))
+                    .fill(Hardware.rail)
                     .frame(width: 30)
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6)))
                 // Scale ticks
                 VStack(spacing: 0) {
                     ForEach(0..<18, id: \.self) { i in
-                        Rectangle().fill(Color.black.opacity(0.5)).frame(width: i % 3 == 0 ? 22 : 12, height: 1)
+                        Rectangle().fill(Hardware.textSecondary.opacity(0.55)).frame(width: i % 3 == 0 ? 22 : 12, height: 1)
                         Spacer(minLength: 0)
                     }
                 }
@@ -127,6 +130,7 @@ struct DockFader: View {
 /// The green ring around a pan knob: from 12 o'clock (centre) round to where the pan points,
 /// left or right, so how far it is panned reads at a glance (Logic for iPad).
 struct PanArc: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let pan: Double          // -1 … +1
     let diameter: CGFloat
     /// The knob turns ±135° from the top; the arc follows it.

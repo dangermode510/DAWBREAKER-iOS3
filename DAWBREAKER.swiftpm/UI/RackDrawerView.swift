@@ -15,6 +15,7 @@ import UIKit
 // Closing the drawer changes nothing in the audio.
 
 struct RackDrawerView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -49,7 +50,7 @@ struct RackDrawerView: View {
             HStack {
                 Text(isMidi ? "MIDI FX run before the instrument. Each track keeps its own chain."
                             : "AUDIO FX run after the instrument or recording. Each track keeps its own chain.")
-                    .font(.system(size: 10)).foregroundStyle(Hardware.dim)
+                    .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                 Spacer()
                 if let m = fullMessage {
                     Text(m).font(Hardware.label(9)).foregroundStyle(Hardware.amber)
@@ -66,6 +67,7 @@ struct RackDrawerView: View {
                 showBrowser = false
             }
             .environmentObject(session)
+            .paletteScene()
         }
         .alert("Save chain as", isPresented: $showChainSave) {
             TextField("Name", text: $chainNameEntry)
@@ -113,7 +115,7 @@ struct RackDrawerView: View {
         HStack(spacing: 14) {
             Text("\(track?.name ?? "") / \(section.rawValue)")
                 .font(.system(size: 18, weight: .bold, design: .monospaced))
-                .foregroundStyle(Hardware.cream)
+                .foregroundStyle(Hardware.textPrimary)
                 .kerning(1.5)
             if track?.supportsInstrument == true {
                 HStack(spacing: 4) {
@@ -123,7 +125,7 @@ struct RackDrawerView: View {
             }
             Spacer()
             Text("\(loadedCount) / 8 \(isMidi ? "MIDI FX" : "EFFECTS")")
-                .font(Hardware.label(11)).foregroundStyle(Hardware.cream).kerning(1)
+                .font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary).kerning(1)
             Spacer()
             if !isMidi {
                 SquareSwitch(title: "CHAIN BYPASS", isOn: track?.rack.chainBypassed ?? false, onColor: Hardware.capAmber, width: 100) {
@@ -152,15 +154,15 @@ struct RackDrawerView: View {
                     Button("Clear rack", role: .destructive) { session.clearRack(channelID: channelID) }
                 } label: {
                     HStack {
-                        Text(track?.rack.chainPresetName ?? "DEFAULT").font(Hardware.label(10)).foregroundStyle(Hardware.cream)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+                        Text(track?.rack.chainPresetName ?? "DEFAULT").font(Hardware.label(10)).foregroundStyle(Hardware.textPrimary)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                     }
                     .padding(.horizontal, 10).frame(width: 200, height: 26)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.bevel)))
                 }
             }
             Button { session.closeRack() } label: {
-                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.cream)
+                Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 52, height: 34)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
             }
@@ -178,8 +180,8 @@ struct RackDrawerView: View {
         return HStack(spacing: 12) {
             EngravedLabel(text: "INSTRUMENT", size: 9, color: Hardware.amber)
             if let inst {
-                Text(inst.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream)
-                EngravedLabel(text: inst.source.companyName.uppercased(), size: 8, color: Hardware.dim)
+                Text(inst.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                EngravedLabel(text: inst.source.companyName.uppercased(), size: 8, color: Hardware.textSecondary)
                 if inst.source.isExternal { PluginStateBadge(unit: unit) } else { EngravedLabel(text: "BUILT IN", size: 8, color: Hardware.ledGreen) }
                 InstrumentLamp(meter: clock.meter(module: inst.instanceID))
                 Spacer()
@@ -190,7 +192,7 @@ struct RackDrawerView: View {
                 HardwareKey(title: "REMOVE", icon: "trash", height: 24) { session.setInstrument(nil, channelID: channelID) }
             } else {
                 Text("No instrument. MIDI tracks sound through the instrument loaded here; audio tracks usually leave it empty.")
-                    .font(.system(size: 10)).foregroundStyle(Hardware.dim)
+                    .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                 Spacer()
                 HardwareKey(title: "ADD INSTRUMENT", icon: "plus", height: 24) { openBrowser(kind: .instrument, slot: nil) }
             }
@@ -208,7 +210,7 @@ struct RackDrawerView: View {
             HStack {
                 Text("DRAG TO REORDER — SIGNAL FLOWS 1 → 8").font(Hardware.label(8)).foregroundStyle(Hardware.amber)
                 Spacer()
-                HardwareKey(title: "DONE", height: 22, tint: Hardware.capAmber) { withAnimation { reordering = false; wiggle = false } }
+                HardwareKey(title: "DONE", height: 22, tint: Hardware.accent) { withAnimation { reordering = false; wiggle = false } }
             }
             .padding(.horizontal, 12)
         }
@@ -267,12 +269,12 @@ struct RackDrawerView: View {
             Spacer(minLength: 0)
             if let slot {
                 Text(slot.name).font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(slot.bypassed ? Hardware.dim : Hardware.cream)
+                    .foregroundStyle(slot.bypassed ? Hardware.textSecondary : Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                EngravedLabel(text: slot.company.uppercased(), size: 7, color: Hardware.dim)
+                EngravedLabel(text: slot.company.uppercased(), size: 7, color: Hardware.textSecondary)
             } else {
-                Image(systemName: "plus.circle").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.cream.opacity(0.8))
-                EngravedLabel(text: "EMPTY", size: 8, color: Hardware.dim)
+                Image(systemName: "plus.circle").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.textPrimary.opacity(0.8))
+                EngravedLabel(text: "EMPTY", size: 8, color: Hardware.textSecondary)
             }
             Spacer(minLength: 0)
         }
@@ -282,7 +284,7 @@ struct RackDrawerView: View {
         .background(
             PanelBackground(fill: isSelected ? Hardware.panelLight : Hardware.panel)
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(
-                    isDropTarget ? Hardware.capAmber : (isSelected ? sectionColor.opacity(0.9) : sectionColor.opacity(0.25)), lineWidth: 1.5))
+                    isDropTarget ? Hardware.accent : (isSelected ? sectionColor.opacity(0.9) : sectionColor.opacity(0.25)), lineWidth: 1.5))
         )
         .opacity(dragFrom == i ? 0.92 : 1)
         .contentShape(Rectangle())
@@ -305,7 +307,7 @@ struct RackDrawerView: View {
             // Empty bays show ⋯ too while a plug-in of this kind is copied (Paste).
             if (slot != nil || session.canPaste(isMidi ? .midiEffect : .audioEffect)) && !reordering {
                 Menu { slotMenu(i, slot) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream).frame(width: 30, height: 24)
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 30, height: 24)
                 }
             }
         }
@@ -447,7 +449,7 @@ struct RackDrawerView: View {
                                     .frame(width: faceWidth(at: index, height: h), height: h + 96)
                                     .allowsHitTesting(!reordering)
                             }
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.capAmber, lineWidth: dragTo == index && dragFrom != nil && dragFrom != index ? 2 : 0))
+                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.accent, lineWidth: dragTo == index && dragFrom != nil && dragFrom != index ? 2 : 0))
                             .rotationEffect(.degrees(reordering && summary(index) != nil && dragFrom != index ? (wiggle ? 0.6 : -0.6) : 0))
                             .animation(reordering ? .easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(Double(index) * 0.02) : .default, value: wiggle)
                             .offset(x: dragFrom == index ? dragX : 0)
@@ -466,7 +468,7 @@ struct RackDrawerView: View {
                     if reordering {
                         HStack(spacing: 8) {
                             Text("DRAG A FACE BY ITS BAR — SIGNAL FLOWS LEFT → RIGHT").font(Hardware.label(8)).foregroundStyle(Hardware.amber)
-                            HardwareKey(title: "DONE", height: 24, tint: Hardware.capAmber) { withAnimation { reordering = false; wiggle = false } }
+                            HardwareKey(title: "DONE", height: 24, tint: Hardware.accent) { withAnimation { reordering = false; wiggle = false } }
                         }
                         .padding(6)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.75)))
@@ -496,7 +498,7 @@ struct RackDrawerView: View {
                         .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
                 }.buttonStyle(.plain).disabled(i == Rack.slotCount - 1)
             }
-            .foregroundStyle(Hardware.cream)
+            .foregroundStyle(Hardware.textPrimary)
             .frame(height: 22)
         } else {
             Color.clear.frame(height: 22)
@@ -570,6 +572,7 @@ private struct RowWidthKey: PreferenceKey {
 
 /// An empty position in the cavity.
 private struct EmptyBay: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let number: Int
     let color: Color
     let action: () -> Void
@@ -577,8 +580,8 @@ private struct EmptyBay: View {
         Button(action: action) {
             VStack(spacing: 8) {
                 Spacer()
-                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.dim)
-                EngravedLabel(text: "SLOT \(number)", size: 8, color: Hardware.dim)
+                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                EngravedLabel(text: "SLOT \(number)", size: 8, color: Hardware.textSecondary)
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -594,6 +597,7 @@ private struct EmptyBay: View {
 // MARK: - One audio module face: shared frame + the module's own controls
 
 struct ModuleFaceView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let slotIndex: Int
     let slot: RackSlot
@@ -641,6 +645,7 @@ struct ModuleFaceView: View {
 }
 
 private struct ModuleFrame<Content: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let slot: RackSlot
     let slotIndex: Int
     let isSelected: Bool
@@ -670,7 +675,7 @@ private struct ModuleFrame<Content: View>: View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(Hardware.capBlue)
-                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
                 SquareSwitch(title: "IN", isOn: !slot.bypassed, onColor: Hardware.capGreen, width: 28, height: 18, action: onBypass)
@@ -683,7 +688,7 @@ private struct ModuleFrame<Content: View>: View {
                     Divider()
                     Button("Remove", role: .destructive, action: onRemove)
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 22, height: 18)
                         .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
                 }
@@ -708,6 +713,7 @@ private struct ModuleFrame<Content: View>: View {
 // MARK: - A MIDI FX face (green)
 
 struct MidiModuleFace: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     let slotIndex: Int
     let slot: MidiSlot
@@ -720,7 +726,7 @@ struct MidiModuleFace: View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(Hardware.capGreen)
-                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
                 SquareSwitch(title: "IN", isOn: !slot.bypassed, onColor: Hardware.capGreen, width: 28, height: 18) {
@@ -729,7 +735,7 @@ struct MidiModuleFace: View {
                 Menu {
                     Button("Remove", role: .destructive) { session.removeMidiEffect(channelID: channelID, at: slotIndex) }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 22, height: 18)
                         .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
                 }
@@ -758,6 +764,7 @@ struct MidiModuleFace: View {
 // MARK: - The generic face for an AUv3 (its own UI opens in a window)
 
 struct AUv3Face: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
     let component: AUv3Component
     let kind: PluginKind
@@ -769,10 +776,10 @@ struct AUv3Face: View {
         VStack(spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
-                    EngravedLabel(text: component.manufacturerName.uppercased(), size: 8, color: Hardware.dim)
-                    EngravedLabel(text: "AUv3 · \(component.fourCharCodes)", size: 7, color: Hardware.dim)
+                    EngravedLabel(text: component.manufacturerName.uppercased(), size: 8, color: Hardware.textSecondary)
+                    EngravedLabel(text: "AUv3 · \(component.fourCharCodes)", size: 7, color: Hardware.textSecondary)
                     if kind == .audioEffect, let unit, unit.state == .ready {
-                        EngravedLabel(text: "LATENCY \(unit.latencySamples) SAMPLES (COMPENSATED)", size: 7, color: Hardware.dim)
+                        EngravedLabel(text: "LATENCY \(unit.latencySamples) SAMPLES (COMPENSATED)", size: 7, color: Hardware.textSecondary)
                     }
                 }
                 Spacer()
@@ -791,6 +798,7 @@ struct AUv3Face: View {
 
 /// The rack-slot face of a built-in stock plug-in: its full face opens in the plug-in window.
 struct StockFace: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
     let descriptor: StockDescriptor
     @EnvironmentObject var session: Session
@@ -801,7 +809,7 @@ struct StockFace: View {
             HStack {
                 VStack(alignment: .leading, spacing: 3) {
                     EngravedLabel(text: "DANGER AUDIO · BUILT IN", size: 8, color: Hardware.amber)
-                    EngravedLabel(text: descriptor.subtitle.uppercased(), size: 7, color: Hardware.dim)
+                    EngravedLabel(text: descriptor.subtitle.uppercased(), size: 7, color: Hardware.textSecondary)
                 }
                 Spacer()
             }
@@ -814,6 +822,7 @@ struct StockFace: View {
 
 /// LOADING / READY / MISSING / FAILED, from the unit's real state.
 struct PluginStateBadge: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let unit: AUv3Unit?
     var body: some View {
         let label = unit?.state.label ?? "—"
@@ -834,11 +843,12 @@ struct PluginStateBadge: View {
 
 /// A small activity lamp for the instrument, driven by its measured output peak.
 struct InstrumentLamp: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ModuleMeter
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(meter.outputDecibels > -60 ? Hardware.ledGreen : Hardware.ledGreen.opacity(0.15)).frame(width: 8, height: 8)
-            EngravedLabel(text: meter.outputDecibels > -89 ? String(format: "%.0f dB", meter.outputDecibels) : "SILENT", size: 7, color: Hardware.dim)
+            EngravedLabel(text: meter.outputDecibels > -89 ? String(format: "%.0f dB", meter.outputDecibels) : "SILENT", size: 7, color: Hardware.textSecondary)
         }
     }
 }
@@ -846,6 +856,7 @@ struct InstrumentLamp: View {
 // MARK: - TRIM face
 
 struct TrimFaceView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -893,6 +904,7 @@ struct TrimFaceView: View {
 
 /// A knob that watches one `ParameterLive`.
 struct ParameterKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let cap: Color
@@ -908,6 +920,7 @@ struct ParameterKnob: View {
 }
 
 struct ParameterToggle: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
     let title: String
     let set: (Bool) -> Void
@@ -920,6 +933,7 @@ struct ParameterToggle: View {
 
 /// Small output-level lamp column on a module face, driven by its `ModuleMeter`.
 struct ModuleLevelLamp: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ModuleMeter
     private static let steps: [Double] = [0, -3, -6, -12, -18, -24, -36, -48]
     var body: some View {

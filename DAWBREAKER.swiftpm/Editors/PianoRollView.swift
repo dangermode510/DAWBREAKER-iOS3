@@ -19,6 +19,7 @@ import UIKit
 //   pinch                 zoom time (horizontal) / rows (vertical)   two-finger drag  scroll
 
 struct PianoRollView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let trackID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -65,7 +66,7 @@ struct PianoRollView: View {
                             // Right-click / long-press in the note editor: Quantize, Velocity,
                             // Transpose, Nudge (the selected notes, or all of them if none is).
                             .contextMenu { rollMenu(track: track, region: region) }
-                            .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region) }
+                            .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region).paletteScene() }
                             .onContinuousHover(coordinateSpace: .global) { phase in
                                 if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
                             }
@@ -78,12 +79,12 @@ struct PianoRollView: View {
                 }
             } else {
                 VStack(spacing: 10) {
-                    Text("PIANO ROLL").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.cream)
+                    Text("PIANO ROLL").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.textPrimary)
                     Text("No MIDI region on this track yet. Tap MIDI REGION in the Tracks Area, or arm record (R) and play.")
-                        .font(.system(size: 12)).foregroundStyle(Hardware.dim).multilineTextAlignment(.center).frame(maxWidth: 480)
+                        .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 480)
                     Button { session.addMidiRegion(trackID: trackID, atBeat: clock.transport.positionBeats) } label: {
                         Text("ADD MIDI REGION AT PLAYHEAD").font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.85))
-                            .padding(.horizontal, 14).frame(height: 30).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.capAmber))
+                            .padding(.horizontal, 14).frame(height: 30).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
                     }.buttonStyle(.plain)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(Hardware.surround)
@@ -126,7 +127,7 @@ struct PianoRollView: View {
 
     private func velocityPopover(track: Track, region: Region) -> some View {
         VStack(spacing: 12) {
-            Text("VELOCITY").font(Hardware.label(11)).kerning(1.5).foregroundStyle(Hardware.cream)
+            Text("VELOCITY").font(Hardware.label(11)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
             Text("\(Int(menuVelocity.rounded()))").font(.system(size: 32, weight: .medium, design: .monospaced)).foregroundStyle(VelocityLane.red)
             Slider(value: $menuVelocity, in: 1...127, step: 1, onEditingChanged: { editing in
                 if !editing { session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(menuVelocity), commit: true) }
@@ -134,12 +135,11 @@ struct PianoRollView: View {
             .tint(VelocityLane.red)
             .onChange(of: menuVelocity) { v in session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(v), commit: false) }
             Text(session.selectedNoteIDs.isEmpty ? "All notes in the region" : "\(session.selectedNoteIDs.count) selected notes")
-                .font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(18)
         .frame(width: 300)
-        .background(Hardware.surround)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())
     }
 
     /// How many note rows the grid shows.
@@ -151,8 +151,8 @@ struct PianoRollView: View {
         let key = session.project.key
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(track?.name ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
-                Text(region?.name ?? "no region").font(.system(size: 10)).foregroundStyle(Hardware.dim).lineLimit(1)
+                Text(track?.name ?? "—").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(region?.name ?? "no region").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             .frame(width: 120, alignment: .leading)
             // Key + scale
@@ -162,11 +162,11 @@ struct PianoRollView: View {
             Menu {
                 ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(scaleID: sc.id) } }
             } label: { chip(key.scale.name, width: 130) }
-            toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.capAmber) { session.setKey(scaleLock: !key.scaleLock) }
+            toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.accent) { session.setKey(scaleLock: !key.scaleLock) }
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }
-            toggle("FOLLOW", on: session.followRoll, tint: Hardware.capAmber) { session.followRoll.toggle() }
+            toggle("FOLLOW", on: session.followRoll, tint: Hardware.accent) { session.followRoll.toggle() }
             Spacer(minLength: 8)
             rollTools
             Spacer(minLength: 8)
@@ -174,14 +174,14 @@ struct PianoRollView: View {
                 SnapMenuItems(selection: $session.editorSnap, includeMain: true)
             } label: {
                 VStack(spacing: 0) {
-                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.dim)
-                    Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.cream)
+                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                    Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                 }
             }
             HStack(spacing: 4) {
-                EngravedLabel(text: "VEL", size: 8, color: Hardware.dim)
-                Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.capAmber)
-                Text("\(velocity)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.cream).frame(width: 24)
+                EngravedLabel(text: "VEL", size: 8, color: Hardware.textSecondary)
+                Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127).frame(width: 80).tint(Hardware.accent)
+                Text("\(velocity)").font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).frame(width: 24)
             }
             HStack(spacing: 2) {
                 small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }
@@ -209,11 +209,11 @@ struct PianoRollView: View {
                         Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                         if t == .pointer { Text("Pointer").font(.system(size: 12, weight: .medium)) }
                     }
-                    .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+                    .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
                     .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.capAmber : Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Color.white.opacity(0.06)))
                     .overlay(alignment: .topTrailing) {
-                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Color.black.opacity(0.7) : Hardware.dim).padding(2) }
+                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Color.black.opacity(0.7) : Hardware.textSecondary).padding(2) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -243,8 +243,8 @@ struct PianoRollView: View {
 
     private func chip(_ text: String, width: CGFloat) -> some View {
         HStack(spacing: 3) {
-            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.dim)
+            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(.horizontal, 8).frame(width: width, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
     }
@@ -252,7 +252,7 @@ struct PianoRollView: View {
     private func toggle(_ title: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(Hardware.label(9)).kerning(1)
-                .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+                .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
                 .padding(.horizontal, 8).frame(height: 26)
                 .background(RoundedRectangle(cornerRadius: 4).fill(on ? tint : Hardware.rail))
         }.buttonStyle(.plain)
@@ -260,7 +260,7 @@ struct PianoRollView: View {
 
     private func small(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.cream)
+            Image(systemName: icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 28, height: 26).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
         }.buttonStyle(.plain)
     }
@@ -269,6 +269,7 @@ struct PianoRollView: View {
 // MARK: - Keyboard column (scale highlighting; plays the track)
 
 private struct KeyboardColumn: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let width: CGFloat
     let rowHeight: Double
     let scrollRows: Double
@@ -346,6 +347,7 @@ enum RollGeometry {
 // MARK: - The grid of notes
 
 private struct NoteGrid: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let region: Region
     let scrollBeats: Double
@@ -427,10 +429,10 @@ private struct NoteGrid: View {
                     let xx = x(forBeat: b)
                     let isBar = abs(b - (b / beatsPerBar).rounded() * beatsPerBar) < 1e-4
                     let isBeat = abs(b - b.rounded()) < 1e-4
-                    let col: Color = isBar ? Hardware.dim.opacity(0.9) : (isBeat ? Hardware.dim.opacity(0.45) : Hardware.dim.opacity(0.18))
+                    let col: Color = isBar ? Hardware.textSecondary.opacity(0.9) : (isBeat ? Hardware.textSecondary.opacity(0.45) : Hardware.textSecondary.opacity(0.18))
                     ctx.fill(Path(CGRect(x: xx, y: isBar ? 0 : rulerHeight, width: isBar ? 1.2 : 0.6, height: sz.height)), with: .color(col))
                     if isBar {
-                        ctx.draw(Text("\(Int(b / beatsPerBar) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.cream),
+                        ctx.draw(Text("\(Int(b / beatsPerBar) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
                                  at: CGPoint(x: xx + 10, y: rulerHeight / 2))
                     }
                     b += drawStep
@@ -446,7 +448,7 @@ private struct NoteGrid: View {
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
                     let sel = session.selectedNoteIDs.contains(n.id)
                     let v = Double(n.velocity) / 127
-                    let fill = sel ? Hardware.capAmber : track.color.color.opacity(0.45 + 0.55 * v)
+                    let fill = sel ? Hardware.accent : track.color.color.opacity(0.45 + 0.55 * v)
                     ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
                     if r.width > 14 { ctx.fill(Path(CGRect(x: r.maxX - 5, y: r.minY + 2, width: 3, height: r.height - 4)), with: .color(.white.opacity(0.35))) }
@@ -459,12 +461,12 @@ private struct NoteGrid: View {
                 }
                 // Lasso.
                 if let l = lassoRect {
-                    ctx.fill(Path(l), with: .color(Hardware.capAmber.opacity(0.12)))
-                    ctx.stroke(Path(l), with: .color(Hardware.capAmber), lineWidth: 1)
+                    ctx.fill(Path(l), with: .color(Hardware.accent.opacity(0.12)))
+                    ctx.stroke(Path(l), with: .color(Hardware.accent), lineWidth: 1)
                 }
                 // Playhead.
                 let px = x(forBeat: playhead)
-                if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px, y: 0, width: 1.5, height: sz.height)), with: .color(Hardware.cream)) }
+                if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px, y: 0, width: 1.5, height: sz.height)), with: .color(Hardware.textPrimary)) }
             }
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
@@ -764,6 +766,7 @@ struct RollGestures: UIViewRepresentable {
 // with a dot per note, white when selected)
 
 struct VelocityLane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let region: Region
     let scrollBeats: Double
@@ -786,7 +789,7 @@ struct VelocityLane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Text("Velocity").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.cream)
+                Text("Velocity").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                     .padding(.horizontal, 14).frame(height: 30)
                     .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
                     .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
@@ -802,13 +805,13 @@ struct VelocityLane: View {
                     Text("64").frame(maxHeight: .infinity, alignment: .center)
                     Text("0").frame(maxHeight: .infinity, alignment: .bottom)
                 }
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.dim)
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                 .padding(.vertical, pad - 6)
                 .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
                 GeometryReader { g in lane(size: g.size) }
             }
         }
-        .background(Color(red: 0.07, green: 0.075, blue: 0.085))
+        .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(Hardware.seam).frame(height: 1) }
     }
 
@@ -818,7 +821,7 @@ struct VelocityLane: View {
                 Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 Text(title).font(.system(size: 13, weight: .medium))
             }
-            .foregroundStyle(on ? Self.red : Hardware.cream)
+            .foregroundStyle(on ? Self.red : Hardware.textPrimary)
             .padding(.horizontal, 12).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 5).fill(on ? Self.red.opacity(0.18) : Color.white.opacity(0.05)))
         }
@@ -855,7 +858,7 @@ struct VelocityLane: View {
                 ctx.stroke(p, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
             }
             let px = x(forSongBeat: session.playheadBeats)
-            if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: sz.height)), with: .color(Hardware.cream.opacity(0.6))) }
+            if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: sz.height)), with: .color(Hardware.textPrimary.opacity(0.6))) }
         }
         .clipShape(Rectangle())
         .contentShape(Rectangle())
@@ -888,6 +891,7 @@ struct VelocityLane: View {
 /// The piano roll's vertical scroll bar: the thumb is the visible rows out of all 128 notes;
 /// drag it (or tap the track) to jump anywhere from the lowest note to the highest.
 private struct RollScrollBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var scrollRows: Double
     let visibleRows: Double
     @State private var grabRows: Double? = nil
@@ -903,7 +907,7 @@ private struct RollScrollBar: View {
             let t = (127 - RollGeometry.clampedScrollRows(scrollRows, visibleRows: visibleRows)) / range   // 0 = top (highest notes)
             ZStack(alignment: .top) {
                 Capsule().fill(Color.white.opacity(0.06)).frame(width: 6)
-                Capsule().fill(Hardware.cream.opacity(0.55)).frame(width: 6, height: thumbH)
+                Capsule().fill(Hardware.textPrimary.opacity(0.55)).frame(width: 6, height: thumbH)
                     .offset(y: travel * t)
             }
             .frame(width: 14, height: h)
@@ -925,6 +929,7 @@ private struct RollScrollBar: View {
 
 /// Follow Playhead for the piano roll: pages the roll with the playhead while playing.
 private struct RollFollower: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var scrollBeats: Double
     let visibleBeats: Double
     @EnvironmentObject var session: Session

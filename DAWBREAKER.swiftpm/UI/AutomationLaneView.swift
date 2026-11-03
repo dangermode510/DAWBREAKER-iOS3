@@ -11,6 +11,7 @@ import SwiftUI
 let automationLaneHeight: Double = 64
 
 struct AutomationHeaderCell: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     @EnvironmentObject var session: Session
 
@@ -31,16 +32,16 @@ struct AutomationHeaderCell: View {
                         Text(target.label(in: track)).font(.system(size: 10, weight: .medium)).lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 7))
                     }
-                    .foregroundStyle(Hardware.cream).padding(.horizontal, 6).frame(height: 20)
+                    .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
                 }
                 HStack(spacing: 2) {
                     ForEach(AutomationMode.allCases, id: \.self) { m in
                         Button { session.setAutomationMode(track.id, m) } label: {
                             Text(m.rawValue).font(Hardware.label(8)).kerning(1)
-                                .foregroundStyle(track.automationMode == m ? Color.black.opacity(0.85) : Hardware.dim)
+                                .foregroundStyle(track.automationMode == m ? Color.black.opacity(0.85) : Hardware.textSecondary)
                                 .padding(.horizontal, 6).frame(height: 18)
-                                .background(RoundedRectangle(cornerRadius: 3).fill(track.automationMode == m ? (m == .latch ? Hardware.ledRed : Hardware.capAmber) : Hardware.rail))
+                                .background(RoundedRectangle(cornerRadius: 3).fill(track.automationMode == m ? (m == .latch ? Hardware.ledRed : Hardware.accent) : Hardware.rail))
                         }.buttonStyle(.plain)
                     }
                 }
@@ -54,6 +55,7 @@ struct AutomationHeaderCell: View {
 }
 
 struct AutomationLaneView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let width: CGFloat
     let startBeat: Double
@@ -96,7 +98,7 @@ struct AutomationLaneView: View {
             let pts = lane?.sorted ?? []
             Canvas { ctx, size in
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.black.opacity(0.25)))
-                let color = track.automationMode == .off ? Hardware.dim : track.color.color
+                let color = track.automationMode == .off ? Hardware.textSecondary : track.color.color
                 if pts.isEmpty {
                     let yy = y(baseValue, h)
                     ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: yy)); $0.addLine(to: CGPoint(x: size.width, y: yy)) },
@@ -112,11 +114,11 @@ struct AutomationLaneView: View {
                     ctx.stroke(path, with: .color(color), lineWidth: 1.5)
                     for p in pts {
                         let r = CGRect(x: x(p.beat) - 5, y: y(p.value, h) - 5, width: 10, height: 10)
-                        ctx.fill(Path(ellipseIn: r), with: .color(dragging == p.id ? Hardware.capAmber : Hardware.cream))
+                        ctx.fill(Path(ellipseIn: r), with: .color(dragging == p.id ? Hardware.capAmber : Hardware.textPrimary))
                         ctx.stroke(Path(ellipseIn: r), with: .color(.black.opacity(0.6)), lineWidth: 1)
                     }
                 }
-                ctx.draw(Text(target.shortLabel).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.dim),
+                ctx.draw(Text(target.shortLabel).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textSecondary),
                          at: CGPoint(x: 30, y: 8))
             }
             .contentShape(Rectangle())

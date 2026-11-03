@@ -13,6 +13,7 @@ import SwiftUI
 // EXTERNAL: the AUv3s installed on this iPad, arranged by company name.
 
 struct EffectBrowserView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     let onPick: (PluginSource) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -22,32 +23,32 @@ struct EffectBrowserView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("ADD \(kind.rawValue)").font(.system(size: 16, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(1.5)
+                Text("ADD \(kind.rawValue)").font(.system(size: 16, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).kerning(1.5)
                 Spacer()
-                Button("Cancel") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                Button("Cancel") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.accent)
             }
             .padding(16)
             SearchField(query: $query)
                 .padding(.horizontal, 16)
             PluginListView(kind: kind, query: query, registry: session.plugins, onPick: onPick)
         }
-        .background(Hardware.surround)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())
     }
 }
 
 struct SearchField: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var query: String
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Hardware.dim)
+            Image(systemName: "magnifyingglass").foregroundStyle(Hardware.textSecondary)
             TextField("Search", text: $query)
                 .font(Hardware.readout(14))
-                .foregroundStyle(Hardware.cream)
+                .foregroundStyle(Hardware.textPrimary)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.dim) }
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary) }
             }
         }
         .padding(10)
@@ -58,6 +59,7 @@ struct SearchField: View {
 // MARK: - The list
 
 struct PluginListView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     let query: String
     @ObservedObject var registry: PluginRegistry
@@ -170,7 +172,7 @@ struct PluginListView: View {
             row(name: name, subtitle: "Not yet built · Milestone 3", tag: "INSTRUMENT", enabled: false)
         }
         if ready.isEmpty && readyMidi.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
-            Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.dim).padding(.vertical, 6)
+            Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
         }
     }
 
@@ -185,10 +187,10 @@ struct PluginListView: View {
             Text(registry.totalCount == 0
                  ? "No AUv3 \(kind.rawValue.lowercased()) extensions found on this iPad."
                  : "Nothing matches.")
-                .font(Hardware.readout(11)).foregroundStyle(Hardware.dim).padding(.vertical, 6)
+                .font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
         }
         ForEach(companies) { company in
-            EngravedLabel(text: company.name.uppercased(), size: 9, color: Hardware.cream).padding(.top, 8)
+            EngravedLabel(text: company.name.uppercased(), size: 9, color: Hardware.textPrimary).padding(.top, 8)
             ForEach(company.plugins) { plugin in
                 Button { onPick(.auv3(plugin.component)) } label: {
                     row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
@@ -211,9 +213,9 @@ struct PluginListView: View {
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(Hardware.label(9)).kerning(1)
-                .foregroundStyle(selected ? Color.black.opacity(0.85) : Hardware.cream)
+                .foregroundStyle(selected ? Color.black.opacity(0.85) : Hardware.textPrimary)
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Hardware.capAmber : Hardware.panelLight))
+                .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Hardware.accent : Hardware.panelLight))
         }
         .buttonStyle(.plain)
     }
@@ -221,16 +223,16 @@ struct PluginListView: View {
     private func row(name: String, subtitle: String, tag: String, enabled: Bool) -> some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2)
-                .fill(enabled ? (kind == .midiEffect ? Hardware.capGreen : (kind == .instrument ? Hardware.capAmber : Hardware.capBlue)) : Hardware.dim.opacity(0.4))
+                .fill(enabled ? (kind == .midiEffect ? Hardware.capGreen : (kind == .instrument ? Hardware.capAmber : Hardware.capBlue)) : Hardware.textSecondary.opacity(0.4))
                 .frame(width: 4, height: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(enabled ? Hardware.cream : Hardware.dim)
+                    .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textSecondary)
                     .lineLimit(1)
-                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.dim).lineLimit(1)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer()
-            EngravedLabel(text: tag, size: 8, color: Hardware.dim)
+            EngravedLabel(text: tag, size: 8, color: Hardware.textSecondary)
         }
         .padding(10)
         .frame(maxWidth: .infinity)
@@ -242,6 +244,7 @@ struct PluginListView: View {
 // MARK: - The left-hand browser panel (Y)
 
 struct BrowserPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @ObservedObject var registry: PluginRegistry
     @State private var page: Page? = nil
@@ -306,19 +309,19 @@ struct BrowserPanel: View {
                     }
                     .buttonStyle(.plain)
                     Spacer()
-                    Text(page.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                    Text(page.rawValue).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 } else {
-                    Text("Browser").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream)
+                    Text("Browser").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 }
                 Spacer()
                 Button { registry.rescan() } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "arrow.clockwise").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 26, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Rescan plug-ins")
                 Button { session.browserVisible = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 48, height: 34).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
                 }
                 .buttonStyle(.plain)
@@ -347,13 +350,13 @@ struct BrowserPanel: View {
                 row(.auInstruments); row(.auMidiEffects); row(.auAudioEffects)
                 sectionHeader("YOUR SOUNDS")
                 row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.favorites)
-                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.dim).padding(12)
+                Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
             }
         }
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.dim)
+        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 6)
     }
 
@@ -361,9 +364,9 @@ struct BrowserPanel: View {
         Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amber).frame(width: 22)
-                Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.cream)
+                Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.dim)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 14).frame(height: 40)
             .background(Hardware.panel)
@@ -380,15 +383,15 @@ struct BrowserPanel: View {
             AUv3FolderView(kind: kind, registry: registry)
         } else if let kind = p.kind {
             SearchField(query: $query).padding(12)
-            Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.dim).padding(.horizontal, 12).padding(.bottom, 6)
+            Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
             PluginListView(kind: kind, query: query, registry: registry) { source in
                 session.flash(session.addToSelectedTrack(source, kind: kind))
             }
         } else {
             VStack(spacing: 10) {
-                Image(systemName: p.icon).font(.system(size: 28)).foregroundStyle(Hardware.dim)
+                Image(systemName: p.icon).font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)
                 Text("NOT BUILT YET").font(.system(size: 11, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.amber)
-                Text(p.notBuilt ?? "").font(.system(size: 12)).foregroundStyle(Hardware.cream).multilineTextAlignment(.center).padding(.horizontal, 20)
+                Text(p.notBuilt ?? "").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center).padding(.horizontal, 20)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

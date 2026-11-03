@@ -10,6 +10,7 @@ import SwiftUI
 // are installed or removed.
 
 struct AUv3FolderView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     @ObservedObject var registry: PluginRegistry
     @EnvironmentObject var session: Session
@@ -22,10 +23,10 @@ struct AUv3FolderView: View {
             SearchField(query: $query).padding(10)
             if companies.isEmpty {
                 VStack(spacing: 10) {
-                    Image(systemName: "puzzlepiece.extension").font(.system(size: 28)).foregroundStyle(Hardware.dim)
-                    Text("No \(kindName) Audio Units found").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "puzzlepiece.extension").font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)
+                    Text("No \(kindName) Audio Units found").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     Text("Install AUv3 apps from the App Store (for example FabFilter, AudioKit, Moog, Korg), open each app once, then tap RESCAN.")
-                        .font(.system(size: 11)).foregroundStyle(Hardware.dim).multilineTextAlignment(.center).padding(.horizontal, 18)
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).padding(.horizontal, 18)
                     HardwareKey(title: "RESCAN", icon: "arrow.clockwise", height: 30) { registry.rescan() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,10 +41,10 @@ struct AUv3FolderView: View {
                                     HStack(spacing: 10) {
                                         AppIconTile(image: registry.icon(for: company), fallback: openCompany == company.name || !needle.isEmpty ? "folder.fill" : "folder",
                                                     tint: Hardware.amber, size: 28)
-                                        Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.cream).lineLimit(1)
+                                        Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                                         Spacer()
-                                        Text("\(plugins.count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.dim)
-                                        Image(systemName: openCompany == company.name ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.dim)
+                                        Text("\(plugins.count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                                        Image(systemName: openCompany == company.name ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                                     }
                                     .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
                                     .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
@@ -53,7 +54,7 @@ struct AUv3FolderView: View {
                                 }
                             }
                         }
-                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: 9)).foregroundStyle(Hardware.dim).padding(12)
+                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
                     }
                 }
             }
@@ -68,9 +69,9 @@ struct AUv3FolderView: View {
             HStack(spacing: 10) {
                 AppIconTile(image: registry.icon(for: plugin), fallback: kind == .instrument ? "pianokeys" : "dial.medium",
                             tint: Hardware.capBlue, size: 24)
-                Text(plugin.component.name).font(.system(size: 13)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(plugin.component.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer()
-                Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.dim)
+                Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.leading, 34).padding(.trailing, 14).frame(height: 36).background(Hardware.surround)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 34) }
@@ -105,6 +106,7 @@ struct AUv3FolderView: View {
 
 /// An Audio Unit's app icon in the iOS rounded-square shape, or a symbol when the app has none.
 struct AppIconTile: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let image: UIImage?
     let fallback: String
     let tint: Color

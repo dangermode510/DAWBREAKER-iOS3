@@ -4,6 +4,7 @@ import SwiftUI
 /// The Editors pane (E): the piano roll for MIDI tracks (with the Step Sequencer tab when
 /// BreakBoss is the instrument), the audio editor for audio tracks.
 struct EditorPaneView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
     var body: some View {
@@ -38,7 +39,7 @@ struct EditorPaneView: View {
     private func editorSwitch(_ id: UUID) -> some View {
         let step = session.stepSequencerTracks.contains(id)
         return HStack(spacing: 3) {
-            SquareSwitch(title: "PIANO ROLL", isOn: !step, onColor: Hardware.capAmber, width: 96) { session.stepSequencerTracks.remove(id) }
+            SquareSwitch(title: "PIANO ROLL", isOn: !step, onColor: Hardware.accent, width: 96) { session.stepSequencerTracks.remove(id) }
             SquareSwitch(title: "STEP SEQUENCER", isOn: step, onColor: Hardware.capGreen, width: 124) { session.stepSequencerTracks.insert(id) }
             Spacer()
             Button { if let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) } } label: {
@@ -46,7 +47,7 @@ struct EditorPaneView: View {
                     Image(systemName: "arrow.up.forward.square").font(.system(size: 11, weight: .semibold))
                     Text("OPEN BREAKBOSS").font(.system(size: 10, weight: .bold, design: .monospaced)).kerning(1)
                 }
-                .foregroundStyle(Hardware.cream).padding(.horizontal, 10).frame(height: 24)
+                .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
             }
             .buttonStyle(.plain)
@@ -59,8 +60,8 @@ struct EditorPaneView: View {
     private func placeholder(_ title: String, _ text: String) -> some View {
         VStack(spacing: 12) {
             Spacer()
-            Text(title).font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.cream)
-            Text(text).font(.system(size: 12)).foregroundStyle(Hardware.dim).multilineTextAlignment(.center).frame(maxWidth: 480)
+            Text(title).font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.textPrimary)
+            Text(text).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 480)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

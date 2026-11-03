@@ -5,6 +5,7 @@ import SwiftUI
 /// all apply — and the track's instrument is what sounds. While it is open, the hardware
 /// keyboard is a piano too (KeyHost) and every shortcut stands aside.
 struct PlaySurfaceView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var lowestOctave = 3            // C3 at the left edge
     @State private var octaves = 2
@@ -23,9 +24,9 @@ struct PlaySurfaceView: View {
                     .padding(8)
             } else {
                 VStack(spacing: 8) {
-                    EngravedLabel(text: "PLAY SURFACE", size: 11, color: Hardware.dim)
+                    EngravedLabel(text: "PLAY SURFACE", size: 11, color: Hardware.textSecondary)
                     Text("Select a MIDI track to play its instrument.")
-                        .font(.system(size: 13)).foregroundStyle(Hardware.cream)
+                        .font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -36,37 +37,37 @@ struct PlaySurfaceView: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            EngravedLabel(text: "KEYBOARD", size: 10, color: Hardware.dim)
+            EngravedLabel(text: "KEYBOARD", size: 10, color: Hardware.textSecondary)
             if let id = midiTrackID {
                 Text(session.live(id).name)
-                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.cream)
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
             }
             Spacer()
             HStack(spacing: 2) {
                 stepKey("minus") { lowestOctave = max(-1, lowestOctave - 1) }
                 Text("C\(lowestOctave)").font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Hardware.cream).frame(width: 34)
+                    .foregroundStyle(Hardware.textPrimary).frame(width: 34)
                 stepKey("plus") { lowestOctave = min(7, lowestOctave + 1) }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             HStack(spacing: 2) {
                 stepKey("minus") { octaves = max(1, octaves - 1) }
                 Text("\(octaves) OCT").font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Hardware.cream).frame(width: 44)
+                    .foregroundStyle(Hardware.textPrimary).frame(width: 44)
                 stepKey("plus") { octaves = min(4, octaves + 1) }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             Button { session.setKey(scaleLock: !session.project.key.scaleLock) } label: {
                 Text("SCALE LOCK · \(session.project.key.rootName) \(session.project.key.scale.name.uppercased())").font(Hardware.label(9)).kerning(1)
-                    .foregroundStyle(session.project.key.scaleLock ? Color.black.opacity(0.85) : Hardware.cream)
+                    .foregroundStyle(session.project.key.scaleLock ? Color.black.opacity(0.85) : Hardware.textPrimary)
                     .padding(.horizontal, 8).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(session.project.key.scaleLock ? Hardware.capAmber : Hardware.rail))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(session.project.key.scaleLock ? Hardware.accent : Hardware.rail))
             }.buttonStyle(.plain)
             HStack(spacing: 6) {
-                EngravedLabel(text: "VEL", size: 9, color: Hardware.dim)
+                EngravedLabel(text: "VEL", size: 9, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
-                    .frame(width: 110).tint(Hardware.capAmber)
-                Text("\(velocity)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.cream).frame(width: 28)
+                    .frame(width: 110).tint(Hardware.accent)
+                Text("\(velocity)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textPrimary).frame(width: 28)
             }
         }
         .padding(.horizontal, 10)
@@ -76,7 +77,7 @@ struct PlaySurfaceView: View {
 
     private func stepKey(_ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream)
+            Image(systemName: icon).font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 26, height: 22)
         }
         .buttonStyle(.plain)

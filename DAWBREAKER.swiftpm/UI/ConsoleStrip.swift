@@ -12,6 +12,7 @@ import SwiftUI
 // header and the Fader dock.
 
 struct ConsoleStripView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     /// The strip as laid out (before the mixer scales it).
     static let naturalWidth: CGFloat = 104
     /// The mixer draws every strip (and the master) at this scale, so a strip is exactly as wide
@@ -35,6 +36,7 @@ struct ConsoleStripView: View {
 }
 
 private struct ConsoleStripBody: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
     @ObservedObject var meter: ChannelMeter
@@ -50,14 +52,14 @@ private struct ConsoleStripBody: View {
     var body: some View {
         VStack(spacing: 5) {
             // Name plate
-            Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity).frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.09, green: 0.10, blue: 0.12)))
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
             // Clip preview / aux routing tile
             if isBus {
                 VStack(spacing: 1) {
-                    Text("AUX → \(track?.rack.loaded.first?.displayName ?? "EMPTY")").font(.system(size: 8, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text("SEND \((busIndex ?? 0) + 1)").font(.system(size: 7)).foregroundStyle(Hardware.dim)
+                    Text("AUX → \(track?.rack.loaded.first?.displayName ?? "EMPTY")").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Text("SEND \((busIndex ?? 0) + 1)").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
                 }
                 .frame(maxWidth: .infinity).frame(height: 34)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
@@ -72,7 +74,7 @@ private struct ConsoleStripBody: View {
                 }
                 .foregroundStyle(session.openRackChannelID == channelID ? Color.black : .white)
                 .frame(maxWidth: .infinity).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Analog.vocalAmber : Color(red: 0.12, green: 0.13, blue: 0.15)))
+                .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
             }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
 
             // Collapse / expand the channel section (trim → automation mode) on every strip.
@@ -96,19 +98,19 @@ private struct ConsoleStripBody: View {
                     }.foregroundStyle(Analog.engraving)
                     ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
                 }
-                row("HPF", consoleKnob("desk.hpf", color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 20), value: hzText("desk.hpf", off: 20))
+                row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
                 // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
                 HStack(spacing: 4) {
                     VStack(spacing: 0) {
                         Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
-                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 22,
+                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
                                   onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0)
                     }
                     lamp("COMP", on: consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
                     lamp("GATE", on: consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
                     Button { showDynamics = true } label: {
-                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(.white).frame(width: 22, height: 18)
-                            .background(RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.14, green: 0.15, blue: 0.17)))
+                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
                     }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
                 }
                 eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
@@ -130,7 +132,7 @@ private struct ConsoleStripBody: View {
                 HStack(spacing: 2) {
                     Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
                     PanValueText(pan: live.pan, size: 8)
                     Spacer(minLength: 0)
                 }
@@ -140,7 +142,7 @@ private struct ConsoleStripBody: View {
                         ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
                     } label: {
                         HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
-                            .foregroundStyle(.white).padding(.horizontal, 6).frame(height: 20)
+                            .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
                             .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
                     }
                 }
@@ -166,20 +168,22 @@ private struct ConsoleStripBody: View {
         .padding(6)
         .frame(width: ConsoleStripView.naturalWidth)
         .background(DAWPlatinumPlate(screws: true, corner: 2))
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Analog.vocalAmber : .clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Hardware.accent : .clear, lineWidth: 2))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onTapGesture { session.select(channelID) }
         .sheet(isPresented: $showDynamics) {
             VStack(spacing: 10) {
-                Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.cream)
+                Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
                 if let layout = ApprovedFaces.layout(for: "danger.desk") {
                     ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
                 }
-                Text("Built-in: after the input trim, before the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.dim)
-                Button("Done") { showDynamics = false }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                Text("Built-in: after the input trim, before the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                Button("Done") { showDynamics = false }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minHeight: 44)
             }
             .padding(20)
-            .background(Hardware.surround)
+            .background(Hardware.popover)
             .environmentObject(session)
+            .paletteScene()
         }
     }
 
@@ -214,7 +218,7 @@ private struct ConsoleStripBody: View {
             Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 20, alignment: .leading)
             consoleKnob(gain, color: color, size: 24)
             VStack(spacing: 1) {
-                consoleKnob(freq, color: Color(red: 0.2, green: 0.2, blue: 0.22), size: 18)
+                consoleKnob(freq, color: Hardware.popover, size: 18)
                 ValueWindow(text: hzText(freq), width: 32)
             }
         }
@@ -244,6 +248,7 @@ private struct ConsoleStripBody: View {
 
 /// A console knob bound to a ParameterLive through the parameter map's own taper.
 private struct ConsoleKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let color: Color
@@ -259,6 +264,7 @@ private struct ConsoleKnob: View {
 
 /// The selected / last region's preview; tap opens it in the matching editor.
 private struct ClipTile: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track?
     @EnvironmentObject var session: Session
     var body: some View {
@@ -301,7 +307,7 @@ private struct ClipTile: View {
                     }
                     .padding(3)
                 } else {
-                    Text("NO CLIP").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.dim)
+                    Text("NO CLIP").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 }
             }
         }
@@ -312,6 +318,7 @@ private struct ClipTile: View {
 
 /// Long-throw vertical fader with an ivory cap in a black slot.
 struct StripFader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
@@ -341,6 +348,7 @@ struct StripFader: View {
 /// drawn on the same dB scale as the fader's own lines (user's call: meters and signal INSIDE
 /// the fader, between the lines). A level therefore reads against the very line the cap uses.
 struct MeteredStripFader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     @ObservedObject var meter: ChannelMeter
     var tint: Color = Analog.audioBlue
@@ -449,6 +457,7 @@ struct SignalTrail {
 
 /// Master: L/R VU meters, MASTER OUT peak meters, output readout, MONITOR, MONO / DIM, fader.
 struct MasterConsoleStrip: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -458,6 +467,7 @@ struct MasterConsoleStrip: View {
 }
 
 private struct MasterConsoleBody: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
     @ObservedObject var meter: ChannelMeter
@@ -468,22 +478,22 @@ private struct MasterConsoleBody: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            Text("MASTER").font(.system(size: 13, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Color(red: 0.09, green: 0.10, blue: 0.12)))
+            Text("MASTER").font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
             Button { session.toggleRack(channelID, section: .audioEffect) } label: {
-                Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(maxWidth: .infinity).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Analog.vocalAmber : Color(red: 0.12, green: 0.13, blue: 0.15)))
+                    .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
             }.buttonStyle(.plain)
-            Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+            Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             HStack(spacing: 3) {
                 LEDBar(decibels: meter.leftDecibels, segments: 22, width: 8)
                 VStack(spacing: 0) { ForEach(["+6", "+3", "0", "-3", "-6", "-10", "-20", "-36", "-60"], id: \.self) { Text($0).font(.system(size: 7)).foregroundStyle(.white.opacity(0.8)).frame(height: 15) } }
                 LEDBar(decibels: meter.rightDecibels, segments: 22, width: 8)
             }.frame(height: 140)
-            Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+            Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: 110)
             HStack(spacing: 4) {
                 Button { session.setMonoCheck(!session.monoCheck) } label: { IlluminatedKey(title: "MONO", lit: session.monoCheck, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
@@ -496,14 +506,14 @@ private struct MasterConsoleBody: View {
                                       meter: meter, tint: Analog.vocalAmber,
                                       onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
                         .frame(width: 84, height: 220)
-                    Text("MASTER").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                    Text("MASTER").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 }
                 VStack(spacing: 3) {
                     StripFader(decibels: Binding(get: { monitor <= 0.0001 ? -90 : 20 * log10(monitor) },
                                                  set: { db in monitor = min(1, db <= -89 ? 0 : pow(10, db / 20)); if !dim { session.setMonitorLevel(monitor) } }),
                                onBegin: {}, onEnd: {})
                         .frame(width: 26, height: 220)
-                    Text("MON").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                    Text("MON").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 }
             }
             ValueWindow(text: String(format: "%.1f", live.faderDecibels), width: 70)

@@ -4,6 +4,7 @@ import SwiftUI
 /// Rows that are wired edit the project; rows that are not yet built say so in amber rather
 /// than pretending — the brief's honesty rule.
 struct TrackInspectorPanel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var generalOpen = true
     @State private var moreOpen = false
@@ -32,7 +33,7 @@ struct TrackInspectorPanel: View {
                     .padding(.horizontal, 10).padding(.top, 6)
                 }
             } else {
-                Text("Select a track.").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                Text("Select a track.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -43,18 +44,18 @@ struct TrackInspectorPanel: View {
         let name = session.selectedChannelID.flatMap { session.project.track($0)?.name } ?? "—"
         return HStack(spacing: 10) {
             Button { session.inspectorOpen = false } label: {
-                Image(systemName: "arrow.up.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
+                Image(systemName: "arrow.up.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
             }
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text("Track").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    Text("Track").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
-                Text(name).font(.system(size: 12)).foregroundStyle(Hardware.dim).lineLimit(1)
+                Text(name).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             }
             Spacer()
-            Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.dim)
+            Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(.horizontal, 12).frame(height: 56)
     }
@@ -67,10 +68,10 @@ struct TrackInspectorPanel: View {
             if editingName {
                 TextField("Name", text: $nameDraft, onCommit: { session.rename(track.id, nameDraft); editingName = false })
                     .textFieldStyle(.plain).multilineTextAlignment(.trailing)
-                    .font(.system(size: 15)).foregroundStyle(Hardware.cream).frame(width: 150)
+                    .font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).frame(width: 150)
             } else {
                 Button { nameDraft = track.name; editingName = true } label: {
-                    Text(track.name).font(.system(size: 15)).foregroundStyle(Hardware.cream)
+                    Text(track.name).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
                 }.buttonStyle(.plain)
             }
         }
@@ -113,7 +114,7 @@ struct TrackInspectorPanel: View {
                         Image(systemName: "snowflake").font(.system(size: 12, weight: .semibold))
                         Text(track.frozenClipID != nil ? "Post FX · Frozen" : "Post FX · Freeze").font(.system(size: 15))
                     }
-                    .foregroundStyle(track.frozenClipID != nil ? Color(red: 0.45, green: 0.75, blue: 1.0) : Hardware.cream)
+                    .foregroundStyle(track.frozenClipID != nil ? Color(red: 0.45, green: 0.75, blue: 1.0) : Hardware.textPrimary)
                 }
                 .buttonStyle(.plain)
                 .disabled(session.renderJob != nil)
@@ -131,10 +132,10 @@ struct TrackInspectorPanel: View {
         VStack(spacing: 0) {
             Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
                 HStack {
-                    Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.cream)
+                    Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     Spacer()
                     Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.dim)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                 }
                 .padding(.horizontal, 4).frame(height: 48)
             }
@@ -149,7 +150,7 @@ struct TrackInspectorPanel: View {
 
     private func row<Content: View>(_ label: String, @ViewBuilder trailing: () -> Content) -> some View {
         HStack {
-            Text(label).font(.system(size: 15)).foregroundStyle(Hardware.dim)
+            Text(label).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
             Spacer()
             trailing()
         }
@@ -159,8 +160,8 @@ struct TrackInspectorPanel: View {
 
     private func value(_ text: String) -> some View {
         HStack(spacing: 4) {
-            Text(text).font(.system(size: 15)).foregroundStyle(Hardware.cream)
-            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+            Text(text).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
         }
     }
 
@@ -173,42 +174,43 @@ struct TrackInspectorPanel: View {
 /// Live pitch, note and tempo of the incoming audio (mic or interface). Watches only the
 /// analyzer, so the inspector doesn't redraw 20 times a second.
 struct InputAnalysisReadout: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var analyzer: LiveInputAnalyzer
     @EnvironmentObject var session: Session
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Detect").font(.system(size: 15)).foregroundStyle(Hardware.dim)
+                Text("Detect").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
                 Spacer()
                 Button { analyzer.toggle() } label: {
                     Text(analyzer.running ? "ON" : "OFF")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundStyle(analyzer.running ? Color.black.opacity(0.85) : Hardware.cream)
+                        .foregroundStyle(analyzer.running ? Color.black.opacity(0.85) : Hardware.textPrimary)
                         .frame(width: 56, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(analyzer.running ? Hardware.capAmber : Hardware.rail))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(analyzer.running ? Hardware.accent : Hardware.rail))
                 }.buttonStyle(.plain)
             }
             .padding(.horizontal, 12).frame(minHeight: 46)
             if analyzer.running {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(analyzer.heldNote).font(.system(size: 34, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.cream)
+                    Text(analyzer.heldNote).font(.system(size: 34, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                         .frame(minWidth: 90, alignment: .leading)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(analyzer.pitch.map { String(format: "%+.0f ¢", $0.cents) } ?? "—")
                             .font(.system(size: 15, weight: .medium, design: .monospaced))
                             .foregroundStyle(abs(analyzer.pitch?.cents ?? 99) <= 5 ? Hardware.capGreen : Hardware.amber)
                         Text(analyzer.pitch.map { String(format: "%.1f Hz", $0.hz) } ?? "no pitch")
-                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.dim)
+                            .font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                     }
                     Spacer()
                 }
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 HStack {
-                    Text("Tempo").font(.system(size: 15)).foregroundStyle(Hardware.dim)
+                    Text("Tempo").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
                     Spacer()
                     Text(analyzer.tempo.map { Session.tempoText($0.bpm) } ?? "listening…")
-                        .font(.system(size: 15, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.cream)
+                        .font(.system(size: 15, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                     if let t = analyzer.tempo {
                         Button("SET") { session.setTempo(t.bpm) }
                             .font(.system(size: 12, weight: .bold)).buttonStyle(.bordered)

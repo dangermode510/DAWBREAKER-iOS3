@@ -63,6 +63,7 @@ final class SampleFolders: ObservableObject {
 }
 
 struct SampleFoldersView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @StateObject private var store = SampleFolders()
@@ -74,18 +75,18 @@ struct SampleFoldersView: View {
             HStack {
                 if let open {
                     Button { withAnimation { self.open = nil } } label: {
-                        HStack(spacing: 4) { Image(systemName: "chevron.left"); Text("Folders") }.font(.system(size: 13)).foregroundStyle(Hardware.amber)
+                        HStack(spacing: 4) { Image(systemName: "chevron.left"); Text("Folders") }.font(.system(size: 13)).foregroundStyle(Hardware.accent)
                     }.buttonStyle(.plain)
                     Spacer()
-                    Text(open.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                    Text(open.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 } else {
-                    Text("Folders from Files").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                    Text("Folders from Files").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 }
                 Spacer()
                 Button { showPicker = true } label: {
                     HStack(spacing: 4) { Image(systemName: "plus"); Text("ADD FOLDER") }.font(Hardware.label(9)).kerning(1)
                         .foregroundStyle(Color.black.opacity(0.85)).padding(.horizontal, 8).frame(height: 24)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.capAmber))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
                 }.buttonStyle(.plain)
             }
             .padding(10)
@@ -96,13 +97,13 @@ struct SampleFoldersView: View {
                         ForEach(store.subfolders(in: open)) { sub in folderRow(sub) }
                         ForEach(store.files(in: open), id: \.self) { url in fileRow(url) }
                         if store.files(in: open).isEmpty && store.subfolders(in: open).isEmpty {
-                            Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.dim).padding(14)
+                            Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                         }
                     } else if store.folders.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.cream)
+                            Text("Add a folder from Files — iCloud Drive, On My iPad, a USB drive.").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary)
                             Text("Its audio files list here. Tap one to put it on the selected audio track at the playhead, or drag it onto a lane.")
-                                .font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                                .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         }.padding(14)
                     } else {
                         ForEach(store.folders) { f in
@@ -120,10 +121,10 @@ struct SampleFoldersView: View {
     private func folderRow(_ f: SampleFolders.Folder) -> some View {
         Button { withAnimation { open = f } } label: {
             HStack(spacing: 10) {
-                Image(systemName: "folder").foregroundStyle(Hardware.amber).frame(width: 22)
-                Text(f.name).font(.system(size: 13)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Image(systemName: "folder").foregroundStyle(Hardware.accent).frame(width: 22)
+                Text(f.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.dim)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
@@ -137,7 +138,7 @@ struct SampleFoldersView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "waveform").foregroundStyle(Hardware.capBlue).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(url.lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer()
             }
             .padding(.horizontal, 14).frame(height: 36).background(Hardware.panel)

@@ -86,6 +86,7 @@ enum ShortcutTable {
 
 /// Invisible buttons that give the shortcuts to the window. Lives once, in `RootView`.
 struct ShortcutLayer: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @Binding var showSettings: Bool
@@ -182,16 +183,17 @@ struct ShortcutLayer: View {
 
 /// The shortcut list shown in Settings.
 struct ShortcutListView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Shortcut.Group.allCases, id: \.self) { group in
                 EngravedLabel(text: group.rawValue, size: 9, color: Hardware.amber).padding(.top, 6)
                 ForEach(ShortcutTable.all.filter { $0.group == group }) { s in
                     HStack {
-                        Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.cream).frame(width: 100, alignment: .leading)
-                        Text(s.name).font(.system(size: 11)).foregroundStyle(s.notBuiltUntil == nil ? Hardware.cream : Hardware.dim)
+                        Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.textPrimary).frame(width: 100, alignment: .leading)
+                        Text(s.name).font(.system(size: 11)).foregroundStyle(s.notBuiltUntil == nil ? Hardware.textPrimary : Hardware.textSecondary)
                         Spacer()
-                        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.dim) }
+                        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
                     }
                 }
             }

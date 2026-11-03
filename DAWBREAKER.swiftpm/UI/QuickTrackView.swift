@@ -14,6 +14,7 @@ import SwiftUI
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
 
 struct QuickTrackArea: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var editing = false
 
@@ -33,7 +34,7 @@ struct QuickTrackArea: View {
                         QuickChainRow(channel: t, editing: editing, showMastering: false)
                     }
                 } else {
-                    Text("Select a track").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                    Text("Select a track").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -50,6 +51,7 @@ struct QuickTrackArea: View {
 // MARK: Header
 
 private struct QuickTrackHeader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var editing: Bool
     @EnvironmentObject var session: Session
     @State private var pull: CGFloat = 0
@@ -61,14 +63,14 @@ private struct QuickTrackHeader: View {
         HStack(spacing: 12) {
             if auxMode {
                 Button { session.quickAuxID = nil } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 34, height: 40).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 .accessibilityLabel("Back to the track")
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(onOutput ? "Channel" : "Track").font(.system(size: 11)).foregroundStyle(Hardware.dim)
-                Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(onOutput ? "Channel" : "Track").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
             Spacer()
@@ -77,7 +79,7 @@ private struct QuickTrackHeader: View {
                     ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
                         Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
                             Text(title).font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(session.pluginTab == i ? Hardware.cream : Hardware.dim)
+                                .foregroundStyle(session.pluginTab == i ? Hardware.textPrimary : Hardware.textSecondary)
                                 .padding(.horizontal, 12).frame(height: 28)
                                 .background(RoundedRectangle(cornerRadius: 6).fill(session.pluginTab == i ? Hardware.panelLight : Color.clear))
                         }.buttonStyle(.plain)
@@ -91,9 +93,9 @@ private struct QuickTrackHeader: View {
                 // Pencil: edit mode (✕ on every card to remove it).
                 Button { withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() } } label: {
                     Image(systemName: "pencil").font(.system(size: 15))
-                        .foregroundStyle(editing ? Color.black.opacity(0.85) : Hardware.cream)
+                        .foregroundStyle(editing ? Color.black.opacity(0.85) : Hardware.textPrimary)
                         .frame(width: 36, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.capAmber : Hardware.panelLight))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.accent : Hardware.panelLight))
                 }.buttonStyle(.plain)
                 .accessibilityLabel(editing ? "Done editing" : "Edit plug-ins")
                 let id = onOutput ? session.project.master.id : (track?.id ?? session.project.master.id)
@@ -106,11 +108,11 @@ private struct QuickTrackHeader: View {
                     Button(session.automationView ? "Hide automation lanes" : "Show automation lanes") { session.automationView.toggle() }
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Automation").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                        Text("Automation").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                         HStack(spacing: 3) {
                             Text(mode.rawValue.capitalized).font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.dim : Hardware.ledGreen))
-                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.dim)
+                                .foregroundStyle(mode == .latch ? Hardware.ledRed : (mode == .off ? Hardware.textSecondary : Hardware.ledGreen))
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
                         }
                     }
                 }
@@ -122,7 +124,7 @@ private struct QuickTrackHeader: View {
                         Label("Hide Quick Track", systemImage: "chevron.down")
                     }
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.cream)
+                    Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 36, height: 36).contentShape(Rectangle())
                 }
             }
@@ -150,6 +152,7 @@ private struct QuickTrackHeader: View {
 // MARK: Track / Output: the chain row
 
 private struct QuickChainRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let channel: Track
     let editing: Bool
     let showMastering: Bool
@@ -202,8 +205,8 @@ private struct QuickChainRow: View {
                 if showMastering {
                     Button { session.openMastering() } label: {
                         VStack(spacing: 8) {
-                            Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.cream)
-                            Text("Mastering").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                            Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.textPrimary)
+                            Text("Mastering").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                         }
                         .frame(width: 96, height: 104).contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -212,8 +215,8 @@ private struct QuickChainRow: View {
                 // The 500-series rack for this channel (opens on top of the Mixer).
                 Button { session.openEfxRack(id) } label: {
                     VStack(spacing: 6) {
-                        Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.cream)
-                        Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                        Image(systemName: "rectangle.split.3x1").font(.system(size: 20, weight: .light)).foregroundStyle(Hardware.textPrimary)
+                        Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                         Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
                     }
                     .frame(width: 90, height: 104).contentShape(Rectangle())
@@ -232,12 +235,14 @@ private struct QuickChainRow: View {
 }
 
 private struct QuickDivider: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View { Rectangle().fill(Hardware.seam).frame(width: 1, height: 96) }
 }
 
 // MARK: Add tile (+) and its plug-in menu
 
 private struct QuickAddTile: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     let kind: PluginKind
     let channelID: UUID
@@ -247,10 +252,10 @@ private struct QuickAddTile: View {
     var body: some View {
         Button { open = true } label: {
             VStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.cream)
+                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
-                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
             }
             .frame(width: 96, height: 104).contentShape(Rectangle())
         }
@@ -275,12 +280,14 @@ private struct QuickAddTile: View {
                 open = false
             }
             .environmentObject(session)
+            .paletteScene()
         }
     }
 }
 
 /// The + menu: search, RECENT, Danger Audio, then Audio Units by developer (drill in).
 struct QuickPluginMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     let onPick: (PluginSource) -> Void
     @EnvironmentObject var session: Session
@@ -341,7 +348,7 @@ struct QuickPluginMenu: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .frame(width: 340, height: 540)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())   // menus and popovers: the popover role
     }
 
     private struct Item { let name: String; let detail: String?; let source: PluginSource }
@@ -397,6 +404,7 @@ struct QuickPluginMenu: View {
 // MARK: A plug-in card (Logic's compact card: power, name, a few controls)
 
 private struct QuickCard: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let name: String
     let tint: Color
     let bypassed: Bool
@@ -428,12 +436,12 @@ private struct QuickCard: View {
                 .buttonStyle(.plain)
                 .disabled(onBypass == nil)
                 .accessibilityLabel(bypassed ? "Turn \(name) on" : "Bypass \(name)")
-                Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
             }
             if specs.isEmpty {
-                Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.dim).lineLimit(1)
-                Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.dim.opacity(0.8))
+                Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary.opacity(0.8))
             } else {
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(specs, id: \.id) { spec in
@@ -452,7 +460,7 @@ private struct QuickCard: View {
         .overlay(alignment: .topTrailing) {
             if editing {
                 Button(action: onRemove) {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 22, height: 22).background(Circle().fill(Hardware.ledRed))
                 }
                 .buttonStyle(.plain)
@@ -484,6 +492,7 @@ private struct QuickCard: View {
                     replacing = false
                 }
                 .environmentObject(session)
+                .paletteScene()
             }
         }
     }
@@ -491,6 +500,7 @@ private struct QuickCard: View {
 
 /// One control on a card: a value menu for stepped parameters, a switch, or a small knob.
 private struct QuickControl: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let tint: Color
@@ -500,7 +510,7 @@ private struct QuickControl: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            Text(spec.label.capitalized).font(.system(size: 9)).foregroundStyle(Hardware.dim).lineLimit(1).frame(width: 50)
+            Text(spec.label.capitalized).font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).lineLimit(1).frame(width: 50)
             if spec.unit == .steps {
                 Menu {
                     ForEach(Array(spec.stepNames.enumerated()), id: \.offset) { i, n in
@@ -509,15 +519,15 @@ private struct QuickControl: View {
                 } label: {
                     HStack(spacing: 2) {
                         Text(spec.stepNames.indices.contains(Int(live.value.rounded())) ? spec.stepNames[Int(live.value.rounded())] : "—")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7)).foregroundStyle(Hardware.dim)
+                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
                     }
                     .frame(width: 50, height: 30)
                 }
             } else if spec.unit == .toggle {
                 Button { begin(); set(live.value >= 0.5 ? 0 : 1); end() } label: {
                     Text(live.value >= 0.5 ? "On" : "Off").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(live.value >= 0.5 ? Color.black.opacity(0.85) : Hardware.cream)
+                        .foregroundStyle(live.value >= 0.5 ? Color.black.opacity(0.85) : Hardware.textPrimary)
                         .frame(width: 40, height: 24)
                         .background(RoundedRectangle(cornerRadius: 5).fill(live.value >= 0.5 ? tint : Hardware.panelLight))
                 }.buttonStyle(.plain)
@@ -531,6 +541,7 @@ private struct QuickControl: View {
 // MARK: Sends
 
 private struct QuickSendsRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     @EnvironmentObject var session: Session
 
@@ -553,6 +564,7 @@ private struct QuickSendsRow: View {
 
 /// A send: "Send 1 · Aux 2", the bus picker, the level knob (dB while turning).
 private struct QuickSendCard: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let slot: Int
     let bus: Int
@@ -568,8 +580,8 @@ private struct QuickSendCard: View {
                     HStack(spacing: 6) {
                         Circle().fill(Hardware.capBlue).frame(width: 12, height: 12)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Send \(slot + 1)").font(.system(size: 10)).foregroundStyle(Hardware.dim)
-                            Text(busTrack.name.capitalized).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
+                            Text("Send \(slot + 1)").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
+                            Text(busTrack.name.capitalized).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                         }
                     }
                 }
@@ -584,7 +596,7 @@ private struct QuickSendCard: View {
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $picking) {
-                    QuickSendsMenu(track: track, slot: slot) { picking = false }.environmentObject(session)
+                    QuickSendsMenu(track: track, slot: slot) { picking = false }.environmentObject(session).paletteScene()
                 }
             }
             QuickSendLevel(live: session.live(track.id), channelID: track.id, bus: bus)
@@ -607,6 +619,7 @@ private struct QuickSendCard: View {
 }
 
 private struct QuickSendLevel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ChannelLive
     let channelID: UUID
     let bus: Int
@@ -617,7 +630,7 @@ private struct QuickSendLevel: View {
         let v = live.sends.count > bus ? live.sends[bus] : 0
         VStack(spacing: 2) {
             Text(v <= 0.0001 ? "-∞ dB" : String(format: "%.1f dB", 20 * log10(v)))
-                .font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.cream)
+                .font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                 .opacity(turning ? 1 : 0)
             HardwareKnob(value: Binding(get: { v }, set: { session.setSend(channelID, index: bus, level: $0) }),
                          spec: SendsView.sendSpec, cap: Hardware.capBlue, diameter: 40, showLabel: false,
@@ -628,6 +641,7 @@ private struct QuickSendLevel: View {
 }
 
 private struct QuickSendAddTile: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let slot: Int?
     let title: String
@@ -637,10 +651,10 @@ private struct QuickSendAddTile: View {
     var body: some View {
         Button { open = true } label: {
             VStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.cream)
+                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
                     .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
-                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.dim)
+                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
             }
             .frame(width: 96, height: 104).contentShape(Rectangle())
         }
@@ -653,13 +667,14 @@ private struct QuickSendAddTile: View {
             Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
         }
         .popover(isPresented: $open) {
-            QuickSendsMenu(track: track, slot: slot) { open = false }.environmentObject(session)
+            QuickSendsMenu(track: track, slot: slot) { open = false }.environmentObject(session).paletteScene()
         }
     }
 }
 
 /// The Sends menu: search, every bus (Bus n · Aux name), Create New Bus, Remove Send.
 private struct QuickSendsMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let slot: Int?
     let done: () -> Void
@@ -696,13 +711,14 @@ private struct QuickSendsMenu: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .frame(width: 320, height: slot == nil ? 360 : 420)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())
     }
 }
 
 // MARK: An aux, from a send (‹ back to the track)
 
 private struct QuickAuxView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let bus: Track
     let editing: Bool
     @EnvironmentObject var session: Session

@@ -8,14 +8,16 @@ import SwiftUI
 // eight workspace mockups are built from. Upper-left light, lower-right contact shadow on all.
 
 enum Analog {
-    // Satin platinum (strips) and graphite (frames)
-    static let platinumTop = Color(red: 0.86, green: 0.86, blue: 0.84)
-    static let platinumBottom = Color(red: 0.74, green: 0.74, blue: 0.72)
-    static let graphite = Color(red: 0.13, green: 0.14, blue: 0.16)
-    static let graphiteDeep = Color(red: 0.08, green: 0.085, blue: 0.10)
-    static let navyGlass = Color(red: 0.03, green: 0.06, blue: 0.10)
+    // Strip plates and frames: semantic roles from the colour palette (UI/Palette.swift).
+    // The strips were satin platinum; in every palette they are now the raised panel role
+    // (charcoal in Studio Black), with primary text as the engraving.
+    static var platinumTop: Color { ColorPalette.current.panelRaised }
+    static var platinumBottom: Color { ColorPalette.current.panel }
+    static var graphite: Color { ColorPalette.current.panel }
+    static var graphiteDeep: Color { ColorPalette.current.canvas }
+    static var navyGlass: Color { ColorPalette.current.well }
     static let lcdCyan = Color(red: 0.55, green: 0.85, blue: 1.0)
-    static let engraving = Color(red: 0.12, green: 0.12, blue: 0.13)
+    static var engraving: Color { ColorPalette.current.textPrimary }
     // Signal / type colours
     static let audioBlue = Color(red: 0.12, green: 0.42, blue: 0.95)
     static let midiGreen = Color(red: 0.16, green: 0.68, blue: 0.28)
@@ -35,20 +37,12 @@ enum Analog {
 struct DAWPlatinumPlate: View {
     var screws = true
     var corner: CGFloat = 3
+    @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: corner).fill(LinearGradient(colors: [Analog.platinumTop, Analog.platinumBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
-            Canvas { ctx, size in
-                var seed: UInt32 = 11
-                var y: CGFloat = 0
-                while y < size.height {
-                    seed = seed &* 1664525 &+ 1013904223
-                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(Double(seed % 100) / 100 * 0.035)))
-                    y += 2
-                }
-            }
-            .allowsHitTesting(false)
-            RoundedRectangle(cornerRadius: corner).strokeBorder(LinearGradient(colors: [.white.opacity(0.55), .black.opacity(0.35)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            // Matte: a flat raised-panel fill, one restrained upper-left highlight on the edge.
+            RoundedRectangle(cornerRadius: corner).fill(LinearGradient(colors: [palette.panelRaised, palette.panel], startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: corner).strokeBorder(LinearGradient(colors: [palette.highlight, .black.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
             if screws {
                 VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(3)
             }
@@ -60,9 +54,10 @@ struct DAWPlatinumPlate: View {
 /// Graphite frame panel (dark rails, docks, toolbar) with screws.
 struct GraphitePanel: View {
     var screws = true
+    @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.17, green: 0.18, blue: 0.20), Analog.graphiteDeep], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [palette.barTop, palette.barBottom], startPoint: .top, endPoint: .bottom)
             VStack { Rectangle().fill(.white.opacity(0.08)).frame(height: 1); Spacer(); Rectangle().fill(.black.opacity(0.8)).frame(height: 1) }
             if screws { VStack { HStack { ScrewHead(); Spacer(); ScrewHead() }; Spacer(); HStack { ScrewHead(); Spacer(); ScrewHead() } }.padding(4) }
         }
@@ -74,16 +69,19 @@ struct MetalWell: View {
     let icon: String
     var lit = false
     var size: CGFloat = 54
-    var tint: Color = Analog.vocalAmber
+    /// Lit colour; nil = the palette accent (these wells are navigation).
+    var tint: Color? = nil
+    @PaletteWatch() private var palette: ColorPalette
     var body: some View {
+        let tint = self.tint ?? palette.accent
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.55))
+            RoundedRectangle(cornerRadius: 4).fill(palette.well)
             RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: lit ? [tint.opacity(0.95), tint.opacity(0.7)] : [Color(red: 0.19, green: 0.20, blue: 0.22), Color(red: 0.10, green: 0.105, blue: 0.12)], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: lit ? [tint.opacity(0.95), tint.opacity(0.78)] : [palette.controlTop, palette.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .padding(3)
-            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .black.opacity(0.6)], startPoint: .top, endPoint: .bottom), lineWidth: 1).padding(3)
+            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [palette.highlight, .black.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).padding(3)
             Image(systemName: icon).font(.system(size: size * 0.4, weight: .regular))
-                .foregroundStyle(lit ? Color.black.opacity(0.85) : .white)
+                .foregroundStyle(lit ? palette.accentInk : palette.textPrimary)
         }
         .frame(width: size, height: size * 0.82)
         .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1.5)
@@ -97,17 +95,17 @@ struct IlluminatedKey: View {
     var litColor: Color = Analog.vocalAmber
     var width: CGFloat = 30
     var height: CGFloat = 26
+    /// Kept for call sites; both now use the palette's control role (strips are no longer pale).
     var dark = true
+    @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 3)
-                .fill(LinearGradient(colors: lit ? [litColor, litColor.opacity(0.75)] :
-                                        (dark ? [Color(red: 0.24, green: 0.25, blue: 0.27), Color(red: 0.13, green: 0.135, blue: 0.15)] : [Color(red: 0.93, green: 0.93, blue: 0.91), Color(red: 0.78, green: 0.78, blue: 0.76)]),
-                                     startPoint: .top, endPoint: .bottom))
-            RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.55), lineWidth: 1)
-            if lit { RoundedRectangle(cornerRadius: 3).fill(litColor.opacity(0.4)).blur(radius: 4) }
+                .fill(LinearGradient(colors: lit ? [litColor, litColor.opacity(0.8)] : [palette.controlTop, palette.controlBottom],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [palette.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
             Text(title).font(.system(size: height * 0.5, weight: .semibold))
-                .foregroundStyle(lit ? .white : (dark ? Color(red: 0.9, green: 0.9, blue: 0.9) : Analog.engraving))
+                .foregroundStyle(lit ? .white : palette.textPrimary)
         }
         .frame(width: width, height: height)
         .shadow(color: .black.opacity(0.45), radius: 1, x: 0.5, y: 1)
@@ -116,6 +114,7 @@ struct IlluminatedKey: View {
 
 /// A coloured rotary cap with pointer and dark skirt (EQ bands, pan, aux).
 struct ColorKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double        // 0…1
     let color: Color
     var size: CGFloat = 30
@@ -149,18 +148,21 @@ struct ColorKnob: View {
 
 /// Ribbed ivory fader cap.
 struct IvoryCap: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     var width: CGFloat = 26
     var height: CGFloat = 40
     var horizontal = false
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.97, green: 0.95, blue: 0.89), Color(red: 0.80, green: 0.77, blue: 0.68)], startPoint: .top, endPoint: .bottom))
+            // A raised cap in the palette's control role: upper-left highlight, short lower-right
+            // shadow, and one bright index line so the fader position reads at a glance.
+            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
             if horizontal {
-                HStack(spacing: width * 0.12) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.22)).frame(width: 1.2) } }.padding(.vertical, 4)
+                Rectangle().fill(paletteWatch.textPrimary).frame(width: 2).padding(.vertical, 4)
             } else {
-                VStack(spacing: height * 0.1) { ForEach(0..<3, id: \.self) { _ in Rectangle().fill(Color.black.opacity(0.22)).frame(height: 1.2) } }.padding(.horizontal, 4)
+                Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4)
             }
-            RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.45), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
         .frame(width: width, height: height)
         .shadow(color: .black.opacity(0.55), radius: 2, x: 1, y: 2)
@@ -169,6 +171,7 @@ struct IvoryCap: View {
 
 /// Vertical LED meter (green → yellow → red) driven by a dB value.
 struct LEDBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let decibels: Double
     var segments = 14
     var width: CGFloat = 8
@@ -186,19 +189,20 @@ struct LEDBar: View {
         }
         .frame(width: width)
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+        .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
     }
 }
 
 /// Dark recessed value window.
 struct ValueWindow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let text: String
     var width: CGFloat = 46
     var color: Color = Analog.cream
     var body: some View {
         Text(text).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(color)
             .frame(width: width, height: 18)
-            .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+            .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
             .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.white.opacity(0.08)))
     }
 }
@@ -228,7 +232,7 @@ extension TrackColor {
         case .violet: return Color(red: 0.55, green: 0.38, blue: 0.75)
         case .teal: return Color(red: 0.20, green: 0.60, blue: 0.62)
         case .orange: return Color(red: 0.85, green: 0.45, blue: 0.18)
-        case .grey: return Hardware.dim
+        case .grey: return Hardware.textSecondary
         }
     }
 }
@@ -236,6 +240,7 @@ extension TrackColor {
 // MARK: - Snap menu (FL-style list, shared by the arrangement and the piano roll)
 
 struct SnapMenuItems: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var selection: SnapValue
     let includeMain: Bool
 
@@ -288,6 +293,7 @@ enum PanReadout {
 
 /// The pan value under / beside a pan knob.
 struct PanValueText: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let pan: Double
     var size: CGFloat = 8
     var body: some View {

@@ -23,6 +23,7 @@ struct ProjectSummary: Identifiable, Equatable {
 }
 
 struct ProjectsView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var isPresented: Bool
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -94,12 +95,12 @@ struct ProjectsView: View {
     private var header: some View {
         HStack(spacing: 14) {
             Button { isPresented = false } label: {
-                Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                Image(systemName: "chevron.left").font(.system(size: 22, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 48, height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite))
             }.buttonStyle(.plain).accessibilityLabel("Back to the arrangement")
-            Text("DAWBREAKER").font(.system(size: 24, weight: .heavy)).kerning(1).foregroundStyle(Hardware.cream)
-            Rectangle().fill(Hardware.dim).frame(width: 1, height: 28)
-            Text("PROJECTS").font(.system(size: 20, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.cream)
+            Text("DAWBREAKER").font(.system(size: 24, weight: .heavy)).kerning(1).foregroundStyle(Hardware.textPrimary)
+            Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: 28)
+            Text("PROJECTS").font(.system(size: 20, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
             Spacer()
             headerKey("plus", "NEW PROJECT") { newTape() }
             headerKey("square.and.arrow.up", "IMPORT") { showImporter = true }
@@ -115,7 +116,7 @@ struct ProjectsView: View {
                 Image(systemName: icon).font(.system(size: 18, weight: .semibold))
                 Text(title).font(.system(size: 14, weight: .semibold)).kerning(0.5)
             }
-            .foregroundStyle(.white).padding(.horizontal, 18).frame(height: 46)
+            .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 18).frame(height: 46)
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black)))
         }.buttonStyle(.plain)
     }
@@ -126,8 +127,8 @@ struct ProjectsView: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Hardware.cream)
-                    TextField("Search projects…", text: $query).foregroundStyle(Hardware.cream)
+                    Image(systemName: "magnifyingglass").foregroundStyle(Hardware.textPrimary)
+                    TextField("Search projects…", text: $query).foregroundStyle(Hardware.textPrimary)
                 }
                 .padding(.horizontal, 12).frame(height: 44)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
@@ -135,7 +136,7 @@ struct ProjectsView: View {
                     ForEach(Sort.allCases, id: \.self) { s in Button(s.rawValue) { sort = s } }
                 } label: {
                     HStack { Text(sort.rawValue).font(.system(size: 14, weight: .semibold)); Image(systemName: "chevron.down") }
-                        .foregroundStyle(.white).padding(.horizontal, 14).frame(height: 44)
+                        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 14).frame(height: 44)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
                 }
             }
@@ -143,7 +144,7 @@ struct ProjectsView: View {
                 VStack(spacing: 10) {
                     if shown.isEmpty {
                         Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
-                            .font(.system(size: 13)).foregroundStyle(Hardware.dim).padding(.top, 30)
+                            .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).padding(.top, 30)
                     }
                     ForEach(shown) { s in tapeCard(s) }
                 }
@@ -153,7 +154,7 @@ struct ProjectsView: View {
                     Image(systemName: "plus").font(.system(size: 26, weight: .medium))
                     Text("NEW TAPE").font(.system(size: 20, weight: .semibold)).kerning(1.5)
                 }
-                .foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 84)
+                .foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 84)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black)))
             }.buttonStyle(.plain)
         }
@@ -168,7 +169,7 @@ struct ProjectsView: View {
                 if let img = TapeArt.image("TapeReelFace") {
                     Image(uiImage: img).resizable().scaledToFit().frame(width: 104, height: 104)
                 }
-                Circle().fill(selected ? Hardware.amber : Color(white: 0.2)).frame(width: 10, height: 10)
+                Circle().fill(selected ? Hardware.accent : Hardware.popover).frame(width: 10, height: 10)
                     .shadow(color: selected ? .orange : .clear, radius: 4)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -187,13 +188,13 @@ struct ProjectsView: View {
                 Divider()
                 Button("Delete…", role: .destructive) { deleteTarget = s }
             } label: {
-                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite))
             }
         }
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.amber : Color.black, lineWidth: selected ? 2 : 1))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.accent : Color.black, lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { load(s.url); isPresented = false }
         .onTapGesture { load(s.url) }
@@ -257,15 +258,15 @@ struct ProjectsView: View {
         let secs = max(0, clock.transport.positionSeconds)
         let m = Int(secs) / 60, sec = Int(secs) % 60, ff = Int((secs - floor(secs)) * 100)
         return VStack(spacing: 8) {
-            Text("TAPE COUNTER").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.cream)
+            Text("TAPE COUNTER").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
             HStack(spacing: 12) {
                 Text(String(format: "%02d:%02d:%02d", m, sec, ff)).font(.system(size: 30, weight: .medium, design: .monospaced))
                     .foregroundStyle(Hardware.amber).padding(.horizontal, 12).frame(height: 54)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Color.black))
                 Button { session.stop(); session.returnToStart() } label: {
                     VStack(spacing: 4) {
-                        Circle().fill(RadialGradient(colors: [Color(white: 0.6), Color(white: 0.15)], center: .topLeading, startRadius: 1, endRadius: 18)).frame(width: 30, height: 30)
-                        Text("RESET").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.cream)
+                        Circle().fill(RadialGradient(colors: [Color(white: 0.6), Hardware.panel], center: .topLeading, startRadius: 1, endRadius: 18)).frame(width: 30, height: 30)
+                        Text("RESET").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     }
                 }.buttonStyle(.plain).accessibilityLabel("Reset tape counter")
             }
@@ -277,7 +278,7 @@ struct ProjectsView: View {
     private var previewRow: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("PREVIEW").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.cream)
+                Text("PREVIEW").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
                 HStack(spacing: 12) {
                     deckKey("backward.fill", lit: false) { session.returnToStart() }
                     deckKey("stop.fill", lit: false) { session.stop() }
@@ -290,7 +291,7 @@ struct ProjectsView: View {
                     Image(systemName: dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 22))
                     Text("DUB").font(.system(size: 13, weight: .bold)).kerning(1)
                 }
-                .foregroundStyle(.white).frame(width: 96, height: 84)
+                .foregroundStyle(Hardware.textPrimary).frame(width: 96, height: 84)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black)))
             }
             Button { isPresented = false } label: {
@@ -309,10 +310,10 @@ struct ProjectsView: View {
             ZStack(alignment: .topLeading) {
                 Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(tint == .white ? .white : tint)
                     .frame(width: 96, height: 84)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Color(white: 0.22), Color(white: 0.1)], startPoint: .top, endPoint: .bottom)))
+                    .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Hardware.popover, Hardware.surround], startPoint: .top, endPoint: .bottom)))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black))
                 if tint != .white {
-                    Circle().fill(lit ? Hardware.ledGreen : Color(white: 0.2)).frame(width: 8, height: 8).padding(10)
+                    Circle().fill(lit ? Hardware.ledGreen : Hardware.popover).frame(width: 8, height: 8).padding(10)
                 }
             }
         }.buttonStyle(.plain)

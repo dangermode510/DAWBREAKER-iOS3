@@ -17,6 +17,7 @@ import UIKit
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
 
 struct RootView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showSettings = false
@@ -132,7 +133,6 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
         .background(Hardware.surround.ignoresSafeArea())
-        .preferredColorScheme(.dark)
         // The Efx Rack: its own floating window over every other window (drag, resize, ≡, ✕).
         .overlay { RackPopupWindow() }
         // Freeze / Bounce / Join / Bounce Mix render in the background: the screen keeps moving
@@ -143,9 +143,9 @@ struct RootView: View {
         }
         .overlay(alignment: .bottom) {
             if let m = session.transientMessage {
-                Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.9))
+                Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accentInk)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.capAmber))
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
                     .padding(.bottom, 60)
                     .transition(.opacity)
             }
@@ -169,7 +169,8 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.12), value: session.toolBubble)
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(session).environmentObject(clock).paletteScene() }
+        // The system share sheet keeps its native look (OS presentation).
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
         }
@@ -190,7 +191,7 @@ struct RootView: View {
                     .id(win)
                     .environmentObject(session)
                     .environmentObject(clock)
-                    .background(Hardware.surround.ignoresSafeArea())
+                    .paletteScene()
             }
         })
         // PROJECTS: the reel-to-reel project menu (‹ in the top bar, All Projects…, ⌘O).
@@ -198,6 +199,7 @@ struct RootView: View {
             ProjectsView(isPresented: $showOpen)
                 .environmentObject(session)
                 .environmentObject(clock)
+                .paletteScene()
         })
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
@@ -255,6 +257,7 @@ struct RootView: View {
 
 /// The puller between docks: grip in the middle, title on the left, close on the right.
 struct DockDragBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
     let onDrag: (CGFloat) -> Void
     let onClose: () -> Void
@@ -264,9 +267,9 @@ struct DockDragBar: View {
     @State private var last: CGFloat = 0
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.20, green: 0.21, blue: 0.23), Color(red: 0.11, green: 0.115, blue: 0.13)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
             HStack {
-                Text(title).font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Color.white.opacity(0.75)).padding(.leading, 12)
+                Text(title).font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Hardware.textSecondary).padding(.leading, 12)
                 Spacer()
                 // Grabber (Logic): tap for full screen, tap again to put every window back.
                 if let isFull = fullScreen, let onFullScreen {
@@ -275,21 +278,23 @@ struct DockDragBar: View {
                             Capsule().frame(width: 20, height: 2)
                             Capsule().frame(width: 20, height: 2)
                         }
-                        .foregroundStyle(isFull ? Color.black.opacity(0.85) : Color.white.opacity(0.85))
+                        .foregroundStyle(isFull ? Hardware.accentInk : Hardware.textPrimary)
                         .frame(width: 44, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(isFull ? Hardware.capAmber : Color(red: 0.30, green: 0.31, blue: 0.34)))
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isFull ? Hardware.amber : Color.black.opacity(0.6), lineWidth: 1))
+                        .background(RoundedRectangle(cornerRadius: 5).fill(isFull ? Hardware.accent : Hardware.control))
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isFull ? Hardware.accent : Color.black.opacity(0.6), lineWidth: 1))
+                        .frame(minHeight: 44)
                         .contentShape(Rectangle().inset(by: -8))
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 4)
                     .accessibilityLabel(isFull ? "Exit full screen \(title)" : "Full screen \(title)")
+                    .accessibilityAddTraits(isFull ? .isSelected : [])
                 }
                 // Close: a real finger-sized key, not a speck.
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Color.white.opacity(0.9))
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 52, height: 26)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color(red: 0.30, green: 0.31, blue: 0.34)))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                         .contentShape(Rectangle().inset(by: -8))
                 }
@@ -317,6 +322,7 @@ private struct PluginWindowID: Identifiable {
 
 /// The thin grabber between panels: drag to resize, double-tap to close.
 struct Grabber: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     enum Axis { case horizontal, vertical }
     let axis: Axis
     let onDrag: (CGFloat) -> Void
@@ -326,7 +332,7 @@ struct Grabber: View {
     var body: some View {
         ZStack {
             Rectangle().fill(Hardware.rail)
-            Capsule().fill(Hardware.dim)
+            Capsule().fill(Hardware.textSecondary)
                 .frame(width: axis == .horizontal ? 44 : 4, height: axis == .horizontal ? 4 : 44)
         }
         .frame(width: axis == .vertical ? 12 : nil, height: axis == .horizontal ? 12 : nil)
@@ -348,6 +354,7 @@ struct Grabber: View {
 // MARK: - Control bar (Logic's top bar)
 
 private struct ControlBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var showSettings: Bool
     @Binding var showOpen: Bool
     @EnvironmentObject var session: Session
@@ -361,8 +368,8 @@ private struct ControlBar: View {
             Button { showOpen = true } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.amber)
-                    Text(session.project.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream).lineLimit(1)
-                    Image(systemName: "chevron.down.circle.fill").font(.system(size: 13)).foregroundStyle(Hardware.dim)
+                    Text(session.project.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Image(systemName: "chevron.down.circle.fill").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                 }
             }
             .buttonStyle(.plain)
@@ -387,10 +394,10 @@ private struct ControlBar: View {
             Spacer()
 
             HStack(spacing: 4) {
-                barKey("square.and.arrow.up", lit: session.bounceProgress != nil, tint: Hardware.cream) { session.bounceMix() }
+                barKey("square.and.arrow.up", lit: session.bounceProgress != nil, tint: Hardware.textPrimary) { session.bounceMix() }
                 UndoRedoKeys(history: session.history)
-                barKey("square.and.arrow.down", lit: false, tint: Hardware.cream) { session.save(); session.flash("SAVED") }
-                barKey("ellipsis.circle", lit: false, tint: Hardware.cream) { showSettings = true }
+                barKey("square.and.arrow.down", lit: false, tint: Hardware.textPrimary) { session.save(); session.flash("SAVED") }
+                barKey("ellipsis.circle", lit: false, tint: Hardware.textPrimary) { showSettings = true }
             }
             .padding(.trailing, 12)
         }
@@ -412,36 +419,38 @@ private struct ControlBar: View {
 
     private func barKey(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.cream ? Hardware.capAmber : tint, width: 40, height: 36, iconSize: 15)
+            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.textPrimary ? Hardware.capAmber : tint, width: 40, height: 36, iconSize: 15)
         }
         .buttonStyle(.plain)
     }
 }
 
 private struct UndoRedoKeys: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var history: UndoHistory
     @EnvironmentObject var session: Session
     var body: some View {
         HStack(spacing: 2) {
             Button { session.undo() } label: {
-                Image(systemName: "arrow.uturn.backward.circle").font(.system(size: 18)).foregroundStyle(history.canUndo ? Hardware.cream : Hardware.dim).frame(width: 40, height: 36)
+                Image(systemName: "arrow.uturn.backward.circle").font(.system(size: 18)).foregroundStyle(history.canUndo ? Hardware.textPrimary : Hardware.textSecondary).frame(width: 40, height: 36)
             }.buttonStyle(.plain).disabled(!history.canUndo)
             Button { session.redo() } label: {
-                Image(systemName: "arrow.uturn.forward.circle").font(.system(size: 18)).foregroundStyle(history.canRedo ? Hardware.cream : Hardware.dim).frame(width: 40, height: 36)
+                Image(systemName: "arrow.uturn.forward.circle").font(.system(size: 18)).foregroundStyle(history.canRedo ? Hardware.textPrimary : Hardware.textSecondary).frame(width: 40, height: 36)
             }.buttonStyle(.plain).disabled(!history.canRedo)
         }
     }
 }
 
 private struct TransportCluster: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
     var body: some View {
         HStack(spacing: 2) {
-            key("backward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: -1) }
-            key("forward.fill", lit: false, tint: Hardware.cream) { session.nudge(bars: 1) }
-            key("backward.end.fill", lit: false, tint: Hardware.cream) { session.stop(); session.returnToStart() }
+            key("backward.fill", lit: false, tint: Hardware.textPrimary) { session.nudge(bars: -1) }
+            key("forward.fill", lit: false, tint: Hardware.textPrimary) { session.nudge(bars: 1) }
+            key("backward.end.fill", lit: false, tint: Hardware.textPrimary) { session.stop(); session.returnToStart() }
             key("play.fill", lit: clock.transport.playing, tint: Hardware.ledGreen) { session.togglePlay() }
             Button { session.recordButton() } label: {
                 ZStack {
@@ -452,7 +461,7 @@ private struct TransportCluster: View {
                         .shadow(color: session.isArmed && clock.transport.playing ? Hardware.ledRed : .clear, radius: 6)
                 }
             }.buttonStyle(.plain)
-            key("stop.circle", lit: false, tint: Hardware.cream) { session.stop() }
+            key("stop.circle", lit: false, tint: Hardware.textPrimary) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }
         .padding(4)
@@ -461,7 +470,7 @@ private struct TransportCluster: View {
 
     private func key(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.cream ? Hardware.capAmber : tint)
+            ConsoleKeyCap(icon: icon, lit: lit, tint: tint == Hardware.textPrimary ? Hardware.capAmber : tint)
         }
         .buttonStyle(.plain)
     }
@@ -469,6 +478,7 @@ private struct TransportCluster: View {
 
 /// Logic's LCD: bars · beats · division · ticks, time, tempo, signature, key, MIDI and CPU.
 private struct LCDView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var showTempo: Bool
     @Binding var tempoEntry: String
     @EnvironmentObject var session: Session
@@ -503,14 +513,14 @@ private struct LCDView: View {
             Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
-                    Text("In").font(.system(size: 9)).foregroundStyle(Hardware.dim)
-                    Text("Out").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                    Text("In").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                    Text("Out").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
-                Text("MIDI").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.dim)
+                Text("MIDI").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             VStack(spacing: 2) {
                 CPUBar(health: clock.health)
-                Text("CPU").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.dim)
+                Text("CPU").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }
         .padding(.horizontal, 14)
@@ -521,12 +531,14 @@ private struct LCDView: View {
 
 /// The LCD's glass: warm amber readouts, dark backlit panel.
 private struct LCDStyle: ViewModifier {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     func body(content: Content) -> some View {
         LCDGlass { content }
     }
 }
 
 private struct CPUBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let health: EngineHealth
     var body: some View {
         ZStack(alignment: .leading) {
@@ -540,6 +552,7 @@ private struct CPUBar: View {
 
 /// Up to three of a built-in module's knobs on its Plug-ins tile.
 private struct PluginTileKnobs: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let instance: UUID
     let tint: Color
     @EnvironmentObject var session: Session
@@ -561,6 +574,7 @@ private struct PluginTileKnobs: View {
 }
 
 private struct ModuleLevelLampRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ModuleMeter
     let tint: Color
     var body: some View {
@@ -575,6 +589,7 @@ private struct ModuleLevelLampRow: View {
 // MARK: - Bottom toolbar
 
 private struct BottomToolbar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
     var body: some View {
@@ -606,6 +621,7 @@ private struct BottomToolbar: View {
 // MARK: - Settings (audio status)
 
 private struct SettingsView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @Environment(\.dismiss) private var dismiss
@@ -618,10 +634,13 @@ private struct SettingsView: View {
         let h = clock.health
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("AUDIO").font(.system(size: 16, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.cream)
+                Text("AUDIO").font(.system(size: 16, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.textPrimary)
                 Spacer()
-                Button("Done") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                Button("Done") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minWidth: 44, minHeight: 44)
             }
+            // Settings › Appearance › Color Palette: live; recolours every window at once.
+            ColorPalettePicker()
+            Divider().background(Hardware.seam)
             Group {
                 statusRow("STATUS", h.statusText)
                 statusRow("SAMPLE RATE", String(format: "%.0f Hz", h.sampleRate))
@@ -634,12 +653,12 @@ private struct SettingsView: View {
                 statusRow("GRAPH GENERATION", "\(h.snapshotGeneration)")
             }
             Text("The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Round-trip latency is measured on the device in a later milestone and shown here when it is.")
-                .font(.system(size: 10)).foregroundStyle(Hardware.dim)
+                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
             VStack(alignment: .leading, spacing: 6) {
                 EngravedLabel(text: "REQUESTED BUFFER", size: 9)
                 HStack(spacing: 4) {
                     ForEach(AudioEngine.bufferFrameChoices, id: \.self) { n in
-                        SquareSwitch(title: "\(n)", isOn: bufferChoice == n, onColor: Hardware.capAmber, width: 54) {
+                        SquareSwitch(title: "\(n)", isOn: bufferChoice == n, onColor: Hardware.accent, width: 54) {
                             bufferChoice = n
                             session.engine.preferredBufferFrames = n
                         }
@@ -649,8 +668,8 @@ private struct SettingsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 EngravedLabel(text: "KNOB VALUES", size: 9)
                 HStack(spacing: 4) {
-                    SquareSwitch(title: "ALWAYS", isOn: knobValuesAlways, onColor: Hardware.capAmber, width: 76) { knobValuesAlways = true }
-                    SquareSwitch(title: "WHILE TURNING", isOn: !knobValuesAlways, onColor: Hardware.capAmber, width: 110) { knobValuesAlways = false }
+                    SquareSwitch(title: "ALWAYS", isOn: knobValuesAlways, onColor: Hardware.accent, width: 76) { knobValuesAlways = true }
+                    SquareSwitch(title: "WHILE TURNING", isOn: !knobValuesAlways, onColor: Hardware.accent, width: 110) { knobValuesAlways = false }
                 }
             }
             selfTestSection
@@ -669,7 +688,7 @@ private struct SettingsView: View {
                     HardwareKeyLabel(title: "OPEN…", icon: "folder")
                 }
             }
-            Text("Projects are saved in Files › On My iPad › DAWBREAKER.").font(.system(size: 10)).foregroundStyle(Hardware.dim)
+            Text("Projects are saved in Files › On My iPad › DAWBREAKER.").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
             }
             Group {
             Divider().background(Hardware.seam)
@@ -681,29 +700,29 @@ private struct SettingsView: View {
         }
         .padding(20)
         .frame(width: 520)
-        .background(Hardware.surround)
-        .preferredColorScheme(.dark)
+        .background(Hardware.popover.ignoresSafeArea())
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
     }
 
     private struct MIDIStatusRows: View {
+        @PaletteWatch() private var paletteWatch: ColorPalette
         @ObservedObject var midi: MIDIInput
         @ObservedObject var registry: PluginRegistry
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    EngravedLabel(text: "MIDI INPUT", size: 9, color: Hardware.dim).frame(width: 150, alignment: .leading)
-                    Text(midi.statusText).font(Hardware.readout(12)).foregroundStyle(Hardware.cream)
+                    EngravedLabel(text: "MIDI INPUT", size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
+                    Text(midi.statusText).font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
                     Spacer()
                 }
                 HStack {
-                    EngravedLabel(text: "AUv3 ON THIS iPAD", size: 9, color: Hardware.dim).frame(width: 150, alignment: .leading)
+                    EngravedLabel(text: "AUv3 ON THIS iPAD", size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
                     Text("\(registry.totalCount) extensions · \(registry.instruments.count + registry.midiEffects.count + registry.audioEffects.count) company groups")
-                        .font(Hardware.readout(12)).foregroundStyle(Hardware.cream)
+                        .font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
                     Spacer()
                 }
                 Text("MIDI keyboards play the armed track's instrument, or the selected track's when none is armed.")
-                    .font(.system(size: 10)).foregroundStyle(Hardware.dim)
+                    .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
             }
         }
     }
@@ -716,7 +735,7 @@ private struct SettingsView: View {
             EngravedLabel(text: "SELF-TEST", size: 9)
             Spacer()
             if selfTestRunning {
-                Text("RUNNING…").font(Hardware.label(10)).foregroundStyle(Hardware.amber)
+                Text("RUNNING…").font(Hardware.label(10)).foregroundStyle(Hardware.accent)
             } else if let r = selfTest {
                 Text(r.summary).font(Hardware.label(10)).foregroundStyle(r.failures.isEmpty ? Hardware.ledGreen : Color.red)
             }
@@ -735,9 +754,9 @@ private struct SettingsView: View {
                     ForEach(r.failures, id: \.self) { f in
                         Text("✕ " + f).font(.system(size: 10, design: .monospaced)).foregroundStyle(Color.red)
                     }
-                    Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(8)).foregroundStyle(Hardware.dim).padding(.top, 4)
+                    Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(8)).foregroundStyle(Hardware.textSecondary).padding(.top, 4)
                     ForEach(SelfTest.manualChecks, id: \.self) { m in
-                        Text("☐ " + m).font(.system(size: 10)).foregroundStyle(Hardware.cream)
+                        Text("☐ " + m).font(.system(size: 10)).foregroundStyle(Hardware.textPrimary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -748,8 +767,8 @@ private struct SettingsView: View {
 
     private func statusRow(_ label: String, _ value: String) -> some View {
         HStack {
-            EngravedLabel(text: label, size: 9, color: Hardware.dim).frame(width: 150, alignment: .leading)
-            Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.cream)
+            EngravedLabel(text: label, size: 9, color: Hardware.textSecondary).frame(width: 150, alignment: .leading)
+            Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.textPrimary)
             Spacer()
         }
     }
@@ -769,6 +788,7 @@ private struct DAWShareSheet: UIViewControllerRepresentable {
 // MARK: - Tool bubble (⌘ held, or two-finger touch-and-hold)
 
 struct ToolBubbleView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let bubble: Session.ToolBubble
     @EnvironmentObject var session: Session
 
@@ -777,7 +797,7 @@ struct ToolBubbleView: View {
         let current = bubble.touch ? (bubble.window == .tracks ? session.tracksTouchTool : session.rollTouchTool) : session.cmdTool(bubble.window)
         HStack(spacing: 4) {
             if !bubble.touch {
-                Text("⌘").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.dim).padding(.horizontal, 4)
+                Text("⌘").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 4)
             }
             ForEach(tools, id: \.self) { t in
                 Button { session.pickTool(t) } label: {
@@ -785,36 +805,35 @@ struct ToolBubbleView: View {
                         Image(systemName: t.symbol).font(.system(size: 17, weight: .semibold))
                         Text(t.rawValue).font(.system(size: 8, weight: .bold)).kerning(0.5)
                     }
-                    .foregroundStyle(t == current ? Color.black.opacity(0.85) : Hardware.cream)
+                    .foregroundStyle(t == current ? Hardware.accentInk : Hardware.textPrimary)
                     .frame(width: 58, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(t == current ? Hardware.capAmber : Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 7).fill(t == current ? Hardware.accent : Hardware.control))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(t.rawValue)
+                .accessibilityAddTraits(t == current ? .isSelected : [])
             }
         }
         .padding(5)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Color(white: 0.12)).shadow(color: .black.opacity(0.6), radius: 10, y: 4))
+        .background(RoundedRectangle(cornerRadius: 11).fill(Hardware.popover).shadow(color: .black.opacity(0.6), radius: 10, y: 4))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(0.12)))
     }
 }
 
 /// The card over the screen while a Freeze / Bounce / Join / mix bounce renders in the background.
 struct RenderProgressCard: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let job: Session.RenderJob
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea().contentShape(Rectangle()).onTapGesture {}
+        // A dark scrim and a popover-role card: bright regions behind never compete with the text.
+        PaletteModalCard {
             VStack(spacing: 10) {
-                Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.cream)
+                Text(job.title.uppercased() + "…").font(Hardware.label(12)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.amber).frame(width: 260)
+                ProgressView(value: min(max(job.progress, 0), 1)).progressViewStyle(.linear).tint(Hardware.accent).frame(width: 260)
                 Text("\(Int((min(max(job.progress, 0), 1) * 100).rounded())) %").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Hardware.dim)
+                    .foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.horizontal, 24).padding(.vertical, 18)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphiteDeep))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.amber.opacity(0.6)))
             .accessibilityElement(children: .combine)
         }
         .transition(.opacity)

@@ -30,7 +30,8 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/ClipAnalysis.swift` | Region menu: Match Track Tempo, Track Match, Key Detect, Detect and Match. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |
-| `UI/Hardware.swift` | Colors and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
+| `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker. Rules in `docs/DESIGN_RULES.md`. |
+| `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
 | `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders, audio settings. |
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
@@ -69,6 +70,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 ## Before you change anything
 
 - Lock the approved layout (Design/Reference/01). Do not move controls or add navigation.
+- Colours: app-owned surfaces, text and selection come from palette roles (`Hardware.surround`, `.panel`, `.popover`, `.control`, `.rail`, `.accent`, `.textPrimary`…), never literal greys. Each new view gets `@PaletteWatch() private var paletteWatch: ColorPalette`; each sheet / popover / cover / new window gets `.paletteScene()`. See `docs/DESIGN_RULES.md` › Colour palettes.
 - Keep DSP, UI, MIDI, presets, sequencer and routing in their own files.
 - A change to a working feature needs a self-test line or a manual check noted in
   `docs/STATUS.md`.

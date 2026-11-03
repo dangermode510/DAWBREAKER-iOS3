@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
 // height (trackpad pinch works the same way).
 
 struct TracksAreaView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showImporter = false
@@ -83,9 +84,9 @@ struct TracksAreaView: View {
                         Image(systemName: "arrow.left.and.right.square").font(.system(size: 14, weight: .semibold))
                         Text("Trim").font(.system(size: 14, weight: .medium))
                     }
-                    .foregroundStyle(session.trackTool == .pointer ? Color.black.opacity(0.85) : Hardware.cream)
+                    .foregroundStyle(session.trackTool == .pointer ? Color.black.opacity(0.85) : Hardware.textPrimary)
                     .padding(.horizontal, 12).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(session.trackTool == .pointer ? Hardware.capAmber : Color.clear))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(session.trackTool == .pointer ? Hardware.accent : Color.clear))
                 }.buttonStyle(.plain)
                 iconKey("arrow.triangle.2.circlepath", lit: session.trackTool == .loop) { session.trackTool = .loop }
                 iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
@@ -108,7 +109,7 @@ struct TracksAreaView: View {
                     }
                 }
             } label: {
-                Image(systemName: "doc.on.doc").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.cream)
+                Image(systemName: "doc.on.doc").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             }
             Spacer()
@@ -117,10 +118,10 @@ struct TracksAreaView: View {
                 SnapMenuItems(selection: $session.arrangeSnap, includeMain: false)
             } label: {
                 VStack(spacing: 1) {
-                    Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+                    Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     HStack(spacing: 3) {
-                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.cream)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.dim)
+                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
             }
@@ -138,7 +139,7 @@ struct TracksAreaView: View {
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.capAmber, width: 40, height: 30, iconSize: 14)
+            ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.accent, width: 40, height: 30, iconSize: 14)
         }
         .buttonStyle(.plain)
     }
@@ -171,9 +172,9 @@ struct TracksAreaView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.cream).frame(width: 28, height: 28)
+                    Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
-                Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.cream) }.buttonStyle(.plain)
+                Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
                 Spacer()
             }
             .padding(.horizontal, 12)
@@ -257,7 +258,7 @@ struct TracksAreaView: View {
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(Analog.graphite.opacity(0.6))
                                 Text("STEREO OUT").font(.system(size: 10, weight: .bold)).kerning(1.5)
-                                    .foregroundStyle(Hardware.dim).padding(.leading, 10)
+                                    .foregroundStyle(Hardware.textSecondary).padding(.leading, 10)
                             }
                             .frame(height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
@@ -335,6 +336,7 @@ struct TracksAreaView: View {
 // MARK: - Track header
 
 private struct TrackHeaderRow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let index: Int
     @ObservedObject var live: ChannelLive
@@ -350,14 +352,14 @@ private struct TrackHeaderRow: View {
             // Number column in the track colour, with a fastener.
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [track.color.color.lighter(0.1), track.color.color.darker(0.2)], startPoint: .top, endPoint: .bottom)
-                Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 ScrewHead().padding(3)
             }
             .frame(width: expanded ? 46 : 0)
             .clipped()
             if expanded { expandedBody } else { compactBody }
         }
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Analog.vocalAmber : Color.clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Hardware.accent : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
         .onTapGesture { session.select(track.id) }
         // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu.
@@ -397,13 +399,13 @@ private struct TrackHeaderRow: View {
                             Button("Input monitoring \(live.monitor == .on ? "off" : "on")") { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
                         } label: {
                             HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
-                                .foregroundStyle(.white).padding(.horizontal, 8).frame(width: 104, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.16, green: 0.17, blue: 0.19)))
+                                .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
+                                .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                         }
                     } else {
-                        Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(.white)
+                        Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                             .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.16, green: 0.17, blue: 0.19)))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                     }
                 }
                 .frame(width: 110, alignment: .leading)
@@ -429,8 +431,8 @@ private struct TrackHeaderRow: View {
                         Text("RACK").font(.system(size: 10, weight: .bold))
                         Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
                     }
-                    .foregroundStyle(.white).frame(width: 56, height: 50)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.16, green: 0.17, blue: 0.19), Color(red: 0.07, green: 0.075, blue: 0.09)], startPoint: .top, endPoint: .bottom)))
+                    .foregroundStyle(Hardware.textPrimary).frame(width: 56, height: 50)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
                 }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
             }
@@ -449,15 +451,15 @@ private struct TrackHeaderRow: View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                            .frame(width: 24, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.12, green: 0.13, blue: 0.15)))
+                        Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                            .frame(width: 24, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                         Text(live.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
                     }
                     HStack(spacing: 3) {
                         // Type well: waveform for audio, notes for MIDI, in the track colour.
                         Image(systemName: trackIcon).font(.system(size: 12, weight: .bold))
                             .foregroundStyle(track.color.color).frame(width: 34, height: 26)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.08, green: 0.09, blue: 0.11)))
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.surround))
                         if session.headerWidth >= 150 {
                             if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) } }
                             if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) } }
@@ -510,6 +512,7 @@ private struct TrackHeaderRow: View {
 
 /// The header's stereo LED meter, from the channel's real telemetry.
 private struct HeaderMeter: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ChannelMeter
     var body: some View {
         HStack(spacing: 1) {
@@ -521,6 +524,7 @@ private struct HeaderMeter: View {
 
 /// Horizontal ivory-cap fader on a recessed slot (track headers).
 private struct HorizontalFader: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
@@ -547,6 +551,7 @@ private struct HorizontalFader: View {
 }
 
 private struct RulerView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let startBeat: Double
     let visibleBeats: Double
     let beatsPerBar: Double
@@ -571,11 +576,11 @@ private struct RulerView: View {
             let barStep = max(1, Int(ceil(44 / (CGFloat(beatsPerBar) * ppb))))
             ForEach(Array(stride(from: firstBar, through: lastBar, by: barStep)), id: \.self) { bar in
                 let x = CGFloat(Double(bar) * beatsPerBar - startBeat) * ppb
-                Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.cream).offset(x: x + 4, y: cycleH + 2)
-                Rectangle().fill(Hardware.dim).frame(width: 1, height: height - cycleH).offset(x: x, y: cycleH)
+                Text("\(bar + 1)").font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).offset(x: x + 4, y: cycleH + 2)
+                Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: height - cycleH).offset(x: x, y: cycleH)
                 if ppb * CGFloat(beatsPerBar) > 60 {
                     ForEach(1..<Int(beatsPerBar), id: \.self) { b in
-                        Rectangle().fill(Hardware.dim.opacity(0.4)).frame(width: 1, height: 6).offset(x: x + CGFloat(b) * ppb, y: height - 6)
+                        Rectangle().fill(Hardware.textSecondary.opacity(0.4)).frame(width: 1, height: 6).offset(x: x + CGFloat(b) * ppb, y: height - 6)
                     }
                 }
             }
@@ -629,6 +634,7 @@ private struct RulerView: View {
 }
 
 private struct GridView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let startBeat: Double
     let visibleBeats: Double
     let beatsPerBar: Double
@@ -649,7 +655,7 @@ private struct GridView: View {
                 var path = Path()
                 path.move(to: CGPoint(x: x, y: 0))
                 path.addLine(to: CGPoint(x: x, y: size.height))
-                let c = isBar ? Hardware.dim.opacity(0.6) : (isBeat ? Hardware.dim.opacity(0.28) : Hardware.dim.opacity(0.13))
+                let c = isBar ? Hardware.textSecondary.opacity(0.6) : (isBeat ? Hardware.textSecondary.opacity(0.28) : Hardware.textSecondary.opacity(0.13))
                 context.stroke(path, with: .color(c), lineWidth: isBar ? 1 : 0.6)
                 b += step
             }
@@ -660,6 +666,7 @@ private struct GridView: View {
 /// The playhead. Grab its head in the ruler (or the line itself) and drag to move it; it snaps
 /// to the arrangement snap and follows your finger while playing too.
 private struct PlayheadView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let startBeat: Double
     let pointsPerBeat: Double
     let height: CGFloat
@@ -703,6 +710,7 @@ private struct PlayheadView: View {
 // MARK: - One lane with its regions
 
 private struct TrackLaneView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let width: CGFloat
     let startBeat: Double
@@ -761,7 +769,7 @@ private struct TrackLaneView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(session.selectedChannelID == track.id ? Hardware.panel.opacity(0.5) : Color.clear)
+            Rectangle().fill(session.selectedChannelID == track.id ? Hardware.accent.opacity(0.08) : Color.clear)
                 .contentShape(Rectangle())
                 .gesture(emptyLaneDrag)
                 // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
@@ -781,7 +789,7 @@ private struct TrackLaneView: View {
             }
             marqueeOverlay
             if let pending = pencilPreview {
-                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.capAmber, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .frame(width: max(4, CGFloat((pending.1 - pending.0) * pointsPerBeat)))
                     .offset(x: CGFloat((pending.0 - startBeat) * pointsPerBeat))
                     .allowsHitTesting(false)
@@ -798,6 +806,7 @@ private struct TrackLaneView: View {
 }
 
 private struct RegionView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let region: Region
     let startBeat: Double
@@ -827,12 +836,12 @@ private struct RegionView: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(LinearGradient(colors: [tint.darker(0.05), tint.darker(0.35)], startPoint: .top, endPoint: .bottom).opacity(region.muted ? 0.3 : 0.92))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.cream : tint, lineWidth: isSelected ? 2 : 1))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.textPrimary : tint, lineWidth: isSelected ? 2 : 1))
                 content(height: h)
                     .clipShape(RoundedRectangle(cornerRadius: 3))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(region.name + (region.looped ? " ⟳" : ""))
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary).shadow(color: .black.opacity(0.5), radius: 1)
                         .lineLimit(1)
                     // Key Detect / tempo label on an analysed audio clip.
                     if let tag = session.analysisLabel(for: region) {
@@ -897,13 +906,13 @@ private struct RegionView: View {
                 if fi > 0 {
                     var shade = curve(from: 0, to: fi, rising: true); shade.addLine(to: CGPoint(x: fi, y: 0)); shade.addLine(to: .zero); shade.closeSubpath()
                     ctx.fill(shade, with: .color(.black.opacity(0.45)))
-                    ctx.stroke(curve(from: 0, to: fi, rising: true), with: .color(Hardware.cream), lineWidth: 1.5)
+                    ctx.stroke(curve(from: 0, to: fi, rising: true), with: .color(Hardware.textPrimary), lineWidth: 1.5)
                 }
                 if fo > 0 {
                     let x0 = sz.width - fo
                     var shade = curve(from: x0, to: sz.width, rising: false); shade.addLine(to: CGPoint(x: sz.width, y: 0)); shade.addLine(to: CGPoint(x: x0, y: 0)); shade.closeSubpath()
                     ctx.fill(shade, with: .color(.black.opacity(0.45)))
-                    ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.cream), lineWidth: 1.5)
+                    ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.textPrimary), lineWidth: 1.5)
                 }
             }
             .frame(width: w, height: h)
@@ -916,7 +925,7 @@ private struct RegionView: View {
         let z = CGFloat(RegionEdge.zone(width: Double(w)))
         return ZStack {
             Rectangle().fill(Color.black.opacity(isSelected ? 0.30 : 0.18))
-            Capsule().fill(Hardware.cream.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
+            Capsule().fill(Hardware.textPrimary.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
         }
         .frame(width: z, height: h)
         .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -929,7 +938,7 @@ private struct RegionView: View {
             let cx = CGFloat(b - region.startBeats) * CGFloat(pointsPerBeat)
             ZStack(alignment: .top) {
                 Rectangle().fill(Color.white).frame(width: 2, height: h)
-                Image(systemName: "scissors").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                Image(systemName: "scissors").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .padding(2).background(Circle().fill(Color.black.opacity(0.7))).offset(y: -2)
             }
             .offset(x: cx - 1)
@@ -938,7 +947,7 @@ private struct RegionView: View {
     }
 
     private var handle: some View {
-        RoundedRectangle(cornerRadius: 2).fill(Hardware.cream).frame(width: 10, height: 10)
+        RoundedRectangle(cornerRadius: 2).fill(Hardware.textPrimary).frame(width: 10, height: 10)
     }
 
     @ViewBuilder private func content(height: CGFloat) -> some View {
@@ -1060,6 +1069,7 @@ private struct RegionView: View {
 
 /// The audio region's waveform, from the clip's peak overview, trimmed and looped like the region.
 private struct RegionWaveformView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let buffer: ClipBuffer
     let region: Region
     let tempo: Double
@@ -1093,6 +1103,7 @@ private struct RegionWaveformView: View {
 
 /// A MIDI region's notes, as thin bars (looped repeats drawn the way the player plays them).
 private struct MiniNotesView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let region: Region
     let beatsPerBar: Double
     let color: Color
@@ -1269,6 +1280,7 @@ private struct TracksGestures: UIViewRepresentable {
 /// A region's menu: Cut · Copy · Delete across the top, then Edit, Cycle, Name, Move, Trim,
 /// Split and Loop / Mute.
 private struct RegionMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     let region: Region
     let onRename: (Region) -> Void
@@ -1363,6 +1375,7 @@ private struct RegionMenu: View {
 /// A track's menu (long-press / right-click its header): new tracks, Duplicate, Delete,
 /// Rename / Color / Icon, Configure Track Header, Freeze.
 private struct TrackMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
     @EnvironmentObject var session: Session
 
@@ -1410,6 +1423,7 @@ private struct TrackMenu: View {
 
 /// Empty space in the arrangement: Create Track, Paste, Insert Silence, Delete Section.
 private struct ArrangementMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let trackID: UUID?
     @EnvironmentObject var session: Session
 
@@ -1464,6 +1478,7 @@ private struct ArrangementMenu: View {
 /// Follow Playhead for the Tracks area: watches the clock (only this tiny view redraws at the
 /// display rate) and turns the page when the playhead runs off the right edge.
 private struct ArrangeFollower: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     let visibleBeats: Double
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -1485,13 +1500,14 @@ private struct ArrangeFollower: View {
 /// drag: a tap, or a quick drag right / left, switches the headers between their two fixed
 /// sizes (wide and narrow).
 private struct HeaderWidthToggle: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var handled = false
 
     var body: some View {
         ZStack {
             Rectangle().fill(Hardware.rail)
-            Capsule().fill(Hardware.dim).frame(width: 4, height: 44)
+            Capsule().fill(Hardware.textSecondary).frame(width: 4, height: 44)
         }
         .frame(width: 12)
         .contentShape(Rectangle())
