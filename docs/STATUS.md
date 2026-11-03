@@ -585,3 +585,10 @@ User's answers: icon replaces the header's type well (DAWBREAKER's ♫/waveform)
 - The WHOLE display (position, BPM, metre, key) gives way to the value alone, centred and letter-spaced; it comes back 1.5 s after the last change. No name line (kept for VoiceOver only).
 - Pan reads Logic's signed scale (-64 … 0 … +63); levels "-1.0 dB" / "+0.4 dB" / "0.0 dB" / "-∞ dB" (volume, trim, sends). Plug-in knobs show their own formatted value.
 - Self-test: R READOUT updated (+32) and a format check (-54 / 0 / +63, dB strings).
+## Control bar shows every value you change — NOT BUILT
+User: "the top control bar should also display parameter change values … volume of faders, pan direction, everything".
+- Already showing (last build): fader Volume, Pan (L64 … C … R63), Trim, Sends, every rack module / console / MIDI FX knob.
+- Added: Mute, Solo, Record arm, Input Monitoring, Automation mode, Dry/Wet, slot Bypass, Rack Bypass, master MONITOR level, Tempo (slider, ±, tap, typed), Key / scale / Scale Lock, Test Signal, region Fade In / Out, note Velocity.
+- Plug-in faces: Red Clip, Console E, MS26 and BreakBoss report every control moved on their own panels ("TRACK · PLUG-IN · CONTROL" / value, in the panel's own units). AUv3s report through their parameter tree while their window is open (so a plug-in's own LFOs never take over the display). Preset loads that move many controls at once are not shown.
+- Self-test: R READOUT (fader volume, Mute, Red Clip / Console E value text, tempo text).
+- Hand check on the iPad: turn an MS26 knob and a third-party AUv3 knob; the top display shows the name and value for 1.5 s.

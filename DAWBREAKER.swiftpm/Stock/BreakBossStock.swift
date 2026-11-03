@@ -1,4 +1,5 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
 import Foundation
 import SwiftUI
 
@@ -13,11 +14,17 @@ final class BreakBossInstance: StockInstance {
     let engine: KnockEngine
     let controller: KnockController
     let drums: BreakBossDrums
+    /// BreakBoss already writes its own screen readout for every knob, switch and mode; the
+    /// control bar shows the same title and value.
+    var parameterReadout: ((String, String) -> Void)?
+    private var readoutSubscription: AnyCancellable?
 
     init() {
         engine = KnockEngine()
         controller = KnockController(engine: engine, isPlugin: true)
         drums = BreakBossDrums(engine: engine, controller: controller)
+        readoutSubscription = controller.$readout.dropFirst().compactMap { $0 }.removeDuplicates()
+            .sink { [weak self] r in self?.parameterReadout?(r.title, r.value) }
     }
 
     var audioProcessor: AudioProcessor? { nil }

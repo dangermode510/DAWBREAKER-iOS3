@@ -38,6 +38,10 @@ final class AUv3Unit {
     private(set) var state: State = .loading
     private(set) var latencySamples = 0
     var stateChanged: ((State) -> Void)?
+    /// Main thread. A parameter of the unit changed (its own view, MIDI, presets): its name and
+    /// value text, for the control bar's readout.
+    var parameterChanged: ((String, String) -> Void)?
+    private var parameterToken: AUParameterObserverToken?
 
     private let lock = RealtimeLock()
     private var renderBlock: AURenderBlock?
@@ -82,6 +86,7 @@ final class AUv3Unit {
     }
 
     deinit {
+        if let token = parameterToken { audioUnit?.parameterTree?.removeParameterObserver(token) }
         audioUnit?.deallocateRenderResources()
         free(outputList.unsafeMutablePointer)
     }
@@ -127,6 +132,7 @@ final class AUv3Unit {
                 self.audioUnit = unit
                 self.latencySamples = Int((unit.latency * sampleRate).rounded())
                 self.installBlocks(unit)
+                self.observeParameters(unit)
                 self.setState(.ready)
             } catch {
                 self.setState(.failed(error.localizedDescription))
@@ -172,6 +178,27 @@ final class AUv3Unit {
             pullInput = pull
             sharedReady = true
         }
+    }
+
+    /// Every parameter change the unit reports, on whatever thread it reports it, reaches the
+    /// main thread as name + value text. Several in one run-loop turn (a preset load) are
+    /// dropped, so only a single control being moved shows.
+    private func observeParameters(_ unit: AUAudioUnit) {
+        guard let tree = unit.parameterTree else { return }
+        let batch = ParameterChangeBatch()
+        parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
+            DispatchQueue.main.async {
+                guard batch.add(address) else { return }
+                DispatchQueue.main.async {
+                    guard let address = batch.single(), let self, let p = tree?.parameter(withAddress: address) else { return }
+                    var v = p.value
+                    var text = p.string(fromValue: &v)
+                    if text.isEmpty { text = String(format: "%.2f", v) }
+                    if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { text += " " + unit }
+                    self.parameterChanged?(p.displayName.uppercased(), text)
+                }
+            }
+        })
     }
 
     private func setState(_ s: State) {
@@ -302,5 +329,21 @@ final class AUv3EffectProcessor: AudioProcessor {
         slot.peakLeft = peakL
         slot.peakRight = peakR
         peakL = 0; peakR = 0
+    }
+}
+
+/// Main thread. The parameter addresses an AUv3 reported in one run-loop turn.
+final class ParameterChangeBatch {
+    private var addresses = Set<AUParameterAddress>()
+    /// Adds one; true when it is the first of a new batch (schedule the flush).
+    func add(_ a: AUParameterAddress) -> Bool {
+        let first = addresses.isEmpty
+        addresses.insert(a)
+        return first
+    }
+    /// Empties the batch: the address if exactly one control moved, else nil.
+    func single() -> AUParameterAddress? {
+        defer { addresses.removeAll() }
+        return addresses.count == 1 ? addresses.first : nil
     }
 }

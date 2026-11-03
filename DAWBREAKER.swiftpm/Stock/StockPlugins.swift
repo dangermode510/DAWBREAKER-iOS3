@@ -23,6 +23,39 @@ protocol StockInstance: AnyObject {
     func restore(_ data: Data)
     /// The plug-in's own face, shown in the plug-in window.
     @MainActor func makeFace() -> AnyView
+    /// Main thread. Each control moved on the face: its name and value text, for the
+    /// control bar's readout (set by the engine when the instance is made).
+    var parameterReadout: ((String, String) -> Void)? { get set }
+}
+
+/// Stock faces report every value they write, including whole-patch loads (preset, undo,
+/// restore) that touch every control at once. This passes on a change only when one control
+/// (or a linked pair, e.g. Red Clip's LINK) moved in the same run-loop turn, so a preset
+/// load never shows a random last parameter.
+final class StockReadoutCoalescer {
+    private var pending: [(String, String)] = []
+    private var scheduled = false
+    var output: ((String, String) -> Void)?
+
+    func report(_ name: String, _ value: String) {
+        pending.append((name, value))
+        guard !scheduled else { return }
+        scheduled = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let changes = self.pending
+            self.pending.removeAll()
+            self.scheduled = false
+            if let first = changes.first, changes.count <= 2 { self.output?(first.0, first.1) }
+        }
+    }
+
+    /// A number with only the decimals it needs, plus its unit.
+    static func number(_ v: Double, _ unit: String) -> String {
+        let a = abs(v)
+        let text = a >= 100 ? String(format: "%.0f", v) : a >= 10 ? String(format: "%.1f", v) : String(format: "%.2f", v)
+        return unit.isEmpty ? text : "\(text) \(unit)"
+    }
 }
 
 /// A built-in instrument as the engine drives it: MIDI in with sample offsets, audio out.

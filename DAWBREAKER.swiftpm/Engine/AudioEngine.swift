@@ -80,6 +80,9 @@ final class AudioEngine {
     /// Called on the main thread when an AUv3 finishes loading (or fails), so the session
     /// can re-apply the project and the faces can update.
     var pluginStateChanged: (() -> Void)?
+    /// Main thread. A control on a plug-in's own face moved (built-in or AUv3): the slot's
+    /// instance, the control's name and its value text. The session shows it in the control bar.
+    var pluginParameterReadout: ((UUID, String, String) -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
@@ -198,6 +201,7 @@ final class AudioEngine {
         if let i = stockInstances[instanceID] { return i }
         let i = descriptor.make()
         if let savedState { i.restore(savedState) }
+        i.parameterReadout = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         stockInstances[instanceID] = i
         return i
     }
@@ -214,6 +218,7 @@ final class AudioEngine {
             if case .loading = state { return }
             DispatchQueue.main.async { self?.pluginStateChanged?() }
         }
+        u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: savedState, installed: installed)
         return u

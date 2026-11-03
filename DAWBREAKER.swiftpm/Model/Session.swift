@@ -500,6 +500,9 @@ final class Session: ObservableObject {
             self.engine.apply(self.project)
             self.structureVersion += 1
         }
+        engine.pluginParameterReadout = { [weak self] instance, name, value in
+            self?.readoutForPluginFace(instance: instance, name: name, value: value)
+        }
         engine.apply(project)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()
@@ -575,6 +578,8 @@ final class Session: ObservableObject {
             if let scaleID { p.key.scaleID = scaleID; p.key.minor = scaleID.contains("minor") }
             if let scaleLock { p.key.scaleLock = scaleLock }
         }
+        if let scaleLock, root == nil, scaleID == nil { showReadout(nil, "Scale Lock", scaleLock ? "ON" : "OFF") }
+        else { showReadout(nil, "Key", project.key.label) }
     }
 
     private func prunePlayers() {
@@ -1111,6 +1116,7 @@ final class Session: ObservableObject {
 
     func setAutomationMode(_ trackID: UUID, _ mode: AutomationMode) {
         edit("Automation \(mode.rawValue)") { $0.update(trackID) { $0.automationMode = mode } }
+        showReadout(trackID, "Automation", mode.rawValue.uppercased())
     }
 
     /// LATCH: a control moved while the transport plays writes a point at the playhead.
@@ -1264,6 +1270,7 @@ final class Session: ObservableObject {
 
     func setMute(_ channelID: UUID, _ on: Bool) {
         edit(on ? "Mute" : "Unmute") { $0.update(channelID) { $0.mute = on } }
+        showReadout(channelID, "Mute", on ? "ON" : "OFF")
     }
 
     func clearAllSolos() {
@@ -1272,14 +1279,17 @@ final class Session: ObservableObject {
 
     func setSolo(_ channelID: UUID, _ on: Bool) {
         edit(on ? "Solo" : "Unsolo") { $0.update(channelID) { $0.solo = on } }
+        showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 
     func setArmed(_ channelID: UUID, _ on: Bool) {
         edit(on ? "Arm" : "Disarm") { $0.update(channelID) { $0.recordArmed = on } }
+        showReadout(channelID, "Record", on ? "ARMED" : "OFF")
     }
 
     func setMonitor(_ channelID: UUID, _ mode: MonitorMode) {
         edit("Monitor \(mode.rawValue)") { $0.update(channelID) { $0.monitor = mode } }
+        showReadout(channelID, "Input Monitoring", mode.rawValue.uppercased())
     }
 
     func setColor(_ channelID: UUID, _ color: TrackColor) {
@@ -1300,6 +1310,7 @@ final class Session: ObservableObject {
     /// per gesture via begin/endGesture.
     func setTestSignalLive(_ channelID: UUID, _ signal: TestSignal) {
         project.update(channelID) { $0.testSignal = signal }
+        showReadout(channelID, "Test Signal", String(format: "%.0f Hz · ", signal.frequencyHz) + PanReadout.decibels(signal.levelDecibels))
         if let node = engine.uiSnapshot?.channel(channelID) {
             engine.post(.testTone(node, enabled: true, frequencyHz: signal.frequencyHz, levelDecibels: signal.levelDecibels))
         }
@@ -1308,6 +1319,7 @@ final class Session: ObservableObject {
     func setMonitorLevel(_ level: Double) {
         let v = min(max(level, 0), 1)
         project.monitorLevel = v
+        showReadout(nil, "Monitor", PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v)))
         engine.post(.monitorLevel(v))
     }
 
@@ -1316,12 +1328,19 @@ final class Session: ObservableObject {
     func setTempo(_ tempo: Double) {
         let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
         edit("Tempo") { $0.tempo = t }
+        showReadout(nil, "Tempo", Self.tempoText(t))
+    }
+
+    /// "97.3 BPM", or "120 BPM" when there is no decimal (as the top bar shows it).
+    static func tempoText(_ t: Double) -> String {
+        (t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t)) + " BPM"
     }
 
     /// The tempo slider while it moves: the engine follows at once (clicks, MIDI timing), one
     /// undo step when it lets go (`commit`). Audio regions re-place on commit.
     func setTempoLive(_ tempo: Double, commit: Bool) {
         let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+        showReadout(nil, "Tempo", Self.tempoText(t))
         if commit { edit("Tempo") { $0.tempo = t }; return }
         liveEdit { $0.tempo = t }
         let tr = project.transport
@@ -1346,6 +1365,7 @@ final class Session: ObservableObject {
 
     func setKey(root: Int, minor: Bool) {
         edit("Key") { $0.key = MusicalKey(root: root, minor: minor) }
+        showReadout(nil, "Key", project.key.label)
     }
 
     // MARK: Module parameters
@@ -1402,6 +1422,10 @@ final class Session: ObservableObject {
             break
         }
         live(instance: instance, parameter: ParameterLive.dryWetID).value = v
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+           let f = c.rack.slot(withInstance: instance) {
+            readout.show(title: "\(c.name) · \(f.slot.displayName) · Dry/Wet", value: String(format: "%.0f%% wet", v * 100))
+        }
         if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }) { latch(c.id, .dryWet(instance: instance), v) }
         if let node = engine.uiSnapshot?.slot(instance) { engine.post(.dryWet(slot: node, value: v)) }
     }
@@ -1763,6 +1787,10 @@ final class Session: ObservableObject {
         }
         if commit { edit("Fade") { $0.update(trackID) { $0.update(region: id, apply) } } }
         else { liveEdit { $0.update(trackID) { $0.update(region: id, apply) } } }
+        if let r = project.track(trackID)?.region(id) {
+            if fadeIn != nil { showReadout(trackID, "Fade In", String(format: "%.2f beats", r.fadeInBeats)) }
+            if fadeOut != nil { showReadout(trackID, "Fade Out", String(format: "%.2f beats", r.fadeOutBeats)) }
+        }
     }
 
     /// Scissors in the piano roll: cut one note in two at `atContentBeat` (region-content beats).
@@ -1938,10 +1966,13 @@ final class Session: ObservableObject {
 
     func setBypass(channelID: UUID, at index: Int, _ bypassed: Bool) {
         edit(bypassed ? "Bypass" : "Enable") { p in p.update(channelID) { try? $0.rack.setBypassed(bypassed, at: index) } }
+        let name = project.track(channelID).flatMap { $0.rack.slots.indices.contains(index) ? $0.rack.slots[index]?.displayName : nil }
+        showReadout(channelID, (name ?? "Slot \(index + 1)") + " · Bypass", bypassed ? "ON" : "OFF")
     }
 
     func setChainBypass(channelID: UUID, _ bypassed: Bool) {
         edit(bypassed ? "Bypass rack" : "Enable rack") { p in p.update(channelID) { $0.rack.chainBypassed = bypassed } }
+        showReadout(channelID, "Rack Bypass", bypassed ? "ON" : "OFF")
     }
 
     func clearRack(channelID: UUID) {
@@ -1998,6 +2029,23 @@ final class Session: ObservableObject {
             if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
                 readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return
             }
+        }
+    }
+
+    /// A control on a plug-in's own face (Red Clip, Console E, MS26, BreakBoss, any AUv3):
+    /// "BASS · MS26 · CUTOFF" / "6.20". An AUv3 only while its window is open, so a unit that
+    /// moves its own parameters (LFOs, macros) never takes over the display.
+    func readoutForPluginFace(instance: UUID, name: String, value: String) {
+        for c in project.allChannels {
+            var slotName: String?
+            var external = false
+            if let f = c.rack.slot(withInstance: instance) { slotName = f.slot.displayName; external = f.slot.source.isExternal }
+            else if let f = c.midiRack.slot(withInstance: instance) { slotName = f.slot.displayName; external = f.slot.source.isExternal }
+            else if let i = c.instrument, i.instanceID == instance { slotName = i.displayName; external = i.source.isExternal }
+            guard let slotName else { continue }
+            if external && !openPluginWindows.contains(instance) { return }
+            readout.show(title: "\(c.name) · \(slotName) · \(name)", value: value)
+            return
         }
     }
 
@@ -2291,6 +2339,7 @@ final class Session: ObservableObject {
         updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
             for i in notes.indices where ids.contains(notes[i].id) { notes[i].velocity = v }
         }
+        showReadout(trackID, "Velocity", "\(v)")
     }
 
     // MARK: Context menus (right-click, two-finger click / tap, touch-and-hold) — Logic's menus

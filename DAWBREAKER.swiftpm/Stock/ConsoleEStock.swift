@@ -14,12 +14,20 @@ final class ConsoleEInstance: StockInstance {
     let processor: ConsoleEProcessor
     private let parameters = CEParameterMailbox()
     private var nameSubscription: AnyCancellable?
+    private let readout = StockReadoutCoalescer()
+    var parameterReadout: ((String, String) -> Void)? {
+        get { readout.output }
+        set { readout.output = newValue }
+    }
 
     @MainActor init() {
         model = StripModel()
         processor = ConsoleEProcessor(parameters: parameters)
-        let mailbox = parameters
-        model.parameterChanged = { parameter, value in mailbox.publish(parameter: parameter, value: value) }
+        let mailbox = parameters, readout = self.readout
+        model.parameterChanged = { parameter, value in
+            mailbox.publish(parameter: parameter, value: value)
+            readout.report(parameter.spec.name.uppercased(), ConsoleEStock.text(parameter, value))
+        }
         for p in StripParameter.allCases { mailbox.publish(parameter: p, value: model.values[p.rawValue]) }
     }
 
@@ -105,6 +113,18 @@ enum ConsoleEStock {
         searchTags: ["ssl", "channel strip", "console", "eq", "compressor", "gate", "strip", "e series"],
         make: { MainActor.assumeIsolated { ConsoleEInstance() } }
     )
+
+    /// The control's value as the control bar's readout shows it.
+    static func text(_ p: StripParameter, _ v: Float) -> String {
+        let s = p.spec
+        if s.discrete && s.minValue == 0 && s.maxValue == 1 { return v > 0.5 ? "ON" : "OFF" }
+        if s.discrete { return "\(Int(v.rounded()))" }
+        if (p == .hpf || p == .lpf) && v <= 0 { return "OFF" }
+        if s.unit == "dB" { return String(format: "%+.1f dB", v) }
+        if s.unit == ":1" { return String(format: "%.1f:1", v) }
+        if s.unit == "Hz" && v >= 1000 { return String(format: "%.2f kHz", v / 1000) }
+        return StockReadoutCoalescer.number(Double(v), s.unit)
+    }
 
     static let parameters: [ParameterSpec] = StripParameter.allCases.map { p in
         ParameterSpec(id: ParameterID("consolee.\(p.rawValue)"), label: p.spec.name.uppercased(),

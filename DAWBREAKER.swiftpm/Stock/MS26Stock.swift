@@ -17,12 +17,22 @@ final class MS26Instance: StockInstance {
     let midi: MIDIManager
     let presets: PresetStore
     let synth: MS26Synth
+    private let readout = StockReadoutCoalescer()
+    var parameterReadout: ((String, String) -> Void)? {
+        get { readout.output }
+        set { readout.output = newValue }
+    }
 
     init() {
         engine = AudioEngineHost(hosting: .plugin)
         midi = MIDIManager(engine: engine, listensToHardware: false)   // the DAW routes MIDI
         presets = PresetStore(engine: engine)
         synth = MS26Synth(engine: engine)
+        let readout = self.readout
+        engine.onParameterChangedForHost = { index, value in
+            guard let spec = MS26Stock.spec(index) else { return }
+            readout.report(spec.label.uppercased(), MS26Stock.text(spec, value))
+        }
     }
 
     var audioProcessor: AudioProcessor? { nil }
@@ -115,6 +125,18 @@ final class MS26Synth: StockInstrument {
 }
 
 enum MS26Stock {
+    /// The panel control behind a parameter index (knobs, switches, OUTPUT).
+    static func spec(_ index: Int) -> PanelKnobSpec? {
+        AudioEngineHost.hostParameterSpecs.first { $0.parameter == index }
+    }
+
+    /// The control's value as the control bar's readout shows it: a selector's position
+    /// (1, 2, 3…), otherwise the knob's own number.
+    static func text(_ spec: PanelKnobSpec, _ v: Float) -> String {
+        if let values = spec.values, let i = values.firstIndex(where: { abs($0 - Double(v)) < 1e-4 }) { return "\(i + 1)" }
+        return StockReadoutCoalescer.number(Double(v), "")
+    }
+
     static let descriptor = StockDescriptor(
         typeID: "danger.ms26",
         displayName: "MS26",

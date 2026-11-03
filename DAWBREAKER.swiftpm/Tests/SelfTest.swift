@@ -733,10 +733,25 @@ enum SelfTest {
                           && PanReadout.decibels(-1) == "-1.0 dB" && PanReadout.decibels(0.4) == "+0.4 dB" && PanReadout.decibels(0) == "0.0 dB" && PanReadout.decibels(-120) == "-∞ dB",
                           "R READOUT: values must read like Logic's (pan -54 / 0 / +63, -1.0 dB)")
                     s.setPan(tid, 0)
+                    // Everything else the user moves shows too: fader volume, mute, sends' master MONITOR.
+                    let fader0 = s.project.track(tid)?.faderDecibels ?? 0
+                    s.setFader(tid, decibels: -6)
+                    check((s.readout.title ?? "").contains("Volume") && s.readout.value == "-6.0 dB", "R READOUT: the fader must show its volume")
+                    s.setFader(tid, decibels: fader0)
+                    s.setMute(tid, true)
+                    check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
+                    s.setMute(tid, false)
                 }
                 s.removeTrack(tid)
             }
         }
+
+        // Control bar readout: plug-in faces' value text (Red Clip, Console E) and the tempo.
+        check(RedClipStock.text(.inputDB, 3) == "+3.0 dB" && RedClipStock.text(.clipMode, 0) == "HARD" && RedClipStock.text(.mix, 75) == "75%"
+              && ConsoleEStock.text(.hfGain, -4.5) == "-4.5 dB" && ConsoleEStock.text(.pad, 1) == "ON"
+              && ConsoleEStock.text(.hfFrequency, 8000) == "8.00 kHz" && ConsoleEStock.text(.hpf, 0) == "OFF"
+              && Session.tempoText(120) == "120 BPM" && Session.tempoText(97.3) == "97.3 BPM",
+              "R READOUT: plug-in and tempo values must read as the panel shows them")
 
         // Scissors: cut on the nearest snap line, or exactly where touched with the snap off;
         // pieces as short as 1/128 beat are allowed.

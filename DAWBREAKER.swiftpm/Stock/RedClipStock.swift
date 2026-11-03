@@ -22,10 +22,17 @@ extension Color {
 final class RedClipInstance: StockInstance {
     let face: FaceModel
     let processor: RedClipProcessor
+    private let readout = StockReadoutCoalescer()
+    var parameterReadout: ((String, String) -> Void)? {
+        get { readout.output }
+        set { readout.output = newValue }
+    }
 
     @MainActor init() {
         face = FaceModel(isPlugin: true)
         processor = RedClipProcessor(face: face)
+        let readout = self.readout
+        face.params.onChange = { p, v in readout.report(RedClipStock.name(p), RedClipStock.text(p, v)) }
     }
 
     var audioProcessor: AudioProcessor? { processor }
@@ -116,6 +123,46 @@ enum RedClipStock {
         searchTags: ["clip", "clipper", "gold", "loud", "limiter", "saturation", "red"],
         make: { MainActor.assumeIsolated { RedClipInstance() } }
     )
+
+    /// The control's name on the panel, for the control bar's readout.
+    static func name(_ p: Param) -> String {
+        switch p {
+        case .inputDB: return "INPUT"
+        case .driveDB: return "DRIVE"
+        case .ceilingDB: return "CEILING"
+        case .mix: return "MIX"
+        case .outputDB: return "OUTPUT"
+        case .clipMode: return "CLIP MODE"
+        case .oversampling: return "OVERSAMPLING"
+        case .link: return "LINK"
+        case .bypass: return "BYPASS"
+        case .gold: return "GOLD"
+        case .goldMode: return "GOLD MODE"
+        case .unity: return "UNITY"
+        case .alchemy: return "ALCHEMY"
+        case .boxTone: return "BOX TONE"
+        case .delta: return "DELTA"
+        case .mixUnlink: return "MIXER UNLINK"
+        case .dry: return "DRY"
+        case .wet: return "WET"
+        case .broil: return "BROIL"
+        }
+    }
+
+    /// The control's value as the readout shows it.
+    static func text(_ p: Param, _ v: Float) -> String {
+        let i = Int(v.rounded())
+        switch p {
+        case .inputDB, .outputDB, .driveDB: return String(format: "%+.1f dB", v)
+        case .ceilingDB: return String(format: "%.1f dB", v)
+        case .mix, .gold, .alchemy, .dry, .wet, .broil: return String(format: "%.0f%%", v)
+        case .clipMode: return ["HARD", "CLASSIC", "MODERN"][max(0, min(2, i))]
+        case .oversampling: return ["1x", "2x", "4x"][max(0, min(2, i))]
+        case .goldMode: return i == 0 ? "MODERN" : "CLASSIC"
+        case .boxTone: return ["FLAT", "MODERN", "CLASSIC"][max(0, min(2, i))]
+        case .link, .bypass, .unity, .delta, .mixUnlink: return v > 0.5 ? "ON" : "OFF"
+        }
+    }
 
     /// Red Clip's parameters on the DAW's map, so presets, A/B and MIDI learn can reach them.
     static let parameters: [ParameterSpec] = Param.allCases.map { p in
