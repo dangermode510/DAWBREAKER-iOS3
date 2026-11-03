@@ -84,7 +84,7 @@ struct AutomationLaneView: View {
         case .send(let k): return track.sendLevels.indices.contains(k) ? track.sendLevels[k] : 0
         case .dryWet(let i): return track.rack.slot(withInstance: i)?.slot.dryWet ?? 1
         case .parameter(let i, let id):
-            if let f = track.rack.slot(withInstance: i) { return f.slot.parameters[id] ?? (f.slot.descriptor?.spec(id)?.defaultValue ?? 0) }
+            if let f = track.rack.slot(withInstance: i) { return f.slot.baseValue(id) ?? 0 }
             if let f = track.midiRack.slot(withInstance: i) { return f.slot.parameters[id] ?? (f.slot.midiDescriptor?.spec(id)?.defaultValue ?? 0) }
             return 0
         }

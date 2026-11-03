@@ -18,23 +18,52 @@ final class PrismEQModel: ObservableObject {
     var publish: ((PrismPatch, Int?) -> Void)?
     /// Set by the instance: the control bar's readout.
     var report: ((String, String) -> Void)?
+    /// Set by the instance: every edit made on the face (for undo, save and latch automation).
+    var onEdit: ((PrismPatch, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    /// A drag or knob turn in progress: its moves become one undo step.
+    private(set) var inGesture = false
+    private var gestureLabel = "PRISM EQ"
 
     var usedBands: [Int] { patch.bands.indices.filter { patch.bands[$0].used } }
 
-    func update(_ body: (inout PrismPatch) -> Void) {
+    func update(label: String = "PRISM EQ", _ body: (inout PrismPatch) -> Void) {
         var p = patch
         body(&p)
         p.sanitize()
         guard p != patch else { return }
+        let old = patch
         patch = p
         publish?(patch, soloBand)
+        if inGesture { gestureLabel = label }
+        onEdit?(patch, inGesture ? .changed : .discrete, label, PrismParam.changes(from: old, to: p))
+    }
+
+    /// A drag or knob turn starts: everything until `endGesture` is one undo step.
+    func beginGesture() {
+        guard !inGesture else { return }
+        inGesture = true
+        gestureLabel = "PRISM EQ"
+        onEdit?(patch, .began, gestureLabel, [])
+    }
+
+    func endGesture() {
+        guard inGesture else { return }
+        inGesture = false
+        onEdit?(patch, .ended, gestureLabel, [])
     }
 
     /// Edits one band and reports the control that moved.
     func setBand(_ index: Int, _ name: String? = nil, _ body: (inout PrismBand) -> Void) {
         guard patch.bands.indices.contains(index) else { return }
-        update { body(&$0.bands[index]) }
+        update(label: "EQ band \(index + 1)" + (name.map { " \($0.lowercased())" } ?? "")) { body(&$0.bands[index]) }
         if let name { report?("BAND \(index + 1) \(name)", Self.readout(name, patch.bands[index])) }
+    }
+
+    /// Loads a whole patch from the face (reset, starter): one undo step.
+    func load(_ p: PrismPatch, label: String) {
+        let selectedBefore = selected
+        update(label: label) { $0 = p }
+        if let s = selectedBefore, !patch.bands[s].used { selected = nil }
     }
 
     /// Replaces the whole patch (restore, reset).
@@ -58,7 +87,7 @@ final class PrismEQModel: ObservableObject {
         b.shape = Self.defaultShape(for: frequency)
         b.gain = b.shape.hasGain ? gain : 0
         b.q = b.shape.hasGain && b.shape != .bell ? 0.707 : (b.shape.hasSlope ? 0.707 : 1.0)
-        update { $0.bands[i] = b }
+        update(label: "Add EQ band") { $0.bands[i] = b }
         selected = i
         report?("BAND \(i + 1)", "\(b.shape.label) · \(Self.hz(b.frequency))")
         return i
@@ -67,7 +96,7 @@ final class PrismEQModel: ObservableObject {
     func removeBand(_ index: Int) {
         guard patch.bands.indices.contains(index) else { return }
         if soloBand == index { soloBand = nil }
-        update { $0.bands[index] = PrismBand() }
+        update(label: "Delete EQ band") { $0.bands[index] = PrismBand() }
         if selected == index { selected = usedBands.last }
     }
 
@@ -110,7 +139,7 @@ final class PrismEQModel: ObservableObject {
     }
 }
 
-final class PrismEQInstance: StockInstance {
+final class PrismEQInstance: StockInstance, StockProjectState {
     let model: PrismEQModel
     let processor = PrismEQProcessor()
     private let readout = StockReadoutCoalescer()
@@ -118,24 +147,50 @@ final class PrismEQInstance: StockInstance {
         get { readout.output }
         set { readout.output = newValue }
     }
+    var stateEdited: ((Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    /// The state the project holds as far as this instance knows (nil = never edited).
+    private var synced: Data?
 
     init() {
         model = PrismEQModel()
         let mailbox = processor.mailbox, readout = self.readout
         model.publish = { patch, solo in mailbox.publish(patch, solo: solo) }
         model.report = { name, value in readout.report(name, value) }
+        model.onEdit = { [weak self] patch, phase, label, changes in
+            guard let self, let data = PrismEQStock.encode(patch) else { return }
+            self.synced = data
+            self.stateEdited?(data, phase, label, changes)
+        }
         mailbox.publish(model.patch, solo: nil)
+    }
+
+    func projectStateChanged(_ data: Data?) {
+        guard data != synced else { return }
+        if let data {
+            guard let patch = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return }
+            synced = data
+            model.replace(patch)
+        } else {
+            // Undone back to before the first edit: a fresh, flat EQ.
+            synced = nil
+            model.replace(PrismPatch())
+        }
+    }
+
+    func automatedParameters(_ ids: Set<ParameterID>) {
+        processor.mailbox.setAutomated(ids)
     }
 
     var audioProcessor: AudioProcessor? { processor }
     var instrument: StockInstrument? { nil }
 
     func stateData() -> Data? {
-        try? JSONEncoder().encode(model.patch)
+        PrismEQStock.encode(model.patch)
     }
 
     func restore(_ data: Data) {
         guard let patch = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return }
+        synced = data
         model.replace(patch)
     }
 
@@ -153,6 +208,23 @@ enum PrismEQStock {
         category: .eq,
         searchTags: ["eq", "equalizer", "parametric", "parametric eq", "dynamic eq", "mid side", "analyzer",
                      "shelf", "low cut", "high cut", "filter", "notch", "tilt"],
-        make: { PrismEQInstance() }
+        make: { PrismEQInstance() },
+        automation: StockAutomation(
+            specs: { data in PrismParam.specs(for: PrismEQStock.patch(from: data)) },
+            spec: { PrismParam.spec($0) },
+            value: { id, data in PrismParam.index(of: id).map { PrismParam.value($0, in: PrismEQStock.patch(from: data)) } }
+        )
     )
+
+    /// One encoding everywhere, so the project's copy and the instance's compare equal.
+    static func encode(_ patch: PrismPatch) -> Data? {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return try? e.encode(patch)
+    }
+
+    static func patch(from data: Data?) -> PrismPatch {
+        guard let data, let p = try? JSONDecoder().decode(PrismPatch.self, from: data) else { return PrismPatch() }
+        return p
+    }
 }

@@ -97,6 +97,9 @@ final class AudioEngine {
     /// Main thread. A control on a plug-in's own face moved (built-in or AUv3): the slot's
     /// instance, the control's name and its value text. The session shows it in the control bar.
     var pluginParameterReadout: ((UUID, String, String) -> Void)?
+    /// Main thread: a stock plug-in that keeps its state in the project was edited on its face
+    /// (instance, new state, gesture phase, undo label, automatable parameters that moved).
+    var stockStateEdited: ((UUID, Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
@@ -218,6 +221,9 @@ final class AudioEngine {
         let i = descriptor.make()
         if let savedState { i.restore(savedState) }
         i.parameterReadout = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
+        if let p = i as? StockProjectState {
+            p.stateEdited = { [weak self] data, phase, label, changes in self?.stockStateEdited?(instanceID, data, phase, label, changes) }
+        }
         stockInstances[instanceID] = i
         return i
     }
@@ -700,6 +706,19 @@ final class AudioEngine {
                 }
             }
             let automation: AutomationPlan? = autoLanes.isEmpty ? nil : AutomationPlan(lanes: autoLanes)
+            // Stock plug-ins that keep their state in the project: show / play the project's
+            // copy (undo, redo, paste) and learn which of their parameters have lanes.
+            var automatedIDs: [UUID: Set<ParameterID>] = [:]
+            if track.automationMode != .off {
+                for lane in track.automation where lane.enabled && !lane.points.isEmpty {
+                    if case .parameter(let instance, let id) = lane.target { automatedIDs[instance, default: []].insert(id) }
+                }
+            }
+            for slot in track.rack.loaded {
+                guard let p = stockInstances[slot.instanceID] as? StockProjectState else { continue }
+                p.projectStateChanged(slot.auState)
+                p.automatedParameters(automatedIDs[slot.instanceID] ?? [])
+            }
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument) ? previews[track.id] : nil

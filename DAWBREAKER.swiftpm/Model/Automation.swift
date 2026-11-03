@@ -33,7 +33,7 @@ enum AutomationTarget: Codable, Hashable {
         case .send: return 0...1
         case .dryWet: return 0...1
         case .parameter(let instance, let id):
-            if let found = track.rack.slot(withInstance: instance), let spec = found.slot.descriptor?.spec(id) { return spec.minimum...spec.maximum }
+            if let found = track.rack.slot(withInstance: instance), let spec = found.slot.automationSpec(id) { return spec.minimum...spec.maximum }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) { return spec.minimum...spec.maximum }
             return 0...1
         }
@@ -42,7 +42,7 @@ enum AutomationTarget: Codable, Hashable {
     func label(in track: Track) -> String {
         switch self {
         case .parameter(let instance, let id):
-            if let found = track.rack.slot(withInstance: instance), let spec = found.slot.descriptor?.spec(id) {
+            if let found = track.rack.slot(withInstance: instance), let spec = found.slot.automationSpec(id) {
                 return "\(found.slot.displayName) · \(spec.label)"
             }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) {
@@ -102,7 +102,7 @@ extension Track {
         var out: [AutomationTarget] = [.volume, .pan] + (0..<max(sendLevels.count, 2)).map { .send($0) }
         for s in rack.loaded {
             out.append(.dryWet(instance: s.instanceID))
-            for p in s.descriptor?.parameters ?? [] { out.append(.parameter(instance: s.instanceID, id: p.id)) }
+            for p in s.automatableParameters { out.append(.parameter(instance: s.instanceID, id: p.id)) }
         }
         for m in midiRack.loaded {
             for p in m.midiDescriptor?.parameters ?? [] { out.append(.parameter(instance: m.instanceID, id: p.id)) }

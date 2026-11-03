@@ -512,6 +512,9 @@ final class Session: ObservableObject {
         engine.pluginParameterReadout = { [weak self] instance, name, value in
             self?.readoutForPluginFace(instance: instance, name: name, value: value)
         }
+        engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
+            self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
+        }
         engine.apply(project)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()
@@ -1110,6 +1113,31 @@ final class Session: ObservableObject {
         if before != project {
             history.push(before, label: label)
             store.scheduleAutosave(project)
+        }
+    }
+
+    /// A stock plug-in's face changed its state (PRISM EQ). The instance already plays it; the
+    /// project keeps a copy in the slot so undo / redo / save carry it. A drag is one undo step
+    /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
+    func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {
+        if phase == .began { beginGesture() }
+        let before = project
+        guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+              let index = c.rack.slot(withInstance: instance)?.index else { return }
+        if c.rack.slots[index]?.auState != data {
+            project.update(c.id) { $0.rack.slots[index]?.auState = data }
+        }
+        for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
+        switch phase {
+        case .ended:
+            endGesture(label: label)
+        case .discrete:
+            if gestureBefore == nil && before != project {
+                history.push(before, label: label)
+                store.scheduleAutosave(project)
+            }
+        case .began, .changed:
+            break
         }
     }
 
@@ -2068,7 +2096,7 @@ final class Session: ObservableObject {
     /// A plug-in knob: "MIDI 1 · ECHO · TIME" / "250.0 ms".
     private func readoutForParameter(instance: UUID, id: ParameterID, value: Double) {
         for c in project.allChannels {
-            if let f = c.rack.slot(withInstance: instance), let spec = f.slot.descriptor?.spec(id) {
+            if let f = c.rack.slot(withInstance: instance), let spec = f.slot.automationSpec(id) {
                 readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
             }
             if let f = c.midiRack.slot(withInstance: instance), let spec = f.slot.midiDescriptor?.spec(id) {

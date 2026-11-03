@@ -305,11 +305,144 @@ enum PrismEQMath {
     }
 }
 
+// MARK: - Automatable parameters
+
+/// The EQ's automatable parameters: FREQ, GAIN, Q and ON of every band, plus OUTPUT and SCALE.
+/// IDs look like "prismeq.3.gain" (band 3) and "prismeq.output". Each has a fixed index, so
+/// the audio thread keeps automated values in a flat array.
+enum PrismParam {
+    enum Field: Int, CaseIterable { case freq = 0, gain, q, on }
+    static let perBand = 4
+    static let outputIndex = PrismPatch.bandCount * perBand
+    static let scaleIndex = outputIndex + 1
+    static let count = scaleIndex + 1
+    static let output = ParameterID("prismeq.output")
+    static let scale = ParameterID("prismeq.scale")
+
+    static func name(_ f: Field) -> String { ["freq", "gain", "q", "on"][f.rawValue] }
+    static func id(band: Int, _ f: Field) -> ParameterID { ParameterID("prismeq.\(band + 1).\(name(f))") }
+    static func id(index: Int) -> ParameterID {
+        if index == outputIndex { return output }
+        if index == scaleIndex { return scale }
+        return id(band: index / perBand, Field(rawValue: index % perBand) ?? .freq)
+    }
+
+    /// The parameter's slot, or nil when the ID is not one of the EQ's. Reads the bytes
+    /// directly, so it never allocates (the audio thread calls it).
+    static func index(of id: ParameterID) -> Int? {
+        let prefix: StaticString = "prismeq."
+        var it = id.rawValue.utf8.makeIterator()
+        let prefixMatches = prefix.withUTF8Buffer { p -> Bool in
+            for c in p { guard it.next() == c else { return false } }
+            return true
+        }
+        guard prefixMatches, let first = it.next() else { return nil }
+        if first >= 48 && first <= 57 {
+            var n = Int(first - 48)
+            var c = it.next()
+            while let d = c, d >= 48 && d <= 57 { n = n * 10 + Int(d - 48); c = it.next() }
+            guard c == 46, n >= 1, n <= PrismPatch.bandCount, let f = it.next() else { return nil }
+            let field: Int
+            switch f {
+            case 102: field = Field.freq.rawValue      // f
+            case 103: field = Field.gain.rawValue      // g
+            case 113: field = Field.q.rawValue         // q
+            case 111: field = Field.on.rawValue        // o
+            default: return nil
+            }
+            return (n - 1) * perBand + field
+        }
+        switch first {
+        case 111: return outputIndex                   // o
+        case 115: return scaleIndex                    // s
+        default: return nil
+        }
+    }
+
+    /// The parameter's range, units and default (automation lanes, readouts).
+    static func spec(_ id: ParameterID) -> ParameterSpec? {
+        guard let i = index(of: id) else { return nil }
+        if i == outputIndex { return ParameterSpec(id: id, label: "OUTPUT", minimum: -24, maximum: 24, defaultValue: 0, unit: .decibels) }
+        if i == scaleIndex { return ParameterSpec(id: id, label: "SCALE", minimum: 0, maximum: 200, defaultValue: 100, unit: .percent) }
+        let band = i / perBand + 1
+        switch Field(rawValue: i % perBand) ?? .freq {
+        case .freq:
+            return ParameterSpec(id: id, label: "BAND \(band) FREQ", minimum: PrismBand.minFrequency, maximum: PrismBand.maxFrequency,
+                                 defaultValue: 1000, unit: .hertz, taper: .logarithmic)
+        case .gain:
+            return ParameterSpec(id: id, label: "BAND \(band) GAIN", minimum: -PrismBand.maxGain, maximum: PrismBand.maxGain, defaultValue: 0, unit: .decibels)
+        case .q:
+            return ParameterSpec(id: id, label: "BAND \(band) Q", minimum: PrismBand.minQ, maximum: PrismBand.maxQ, defaultValue: 1,
+                                 unit: .none, taper: .logarithmic)
+        case .on:
+            return .toggle(id, label: "BAND \(band) ON", defaultOn: true)
+        }
+    }
+
+    /// What the patch itself says for this parameter (the line an empty lane draws).
+    static func value(_ index: Int, in patch: PrismPatch) -> Double {
+        if index == outputIndex { return patch.outputGain }
+        if index == scaleIndex { return patch.gainScale }
+        let b = patch.bands[index / perBand]
+        switch Field(rawValue: index % perBand) ?? .freq {
+        case .freq: return b.frequency
+        case .gain: return b.gain
+        case .q: return b.q
+        case .on: return b.enabled ? 1 : 0
+        }
+    }
+
+    /// Every parameter worth offering for this patch: the bands in use, then OUTPUT and SCALE.
+    static func specs(for patch: PrismPatch) -> [ParameterSpec] {
+        var out: [ParameterSpec] = []
+        for (b, band) in patch.bands.enumerated() where band.used {
+            for f in Field.allCases where f != .gain || band.shape.hasGain {
+                if let s = spec(id(band: b, f)) { out.append(s) }
+            }
+        }
+        if let o = spec(output) { out.append(o) }
+        if let s = spec(scale) { out.append(s) }
+        return out
+    }
+
+    /// The patch with automated values (NaN = not automated) laid over it.
+    static func applying(_ values: [Double], to patch: PrismPatch) -> PrismPatch {
+        guard values.count == count, values.contains(where: { !$0.isNaN }) else { return patch }
+        var p = patch
+        for b in 0..<PrismPatch.bandCount {
+            let base = b * perBand
+            if !values[base].isNaN { p.bands[b].frequency = values[base] }
+            if !values[base + 1].isNaN { p.bands[b].gain = values[base + 1] }
+            if !values[base + 2].isNaN { p.bands[b].q = values[base + 2] }
+            if !values[base + 3].isNaN { p.bands[b].enabled = values[base + 3] >= 0.5 }
+        }
+        if !values[outputIndex].isNaN { p.outputGain = values[outputIndex] }
+        if !values[scaleIndex].isNaN { p.gainScale = values[scaleIndex] }
+        p.sanitize()
+        return p
+    }
+
+    /// Which parameters changed between two patches, with their new values (latch writing).
+    static func changes(from old: PrismPatch, to new: PrismPatch) -> [(ParameterID, Double)] {
+        var out: [(ParameterID, Double)] = []
+        for b in 0..<PrismPatch.bandCount where old.bands[b] != new.bands[b] && new.bands[b].used {
+            for f in Field.allCases {
+                let i = b * perBand + f.rawValue
+                let v = value(i, in: new)
+                if value(i, in: old) != v { out.append((id(index: i), v)) }
+            }
+        }
+        if old.outputGain != new.outputGain { out.append((output, new.outputGain)) }
+        if old.gainScale != new.gainScale { out.append((scale, new.gainScale)) }
+        return out
+    }
+}
+
 // MARK: - Mailbox (face → DSP) and readback (DSP → face)
 
 /// Settings the audio thread runs with, apart from the bands.
 struct PrismGlobals {
-    var outputGain: Float = 1
+    var outputDB: Double = 0
     var gainScale: Double = 100
     var attackMs: Double = 15
     var releaseMs: Double = 150
@@ -323,26 +456,36 @@ final class PrismMailbox {
     private let bands: UnsafeMutablePointer<PrismBand>
     private var globals = PrismGlobals()
     private var version: UInt64 = 1
+    /// Which parameters have automation lanes (anything else drops its automated value).
+    private let automated: UnsafeMutablePointer<Bool>
     /// Live dynamic movement (dB) of every band, written by the audio thread.
     private let dynamicGain: UnsafeMutablePointer<Float>
+    /// The automated values the audio thread runs with (NaN = none), written by the audio thread.
+    private let automatedValues: UnsafeMutablePointer<Double>
 
     init() {
         bands = .allocate(capacity: PrismPatch.bandCount)
         bands.initialize(repeating: PrismBand(), count: PrismPatch.bandCount)
+        automated = .allocate(capacity: PrismParam.count)
+        automated.initialize(repeating: false, count: PrismParam.count)
         dynamicGain = .allocate(capacity: PrismPatch.bandCount)
         dynamicGain.initialize(repeating: 0, count: PrismPatch.bandCount)
+        automatedValues = .allocate(capacity: PrismParam.count)
+        automatedValues.initialize(repeating: .nan, count: PrismParam.count)
     }
 
     deinit {
         bands.deinitialize(count: PrismPatch.bandCount); bands.deallocate()
+        automated.deallocate()
         dynamicGain.deallocate()
+        automatedValues.deallocate()
     }
 
     /// Main thread.
     func publish(_ patch: PrismPatch, solo: Int?) {
         lock.withLock {
             for i in 0..<PrismPatch.bandCount { bands[i] = i < patch.bands.count ? patch.bands[i] : PrismBand() }
-            globals.outputGain = Gain.linear(fromDecibels: Float(patch.outputGain))
+            globals.outputDB = patch.outputGain
             globals.gainScale = patch.gainScale
             globals.attackMs = patch.attackMs
             globals.releaseMs = patch.releaseMs
@@ -353,23 +496,42 @@ final class PrismMailbox {
         }
     }
 
+    /// Main thread: the parameters that have automation lanes on this slot's track.
+    func setAutomated(_ ids: Set<ParameterID>) {
+        var mask = [Bool](repeating: false, count: PrismParam.count)
+        for id in ids { if let i = PrismParam.index(of: id) { mask[i] = true } }
+        lock.withLock {
+            var changed = false
+            for i in 0..<PrismParam.count where automated[i] != mask[i] { automated[i] = mask[i]; changed = true }
+            if changed { version &+= 1 }
+        }
+    }
+
     /// Main thread: each band's live dynamic movement in dB.
     func readDynamicGains() -> [Float] {
         lock.withLock { Array(UnsafeBufferPointer(start: dynamicGain, count: PrismPatch.bandCount)) }
     }
 
+    /// Main thread: the automated value of every parameter (NaN = not automated).
+    func readAutomatedValues() -> [Double] {
+        lock.withLock { Array(UnsafeBufferPointer(start: automatedValues, count: PrismParam.count)) }
+    }
+
     /// Audio thread. Copies new settings when there are any; writes the readback. Never waits.
     @inline(__always) func exchange(seen: inout UInt64, bands out: UnsafeMutablePointer<PrismBand>,
-                                    globals g: inout PrismGlobals, dynamic: UnsafePointer<Float>) -> Bool {
+                                    globals g: inout PrismGlobals, automated mask: UnsafeMutablePointer<Bool>,
+                                    dynamic: UnsafePointer<Float>, values: UnsafePointer<Double>) -> Bool {
         guard lock.tryLock() else { return false }
         var changed = false
         if version != seen {
             out.update(from: bands, count: PrismPatch.bandCount)
+            mask.update(from: automated, count: PrismParam.count)
             g = globals
             seen = version
             changed = true
         }
         dynamicGain.update(from: dynamic, count: PrismPatch.bandCount)
+        automatedValues.update(from: values, count: PrismParam.count)
         lock.unlock()
         return changed
     }
@@ -436,7 +598,13 @@ final class PrismEQProcessor: AudioProcessor {
 
     private var sampleRate = 48_000.0
     private var seen: UInt64 = 0
+    /// Settings as the face sent them, and as the audio runs them (automation laid over).
+    private var mailGlobals = PrismGlobals()
     private var globals = PrismGlobals()
+    /// Automation: which parameters have lanes, and their latest values (NaN = none).
+    private let automatedMask: UnsafeMutablePointer<Bool>
+    private let autoValues: UnsafeMutablePointer<Double>
+    private var automationMoved = false
     /// Settings as last received.
     private let target: UnsafeMutablePointer<PrismBand>
     /// Settings the filters were last designed for (to spot structural changes).
@@ -483,6 +651,8 @@ final class PrismEQProcessor: AudioProcessor {
         detectorLanes = .allocate(capacity: n * 2); detectorLanes.initialize(repeating: PrismSection.Lane(), count: n * 2)
         envelope = .allocate(capacity: n); envelope.initialize(repeating: 0, count: n)
         dynamicGain = .allocate(capacity: n); dynamicGain.initialize(repeating: 0, count: n)
+        automatedMask = .allocate(capacity: PrismParam.count); automatedMask.initialize(repeating: false, count: PrismParam.count)
+        autoValues = .allocate(capacity: PrismParam.count); autoValues.initialize(repeating: .nan, count: PrismParam.count)
         let scratch = 4096
         preCapacity = scratch
         preScratch = .allocate(capacity: scratch); preScratch.initialize(repeating: 0, count: scratch)
@@ -497,6 +667,7 @@ final class PrismEQProcessor: AudioProcessor {
         sections.deallocate(); sectionCount.deallocate(); lanes.deallocate()
         detector.deallocate(); detectorLanes.deallocate(); envelope.deallocate(); dynamicGain.deallocate()
         preScratch.deallocate()
+        automatedMask.deallocate(); autoValues.deallocate()
     }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
@@ -522,20 +693,49 @@ final class PrismEQProcessor: AudioProcessor {
         dynamicGain.update(repeating: 0, count: n)
         soloL = PrismSection.Lane(); soloR = PrismSection.Lane()
         // Jump straight to the settings (no glide after a reset).
-        for b in 0..<n { snap(b) }
+        for b in 0..<n { snap(b, effectiveBand(b)) }
         output.snap()
     }
 
-    /// The EQ is driven from its face (through the mailbox), not the generic parameter path.
-    func setParameter(_ id: ParameterID, value: Double) {}
+    /// Audio thread: automation. The value rides over the face's setting until the lane goes
+    /// away (the engine tells the mailbox which parameters have lanes).
+    func setParameter(_ id: ParameterID, value: Double) {
+        guard let i = PrismParam.index(of: id), value.isFinite else { return }
+        let v: Double
+        if i == PrismParam.outputIndex {
+            v = min(max(value, -24), 24)
+        } else if i == PrismParam.scaleIndex {
+            v = min(max(value, 0), 200)
+        } else {
+            switch PrismParam.Field(rawValue: i % PrismParam.perBand) ?? .freq {
+            case .freq: v = min(max(value, PrismBand.minFrequency), PrismBand.maxFrequency)
+            case .gain: v = min(max(value, -PrismBand.maxGain), PrismBand.maxGain)
+            case .q: v = min(max(value, PrismBand.minQ), PrismBand.maxQ)
+            case .on: v = value >= 0.5 ? 1 : 0
+            }
+        }
+        autoValues[i] = v
+        automationMoved = true
+    }
+
+    /// A band as the audio runs it: the face's setting with any automated value over it.
+    @inline(__always) private func effectiveBand(_ b: Int) -> PrismBand {
+        var t = target[b]
+        let base = b * PrismParam.perBand
+        let f = autoValues[base], g = autoValues[base + 1], q = autoValues[base + 2], on = autoValues[base + 3]
+        if !f.isNaN { t.frequency = f }
+        if !g.isNaN { t.gain = g }
+        if !q.isNaN { t.q = q }
+        if !on.isNaN { t.enabled = on >= 0.5 }
+        return t
+    }
 
     private func updateDetectorTimes() {
         attackCoef = Float(exp(-1 / (max(globals.attackMs, 0.5) * 0.001 * sampleRate)))
         releaseCoef = Float(exp(-1 / (max(globals.releaseMs, 5) * 0.001 * sampleRate)))
     }
 
-    private func snap(_ b: Int) {
-        let t = target[b]
+    private func snap(_ b: Int, _ t: PrismBand) {
         curLogF[b] = log2(t.frequency)
         curGain[b] = PrismEQMath.staticGain(t, scale: globals.gainScale)
         curLogQ[b] = log2(t.q)
@@ -545,14 +745,18 @@ final class PrismEQProcessor: AudioProcessor {
     /// Takes new settings. Structural changes (shape, slope, placement, band added) clear
     /// that band's memory; value changes glide.
     private func adopt() {
-        output.set(Double(globals.outputGain))
+        globals = mailGlobals
+        let ao = autoValues[PrismParam.outputIndex], asc = autoValues[PrismParam.scaleIndex]
+        if !ao.isNaN { globals.outputDB = ao }
+        if !asc.isNaN { globals.gainScale = asc }
+        output.set(Double(Gain.linear(fromDecibels: Float(globals.outputDB))))
         updateDetectorTimes()
         for b in 0..<Self.bands {
-            let t = target[b], r = running[b]
+            let t = effectiveBand(b), r = running[b]
             if t.used != r.used || t.shape != r.shape || t.slope != r.slope || t.placement != r.placement
                 || (t.shape.hasGain ? false : t.enabled != r.enabled) {
                 clear(b)
-                snap(b)
+                snap(b, t)
                 if !r.used || !r.enabled {
                     // A new band starts flat and glides to its gain.
                     curGain[b] = 0
@@ -573,7 +777,16 @@ final class PrismEQProcessor: AudioProcessor {
     func process(_ block: StereoBlock) {
         let frames = block.frames
         guard frames > 0 else { return }
-        if mailbox.exchange(seen: &seen, bands: target, globals: &globals, dynamic: dynamicGain) { adopt() }
+        let received = mailbox.exchange(seen: &seen, bands: target, globals: &mailGlobals, automated: automatedMask,
+                                        dynamic: dynamicGain, values: autoValues)
+        if received {
+            // A lane that went away hands the parameter back to the face.
+            for i in 0..<PrismParam.count where !automatedMask[i] { autoValues[i] = .nan }
+        }
+        if received || automationMoved {
+            automationMoved = false
+            adopt()
+        }
         let L = block.left, R = block.right
         let tapOn = globals.analyzerPre || globals.analyzerPost
         if tapOn {

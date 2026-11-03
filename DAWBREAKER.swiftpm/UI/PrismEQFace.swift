@@ -64,6 +64,9 @@ final class PrismSpectrum: ObservableObject {
     @Published private(set) var pre: [Float] = []
     @Published private(set) var post: [Float] = []
     @Published private(set) var dynamicGains: [Float] = Array(repeating: 0, count: PrismPatch.bandCount)
+    /// Automated values the audio is running with (NaN = not automated), so automated nodes move.
+    @Published private(set) var automated: [Double] = []
+    private var automatedKey: [Double?] = []
 
     private let n = PrismAnalyzerTap.size
     private let fft = RealFFT(size: PrismAnalyzerTap.size)
@@ -93,6 +96,12 @@ final class PrismSpectrum: ObservableObject {
         let dt = Float(min(max(now - last, 0.001), 0.2))
         last = now
         if dynamic { dynamicGains = processor.mailbox.readDynamicGains() }
+        let values = processor.mailbox.readAutomatedValues()
+        let key = values.map { $0.isNaN ? nil : $0 }
+        if key != automatedKey {
+            automatedKey = key
+            automated = key.allSatisfy({ $0 == nil }) ? [] : values
+        }
         guard mode != 0 else {
             if !pre.isEmpty || !post.isEmpty { pre = []; post = [] }
             return
@@ -153,6 +162,18 @@ final class PrismSpectrum: ObservableObject {
 
 // MARK: - The face
 
+/// Knob turns report their start and end here, so one turn is one undo step.
+private struct PrismGestureKey: EnvironmentKey {
+    static let defaultValue: (Bool) -> Void = { _ in }
+}
+
+extension EnvironmentValues {
+    var prismGesture: (Bool) -> Void {
+        get { self[PrismGestureKey.self] }
+        set { self[PrismGestureKey.self] = newValue }
+    }
+}
+
 struct PrismEQFace: View {
     @ObservedObject var model: PrismEQModel
     let processor: PrismEQProcessor
@@ -174,6 +195,8 @@ struct PrismEQFace: View {
             PrismBandEditor(model: model)
         }
         .background(Hardware.surround)
+        .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
+        .onDisappear { model.endGesture() }
         .onReceive(tick) { _ in
             let p = model.patch
             let dynamic = p.bands.contains { $0.used && $0.dynamic && $0.enabled }
@@ -222,7 +245,11 @@ private struct PrismHeader: View {
                 model.report?("OUTPUT", PrismEQModel.db(v))
             }
             Menu {
-                Button("Flat (remove every band)", role: .destructive) { model.replace(PrismPatch()) }
+                Button("Flat (remove every band)", role: .destructive) {
+                    var flat = PrismPatch()
+                    flat.analyzer = model.patch.analyzer
+                    model.load(flat, label: "Flat EQ")
+                }
                 Button("Starter: low cut + presence + air") {
                     var s = PrismPatch()
                     s.analyzer = model.patch.analyzer
@@ -233,7 +260,7 @@ private struct PrismHeader: View {
                     s.bands[1] = band(.bell, 300, -2, 1.2)
                     s.bands[2] = band(.bell, 3200, 1.5, 0.9)
                     s.bands[3] = band(.highShelf, 11_000, 2, 0.707)
-                    model.replace(s)
+                    model.load(s, label: "EQ starter")
                 }
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.cream)
@@ -283,15 +310,19 @@ private struct PrismDisplay: View {
 
     // MARK: Gestures
 
-    private func nodePoint(_ i: Int, _ b: PrismBand, _ geo: PrismGeometry) -> CGPoint {
-        let gain = b.shape.hasGain ? b.gain * model.patch.gainScale / 100 : 0
+    /// The patch as it plays: the face's settings with automated values over them.
+    private var shown: PrismPatch { PrismParam.applying(spectrum.automated, to: model.patch) }
+
+    private func nodePoint(_ i: Int, _ b: PrismBand, _ geo: PrismGeometry, scale: Double) -> CGPoint {
+        let gain = b.shape.hasGain ? b.gain * scale / 100 : 0
         return CGPoint(x: geo.x(b.frequency), y: min(max(geo.y(gain), 12), geo.size.height - 12))
     }
 
     private func hit(_ p: CGPoint, _ geo: PrismGeometry) -> Int? {
         var best: (Int, CGFloat)?
+        let p = shown
         for i in model.usedBands {
-            let q = nodePoint(i, model.patch.bands[i], geo)
+            let q = nodePoint(i, p.bands[i], geo, scale: p.gainScale)
             let d = hypot(q.x - p.x, q.y - p.y)
             if d < 34, d < (best?.1 ?? .infinity) { best = (i, d) }
         }
@@ -304,6 +335,7 @@ private struct PrismDisplay: View {
                 if drag == nil {
                     if let i = hit(v.startLocation, geo) {
                         model.selected = i
+                        model.beginGesture()
                         drag = .node(i, model.patch.bands[i])
                     } else {
                         drag = .empty
@@ -325,6 +357,7 @@ private struct PrismDisplay: View {
             .onEnded { v in
                 let moved = hypot(v.translation.width, v.translation.height) > 4
                 if !moved { tapped(at: v.location, geo) }
+                if case .node? = drag { model.endGesture() }
                 drag = nil
             }
     }
@@ -352,17 +385,20 @@ private struct PrismDisplay: View {
         MagnificationGesture()
             .onChanged { s in
                 guard let i = model.selected else { return }
-                if pinchStartQ == nil { pinchStartQ = model.patch.bands[i].q }
+                if pinchStartQ == nil { pinchStartQ = model.patch.bands[i].q; model.beginGesture() }
                 let q = (pinchStartQ ?? 1) * Double(s)
                 model.setBand(i, "Q") { $0.q = q }
             }
-            .onEnded { _ in pinchStartQ = nil }
+            .onEnded { _ in
+                if pinchStartQ != nil { model.endGesture() }
+                pinchStartQ = nil
+            }
     }
 
     // MARK: Drawing
 
     private func draw(_ ctx: inout GraphicsContext, size: CGSize, geo: PrismGeometry) {
-        let p = model.patch
+        let p = shown
         let fs = PrismSpectrum.frequencies
         let nyquist = sampleRate * 0.49
         let xs = fs.map { geo.x($0) }
@@ -470,7 +506,7 @@ private struct PrismDisplay: View {
         // Nodes.
         for i in used {
             let b = p.bands[i]
-            let pt = nodePoint(i, b, geo)
+            let pt = nodePoint(i, b, geo, scale: p.gainScale)
             let color = PrismPalette.color(i)
             let isSel = model.selected == i
             let r: CGFloat = isSel ? 13 : 11
@@ -695,6 +731,7 @@ struct PrismDial: View {
     var color: Color = Hardware.amber
     let onChange: (Double) -> Void
     @State private var start: Double?
+    @Environment(\.prismGesture) private var gesture
 
     private func norm(_ v: Double) -> Double {
         let c = min(max(v, range.lowerBound), range.upperBound)
@@ -723,12 +760,15 @@ struct PrismDial: View {
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { v in
-                    if start == nil { start = t }
+                    if start == nil { start = t; gesture(true) }
                     let fine = Double(v.translation.width) / 900
                     onChange(denorm((start ?? t) - Double(v.translation.height) / 220 + fine))
                 }
-                .onEnded { _ in start = nil })
-            .simultaneousGesture(TapGesture(count: 2).onEnded { onChange(defaultValue) })
+                .onEnded { _ in
+                    if start != nil { gesture(false) }
+                    start = nil
+                })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { gesture(false); onChange(defaultValue) })
             EngravedLabel(text: label, size: 8, color: Hardware.dim)
             Text(format(value)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream).lineLimit(1).minimumScaleFactor(0.7)
         }

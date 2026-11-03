@@ -88,6 +88,56 @@ struct StockDescriptor {
     let searchTags: [String]
     /// Makes a fresh, independent instance (DSP + face model). Main thread.
     let make: () -> StockInstance
+    /// Parameters the track's automation lanes can drive (nil = none).
+    var automation: StockAutomation? = nil
+}
+
+/// A stock plug-in's automatable parameters. The list can depend on the plug-in's saved state
+/// (PRISM EQ offers only the bands in use).
+struct StockAutomation {
+    /// The parameters to offer, given the slot's state.
+    let specs: (Data?) -> [ParameterSpec]
+    /// Any of its parameters by ID (range, label, formatting).
+    let spec: (ParameterID) -> ParameterSpec?
+    /// The value the state itself holds (an empty lane's flat line).
+    let value: (ParameterID, Data?) -> Double?
+}
+
+/// Main thread. A stock plug-in whose state lives in the project (slot `auState`) on every
+/// edit, so undo / redo cover its face, and whose parameters automation lanes can drive.
+protocol StockProjectState: AnyObject {
+    /// Set by the engine: each edit's new state. `phase` groups a drag into one undo step;
+    /// `changes` are the automatable parameters that moved (for latch writing).
+    var stateEdited: ((Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)? { get set }
+    /// The project's copy of the state changed (undo, redo, paste): show and play it.
+    func projectStateChanged(_ data: Data?)
+    /// The parameters that have automation lanes on the slot's track right now.
+    func automatedParameters(_ ids: Set<ParameterID>)
+}
+
+enum StockEditPhase {
+    case began, changed, ended, discrete
+}
+
+extension RackSlot {
+    /// Everything an automation lane can drive on this slot.
+    var automatableParameters: [ParameterSpec] {
+        if let d = descriptor { return d.parameters }
+        return stockDescriptor?.automation?.specs(auState) ?? []
+    }
+
+    /// One automatable parameter's spec, built-in modules and stock plug-ins alike.
+    func automationSpec(_ id: ParameterID) -> ParameterSpec? {
+        descriptor?.spec(id) ?? stockDescriptor?.automation?.spec(id)
+    }
+
+    /// The slot's own value of a parameter (before automation).
+    func baseValue(_ id: ParameterID) -> Double? {
+        if let v = parameters[id] { return v }
+        if let s = descriptor?.spec(id) { return s.defaultValue }
+        if let a = stockDescriptor?.automation { return a.value(id, auState) ?? a.spec(id)?.defaultValue }
+        return nil
+    }
 }
 
 enum StockCatalog {

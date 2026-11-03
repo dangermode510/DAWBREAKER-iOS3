@@ -11,11 +11,14 @@ import Foundation
 extension SelfTest {
     /// RMS gain in dB (left, right) of a sine through the EQ, measured after it settles.
     static func prismGain(_ patch: PrismPatch, hz: Double, amplitude: Float = 0.5, rightSign: Float = 1,
-                          solo: Int? = nil, seconds: Double = 0.6) -> (left: Double, right: Double) {
+                          solo: Int? = nil, seconds: Double = 0.6,
+                          automation: [(ParameterID, Double)] = [], lanes: Set<ParameterID>? = nil) -> (left: Double, right: Double) {
         let rate = 48_000.0, block = 128
         let p = PrismEQProcessor()
         p.prepare(sampleRate: rate, maximumFrames: block)
         p.mailbox.publish(patch, solo: solo)
+        p.mailbox.setAutomated(lanes ?? Set(automation.map { $0.0 }))
+        for (id, v) in automation { p.setParameter(id, value: v) }
         let total = Int(seconds * rate)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
         defer { l.deallocate(); r.deallocate() }
@@ -135,6 +138,34 @@ extension SelfTest {
             check(false, "R PRISM EQ: a partial patch must decode")
         }
 
+        // Automation: parameter IDs, values riding over the face, and lanes handing back.
+        var idsOK = true
+        for i in 0..<PrismParam.count where PrismParam.index(of: PrismParam.id(index: i)) != i { idsOK = false }
+        check(idsOK && PrismParam.id(band: 2, .gain).rawValue == "prismeq.3.gain", "R PRISM EQ: every automation ID must map to its own parameter")
+        check(PrismParam.index(of: "prismeq.25.freq") == nil && PrismParam.index(of: "prismeq.0.gain") == nil
+              && PrismParam.index(of: "trim.input") == nil && PrismParam.index(of: "prismeq.3.x") == nil,
+              "R PRISM EQ: unknown automation IDs must be ignored")
+        check(PrismParam.spec(PrismParam.id(band: 0, .freq))?.taper == .logarithmic && PrismParam.spec(PrismParam.output)?.unit == .decibels,
+              "R PRISM EQ: automation ranges come from the parameter map")
+        var auto = PrismPatch(); auto.bands[0] = band(.bell, 1000, gain: 0, q: 1)
+        let gainID = PrismParam.id(band: 0, .gain)
+        let ridden = prismGain(auto, hz: 1000, automation: [(gainID, 6)])
+        check(abs(ridden.left - 6) < 0.35, "R PRISM EQ: an automated GAIN must play over the face's value (got \(ridden.left))")
+        let handedBack = prismGain(auto, hz: 1000, automation: [(gainID, 6)], lanes: [])
+        check(abs(handedBack.left) < 0.05, "R PRISM EQ: without a lane the face's value must play again")
+        let movedFreq = prismGain(auto, hz: 4000, automation: [(gainID, 6), (PrismParam.id(band: 0, .freq), 4000)])
+        check(abs(movedFreq.left - 6) < 0.35, "R PRISM EQ: an automated FREQ must move the band")
+        let switchedOff = prismGain(auto, hz: 1000, automation: [(gainID, 6), (PrismParam.id(band: 0, .on), 0)])
+        check(abs(switchedOff.left) < 0.05, "R PRISM EQ: automating ON to 0 must switch the band off")
+        let louder = prismGain(PrismPatch(), hz: 1000, automation: [(PrismParam.output, -6)])
+        check(abs(louder.left - -6) < 0.1, "R PRISM EQ: automated OUTPUT must change the level")
+        check(PrismParam.specs(for: auto).map(\.id).contains(gainID) && !PrismParam.specs(for: auto).map(\.id).contains(PrismParam.id(band: 1, .gain)),
+              "R PRISM EQ: lanes offer the bands in use only")
+        var sample = [Double](repeating: .nan, count: PrismParam.count)
+        sample[PrismParam.index(of: gainID) ?? 0] = 4
+        let shownPatch = PrismParam.applying(sample, to: auto)
+        check(shownPatch.bands[0].gain == 4, "R PRISM EQ: the face must draw automated values")
+
         // In the catalog and loadable into a rack.
         check(StockCatalog.descriptor(for: PrismEQStock.descriptor.typeID)?.category == .eq, "R PRISM EQ: must be listed as a built-in EQ")
         var rack = Rack()
@@ -145,5 +176,54 @@ extension SelfTest {
         check(i == 0 && model.patch.bands[0].shape == .lowCut, "R PRISM EQ: a band added at the bottom must start as a low cut")
         model.addBand(frequency: 1000, gain: 4)
         check(model.patch.bands[1].shape == .bell && abs(model.patch.bands[1].gain - 4) < 1e-9, "R PRISM EQ: a band added in the middle must be a bell at the tapped gain")
+    }
+
+    /// PRISM EQ in a real Session: face edits land in the project, undo / redo bring them
+    /// back, a drag is one undo step, lanes list its parameters and latch writes them.
+    @MainActor static func prismEQSessionRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = AudioEngine()
+        let s = Session(engine: engine, store: ProjectStore(root: folder))
+        var t = Track(name: "EQ", kind: .audio)
+        guard let slot = try? t.rack.add(typeID: PrismEQStock.descriptor.typeID) else {
+            check(false, "R PRISM EQ UNDO: must load into a track"); return
+        }
+        s.edit("Self-test EQ") { $0.tracks.append(t) }
+        guard let eq = engine.stockInstance(for: slot.instanceID) as? PrismEQInstance else {
+            check(false, "R PRISM EQ UNDO: the engine must make the EQ instance"); return
+        }
+        func saved() -> PrismPatch { PrismEQStock.patch(from: s.project.track(t.id)?.rack.slot(withInstance: slot.instanceID)?.slot.auState) }
+
+        eq.model.addBand(frequency: 1000, gain: 3)
+        check(saved().bands[0].used && saved().bands[0].gain == 3, "R PRISM EQ UNDO: a face edit must land in the project")
+        check(s.history.undoLabel == "Add EQ band", "R PRISM EQ UNDO: adding a band must be one undo step (got \(s.history.undoLabel))")
+
+        // A drag: many moves, one step.
+        eq.model.beginGesture()
+        for g in stride(from: 3.0, through: 9.0, by: 1.0) { eq.model.setBand(0, "GAIN") { $0.gain = g } }
+        eq.model.endGesture()
+        check(saved().bands[0].gain == 9 && s.history.undoLabel.hasPrefix("EQ band 1"), "R PRISM EQ UNDO: a drag must be one undo step")
+        s.undo()
+        check(eq.model.patch.bands[0].gain == 3, "R PRISM EQ UNDO: undo must put the whole drag back on the face (got \(eq.model.patch.bands[0].gain))")
+        s.redo()
+        check(eq.model.patch.bands[0].gain == 9, "R PRISM EQ UNDO: redo must bring the drag back")
+        s.undo(); s.undo()
+        check(!eq.model.patch.bands[0].used, "R PRISM EQ UNDO: undoing the first edit must leave a flat EQ")
+        s.redo()
+        check(eq.model.patch.bands[0].used, "R PRISM EQ UNDO: redo must bring the band back")
+
+        // Automation lanes list the band; latch writes it while playing.
+        let gainID = PrismParam.id(band: 0, .gain)
+        let targets = s.project.track(t.id)?.automationTargets ?? []
+        check(targets.contains(.parameter(instance: slot.instanceID, id: gainID)), "R PRISM EQ AUTOMATION: lanes must offer the bands in use")
+        if let track = s.project.track(t.id) {
+            check(AutomationTarget.parameter(instance: slot.instanceID, id: gainID).range(in: track) == -30...30
+                  && AutomationTarget.parameter(instance: slot.instanceID, id: gainID).label(in: track).hasSuffix("BAND 1 GAIN"),
+                  "R PRISM EQ AUTOMATION: lanes must know the range and name")
+        }
+        s.addAutomationPoint(trackID: t.id, target: .parameter(instance: slot.instanceID, id: gainID), beat: 0, value: -6)
+        check(s.project.track(t.id)?.lane(for: .parameter(instance: slot.instanceID, id: gainID))?.points.count == 1,
+              "R PRISM EQ AUTOMATION: a point drawn on an EQ lane must be kept")
     }
 }
