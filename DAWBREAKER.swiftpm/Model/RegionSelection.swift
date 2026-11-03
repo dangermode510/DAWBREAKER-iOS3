@@ -1,0 +1,255 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+import CoreGraphics
+
+// MARK: - Drag-select and multi-region edits in the Tracks area
+//
+//   Drag-select   with the Pointer, click-drag (mouse, trackpad) or one-finger drag (touch) on
+//                 empty lane space draws a box; every region it touches is selected, live, as
+//                 the box grows. Shift-drag adds to the regions already selected.
+//   Group edits   drag one region of the selection and they all move together (across tracks
+//                 too, when every one lands on a track of its kind); ⌥-drag copies them all;
+//                 trim one edge and every selected region's same edge moves by as much.
+//                 Cut / Copy / Paste / Delete from the region menu (and the Delete key) act on
+//                 the whole selection. Each of these is one undo step.
+
+/// The drag-select box, in the lanes' content space: x in song beats, y in points from the top
+/// of the first lane (scrolling does not move it).
+struct RubberBand: Equatable {
+    var startBeat: Double
+    var endBeat: Double
+    var startY: Double
+    var endY: Double
+    var lowBeat: Double { min(startBeat, endBeat) }
+    var highBeat: Double { max(startBeat, endBeat) }
+    var top: Double { min(startY, endY) }
+    var bottom: Double { max(startY, endY) }
+}
+
+/// A multi-region drag in progress: the regions that follow the one under the finger, and how
+/// far (points) they are drawn from where they sit. Moves change `x` through the project
+/// itself, so `dx` is only used by a copy, which leaves the originals in place.
+struct RegionGroupDrag: Equatable {
+    var ids: Set<UUID>
+    var dx: CGFloat
+    var dy: CGFloat
+}
+
+extension Session {
+
+    // MARK: Drag-select
+
+    /// Each track's lane top and height in the lanes' content space, in the order they are drawn
+    /// (2 pt between lanes, an automation lane under each track when that view is on).
+    func laneLayout() -> [(track: Track, top: Double, height: Double)] {
+        Session.laneLayout(tracks: project.tracks, automation: automationView ? automationLaneHeight : nil)
+    }
+
+    static func laneLayout(tracks: [Track], automation: Double?) -> [(track: Track, top: Double, height: Double)] {
+        var y = 0.0
+        var out: [(track: Track, top: Double, height: Double)] = []
+        for t in tracks {
+            out.append((t, y, t.laneHeight))
+            y += t.laneHeight + 2
+            if let a = automation { y += a + 2 }
+        }
+        return out
+    }
+
+    /// The regions a box touches: on a lane the box overlaps, and overlapping its time span.
+    static func regionsTouched(by band: RubberBand, lanes: [(track: Track, top: Double, height: Double)]) -> [UUID] {
+        guard band.highBeat > band.lowBeat || band.bottom > band.top else { return [] }
+        var hits: [UUID] = []
+        for lane in lanes where lane.top < band.bottom && lane.top + lane.height > band.top {
+            for r in lane.track.regions.sorted(by: { $0.startBeats < $1.startBeats })
+            where r.endBeats > band.lowBeat && r.startBeats < band.highBeat {
+                hits.append(r.id)
+            }
+        }
+        return hits
+    }
+
+    /// The box moved: draw it and select what it touches (plus `keeping`, for Shift-drag).
+    func updateRubberBand(_ band: RubberBand, keeping base: Set<UUID>) {
+        rubberBand = band
+        tracksMarquee = nil
+        let hits = Session.regionsTouched(by: band, lanes: laneLayout())
+        let all = base.union(hits)
+        selectedRegionIDs = all
+        // The single selection must be one of the set, or setting it would clear the set.
+        selectedRegionID = hits.first ?? base.first
+        if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }), selectedChannelID != t.id {
+            select(t.id)
+        }
+    }
+
+    /// The finger lifted: the box goes, the selection stays.
+    func endRubberBand() {
+        if rubberBand != nil, selectedRegionIDs.count > 1 { flash("\(selectedRegionIDs.count) REGIONS SELECTED") }
+        rubberBand = nil
+    }
+
+    /// Two fingers took over (a scroll): no box, and the selection goes back to what it was.
+    func cancelRubberBand(restoring base: Set<UUID>) {
+        rubberBand = nil
+        selectedRegionIDs = base
+        selectedRegionID = base.first
+    }
+
+    /// Shift-click on a region: add it to the selection, or take it out.
+    func toggleRegionInSelection(_ id: UUID) {
+        var set = selectedRegionIDs
+        if set.isEmpty, let one = selectedRegionID { set = [one] }
+        if set.contains(id) { set.remove(id) } else { set.insert(id) }
+        selectedRegionIDs = set
+        selectedRegionID = set.contains(id) ? id : set.first
+    }
+
+    /// The selected regions when more than one is picked, else nil (single-region behaviour).
+    func groupSelection(containing id: UUID) -> Set<UUID>? {
+        selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) ? selectedRegionIDs : nil
+    }
+
+    // MARK: Group move / copy / trim
+
+    /// Where each region of `ids` sits now: its track and the region itself.
+    func regionOrigins(_ ids: Set<UUID>) -> [UUID: (track: UUID, region: Region)] {
+        var out: [UUID: (track: UUID, region: Region)] = [:]
+        for t in project.tracks { for r in t.regions where ids.contains(r.id) { out[r.id] = (t.id, r) } }
+        return out
+    }
+
+    /// The beat shift that puts `anchor` at `toBeat` (snapped), held back so no region crosses
+    /// bar 1.
+    private func groupDelta(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID, toBeat: Double) -> Double {
+        guard let a = origins[anchor] else { return 0 }
+        let earliest = origins.values.map { $0.region.startBeats }.min() ?? 0
+        return max(snapBeat(toBeat) - a.region.startBeats, -earliest)
+    }
+
+    /// `rows` tracks up / down for every region, or nil when any would land off the list or on
+    /// a track of the other kind (then the group only moves in time).
+    private func groupTargets(_ origins: [UUID: (track: UUID, region: Region)], rows: Int) -> [UUID: UUID]? {
+        guard rows != 0 else { return nil }
+        var out: [UUID: UUID] = [:]
+        for (id, o) in origins {
+            guard let i = project.tracks.firstIndex(where: { $0.id == o.track }) else { return nil }
+            let j = i + rows
+            guard project.tracks.indices.contains(j), project.tracks[j].kind == project.tracks[i].kind else { return nil }
+            out[id] = project.tracks[j].id
+        }
+        return out
+    }
+
+    /// Move every region of the selection by the same amount as the one under the finger.
+    func moveRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID, toBeat: Double, rows: Int, commit: Bool) {
+        let delta = groupDelta(origins, anchor: anchor, toBeat: toBeat)
+        let shift: (inout Project) -> Void = { p in
+            for (id, o) in origins { p.update(o.track) { $0.update(region: id) { $0.startBeats = o.region.startBeats + delta } } }
+        }
+        guard commit else { liveEdit(shift); return }
+        if let targets = groupTargets(origins, rows: rows) {
+            edit("Move \(origins.count) regions") { p in
+                for (id, o) in origins {
+                    var moved = o.region
+                    moved.startBeats = o.region.startBeats + delta
+                    p.update(o.track) { $0.regions.removeAll { $0.id == id } }
+                    if let to = targets[id] { p.update(to) { $0.regions.append(moved) } }
+                }
+            }
+        } else {
+            if rows != 0 { flash("THE REGIONS CAN'T ALL MOVE THERE: MOVED IN TIME ONLY") }
+            edit("Move \(origins.count) regions", shift)
+        }
+        selectedRegionIDs = Set(origins.keys)
+        selectedRegionID = anchor
+        growSong(to: origins.values.map { $0.region.endBeats + delta }.max() ?? 0)
+    }
+
+    /// ⌥-drag of a selected region: a copy of every selected region, the same distance away.
+    func copyRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID, toBeat: Double, rows: Int) {
+        let delta = groupDelta(origins, anchor: anchor, toBeat: toBeat)
+        let targets = rows == 0 ? nil : groupTargets(origins, rows: rows)
+        if rows != 0, targets == nil { flash("THE REGIONS CAN'T ALL BE COPIED THERE"); return }
+        var copies: [(UUID, Region)] = []
+        var anchorCopy: UUID? = nil
+        for (id, o) in origins {
+            var c = o.region
+            c.id = UUID()
+            c.startBeats = o.region.startBeats + delta
+            for i in c.notes.indices { c.notes[i].id = UUID() }
+            copies.append((targets?[id] ?? o.track, c))
+            if id == anchor { anchorCopy = c.id }
+        }
+        guard delta != 0 || rows != 0 else { return }   // dropped where it started: nothing to copy
+        edit("Copy \(copies.count) regions") { p in for (tid, c) in copies { p.update(tid) { $0.regions.append(c) } } }
+        selectedRegionIDs = Set(copies.map { $0.1.id })
+        selectedRegionID = anchorCopy ?? copies.first?.1.id
+        growSong(to: copies.map { $0.1.endBeats }.max() ?? 0)
+    }
+
+    /// Trim one edge of the region under the finger; the same edge of every selected region
+    /// moves by the same amount (each kept at least the minimum length, content in place).
+    func trimRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID,
+                         leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        guard let a = origins[anchor]?.region else { return }
+        let leftDelta = leftEdgeTo.map { snapBeat($0) - a.startBeats }
+        let rightDelta = rightEdgeTo.map { snapBeat($0) - a.endBeats }
+        let apply: (inout Project) -> Void = { p in
+            for (id, o) in origins {
+                p.update(o.track) { $0.update(region: id) { r in
+                    r = Session.trimmed(o.region, leftDelta: leftDelta, rightDelta: rightDelta)
+                } }
+            }
+        }
+        if commit { edit("Trim \(origins.count) regions", apply) } else { liveEdit(apply) }
+        let ends = origins.values.map { Session.trimmed($0.region, leftDelta: leftDelta, rightDelta: rightDelta).endBeats }
+        growSong(to: ends.max() ?? 0)
+    }
+
+    /// A region with its start and / or end moved by a number of beats, as Trim does it: the
+    /// content stays put, the start never passes bar 1 or the end.
+    static func trimmed(_ o: Region, leftDelta: Double?, rightDelta: Double?) -> Region {
+        var r = o
+        if let d = leftDelta {
+            let newStart = min(max(0, o.startBeats + d), o.endBeats - Region.minimumLengthBeats)
+            let shift = newStart - o.startBeats
+            r.startBeats = newStart
+            r.lengthBeats = o.lengthBeats - shift
+            r.offsetBeats = max(0, o.offsetBeats + shift)
+        }
+        if let d = rightDelta {
+            r.lengthBeats = max(Region.minimumLengthBeats, o.endBeats + d - r.startBeats)
+        }
+        return r
+    }
+
+    // MARK: Group clipboard / delete
+
+    /// Copy every selected region; Paste puts them back with the same spacing in time and across
+    /// tracks, starting where the earliest one goes.
+    func copySelectedRegions() {
+        let origins = regionOrigins(selectedRegionIDs)
+        let rowOf: (UUID) -> Int = { tid in self.project.tracks.firstIndex { $0.id == tid } ?? 0 }
+        let sorted = origins.values.sorted {
+            $0.region.startBeats != $1.region.startBeats ? $0.region.startBeats < $1.region.startBeats : rowOf($0.track) < rowOf($1.track)
+        }
+        guard let first = sorted.first, let firstKind = project.track(first.track)?.kind else { return }
+        let row0 = rowOf(first.track)
+        let others = sorted.dropFirst().compactMap { o -> (region: Region, kind: TrackKind, rows: Int)? in
+            guard let k = project.track(o.track)?.kind else { return nil }
+            return (o.region, k, rowOf(o.track) - row0)
+        }
+        regionClipboard = ClipboardRegion(region: first.region, kind: firstKind, others: others)
+        flash("COPIED \(sorted.count) REGIONS")
+    }
+
+    /// Delete every selected region (one undo step).
+    func deleteSelectedRegions() {
+        let ids = selectedRegionIDs
+        guard !ids.isEmpty else { return }
+        edit("Delete regions") { p in for i in p.tracks.indices { p.tracks[i].regions.removeAll { ids.contains($0.id) } } }
+        selectedRegionID = nil
+        flash("\(ids.count) REGION\(ids.count == 1 ? "" : "S") DELETED")
+    }
+}

@@ -39,6 +39,8 @@ enum SelfTest {
         "Tools: hold ⌘ over the Tracks area / piano roll → bubble by the pointer; pick Marquee, Pencil, Scissors, Fade; ⌘-drag uses it; let go → Pointer",
         "Tools by touch: two fingers held still → bubble; the pick stays on until Pointer is picked",
         "Marquee: click plays just the section; double-click cuts it out. Fade: drag in from an audio region's edge and hear it",
+        "Drag-select (Pointer): click-drag, trackpad drag or one-finger drag on empty lane space (or the empty area under the tracks, even with no tracks) draws a box and selects every region it touches, live; Shift adds; click empty space clears; two-finger scroll never draws a box",
+        "Drag-select then: drag one of the selected regions → all move (across tracks when all fit); ⌥-drag copies all; trim an edge → all trim; right-click › Cut / Copy / Paste / Delete and the Delete key act on all; ⌘Z undoes each in one step",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
@@ -671,6 +673,60 @@ enum SelfTest {
         let emptyCopies = s.project.tracks.filter { $0.regions.isEmpty }.count
         s.deleteUnusedTracks()
         check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
+
+        // Drag-select: the box picks every region it touches; the group moves, copies, trims,
+        // copies to the clipboard and deletes together.
+        var ga = Track(name: "GA", kind: .midi), gb = Track(name: "GB", kind: .midi)
+        let r1 = Region(kind: .midi, name: "G1", startBeats: 0, lengthBeats: 4)
+        let r2 = Region(kind: .midi, name: "G2", startBeats: 8, lengthBeats: 4)
+        let r3 = Region(kind: .midi, name: "G3", startBeats: 2, lengthBeats: 4)
+        ga.regions = [r1, r2]; gb.regions = [r3]
+        ga.laneHeight = 60; gb.laneHeight = 60
+        let gLanes = Session.laneLayout(tracks: [ga, gb], automation: nil)
+        check(gLanes.map { $0.top } == [0, 62], "R DRAG-SELECT: lanes must stack 2 pt apart from the top")
+        let hit = Set(Session.regionsTouched(by: RubberBand(startBeat: 3, endBeat: 1, startY: 10, endY: 100), lanes: gLanes))
+        check(hit == [r1.id, r3.id], "R DRAG-SELECT: a box across two lanes must select what it touches there and nothing outside its time span (got \(hit.count))")
+        check(Session.regionsTouched(by: RubberBand(startBeat: 5, endBeat: 7, startY: 0, endY: 200), lanes: gLanes).isEmpty,
+              "R DRAG-SELECT: a box in the gap between regions must select nothing")
+        s.edit("Self-test drag-select") { $0.tracks.append(ga); $0.tracks.append(gb) }
+        s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
+        check(s.groupSelection(containing: r1.id) == [r1.id, r3.id] && s.groupSelection(containing: r2.id) == nil,
+              "R DRAG-SELECT: only a region inside the selection drags the group")
+        var gOrigins = s.regionOrigins([r1.id, r3.id])
+        s.moveRegionGroup(gOrigins, anchor: r1.id, toBeat: 4, rows: 0, commit: false)
+        s.moveRegionGroup(gOrigins, anchor: r1.id, toBeat: 4, rows: 0, commit: true)
+        check(s.project.track(ga.id)?.region(r1.id)?.startBeats == 4 && s.project.track(gb.id)?.region(r3.id)?.startBeats == 6,
+              "R DRAG-SELECT: dragging one selected region must move every selected region by the same amount")
+        s.undo()
+        check(s.project.track(ga.id)?.region(r1.id)?.startBeats == 0 && s.project.track(gb.id)?.region(r3.id)?.startBeats == 2,
+              "R DRAG-SELECT: one undo must put the whole group back")
+        gOrigins = s.regionOrigins([r1.id, r3.id])
+        s.moveRegionGroup(gOrigins, anchor: r3.id, toBeat: -10, rows: 0, commit: true)
+        check(s.project.track(ga.id)?.region(r1.id)?.startBeats == 0, "R DRAG-SELECT: a group must stop at bar 1, keeping its spacing")
+        s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
+        gOrigins = s.regionOrigins([r1.id, r3.id])
+        s.trimRegionGroup(gOrigins, anchor: r1.id, rightEdgeTo: 8, commit: true)
+        check(s.project.track(ga.id)?.region(r1.id)?.lengthBeats == 8 && s.project.track(gb.id)?.region(r3.id)?.lengthBeats == 8,
+              "R DRAG-SELECT: trimming one selected region's end must trim every selected region's end as much")
+        s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
+        gOrigins = s.regionOrigins([r1.id, r3.id])
+        let beforeCopy = s.project.tracks.flatMap(\.regions).count
+        s.copyRegionGroup(gOrigins, anchor: r1.id, toBeat: 16, rows: 0)
+        check(s.project.tracks.flatMap(\.regions).count == beforeCopy + 2 && s.selectedRegionIDs.count == 2
+              && !s.selectedRegionIDs.contains(r1.id) && s.project.track(gb.id)?.regions.contains { $0.startBeats == 18 } == true,
+              "R DRAG-SELECT: ⌥-dragging a selected region must copy the whole group, the same distance away")
+        s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
+        s.copyRegionToClipboard(r1.id, trackID: ga.id)
+        check(s.regionClipboard?.others.count == 1 && s.regionClipboard?.others.first?.rows == 1,
+              "R DRAG-SELECT: Copy on a selected region must copy the whole selection with its track spacing")
+        s.pasteRegion(onTrack: ga.id, atBeat: 32)
+        check(s.project.track(ga.id)?.regions.contains { $0.startBeats == 32 } == true && s.project.track(gb.id)?.regions.contains { $0.startBeats == 34 } == true,
+              "R DRAG-SELECT: Paste must put the group back with the same spacing in time and across tracks")
+        s.selectedRegionIDs = [r1.id, r3.id]; s.selectedRegionID = r1.id
+        s.deleteSelectedRegions()
+        check(s.project.track(ga.id)?.region(r1.id) == nil && s.project.track(gb.id)?.region(r3.id) == nil && s.project.track(ga.id)?.region(r2.id) != nil,
+              "R DRAG-SELECT: Delete must remove every selected region and nothing else")
+        s.edit("Self-test drag-select cleanup") { p in p.tracks.removeAll { $0.id == ga.id || $0.id == gb.id } }
 
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()

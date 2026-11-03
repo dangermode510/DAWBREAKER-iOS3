@@ -988,12 +988,7 @@ final class Session: ObservableObject {
         if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
             deleteSelectedNotes(regionID: r.id, trackID: id); return
         }
-        if !selectedRegionIDs.isEmpty {
-            let ids = selectedRegionIDs
-            edit("Delete regions") { p in for i in p.tracks.indices { p.tracks[i].regions.removeAll { ids.contains($0.id) } } }
-            selectedRegionID = nil
-            flash("\(ids.count) REGION\(ids.count == 1 ? "" : "S") DELETED"); return
-        }
+        if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
         }
@@ -1952,6 +1947,15 @@ final class Session: ObservableObject {
 
     // Marquee selections.
     @Published var tracksMarquee: MarqueeRange? = nil
+    /// Pointer drag on empty lanes: the drag-select box (Model/RegionSelection.swift).
+    @Published var rubberBand: RubberBand? = nil
+    /// Dragging one region of a multi-selection: how far the others follow on screen.
+    @Published var regionGroupDrag: RegionGroupDrag? = nil
+    /// Two fingers are scrolling the Tracks area: a one-finger drag-select stands aside.
+    var touchScrollActive = false
+    /// The selection a drag-select started from (Shift keeps it), and whether a scroll took over.
+    var rubberBandBase: Set<UUID>? = nil
+    var rubberBandCancelled = false
     @Published var rollMarquee: MarqueeRange? = nil
     private var rangePlayToken = 0
 
@@ -2622,18 +2626,24 @@ final class Session: ObservableObject {
     // MARK: Context menus (right-click, two-finger click / tap, touch-and-hold) — Logic's menus
 
     /// Cut / Copy keep one region here; Paste puts a copy back (new IDs) on a track of its kind.
-    struct ClipboardRegion { var region: Region; var kind: TrackKind }
+    struct ClipboardRegion {
+        var region: Region; var kind: TrackKind
+        /// The rest of a multi-region Copy / Cut: each with its track offset (rows) from `region`'s.
+        var others: [(region: Region, kind: TrackKind, rows: Int)] = []
+    }
     /// A track rename asked for from its menu (the Tracks area shows the name box).
     @Published var renameTrackRequest: UUID? = nil
-    @Published private(set) var regionClipboard: ClipboardRegion? = nil
+    @Published var regionClipboard: ClipboardRegion? = nil
 
     func copyRegionToClipboard(_ id: UUID, trackID: UUID) {
+        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(id) { copySelectedRegions(); return }
         guard let t = project.track(trackID), let r = t.region(id) else { return }
         regionClipboard = ClipboardRegion(region: r, kind: t.kind)
         flash("COPIED \(r.name.uppercased())")
     }
 
     func cutRegion(_ id: UUID, trackID: UUID) {
+        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(id) { copySelectedRegions(); deleteSelectedRegions(); return }
         copyRegionToClipboard(id, trackID: trackID)
         deleteRegion(id, trackID: trackID)
     }
@@ -2651,9 +2661,31 @@ final class Session: ObservableObject {
         r.id = UUID()
         r.startBeats = snapBeat(atBeat)
         for i in r.notes.indices { r.notes[i].id = UUID() }
-        edit("Paste region") { $0.update(target) { $0.regions.append(r) } }
+        guard !clip.others.isEmpty else {
+            edit("Paste region") { $0.update(target) { $0.regions.append(r) } }
+            selectedRegionID = r.id
+            growSong(to: r.endBeats)
+            return
+        }
+        // A multi-region paste keeps the regions' spacing in time and across tracks; one that
+        // would land past the last track, or on a track of the other kind, is left out.
+        let row0 = project.tracks.firstIndex { $0.id == target } ?? 0
+        var placed: [(UUID, Region)] = [(target, r)]
+        for o in clip.others {
+            let row = row0 + o.rows
+            guard project.tracks.indices.contains(row), project.tracks[row].kind == o.kind else { continue }
+            var c = o.region
+            c.id = UUID()
+            c.startBeats = max(0, r.startBeats + (o.region.startBeats - clip.region.startBeats))
+            for i in c.notes.indices { c.notes[i].id = UUID() }
+            placed.append((project.tracks[row].id, c))
+        }
+        edit("Paste regions") { p in for (tid, reg) in placed { p.update(tid) { $0.regions.append(reg) } } }
+        selectedRegionIDs = Set(placed.map { $0.1.id })
         selectedRegionID = r.id
-        growSong(to: r.endBeats)
+        growSong(to: placed.map { $0.1.endBeats }.max() ?? r.endBeats)
+        let skipped = 1 + clip.others.count - placed.count
+        flash("PASTED \(placed.count) REGIONS" + (skipped > 0 ? " (\(skipped) HAD NO TRACK)" : ""))
     }
 
     /// A copy placed straight after the region.
