@@ -580,3 +580,8 @@ User's answers: icon replaces the header's type well (DAWBREAKER's ♫/waveform)
 - Self-test: R FOLLOW, R ROLL SCROLL, R JOIN, R SECTION, R REGION COLOR, R TRACK MENU, R FREEZE, R ROLL MENU, R READOUT.
 - Not done: Freeze/Bounce render is not covered by the self-test (needs the device paused) — hand check.
 - Review fixes: a frozen track skips the rack stage on playback (its render already has trim, console and plug-ins — no double trim); volume / pan / send automation keeps running on frozen tracks; Freeze, Bounce in Place and audio Join render with Cycle off so they run straight through.
+
+## Control-bar readout matched to the user's Logic recording — NOT BUILT
+- The WHOLE display (position, BPM, metre, key) gives way to the value alone, centred and letter-spaced; it comes back 1.5 s after the last change. No name line (kept for VoiceOver only).
+- Pan reads Logic's signed scale (-64 … 0 … +63); levels "-1.0 dB" / "+0.4 dB" / "0.0 dB" / "-∞ dB" (volume, trim, sends). Plug-in knobs show their own formatted value.
+- Self-test: R READOUT updated (+32) and a format check (-54 / 0 / +63, dB strings).

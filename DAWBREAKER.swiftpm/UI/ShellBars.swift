@@ -69,15 +69,13 @@ struct TopBar: View {
             .padding(5)
             .background(GraphitePanel(screws: false))
 
-            // LCD
+            // LCD. Logic: while a value changes (pan, volume, a send, any knob) the WHOLE display
+            // shows just that value, centred, then the position, tempo, metre and key come back.
+            ControlBarReadout(readout: session.readout) {
             HStack(spacing: 0) {
-                // Logic: while a value changes (pan, volume, a send, any knob), the display shows
-                // what is changing and its value, then goes back to the position.
-                ControlBarReadout(readout: session.readout) {
-                    Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
-                        .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
-                }
-                .padding(.horizontal, 12)
+                Text(lcdPosition).font(.system(size: 26, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
+                    .padding(.horizontal, 12)
                 divider
                 // BPM: tap for the tempo panel (slider, TAP, ±, ½× / 2×, type a value).
                 Button { tempoEntry = String(format: "%.1f", session.project.tempo); showTempo = true } label: {
@@ -99,6 +97,7 @@ struct TopBar: View {
                 } label: {
                     Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(.white)
                 }.padding(.horizontal, 10)
+            }
             }
             .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 4).fill(LinearGradient(colors: [Color(red: 0.05, green: 0.09, blue: 0.14), Analog.navyGlass], startPoint: .top, endPoint: .bottom)))
@@ -358,17 +357,21 @@ struct ControlBarReadout<Position: View>: View {
     @ViewBuilder let position: () -> Position
 
     var body: some View {
-        // The display keeps the position's size, so nothing in the bar moves.
-        position().opacity(readout.title == nil ? 1 : 0)
+        // The display keeps its size, so nothing in the bar moves; its contents hide and the
+        // value shows alone in the middle, letter-spaced like Logic's.
+        let showing = readout.title != nil
+        position()
+            .opacity(showing ? 0 : 1)
+            .allowsHitTesting(!showing)
             .overlay {
-                if let title = readout.title {
-                    VStack(spacing: 0) {
-                        Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(Analog.lcdCyan.opacity(0.8))
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                        Text(readout.value).font(.system(size: 19, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
-                            .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 3).lineLimit(1).minimumScaleFactor(0.6)
-                    }
-                    .transition(.opacity)
+                if showing {
+                    Text(readout.value)
+                        .font(.system(size: 26, weight: .medium, design: .monospaced)).kerning(6)
+                        .foregroundStyle(Analog.lcdCyan).shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .transition(.opacity)
+                        .accessibilityLabel("\(readout.title ?? "") \(readout.value)")
                 }
             }
         .animation(.easeOut(duration: 0.15), value: readout.title)

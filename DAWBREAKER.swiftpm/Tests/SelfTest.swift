@@ -46,7 +46,7 @@ enum SelfTest {
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
         "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",
         "Piano roll: scroll bar on the right reaches the lowest and highest notes",
-        "Top display: turning pan / volume / a send / any knob shows its name and value, then the position comes back",
+        "Top display: turning pan / volume / a send / any knob replaces the whole display with just the value (pan +25, volume -1.0 dB), then everything comes back",
         "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
@@ -728,7 +728,10 @@ enum SelfTest {
                           "R ROLL MENU: Quantize, Nudge and Velocity must change the notes (got \(q), \(n), \(v))")
                     // Control bar readout: pan shows the track, Pan and Logic's value.
                     s.setPan(tid, 0.5)
-                    check((s.readout.title ?? "").contains("Pan") && s.readout.value == "R32", "R READOUT: the control bar must show the value being changed")
+                    check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")
+                    check(PanReadout.signed(-0.84375) == "-54" && PanReadout.signed(0) == "0" && PanReadout.signed(1) == "+63"
+                          && PanReadout.decibels(-1) == "-1.0 dB" && PanReadout.decibels(0.4) == "+0.4 dB" && PanReadout.decibels(0) == "0.0 dB" && PanReadout.decibels(-120) == "-∞ dB",
+                          "R READOUT: values must read like Logic's (pan -54 / 0 / +63, -1.0 dB)")
                     s.setPan(tid, 0)
                 }
                 s.removeTrack(tid)

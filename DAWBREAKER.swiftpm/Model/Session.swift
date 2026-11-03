@@ -1086,7 +1086,7 @@ final class Session: ObservableObject {
         let v = min(max(decibels, -120), 6)
         project.update(channelID) { $0.faderDecibels = v }
         live(channelID).faderDecibels = v
-        showReadout(channelID, "Volume", v <= -119 ? "-∞ dB" : String(format: "%+.1f dB", v))
+        showReadout(channelID, "Volume", PanReadout.decibels(v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
         latch(channelID, .volume, v)
     }
@@ -1095,7 +1095,7 @@ final class Session: ObservableObject {
         let v = min(max(pan, -1), 1)
         project.update(channelID) { $0.pan = v }
         live(channelID).pan = v
-        showReadout(channelID, "Pan", PanReadout.text(v))
+        showReadout(channelID, "Pan", PanReadout.signed(v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelPan(node, value: v)) }
         latch(channelID, .pan, v)
     }
@@ -1188,7 +1188,7 @@ final class Session: ObservableObject {
         let v = min(max(decibels, -24), 24)
         project.update(channelID) { $0.inputTrimDecibels = v }
         live(channelID).trimDecibels = v
-        showReadout(channelID, "Trim", String(format: "%+.1f dB", v))
+        showReadout(channelID, "Trim", PanReadout.decibels(v))
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelTrim(node, decibels: v)) }
     }
 
@@ -1203,7 +1203,7 @@ final class Session: ObservableObject {
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v
         showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
-                    v <= 0.0001 ? "-∞ dB" : String(format: "%+.1f dB", 20 * log10(v)))
+                    PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v)))
         latch(channelID, .send(index), v)
         if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
     }
