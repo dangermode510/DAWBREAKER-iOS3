@@ -668,3 +668,10 @@ User: "we need knob values for all stock plugins and knobs, theres no values, va
 - Settings › KNOB VALUES: ALWAYS (default) or WHILE TURNING (tags only appear while a knob turns).
 - Control bar: every one of these knobs already reports through `Session.setParameter` (500-series, console, MIDI FX) or the stock readout hooks (Red Clip, Console E, MS26, BreakBoss; commit 1473fd4). None of it has been on a device yet; if the control bar still shows nothing after this build, that's a bug to chase with a screen recording.
 - Not changed: MS26's and BreakBoss's own faceplates are their apps' code (ported, not edited here). BreakBoss already shows each knob's value on its screen; both report to the control bar.
+
+## Efx Rack is its own floating window; Mixer is tracks and faders only — NOT BUILT
+User: "lets remove the rack efxs window, and make it a resize able popup window that you can drag, this is its own pop up window separate from the other windows, please remove the rack efx section and make the mixer window only have tracks and faders".
+- The Mixer window no longer holds the rack drawer or its bar: METERS row, strips and master only. Its height no longer grows when a rack opens.
+- RACK / EFX RACK / MIDI FX on any strip (or the track menus) open the rack as a floating window over every other window (`UI/RackPopupWindow.swift`): drag the title bar to move it, drag the amber corner grip to resize (min 420 × 300), ≡ (or double-tap the title) fills the screen and back, ✕ closes. It can't be dragged off screen. Position and size stay for the session. Everything inside is the same rack (slots, faces, chain bypass, presets, copy / paste); faces size to the window's height.
+- The earlier "≡ on the EFX RACK bar makes the Mixer full screen" is replaced by the window's own ≡.
+- Self-test: R GRABBER (window full screen and back, docks untouched), R RACK WINDOW (mixer height unchanged, stays on screen).

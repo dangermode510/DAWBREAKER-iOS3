@@ -290,8 +290,7 @@ final class Session: ObservableObject {
     func preferredHeight(_ d: Dock) -> CGFloat {
         switch d {
         case .mixer:
-            let rackOpen = openRackChannelID.flatMap { project.track($0) } != nil
-            return CGFloat(mixerHeight) + (rackOpen ? CGFloat(rackDrawerHeight) + 14 : 0)
+            return CGFloat(mixerHeight)          // the Efx Rack is its own floating window now
         default: return CGFloat(dockHeight(d))
         }
     }
@@ -1493,22 +1492,16 @@ final class Session: ObservableObject {
         openRackChannelID = nil
     }
 
-    /// The rack's ≡ grabber (same as the Mixer's): the rack fills the whole Mixer window and
-    /// the Mixer goes full screen under the top bar; tap again and everything comes back.
+    /// The Efx Rack window (floating, over everything): where it sits and how big it is.
+    @Published var rackWindowOrigin = CGPoint(x: 140, y: 110)
+    @Published var rackWindowSize = CGSize(width: 1040, height: 640)
+    /// ≡ on the rack window: it fills the screen; tap again to bring it back.
     @Published private(set) var rackFullScreen = false
-    private var rackMadeMixerFullScreen = false
 
     func toggleRackFullScreen() {
-        if rackFullScreen {
-            rackFullScreen = false
-            if rackMadeMixerFullScreen, maximizedDock == .mixer { maximizedDock = nil }
-            rackMadeMixerFullScreen = false
-        } else {
-            guard openRackChannelID != nil else { return }
-            rackFullScreen = true
-            rackMadeMixerFullScreen = fullScreenDock != .mixer
-            if rackMadeMixerFullScreen { maximizedDock = .mixer }
-        }
+        if rackFullScreen { rackFullScreen = false; return }
+        guard openRackChannelID != nil else { return }
+        rackFullScreen = true
     }
 
     @discardableResult

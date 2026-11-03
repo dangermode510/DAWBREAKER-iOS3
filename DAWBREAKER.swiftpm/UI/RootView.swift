@@ -133,6 +133,8 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
         .background(Hardware.surround.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        // The Efx Rack: its own floating window over every other window (drag, resize, ≡, ✕).
+        .overlay { RackPopupWindow() }
         .overlay(alignment: .bottom) {
             if let m = session.transientMessage {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.9))
@@ -215,8 +217,7 @@ struct RootView: View {
 
     /// Strips plus, when a track's FX rack is open, the rack drawer stacked above them.
     private var mixerDockHeight: CGFloat {
-        let rackOpen = session.openRackChannelID.flatMap { session.project.track($0) } != nil
-        return CGFloat(session.mixerHeight) + (rackOpen ? CGFloat(session.rackDrawerHeight) + 14 : 0)
+        return CGFloat(session.mixerHeight)
     }
 
     private var editorTitle: String {

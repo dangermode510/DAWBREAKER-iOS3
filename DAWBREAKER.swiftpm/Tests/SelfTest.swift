@@ -52,7 +52,7 @@ enum SelfTest {
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
         "Quick Track › Output: Stereo Out Audio FX and Mastering",
-        "Mixer: EFX RACK n/8 opens the 500-series rack, sliding up from behind the strips",
+        "Mixer: tracks and faders only; EFX RACK n/8 opens the rack as its own floating window: drag its title bar, resize from the corner, ≡ fills the screen, ✕ closes",
         "Fader dock: green ring on the pan knob shows how far left / right",
         "Old project with an AUv3 effect in its rack: it moves to Quick Track Audio FX and still sounds",
         "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
@@ -756,9 +756,13 @@ enum SelfTest {
                     let hadDock = s.maximizedDock
                     s.openRack(tid, section: .audioEffect)
                     s.toggleRackFullScreen()
-                    let full = s.rackFullScreen && s.maximizedDock == .mixer
+                    let full = s.rackFullScreen && s.maximizedDock == hadDock          // the rack window alone, no dock changes
                     s.toggleRackFullScreen()
-                    check(full && !s.rackFullScreen && s.maximizedDock == hadDock, "R GRABBER: the Efx Rack's ≡ must go full screen and come back")
+                    check(full && !s.rackFullScreen && s.maximizedDock == hadDock, "R GRABBER: the Efx Rack window's ≡ must fill the screen and come back")
+                    // The mixer holds tracks and faders only; the rack window stays on screen.
+                    check(s.preferredHeight(.mixer) == CGFloat(s.mixerHeight), "R RACK WINDOW: an open rack must not add height to the Mixer")
+                    let o = RackPopupWindow.clampedOrigin(CGPoint(x: 5000, y: -40), size: CGSize(width: 600, height: 400), in: CGSize(width: 1300, height: 900))
+                    check(o.x == 700 && o.y == 0, "R RACK WINDOW: the floating rack must never be dragged off screen")
                     s.closeRack()
                     s.mixerPaneOpen = hadMixer
                 }
