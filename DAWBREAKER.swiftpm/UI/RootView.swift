@@ -631,12 +631,17 @@ private struct SettingsView: View {
 
     var body: some View {
         let h = clock.health
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text("AUDIO").font(.system(size: 16, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.textPrimary)
                 Spacer()
                 Button("Done") { dismiss() }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minWidth: 44, minHeight: 44)
             }
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 8)
+            // One scrolling column: every row keeps its natural height, so nothing is squeezed
+            // into its neighbour when the sheet is shorter than the settings.
+            ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 16) {
             // Settings › Appearance › Color Palette: live; recolours every window at once.
             ColorPalettePicker()
             Divider().background(Hardware.seam)
@@ -694,10 +699,13 @@ private struct SettingsView: View {
             MIDIStatusRows(midi: session.engine.midiInput, registry: session.plugins)
             Divider().background(Hardware.seam)
             EngravedLabel(text: "KEYBOARD SHORTCUTS", size: 9)
-            ScrollView { ShortcutListView() }
+            ShortcutListView()
+            }
+            }
+            .padding(.horizontal, 20).padding(.bottom, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(20)
         .frame(width: 520)
         .background(Hardware.popover.ignoresSafeArea())
         .onAppear { bufferChoice = session.engine.preferredBufferFrames }
@@ -748,7 +756,8 @@ private struct SettingsView: View {
             }
         }
         if let r = selfTest {
-            ScrollView {
+            // Inline (the whole sheet scrolls): no nested scroll view squeezing the list.
+            Group {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(r.failures, id: \.self) { f in
                         Text("✕ " + f).font(.system(size: 10, design: .monospaced)).foregroundStyle(Color.red)
@@ -760,7 +769,6 @@ private struct SettingsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 150)
         }
     }
 

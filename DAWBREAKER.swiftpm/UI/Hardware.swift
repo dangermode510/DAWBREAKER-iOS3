@@ -462,7 +462,6 @@ struct SquareSwitch: View {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(isOn ? onColor : Hardware.control)
                         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
-                        .shadow(color: isOn ? onColor.opacity(0.5) : .clear, radius: 3)
                 )
         }
         .buttonStyle(.plain)

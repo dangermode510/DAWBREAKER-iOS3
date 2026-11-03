@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Palette switch no longer blanks the app; Settings layout; flat picker cards (2026-11-03, Tyrone)
+
+- Bug (Tyrone, screen recording): choosing a palette in Settings › Appearance turned the whole screen one flat colour (Graphite grey, Midnight navy) until the app was restarted. Cause: on a switch, `PaletteStore.applyToWindows()` (`UI/Palette.swift`) painted an opaque canvas-coloured background on every window of the scene, including the system windows that sit above the app (the text-effects and keyboard windows, normally transparent). Those then covered everything. A restart looked fixed because at launch only the app's own window was styled. Fix: window styling now sets only the dark appearance and the accent tint, never a background, and only on normal-level app windows; system overlay windows are left alone. The canvas colour still comes from the SwiftUI scene background, so the switch stays live.
+- Bug: Settings text and labels overlapped. The Settings sheet was one fixed column taller than the sheet, so SwiftUI squeezed rows into each other (the picker cards' outlines ended above their names, captions sat on the title). Settings is now a header (AUDIO, Done) over one scrolling column where every row keeps its natural height; the inner Keyboard Shortcuts and Self-test scroll boxes are inline so nothing is nested or clipped.
+- "Why is that box 3D?": the palette preview cards. Squeezed, their fill and outline were shorter than the preview strips, so the strips stuck out past an offset frame and read as a raised box; the tiny fader caps also used a gradient. Cards are now one fixed height (138 pt) in a single row of three equal widths, one flat fill and one outline, clipped, with flat fader caps. The lit glow (shadow) under on-state `SquareSwitch` keys is removed too, so lit keys are flat.
+- 500-series plug-in faces untouched.
+- Self-test (`PaletteSelfTest`): styling a window never paints its background and leaves overlay-level windows alone. Manual check: open Settings, switch Studio Black → Graphite → Midnight Blue → Studio Black with the keyboard shown and hidden; the app recolours in place every time; scroll Settings top to bottom and check no label overlaps. Not compiled here (no Xcode).
+
 ## Mixer strip context menu (2026-11-03, Tyrone)
 
 - Right-click (trackpad) or touch-and-hold a mixer strip's name plate (top) or its level window at the foot of the strip (where Logic's name plate is); the Master strip's name plate too. Built from Tyrone's Logic for iPad screenshot, in the app-drawn menu style:

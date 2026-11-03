@@ -215,20 +215,30 @@ final class PaletteStore: ObservableObject {
         PaletteStore.applyToWindows()
     }
 
-    /// UIKit side: every window of every connected scene gets the accent tint and the dark
-    /// appearance, so system menus, context menus, alerts and confirmation dialogs match.
+    /// UIKit side: the app's own windows get the accent tint and the dark appearance, so
+    /// system alerts and dialogs match. Only tint and appearance change: a window's background
+    /// is never painted. The scene's windows include system windows layered above the app (the
+    /// text-effects and keyboard windows); an opaque background on those covered the whole app
+    /// in a flat sheet of canvas colour, which was the blank screen after switching palettes.
     static func applyToWindows() {
         let p = ColorPalette.current
         for scene in UIApplication.shared.connectedScenes {
             guard let ws = scene as? UIWindowScene else { continue }
-            for w in ws.windows { style(window: w, palette: p) }
+            for w in ws.windows where isAppWindow(w) { style(window: w, palette: p) }
         }
     }
 
+    /// A normal-level window that hosts app content (not a system overlay window).
+    static func isAppWindow(_ w: UIWindow) -> Bool {
+        guard w.windowLevel == .normal else { return false }
+        let name = String(describing: type(of: w))
+        return !(name.contains("TextEffects") || name.contains("Keyboard"))
+    }
+
     static func style(window w: UIWindow, palette p: ColorPalette) {
+        guard isAppWindow(w) else { return }
         w.overrideUserInterfaceStyle = .dark
         w.tintColor = p.accentUIColor
-        w.backgroundColor = p.canvasUIColor
     }
 }
 
@@ -400,11 +410,11 @@ struct ColorPalettePicker: View {
         let p = store.palette
         VStack(alignment: .leading, spacing: 8) {
             Text("APPEARANCE").font(Hardware.label(9)).kerning(0.8).foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text("Color Palette").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 10) { cards }
-                VStack(spacing: 10) { cards }
-            }
+            // Three equal cards in one row, at their full height: never squeezed by the sheet.
+            HStack(alignment: .top, spacing: 10) { cards }
+                .fixedSize(horizontal: false, vertical: true)
             Text("Changes every window at once. Track and region colours stay as the project sets them.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -436,6 +446,7 @@ struct PalettePreviewCard: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
                 MiniatureStrips(palette: candidate)
+                    .frame(maxWidth: .infinity)
                     .frame(height: 92)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                 HStack(spacing: 6) {
@@ -446,12 +457,16 @@ struct PalettePreviewCard: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(selected ? current.accent : current.textSecondary.opacity(0.6))
                 }
-                .frame(minHeight: 24)
+                .frame(height: 24)
             }
             .padding(8)
-            .frame(minWidth: 140, maxWidth: 170, minHeight: 44)
+            // Fixed height (8 + 92 + 6 + 24 + 8): the outline and fill always match the content.
+            .frame(maxWidth: .infinity)
+            .frame(height: 138)
+            // Flat: one fill and one outline, no shadow or gradient.
             .background(RoundedRectangle(cornerRadius: 8).fill(current.panel))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? current.accent : current.divider, lineWidth: selected ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
@@ -491,7 +506,7 @@ struct MiniatureStrips: View {
                 ZStack(alignment: .bottom) {
                     RoundedRectangle(cornerRadius: 1).fill(palette.well).frame(width: 3)
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(LinearGradient(colors: [palette.controlTop, palette.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .fill(palette.control)
                         .frame(width: 11, height: 6)
                         .overlay(Rectangle().fill(palette.textPrimary.opacity(0.8)).frame(width: 7, height: 1))
                         .padding(.bottom, levels[i] * 40)
@@ -514,7 +529,7 @@ struct MiniatureStrips: View {
 enum PaletteSelfTest {
     /// Token rules: the specified hex values, the default and unknown-ID fallback, readable
     /// text on every surface, near-black ink on accent, and Studio Black being the darkest.
-    static func failures() -> [String] {
+    @MainActor static func failures() -> [String] {
         var f: [String] = []
         let sb = ColorPalette.make(.studioBlack), gr = ColorPalette.make(.graphite), mb = ColorPalette.make(.midnightBlue)
         if sb.canvasRGB != PaletteRGB(hex: 0x0E0E10) || sb.accentRGB != PaletteRGB(hex: 0x4DA3FF) { f.append("Palette: Studio Black tokens differ from the spec") }
@@ -536,6 +551,17 @@ enum PaletteSelfTest {
             if order != order.sorted() { f.append("Palette \(p.id.name): surfaces do not stack dark to light") }
         }
         if !(sb.canvasRGB.luminance < gr.canvasRGB.luminance && sb.panelRGB.luminance < gr.panelRGB.luminance) { f.append("Palette: Studio Black must be darker than Graphite") }
+        // Regression (blank screen on palette switch): styling a window must never paint its
+        // background, and windows above the app (overlay levels) are left alone entirely.
+        let app = UIWindow(frame: .zero)
+        app.backgroundColor = .clear
+        PaletteStore.style(window: app, palette: mb)
+        if app.backgroundColor != .clear { f.append("Palette: styling a window painted its background (covers the app)") }
+        if app.overrideUserInterfaceStyle != .dark { f.append("Palette: app window not set to the dark appearance") }
+        let overlay = UIWindow(frame: .zero)
+        overlay.windowLevel = .alert + 1
+        PaletteStore.style(window: overlay, palette: mb)
+        if overlay.overrideUserInterfaceStyle == .dark || overlay.backgroundColor != nil { f.append("Palette: a system overlay window was restyled") }
         return f
     }
 }
