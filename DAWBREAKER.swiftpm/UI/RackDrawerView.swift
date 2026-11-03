@@ -302,7 +302,8 @@ struct RackDrawerView: View {
         }
         .highPriorityGesture(reorderDrag(from: i), including: reordering && slot != nil ? .all : .subviews)
         .overlay(alignment: .topTrailing) {
-            if slot != nil && !reordering {
+            // Empty bays show ⋯ too while a plug-in of this kind is copied (Paste).
+            if (slot != nil || session.canPaste(isMidi ? .midiEffect : .audioEffect)) && !reordering {
                 Menu { slotMenu(i, slot) } label: {
                     Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.cream).frame(width: 30, height: 24)
                 }
@@ -314,6 +315,11 @@ struct RackDrawerView: View {
     @ViewBuilder private func slotMenu(_ i: Int, _ slot: SlotSummary?) -> some View {
         Group {
             if let slot {
+                Button("Copy") {
+                    if isMidi { session.copyMidiEffect(channelID: channelID, at: i) }
+                    else { session.copyAudioEffect(channelID: channelID, at: i) }
+                }
+                pasteButton(i)
                 Button("Replace…") { openBrowser(kind: section, slot: i) }
                 if i > 0 { Button("Move left") { move(from: i, to: neighbour(of: i, step: -1) ?? i - 1) } }
                 if i < Rack.slotCount - 1 { Button("Move right") { move(from: i, to: neighbour(of: i, step: 1) ?? i + 1) } }
@@ -337,10 +343,21 @@ struct RackDrawerView: View {
                 }
             } else {
                 Button("Add…") { openBrowser(kind: section, slot: i) }
+                pasteButton(i)
             }
             Divider()
             Button("Reorder…") { withAnimation { reordering = true; wiggle = true } }
         }
+    }
+
+    /// Paste a copied plug-in here: MIDI FX only into MIDI FX, Audio FX only into Audio FX.
+    @ViewBuilder private func pasteButton(_ i: Int) -> some View {
+        let kind: PluginKind = isMidi ? .midiEffect : .audioEffect
+        Button(session.canPaste(kind) ? "Paste \(session.fxClipboard?.displayName ?? "")" : "Paste") {
+            if isMidi { _ = session.pasteMidiEffect(channelID: channelID, at: i) }
+            else { _ = session.pasteAudioEffect(channelID: channelID, at: i) }
+        }
+        .disabled(!session.canPaste(kind))
     }
 
     /// While reordering: drag a card over another slot and let go to move it there.

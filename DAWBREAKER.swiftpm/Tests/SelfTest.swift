@@ -857,6 +857,44 @@ enum SelfTest {
         s.togglePluginWindowFullScreen()
         s.closePluginWindow(win)
         check(s.openPluginWindows.isEmpty && !s.pluginWindowFullScreen, "R DOCKS: ‹ PLUG-INS must close the plug-in window, full screen too")
+
+        // Copy / Paste a plug-in or a send onto another track (Logic's Quick Track Copy · Paste).
+        do {
+            s.addTrack(kind: .midi); s.addTrack(kind: .midi)
+            let a = s.project.tracks[s.project.tracks.count - 2].id, b = s.project.tracks[s.project.tracks.count - 1].id
+            s.loadEffect(typeID: "danger.trim", channelID: a, into: 0)
+            s.loadMidiEffect(.internalModule(typeID: "danger.arp"), channelID: a, into: nil)
+            let fxA = s.project.track(a)?.rack.slots[0]
+            if let fxA { s.setParameter(instance: fxA.instanceID, TrimProcessor.P.input, value: 6) }
+            s.setBypass(channelID: a, at: 0, true)
+            s.copyAudioEffect(channelID: a, at: 0)
+            check(s.canPaste(.audioEffect) && !s.canPaste(.midiEffect), "R FX PASTE: a copied Audio FX must paste only into Audio FX")
+            check(!s.pasteMidiEffect(channelID: b, at: nil) && s.project.track(b)?.midiRack.loadedCount == 0, "R FX PASTE: an Audio FX must never paste into MIDI FX")
+            s.pasteAudioEffect(channelID: b, at: 3)
+            let pasted = s.project.track(b)?.rack.slots[3]
+            check(pasted?.source == fxA?.source && pasted?.parameters[TrimProcessor.P.input] == 6 && pasted?.bypassed == true && pasted?.instanceID != fxA?.instanceID,
+                  "R FX PASTE: a pasted Audio FX must keep the plug-in and its settings as a new instance")
+            if let pasted { s.setParameter(instance: pasted.instanceID, TrimProcessor.P.input, value: -3) }
+            check(s.project.track(a)?.rack.slots[0]?.parameters[TrimProcessor.P.input] == 6, "R FX PASTE: the copy and the original must not share settings")
+            s.copyMidiEffect(channelID: a, at: 0)
+            check(!s.pasteAudioEffect(channelID: b, at: nil) && s.project.track(b)?.rack.loadedCount == 1, "R FX PASTE: a MIDI FX must never paste into Audio FX")
+            s.pasteMidiEffect(channelID: b, at: nil)
+            check(s.project.track(b)?.midiRack.slots[0]?.source == s.project.track(a)?.midiRack.slots[0]?.source
+                  && s.project.track(b)?.midiRack.slots[0]?.instanceID != s.project.track(a)?.midiRack.slots[0]?.instanceID,
+                  "R FX PASTE: a copied MIDI FX must paste into the other track's MIDI FX as a new instance")
+            // Sends: the aux, level and pre/post travel together.
+            while s.project.buses.count < 2 { if s.addSendBus(name: "AUX") == nil { break } }
+            s.assignSend(a, slot: nil, toBus: 1)
+            s.setSend(a, index: 1, level: 0.4)
+            s.setSendPre(a, index: 1, true)
+            s.copySend(channelID: a, slot: 0)
+            check(s.canPasteSend && !s.canPaste(.audioEffect), "R FX PASTE: a copied send must paste only onto a send")
+            s.pasteSend(channelID: b, slot: nil)
+            let tb = s.project.track(b)
+            check(tb?.sendSlots == [1] && tb?.sendLevels[1] == 0.4 && tb?.sendPre[1] == true, "R FX PASTE: a pasted send must keep its aux, level and pre/post")
+            s.pasteSend(channelID: b, slot: nil)
+            check(s.project.track(b)?.sendSlots == [1], "R FX PASTE: pasting a send twice must not make two sends to one aux")
+        }
     }
 }
 

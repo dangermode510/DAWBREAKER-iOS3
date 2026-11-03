@@ -11,6 +11,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Catalog/EffectCatalog.swift` | Every loadable rack effect (`ProcessorDescriptor`), the browser's planned list, and the TRIM module's DSP. |
 | `Model/Project.swift` | The project value: tracks, buses, master, racks, slots, chain presets. All the rules about what a valid project is (eight slots, stable instance IDs). |
 | `Model/Plugins.swift` | `PluginSource` (internal module or AUv3), `AUv3Component`, the instrument slot and the green MIDI FX chain. |
+| `Model/FXClipboard.swift` | Copy / Paste a plug-in slot (with its state) or a send onto another track; kinds never cross. |
 | `Model/ProjectStore.swift` | Files: save, open, autosave, recovery, chain presets. `UndoHistory`. |
 | `Model/Session.swift` | The edit funnel. Every change goes through here: undo, project value, engine hand-off, autosave, the small observable boxes views watch (`ChannelLive`, `ParameterLive`). |
 | `Engine/AudioProcessor.swift` | What a rack effect looks like to the engine, and `SmoothedValue`. |

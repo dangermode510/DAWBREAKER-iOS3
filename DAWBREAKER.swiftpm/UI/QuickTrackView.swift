@@ -165,7 +165,10 @@ private struct QuickChainRow: View {
                                   instance: m.instanceID, specs: Array((m.midiDescriptor?.parameters ?? []).prefix(4)), caption: m.source.companyName,
                                   onOpen: { session.openPluginWindow(m.instanceID) },
                                   onBypass: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
-                                  onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } })
+                                  onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } },
+                                  onCopy: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(channelID: id, at: i) } },
+                                  onPaste: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } } },
+                                  pasteKind: .midiEffect)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
                     }
                     if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
@@ -188,7 +191,10 @@ private struct QuickChainRow: View {
                                   instance: s.instanceID, specs: [], caption: s.source.companyName,
                                   onOpen: { session.openPluginWindow(s.instanceID) },
                                   onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
-                                  onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } })
+                                  onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
+                                  onCopy: { session.copyAudioEffect(channelID: id, at: i) },
+                                  onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
+                                  pasteKind: .audioEffect)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
                     }
                 }
@@ -250,6 +256,19 @@ private struct QuickAddTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add \(title)")
+        .contextMenu {
+            // Hold + to paste a copied plug-in of this kind at the end of the chain.
+            if kind != .instrument {
+                Button {
+                    withAnimation(.spring()) {
+                        if kind == .midiEffect { _ = session.pasteMidiEffect(channelID: channelID, at: nil) }
+                        else { _ = session.pasteAudioEffect(channelID: channelID, at: nil) }
+                    }
+                } label: { Label(session.canPaste(kind) ? "Paste \(session.fxClipboard?.displayName ?? "")" : "Paste", systemImage: "doc.on.clipboard") }
+                .disabled(!session.canPaste(kind))
+            }
+            Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
+        }
         .popover(isPresented: $open, arrowEdge: .bottom) {
             QuickPluginMenu(kind: kind) { source in
                 session.quickAdd(source, kind: kind, channelID: channelID)
@@ -388,6 +407,10 @@ private struct QuickCard: View {
     let onOpen: () -> Void
     let onBypass: (() -> Void)?
     let onRemove: () -> Void
+    /// Copy / Paste (Audio FX and MIDI FX cards): Paste replaces this card with the copy.
+    var onCopy: (() -> Void)? = nil
+    var onPaste: (() -> Void)? = nil
+    var pasteKind: PluginKind? = nil
     var replaceKind: PluginKind? = nil
     var channelID: UUID? = nil
     @EnvironmentObject var session: Session
@@ -441,10 +464,18 @@ private struct QuickCard: View {
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture { onOpen() }
         .contextMenu {
+            // Logic's row across the top: Copy · Paste · Remove.
+            ControlGroup {
+                if let onCopy { Button { onCopy() } label: { Label("Copy", systemImage: "doc.on.doc") } }
+                if let onPaste, let pasteKind {
+                    Button { onPaste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                        .disabled(!session.canPaste(pasteKind))
+                }
+                Button(role: .destructive) { onRemove() } label: { Label("Remove", systemImage: "minus.circle") }
+            }
             Button { onOpen() } label: { Label("Open", systemImage: "macwindow") }
             if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }
             if replaceKind != nil { Button { replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
-            Button(role: .destructive) { onRemove() } label: { Label("Remove", systemImage: "trash") }
         }
         .popover(isPresented: $replacing) {
             if let kind = replaceKind, let channelID {
@@ -562,6 +593,16 @@ private struct QuickSendCard: View {
         .frame(width: 190, height: 96)
         .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Hardware.capBlue.opacity(0.35)))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .contextMenu {
+            // Copy the send (aux, level, pre/post) and paste it onto another track's send.
+            ControlGroup {
+                Button { session.copySend(channelID: track.id, slot: slot) } label: { Label("Copy", systemImage: "doc.on.doc") }
+                Button { _ = session.pasteSend(channelID: track.id, slot: slot) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                    .disabled(!session.canPasteSend)
+                Button(role: .destructive) { session.removeSend(track.id, slot: slot) } label: { Label("Remove", systemImage: "minus.circle") }
+            }
+        }
     }
 }
 
@@ -604,6 +645,13 @@ private struct QuickSendAddTile: View {
             .frame(width: 96, height: 104).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button { withAnimation(.spring()) { _ = session.pasteSend(channelID: track.id, slot: slot) } } label: {
+                Label("Paste Send", systemImage: "doc.on.clipboard")
+            }
+            .disabled(!session.canPasteSend)
+            Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
+        }
         .popover(isPresented: $open) {
             QuickSendsMenu(track: track, slot: slot) { open = false }.environmentObject(session)
         }

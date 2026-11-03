@@ -108,6 +108,10 @@ final class Session: ObservableObject {
     /// left, its Audio FX on the right) with ‹ back to the track. nil = the track itself.
     @Published var quickAuxID: UUID? = nil
 
+    /// Copy / Paste on a plug-in or send (Model/FXClipboard.swift): what was copied last.
+    /// Audio FX paste only into Audio FX, MIDI FX only into MIDI FX, a send only onto a send.
+    @Published var fxClipboard: FXClipboard? = nil
+
     /// Recently picked plug-ins per kind (the RECENT list at the top of each + menu), newest first.
     @Published private(set) var recentPlugins: [PluginKind: [PluginSource]] = Session.loadRecents()
     static let recentLimit = 5
