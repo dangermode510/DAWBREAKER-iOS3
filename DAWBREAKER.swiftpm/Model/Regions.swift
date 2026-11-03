@@ -78,6 +78,12 @@ struct Region: Codable, Equatable, Identifiable {
     var fadeOutBeats: Double = 0
     /// Name and Color › Color: the region's own color (nil = the track's).
     var color: TrackColor? = nil
+    /// Audio take folder (Takes and Folders, Model/AudioEditing.swift): every take, the active one
+    /// mirrored in audioClipID / offsetBeats / gainDecibels. Empty = a plain region.
+    var takes: [AudioTake] = []
+    var activeTake: Int = 0
+    /// Chords › Detect Chords: chord names found in the audio, in content beats (like notes).
+    var chords: [ChordMark] = []
 
     var endBeats: Double { startBeats + lengthBeats }
 
@@ -226,5 +232,8 @@ extension Region {
         fadeInBeats = try c.decodeIfPresent(Double.self, forKey: .fadeInBeats) ?? 0
         fadeOutBeats = try c.decodeIfPresent(Double.self, forKey: .fadeOutBeats) ?? 0
         color = try c.decodeIfPresent(TrackColor.self, forKey: .color)
+        takes = try c.decodeIfPresent([AudioTake].self, forKey: .takes) ?? []
+        activeTake = try c.decodeIfPresent(Int.self, forKey: .activeTake) ?? 0
+        chords = try c.decodeIfPresent([ChordMark].self, forKey: .chords) ?? []
     }
 }

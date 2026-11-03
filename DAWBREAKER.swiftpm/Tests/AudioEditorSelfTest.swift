@@ -114,3 +114,73 @@ import Foundation
         check(s.audioPeak(of: a) == nil, "R AUDIO EDITOR: a region without audio has no peak to normalize")
     }
 }
+
+// MARK: Takes and Folders, Chords
+
+@MainActor extension SelfTest {
+    static func audioTakesChordsRegressions(_ check: (Bool, String) -> Void) {
+        // Chord detection on synthetic chords: C major then A minor, one second each.
+        let rate = 48_000.0
+        func tone(_ hz: [Double], seconds: Double) -> [Float] {
+            (0..<Int(seconds * rate)).map { i in Float(hz.reduce(0) { $0 + 0.2 * sin(2 * .pi * $1 * Double(i) / rate) }) }
+        }
+        let audio = tone([261.63, 329.63, 392.00], seconds: 1) + tone([220.00, 261.63, 329.63], seconds: 1)
+        let segs = ChordDetection.detect(audio, sampleRate: rate, windowFrames: Int(rate))
+        let names = segs.map { ChordDetection.name(root: $0.root, quality: $0.quality) }
+        check(names == ["C", "Am"], "R CHORDS: C major then A minor must read C, Am (got \(names))")
+        check(ChordDetection.detect([Float](repeating: 0, count: 48_000), sampleRate: rate, windowFrames: 24_000).isEmpty, "R CHORDS: silence has no chords")
+        check(ChordDetection.voicing(root: 0, quality: 1) == [48, 60, 63, 67], "R CHORDS: Cm voices as C3 + C4 Eb4 G4")
+
+        // Chord Track notes follow the region's trim.
+        var cr = Region(kind: .audio, name: "C", startBeats: 8, lengthBeats: 4, offsetBeats: 2)
+        cr.chords = [ChordMark(startBeats: 0, lengthBeats: 4, root: 0, quality: 0), ChordMark(startBeats: 4, lengthBeats: 4, root: 9, quality: 1)]
+        let notes = Session.chordNotes(cr)
+        check(notes.filter { $0.startBeats == 0 }.count == 4 && notes.filter { $0.startBeats == 2 }.map(\.pitch).sorted() == [57, 69, 72, 76],
+              "R CHORDS: chord-track notes must start where the chords sound in the trimmed region")
+
+        // Take folders.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-TK-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        let m = s.audioEditor
+        m.snap = .beat
+        let clipX = UUID(), clipY = UUID()
+        var t = Track(name: "VOX", kind: .audio)
+        let r1 = Region(kind: .audio, name: "One", startBeats: 0, lengthBeats: 8, audioClipID: clipX)
+        let r2 = Region(kind: .audio, name: "Two", startBeats: 2, lengthBeats: 8, audioClipID: clipY)
+        t.regions = [r1, r2]
+        s.edit("TK track") { $0.tracks.append(t) }
+        m.focus(on: t.id)
+        m.selection = [r1.id, r2.id]
+        s.audioPackTakeFolder(t.id)
+        guard let f = s.project.track(t.id)?.regions.first, s.project.track(t.id)?.regions.count == 1 else {
+            check(false, "R TAKES: Pack must leave one take folder"); return
+        }
+        check(f.isTakeFolder && f.takes.count == 2 && f.startBeats == 0 && f.lengthBeats == 10, "R TAKES: the folder must span every take")
+        check(f.audioClipID == clipY && f.offsetBeats == -2 && f.takes.map(\.delta) == [-2, 0], "R TAKES: the last take plays, lined up where it was recorded")
+        s.audioSelectTake(t.id, 0)
+        let f0 = s.project.track(t.id)?.region(f.id)
+        check(f0?.audioClipID == clipX && f0?.offsetBeats == 0 && f0?.takes.map(\.delta) == [0, 2], "R TAKES: choosing a take must play its audio, still lined up")
+        s.audioStepTake(t.id, by: 1)
+        check(s.project.track(t.id)?.region(f.id)?.audioClipID == clipY, "R TAKES: Next Take must step (and wrap)")
+        // Comp: split, then a different take in each piece.
+        s.audioSplit(t.id, at: 4)
+        let pieces = s.project.track(t.id)?.sortedRegions ?? []
+        check(pieces.count == 2 && pieces.allSatisfy(\.isTakeFolder), "R TAKES: splitting a folder must keep the takes in both pieces")
+        if pieces.count == 2 {
+            m.selection = [pieces[0].id]
+            s.audioSelectTake(t.id, 0)
+            let a = s.project.track(t.id)?.region(pieces[0].id), b = s.project.track(t.id)?.region(pieces[1].id)
+            check(a?.audioClipID == clipX && b?.audioClipID == clipY && b?.offsetBeats == 2, "R TAKES: each comp piece must play its own take, in time")
+            m.selection = [pieces[1].id]
+            s.audioUnpackToTracks(t.id)
+            let extra = s.project.tracks.first { $0.name.hasPrefix("VOX Take") }
+            check(extra?.regions.first?.audioClipID == clipX && extra?.regions.first?.offsetBeats == 4 && s.project.track(t.id)?.region(pieces[1].id)?.isTakeFolder == false,
+                  "R TAKES: Unpack must put the other take on a new track, lined up, and keep the active one")
+            m.selection = [pieces[0].id]
+            s.audioFlatten(t.id)
+            check(s.project.track(t.id)?.region(pieces[0].id)?.takes.isEmpty == true && s.project.track(t.id)?.region(pieces[0].id)?.audioClipID == clipX,
+                  "R TAKES: Flatten must keep the active take as a plain region")
+        }
+    }
+}

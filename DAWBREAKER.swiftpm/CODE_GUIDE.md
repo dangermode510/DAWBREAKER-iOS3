@@ -43,6 +43,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Stock/<Name>/` | The app's own sources, ported by `tools/port_app.py`; `PORT_NOTES.md` lists the renamed names. Do not edit these by hand: fix in the app's repo and re-run the port. |
 | `Editors/PianoRoll/` | CPTP's piano roll, ported file for file. |
 | `Editors/AudioEditorView.swift`, `Model/AudioEditing.swift` | The audio editor (E on an audio track): waveform view, tools, Select mode, Selection / Functions menus; its commands go through the session's edit funnel. |
+| `Model/AudioTakesChords.swift`, `Engine/ChordDetection.swift` | Take folders (pack, choose take, comp, unpack, flatten) and chord detection / chord track for audio regions. |
 | `Tests/SelfTest.swift` | Checks the core rules at launch in debug builds. |
 
 ## The rules that keep it fast and honest

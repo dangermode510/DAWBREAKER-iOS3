@@ -277,6 +277,7 @@ extension Session {
     /// (pitch kept) to fit, from the original file, offline. Start stays put.
     func audioStretch(_ original: Region, trackID: UUID, toLength newLength: Double) {
         guard newLength > Region.minimumPieceBeats, abs(newLength - original.lengthBeats) > 1e-6 else { return }
+        guard !original.isTakeFolder else { flash("FLATTEN THE TAKE FOLDER BEFORE STRETCHING"); return }
         guard let clipID = original.audioClipID, let current = project.audioClips.first(where: { $0.id == clipID }) else {
             flash("STRETCH: THIS REGION HAS NO AUDIO"); return
         }

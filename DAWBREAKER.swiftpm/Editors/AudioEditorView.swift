@@ -32,8 +32,6 @@ struct AudioEditorView: View {
     @State private var renameText = ""
     @State private var showRename = false
     @State private var showNormalize = false
-    @State private var showStemInfo = false
-    @State private var showTakesInfo = false
     @State private var showImporter = false
     @State private var laneWidth: CGFloat = 800
 
@@ -65,12 +63,6 @@ struct AudioEditorView: View {
             Button("Reset Region Gain (0 dB)") { session.audioResetGain(trackID) }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Sets each selected region's gain so its loudest peak reaches the level you pick. The audio file is not changed.") }
-        .alert("Stem Splitter", isPresented: $showStemInfo) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("Separating a region into vocals, drums, bass and other needs an on-device separation model. It is not built yet; it is listed in docs/STATUS.md.") }
-        .alert("Takes and Folders", isPresented: $showTakesInfo) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("Take folders and quick-swipe comping arrive with cycle recording (Milestone 4). Until then use Join to make one region from several.") }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
                 session.importAudio(from: url, trackID: trackID, atBeat: session.playheadBeats)
@@ -208,7 +200,7 @@ struct AudioEditorView: View {
             Button(session.project.transport.loopEnabled ? "Cycle Off" : "Cycle On") { session.toggleLoop() }
             Button("Select All Inside Cycle") { session.audioSelectInsideCycle(trackID) }
         }
-        Button("Takes and Folders…") { showTakesInfo = true }
+        takesMenu(targets)
         Menu("Name and Color") {
             Button("Rename…") { renameText = targets.first?.name ?? ""; showRename = true }.disabled(none)
             Button("Name Regions by Track Name") { session.audioNameByTrack(trackID) }.disabled(none)
@@ -217,7 +209,9 @@ struct AudioEditorView: View {
                 ForEach(TrackColor.allCases, id: \.self) { c in Button(c.rawValue.capitalized) { session.audioSetColor(trackID, c) } }
             }.disabled(none)
         }
-        Button("Stem Splitter…") { showStemInfo = true }
+        Button("Stem Splitter…") { if let r = targets.first { session.separateStems(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
+        Button("Extract Notes to MIDI") { if let r = targets.first { session.extractNotes(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
+        Button("Extract Drums to MIDI") { if let r = targets.first { session.extractDrums(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Menu("Move") {
             Button("To Playhead") { session.audioMoveToPlayhead(trackID) }
             Button("Nudge Left \(snapText)") { session.audioNudge(trackID, beats: -nudgeBeats) }
@@ -236,6 +230,12 @@ struct AudioEditorView: View {
             Button("At Selection Range") { session.audioSplitAtRange(trackID) }.disabled(model.range == nil)
         }
         Menu("Chords") {
+            Button("Detect Chords (every 2 beats)") { session.audioDetectChords(trackID, windowBeats: 2) }.disabled(none)
+            Button("Detect Chords (every beat)") { session.audioDetectChords(trackID, windowBeats: 1) }.disabled(none)
+            Button("Detect Chords (every bar)") { session.audioDetectChords(trackID, windowBeats: session.beatsPerBar) }.disabled(none)
+            Button("Create Chord Track (MIDI)") { session.audioCreateChordTrack(trackID) }.disabled(none)
+            Button("Clear Chords") { session.audioClearChords(trackID) }.disabled(none || targets.allSatisfy { $0.chords.isEmpty })
+            Divider()
             Button("Detect Key") { if let r = targets.first { session.runClipAction(.keyDetect, regionID: r.id, trackID: trackID) } }.disabled(none)
             Button("Detect Key and Match Project") { if let r = targets.first { session.runClipAction(.detectAndMatch, regionID: r.id, trackID: trackID) } }.disabled(none)
         }
@@ -244,6 +244,31 @@ struct AudioEditorView: View {
             Button("Match Track Tempo (\(Session.tempoText(session.project.tempo)))") { if let r = targets.first { session.runClipAction(.matchTrackTempo, regionID: r.id, trackID: trackID) } }
             Button("Track Match (Project Tempo to Audio)") { if let r = targets.first { session.runClipAction(.trackMatch, regionID: r.id, trackID: trackID) } }
         }.disabled(none)
+    }
+
+    /// Takes and Folders: pack, choose a take, step, delete, unpack, flatten (comp = split, then
+    /// pick a take per piece).
+    @ViewBuilder private func takesMenu(_ targets: [Region]) -> some View {
+        let folder = targets.first(where: \.isTakeFolder)
+        Menu("Takes and Folders") {
+            Button("Pack Take Folder") { session.audioPackTakeFolder(trackID) }.disabled(targets.count < 2)
+            if let f = folder {
+                Section("Active Take") {
+                    ForEach(Array(f.takes.enumerated()), id: \.element.id) { i, t in
+                        Button { session.audioSelectTake(trackID, i) } label: {
+                            if i == f.activeTake { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
+                        }
+                    }
+                }
+            }
+            Button("Next Take") { session.audioStepTake(trackID, by: 1) }.disabled(folder == nil)
+            Button("Previous Take") { session.audioStepTake(trackID, by: -1) }.disabled(folder == nil)
+            Divider()
+            Button("Delete Active Take", role: .destructive) { session.audioDeleteActiveTake(trackID) }.disabled(folder == nil)
+            Button("Unpack to New Tracks") { session.audioUnpackToTracks(trackID) }.disabled(folder == nil)
+            Button("Flatten") { session.audioFlatten(trackID) }.disabled(folder == nil)
+            Button("Flatten and Merge") { session.audioFlattenAndMerge(trackID) }.disabled(targets.count < 2)
+        }
     }
 
     private var nudgeBeats: Double { model.snapBeats(beatsPerBar: session.beatsPerBar) }
@@ -469,6 +494,7 @@ private struct AELane: View {
         let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
         let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
         return AERegionView(region: r, trackColor: track.color, selected: selected, analysing: r.audioClipID.map { session.analyzingClipIDs.contains($0) } ?? false,
+                            jobStatus: session.regionJobStatus[r.id],
                             visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
                             buffer: r.audioClipID.flatMap { session.engine.clips.buffer(for: $0) },
                             stereo: (session.project.audioClips.first { $0.id == r.audioClipID }?.channels ?? 2) > 1,
@@ -692,6 +718,7 @@ private struct AERegionView: View {
     let trackColor: TrackColor
     let selected: Bool
     let analysing: Bool
+    let jobStatus: String?
     let visibleStart: Double
     let visibleEnd: Double
     let pointsPerBeat: Double
@@ -714,6 +741,13 @@ private struct AERegionView: View {
                 if abs(region.gainDecibels) > 0.05 {
                     Text(String(format: "%+.1f dB", region.gainDecibels)).font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Color.black.opacity(0.7))
+                }
+                if region.isTakeFolder {
+                    Text("⧉ \(region.activeTake + 1)/\(region.takes.count)").font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.black.opacity(0.75))
+                }
+                if let jobStatus {
+                    Text(jobStatus).font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Color.black.opacity(0.75))
                 }
                 if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
                 if analysing { ProgressView().scaleEffect(0.5).frame(width: 12, height: 12) }
@@ -761,6 +795,23 @@ private struct AERegionView: View {
             }
         }
         for p in paths { ctx.stroke(p, with: .color(color), lineWidth: 1) }
+        drawChords(&ctx, size: size)
+    }
+
+    /// Detected chords: a label where each chord starts (once per pass of a looped region).
+    private func drawChords(_ ctx: inout GraphicsContext, size: CGSize) {
+        guard !region.chords.isEmpty else { return }
+        for c in region.chords {
+            let songBeat = region.startBeats + c.startBeats - region.offsetBeats
+            guard songBeat + c.lengthBeats > region.startBeats, songBeat < region.endBeats else { continue }
+            let x0 = CGFloat((max(songBeat, region.startBeats) - visibleStart) * pointsPerBeat)
+            let x1 = CGFloat((min(songBeat + c.lengthBeats, region.endBeats) - visibleStart) * pointsPerBeat)
+            guard x1 > 0, x0 < size.width else { continue }
+            let rect = CGRect(x: x0 + 1, y: 2, width: max(2, x1 - x0 - 2), height: 16)
+            ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Color.black.opacity(0.55)))
+            ctx.draw(Text(c.name).font(.system(size: 11, weight: .bold)).foregroundColor(Hardware.amber),
+                     at: CGPoint(x: rect.minX + 4, y: rect.midY), anchor: .leading)
+        }
     }
 
     /// The fade gain at `b` beats into the region (equal-power, like the engine).

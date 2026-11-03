@@ -255,6 +255,7 @@ enum SelfTest {
         analysisRegressions(check)
         prismEQRegressions(check)
         audioEditorRegressions(check)
+        audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
     }
 
