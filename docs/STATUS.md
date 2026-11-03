@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Cycle ruler back in the Tracks area (2026-11-03)
+
+- Bug (Tyrone): after the update the Tracks area had no cycle band, no loop points and no bar ruler. Cause: since the dock fix (cfcfba6) the lanes stack is deliberately taller than the area (tracks + a screen of empty drop space), and the lanes box used `maxHeight: .infinity`, which reports that taller size. The ruler + lanes column then overflowed, SwiftUI centred it, and the ruler (cycle band, bar numbers, locate strip) was pushed up off the top.
+- Fix (`UI/TracksAreaView.swift`): the lanes box is now exactly the area's height under the ruler (top-aligned, clipped), so the ruler always sits at the top and lanes stay level with their track headers.
+- Manual check: open a project with a few tracks; the yellow cycle band and bar numbers show above the lanes; drag the band's ends and body, tap it to switch Cycle on / off (top bar loop key follows), tap the lower half to move the playhead; open the Mixer / Editor dock and check clips still line up with their headers.
+
 ## Codemagic compile fixes (2026-11-03)
 
 - Console E and Red Clip panel knobs: `knobBody` is now `@ViewBuilder` (it starts with `let`s, so Swift had no return to infer `some View` from).

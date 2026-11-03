@@ -287,7 +287,11 @@ struct TracksAreaView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .offset(y: -session.scrollY)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                // A fixed size, not maxHeight: .infinity. The lanes stack above is taller than the
+                // area on purpose (tracks + a screen of empty drop space); a flexible frame reports
+                // that taller size, the VStack then overflowed, got centred, and pushed the ruler
+                // (cycle band, bar numbers) up off the top of the screen (user's bug).
+                .frame(width: size.width, height: max(0, size.height - rulerHeight), alignment: .topLeading)
                 .clipped().dawMenuClip()
             }
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
