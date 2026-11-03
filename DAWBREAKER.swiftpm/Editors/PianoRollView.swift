@@ -65,7 +65,7 @@ struct PianoRollView: View {
                                                      visibleBeats: Double(geo.size.width - keyWidth) / session.editorPointsPerBeat))
                             // Right-click / long-press in the note editor: Quantize, Velocity,
                             // Transpose, Nudge (the selected notes, or all of them if none is).
-                            .contextMenu { rollMenu(track: track, region: region) }
+                            .dawContextMenu { rollMenu(track: track, region: region) }
                             .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region).paletteScene() }
                             .onContinuousHover(coordinateSpace: .global) { phase in
                                 if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
@@ -472,7 +472,7 @@ private struct NoteGrid: View {
             .contentShape(Rectangle())
             .gesture(mainGesture)
         }
-        .clipped()
+        .clipped().dawMenuClip()
     }
 
     private func note(at pt: CGPoint) -> MidiNote? {

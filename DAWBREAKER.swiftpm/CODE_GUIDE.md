@@ -31,6 +31,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |
 | `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker. Rules in `docs/DESIGN_RULES.md`. |
+| `UI/DAWMenu.swift` | **App-drawn menus**: the app's `Menu` (replaces SwiftUI's), `.dawContextMenu` (touch-and-hold / right-click), `MenuCheckedLabel`, `.dawMenuClip()`, the panel and its presenter per scene. |
 | `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
 | `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders, audio settings. |
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |

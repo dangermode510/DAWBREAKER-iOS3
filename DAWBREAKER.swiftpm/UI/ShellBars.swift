@@ -124,11 +124,11 @@ struct TopBar: View {
                 // COUNT IN: tap turns it on / off; hold (or right-click) picks 1, 2 or 4 bars.
                 Menu {
                     Button { session.countInBars = 0 } label: {
-                        if session.countInBars == 0 { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+                        if session.countInBars == 0 { MenuCheckedLabel("Off") } else { Text("Off") }
                     }
                     ForEach(Session.countInChoices, id: \.self) { n in
                         Button { session.countInBars = n } label: {
-                            if session.countInBars == n { Label("\(n) Bar\(n == 1 ? "" : "s")", systemImage: "checkmark") } else { Text("\(n) Bar\(n == 1 ? "" : "s")") }
+                            if session.countInBars == n { MenuCheckedLabel("\(n) Bar\(n == 1 ? "" : "s")") } else { Text("\(n) Bar\(n == 1 ? "" : "s")") }
                         }
                     }
                 } label: {
@@ -275,7 +275,7 @@ struct ViewBar: View {
         .accessibilityLabel(name)
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
-        .contextMenu { Text(name) }
+        .dawContextMenu { Text(name) }
     }
 }
 

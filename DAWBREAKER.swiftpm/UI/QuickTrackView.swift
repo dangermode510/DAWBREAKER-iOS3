@@ -261,7 +261,7 @@ private struct QuickAddTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add \(title)")
-        .contextMenu {
+        .dawContextMenu {
             // Hold + to paste a copied plug-in of this kind at the end of the chain.
             if kind != .instrument {
                 Button {
@@ -471,7 +471,7 @@ private struct QuickCard: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture { onOpen() }
-        .contextMenu {
+        .dawContextMenu {
             // Logic's row across the top: Copy · Paste · Remove.
             ControlGroup {
                 if let onCopy { Button { onCopy() } label: { Label("Copy", systemImage: "doc.on.doc") } }
@@ -606,7 +606,7 @@ private struct QuickSendCard: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Hardware.capBlue.opacity(0.35)))
         .contentShape(RoundedRectangle(cornerRadius: 10))
-        .contextMenu {
+        .dawContextMenu {
             // Copy the send (aux, level, pre/post) and paste it onto another track's send.
             ControlGroup {
                 Button { session.copySend(channelID: track.id, slot: slot) } label: { Label("Copy", systemImage: "doc.on.doc") }
@@ -659,7 +659,7 @@ private struct QuickSendAddTile: View {
             .frame(width: 96, height: 104).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu {
+        .dawContextMenu {
             Button { withAnimation(.spring()) { _ = session.pasteSend(channelID: track.id, slot: slot) } } label: {
                 Label("Paste Send", systemImage: "doc.on.clipboard")
             }

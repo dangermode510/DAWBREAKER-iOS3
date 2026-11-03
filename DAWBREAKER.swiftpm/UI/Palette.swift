@@ -264,6 +264,9 @@ struct PaletteScene: ViewModifier {
     func body(content: Content) -> some View {
         let p = store.palette
         content
+            // App-drawn menus: this hosted hierarchy's presenter, overlay and context-menu
+            // recognisers (UI/DAWMenu.swift).
+            .modifier(DAWMenuHost())
             .environmentObject(store)
             .environment(\.colorPalette, p)
             .tint(p.accent)

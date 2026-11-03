@@ -26,6 +26,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Menus (app-drawn): open the track menu over a red clip, the region menu, Name and Color › Color, the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; touch-and-hold and right-click both open context menus; dragging a plug-in out of the browser still works",
         "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: dB scales, waveforms, selected rows, keyboard focus ring and disabled controls readable in every palette; device Light/Dark switch keeps the chosen palette",
@@ -246,6 +247,9 @@ enum SelfTest {
         // Colour palettes (Settings › Appearance): spec tokens, fallback, contrast, stacking.
         let paletteFailures = PaletteSelfTest.failures()
         check(paletteFailures.isEmpty, paletteFailures.joined(separator: "; "))
+        // App-drawn menus: pages, back, close, innermost context area under the finger.
+        let menuFailures = DAWMenuSelfTest.failures()
+        check(menuFailures.isEmpty, menuFailures.joined(separator: "; "))
 
         regressions(check)
         return report

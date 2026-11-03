@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## App-drawn menus (2026-11-03, Tyrone chose "Build app-drawn menus")
+
+- Every menu in the app is drawn by DAWBREAKER in the current palette (`UI/DAWMenu.swift`): popover-role panel (opaque, so a red clip behind never tints it), 44 pt rows, icon column, destructive items in red, disabled items dimmed, checked items with a checkmark plus a 3 pt accent edge and the VoiceOver selected trait, a separate accent focus ring for the keyboard, Esc closes, tap outside closes, submenus slide in inside the same panel with a ‹ back row (works on narrow screens), long menus scroll, larger text widens the panel, Reduce Motion drops the animation.
+- `Menu` is shadowed for the whole app module with the same initialisers, so every existing menu (top bar, project/title, key, count-in, snap, track header, track / region / arrangement submenus, Quick Track, rack slots, sends, Projects/Dub, Audio Editor Selection / Functions / Takes / view, piano roll key / scale / quantize, automation, MS26's expansion tabs, PRISM EQ's menus) uses it without changing its items. A menu inside a sheet without `.paletteScene()` shows the same panel in a popover.
+- `.dawContextMenu` replaces `.contextMenu` on track headers, regions, lanes, empty arrangement space, piano roll, Quick Track cards / sends, AUv3 and sample folders, view-bar wells. Opens on touch-and-hold (one finger, 0.5 s, still) or secondary click (right-click / two-finger trackpad click), at the finger; the innermost area wins (region over lane), clips scrolled out of view (`.dawMenuClip()` on the lanes, headers, piano roll and every dock) never answer over something else; moving the finger after it opens closes it so drag-outs still work. VoiceOver: "Show menu" action on every context area and menu button.
+- Stock plug-ins' own `.contextMenu` (MS26 presets, Console E memories) stay as their app wrote them (`Stock/` is ported, not hand-edited).
+- Self-test: open / submenu / back / close; innermost area wins; empty lane; nothing outside; removed areas stop answering; a region scrolled under the headers doesn't steal the header's menu. Manual check added. Not compiled here (no Xcode).
+
 ## Colour palettes: Studio Black, Graphite, Midnight Blue (2026-11-03)
 
 - Settings › Appearance › Color Palette: three named previews of the same miniature channel strips, each drawn in its own palette. The active one has a checkmark, an accent outline and the VoiceOver selected trait; keyboard focus is a separate accent ring. Tapping a preview recolours the whole workspace and the open picker at once.
@@ -14,7 +22,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Every app-owned view carries `@PaletteWatch()`, so a switch re-evaluates views in place: same identity, no state reset, nothing closes, faders and selections stay, the engine and the undo history are never touched. Each sheet, popover, full-screen cover and the app's scene root get `.paletteScene()` (palette, tint, dark appearance, UIKit window tint for system menus, context menus, alerts and confirmation dialogs).
 - Modal cards (progress, render) use the popover role over a 62 % black scrim. Rule recorded in `docs/DESIGN_RULES.md` › Colour palettes and in `CODE_GUIDE.md`.
 - Self-test: spec hex values, Studio Black fallback for unknown / missing IDs, contrast (primary ≥ 7:1 on every surface, secondary ≥ 4.5:1 on surfaces, ink ≥ 7:1 on accent, accent ≥ 3:1 on canvas), surfaces stack dark → light, Studio Black darker than Graphite; in a real Session, cycling all three palettes saves the ID and leaves the undo history and project untouched. Three manual checks added to Settings › SELF-TEST.
-- Limits: iOS draws its own menus (`Menu`, `contextMenu`), alerts and confirmation dialogs; they follow the dark appearance and the accent tint but their blurred background and row style are Apple's, so a checked native menu item shows the checkmark without an accent edge. App-drawn lists use `.paletteChecked` (checkmark + accent edge). DAWBREAKER is an iPad-only target (Package.swift), so landscape iPhone is not built. Not compiled here (no Xcode); first build in Codemagic; screenshots and device checks pending.
+- Limits: alerts and confirmation dialogs are still drawn by iOS (dark, accent tint). Menus are app-drawn now (next section). DAWBREAKER is an iPad-only target (Package.swift), so landscape iPhone is not built. Not compiled here (no Xcode); first build in Codemagic; screenshots and device checks pending.
 
 ## Audio editor (2026-11-03)
 

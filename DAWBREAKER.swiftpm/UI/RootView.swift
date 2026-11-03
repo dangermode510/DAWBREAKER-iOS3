@@ -37,7 +37,7 @@ struct RootView: View {
                 if session.browserOpen && full == nil {
                     BrowserPanel(registry: session.plugins)
                         .frame(width: side.browser)
-                        .clipped()
+                        .clipped().dawMenuClip()
                         .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
                             onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
@@ -46,7 +46,7 @@ struct RootView: View {
                 if session.inspectorOpen && full == nil {
                     TrackInspectorPanel()
                         .frame(width: side.inspector)
-                        .clipped()
+                        .clipped().dawMenuClip()
                         .transition(.move(edge: .leading))
                     Grabber(axis: .vertical,
                             onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
@@ -69,7 +69,7 @@ struct RootView: View {
                         }
                         if session.editorOpen && (full == nil || full == .editor) {
                             dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
-                            EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().contentShape(Rectangle())
+                            EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                                 .zIndex(1)
                         }
@@ -93,13 +93,13 @@ struct RootView: View {
                                         PluginWindowView(instanceID: win).id(win)
                                     }
                                 }
-                                .frame(height: layout[.plugins] ?? 0).clipped().contentShape(Rectangle())
+                                .frame(height: layout[.plugins] ?? 0).clipped().dawMenuClip().contentShape(Rectangle())
                                 .zIndex(2)
                             } else {
                                 // Quick Track (B): one size, no drag bar (Logic); swipe its header
                                 // down to hide it. It slides away behind the windows below it.
                                 QuickTrackArea()
-                                    .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().contentShape(Rectangle())
+                                    .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().dawMenuClip().contentShape(Rectangle())
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                                     .zIndex(2)
                             }
@@ -109,7 +109,7 @@ struct RootView: View {
                         // directly above it, and its FX rack opens above the strips.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
-                            MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().contentShape(Rectangle())
+                            MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                                 .zIndex(3)
                         }
@@ -127,7 +127,7 @@ struct RootView: View {
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
                 dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().contentShape(Rectangle())
+                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().dawMenuClip().contentShape(Rectangle())
                     .transition(.move(edge: .bottom))
             }
         }

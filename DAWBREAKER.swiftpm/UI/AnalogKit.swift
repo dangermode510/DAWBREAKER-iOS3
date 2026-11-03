@@ -257,7 +257,7 @@ struct SnapMenuItems: View {
             selection = v
         } label: {
             if selection == v {
-                Label(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label, systemImage: "checkmark")
+                MenuCheckedLabel(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label)
             } else {
                 Text(v.noteValue.map { "\(v.label)  (\($0))" } ?? v.label)
             }

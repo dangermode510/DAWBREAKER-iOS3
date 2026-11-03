@@ -77,7 +77,7 @@ struct AUv3FolderView: View {
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 34) }
         }
         .buttonStyle(.plain)
-        .contextMenu {
+        .dawContextMenu {
             if kind == .instrument {
                 Button("New track with \(plugin.component.name)") { session.addInstrumentTrack(source) }
                 Button("Load on selected track") { session.flash(session.addToSelectedTrack(source, kind: kind)) }

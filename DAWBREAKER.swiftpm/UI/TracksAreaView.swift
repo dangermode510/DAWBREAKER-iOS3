@@ -206,7 +206,7 @@ struct TracksAreaView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
                 .offset(y: -session.scrollY)
-                .clipped()
+                .clipped().dawMenuClip()
             }
         }
         .background(Hardware.panel)
@@ -273,7 +273,7 @@ struct TracksAreaView: View {
                             .onContinuousHover { phase in
                                 if case .active(let p) = phase { session.arrangeMenuBeat = session.scrollBeats + Double(p.x) / ppb }
                             }
-                            .contextMenu { ArrangementMenu(trackID: nil) }
+                            .dawContextMenu { ArrangementMenu(trackID: nil) }
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
                                     session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
@@ -288,7 +288,7 @@ struct TracksAreaView: View {
                     .offset(y: -session.scrollY)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
+                .clipped().dawMenuClip()
             }
             PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
             ArrangeFollower(visibleBeats: visibleBeats)
@@ -363,7 +363,7 @@ private struct TrackHeaderRow: View {
         .contentShape(Rectangle())
         .onTapGesture { session.select(track.id) }
         // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu.
-        .contextMenu { TrackMenu(track: track) }
+        .dawContextMenu { TrackMenu(track: track) }
     }
 
     // MARK: Expanded: name, M S R, input, horizontal fader with scale, pan, meter, RACK n/8
@@ -776,7 +776,7 @@ private struct TrackLaneView: View {
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { session.arrangeMenuBeat = beat(at: p.x) }
                 }
-                .contextMenu { ArrangementMenu(trackID: track.id) }
+                .dawContextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
                     session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
                     // Pencil tap on an empty lane: a new one-bar region there.
@@ -884,7 +884,7 @@ private struct RegionView: View {
                 } else if session.trackTool == .text { onRename(region) }
             })
             // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu.
-            .contextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
+            .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
         }
     }
 

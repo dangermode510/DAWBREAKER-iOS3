@@ -1,0 +1,672 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - App-drawn menus (Tyrone's call, 2026-11-03: "Build app-drawn menus")
+//
+// Every menu in the app is drawn by DAWBREAKER in the current colour palette instead of by
+// iOS: a popover-role panel, 44 pt rows, a checkmark plus a 3 pt accent edge on checked
+// items, an accent focus ring for the keyboard, submenus that slide in inside the same panel
+// with a ‹ back row, and a near-opaque panel so a red clip behind never tints it.
+//
+// How call sites stay the same
+//   `Menu` below shadows SwiftUI's `Menu` for the whole app module, with the same three
+//   initialisers the code uses (content + label, + primaryAction, and a title). The menu's
+//   content is the same Buttons, Labels, Toggles, Dividers, Sections and nested Menus as
+//   before; inside the panel they are styled as rows (DAWMenuRowStyle) and a nested Menu
+//   becomes a submenu row.
+//   `.dawContextMenu { … }` replaces `.contextMenu { … }`: touch-and-hold (one finger, 0.5 s)
+//   or a secondary click (right-click, two-finger trackpad click) opens it at the finger.
+//
+// Where it draws
+//   Every `.paletteScene()` root (the app window, each sheet, popover and full-screen cover)
+//   hosts one DAWMenuPresenter and draws open menus over its own content. A menu whose
+//   label sits in a different UIKit host than the nearest presenter (a sheet presented
+//   without .paletteScene()) falls back to a popover holding the same panel.
+
+/// Holds the open menu of one hosted hierarchy and the context-menu areas in it.
+final class DAWMenuPresenter: ObservableObject {
+    static let space = "DAWMenuHost"
+
+    struct Page: Identifiable {
+        let id = UUID()
+        let title: AnyView?
+        let content: AnyView
+    }
+
+    struct Area {
+        var frame: CGRect
+        var build: () -> AnyView
+        /// The clipping container it is drawn in (`.dawMenuClip()`): a clip scrolled out of
+        /// view never answers a touch over something else.
+        var clip: DAWMenuClipBox? = nil
+        func contains(_ p: CGPoint) -> Bool {
+            frame.width > 0 && frame.height > 0 && frame.contains(p) && (clip?.contains(p) ?? true)
+        }
+    }
+
+    @Published private(set) var pages: [Page] = []
+    @Published private(set) var anchor: CGRect = .zero
+    var isOpen: Bool { !pages.isEmpty }
+
+    /// Called when the menu closes (used by the popover fallback).
+    var onClose: (() -> Void)?
+    /// The UIKit root view of the hierarchy this presenter draws in (set by the gesture bridge).
+    weak var hostView: UIView?
+
+    private(set) var areas: [UUID: Area] = [:]
+
+    func open(anchor: CGRect, content: AnyView) {
+        self.anchor = anchor
+        pages = [Page(title: nil, content: content)]
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    func push(title: AnyView, content: AnyView) {
+        pages.append(Page(title: title, content: content))
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    func pop() {
+        if pages.count > 1 { pages.removeLast() } else { close() }
+    }
+
+    func close() {
+        guard isOpen else { return }
+        pages = []
+        onClose?()
+    }
+
+    // Context-menu areas: plain storage (no publishing), updated as views lay out.
+    func register(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox? = nil, build: @escaping () -> AnyView) {
+        areas[id] = Area(frame: frame, build: build, clip: clip)
+    }
+
+    func updateBuild(_ id: UUID, _ build: @escaping () -> AnyView) {
+        areas[id]?.build = build
+    }
+
+    func unregister(_ id: UUID) { areas[id] = nil }
+
+    /// The innermost area under the point: the smallest frame that contains it (a region
+    /// inside its lane, a lane inside the arrangement).
+    func area(at p: CGPoint) -> Area? {
+        areas.values
+            .filter { $0.contains(p) }
+            .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    @discardableResult
+    func openContextMenu(at p: CGPoint) -> Bool {
+        guard let a = area(at: p) else { return false }
+        open(anchor: CGRect(x: p.x, y: p.y, width: 1, height: 1), content: a.build())
+        return true
+    }
+}
+
+// MARK: - Environment
+
+private struct DAWMenuPresenterKey: EnvironmentKey { static let defaultValue: DAWMenuPresenter? = nil }
+private struct DAWMenuInPanelKey: EnvironmentKey { static let defaultValue = false }
+private struct DAWMenuKeepsOpenKey: EnvironmentKey { static let defaultValue = false }
+private struct DAWMenuClipKey: EnvironmentKey { static let defaultValue: DAWMenuClipBox? = nil }
+
+extension EnvironmentValues {
+    var dawMenuPresenter: DAWMenuPresenter? {
+        get { self[DAWMenuPresenterKey.self] }
+        set { self[DAWMenuPresenterKey.self] = newValue }
+    }
+    /// True for views drawn inside an open menu panel.
+    var dawMenuInPanel: Bool {
+        get { self[DAWMenuInPanelKey.self] }
+        set { self[DAWMenuInPanelKey.self] = newValue }
+    }
+    /// The nearest clipping container for context-menu areas.
+    var dawMenuClip: DAWMenuClipBox? {
+        get { self[DAWMenuClipKey.self] }
+        set { self[DAWMenuClipKey.self] = newValue }
+    }
+    /// A row that must not close the menu when tapped (submenu rows, the back row).
+    var dawMenuKeepsOpen: Bool {
+        get { self[DAWMenuKeepsOpenKey.self] }
+        set { self[DAWMenuKeepsOpenKey.self] = newValue }
+    }
+}
+
+enum DAWMenuContent {
+    /// Menu items as panel content: row styles applied closest to the items (so they win),
+    /// then the call site's whole environment (session, clock, palette…) forwarded, because
+    /// the panel draws at the scene root, outside the call site's hierarchy.
+    static func wrap<C: View>(_ content: C, env: EnvironmentValues, presenter: DAWMenuPresenter) -> AnyView {
+        AnyView(
+            content
+                .buttonStyle(DAWMenuRowStyle())
+                .toggleStyle(DAWMenuToggleStyle())
+                .labelStyle(DAWMenuLabelStyle())
+                .font(.system(size: 15))
+                .foregroundStyle(Hardware.textPrimary)
+                .environment(\.dawMenuInPanel, true)
+                .environment(\.dawMenuKeepsOpen, false)
+                .environment(\.dawMenuPresenter, presenter)
+                .environment(\.self, env)
+        )
+    }
+}
+
+// MARK: - Menu (shadows SwiftUI.Menu in this module)
+
+struct Menu<MenuLabel: View, Content: View>: View {
+    private let content: Content
+    private let label: MenuLabel
+    private let primaryAction: (() -> Void)?
+
+    @Environment(\.dawMenuPresenter) private var presenter
+    @Environment(\.dawMenuInPanel) private var inPanel
+    @Environment(\.self) private var env
+    @PaletteWatch() private var palette: ColorPalette
+    @State private var box = DAWMenuAnchorBox()
+    @State private var fallbackOpen = false
+    @State private var fallback: DAWMenuPresenter? = nil
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> MenuLabel) {
+        self.content = content()
+        self.label = label()
+        self.primaryAction = nil
+    }
+
+    init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> MenuLabel, primaryAction: @escaping () -> Void) {
+        self.content = content()
+        self.label = label()
+        self.primaryAction = primaryAction
+    }
+
+    var body: some View {
+        if inPanel { submenuRow } else { trigger }
+    }
+
+    /// Inside a panel: a row with a chevron that slides the submenu in.
+    private var submenuRow: some View {
+        Button {
+            guard let presenter else { return }
+            presenter.push(title: AnyView(label), content: DAWMenuContent.wrap(content, env: env, presenter: presenter))
+        } label: {
+            HStack(spacing: 8) {
+                label
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textSecondary)
+            }
+        }
+        .environment(\.dawMenuKeepsOpen, true)
+        .accessibilityHint("Opens a submenu")
+    }
+
+    /// Outside a panel: the label; tap opens (or runs primaryAction; then hold opens).
+    private var trigger: some View {
+        Button { if let primaryAction { primaryAction() } else { open() } } label: { label }
+            .buttonStyle(DAWMenuTriggerStyle())
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in if primaryAction != nil { open() } })
+            .background(GeometryReader { g in
+                let f = g.frame(in: .named(DAWMenuPresenter.space))
+                Color.clear
+                    .onAppear { box.frame = f }
+                    .onChange(of: f) { box.frame = $0 }
+            })
+            .background(DAWHostProbe(box: box).frame(width: 0, height: 0).accessibilityHidden(true))
+            .popover(isPresented: $fallbackOpen) {
+                if let fallback {
+                    DAWMenuPanel(presenter: fallback)
+                        .frame(width: 300)
+                        .paletteScene(background: false)
+                }
+            }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(named: "Show menu") { open() }
+    }
+
+    private func open() {
+        if let presenter, presenter.hostView == nil || box.hostView == nil || presenter.hostView === box.hostView {
+            presenter.open(anchor: box.frame, content: DAWMenuContent.wrap(content, env: env, presenter: presenter))
+            return
+        }
+        // No presenter in this hosted hierarchy: the same panel in a popover.
+        let local = DAWMenuPresenter()
+        local.onClose = { fallbackOpen = false }
+        local.open(anchor: .zero, content: DAWMenuContent.wrap(content, env: env, presenter: local))
+        fallback = local
+        fallbackOpen = true
+    }
+}
+
+extension Menu where MenuLabel == Text {
+    init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {
+        self.init(content: content, label: { Text(title) })
+    }
+}
+
+/// A reference box: the label's frame and UIKit host, kept without re-rendering.
+final class DAWMenuAnchorBox {
+    var frame: CGRect = .zero
+    weak var hostView: UIView?
+}
+
+/// The trigger keeps the label's own look (like `.plain`), dimmed while pressed.
+struct DAWMenuTriggerStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Rectangle()).opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+// MARK: - Rows
+
+/// Every Button inside a panel: a 44 pt row; tap runs the action, then closes the menu.
+struct DAWMenuRowStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { DAWMenuRow(configuration: configuration) }
+}
+
+private struct DAWMenuRow: View {
+    let configuration: PrimitiveButtonStyleConfiguration
+    @Environment(\.dawMenuPresenter) private var presenter
+    @Environment(\.dawMenuKeepsOpen) private var keepsOpen
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isFocused) private var isFocused
+    @PaletteWatch() private var palette: ColorPalette
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
+
+    var body: some View {
+        let destructive = configuration.role == .destructive
+        Button {
+            configuration.trigger()
+            if !keepsOpen { presenter?.close() }
+        } label: {
+            configuration.label
+                .font(.system(size: textSize))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(!isEnabled ? palette.textDisabled : (destructive ? DAWMenuRow.destructive : palette.textPrimary))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(DAWMenuPressStyle())
+        .overlay(
+            RoundedRectangle(cornerRadius: 6).strokeBorder(palette.focusRing, lineWidth: 2)
+                .padding(2).opacity(isFocused ? 1 : 0).allowsHitTesting(false)
+        )
+        .padding(.horizontal, -14)
+    }
+
+    /// Record-family red, lifted so it reads on the popover role in every palette.
+    static let destructive = Color(red: 1.0, green: 0.45, blue: 0.40)
+}
+
+/// Pressed rows get the control fill (flat; lists stay crisp).
+private struct DAWMenuPressStyle: ButtonStyle {
+    @PaletteWatch() private var palette: ColorPalette
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(configuration.isPressed ? palette.control : Color.clear)
+    }
+}
+
+/// Labels in a panel: icon column on the left, title after it.
+struct DAWMenuLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 10) {
+            configuration.icon.frame(width: 20).font(.system(size: 14, weight: .semibold))
+            configuration.title
+        }
+    }
+}
+
+/// Toggles in a panel: a row with a checkmark and the accent edge when on.
+struct DAWMenuToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            MenuCheckedRowLabel(checked: configuration.isOn) { configuration.label }
+        }
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
+    }
+}
+
+/// A checked menu item: checkmark plus a 3 pt accent edge, and the selected trait.
+/// Use in menus wherever an item shows the current choice.
+struct MenuCheckedLabel: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        MenuCheckedRowLabel(checked: true) { Text(title) }
+    }
+}
+
+struct MenuCheckedRowLabel<Title: View>: View {
+    let checked: Bool
+    @ViewBuilder let title: () -> Title
+    @PaletteWatch() private var palette: ColorPalette
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold))
+                .foregroundStyle(palette.accent)
+                .frame(width: 20)
+                .opacity(checked ? 1 : 0)
+            title()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(alignment: .leading) {
+            // Reaches the row's leading edge (rows are inset 14 pt) and its full height.
+            Rectangle().fill(palette.accent).frame(width: 3).padding(.vertical, -11).offset(x: -14)
+                .opacity(checked ? 1 : 0)
+        }
+        .accessibilityAddTraits(checked ? .isSelected : [])
+    }
+}
+
+// MARK: - The panel
+
+struct DAWMenuPanel: View {
+    @ObservedObject var presenter: DAWMenuPresenter
+    @PaletteWatch() private var palette: ColorPalette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let page = presenter.pages.last {
+                if presenter.pages.count > 1 {
+                    Button { presenter.pop() } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).foregroundStyle(palette.accent)
+                            (page.title ?? AnyView(Text("Back"))).font(.system(size: 15, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(DAWMenuRowStyle())
+                    .environment(\.dawMenuPresenter, presenter)
+                    .environment(\.dawMenuKeepsOpen, true)
+                    .padding(.horizontal, 14)
+                    .accessibilityLabel("Back")
+                    Rectangle().fill(palette.divider).frame(height: 1)
+                }
+                ViewThatFits(in: .vertical) {
+                    list(page)
+                    ScrollView { list(page) }
+                }
+                .id(page.id)
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.popover))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.highlight, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .shadow(color: .black.opacity(0.55), radius: 16, x: 2, y: 8)
+        .background(
+            // Esc closes (hardware keyboard).
+            Button("") { presenter.close() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { presenter.close() }
+    }
+
+    private func list(_ page: DAWMenuPresenter.Page) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            page.content
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Draws the open menu over its scene's content, next to its anchor, inside the safe area.
+struct DAWMenuOverlay: View {
+    @ObservedObject var presenter: DAWMenuPresenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        GeometryReader { geo in
+            if presenter.isOpen {
+                let size = geo.size
+                let width = min(typeSize.isAccessibilitySize ? 380 : 300, size.width - 16)
+                let a = presenter.anchor
+                let below = size.height - a.maxY - 12
+                let above = a.minY - 12
+                let placeBelow = below >= 260 || below >= above
+                let room = max(120, placeBelow ? below : above)
+                let x = min(max(a.minX, 8), max(8, size.width - width - 8))
+                ZStack(alignment: .topLeading) {
+                    // Tap outside closes; touches never reach what is behind while open.
+                    Color.black.opacity(0.001)
+                        .contentShape(Rectangle())
+                        .onTapGesture { presenter.close() }
+                        .accessibilityHidden(true)
+                    DAWMenuPanel(presenter: presenter)
+                        .frame(width: width)
+                        .frame(width: width, height: room, alignment: placeBelow ? .top : .bottom)
+                        .offset(x: x, y: placeBelow ? a.maxY + 4 : a.minY - 4 - room)
+                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97, anchor: placeBelow ? .top : .bottom)))
+                }
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: presenter.isOpen)
+        .allowsHitTesting(presenter.isOpen)
+    }
+}
+
+/// Installed by `.paletteScene()`: one presenter per hosted hierarchy, its overlay, and the
+/// touch-and-hold / secondary-click recognisers for context menus.
+struct DAWMenuHost: ViewModifier {
+    @StateObject private var presenter = DAWMenuPresenter()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.dawMenuPresenter, presenter)
+            .coordinateSpace(name: DAWMenuPresenter.space)
+            .background(DAWMenuGestureBridge(presenter: presenter).accessibilityHidden(true))
+            .overlay { DAWMenuOverlay(presenter: presenter) }
+    }
+}
+
+// MARK: - Context menus
+
+extension View {
+    /// The app-drawn context menu: touch-and-hold or secondary click opens it at the finger.
+    func dawContextMenu<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
+        modifier(DAWContextMenu(items: items))
+    }
+}
+
+/// The visible frame of a clipping container (scrolled lanes, a dock), chained to its parent.
+final class DAWMenuClipBox {
+    var frame: CGRect = .infinite
+    var parent: DAWMenuClipBox?
+    func contains(_ p: CGPoint) -> Bool { frame.contains(p) && (parent?.contains(p) ?? true) }
+}
+
+extension View {
+    /// Marks a clipping container: context menus inside only answer within its visible frame.
+    func dawMenuClip() -> some View { modifier(DAWMenuClip()) }
+}
+
+struct DAWMenuClip: ViewModifier {
+    @Environment(\.dawMenuClip) private var parent
+    @State private var box = DAWMenuClipBox()
+    func body(content: Content) -> some View {
+        let _ = { box.parent = parent }()
+        content
+            .environment(\.dawMenuClip, box)
+            .background(GeometryReader { g in
+                let f = g.frame(in: .named(DAWMenuPresenter.space))
+                Color.clear
+                    .onAppear { box.frame = f }
+                    .onChange(of: f) { box.frame = $0 }
+            })
+    }
+}
+
+struct DAWContextMenu<Items: View>: ViewModifier {
+    let items: () -> Items
+    @Environment(\.dawMenuClip) private var clip
+    @Environment(\.dawMenuPresenter) private var presenter
+    @Environment(\.self) private var env
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        if let presenter {
+            let build: () -> AnyView = { [env, items] in DAWMenuContent.wrap(items(), env: env, presenter: presenter) }
+            let _ = presenter.updateBuild(id, build)
+            content
+                .background(GeometryReader { g in
+                    let f = g.frame(in: .named(DAWMenuPresenter.space))
+                    Color.clear
+                        .onAppear { presenter.register(id, frame: f, clip: clip, build: build) }
+                        .onChange(of: f) { presenter.register(id, frame: $0, clip: clip, build: build) }
+                })
+                .onDisappear { presenter.unregister(id) }
+                .accessibilityAction(named: "Show menu") {
+                    if let a = presenter.areas[id] { presenter.open(anchor: CGRect(x: a.frame.midX, y: a.frame.midY, width: 1, height: 1), content: a.build()) }
+                }
+        } else {
+            // Outside any palette scene: the system menu with the same items.
+            content.contextMenu(menuItems: items)
+        }
+    }
+}
+
+// MARK: - UIKit bridges
+
+/// The root view of the UIKit hosting controller a view lives in.
+func dawHostingRoot(of view: UIView) -> UIView? {
+    var v: UIView? = view
+    while let s = v {
+        if s.next is UIViewController { return s }
+        v = s.superview
+    }
+    return nil
+}
+
+/// Finds the UIKit host of a menu label (to tell whether the nearest presenter can draw it).
+private struct DAWHostProbe: UIViewRepresentable {
+    let box: DAWMenuAnchorBox
+
+    final class Probe: UIView {
+        weak var box: DAWMenuAnchorBox?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            box?.hostView = window == nil ? nil : dawHostingRoot(of: self)
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let p = Probe()
+        p.isUserInteractionEnabled = false
+        p.box = box
+        return p
+    }
+    func updateUIView(_ p: Probe, context: Context) { p.box = box }
+}
+
+/// Touch-and-hold (one finger, 0.5 s, still) and secondary click on the hosting root view.
+/// They only begin over a registered context-menu area, never block other gestures, and
+/// cancel the touch once the menu opens (like the system menu did).
+private struct DAWMenuGestureBridge: UIViewRepresentable {
+    let presenter: DAWMenuPresenter
+
+    final class Probe: UIView, UIGestureRecognizerDelegate {
+        weak var presenter: DAWMenuPresenter?
+        private weak var attachedTo: UIView?
+        private var recognizers: [UIGestureRecognizer] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
+            recognizers.removeAll()
+            guard window != nil, let root = dawHostingRoot(of: self) else { return }
+            presenter?.hostView = root
+            let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+            hold.minimumPressDuration = 0.5
+            hold.allowableMovement = 10
+            hold.numberOfTouchesRequired = 1
+            hold.cancelsTouchesInView = true
+            hold.delegate = self
+            let click = UITapGestureRecognizer(target: self, action: #selector(clicked(_:)))
+            click.buttonMaskRequired = .secondary
+            click.cancelsTouchesInView = true
+            click.delegate = self
+            root.addGestureRecognizer(hold)
+            root.addGestureRecognizer(click)
+            recognizers = [hold, click]
+            attachedTo = root
+        }
+
+        private var holdStart: CGPoint = .zero
+
+        @objc func held(_ g: UILongPressGestureRecognizer) {
+            let p = g.location(in: self)
+            switch g.state {
+            case .began:
+                holdStart = p
+                presenter?.openContextMenu(at: p)
+            case .changed:
+                // Moving on after the menu opened is a drag (a plug-in or sample being
+                // dragged out): the menu gets out of the way, like the system menu did.
+                if hypot(p.x - holdStart.x, p.y - holdStart.y) > 14 { presenter?.close() }
+            default: break
+            }
+        }
+
+        @objc func clicked(_ g: UITapGestureRecognizer) {
+            guard g.state == .ended else { return }
+            presenter?.openContextMenu(at: g.location(in: self))
+        }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let presenter, !presenter.isOpen else { return false }
+            return presenter.area(at: g.location(in: self)) != nil
+        }
+
+        func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let p = Probe()
+        p.isUserInteractionEnabled = false
+        p.backgroundColor = .clear
+        p.presenter = presenter
+        return p
+    }
+    func updateUIView(_ p: Probe, context: Context) { p.presenter = presenter }
+}
+
+// MARK: - Self-test
+
+enum DAWMenuSelfTest {
+    static func failures() -> [String] {
+        var f: [String] = []
+        let p = DAWMenuPresenter()
+        var closed = 0
+        p.onClose = { closed += 1 }
+        p.open(anchor: CGRect(x: 10, y: 10, width: 40, height: 20), content: AnyView(Text("A")))
+        if !p.isOpen || p.pages.count != 1 { f.append("MENUS: open must show one page") }
+        p.push(title: AnyView(Text("Sub")), content: AnyView(Text("B")))
+        if p.pages.count != 2 { f.append("MENUS: a submenu must slide in as a second page") }
+        p.pop()
+        if p.pages.count != 1 || !p.isOpen { f.append("MENUS: back must return to the parent page, menu still open") }
+        p.close()
+        if p.isOpen || closed != 1 { f.append("MENUS: close must empty the panel once") }
+        // Context areas: the innermost (smallest) area under the finger wins.
+        let lane = UUID(), region = UUID(), header = UUID()
+        p.register(lane, frame: CGRect(x: 0, y: 0, width: 800, height: 60), build: { AnyView(Text("lane")) })
+        p.register(region, frame: CGRect(x: 100, y: 5, width: 120, height: 50), build: { AnyView(Text("region")) })
+        p.register(header, frame: CGRect(x: -200, y: 0, width: 200, height: 60), build: { AnyView(Text("header")) })
+        if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 120 { f.append("MENUS: a region's menu must win over its lane's") }
+        if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 800 { f.append("MENUS: empty lane must open the lane menu") }
+        if p.area(at: CGPoint(x: 500, y: 300)) != nil { f.append("MENUS: no menu outside every area") }
+        // A region scrolled out of its clipped lanes must not answer over the headers.
+        let lanes = DAWMenuClipBox(); lanes.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        p.register(region, frame: CGRect(x: -150, y: 5, width: 120, height: 50), clip: lanes, build: { AnyView(Text("hidden")) })
+        if p.area(at: CGPoint(x: -100, y: 30))?.frame.width != 200 { f.append("MENUS: a clip scrolled under the headers must not take the header's menu") }
+        p.unregister(region)
+        if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 800 { f.append("MENUS: a removed area must stop answering") }
+        if !p.openContextMenu(at: CGPoint(x: 150, y: 30)) || !p.isOpen { f.append("MENUS: touch-and-hold over an area must open its menu") }
+        p.close()
+        return f
+    }
+}

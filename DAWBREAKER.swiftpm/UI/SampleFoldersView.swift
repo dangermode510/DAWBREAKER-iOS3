@@ -107,7 +107,7 @@ struct SampleFoldersView: View {
                         }.padding(14)
                     } else {
                         ForEach(store.folders) { f in
-                            folderRow(f).contextMenu { Button("Remove from DAWBREAKER", role: .destructive) { store.remove(f) } }
+                            folderRow(f).dawContextMenu { Button("Remove from DAWBREAKER", role: .destructive) { store.remove(f) } }
                         }
                     }
                 }

@@ -257,7 +257,7 @@ struct AudioEditorView: View {
                 Section("Active Take") {
                     ForEach(Array(f.takes.enumerated()), id: \.element.id) { i, t in
                         Button { session.audioSelectTake(trackID, i) } label: {
-                            if i == f.activeTake { Label(t.name, systemImage: "checkmark") } else { Text(t.name) }
+                            if i == f.activeTake { MenuCheckedLabel(t.name) } else { Text(t.name) }
                         }
                     }
                 }
