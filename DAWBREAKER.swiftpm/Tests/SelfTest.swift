@@ -74,7 +74,8 @@ enum SelfTest {
         "Mixer: track 1 sits at the left edge; meters and the signal trail move inside each fader; COLLAPSE hides trim → READ and the faders run long",
         "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
         "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
-        "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo"
+        "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo",
+        "Right-click an empty lane: Create MIDI / Pattern / Session Player Region land on the clicked bar; Select All and Select All Inside Cycle highlight the regions; Delete removes them"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -788,6 +789,18 @@ enum SelfTest {
                           && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,
                           "R RENDER: only transport moves may be held back while Freeze / Bounce / Join render")
                     check(!s.engine.offlineRenderActive && s.renderJob == nil, "R RENDER: no background render may be left running")
+                    // Arrangement right-click: Session Player parts stay inside their bars and in key.
+                    var dMin = MusicalKey(); dMin.root = 2; dMin.minor = true
+                    for style in Session.SessionPlayerStyle.allCases {
+                        let notes = Session.sessionPlayerNotes(style, key: dMin, bars: 4, beatsPerBar: 4)
+                        check(!notes.isEmpty && notes.allSatisfy { $0.startBeats >= 0 && $0.endBeats <= 16.001 && (0...127).contains($0.pitch) },
+                              "R SESSION PLAYER: the \(style.rawValue) part must fill four bars and stay inside them")
+                        if style != .drummer {
+                            let mask = dMin.mask
+                            check(notes.allSatisfy { mask & (1 << UInt16($0.pitch % 12)) != 0 },
+                                  "R SESSION PLAYER: the \(style.rawValue) part must stay in the project key")
+                        }
+                    }
                     s.closeRack()
                     s.mixerPaneOpen = hadMixer
                 }

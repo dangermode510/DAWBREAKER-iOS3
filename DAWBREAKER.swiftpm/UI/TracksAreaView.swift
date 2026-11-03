@@ -257,6 +257,9 @@ struct TracksAreaView: View {
                         // Empty space under the last track (a drop target); a fixed height so the
                         // stack keeps its natural size (see below).
                         Rectangle().fill(Color.clear).frame(maxWidth: .infinity).frame(height: max(120, size.height)).contentShape(Rectangle())
+                            .onContinuousHover { phase in
+                                if case .active(let p) = phase { session.arrangeMenuBeat = session.scrollBeats + Double(p.x) / ppb }
+                            }
                             .contextMenu { ArrangementMenu(trackID: nil) }
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
@@ -734,6 +737,10 @@ private struct TrackLaneView: View {
             Rectangle().fill(session.selectedChannelID == track.id ? Hardware.panel.opacity(0.5) : Color.clear)
                 .contentShape(Rectangle())
                 .gesture(emptyLaneDrag)
+                // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { session.arrangeMenuBeat = beat(at: p.x) }
+                }
                 .contextMenu { ArrangementMenu(trackID: track.id) }
                 .simultaneousGesture(SpatialTapGesture().onEnded { e in
                     session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
@@ -783,7 +790,7 @@ private struct RegionView: View {
 
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
-    private var isSelected: Bool { session.selectedRegionID == region.id }
+    private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Name and Color › Color: the region's own color, else the track's.
     private var tint: Color { (region.color ?? track.color).color }
 
@@ -1354,26 +1361,49 @@ private struct ArrangementMenu: View {
     let trackID: UUID?
     @EnvironmentObject var session: Session
 
+    /// The bar that was right-clicked (pointer), else the playhead (a touch long-press).
+    private var beat: Double { session.arrangeMenuBeat ?? session.playheadBeats }
+    private var onAudioTrack: Bool { trackID.flatMap { session.project.track($0) }?.kind == .audio }
+
     var body: some View {
-        Menu {
-            Button("Audio Track") { session.addTrack(kind: .audio) }
-            Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
-            Button("Aux") { session.addSendBus() }
-        } label: { Label("Create Track", systemImage: "plus") }
-        Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-            .disabled(session.regionClipboard == nil)
-        Divider()
-        let section = session.editSection
-        Button { session.insertSilence() } label: { Label("Insert Silence", systemImage: "arrow.right.to.line") }
-            .disabled(section == nil)
-        Button(role: .destructive) { session.deleteSection() } label: { Label("Delete Section", systemImage: "arrow.left.to.line") }
-            .disabled(section == nil)
-        if section == nil {
-            Text("Select a section with the Marquee, or set the Cycle")
-        }
-        if session.tracksMarquee != nil {
+        // Logic's empty-area menu: create regions, select.
+        Group {
+            Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: { Label("Create MIDI Region", systemImage: "pianokeys") }
+                .disabled(onAudioTrack)
+            Button { session.createPatternRegion(trackID: trackID, atBeat: beat) } label: { Label("Create Pattern Region", systemImage: "square.grid.4x3.fill") }
+                .disabled(onAudioTrack)
+            Menu {
+                ForEach(Session.SessionPlayerStyle.allCases, id: \.self) { style in
+                    Button(style.rawValue) { session.createSessionPlayerRegion(trackID: trackID, atBeat: beat, style: style) }
+                }
+            } label: { Label("Create Session Player Region", systemImage: "person.wave.2") }
+                .disabled(onAudioTrack)
             Divider()
-            Button("Clear Marquee Selection") { session.tracksMarquee = nil }
+            Button { session.selectAllRegions(insideCycle: false) } label: { Label("Select All", systemImage: "checkmark.rectangle.stack") }
+            Button { session.selectAllRegions(insideCycle: true) } label: { Label("Select All Inside Cycle", systemImage: "repeat") }
+        }
+        Group {
+            Divider()
+            Menu {
+                Button("Audio Track") { session.addTrack(kind: .audio) }
+                Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+                Button("Aux") { session.addSendBus() }
+            } label: { Label("Create Track", systemImage: "plus") }
+            Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                .disabled(session.regionClipboard == nil)
+            Divider()
+            let section = session.editSection
+            Button { session.insertSilence() } label: { Label("Insert Silence", systemImage: "arrow.right.to.line") }
+                .disabled(section == nil)
+            Button(role: .destructive) { session.deleteSection() } label: { Label("Delete Section", systemImage: "arrow.left.to.line") }
+                .disabled(section == nil)
+            if section == nil {
+                Text("Select a section with the Marquee, or set the Cycle")
+            }
+            if session.tracksMarquee != nil {
+                Divider()
+                Button("Clear Marquee Selection") { session.tracksMarquee = nil }
+            }
         }
     }
 }

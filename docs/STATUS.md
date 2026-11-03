@@ -729,3 +729,14 @@ User: "lets remove the rack efxs window, and make it a resize able popup window 
 - Inspector › More › **Freeze Mode** is now live ("Post FX · Freeze / Frozen"), with the same toggle as the header's Freeze key.
 - Self-test: R RENDER (two checks). Manual checks added for the four renders and for MONO.
 - Not checked here: no Swift compiler in this environment.
+
+## Arrangement right-click menu: Create MIDI / Pattern / Session Player Region, Select All, Select All Inside Cycle — NOT BUILT
+
+- Right-clicking (or long-pressing) an empty part of the Tracks area now opens Logic's empty-area items above the existing ones (`ArrangementMenu` in `UI/TracksAreaView.swift`). The Create items land on the bar under the pointer; with a touch, they land at the playhead.
+  - **Create MIDI Region**: an empty one-bar region.
+  - **Create Pattern Region**: a looping one-bar region. It opens in BreakBoss's Step Sequencer when that is the track's instrument, and in the piano roll otherwise.
+  - **Create Session Player Region**: Drummer, Bass or Keys. It writes four bars in the project key, on i–VI–III–VII for minor-type scales and I–V–vi–IV otherwise. The Drummer plays a General MIDI groove with a crash and a fill (`Session.sessionPlayerNotes`).
+  - On an audio track, the Create items are greyed out. In the space under the tracks, they make a new Software Instrument track first.
+  - **Select All** and **Select All Inside Cycle** select every region, or every region touching the cycle (`selectedRegionIDs`). The selected regions are highlighted, Delete removes them all in one undo step, and picking one region ends the group.
+- Not touched: the right-click menu on clips (`RegionMenu`) belongs to the pitch/key/tempo detection work (Match Track Tempo, Extract Notes and so on).
+- Self-test: R SESSION PLAYER (parts stay in their bars and in key). Manual check added.

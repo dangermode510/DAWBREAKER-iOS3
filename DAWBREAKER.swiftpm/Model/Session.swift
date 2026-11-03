@@ -403,7 +403,18 @@ final class Session: ObservableObject {
         return nil
     }
     @Published var scrollY: Double = 0
-    @Published var selectedRegionID: UUID? = nil
+    @Published var selectedRegionID: UUID? = nil {
+        didSet {
+            // Picking one region (or none) ends a Select All; Select All keeps its set.
+            if let id = selectedRegionID { if !selectedRegionIDs.contains(id) { selectedRegionIDs = [] } }
+            else if !selectedRegionIDs.isEmpty { selectedRegionIDs = [] }
+        }
+    }
+    /// The beat under the pointer in the Tracks area, for the right-click menu's Create … Region.
+    /// Not published: nothing redraws from it.
+    var arrangeMenuBeat: Double? = nil
+    /// Regions picked together (Select All, Select All Inside Cycle); empty = just `selectedRegionID`.
+    @Published var selectedRegionIDs: Set<UUID> = []
     /// The audio editor's own state (tool, selection, zoom, clipboard): Model/AudioEditing.swift.
     let audioEditor = AudioEditorModel()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
@@ -953,6 +964,12 @@ final class Session: ObservableObject {
     func deleteSelection(atBeat: Double) {
         if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
             deleteSelectedNotes(regionID: r.id, trackID: id); return
+        }
+        if !selectedRegionIDs.isEmpty {
+            let ids = selectedRegionIDs
+            edit("Delete regions") { p in for i in p.tracks.indices { p.tracks[i].regions.removeAll { ids.contains($0.id) } } }
+            selectedRegionID = nil
+            flash("\(ids.count) REGION\(ids.count == 1 ? "" : "S") DELETED"); return
         }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
@@ -1661,6 +1678,113 @@ final class Session: ObservableObject {
         edit("Add MIDI region") { $0.update(trackID) { $0.regions.append(region) } }
         selectedRegionID = region.id
         growSong(to: region.endBeats)
+    }
+
+    // MARK: Arrangement context menu (Logic's empty-area menu)
+
+    /// The MIDI track a Create … Region lands on: `trackID` if it is a MIDI track; from the
+    /// empty space under the tracks (nil), a new Software Instrument track.
+    private func midiTrackForCreate(_ trackID: UUID?) -> UUID? {
+        if let trackID {
+            guard project.track(trackID)?.kind == .midi else { flash("MIDI REGIONS GO ON SOFTWARE INSTRUMENT TRACKS"); return nil }
+            return trackID
+        }
+        addTrack(kind: .midi)
+        return project.tracks.last?.id
+    }
+
+    /// Create MIDI Region: an empty one-bar region at the bar that was clicked.
+    func createMidiRegion(trackID: UUID?, atBeat beat: Double) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        addEmptyRegion(trackID: id, startBeat: start, lengthBeats: beatsPerBar)
+        select(id)
+    }
+
+    /// Create Pattern Region: a one-bar looping region for step programming, opened in the
+    /// Step Sequencer when the track's instrument is BreakBoss, else in the piano roll.
+    func createPatternRegion(trackID: UUID?, atBeat beat: Double) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        let r = Region(kind: .midi, name: "Pattern", startBeats: start, lengthBeats: beatsPerBar, looped: true)
+        edit("Create Pattern Region") { $0.update(id) { $0.regions.append(r) } }
+        select(id)
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+        if breakBoss(on: id) != nil { openStepSequencer(id) } else { editorOpen = true }
+    }
+
+    enum SessionPlayerStyle: String, CaseIterable { case drummer = "Drummer", bass = "Bass", keys = "Keys" }
+
+    /// Create Session Player Region: four bars played for you in the project key and tempo:
+    /// a drum groove (General MIDI drums), a bass line on the progression, or keys chords.
+    func createSessionPlayerRegion(trackID: UUID?, atBeat beat: Double, style: SessionPlayerStyle) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        let bars = 4
+        var r = Region(kind: .midi, name: "\(style.rawValue) Player", startBeats: start, lengthBeats: Double(bars) * beatsPerBar, looped: true)
+        r.notes = Session.sessionPlayerNotes(style, key: project.key, bars: bars, beatsPerBar: beatsPerBar)
+        edit("Create Session Player Region") { $0.update(id) { $0.regions.append(r) } }
+        select(id)
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+        flash("\(style.rawValue.uppercased()) PLAYER · \(bars) BARS IN \(project.key.label)")
+    }
+
+    /// The Session Player's part. Progression i–VI–III–VII in minor-type scales, I–V–vi–IV
+    /// otherwise, one chord per bar; velocities vary so it doesn't sound like a machine gun.
+    static func sessionPlayerNotes(_ style: SessionPlayerStyle, key: MusicalKey, bars: Int, beatsPerBar: Double) -> [MidiNote] {
+        let degrees = key.scale.degrees.isEmpty ? [0, 2, 4, 5, 7, 9, 11] : key.scale.degrees
+        let minorish = degrees.count > 2 && degrees[2] == 3
+        let progression = minorish ? [0, 5, 2, 6] : [0, 4, 5, 3]
+        func pitch(_ step: Int, octaveBase: Int) -> Int {
+            let n = degrees.count
+            return octaveBase + key.root + degrees[((step % n) + n) % n] + 12 * (step >= 0 ? step / n : (step - n + 1) / n)
+        }
+        var notes: [MidiNote] = []
+        let beats = Int(beatsPerBar.rounded())
+        for bar in 0..<max(bars, 0) {
+            let b0 = Double(bar) * beatsPerBar
+            let chord = progression[bar % progression.count]
+            switch style {
+            case .drummer:
+                if bar == 0 { notes.append(MidiNote(pitch: 49, startBeats: 0, lengthBeats: 0.5, velocity: 100)) }   // crash
+                for e in 0..<(beats * 2) {                                                                          // hats, eighths
+                    let open = bar == bars - 1 && e == beats * 2 - 1
+                    notes.append(MidiNote(pitch: open ? 46 : 42, startBeats: b0 + Double(e) * 0.5, lengthBeats: 0.25, velocity: e % 2 == 0 ? 92 : 64))
+                }
+                for k in [0.0, 2.0, 2.5] where k < beatsPerBar { notes.append(MidiNote(pitch: 36, startBeats: b0 + k, lengthBeats: 0.25, velocity: k == 0 ? 112 : 96)) }
+                for sn in stride(from: 1.0, to: beatsPerBar, by: 2.0) { notes.append(MidiNote(pitch: 38, startBeats: b0 + sn, lengthBeats: 0.25, velocity: 108)) }
+                if bar == bars - 1, beatsPerBar >= 4 {                                                              // fill
+                    for (i, t) in [3.0, 3.25, 3.5, 3.75].enumerated() { notes.append(MidiNote(pitch: [45, 45, 43, 43][i], startBeats: b0 + t, lengthBeats: 0.25, velocity: 90 + i * 6)) }
+                }
+            case .bass:
+                let root = pitch(chord, octaveBase: 36), fifth = pitch(chord + 4, octaveBase: 36)
+                let line: [(Double, Int, Double, Int)] = [(0, root, 1.25, 110), (1.5, root, 0.5, 88), (2, fifth, 1, 100), (3.5, root + 12, 0.5, 92)]
+                for (t, p, len, v) in line where t < beatsPerBar {
+                    notes.append(MidiNote(pitch: p, startBeats: b0 + t, lengthBeats: min(len, beatsPerBar - t), velocity: v))
+                }
+            case .keys:
+                let voicing = [pitch(chord, octaveBase: 60), pitch(chord + 2, octaveBase: 60), pitch(chord + 4, octaveBase: 60)]
+                for (i, p) in voicing.enumerated() {
+                    notes.append(MidiNote(pitch: p, startBeats: b0, lengthBeats: beatsPerBar * 0.5 - 0.05, velocity: 84 - i * 4))
+                    if beatsPerBar >= 4 { notes.append(MidiNote(pitch: p, startBeats: b0 + beatsPerBar * 0.5 + 0.5, lengthBeats: beatsPerBar * 0.5 - 0.6, velocity: 72 - i * 4)) }
+                }
+            }
+        }
+        return notes.sorted { $0.startBeats < $1.startBeats }
+    }
+
+    /// Select All / Select All Inside Cycle: every region (or every region touching the cycle).
+    func selectAllRegions(insideCycle: Bool) {
+        let tr = project.transport
+        let ids = project.tracks.flatMap { $0.regions }.filter { r in
+            !insideCycle || (r.endBeats > tr.loopStartBeats && r.startBeats < tr.loopEndBeats)
+        }.map(\.id)
+        tracksMarquee = nil
+        selectedRegionIDs = Set(ids)
+        selectedRegionID = ids.first
+        flash(ids.isEmpty ? (insideCycle ? "NO REGIONS INSIDE THE CYCLE" : "NO REGIONS") : "\(ids.count) REGION\(ids.count == 1 ? "" : "S") SELECTED")
     }
 
     func moveRegion(_ id: UUID, trackID: UUID, toBeat: Double, commit: Bool) {
