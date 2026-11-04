@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## FX rack: resizing shows more rack, never stretches the faces (2026-11-04, Tyrone)
+
+- Tyrone: "Resizing should reveal more rack space or allow scrolling—never stretch the plug-in faces."
+- The rack drew every face at whatever height the dock or the floating rack window had left, so dragging the window taller or shorter zoomed the faces. Faces are now drawn at one fixed height (`RackDrawerView.faceHeight`, 320 pt, about what the default dock gave them) and keep their own proportions. A wider window shows more of the eight positions; a taller one leaves room under them; a window shorter than a face scrolls up / down, and the bay still scrolls sideways (one direction at a time). The same in the docked Plug-ins window and in the floating window, in both themes.
+- Build 51's error (`Palette.swift:192`, "'self' used … before all stored properties are initialized") is from commit 63692d6; it was fixed in df3e9f9, so a build from the current main gets past it.
+- No overlays added. Manual check on the iPad: open RACK with two or three modules, drag the floating window's corner bigger and smaller: the faces stay the same size, more positions come into view, and a short window scrolls. Not compiled here.
+
 ## Console E channel strip on every track; every Classic button in Alternate; build 51 fix (2026-11-04, Tyrone)
 
 - Tyrone: "i still want the tracks to have the console eqe look with all the hp and lp knobs and comp and gate, it needs to look like a digital version of an ssl channel strip and work the same as well, not just looks, use Console Es code for this"; "if a button we have in our current version isnt on the alternate version add it please … especially the fx rack buttons and the piano roll buttons and the tool bar buttons and the midi clips buttons".

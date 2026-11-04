@@ -425,15 +425,18 @@ struct RackDrawerView: View {
 
     // MARK: Cavity with module faces
 
-    /// Every position 1-8 side by side at full size, scrolling sideways. Approved faces keep
-    /// their own proportions at the drawer's height; empty positions stay narrow.
+    /// Every position 1-8 side by side at full size, scrolling sideways. Faces are drawn at one
+    /// fixed height and keep their own proportions: resizing the rack window or the dock never
+    /// stretches or shrinks them (Tyrone, 2026-11-04: "Resizing should reveal more rack space or
+    /// allow scrolling—never stretch the plug-in faces"). Wider shows more positions; shorter
+    /// than a face, the bay scrolls up / down too (one way at a time).
+    static let faceHeight: CGFloat = 320
+
     private var cavity: some View {
         GeometryReader { geo in
-            // Face height = everything the drawer has left, minus the ◀ n ▶ bar (26), the bay's
-            // padding (16) and each module frame's title row and DRY/WET slider (96).
-            let h = max(160, geo.size.height - 26 - 16 - 96)
+            let h = Self.faceHeight
             ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: true) {
+                ScrollView([.horizontal, .vertical], showsIndicators: true) {
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(0..<Rack.slotCount, id: \.self) { index in
                             VStack(spacing: 4) {
@@ -464,6 +467,8 @@ struct RackDrawerView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .coordinateSpace(name: "bayRow")
+                    .frame(minHeight: geo.size.height, alignment: .top)
+                    .scrollLockedToOneAxis()
                 }
                 .scrollDisabled(dragFrom != nil)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
@@ -983,8 +988,8 @@ struct ModuleLevelLamp: View {
 
 private struct RackFaceHeightKey: EnvironmentKey { static let defaultValue: CGFloat = 420 }
 extension EnvironmentValues {
-    /// How tall a module face is drawn in the rack drawer: set by the drawer from the space it
-    /// has, so the faces always fill it.
+    /// How tall a module face is drawn in the rack drawer: one fixed height
+    /// (RackDrawerView.faceHeight), whatever size the dock or the floating window is.
     var rackFaceHeight: CGFloat {
         get { self[RackFaceHeightKey.self] }
         set { self[RackFaceHeightKey.self] = newValue }
