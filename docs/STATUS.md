@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Quick Sampler: undo and automation (2026-11-04, Tyrone)
+
+- Tyrone's rule is that nothing is left as "not built", so the two gaps from the Quick Sampler entry below are now built.
+- **Undo / redo:** every edit on Quick Sampler's face goes into the project as the instrument's state, so Undo / Redo cover it. One knob turn or one marker drag (start, end, fades, loop, a slice) is one undo step. Switching modes, menus, keys, Re-slice, loading / removing / recording a sample and Detect Tempo are one step each. Undoing past the first edit of a Quick Sampler added empty (+ › Instrument) puts it back to empty. A tempo found by detection after a save stays when an undo brings back the same file.
+- **Automation:** Quick Sampler's knobs now appear in the track's automation lanes as "QUICK SAMPLER · CUTOFF" and so on. The 34 knobs covered are sample start / end, root tune, loop crossfade, coarse, fine, glide, pitch envelope depth / time, the Filter switch, cutoff, resonance, drive, filter key tracking, filter envelope depth and its ADSR, volume, pan, velocity, the amp ADSR, both LFOs' rate and amount, and the four Mod Matrix amounts. READ plays the lanes. In LATCH, turning a knob while the song plays writes the lane, like the other plug-ins. The lane's value replaces the knob's on the audio thread (no locks or allocation). Removing or switching off the lane gives the knob back. Parameter IDs are saved in projects as `qs.<name>`.
+- Built for every stock instrument, not only Quick Sampler: an instrument slot's stock plug-in can now keep its state in the project (`StockProjectState`) and take automation (`StockAutomatedInstrument`, plus the `StockAutomation` table on its descriptor). The engine, the automation lanes (range, name, flat line) and the control-bar readout all read instrument slots now. MS26 and BreakBoss still save their state as before; they don't publish an automation table yet.
+- Self-tests (R QUICK SAMPLER): a face edit reaches the project, Undo puts the face back and Redo returns it, a two-step knob turn undoes in one step, Cutoff is offered as a lane with Cutoff's range and name, and a Volume lane at -60 dB turns the sampler down, with the level coming back when the lane goes. The voice engine's automation was also compiled and run here on Linux. The app itself was not compiled here (no Xcode).
+
 ## Library drag and drop by zone, and the stock Quick Sampler (2026-11-04, Tyrone)
 
 - Tyrone marked three zones on a screenshot: the Library / Inspector (left), the track headers (middle), the arrangement (right). What a Library drag does now depends on where it lands.
@@ -23,7 +31,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
   - Every knob is a virtual knob (`VirtualKnob` + `KnobTurn`). Its state (the patch) is saved with the project as the instrument's state.
 - Recorder mode uses a new input tap on the engine (`AudioEngine.samplerTap`), copied only while recording (one try-lock and a copy on the input thread, the same as the live analyzer's tap).
 - **Intentional overlays:** the drop-choice box is a popover (it closes on tap outside); in the Quick Sampler window the playhead line, the marker labels and the status line are drawn inside the waveform and take no touches. Nothing else sits over anything.
-- **Not built:** automation lanes for Quick Sampler's knobs (no stock instrument has instrument-slot automation yet; MS26 and BreakBoss don't either), and undo for edits made on its face (same as the other stock instruments; adding or replacing the track is undoable).
+- Undo and automation for Quick Sampler: see the entry above.
 - Self-tests (`Tests/QuickSamplerSelfTest.swift`, R QUICK SAMPLER / R DROP): C1 plays the sample at its own pitch and C2 an octave up, Classic stops after note-off, One Shot plays through, forward and reversed alternate loops keep sounding, a 100 Hz LP 24 cuts a 220 Hz tone, transient slicing finds four hits and C#1 plays slice 2, Equal cuts the set count, the patch round-trips and older saves open, tempo from names, pads from names, a sound on the headers asks the three-way choice, Sample to Keyboard makes a Quick Sampler track holding a copy mapped from C1, an AUv3 instrument on the headers makes a new track, and a sound on empty arrangement makes a new audio track at the drop beat. The voice engine was also compiled and run here on Linux with stand-ins for the app types; the app itself was not compiled here (no Xcode). Manual checks are in Settings › SELF-TEST.
 
 ## GLOW: the COMP / LIMIT switch moves and works like an LA-2A (2026-11-04, Tyrone)

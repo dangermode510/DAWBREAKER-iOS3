@@ -69,6 +69,27 @@ protocol StockInstrument: AnyObject {
     func allNotesOff()
 }
 
+/// A built-in instrument whose knobs automation lanes can drive. The audio thread calls it
+/// from the automation plan, before the instrument renders the block.
+protocol StockAutomatedInstrument: AnyObject {
+    func setAutomatedValue(_ id: String, _ value: Double)
+}
+
+extension InstrumentSlot {
+    var stockDescriptor: StockDescriptor? { source.internalTypeID.flatMap { StockCatalog.descriptor(for: $0) } }
+
+    /// Everything an automation lane can drive on this instrument (stock instruments only).
+    var automatableParameters: [ParameterSpec] { stockDescriptor?.automation?.specs(auState) ?? [] }
+
+    func automationSpec(_ id: ParameterID) -> ParameterSpec? { stockDescriptor?.automation?.spec(id) }
+
+    /// The instrument's own value of a parameter (before automation).
+    func baseValue(_ id: ParameterID) -> Double? {
+        guard let a = stockDescriptor?.automation else { return nil }
+        return a.value(id, auState) ?? a.spec(id)?.defaultValue
+    }
+}
+
 /// The DAW's clock as a built-in instrument reads it on the audio thread (written by the
 /// engine just before each render; whole-word fields, no lock).
 final class HostClockBox {

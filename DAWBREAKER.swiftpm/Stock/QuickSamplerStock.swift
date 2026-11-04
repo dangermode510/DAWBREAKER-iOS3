@@ -76,7 +76,7 @@ enum QuickSamplerHost {
     }
 }
 
-final class QuickSamplerInstance: StockInstance, ObservableObject {
+final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableObject {
     let engine = QuickSamplerEngine()
 
     @Published private(set) var patch = QSPatch()
@@ -94,6 +94,13 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
     @Published var armed = false
 
     private let readout = StockReadoutCoalescer()
+    /// Set by the engine: each edit's new state, for undo, save and latch automation.
+    var stateEdited: ((Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    /// The state the project holds as far as this instance knows.
+    private var synced: Data? = nil
+    /// A knob turn or marker drag in progress: its moves become one undo step.
+    private(set) var inGesture = false
+    private var gestureLabel = "Quick Sampler"
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -133,10 +140,67 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
 
     func restore(_ data: Data) {
         guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return }
+        synced = data
+        apply(p)
+    }
+
+    /// Shows and plays a whole patch (restore, undo, redo).
+    private func apply(_ p: QSPatch) {
         let fileChanged = p.sampleFile != patch.sampleFile
+        let keptTempo = patch.originalTempo
         patch = p
-        if fileChanged { loadSample() } else { refreshPlaying() }
+        if fileChanged {
+            loadSample()
+        } else {
+            // A tempo found after the save was made (detection) stays with the same file.
+            if patch.originalTempo <= 0 && keptTempo > 0 { patch.originalTempo = keptTempo }
+            refreshPlaying()
+        }
         updateTempoWatch()
+    }
+
+    // MARK: Project state (undo / redo) and automation
+
+    func projectStateChanged(_ data: Data?) {
+        guard data != synced else { return }
+        synced = data
+        if let data {
+            guard let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return }
+            apply(p)
+        } else {
+            // Undone back to before the first edit of a sampler added empty (+ › Instrument).
+            apply(QSPatch())
+        }
+    }
+
+    func automatedParameters(_ ids: Set<ParameterID>) {
+        engine.setAutomated(Set(ids.map(\.rawValue)))
+    }
+
+    /// A knob turn or marker drag starts: everything until `endGesture` is one undo step.
+    func beginGesture() {
+        guard !inGesture else { return }
+        inGesture = true
+        gestureLabel = "Quick Sampler"
+        if let data = QuickSamplerStock.encode(patch) { stateEdited?(data, .began, gestureLabel, []) }
+    }
+
+    func endGesture() {
+        guard inGesture else { return }
+        inGesture = false
+        if let data = QuickSamplerStock.encode(patch) { stateEdited?(data, .ended, gestureLabel, []) }
+    }
+
+    /// Hands an edit to the project (undo step, autosave) with the automatable values that moved.
+    private func reportEdit(from old: QSPatch, label: String) {
+        guard let data = QuickSamplerStock.encode(patch) else { return }
+        synced = data
+        let changes = QSAuto.allCases.compactMap { a -> (ParameterID, Double)? in
+            let v = a.value(in: patch)
+            return v != a.value(in: old) ? (ParameterID(a.id), v) : nil
+        }
+        if inGesture { gestureLabel = label }
+        stateEdited?(data, inGesture ? .changed : .discrete, label, changes)
     }
 
     @MainActor func makeFace() -> AnyView {
@@ -155,7 +219,7 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
         let old = patch
         patch = p
         if p.mode == .slice && (old.mode != .slice || Self.slicingChanged(old, p) || p.slices.isEmpty) && !Self.slicesEdited(old, p) {
-            resliceNow()
+            reslice()
         }
         if old.followTempo != p.followTempo || old.originalTempo != p.originalTempo || old.speed != p.speed {
             refreshPlaying()
@@ -164,6 +228,7 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
             publish()
         }
         if let name, let value { readout.report(name.uppercased(), value(patch)) }
+        reportEdit(from: old, label: name.map { "Quick Sampler \($0)" } ?? "Quick Sampler")
     }
 
     private static func slicingChanged(_ a: QSPatch, _ b: QSPatch) -> Bool {
@@ -174,8 +239,14 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
 
     private static func slicesEdited(_ a: QSPatch, _ b: QSPatch) -> Bool { a.slices != b.slices }
 
-    /// Slice mode: cut the sample again from the slice settings.
+    /// Slice mode: cut the sample again from the slice settings (Re-slice key).
     func resliceNow() {
+        let old = patch
+        reslice()
+        if patch != old { reportEdit(from: old, label: "Quick Sampler Re-slice") }
+    }
+
+    private func reslice() {
         guard let sample else { return }
         patch.slices = QSSlicer.slices(patch, buffer: sample, sampleRate: sampleRate)
         publish()
@@ -192,17 +263,21 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
         p.slices = []
         p.originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
         if p.mode == .recorder { p.mode = .classic }
+        let old = patch
         patch = p
         loadSample()
         readout.report("SAMPLE", name)
+        reportEdit(from: old, label: "Quick Sampler Load Sample")
     }
 
     /// Empties the sampler (the file stays in the Audio folder for undo / other projects).
     func removeSample() {
+        let old = patch
         patch.sampleFile = nil
         patch.sampleName = ""
         patch.slices = []
         loadSample()
+        reportEdit(from: old, label: "Quick Sampler Remove Sample")
     }
 
     /// The engine's rate (sample positions → seconds on the face).
@@ -281,11 +356,12 @@ final class QuickSamplerInstance: StockInstance, ObservableObject {
 
     func detectTempoNow() {
         guard let b = sample else { return }
-        let before = patch.originalTempo
+        let old = patch
         patch.originalTempo = 0
         detectTempo(b)
-        if patch.originalTempo <= 0 { patch.originalTempo = before; flashStatus("No steady tempo found") }
+        if patch.originalTempo <= 0 { patch.originalTempo = old.originalTempo; flashStatus("No steady tempo found") }
         refreshPlaying()
+        if patch != old { reportEdit(from: old, label: "Quick Sampler Detect Tempo") }
     }
 
     private func flashStatus(_ s: String) {
@@ -474,8 +550,61 @@ enum QuickSamplerStock {
         kind: .instrument,
         category: nil,
         searchTags: ["sampler", "quick sampler", "sample", "keyboard", "one shot", "slice", "chop", "recorder", "exs"],
-        make: { QuickSamplerInstance() }
+        make: { QuickSamplerInstance() },
+        automation: StockAutomation(
+            specs: { _ in QuickSamplerStock.specs },
+            spec: { id in QuickSamplerStock.specs.first { $0.id == id } },
+            value: { id, data in QSAuto.byID[id.rawValue]?.value(in: QuickSamplerStock.patch(from: data)) }
+        )
     )
+
+    static func patch(from data: Data?) -> QSPatch {
+        guard let data, let p = try? JSONDecoder().decode(QSPatch.self, from: data) else { return QSPatch() }
+        return p
+    }
+
+    /// Quick Sampler's automatable knobs (ranges and units as the face shows them).
+    static let specs: [ParameterSpec] = QSAuto.allCases.map { a in
+        func spec(_ label: String, _ lo: Double, _ hi: Double, _ d: Double, _ unit: ParameterUnit, log: Bool = false) -> ParameterSpec {
+            ParameterSpec(id: ParameterID(a.id), label: label, minimum: lo, maximum: hi, defaultValue: d, unit: unit, taper: log ? .logarithmic : .linear)
+        }
+        switch a {
+        case .start: return spec("SAMPLE START", 0, 1, 0, .none)
+        case .end: return spec("SAMPLE END", 0, 1, 1, .none)
+        case .rootCents: return spec("ROOT TUNE", -50, 50, 0, .none)
+        case .loopCrossfade: return spec("LOOP X-FADE", 0, 0.5, 0, .none)
+        case .coarse: return spec("COARSE", -24, 24, 0, .none)
+        case .fine: return spec("FINE", -50, 50, 0, .none)
+        case .glide: return spec("GLIDE", 0, 5, 0, .none)
+        case .pitchEnvDepth: return spec("PITCH ENV DEPTH", -48, 48, 0, .none)
+        case .pitchEnvTime: return spec("PITCH ENV TIME", 0.001, 5, 0.1, .none, log: true)
+        case .filterOn: return ParameterSpec.toggle(ParameterID(a.id), label: "FILTER")
+        case .cutoff: return spec("CUTOFF", 20, 20_000, 20_000, .hertz, log: true)
+        case .resonance: return spec("RESONANCE", 0, 1, 0, .none)
+        case .drive: return spec("DRIVE", 0, 1, 0, .none)
+        case .filterKeyTracking: return spec("FILTER KEY TRACK", 0, 1, 0, .none)
+        case .filterEnvDepth: return spec("FILTER ENV DEPTH", -1, 1, 0, .none)
+        case .filterAttack: return spec("FILTER ATTACK", 0, 10, 0.001, .none)
+        case .filterDecay: return spec("FILTER DECAY", 0.001, 10, 0.4, .none, log: true)
+        case .filterSustain: return spec("FILTER SUSTAIN", 0, 1, 0, .none)
+        case .filterRelease: return spec("FILTER RELEASE", 0.001, 10, 0.3, .none, log: true)
+        case .volume: return spec("VOLUME", -60, 12, 0, .decibels)
+        case .pan: return spec("PAN", -1, 1, 0, .pan)
+        case .velocitySensitivity: return spec("VELOCITY", 0, 1, 0.75, .none)
+        case .ampAttack: return spec("AMP ATTACK", 0, 10, 0.0005, .none)
+        case .ampDecay: return spec("AMP DECAY", 0.001, 10, 0.3, .none, log: true)
+        case .ampSustain: return spec("AMP SUSTAIN", 0, 1, 1, .none)
+        case .ampRelease: return spec("AMP RELEASE", 0.001, 10, 0.08, .none, log: true)
+        case .lfo1Rate: return spec("LFO 1 RATE", 0.05, 40, 2, .none, log: true)
+        case .lfo1Amount: return spec("LFO 1 AMOUNT", -1, 1, 0, .none)
+        case .lfo2Rate: return spec("LFO 2 RATE", 0.05, 40, 0.5, .none, log: true)
+        case .lfo2Amount: return spec("LFO 2 AMOUNT", -1, 1, 0, .none)
+        case .mod1Amount: return spec("MOD 1 AMOUNT", -1, 1, 0, .none)
+        case .mod2Amount: return spec("MOD 2 AMOUNT", -1, 1, 0, .none)
+        case .mod3Amount: return spec("MOD 3 AMOUNT", -1, 1, 0, .none)
+        case .mod4Amount: return spec("MOD 4 AMOUNT", -1, 1, 0, .none)
+        }
+    }
 
     /// One encoding everywhere, so saved copies compare equal.
     static func encode(_ patch: QSPatch) -> Data? {

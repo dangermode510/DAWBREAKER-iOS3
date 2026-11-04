@@ -142,6 +142,56 @@ extension SelfTest {
         check(saved?.rootKey == 24 && saved?.sampleName == "Fat Kick" && saved.flatMap { $0.sampleFile }.map {
             FileManager.default.fileExists(atPath: QuickSamplerHost.audioFolder.appendingPathComponent($0).path) } == true,
               "R DROP: the new Quick Sampler must hold a copy of the sound, mapped from C1")
+        // Undo and automation on the new Quick Sampler.
+        if let id, let inst = s.project.track(id)?.instrument {
+            s.select(id)
+            let qs = s.engine.stockInstance(for: inst.instanceID) as? QuickSamplerInstance
+            check(qs != nil, "R QUICK SAMPLER: the track's instrument must be a Quick Sampler")
+            qs?.update("Cutoff", { QSFormat.hz($0.cutoff) }) { $0.filterOn = true; $0.cutoff = 500 }
+            check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).cutoff == 500,
+                  "R QUICK SAMPLER: a face edit must reach the project (saved, undoable)")
+            s.undo()
+            check(qs?.patch.cutoff == 20_000 && qs?.patch.filterOn == false, "R QUICK SAMPLER: Undo must put the face back")
+            s.redo()
+            check(qs?.patch.cutoff == 500, "R QUICK SAMPLER: Redo must bring the edit back")
+            qs?.beginGesture()
+            qs?.update("Volume", { QSFormat.db($0.volume) }) { $0.volume = -3 }
+            qs?.update("Volume", { QSFormat.db($0.volume) }) { $0.volume = -6 }
+            qs?.endGesture()
+            s.undo()
+            check(qs?.patch.volume == 0, "R QUICK SAMPLER: one knob turn must be one undo step")
+            let targets = s.project.track(id)?.automationTargets ?? []
+            check(targets.contains(.parameter(instance: inst.instanceID, id: ParameterID("qs.cutoff"))),
+                  "R QUICK SAMPLER: Cutoff must be offered as an automation lane")
+            if let t = s.project.track(id) {
+                let target = AutomationTarget.parameter(instance: inst.instanceID, id: ParameterID("qs.cutoff"))
+                check(target.range(in: t) == 20...20_000 && target.label(in: t).contains("CUTOFF"),
+                      "R QUICK SAMPLER: the Cutoff lane must have Cutoff's range and name")
+            }
+        }
+        // The automated value replaces the knob's on the audio thread; removing the lane gives it back.
+        do {
+            let e = QuickSamplerEngine()
+            e.prepare(sampleRate: 48_000, maximumFrames: 128, clock: HostClockBox())
+            e.publish(QSParams(QSPatch(), frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+            e.setAutomated(["qs.volume"])
+            e.setAutomatedValue("qs.volume", -60)
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: 128), r = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+            defer { l.deallocate(); r.deallocate() }
+            var ev = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 24, b2: 100)]
+            var quiet = 0.0, loud = 0.0
+            for k in 0..<40 {
+                ev.withUnsafeBufferPointer { e.render(StereoBlock(left: l, right: r, frames: 128), midi: $0.baseAddress!, midiCount: k == 0 ? 1 : 0) }
+                for i in 0..<128 { quiet += Double(l[i] * l[i]) }
+            }
+            e.setAutomated([])
+            for _ in 0..<40 {
+                ev.withUnsafeBufferPointer { e.render(StereoBlock(left: l, right: r, frames: 128), midi: $0.baseAddress!, midiCount: 0) }
+                for i in 0..<128 { loud += Double(l[i] * l[i]) }
+            }
+            ev.removeAll()
+            check(quiet < loud / 1000, "R QUICK SAMPLER: a Volume lane at -60 dB must turn the sampler down, and removing the lane must undo it")
+        }
         let synth = PluginSource.auv3(AUv3Component(type: 0x61756D75, subType: 0x54657374, manufacturer: 0x54657374, name: "Drop Synth", manufacturerName: "Tester"))
         let count = s.project.tracks.count
         s.headerDrop(DragPayload(kind: .plugin, source: synth, pluginKind: .instrument), onTrack: s.project.tracks.first?.id, at: .zero)

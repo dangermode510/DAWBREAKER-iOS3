@@ -35,6 +35,7 @@ enum AutomationTarget: Codable, Hashable {
         case .parameter(let instance, let id):
             if let found = track.rack.slot(withInstance: instance), let spec = found.slot.automationSpec(id) { return spec.minimum...spec.maximum }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) { return spec.minimum...spec.maximum }
+            if let inst = track.instrument, inst.instanceID == instance, let spec = inst.automationSpec(id) { return spec.minimum...spec.maximum }
             return 0...1
         }
     }
@@ -47,6 +48,9 @@ enum AutomationTarget: Codable, Hashable {
             }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) {
                 return "\(found.slot.displayName) · \(spec.label)"
+            }
+            if let inst = track.instrument, inst.instanceID == instance, let spec = inst.automationSpec(id) {
+                return "\(inst.displayName) · \(spec.label)"
             }
             return id.rawValue
         case .dryWet(let instance):
@@ -106,6 +110,9 @@ extension Track {
         }
         for m in midiRack.loaded {
             for p in m.midiDescriptor?.parameters ?? [] { out.append(.parameter(instance: m.instanceID, id: p.id)) }
+        }
+        if let inst = instrument {
+            for p in inst.automatableParameters { out.append(.parameter(instance: inst.instanceID, id: p.id)) }
         }
         return out
     }

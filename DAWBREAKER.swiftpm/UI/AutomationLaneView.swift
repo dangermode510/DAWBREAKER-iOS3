@@ -88,6 +88,7 @@ struct AutomationLaneView: View {
         case .parameter(let i, let id):
             if let f = track.rack.slot(withInstance: i) { return f.slot.baseValue(id) ?? 0 }
             if let f = track.midiRack.slot(withInstance: i) { return f.slot.parameters[id] ?? (f.slot.midiDescriptor?.spec(id)?.defaultValue ?? 0) }
+            if let inst = track.instrument, inst.instanceID == i { return inst.baseValue(id) ?? 0 }
             return 0
         }
     }

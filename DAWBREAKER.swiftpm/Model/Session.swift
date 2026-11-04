@@ -1507,12 +1507,19 @@ final class Session: ObservableObject {
     func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {
         if phase == .began { beginGesture() }
         let before = project
-        guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
-              let index = c.rack.slot(withInstance: instance)?.index else { return }
-        if c.rack.slots[index]?.auState != data {
-            project.update(c.id) { $0.rack.slots[index]?.auState = data }
-        }
-        for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+           let index = c.rack.slot(withInstance: instance)?.index {
+            if c.rack.slots[index]?.auState != data {
+                project.update(c.id) { $0.rack.slots[index]?.auState = data }
+            }
+            for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
+        } else if let t = project.tracks.first(where: { $0.instrument?.instanceID == instance }) {
+            // A built-in instrument (Quick Sampler): its state lives in the instrument slot.
+            if t.instrument?.auState != data {
+                project.update(t.id) { $0.instrument?.auState = data }
+            }
+            for (id, v) in changes { latch(t.id, .parameter(instance: instance, id: id), v) }
+        } else { return }
         switch phase {
         case .ended:
             endGesture(label: label)
@@ -2765,6 +2772,9 @@ final class Session: ObservableObject {
             }
             if let f = c.midiRack.slot(withInstance: instance), let spec = f.slot.midiDescriptor?.spec(id) {
                 readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if let inst = c.instrument, inst.instanceID == instance, let spec = inst.automationSpec(id) {
+                readout.show(title: "\(c.name) · \(inst.displayName) · \(spec.label)", value: spec.formatted(value)); return
             }
             if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
                 readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return

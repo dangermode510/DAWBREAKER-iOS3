@@ -826,7 +826,10 @@ final class AudioEngine {
                     case .pan: target = .pan
                     case .send(let k): target = .send(k)
                     case .parameter(let instance, let id):
-                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) } else { target = nil }
+                        if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .slot(sn, id) }
+                        else if let inst = track.instrument, inst.instanceID == instance,
+                                let si = stockInstances[instance]?.instrument as? StockAutomatedInstrument { target = .instrument(si, id.rawValue) }
+                        else { target = nil }
                     case .dryWet(let instance):
                         if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .dryWet(sn) } else { target = nil }
                     }
@@ -846,6 +849,11 @@ final class AudioEngine {
                 guard let p = stockInstances[slot.instanceID] as? StockProjectState else { continue }
                 p.projectStateChanged(slot.auState)
                 p.automatedParameters(automatedIDs[slot.instanceID] ?? [])
+            }
+            // The same for a built-in instrument that keeps its state in the project (Quick Sampler).
+            if let inst = track.instrument, let p = stockInstances[inst.instanceID] as? StockProjectState {
+                p.projectStateChanged(inst.auState)
+                p.automatedParameters(automatedIDs[inst.instanceID] ?? [])
             }
             let hasInstrument = instrument != nil || stockInstrument != nil
             // The preview synth only when there is nothing else to sound the track.

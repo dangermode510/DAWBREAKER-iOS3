@@ -524,7 +524,7 @@ final class ChannelNode {
 /// A track's automation as the audio thread reads it: sorted beats and values per lane, with the
 /// node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
 final class AutomationPlan {
-    enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode) }
+    enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode), instrument(StockAutomatedInstrument, String) }
     struct Lane {
         let target: Target
         let beats: [Double]
@@ -556,6 +556,7 @@ final class AutomationPlan {
             case .pan: node.pan.set(v)
             case .send(let k): if k >= 0 && k < ChannelNode.maxSends { node.sends[k].set(v) }
             case .slot(let s, let id): s.processor.setParameter(id, value: v)
+            case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
             case .dryWet(let s): s.dryWet.set(v)
             }
         }

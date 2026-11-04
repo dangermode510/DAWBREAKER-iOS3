@@ -45,6 +45,7 @@ struct QuickSamplerFace: View {
             .padding(12)
         }
         .background(Hardware.panel)
+        .environmentObject(sampler)          // every knob turn is one undo step (QSKnob)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { sampler.importAndLoad(url) }
         }
@@ -74,6 +75,7 @@ enum QSFormat {
 /// A virtual knob over one patch value, in the value's own units.
 private struct QSKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject private var sampler: QuickSamplerInstance
     let label: String
     let value: Double
     let range: ClosedRange<Double>
@@ -102,7 +104,9 @@ private struct QSKnob: View {
                     diameter: diameter,
                     origin: bipolar ? 0.5 : 0,
                     ticks: VirtualKnobStyle.tickCount(steps: steps),
-                    defaultNormalized: spec.normalized(defaultValue))
+                    defaultNormalized: spec.normalized(defaultValue),
+                    onBegin: { sampler.beginGesture() },
+                    onEnd: { sampler.endGesture() })
             .frame(minWidth: 52)
     }
 }
@@ -346,6 +350,7 @@ private struct QSWaveform: View {
                 .onEnded { _ in
                     if let h = dragging { report(h) }
                     dragging = nil
+                    sampler.endGesture()
                 })
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in addSlice(at: e.location.x, width: size.width) })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).sequenced(before: DragGesture(minimumDistance: 0))
@@ -390,7 +395,10 @@ private struct QSWaveform: View {
 
     private func drag(_ g: DragGesture.Value, size: CGSize) {
         guard sampler.sample != nil, size.width > 0 else { return }
-        if dragging == nil { dragging = pick(g.startLocation, size: size) }
+        if dragging == nil {
+            dragging = pick(g.startLocation, size: size)
+            if dragging != nil { sampler.beginGesture() }     // the whole drag is one undo step
+        }
         guard let h = dragging else { return }
         let f = min(max(Double(g.location.x / size.width), 0), 1)
         sampler.update { p in

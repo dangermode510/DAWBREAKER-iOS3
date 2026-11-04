@@ -268,6 +268,75 @@ extension QSPatch {
     }
 }
 
+// MARK: - Automatable parameters
+
+/// Quick Sampler's knobs that automation lanes can drive. The raw value indexes the engine's
+/// automated-value table; the ID is saved in projects ("qs.cutoff"), so never rename one.
+enum QSAuto: Int, CaseIterable {
+    case start, end, rootCents, loopCrossfade
+    case coarse, fine, glide, pitchEnvDepth, pitchEnvTime
+    case filterOn, cutoff, resonance, drive, filterKeyTracking, filterEnvDepth
+    case filterAttack, filterDecay, filterSustain, filterRelease
+    case volume, pan, velocitySensitivity
+    case ampAttack, ampDecay, ampSustain, ampRelease
+    case lfo1Rate, lfo1Amount, lfo2Rate, lfo2Amount
+    case mod1Amount, mod2Amount, mod3Amount, mod4Amount
+
+    var key: String {
+        ["start", "end", "rootCents", "loopCrossfade",
+         "coarse", "fine", "glide", "pitchEnvDepth", "pitchEnvTime",
+         "filterOn", "cutoff", "resonance", "drive", "filterKeyTracking", "filterEnvDepth",
+         "filterAttack", "filterDecay", "filterSustain", "filterRelease",
+         "volume", "pan", "velocity",
+         "ampAttack", "ampDecay", "ampSustain", "ampRelease",
+         "lfo1Rate", "lfo1Amount", "lfo2Rate", "lfo2Amount",
+         "mod1Amount", "mod2Amount", "mod3Amount", "mod4Amount"][rawValue]
+    }
+    var id: String { "qs." + key }
+
+    static let byID: [String: QSAuto] = Dictionary(uniqueKeysWithValues: allCases.map { ($0.id, $0) })
+
+    /// The patch's own value, in the parameter's units.
+    func value(in p: QSPatch) -> Double {
+        switch self {
+        case .start: return p.start
+        case .end: return p.end
+        case .rootCents: return p.rootCents
+        case .loopCrossfade: return p.loopCrossfade
+        case .coarse: return p.coarse
+        case .fine: return p.fine
+        case .glide: return p.glide
+        case .pitchEnvDepth: return p.pitchEnvDepth
+        case .pitchEnvTime: return p.pitchEnvTime
+        case .filterOn: return p.filterOn ? 1 : 0
+        case .cutoff: return p.cutoff
+        case .resonance: return p.resonance
+        case .drive: return p.drive
+        case .filterKeyTracking: return p.filterKeyTracking
+        case .filterEnvDepth: return p.filterEnvDepth
+        case .filterAttack: return p.filterEnv.attack
+        case .filterDecay: return p.filterEnv.decay
+        case .filterSustain: return p.filterEnv.sustain
+        case .filterRelease: return p.filterEnv.release
+        case .volume: return p.volume
+        case .pan: return p.pan
+        case .velocitySensitivity: return p.velocitySensitivity
+        case .ampAttack: return p.ampEnv.attack
+        case .ampDecay: return p.ampEnv.decay
+        case .ampSustain: return p.ampEnv.sustain
+        case .ampRelease: return p.ampEnv.release
+        case .lfo1Rate: return p.lfo1.rateHz
+        case .lfo1Amount: return p.lfo1.amount
+        case .lfo2Rate: return p.lfo2.rateHz
+        case .lfo2Amount: return p.lfo2.amount
+        case .mod1Amount: return p.mods.count > 0 ? p.mods[0].amount : 0
+        case .mod2Amount: return p.mods.count > 1 ? p.mods[1].amount : 0
+        case .mod3Amount: return p.mods.count > 2 ? p.mods[2].amount : 0
+        case .mod4Amount: return p.mods.count > 3 ? p.mods[3].amount : 0
+        }
+    }
+}
+
 // MARK: - What the audio thread reads
 
 /// The patch as plain numbers, region positions already in frames of the playing buffer.
@@ -298,11 +367,57 @@ struct QSParams {
     var lfo1 = QSLFO()
     var lfo2 = QSLFO()
     var mod0 = QSModSlot(), mod1 = QSModSlot(), mod2 = QSModSlot(), mod3 = QSModSlot()
+    /// Frames in the playing buffer (automated start / end become frames with it).
+    var frames = 0
 
     init() {}
 
+    /// Audio thread: an automation lane's value replaces the patch's (units as in `QSAuto`).
+    mutating func apply(_ a: QSAuto, _ v: Double) {
+        func frame(_ x: Double) -> Int { min(max(Int((min(max(x, 0), 1) * Double(frames)).rounded()), 0), frames) }
+        switch a {
+        case .start: startFrame = min(frame(v), max(endFrame - 1, 0))
+        case .end: endFrame = max(frame(v), min(startFrame + 1, frames))
+        case .rootCents: rootCents = min(max(v, -50), 50)
+        case .loopCrossfade:
+            let len = max(loopEndFrame - loopStartFrame, 0)
+            loopCrossfadeFrames = min(Int(min(max(v, 0), 0.5) * Double(len)), max(loopStartFrame, 0), len / 2)
+        case .coarse: coarse = min(max(v.rounded(), -24), 24)
+        case .fine: fine = min(max(v, -50), 50)
+        case .glide: glide = min(max(v, 0), 5)
+        case .pitchEnvDepth: pitchEnvDepth = min(max(v, -48), 48)
+        case .pitchEnvTime: pitchEnvTime = min(max(v, 0.001), 5)
+        case .filterOn: filterOn = v >= 0.5
+        case .cutoff: cutoff = min(max(v, 20), 20_000)
+        case .resonance: resonance = min(max(v, 0), 1)
+        case .drive: drive = min(max(v, 0), 1)
+        case .filterKeyTracking: filterKeyTracking = min(max(v, 0), 1)
+        case .filterEnvDepth: filterEnvDepth = min(max(v, -1), 1)
+        case .filterAttack: filterEnv.attack = min(max(v, 0), 10)
+        case .filterDecay: filterEnv.decay = min(max(v, 0.001), 10)
+        case .filterSustain: filterEnv.sustain = min(max(v, 0), 1)
+        case .filterRelease: filterEnv.release = min(max(v, 0.001), 10)
+        case .volume: gain = Float(Gain.linear(fromDecibels: min(max(v, -60), 12)))
+        case .pan: pan = min(max(v, -1), 1)
+        case .velocitySensitivity: velocitySensitivity = min(max(v, 0), 1)
+        case .ampAttack: ampEnv.attack = min(max(v, 0), 10)
+        case .ampDecay: ampEnv.decay = min(max(v, 0.001), 10)
+        case .ampSustain: ampEnv.sustain = min(max(v, 0), 1)
+        case .ampRelease: ampEnv.release = min(max(v, 0.001), 10)
+        case .lfo1Rate: lfo1.rateHz = min(max(v, 0.05), 40)
+        case .lfo1Amount: lfo1.amount = min(max(v, -1), 1)
+        case .lfo2Rate: lfo2.rateHz = min(max(v, 0.05), 40)
+        case .lfo2Amount: lfo2.amount = min(max(v, -1), 1)
+        case .mod1Amount: mod0.amount = min(max(v, -1), 1)
+        case .mod2Amount: mod1.amount = min(max(v, -1), 1)
+        case .mod3Amount: mod2.amount = min(max(v, -1), 1)
+        case .mod4Amount: mod3.amount = min(max(v, -1), 1)
+        }
+    }
+
     init(_ p: QSPatch, frames: Int) {
         let n = max(frames, 0)
+        self.frames = n
         func f(_ x: Double) -> Int { min(max(Int((x * Double(n)).rounded()), 0), n) }
         mode = p.mode
         rootKey = p.rootKey; rootCents = p.rootCents
@@ -438,7 +553,7 @@ private struct QSVoice {
 }
 
 /// The engine-side instrument: MIDI in, stereo out.
-final class QuickSamplerEngine: StockInstrument {
+final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     static let maxVoices = 32
     private static let spareVoices = 8
     private static let controlInterval = 16
@@ -449,8 +564,18 @@ final class QuickSamplerEngine: StockInstrument {
     private var pendingRuntime: QSRuntime? = nil
     private var pendingVersion: UInt64 = 0
     private var panicRequested = false
+    /// Which parameters have automation lanes (main thread writes under the lock).
+    private var pendingAutomated = [Bool](repeating: false, count: QSAuto.allCases.count)
+    private var automatedVersion: UInt64 = 0
 
     // Audio thread only.
+    /// The patch as published; `params` is it with the automated values on top.
+    private var baseParams = QSParams()
+    private var automated = [Bool](repeating: false, count: QSAuto.allCases.count)
+    private var automatedSeen: UInt64 = 0
+    /// The lanes' latest values (NaN = none yet).
+    private var autoValues = [Double](repeating: .nan, count: QSAuto.allCases.count)
+    private var autoDirty = false
     private var params = QSParams()
     private var runtime: QSRuntime? = nil
     private var version: UInt64 = 0
@@ -479,6 +604,7 @@ final class QuickSamplerEngine: StockInstrument {
     init() {
         voices = .allocate(capacity: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
         voices.initialize(repeating: QSVoice(), count: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
+        _ = QSAuto.byID      // built here, never first on the audio thread
     }
 
     deinit {
@@ -493,6 +619,20 @@ final class QuickSamplerEngine: StockInstrument {
             pendingRuntime = runtime
             pendingVersion &+= 1
         }
+    }
+
+    /// Main thread. The parameters that have automation lanes now (others use the patch).
+    func setAutomated(_ ids: Set<String>) {
+        lock.withLock {
+            for a in QSAuto.allCases { pendingAutomated[a.rawValue] = ids.contains(a.id) }
+            automatedVersion &+= 1
+        }
+    }
+
+    /// Audio thread (the automation plan, before the block renders): a lane's value.
+    func setAutomatedValue(_ id: String, _ value: Double) {
+        guard let a = QSAuto.byID[id], value.isFinite else { return }
+        if autoValues[a.rawValue] != value { autoValues[a.rawValue] = value; autoDirty = true }
     }
 
     /// Main thread. Every voice stops at the next block.
@@ -524,12 +664,25 @@ final class QuickSamplerEngine: StockInstrument {
         for i in 0..<n { block.left[i] = 0; block.right[i] = 0 }
         if lock.tryLock() {
             if pendingVersion != version {
-                params = pendingParams
+                baseParams = pendingParams
                 runtime = pendingRuntime
                 version = pendingVersion
+                autoDirty = true
+            }
+            if automatedVersion != automatedSeen {
+                for i in 0..<automated.count { automated[i] = pendingAutomated[i] }
+                automatedSeen = automatedVersion
+                autoDirty = true
             }
             if panicRequested { panicRequested = false; allNotesOff() }
             lock.unlock()
+        }
+        if autoDirty {
+            autoDirty = false
+            params = baseParams
+            for i in 0..<automated.count where automated[i] && !autoValues[i].isNaN {
+                if let a = QSAuto(rawValue: i) { params.apply(a, autoValues[i]) }
+            }
         }
         var done = 0
         var e = 0
