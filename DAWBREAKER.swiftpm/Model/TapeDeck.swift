@@ -153,6 +153,8 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var pending: (url: URL, thread: Bool, then: (() -> Void)?)?
     private var pendingDub: (format: DubFormat, completion: (URL?) -> Void)?
     private var playWhenReady = false
+    /// Work waiting for the tape that is rendering to finish (deleting the project on the deck).
+    private var afterThreading: [() -> Void] = []
     /// Last frame the meters read, so each display tick measures exactly what played since.
     private var meterFrame: Int64 = 0
 
@@ -296,6 +298,11 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     /// After threading ends: switch to a project chosen meanwhile, run a waiting dub, start playing.
     private func settle() {
+        if !afterThreading.isEmpty {
+            let work = afterThreading
+            afterThreading = []
+            work.forEach { $0() }
+        }
         if let p = pending {
             pending = nil
             playWhenReady = false
@@ -322,6 +329,49 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         position.seconds = 0
         position.duration = 0
         meterFrame = 0
+    }
+
+    // MARK: Deleting a project
+
+    /// Runs `work` now, or as soon as the tape that is rendering is finished (the engine belongs
+    /// to the render until then).
+    func whenIdle(note: String? = nil, _ work: @escaping () -> Void) {
+        if isThreading {
+            afterThreading.append(work)
+            if let note { say(note) }
+        } else {
+            work()
+        }
+    }
+
+    /// Takes the tape off the deck: stops it, forgets its project and drops any dub or switch
+    /// that was waiting for it. The deck shows NO TAPE until another project is threaded.
+    func eject() {
+        unloadTape()
+        projectURL = nil
+        tapeKey = nil
+        pending = nil
+        playWhenReady = false
+        if let d = pendingDub { pendingDub = nil; d.completion(nil) }
+        status = .unloaded
+    }
+
+    /// A project was deleted: a switch waiting to go to it is dropped, and every cached tape
+    /// of it (any fingerprint, plus a half-written render) is removed from Caches/Tapes.
+    func forget(projectAt url: URL, id: UUID) {
+        if let p = pending, p.url.standardizedFileURL == url.standardizedFileURL {
+            pending = nil
+            if let d = pendingDub { pendingDub = nil; d.completion(nil) }
+        }
+        removeTapes(for: id)
+    }
+
+    /// Every cached tape of the project with this id.
+    func removeTapes(for id: UUID) {
+        let items = (try? FileManager.default.contentsOfDirectory(at: tapesFolder, includingPropertiesForKeys: nil)) ?? []
+        for u in items where u.lastPathComponent.hasPrefix(id.uuidString) {
+            try? FileManager.default.removeItem(at: u)
+        }
     }
 
     private func removeOldTapes(for id: UUID, keeping: URL) {

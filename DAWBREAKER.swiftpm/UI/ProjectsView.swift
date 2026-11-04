@@ -6,7 +6,8 @@ import UniformTypeIdentifiers
 // MARK: - PROJECTS (the reel-to-reel project menu)
 //
 // Left: every saved project as a tape (name, BPM · key, last edited), search and sort, ⋯ menu
-// (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE. Right: the deck. Tapping a tape loads
+// (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE. Swipe a tape left to show its DELETE key
+// (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape loads
 // that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
 // (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
 // the counter is its position, the reels turn while it plays. DUB exports the tape (WAV, AIFF,
@@ -38,6 +39,15 @@ struct ProjectsView: View {
     @State private var renameTarget: ProjectSummary? = nil
     @State private var renameText = ""
     @State private var deleteTarget: ProjectSummary? = nil
+    /// Swipe to delete: the tape showing its DELETE key, the one under the finger and how far
+    /// it is pulled, and the width of a card (the row's frame, so nothing is drawn over it).
+    @State private var swipedURL: URL? = nil
+    @State private var swipeURL: URL? = nil
+    @State private var swipeStart: CGFloat = 0
+    @State private var swipeReveal: CGFloat = 0
+    @State private var cardWidth: CGFloat = 0
+    private static let deleteKeyWidth: CGFloat = 104
+    private static let fullSwipe: CGFloat = 220
     @State private var showImporter = false
     @State private var dubbedFile: DubbedFile? = nil
 
@@ -80,11 +90,11 @@ struct ProjectsView: View {
         }
         .confirmationDialog("Delete \(deleteTarget?.name ?? "")?", isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }), titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                if let t = deleteTarget { session.store.delete(t.url); reload() }
+                if let t = deleteTarget { delete(t) }
                 deleteTarget = nil
             }
-            Button("Cancel", role: .cancel) { deleteTarget = nil }
-        } message: { Text("The project file is removed from this iPad. Audio takes stay in the Audio folder.") }
+            Button("Cancel", role: .cancel) { deleteTarget = nil; closeSwipe() }
+        } message: { Text(deleteMessage) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType(filenameExtension: "dawbreaker") ?? .json, .json]) { result in
             if case .success(let url) = result, let imported = try? session.store.importProject(from: url) {
                 reload(); load(imported)
@@ -149,9 +159,15 @@ struct ProjectsView: View {
                         Text(summaries.isEmpty ? "No saved tapes yet. Make one with NEW TAPE." : "No tape matches “\(query)”.")
                             .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).padding(.top, 30)
                     }
-                    ForEach(shown) { s in tapeCard(s) }
+                    ForEach(shown) { s in swipeRow(s) }
                 }
             }
+            // The list's own width (not its content's), so a card follows the panel on rotation.
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { cardWidth = g.size.width }
+                    .onChange(of: g.size.width) { cardWidth = $0 }
+            })
             Button { newTape() } label: {
                 HStack(spacing: 18) {
                     Image(systemName: "plus").font(.system(size: 26, weight: .medium))
@@ -199,8 +215,90 @@ struct ProjectsView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.accent : Color.black, lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { open(s.url) }
-        .onTapGesture { load(s.url) }
+        .onTapGesture(count: 2) { closeSwipe(); open(s.url) }
+        .onTapGesture {
+            if swipedURL != nil { closeSwipe(); return }       // a tap closes an open DELETE key first
+            load(s.url)
+        }
+    }
+
+    // MARK: Swipe to delete
+
+    /// The card and its DELETE key side by side in a row as wide as the card. Swiping left moves
+    /// the pair left by layout (negative leading padding), so the key comes in from the right
+    /// edge beside the card, never on top of it, and the ⋯ menu still opens where it is drawn.
+    @ViewBuilder private func swipeRow(_ s: ProjectSummary) -> some View {
+        if cardWidth > 0 {
+            let reveal = swipeURL == s.url ? swipeReveal : (swipedURL == s.url ? Self.deleteKeyWidth : 0)
+            HStack(spacing: 8) {
+                tapeCard(s).frame(width: cardWidth)
+                deleteKey(s, armed: reveal >= Self.fullSwipe).frame(width: max(Self.deleteKeyWidth - 8, reveal - 8))
+            }
+            .padding(.leading, -reveal)
+            .frame(width: cardWidth, alignment: .leading)
+            .clipped()
+            .contentShape(Rectangle())
+            .simultaneousGesture(swipe(s))
+        } else {
+            tapeCard(s)
+        }
+    }
+
+    private func deleteKey(_ s: ProjectSummary, armed: Bool) -> some View {
+        Button { deleteTarget = s } label: {
+            VStack(spacing: 6) {
+                Image(systemName: "trash").font(.system(size: 24, weight: .semibold))
+                Text("DELETE").font(.system(size: 13, weight: .bold)).kerning(1)
+            }
+            .foregroundStyle(Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 6).fill(armed ? Hardware.ledRed : Hardware.ledRed.opacity(0.8)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Delete \(s.name)")
+    }
+
+    /// Horizontal drags only (a mostly vertical drag is left to the list's scrolling).
+    private func swipe(_ s: ProjectSummary) -> some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { v in
+                let dx = v.translation.width, dy = v.translation.height
+                if swipeURL != s.url {
+                    guard abs(dx) > abs(dy) * 1.5 else { return }
+                    swipeStart = swipedURL == s.url ? Self.deleteKeyWidth : 0
+                    if swipedURL != s.url { swipedURL = nil }
+                    swipeURL = s.url
+                }
+                swipeReveal = min(max(0, swipeStart - dx), max(Self.fullSwipe + 40, cardWidth - 60))
+            }
+            .onEnded { _ in
+                guard swipeURL == s.url else { return }
+                let reveal = swipeReveal
+                withAnimation(.easeOut(duration: 0.18)) {
+                    swipeURL = nil
+                    swipedURL = reveal > Self.deleteKeyWidth / 2 ? s.url : nil
+                }
+                if reveal >= Self.fullSwipe { deleteTarget = s }   // all the way: ask now
+            }
+    }
+
+    private func closeSwipe() {
+        guard swipedURL != nil || swipeURL != nil else { return }
+        withAnimation(.easeOut(duration: 0.18)) { swipedURL = nil; swipeURL = nil }
+    }
+
+    private var deleteMessage: String {
+        guard let t = deleteTarget else { return "" }
+        let onDeck = loadedURL?.standardizedFileURL == t.url.standardizedFileURL
+            || session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
+        var text = "The project file, its autosave and its cached tape are removed from this iPad. This can't be undone. Audio takes stay in the Audio folder."
+        if onDeck {
+            let others = summaries.filter { $0.url.standardizedFileURL != t.url.standardizedFileURL }
+            let next = others.max { ($0.modified ?? .distantPast) < ($1.modified ?? .distantPast) }
+            text += next.map { " It is the tape on the deck: the deck ejects it and \($0.name) opens." }
+                ?? " It is the tape on the deck and the last project: the deck ejects it and a new Untitled project opens."
+        }
+        return text
     }
 
     // MARK: Deck
@@ -381,6 +479,25 @@ struct ProjectsView: View {
         reload()
         loadedURL = session.store.url(for: session.project)
         deck.threadCurrent()
+    }
+
+    /// Delete (after the confirmation). The project on the deck waits for a tape still rendering.
+    private func delete(_ t: ProjectSummary) {
+        swipedURL = nil
+        swipeURL = nil
+        let isOpen = session.store.url(for: session.project).standardizedFileURL == t.url.standardizedFileURL
+        let work: () -> Void = {
+            let now = session.deleteProject(at: t.url)
+            reload()
+            if isOpen {
+                loadedURL = now
+                deck.threadCurrent()
+            } else if loadedURL?.standardizedFileURL == t.url.standardizedFileURL {
+                loadedURL = session.store.url(for: session.project)
+            }
+            session.flash("DELETED \(t.name.uppercased())")
+        }
+        if isOpen { deck.whenIdle(note: "DELETING AFTER THE TAPE IS THREADED", work) } else { work() }
     }
 
     private func rename() {

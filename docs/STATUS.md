@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## PROJECTS: swipe a tape to delete it (2026-11-04, Tyrone)
+
+- Tyrone: "in the projects window, please add swipe to delete on a project to delete a project".
+- **Swipe left on a tape** in the PROJECTS list and a red **DELETE** key comes in from the right edge, beside the card. Let go past halfway and it stays open; tap DELETE to delete. Swipe all the way (about 220 pt) and the confirmation opens straight away. Tapping any card, or swiping it back, closes the key. A mostly vertical drag still scrolls the list. Only one tape shows its key at a time. The ⋯ menu's Delete… still works as before.
+- **Always asks first:** "Delete <name>?" with Delete / Cancel. It says what goes (the project file, its autosave and its cached tape) and that it can't be undone. Audio takes stay in the Audio folder, because duplicated projects can share them.
+- **What is removed** (`Session.deleteProject`, `ProjectStore.deleteProject`, `TapeDeck.forget`): the `.dawbreaker` file, its autosave (so the recovery prompt never brings it back), and every cached deck tape of that project in Caches/Tapes, under any fingerprint. A deck switch or dub that was waiting to go to that project is dropped.
+- **Deleting the tape on the deck** (the open project): the deck stops and ejects it (NO TAPE), the pending autosave is cancelled, the files go, then the newest other project opens and is threaded onto the deck. The dialog names the project that will open. If it was the last project, a new empty Untitled project is made, saved and put on the deck. If that tape is still rendering, the delete waits for the render to finish (the deck says DELETING AFTER THE TAPE IS THREADED) and then happens.
+- **No overlays:** the card and its DELETE key sit side by side in a row as wide as the card. The swipe moves the pair by layout (negative leading padding), not by an offset, and the row is clipped with `.contentShape(Rectangle())`, so the hidden key takes no touches and the ⋯ menu still opens where it is drawn. The confirmation is the system dialog, as before.
+- Self-tests (R TAPE): deleting a closed project removes its file and cached tape and leaves the open project open; deleting the open project removes its file, autosave and tape, ejects the deck and opens the newest other project; deleting the last project leaves one new Untitled project. The app was not compiled here (no Xcode). Manual check: on the iPad, swipe a tape left, check the key sits beside the card, cancel, then swipe again and delete the tape that is on the deck.
+
 ## Quick Sampler: undo and automation (2026-11-04, Tyrone)
 
 - Tyrone's rule is that nothing is left as "not built", so the two gaps from the Quick Sampler entry below are now built.

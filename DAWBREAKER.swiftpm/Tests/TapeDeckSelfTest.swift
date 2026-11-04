@@ -7,6 +7,8 @@ import Foundation
 // The VU needles' envelope measures the right levels per side, a span shorter than a window
 // still reads, the tape fingerprint changes on an edit (not a rename), an empty song is a
 // BLANK TAPE, and DUB's FLAC encodes a WAV that reads back with the same length and level.
+// Deleting a project (swipe to delete) removes its file, autosave and cached tapes; deleting the
+// open one ejects the deck and opens the newest other project, or a new Untitled after the last.
 
 @MainActor extension SelfTest {
     static func tapeDeckRegressions(_ check: (Bool, String) -> Void) {
@@ -50,6 +52,40 @@ import Foundation
         check(s.tapeDeck.status == .blank, "R TAPE: a song with no regions must be a BLANK TAPE, not a silent one")
         s.tapeDeck.play()
         check(!s.tapeDeck.playing && s.tapeDeck.message != nil, "R TAPE: Play on a blank tape must say so instead of running silently")
+
+        // Deleting projects.
+        func make(_ name: String) -> (url: URL, id: UUID) {
+            s.newProject(); s.renameProject(name); s.save()
+            return (s.store.url(for: s.project), s.project.id)
+        }
+        let fm = FileManager.default
+        let a = make("Delete A"), b = make("Delete B"), c = make("Delete C")
+        try? fm.createDirectory(at: s.tapeDeck.tapesFolder, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: s.store.autosaveFolder, withIntermediateDirectories: true)
+        let cTape = s.tapeDeck.tapesFolder.appendingPathComponent("\(c.id.uuidString)-abc.wav")
+        let cAuto = s.store.autosaveFolder.appendingPathComponent("\(c.id.uuidString).dawbreaker")
+        fm.createFile(atPath: cTape.path, contents: Data([0]))
+        fm.createFile(atPath: cAuto.path, contents: Data([0]))
+        let aTape = s.tapeDeck.tapesFolder.appendingPathComponent("\(a.id.uuidString)-abc.wav")
+        fm.createFile(atPath: aTape.path, contents: Data([0]))
+        // A closed project: its file and tape go, the open project stays.
+        s.deleteProject(at: a.url)
+        check(!fm.fileExists(atPath: a.url.path) && !fm.fileExists(atPath: aTape.path),
+              "R TAPE: deleting a project must remove its file and its cached tape")
+        check(s.project.id == c.id, "R TAPE: deleting a closed project must leave the open one open")
+        // The open project (on the deck): ejected, file + autosave + tape gone, the newest other opens.
+        let after = s.deleteProject(at: c.url)
+        check(!fm.fileExists(atPath: c.url.path) && !fm.fileExists(atPath: cTape.path) && !fm.fileExists(atPath: cAuto.path),
+              "R TAPE: deleting the open project must remove its file, its autosave and its tape")
+        check(s.project.id == b.id && after.standardizedFileURL == b.url.standardizedFileURL,
+              "R TAPE: deleting the open project must open the newest other project")
+        check(s.tapeDeck.status == .unloaded && s.tapeDeck.projectURL == nil,
+              "R TAPE: deleting the tape on the deck must eject it")
+        // The last project: a new empty Untitled is made and saved.
+        s.deleteProject(at: b.url)
+        check(!fm.fileExists(atPath: b.url.path) && s.project.name == "Untitled" && s.project.tracks.isEmpty
+              && s.store.listProjects().count == 1,
+              "R TAPE: deleting the last project must leave one new Untitled project")
 
         // DUB formats.
         check(DubFormat.allCases.contains(.flac) && DubFormat.flac.isSupported && DubFormat.flac.fileSuffix == ".flac",

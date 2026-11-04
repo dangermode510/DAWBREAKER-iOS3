@@ -60,6 +60,21 @@ final class ProjectStore {
 
     func delete(_ url: URL) { try? FileManager.default.removeItem(at: url) }
 
+    /// Deletes a project for good: its file and its autosave, so the recovery prompt never
+    /// brings it back. Audio takes stay in the Audio folder (other projects can use them).
+    func deleteProject(_ url: URL, id: UUID?) {
+        try? FileManager.default.removeItem(at: url)
+        if let id {
+            try? FileManager.default.removeItem(at: autosaveFolder.appendingPathComponent("\(id.uuidString).dawbreaker"))
+        }
+    }
+
+    /// Drops an autosave that has not been written yet (the project it holds is being deleted).
+    func cancelAutosave() {
+        autosaveWork?.cancel()
+        autosaveWork = nil
+    }
+
     /// Renames the project inside the file and the file itself.
     func rename(_ url: URL, to name: String) throws -> URL {
         var p = try load(url)

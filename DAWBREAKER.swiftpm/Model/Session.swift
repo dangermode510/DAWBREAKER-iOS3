@@ -3401,6 +3401,34 @@ final class Session: ObservableObject {
         openRackChannelID = nil
     }
 
+    /// Deletes a saved project: its file, its autosave and every cached deck tape of it.
+    /// Deleting the project that is open (on the deck) first ejects its tape and opens the
+    /// newest other project, or a new empty "Untitled" when it was the last one, so nothing
+    /// saves the deleted project back. Returns the file of the project open afterwards.
+    @discardableResult
+    func deleteProject(at url: URL) -> URL {
+        let target = url.standardizedFileURL
+        let doomedID = (try? store.load(url))?.id
+        let isOpen = store.url(for: project).standardizedFileURL == target
+        if isOpen {
+            store.cancelAutosave()
+            tapeDeck.eject()
+            stop()
+            store.deleteProject(url, id: doomedID ?? project.id)
+            if let next = store.listProjects().first(where: { $0.standardizedFileURL != target }) {
+                open(next)
+                engine.post(.returnToStart)
+            } else {
+                newProject()                  // Project.new() is named "Untitled"
+                save()
+            }
+        } else {
+            store.deleteProject(url, id: doomedID)
+        }
+        if let doomedID { tapeDeck.forget(projectAt: url, id: doomedID) }
+        return store.url(for: project)
+    }
+
     func acceptRecovery() {
         guard let p = recoveryOffer else { return }
         recoveryOffer = nil
