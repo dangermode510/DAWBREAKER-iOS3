@@ -17,9 +17,10 @@ import Foundation
 // snapped to the editor's own grid (`AudioEditorModel.snap`, default Line = follows zoom).
 
 enum AudioEditorTool: String, CaseIterable {
-    case trim = "Trim", loop = "Loop", split = "Split", stretch = "Stretch", copy = "Copy"
+    case trim = "Trim", loop = "Loop", split = "Split", stretch = "Stretch", copy = "Copy", fade = "Fade"
     var symbol: String {
         switch self {
+        case .fade: return "chart.line.downtrend.xyaxis"
         case .trim: return "arrow.right.to.line.compact"
         case .loop: return "arrow.triangle.2.circlepath"
         case .split: return "scissors"
@@ -29,12 +30,49 @@ enum AudioEditorTool: String, CaseIterable {
     }
 }
 
+extension AudioEditorTool {
+    /// The same tool in the tool pie: Trim is the editor's Pointer (move and trim), Split is the
+    /// Scissors. Select mode is the pie's Marquee (AudioEditorModel.pieTool).
+    var editTool: EditTool {
+        switch self {
+        case .trim: return .pointer
+        case .split: return .scissors
+        case .loop: return .loop
+        case .stretch: return .stretch
+        case .copy: return .copy
+        case .fade: return .fade
+        }
+    }
+    /// The audio editor tool for a pie slice (nil for Marquee, which is Select mode, and Pencil).
+    init?(_ t: EditTool) {
+        switch t {
+        case .pointer: self = .trim
+        case .scissors: self = .split
+        case .loop: self = .loop
+        case .stretch: self = .stretch
+        case .copy: self = .copy
+        case .fade: self = .fade
+        case .marquee, .pencil, .stamp: return nil
+        }
+    }
+}
+
 final class AudioEditorModel: ObservableObject {
-    /// The tool in the tool row (Trim is the primary tool).
-    @Published var tool: AudioEditorTool = .trim
+    /// The tool in the tool row (Trim is the primary tool). The pointer takes its shape.
+    @Published var tool: AudioEditorTool = .trim { didSet { if tool != oldValue { ToolCursor.refresh() } } }
     /// Select mode: the toolbar shows Selection / Functions / Cut / Copy / Paste / Delete and
     /// taps toggle regions in the selection; a drag draws a time range.
-    @Published var selectMode = false
+    @Published var selectMode = false { didSet { if selectMode != oldValue { ToolCursor.refresh() } } }
+
+    /// The editor's tool as a pie slice: Select mode is the Marquee.
+    var pieTool: EditTool { selectMode ? .marquee : tool.editTool }
+    /// A pick in the tool pie: Marquee enters Select mode, any other tool leaves it.
+    func setPieTool(_ t: EditTool) {
+        if t == .marquee { selectMode = true; return }
+        guard let a = AudioEditorTool(t) else { return }
+        selectMode = false; range = nil
+        tool = a
+    }
     @Published var selection: Set<UUID> = []
     /// A time range drawn in Select mode (song beats); Cut / Copy / Delete act on it first.
     @Published var range: ClosedRange<Double>? = nil

@@ -77,6 +77,7 @@ struct PianoRollView: View {
                             .popover(isPresented: $showVelocity) { velocityPopover(track: track, region: region).paletteScene() }
                             .onContinuousHover(coordinateSpace: .global) { phase in
                                 if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
+                                else { session.pointerLeft(.pianoRoll) }
                             }
                     }
                     // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
@@ -284,15 +285,15 @@ struct PianoRollView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
     }
 
-    /// The piano roll's tools, in the header like Logic's: tap one to make it the tool a touch or
-    /// click uses (the same as picking it in the two-finger touch-and-hold bubble; POINTER goes
-    /// back to normal). The ⌘ tool is picked separately in the ⌘ bubble and is marked with ⌘.
+    /// The piano roll's tools, in the header like Logic's: tap one to make it the pointer (the
+    /// same as picking it in the tool pie; POINTER goes back to normal). While the Pointer is on,
+    /// the ⌘-click alternate (the last tool picked) is marked with ⌘.
     private var rollTools: some View {
         HStack(spacing: 2) {
             ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
-                let on = session.rollTouchTool == t
-                let isCmd = session.rollCmdTool == t
-                Button { session.rollTouchTool = t } label: {
+                let on = session.rollTool == t
+                let isCmd = session.rollTool == .pointer && session.rollCmdTool == t
+                Button { session.setTool(t, window: .pianoRoll) } label: {
                     HStack(spacing: 4) {
                         Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                         if t == .pointer { Text("Pointer").font(.system(size: 12, weight: .medium)) }

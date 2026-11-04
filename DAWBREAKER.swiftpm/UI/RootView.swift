@@ -176,6 +176,9 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.12), value: session.toolBubble)
         .background(ShortcutLayer(showSettings: $showSettings, showOpen: $showOpen))
+        // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
+        // that hooks the window's pointer, drawing nothing and taking no touches.
+        .background(ToolCursorHost(session: session))
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {
@@ -725,18 +728,17 @@ struct ToolPieLayer: View {
     }
 }
 
-/// The pie itself: one slice per tool with its icon and name; the current tool has an accent
-/// ring, the slice being pointed at is filled with the accent. Tap / click a slice, or drag a
-/// finger onto one and lift, to pick it; the centre closes the pie.
+/// The pie itself: one slice per tool with its icon and name; the window's pointer tool has an
+/// accent ring, the slice being pointed at is filled with the accent. Tap / click a slice, or
+/// drag a finger onto one and lift, to pick it (it becomes the pointer); the centre closes the pie.
 struct ToolPieView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let bubble: Session.ToolBubble
     let tools: [EditTool]
     @EnvironmentObject var session: Session
 
-    private var current: EditTool {
-        bubble.touch ? (bubble.window == .tracks ? session.tracksTouchTool : session.rollTouchTool) : session.cmdTool(bubble.window)
-    }
+    /// The window's pointer tool (ringed in the pie).
+    private var current: EditTool { session.tool(bubble.window) }
 
     var body: some View {
         let R = ToolPieGeometry.outerRadius
@@ -757,7 +759,8 @@ struct ToolPieView: View {
                         Text(t.rawValue).font(.system(size: 7.5, weight: .bold)).kerning(0.4)
                             .lineLimit(1).minimumScaleFactor(0.7)
                     }
-                    .frame(width: 58)
+                    // Narrower when the pie has many slices (the audio editor's seven).
+                    .frame(width: min(58, 2 * .pi * ToolPieGeometry.iconRadius / CGFloat(max(n, 1)) - 4))
                     .foregroundStyle(on ? Hardware.accentInk : Hardware.textPrimary)
                     .position(x: R + ToolPieGeometry.iconRadius * CGFloat(cos(a)),
                               y: R + ToolPieGeometry.iconRadius * CGFloat(sin(a)))

@@ -662,22 +662,51 @@ enum SelfTest {
         check(ViewBar.height <= 28 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
               "R GLYPH KEYS: the window buttons bar must be 28 pt or less and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
 
-        // Tools: Pointer by default; ⌘ held = the window's ⌘ tool; bubble picks; touch picks stay on.
-        check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer, "R TOOLS: the Pointer must be the default tool")
+        // Tools (Tyrone, 2026-11-04): the tool picked in the pie becomes the pointer and stays on
+        // until Pointer is picked; ⌘ held flips to the alternate for one click.
+        check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer && s.activeTool(.audioEditor) == .pointer,
+              "R TOOLS: the Pointer must be the default tool")
         s.setCmdHeld(true)
-        check(s.activeTool(.tracks) == .marquee && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held must give each window its own ⌘ tool")
+        check(s.activeTool(.tracks) == .marquee && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.pickTool(.scissors)
-        check(s.tracksCmdTool == .scissors && s.rollCmdTool == .pencil, "R TOOLS: a bubble pick must change only that window's ⌘ tool")
+        check(s.tracksTool == .scissors && s.rollTool == .pointer && s.toolBubble == nil,
+              "R TOOLS: a pie pick must make that window's pointer the tool (and only that window's)")
+        check(s.activeTool(.tracks) == .pointer, "R TOOLS: ⌘ held with a tool on must flip back to the Pointer")
         s.setCmdHeld(false)
-        check(s.activeTool(.tracks) == .pointer, "R TOOLS: letting go of ⌘ must return to the Pointer")
+        check(s.activeTool(.tracks) == .scissors, "R TOOLS: letting go of ⌘ must leave the picked tool as the pointer")
+        check(ToolCursorShape.path(.scissors) != nil && ToolCursorShape.path(.pointer) == nil,
+              "R TOOLS: the pointer must take the Scissors' shape (and keep the system pointer for Pointer)")
+        check(EditTool.allCases.filter { $0 != .pointer }.allSatisfy { t in
+                  ToolCursorShape.polygons(t).allSatisfy { ToolCursorShape.signedArea(ToolCursorShape.clockwise($0)) > 0 } },
+              "R TOOLS: every tool's pointer shape must be wound one way so its pieces fill as one")
+        s.trackTool = .loop
+        check(s.tracksTool == .pointer, "R TOOLS: a Tracks toolbar mode must hand the pointer back from a pie tool")
+        s.trackTool = .pointer
         s.showTouchToolBubble(.pianoRoll, at: .zero)
         s.pickTool(.marquee)
-        check(s.activeTool(.pianoRoll) == .marquee && s.toolBubble == nil, "R TOOLS: a touch-bubble pick must stay on for touch")
+        check(s.activeTool(.pianoRoll) == .marquee && s.toolBubble == nil, "R TOOLS: a touch-pie pick must stay on")
         s.showTouchToolBubble(.pianoRoll, at: .zero)
         s.pickTool(.pointer)
-        check(s.activeTool(.pianoRoll) == .pointer, "R TOOLS: picking Pointer in the touch bubble must go back to normal")
-        s.tracksCmdTool = .marquee
+        check(s.activeTool(.pianoRoll) == .pointer && s.rollCmdTool == .marquee,
+              "R TOOLS: picking Pointer must go back to normal and keep the last tool as the ⌘ alternate")
+        // The audio editor's pie: Pointer = Trim, Marquee = Select mode, Scissors = Split, Fade.
+        s.showTouchToolBubble(.audioEditor, at: .zero)
+        s.pickTool(.scissors)
+        check(s.audioEditor.tool == .split && !s.audioEditor.selectMode && s.activeTool(.audioEditor) == .scissors,
+              "R TOOLS: Scissors from the pie must be the audio editor's Split tool")
+        s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
+        s.pickTool(.marquee)
+        check(s.audioEditor.selectMode && s.activeTool(.audioEditor) == .marquee, "R TOOLS: Marquee from the pie must enter the audio editor's Select mode")
+        s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
+        s.pickTool(.fade)
+        check(s.audioEditor.tool == .fade && !s.audioEditor.selectMode, "R TOOLS: Fade from the pie must be the audio editor's Fade tool")
+        s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
+        s.pickTool(.pencil)
+        check(s.audioEditor.tool == .fade && s.toolBubble != nil, "R TOOLS: the audio editor has no Pencil to pick")
+        s.pickTool(.pointer)
+        check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer, "R TOOLS: Pointer must put the audio editor back on Trim")
+        check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
 
         // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌘ picks it.
         check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1
@@ -687,12 +716,13 @@ enum SelfTest {
               && ToolPieGeometry.slice(dx: 0, dy: -400, count: 4) == 0,
               "R TOOLS: the pie's centre picks nothing; a reach limit applies only to touch")
         check(ToolPieGeometry.slice(dx: 50, dy: 40, count: 3) == 1 && ToolPieGeometry.slice(dx: -50, dy: 40, count: 3) == 2,
-              "R TOOLS: the piano roll's three-slice pie must split the circle in thirds")
+              "R TOOLS: a three-slice pie must split the circle in thirds")
         let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
         check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
-        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.marquee, .pencil, .scissors, .fade]
-              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors, .stamp],
-              "R TOOLS: the pie must show each window's tools (Pointer first in the touch pie; Stamp Chord in the piano roll only)")
+        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .marquee, .pencil, .scissors, .fade]
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors, .stamp]
+              && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools.first == .pointer,
+              "R TOOLS: the pie must show each window's tools, Pointer first (Stamp Chord in the piano roll only)")
         // Stamp Chord (Tyrone, 2026-11-04): CPTP's chord list, rooted on the tapped row.
         let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }
         check(StampChord.groups.count == 7 && stampNames.count == 41 && Set(stampNames).count == 41
@@ -714,27 +744,30 @@ enum SelfTest {
         let stamped = StampChord.major.notes(root: 60, start: 2, length: StampChord.length(snap: 0.25), velocity: 90, key: cMaj, voicing: .close)
         check(stamped.count == 3 && stamped.allSatisfy { $0.startBeats == 2 && $0.lengthBeats == 1 && $0.velocity == 90 },
               "R STAMP: a stamp's notes must start together on the snap, at least a beat long, at the roll's velocity")
-        let toolBefore = s.rollTouchTool
+        let toolBefore = s.rollTool, cmdBefore = s.rollCmdTool
         s.pickStampChord(StampChord.groups[1].chords[2])
-        check(s.stampChord.name == "Dominant 7th" && s.rollTouchTool == .stamp && s.activeTool(.pianoRoll) == .stamp,
+        check(s.stampChord.name == "Dominant 7th" && s.rollTool == .stamp && s.activeTool(.pianoRoll) == .stamp,
               "R STAMP: picking a chord in the roll's menu must turn the Stamp tool on")
-        s.rollTouchTool = toolBefore; s.stampChord = .major
+        s.rollTool = toolBefore; s.rollCmdTool = cmdBefore; s.stampChord = .major
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.toolPieHover = .scissors
         s.setCmdHeld(false)
-        check(s.rollCmdTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil, "R TOOLS: letting go of ⌘ must pick the slice pointed at and close the pie")
+        check(s.rollTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil, "R TOOLS: letting go of ⌘ must pick the slice pointed at, make it the pointer and close the pie")
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.setCmdHeld(false)
-        check(s.rollCmdTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the tool")
+        check(s.rollTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the tool")
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.pickTool(.fade)
-        check(s.rollCmdTool == .scissors && s.toolBubble != nil, "R TOOLS: a tool the window doesn't offer must not be picked")
+        check(s.rollTool == .scissors && s.toolBubble != nil, "R TOOLS: a tool the window doesn't offer must not be picked")
         s.pickTool(.pencil)
-        check(s.rollCmdTool == .pencil && s.toolBubble == nil, "R TOOLS: a click on a slice must pick it and close the pie")
+        check(s.rollTool == .pencil && s.toolBubble == nil, "R TOOLS: a click on a slice must pick it and close the pie")
         s.setCmdHeld(false)
+        // Put every window back on the Pointer for the tests below.
+        s.setTool(.pointer, window: .tracks); s.setTool(.pointer, window: .pianoRoll); s.setTool(.pointer, window: .audioEditor)
+        s.tracksCmdTool = .marquee; s.rollCmdTool = .pencil
 
         // Marquee double-click, Option-drag copy, Pencil region, Fade, Scissors on notes.
         var tt = Track(name: "TT", kind: .audio)

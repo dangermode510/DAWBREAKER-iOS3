@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## The tool picked in the pie becomes the pointer (2026-11-04, Tyrone)
+
+- Hold ⌘ (or touch and hold with two fingers) over the Tracks area, the piano roll or the audio editor and pick a tool in the pie: that tool now becomes the pointer and stays on until you pick Pointer again. Before, a ⌘ pick only worked while ⌘ stayed held.
+- **The pointer shows the tool.** Over the window, the trackpad / mouse pointer takes the tool's shape: a crosshair for Marquee, a pencil, scissors, a fade ramp, and in the audio editor a loop arrow, a stretch arrow and a plus for Copy. The Pointer tool keeps the normal system pointer, and so does the pie itself while it is open. This is done with one iPadOS pointer interaction on the app's window (`UI/ToolCursor.swift`). It is not a view drawn over the screen, so there is no overlay and nothing that takes touches.
+- **Every tool works where you click.** In the Tracks area, Scissors cuts MIDI and audio regions where you click (hold and slide to place the cut), Pencil draws a region, Marquee selects a time range and Fade drags fades. In the piano roll, Scissors cuts the note you click, Pencil draws notes and Marquee selects a range. In the audio editor, Pointer is Trim, Marquee is Select mode, Scissors is Split, and Loop, Stretch and Copy are its own tools.
+- **New in the audio editor:** a ⌘ / two-finger tool pie (it had none), and a **Fade** tool (also in its tool row). Drag in a region's left half to set its fade-in, the right half for its fade-out, on the editor's snap, with one undo step per drag.
+- **⌘ held** flips to the alternate tool for one click, like Logic's ⌘-click tool: the last tool you picked while the Pointer is on, or the Pointer while another tool is on. The pointer's shape follows.
+- Picking a Tracks toolbar mode (Loop, Split, Text) hands the pointer back to Pointer, and a pie pick sets the toolbar back to Trim, so the two never fight over what a click does. The piano roll's tool keys in its header do the same as the pie.
+- Self-tests (R TOOLS) updated: a pie pick sets only that window's pointer and stays after ⌘ is let go, ⌘ flips to the alternate, the audio editor's pie maps to Trim / Select / Split / Fade, every pointer shape is wound one way so it fills as one shape, and the Tracks toolbar hands the pointer back. The app was not compiled here (no Xcode), and the pointer shapes need a look on an iPad with a trackpad.
+
 ## Piano roll: Stamp Chord tool with a chord dropdown (2026-11-04, Tyrone)
 
 - Tyrone: "in cptp we have a stamp chord tool, we need to add the stamp chord button to the toolbar in the piano roll, and make the chord you select from a drop down menu … with all the chord types that are in cptp". CPTP's chord stamps were left out when the CPTP port was removed (see "Not carried over from CPTP" below); they are back, rebuilt on DAWBREAKER's own roll.

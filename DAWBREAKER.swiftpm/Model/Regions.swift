@@ -12,13 +12,17 @@ import Foundation
 enum RegionKind: String, Codable { case midi, audio }
 
 /// The Tracks Area's tool matrix (local toolbar above the lanes).
-/// The editing tools (Logic-style). The Pointer is always the primary tool; holding ⌘ turns
-/// the pointer into the window's ⌘ tool, picked from the bubble that appears while ⌘ is held
-/// (or, by touch, from the two-finger touch-and-hold bubble, where the pick stays on).
+/// The editing tools (Logic-style). A tool picked in the tool pie (⌘ held, or the two-finger
+/// touch-and-hold) becomes that window's pointer: the trackpad / mouse pointer takes its shape
+/// (UI/ToolCursor.swift) and every click or touch uses it until Pointer is picked again. Holding
+/// ⌘ flips to the alternate for one click: the last picked tool while the Pointer is on, the
+/// Pointer while another tool is on (Logic's ⌘-click tool).
 enum EditTool: String, CaseIterable {
     case pointer = "POINTER", marquee = "MARQUEE", pencil = "PENCIL", scissors = "SCISSORS", fade = "FADE"
     /// Piano roll only: Stamp Chord puts the chord picked in the roll's chord menu where you tap.
     case stamp = "STAMP"
+    /// Audio editor only: Loop, Stretch and Copy (its own tool row's tools).
+    case loop = "LOOP", stretch = "STRETCH", copy = "COPY"
     var symbol: String {
         switch self {
         case .pointer: return "cursorarrow"
@@ -27,15 +31,27 @@ enum EditTool: String, CaseIterable {
         case .scissors: return "scissors"
         case .fade: return "chart.line.downtrend.xyaxis"
         case .stamp: return "music.quarternote.3"
+        case .loop: return "arrow.triangle.2.circlepath"
+        case .stretch: return "arrow.left.and.right.square"
+        case .copy: return "doc.on.doc"
         }
     }
 }
 
 /// Which window a tool choice belongs to (each remembers its own).
-enum ToolWindow { case tracks, pianoRoll
-    /// The tools that window's bubble offers (Fade is for audio regions, so Tracks only; Stamp
-    /// Chord writes notes, so the piano roll only).
-    var cmdTools: [EditTool] { self == .tracks ? [.marquee, .pencil, .scissors, .fade] : [.marquee, .pencil, .scissors, .stamp] }
+enum ToolWindow { case tracks, pianoRoll, audioEditor
+    /// The tools that window's pie offers after the Pointer (Fade is for audio regions, so not
+    /// in the piano roll; Pencil draws MIDI, so not in the audio editor; Stamp Chord writes
+    /// notes, so the piano roll only).
+    var cmdTools: [EditTool] {
+        switch self {
+        case .tracks: return [.marquee, .pencil, .scissors, .fade]
+        case .pianoRoll: return [.marquee, .pencil, .scissors, .stamp]
+        case .audioEditor: return [.marquee, .scissors, .fade, .loop, .stretch, .copy]
+        }
+    }
+    /// Every slice of the pie, clockwise from the top: the Pointer, then the window's tools.
+    var pieTools: [EditTool] { [.pointer] + cmdTools }
 }
 
 /// A Marquee selection: a time range on one or more tracks (Tracks area), or a time range in

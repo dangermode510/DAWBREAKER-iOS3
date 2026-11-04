@@ -17,6 +17,9 @@ import UniformTypeIdentifiers
 //   Split           tap to cut there; hold and slide to place the cut, let go to cut
 //   Stretch         drag a region's end: its audio is time-stretched to the new length (pitch kept)
 //   Copy            drag a region: a copy lands where you let go
+//   Fade            drag in a region's left half: fade-in; right half: fade-out
+// Hold ⌘ (or touch and hold with two fingers) for the tool pie: the tool picked there becomes
+// the pointer (Pointer = Trim, Marquee = Select mode, Scissors = Split), shaped like the tool.
 //   Snap            the editor's own grid (Line follows the zoom: 1/16 → 1/32 as you zoom in)
 //   …               zoom, waveform zoom, follow playhead, amplitude scale
 //   ═               editor full screen (tap again to bring every window back)
@@ -376,7 +379,8 @@ struct AudioEditorView: View {
             }, onPan: { dx, _ in
                 if abs(dx) > 2, model.follow, session.engine.publishedTransport.playing { model.follow = false }
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
-            }, onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner))
+            }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
+               onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner))
             // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
             // zoom out, around the pointer; ⇧ zooms the waveform. The Tracks area's path.
             .simultaneousGesture(
@@ -391,6 +395,11 @@ struct AudioEditorView: View {
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
             .onContinuousHover { phase in
                 if case .active(let p) = phase { pointer = p } else { pointer = nil }
+            }
+            // Where the pointer is (global): it takes the tool's shape here, and ⌘ held opens the pie on it.
+            .onContinuousHover(coordinateSpace: .global) { phase in
+                if case .active(let p) = phase { session.pointerWindow = .audioEditor; session.pointerPoint = p }
+                else { session.pointerLeft(.audioEditor) }
             }
             .background(AEFollower(model: model, visibleBeats: Double(w) / model.pointsPerBeat))
             .onAppear { laneWidth = w }
@@ -499,7 +508,7 @@ private struct AELane: View {
     let height: CGFloat
     @EnvironmentObject var session: Session
 
-    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, range }
+    private enum Mode { case none, move, trimLeft, trimRight, loop, split, stretch, copy, fadeIn, fadeOut, range }
     @State private var mode: Mode = .none
     @State private var originals: [Region] = []
     @State private var target: Region? = nil
@@ -707,6 +716,11 @@ private struct AELane: View {
             guard let r = hit else { mode = .range; return }
             mode = .copy; originals = carried(r)
             if !model.selection.contains(r.id) { pick(r) }
+        case .fade:
+            // Fade: drag in the region's left half sets its fade-in, the right half its fade-out.
+            guard let r = hit else { mode = .range; return }
+            mode = g.startLocation.x < x(r.startBeats + r.lengthBeats / 2) ? .fadeIn : .fadeOut
+            originals = [r]; pick(r)
         }
     }
 
@@ -720,6 +734,8 @@ private struct AELane: View {
         case .loop: if let o = originals.first { session.audioLoop(o, trackID: track.id, rightTo: b, commit: false) }
         case .split, .stretch: previewBeat = session.audioSnap(b)
         case .copy: ghostDelta = d
+        case .fadeIn: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeIn: session.audioSnap(b) - o.startBeats, commit: false) }
+        case .fadeOut: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeOut: o.endBeats - session.audioSnap(b), commit: false) }
         case .range:
             let a = session.audioSnap(beat(g.startLocation.x)), e = session.audioSnap(b)
             model.range = a == e ? nil : min(a, e)...max(a, e)
@@ -738,6 +754,8 @@ private struct AELane: View {
         case .split: session.audioSplit(track.id, at: b)
         case .stretch: if let o = originals.first { session.audioStretch(o, trackID: track.id, toLength: session.audioSnap(b) - o.startBeats) }
         case .copy: session.audioCopyDrag(originals, trackID: track.id, by: d)
+        case .fadeIn: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeIn: session.audioSnap(b) - o.startBeats, commit: true) }
+        case .fadeOut: if let o = originals.first { session.setFade(o.id, trackID: track.id, fadeOut: o.endBeats - session.audioSnap(b), commit: true) }
         case .range:
             // Outside Select mode a range drawn on empty space selects the regions it touches.
             if !model.selectMode, let r = model.range {
