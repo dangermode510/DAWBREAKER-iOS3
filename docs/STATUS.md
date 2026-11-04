@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Pinch zoom in the piano roll and audio editor works like the arrangement (2026-11-04, Tyrone)
+
+- Ask (Tyrone): the two-finger squeeze / spread zoom in the Tracks area should also be in the piano roll and the audio editor, zooming the notes and clips, with the snap to grid changing with the zoom the same way the arrangement does.
+- **Zooms around your fingers:** in both editors a pinch now keeps the beat (and, zooming the rows, the pitch) under your fingers where it is, like the Tracks area. Before, the piano roll zoomed from its left edge and the audio editor from the middle, so what you pinched slid away.
+- **Trackpad / touchpad pinch:** goes through the same SwiftUI path the Tracks area uses (iPadOS gives trackpad pinches to it) and zooms around the pointer; ⇧-pinch zooms the rows (piano roll) or the waveform height (audio editor). ⌘/⌥-scroll zooms around the pointer too. A pinch that reaches both the UIKit and the SwiftUI recognizers zooms once (`PinchOwner`).
+- **Snap follows the zoom:** with Line (the audio editor's default, and the piano roll's Main → the arrangement's Line), the Snap readout walks Bar → 1/2 → 1/4 → 1/8 → 1/16 → 1/32 → 1/64 → 1/128 as you spread, and back as you pinch, and moves, trims, splits, new notes and Quantize land on it. The piano roll now zooms out as far as the Tracks area (2 pt per beat), so Line reaches Bar there as well. The audio editor's grid and snap readout now use the song's bar length (they assumed 4/4). Bar numbers in both rulers step 1, 2, 4, 8… as you zoom out, like the arrangement's.
+- **A pinch on a clip never edits it:** in the audio editor, if the first finger started moving, trimming or looping a clip (or drawing a range) before the second finger landed, that is taken back with no undo step and the selection is put back. The piano roll already did this.
+- Two-finger scrolling is unchanged in both editors (the roll's up / down through the pitches, sideways through time).
+- Files: `Editors/PianoRollView.swift` (`RollGestures` passes the anchor; `PinchOwner`), `Editors/AudioEditorView.swift`, `Model/AudioEditing.swift`, `Model/Snap.swift` (`ZoomAnchor`), `Model/Session.swift` (`cancelLiveEdit`).
+- Self-test (R EDITOR PINCH): zoom keeps the beat under the fingers, never scrolls before bar 1, the audio editor's Line snap walks Bar … 1/128 with zoom, uses the song's bar length, a fixed snap ignores zoom, the piano roll's zoom range reaches Bar and the finest line, one pinch never zooms twice. Manual check: open the piano roll, Snap on Main (arrangement on Line), spread two fingers over a note and watch it stay under your fingers while the Snap readout goes Bar → 1/2 → … → 1/128; draw and move a note at each step. Repeat in the audio editor (E on an audio track) over a clip, and with a trackpad pinch around the pointer. Not compiled here (no Xcode).
+
 ## PROJECTS: swipe a tape to delete it (2026-11-04, Tyrone)
 
 - Tyrone: "in the projects window, please add swipe to delete on a project to delete a project".

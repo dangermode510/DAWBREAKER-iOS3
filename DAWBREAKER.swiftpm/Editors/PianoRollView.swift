@@ -19,8 +19,10 @@ import UIKit.UIGestureRecognizerSubclass
 //   keyboard column       plays the track (through Scale Lock, recorded when armed)
 //   two-finger drag       scroll: up / down through the pitches, sideways through time (the
 //                         keyboard scrolls with the grid); a mostly-vertical drag stays vertical
-//   pinch                 zoom time (fingers side by side) / rows (fingers one above the other)
-//   trackpad              two-finger scroll moves the roll; ⌘/⌥-scroll or pinch zooms
+//   pinch                 zoom time (fingers side by side) / rows (fingers one above the other),
+//                         around the fingers; the grid and Line / Cell snap follow the zoom
+//   trackpad              two-finger scroll moves the roll; ⌘/⌥-scroll or pinch zooms around
+//                         the pointer (⇧: rows)
 
 struct PianoRollView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -31,6 +33,11 @@ struct PianoRollView: View {
     @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
     /// Two or more fingers are on the keyboard / grid: a scroll or zoom, so one-finger edits stand aside.
     @State private var twoFingers = false
+    /// Trackpad pinch: the last scale (each change applies only its own step), where the
+    /// pointer is (the zoom's anchor), and who owns the pinch (never zoomed twice).
+    @State private var trackpadScale: CGFloat? = nil
+    @State private var pointer: CGPoint? = nil
+    @State private var pinchOwner = PinchOwner()
     /// The menu's Velocity…: a quick slider for the selected notes.
     @State private var showVelocity = false
     @State private var menuVelocity = 100.0
@@ -75,19 +82,33 @@ struct PianoRollView: View {
                     // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
                     // pitches, sideways through time) or pinch zoom, never both at once. The keyboard
                     // and the grid read the same scrollRows / row height, so they move together.
-                    .overlay(RollGestures(onPinch: { scale, horizontal in
-                        if horizontal { session.editorPointsPerBeat = min(2400, max(8, session.editorPointsPerBeat * scale)) }
-                        else {
-                            session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale))
-                            scrollRows = RollGeometry.clampedScrollRows(scrollRows, visibleRows: visibleRows(geo))
-                        }
+                    // Pinch: zoom around the fingers (like the Tracks area), so the notes under
+                    // them stay under them; the grid and Line / Cell snap follow the zoom.
+                    .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
+                        zoom(scale, horizontal: horizontal, at: anchor, geo)
                     }, onPan: { dx, dy in
                         if abs(dx) > 2, session.followRoll, clock.transport.playing { session.followRoll = false }   // scrolling releases Follow
                         scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
                         scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
                                                                     visibleRows: visibleRows(geo))
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
-                       onTwoFingers: { on in twoFingers = on }))
+                       onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner))
+                    // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in,
+                    // pinch to zoom out, around the pointer; ⇧ zooms the rows. The same path as
+                    // the Tracks area; finger pinches stay with RollGestures.
+                    .simultaneousGesture(
+                        MagnificationGesture()
+                            .onChanged { value in
+                                let last = trackpadScale ?? 1
+                                trackpadScale = value
+                                guard !twoFingers, pinchOwner.claim(.swiftUI) else { return }
+                                let anchor = pointer ?? CGPoint(x: keyWidth + (geo.size.width - keyWidth) / 2, y: geo.size.height / 2)
+                                zoom(Double(value / max(last, 0.0001)), horizontal: !session.shiftHeld, at: anchor, geo)
+                            }
+                            .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
+                    .onContinuousHover { phase in
+                        if case .active(let p) = phase { pointer = p } else { pointer = nil }
+                    }
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
@@ -121,6 +142,29 @@ struct PianoRollView: View {
         }
         .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
     }
+
+    /// Zoom time (`horizontal`) or the rows by `scale`, keeping the beat / pitch under `p`
+    /// (points in the keyboard + grid area) where it is.
+    private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, _ geo: GeometryProxy) {
+        if horizontal {
+            let gx = Double(min(max(p.x - keyWidth, 0), max(0, geo.size.width - keyWidth)))
+            let old = session.editorPointsPerBeat
+            let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
+            session.editorPointsPerBeat = new
+            scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new)
+        } else {
+            let gy = Double(min(max(p.y - rulerHeight, 0), max(0, geo.size.height - rulerHeight)))
+            let old = session.editorRowHeight
+            let new = min(40, max(6, old * scale))
+            session.editorRowHeight = new
+            // Rows count down the screen from scrollRows, so the anchor's row is scrollRows − y/h.
+            let rowAtAnchor = scrollRows - gy / old
+            scrollRows = RollGeometry.clampedScrollRows(rowAtAnchor + gy / new, visibleRows: visibleRows(geo))
+        }
+    }
+
+    /// Zoom range: out as far as the Tracks area goes (so Line snap reaches Bar), in to 1/128 beat.
+    static let minPointsPerBeat = 2.0, maxPointsPerBeat = 2400.0
 
     /// Scroll to a region's start and just above its highest note (C5 area when it is empty).
     private func arrive(_ region: Region?) {
@@ -228,8 +272,8 @@ struct PianoRollView: View {
                 Text(MIDIValueDisplay.current.text(velocity)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1).frame(width: 40)
             }
             HStack(spacing: 2) {
-                small("minus.magnifyingglass") { session.editorPointsPerBeat = max(8, session.editorPointsPerBeat / 1.25) }
-                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(2400, session.editorPointsPerBeat * 1.25) }
+                small("minus.magnifyingglass") { session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25) }
+                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25) }
             }
             if let region {
                 small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }
@@ -503,14 +547,16 @@ private struct NoteGrid: View {
                 ctx.fill(Path(CGRect(x: 0, y: 0, width: sz.width, height: rulerHeight)), with: .color(Hardware.rail))
                 var b = (scrollBeats / drawStep).rounded(.down) * drawStep
                 let endBeat = scrollBeats + Double(sz.width) / ppb
+                // Bar numbers step 1, 2, 4, 8… as you zoom out, like the Tracks area's ruler.
+                let labelStep = RulerBars.step(pointsPerBar: ppb * beatsPerBar)
                 while b <= endBeat {
                     let xx = x(forBeat: b)
                     let isBar = abs(b - (b / beatsPerBar).rounded() * beatsPerBar) < 1e-4
                     let isBeat = abs(b - b.rounded()) < 1e-4
                     let col: Color = isBar ? Hardware.textSecondary.opacity(0.9) : (isBeat ? Hardware.textSecondary.opacity(0.45) : Hardware.textSecondary.opacity(0.18))
                     ctx.fill(Path(CGRect(x: xx, y: isBar ? 0 : rulerHeight, width: isBar ? 1.2 : 0.6, height: sz.height)), with: .color(col))
-                    if isBar {
-                        ctx.draw(Text("\(Int(b / beatsPerBar) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
+                    if isBar, Int((b / beatsPerBar).rounded()) % labelStep == 0 {
+                        ctx.draw(Text("\(Int((b / beatsPerBar).rounded()) + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
                                  at: CGPoint(x: xx + 10, y: rulerHeight / 2))
                     }
                     b += drawStep
@@ -912,13 +958,34 @@ final class TwoFingerTracker: UIGestureRecognizer {
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
+/// One pinch, one zoom. A trackpad pinch can reach both the UIKit recognizer and SwiftUI's
+/// MagnificationGesture (iPadOS feeds it to SwiftUI, as in the Tracks area); whichever moves
+/// first owns the pinch until it ends or goes quiet, so a pinch never zooms twice.
+final class PinchOwner {
+    enum Source { case uikit, swiftUI }
+    private var owner: Source? = nil
+    private var lastAt: TimeInterval = 0
+    /// True when `source` may zoom now.
+    func claim(_ source: Source, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+        if let o = owner, o != source, now - lastAt < 0.25 { return false }
+        owner = source; lastAt = now
+        return true
+    }
+    func release(_ source: Source) { if owner == source { owner = nil } }
+}
+
 struct RollGestures: UIViewRepresentable {
-    let onPinch: (Double, Bool) -> Void
+    /// Zoom by `scale`: time (true) or rows / waveform height (false), around `anchor` (the
+    /// fingers' midpoint or the pointer, in this overlay's own points) so what is under the
+    /// fingers stays under them, as in the Tracks area.
+    let onPinch: (Double, Bool, CGPoint) -> Void
     let onPan: (CGFloat, CGFloat) -> Void
     /// Two fingers held still: the touch tool bubble (global point).
     var onTouchHold: ((CGPoint) -> Void)? = nil
     /// Two or more fingers came down (true) / every finger lifted (false).
     var onTwoFingers: ((Bool) -> Void)? = nil
+    /// Shared with the view's trackpad MagnificationGesture so a pinch zooms once.
+    var pinchOwner: PinchOwner? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -1017,12 +1084,15 @@ struct RollGestures: UIViewRepresentable {
                     let d = TwoFingerIntent.filtered(CGPoint(x: mid.x - lastMid.x, y: mid.y - lastMid.y), axis)
                     if d != .zero { parent.onPan(d.x, d.y) }
                 case .zoom:
-                    if lastSpread > 1, spread > 1, spread != lastSpread { parent.onPinch(Double(spread / lastSpread), horizontalSpread) }
+                    if lastSpread > 1, spread > 1, spread != lastSpread, parent.pinchOwner?.claim(.uikit) ?? true {
+                        parent.onPinch(Double(spread / lastSpread), horizontalSpread, mid)
+                    }
                 }
                 lastMid = mid; lastSpread = spread
             } else {
                 // Down to one finger (or none): the scroll / zoom is over. One-finger edits stay
                 // off until every finger is up, so the finger left behind never edits.
+                if intent == .zoom { parent.pinchOwner?.release(.uikit) }
                 pair = nil
                 intent = .undecided
                 if f.isEmpty, twoDown { twoDown = false; parent.onTwoFingers?(false) }
@@ -1042,8 +1112,11 @@ struct RollGestures: UIViewRepresentable {
                 lastScale = g.scale
                 trackpadHorizontal = !g.modifierFlags.contains(.shift)
             case .changed:
-                parent.onPinch(Double(g.scale / max(lastScale, 0.0001)), trackpadHorizontal); lastScale = g.scale
-            default: break
+                let step = Double(g.scale / max(lastScale, 0.0001))
+                lastScale = g.scale
+                guard parent.pinchOwner?.claim(.uikit) ?? true, let area else { return }
+                parent.onPinch(step, trackpadHorizontal, g.location(in: area))
+            default: parent.pinchOwner?.release(.uikit)
             }
         }
 
@@ -1058,7 +1131,7 @@ struct RollGestures: UIViewRepresentable {
             if mods.contains(.command) || mods.contains(.alternate) {
                 let dy = t.y - lastScroll.y
                 lastScroll = t
-                parent.onPinch(exp(Double(-dy) / 200), !mods.contains(.shift))
+                parent.onPinch(exp(Double(-dy) / 200), !mods.contains(.shift), area.map { g.location(in: $0) } ?? t)
                 return
             }
             // Lock to an axis once the scroll has gone a few points (mostly up / down stays

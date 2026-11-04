@@ -22,7 +22,10 @@ import UniformTypeIdentifiers
 //   ═               editor full screen (tap again to bring every window back)
 // Select mode:      ⬚ Select (tap to leave) · Selection ▾ · Functions ▾ · Cut · Copy · Paste · Delete
 //                   tap regions to add / remove them; drag across the waveform for a time range.
-// Two fingers scroll; pinch horizontally to zoom time, vertically to zoom the waveform.
+// Two fingers scroll; pinch horizontally to zoom time, vertically to zoom the waveform. The
+// zoom stays around the fingers (trackpad: the pointer; ⇧-pinch = waveform), the grid and the
+// Line / Cell snap follow it as in the Tracks area, and a finger that started an edit before
+// the second one landed has that edit taken back.
 
 struct AudioEditorView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -35,6 +38,10 @@ struct AudioEditorView: View {
     @State private var showNormalize = false
     @State private var showImporter = false
     @State private var laneWidth: CGFloat = 800
+    /// Trackpad pinch: the last scale, the pointer (the zoom's anchor) and who owns the pinch.
+    @State private var trackpadScale: CGFloat? = nil
+    @State private var pointer: CGPoint? = nil
+    @State private var pinchOwner = PinchOwner()
 
     static let rulerHeight: CGFloat = 28
     static let scaleWidth: CGFloat = 46
@@ -280,7 +287,7 @@ struct AudioEditorView: View {
     private var snapText: String { ZoomGrid.label(nudgeBeats, beatsPerBar: session.beatsPerBar) }
 
     private var snapMenu: some View {
-        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: model.lineBeats) } } label: {
+        Menu { SnapMenuItems(selection: $model.snap, includeMain: false) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: model.lineBeats(beatsPerBar: session.beatsPerBar)) } } label: {
             VStack(spacing: 1) {
                 Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 HStack(spacing: 3) {
@@ -310,6 +317,13 @@ struct AudioEditorView: View {
             Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 40, height: 30).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
         }
+    }
+
+    /// Pinch zoom: time around the point under the fingers / pointer (`p`, in the editor body's
+    /// points, scale column included), or the waveform's height.
+    private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, laneWidth w: CGFloat) {
+        if horizontal { model.zoom(by: scale, anchorX: Double(min(max(p.x - Self.scaleWidth, 0), w))) }
+        else { model.waveZoom = min(max(model.waveZoom * scale, 1), 32) }
     }
 
     private func zoomToFit() {
@@ -357,13 +371,27 @@ struct AudioEditorView: View {
                     .offset(x: Self.scaleWidth)
                     .allowsHitTesting(false)
             }
-            .overlay(RollGestures(onPinch: { scale, horizontal in
-                if horizontal { model.zoom(by: scale, anchorX: Double(w) / 2) }
-                else { model.waveZoom = min(max(model.waveZoom * scale, 1), 32) }
+            .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
+                zoom(scale, horizontal: horizontal, at: anchor, laneWidth: w)
             }, onPan: { dx, _ in
                 if abs(dx) > 2, model.follow, session.engine.publishedTransport.playing { model.follow = false }
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
-            }))
+            }, onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner))
+            // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
+            // zoom out, around the pointer; ⇧ zooms the waveform. The Tracks area's path.
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { value in
+                        let last = trackpadScale ?? 1
+                        trackpadScale = value
+                        guard !model.twoFingers, pinchOwner.claim(.swiftUI) else { return }
+                        let anchor = pointer ?? CGPoint(x: Self.scaleWidth + w / 2, y: geo.size.height / 2)
+                        zoom(Double(value / max(last, 0.0001)), horizontal: !session.shiftHeld, at: anchor, laneWidth: w)
+                    }
+                    .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
+            .onContinuousHover { phase in
+                if case .active(let p) = phase { pointer = p } else { pointer = nil }
+            }
             .background(AEFollower(model: model, visibleBeats: Double(w) / model.pointsPerBeat))
             .onAppear { laneWidth = w }
             .onChange(of: geo.size.width) { _ in laneWidth = w }
@@ -398,7 +426,7 @@ private struct AERuler: View {
                 ctx.fill(Path(band), with: .color(Color(red: 0.80, green: 0.74, blue: 0.30).opacity(tr.loopEnabled ? 0.95 : 0.30)))
             }
             let line = ZoomGrid.lineBeats(pointsPerBeat: ppb, beatsPerBar: bpb)
-            let labelEvery = max(1.0, (60 / (bpb * ppb)).rounded(.up))     // bars between numbers
+            let labelEvery = Double(RulerBars.step(pointsPerBar: bpb * ppb))     // bars between numbers: 1, 2, 4, 8… (Tracks area's rule)
             var b = (model.scrollBeats / line).rounded(.down) * line
             let end = model.scrollBeats + Double(size.width) / ppb
             while b <= end {
@@ -477,6 +505,12 @@ private struct AELane: View {
     @State private var target: Region? = nil
     @State private var previewBeat: Double? = nil
     @State private var ghostDelta: Double = 0
+    /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
+    @State private var takenBack = false
+    /// The selection when the one-finger touch began (put back on take-back).
+    @State private var selectionAtStart: Set<UUID> = []
+    @State private var regionAtStart: UUID? = nil
+    @State private var rangeAtStart: ClosedRange<Double>? = nil
 
     private var ppb: Double { model.pointsPerBeat }
     private func beat(_ x: CGFloat) -> Double { model.scrollBeats + Double(x) / ppb }
@@ -496,7 +530,31 @@ private struct AELane: View {
         .frame(width: width, height: height)
         .contentShape(Rectangle())
         .gesture(drag)
+        .onChange(of: model.twoFingers) { on in
+            if on { takeBack(); return }
+            // Every finger is up. A cancelled touch never sends its end: clear the take-back here
+            // (after any end that is still on its way).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if takenBack, !model.twoFingers { takenBack = false; reset() }
+            }
+        }
     }
+
+    /// Two fingers came down: undo whatever the first finger started (a move, trim, loop, copy
+    /// ghost, split or stretch preview, a range), with no undo step, and put the selection back,
+    /// so a pinch or scroll that lands on a clip never moves or cuts it.
+    private func takeBack() {
+        if mode != .none {
+            session.cancelLiveEdit()
+            model.selection = selectionAtStart
+            session.selectedRegionID = regionAtStart
+            model.range = rangeAtStart
+        }
+        takenBack = true
+        reset()
+    }
+
+    private func reset() { mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0 }
 
     private func regionView(_ r: Region) -> some View {
         let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
@@ -594,21 +652,32 @@ private struct AELane: View {
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                if takenBack { return }
+                if model.twoFingers { takeBack(); return }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 if mode == .none {
                     guard moved || model.tool == .split && !model.selectMode else { return }
+                    selectionAtStart = model.selection
+                    regionAtStart = session.selectedRegionID
+                    rangeAtStart = model.range
                     begin(g)
                 }
                 update(g)
             }
             .onEnded { g in
+                if takenBack || model.twoFingers {
+                    // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
+                    takenBack = model.twoFingers
+                    reset()
+                    return
+                }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 if mode == .none || (mode == .split && !moved) {
                     tap(at: g.location)
                 } else {
                     finish(g)
                 }
-                mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0
+                reset()
             }
     }
 

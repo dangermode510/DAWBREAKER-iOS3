@@ -45,6 +45,8 @@ final class AudioEditorModel: ObservableObject {
     /// Vertical waveform zoom (1 = full scale fits the lane).
     @Published var waveZoom: Double = 1
     @Published var follow = true
+    /// Two or more fingers are on the editor: a scroll or pinch zoom, so one-finger edits stand aside.
+    @Published var twoFingers = false
     @Published var snap: SnapValue = .line
     /// Amplitude scale in percent (Logic-style 100 … −100) or dBFS.
     @Published var scaleInDecibels = false
@@ -55,17 +57,21 @@ final class AudioEditorModel: ObservableObject {
 
     static let minPointsPerBeat = 4.0, maxPointsPerBeat = 4000.0
 
-    var lineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: 4) }
+    /// The grid line the editor draws at its zoom (the same rule as the Tracks area's).
+    func lineBeats(beatsPerBar: Double) -> Double { ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar) }
 
+    /// Snap in beats: Line / Cell follow the zoom (Bar → 1/2 → 1/4 … as you pinch in), like the
+    /// arrangement; a fixed snap keeps its value.
     func snapBeats(beatsPerBar: Double) -> Double {
-        let line = ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar)
-        return snap.beats(beatsPerBar: beatsPerBar, lineBeats: line)
+        snap.beats(beatsPerBar: beatsPerBar, lineBeats: lineBeats(beatsPerBar: beatsPerBar))
     }
 
+    /// Zoom time by `factor`, keeping the beat under `anchorX` (points from the lane's left
+    /// edge) where it is.
     func zoom(by factor: Double, anchorX: Double = 0) {
-        let beatAtAnchor = scrollBeats + anchorX / pointsPerBeat
-        pointsPerBeat = min(max(pointsPerBeat * factor, Self.minPointsPerBeat), Self.maxPointsPerBeat)
-        scrollBeats = max(0, beatAtAnchor - anchorX / pointsPerBeat)
+        let old = pointsPerBeat
+        pointsPerBeat = min(max(old * factor, Self.minPointsPerBeat), Self.maxPointsPerBeat)
+        scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: anchorX, oldScale: old, newScale: pointsPerBeat)
     }
 
     func focus(on trackID: UUID) {

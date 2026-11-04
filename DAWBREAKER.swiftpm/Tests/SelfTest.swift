@@ -1311,6 +1311,40 @@ enum SelfTest {
             check(RulerBars.step(pointsPerBar: 64) == 1 && RulerBars.step(pointsPerBar: 8) == 8 && RulerBars.step(pointsPerBar: 3) == 16,
                   "R SNAP ZOOM: ruler bar numbers must step 1, 2, 4, 8, 16… with zoom")
         }
+        // Pinch zoom in the piano roll and audio editor: around the fingers, snap follows the zoom.
+        do {
+            // The beat under the anchor stays put: beat 10 at 200 pt with 50 pt/beat (scroll 6),
+            // zoomed to 100 pt/beat, is still at 200 pt (scroll 8).
+            let sc = ZoomAnchor.scroll(scroll: 6, anchor: 200, oldScale: 50, newScale: 100)
+            check(abs(sc - 8) < 1e-9 && abs(sc + 200 / 100 - 10) < 1e-9, "R EDITOR PINCH: zoom must keep the beat under the fingers")
+            check(ZoomAnchor.scroll(scroll: 0, anchor: 10, oldScale: 50, newScale: 10) == 0, "R EDITOR PINCH: zooming out at the start must not scroll before bar 1")
+            let ae = AudioEditorModel()
+            ae.snap = .line; ae.pointsPerBeat = 120; ae.scrollBeats = 4
+            let atAnchor = ae.scrollBeats + 300 / ae.pointsPerBeat
+            ae.zoom(by: 2, anchorX: 300)
+            check(abs(ae.scrollBeats + 300 / ae.pointsPerBeat - atAnchor) < 1e-9, "R EDITOR PINCH: the audio editor must zoom around the fingers")
+            var aeSnaps: [String] = []
+            for ppb in [3.0, 8, 16, 30, 60, 120, 240, 480] {
+                ae.pointsPerBeat = ppb
+                aeSnaps.append(ZoomGrid.label(ae.snapBeats(beatsPerBar: 4), beatsPerBar: 4))
+            }
+            check(aeSnaps == ["Bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128"],
+                  "R EDITOR PINCH: the audio editor's Line snap must follow the zoom like the arrangement (got \(aeSnaps))")
+            ae.pointsPerBeat = 5
+            check(ae.lineBeats(beatsPerBar: 3) == 3, "R EDITOR PINCH: the audio editor's grid must use the song's bar length")
+            ae.snap = .beat; ae.pointsPerBeat = 480
+            check(ae.snapBeats(beatsPerBar: 4) == 1, "R EDITOR PINCH: a fixed snap must keep its value at any zoom")
+            // The piano roll's grid uses the same rule over its own zoom range.
+            check(ZoomGrid.lineBeats(pointsPerBeat: PianoRollView.minPointsPerBeat, beatsPerBar: 4) >= 4
+                  && ZoomGrid.lineBeats(pointsPerBeat: PianoRollView.maxPointsPerBeat, beatsPerBar: 4) == ZoomGrid.finest,
+                  "R EDITOR PINCH: the piano roll's pinch must walk the snap from Bar down to the finest line")
+            // One pinch zooms once: a trackpad pinch claimed by one path is refused to the other.
+            let owner = PinchOwner()
+            check(owner.claim(.swiftUI, now: 1) && !owner.claim(.uikit, now: 1.05) && owner.claim(.swiftUI, now: 1.1),
+                  "R EDITOR PINCH: a pinch must never zoom twice")
+            owner.release(.swiftUI)
+            check(owner.claim(.uikit, now: 1.12), "R EDITOR PINCH: a new pinch must be free to start once the last one ends")
+        }
         check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
               "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 

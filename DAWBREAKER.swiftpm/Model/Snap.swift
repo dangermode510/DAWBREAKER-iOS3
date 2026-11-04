@@ -34,6 +34,15 @@ enum ZoomGrid {
     }
 }
 
+/// Pinch zoom around a point (Tracks area, piano roll, audio editor): the scroll that keeps the
+/// beat under `anchor` (points from the view's left edge) where it is after the zoom.
+enum ZoomAnchor {
+    static func scroll(scroll: Double, anchor: Double, oldScale: Double, newScale: Double) -> Double {
+        guard oldScale > 0, newScale > 0 else { return scroll }
+        return max(0, scroll + anchor / oldScale - anchor / newScale)
+    }
+}
+
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
     case main, line, cell, none
     case sixthStep, quarterStep, thirdStep, halfStep, step

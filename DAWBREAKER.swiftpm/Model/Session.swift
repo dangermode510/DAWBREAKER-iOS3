@@ -1412,6 +1412,16 @@ final class Session: ObservableObject {
     /// The project before a live drag began (see `edit`).
     private var liveEditBase: Project? = nil
 
+    /// A live drag that turned into a two-finger scroll or pinch (the audio editor): put the
+    /// project back as it was before the drag. No undo step, nothing autosaved; the live steps
+    /// never reached the engine.
+    func cancelLiveEdit() {
+        guard let base = liveEditBase else { return }
+        liveEditBase = nil
+        if base != project { project = base }
+        structureVersion += 1
+    }
+
     /// A live, screen-only change during a drag; the drag's last step goes through `edit`.
     func liveEdit(_ change: (inout Project) -> Void) {
         if liveEditBase == nil { liveEditBase = project }
