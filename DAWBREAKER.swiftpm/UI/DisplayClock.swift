@@ -196,6 +196,8 @@ final class ChannelMeter: ObservableObject {
     @Published private(set) var holdLeft: Double = -90
     @Published private(set) var holdRight: Double = -90
     @Published private(set) var clipped = false
+    /// The Fader dock's peak indicator: the highest peak since the clip light was last cleared.
+    @Published private(set) var peakHoldDecibels: Double = -90
     @Published private(set) var vuDecibels: Double = -90    // VU-style average for the master
     @Published private(set) var vuLeftDecibels: Double = -90  // the L needle
     @Published private(set) var vuRightDecibels: Double = -90 // the R needle
@@ -237,6 +239,8 @@ final class ChannelMeter: ObservableObject {
         if peakR >= holdRight || holdRightAge > 1.2 { if holdRight != peakR { holdRight = peakR }; holdRightAge = 0 }
 
         if fresh, t.clipped, !clipped { clipped = true }
+        let loudest = max(peakL, peakR)
+        if fresh, loudest > peakHoldDecibels + 0.05 { peakHoldDecibels = loudest }
         let gr = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
         if abs(gr - consoleGR) > 0.2 { consoleGR = gr }
 
@@ -263,7 +267,8 @@ final class ChannelMeter: ObservableObject {
         isActive = nl > -89 || nr > -89 || (fresh && t.active)
     }
 
-    func resetClip() { clipped = false }
+    /// Clears the clip mark and the held peak (the Fader dock's clip light, a meter's red cap).
+    func resetClip() { clipped = false; peakHoldDecibels = -90 }
 }
 
 /// What a module face shows.

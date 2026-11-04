@@ -8,6 +8,8 @@ import SwiftUI
 // ivory cap. It edits the selected channel's own volume/pan/mute/solo (the same values the
 // Mixer and track header edit, and the same automation) — never a second gain stage.
 // Double-tap the cap for 0 dB; drag slowly near the cap for fine moves.
+// Above the fader: the selected clip's moving waveform and the peak / clip light
+// (UI/FaderDockScope.swift).
 
 struct FaderDock: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -59,6 +61,10 @@ struct FaderDock: View {
                         IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 40, height: 28)
                     }.buttonStyle(.plain)
                 }
+                // The selected clip's moving waveform, then the peak indicator / clip light,
+                // centred over the fader: each in its own box, nothing laid over the fader.
+                DockScopeView(channelID: channelID)
+                DockPeakLight(meter: meter)
                 DockFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }), meter: meter,
                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                     .padding(.bottom, 4)

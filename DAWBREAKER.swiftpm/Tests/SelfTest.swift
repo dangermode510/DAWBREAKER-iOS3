@@ -309,6 +309,58 @@ enum SelfTest {
         settingsRegressions(check)
         tapeDeckRegressions(check)
         glowRegressions(check)
+        faderDockScopeRegressions(check)
+    }
+
+    /// The Fader window's moving waveform and peak / clip light (Tyrone, 2026-11-04).
+    static func faderDockScopeRegressions(_ check: (Bool, String) -> Void) {
+        // Which clips the box draws: the selected one, else every clip on the selected track.
+        var p = Project.new()
+        var a = Track(name: "A", kind: .audio), b = Track(name: "B", kind: .audio)
+        let r1 = Region(kind: .audio, name: "R1", startBeats: 0, lengthBeats: 4)
+        let r2 = Region(kind: .audio, name: "R2", startBeats: 8, lengthBeats: 4)
+        let r3 = Region(kind: .midi, name: "R3", startBeats: 0, lengthBeats: 4)
+        a.regions = [r1, r2]; b.regions = [r3]
+        p.tracks = [a, b]
+        check(DockScope.sources(in: p, selectedRegionID: nil, channelID: a.id).map(\.region.id) == [r1.id, r2.id],
+              "R FADER SCOPE: with no clip selected the box must draw every clip on the selected track")
+        check(DockScope.sources(in: p, selectedRegionID: r3.id, channelID: a.id).map(\.region.id) == [r3.id],
+              "R FADER SCOPE: a selected clip must be the one the box draws")
+        check(DockScope.sources(in: p, selectedRegionID: nil, channelID: UUID()).isEmpty,
+              "R FADER SCOPE: a bus or the master has no clips to draw")
+
+        // Where the playhead falls in the clip: trimmed and looped like the region.
+        var trimmed = Region(kind: .audio, name: "T", startBeats: 4, lengthBeats: 4)
+        trimmed.offsetBeats = 1
+        check(abs((DockScope.contentFraction(region: trimmed, beat: 4, contentBeats: 8) ?? -1) - 0.125) < 1e-9,
+              "R FADER SCOPE: a trimmed clip must start drawing at its trim point")
+        check(DockScope.contentFraction(region: trimmed, beat: 3.9, contentBeats: 8) == nil
+              && DockScope.contentFraction(region: trimmed, beat: 8, contentBeats: 8) == nil,
+              "R FADER SCOPE: nothing is drawn outside the region")
+        var looped = Region(kind: .audio, name: "L", startBeats: 0, lengthBeats: 16)
+        looped.looped = true
+        check(abs((DockScope.contentFraction(region: looped, beat: 9, contentBeats: 4) ?? -1) - 0.25) < 1e-9,
+              "R FADER SCOPE: a looped clip must repeat its waveform")
+
+        // The peak indicator latches the loudest peak and the clip light until tapped.
+        let m = ChannelMeter()
+        var t = ChannelTelemetry()
+        t.peakLeft = 0.5; t.prePeakLeft = 0.5
+        m.apply(t, dt: 1.0 / 60, fresh: true)
+        check(abs(m.peakHoldDecibels - Gain.decibels(fromLinear: 0.5)) < 0.01 && !m.clipped,
+              "R FADER PEAK: the peak indicator must show the loudest peak")
+        t.peakLeft = 0.1; t.prePeakLeft = 0.1
+        for _ in 0..<200 { m.apply(t, dt: 1.0 / 60, fresh: true) }
+        check(abs(m.peakHoldDecibels - Gain.decibels(fromLinear: 0.5)) < 0.01,
+              "R FADER PEAK: the held peak must not fall back on its own")
+        t.peakRight = 1.2; t.prePeakRight = 1.2; t.clipped = true
+        m.apply(t, dt: 1.0 / 60, fresh: true)
+        check(m.clipped && DockScope.isOver(clipped: m.clipped, peakDecibels: m.peakHoldDecibels) && m.peakHoldDecibels > 0,
+              "R FADER PEAK: a clip must light the clip light")
+        check(DockScope.peakText(m.peakHoldDecibels).hasPrefix("+"), "R FADER PEAK: a peak over 0 dBFS reads with a +")
+        m.resetClip()
+        check(!m.clipped && m.peakHoldDecibels <= -90 && DockScope.peakText(m.peakHoldDecibels) == "-∞",
+              "R FADER PEAK: tapping the clip light must clear it and the held peak")
     }
 
     /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).

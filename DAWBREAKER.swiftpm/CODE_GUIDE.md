@@ -40,6 +40,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/DAWMenu.swift` | **App-drawn menus**: the app's `Menu` (replaces SwiftUI's), `.dawContextMenu` (touch-and-hold / right-click), `MenuCheckedLabel`, `.dawMenuClip()`, the panel and its presenter per scene. |
 | `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
 | `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders; hosts the Settings window. |
+| `UI/FaderDock.swift`, `UI/FaderDockScope.swift` | The Fader window (V): the selected channel's fader, and above it the selected clip's moving waveform and the peak indicator / clip light. |
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
