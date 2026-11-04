@@ -27,7 +27,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 }
 
 enum AppSettingsPage: String, CaseIterable, Identifiable {
-    case general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", automation = "Automation", view = "View"
+    case general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", automation = "Automation", view = "View", ai = "AI Models"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -37,6 +37,7 @@ enum AppSettingsPage: String, CaseIterable, Identifiable {
         case .midi: return "pianokeys"
         case .automation: return "point.topleft.down.curvedto.point.bottomright.up"
         case .view: return "eye"
+        case .ai: return "brain"
         }
     }
 }
@@ -154,6 +155,7 @@ struct SettingsWindow: View {
                     case .midi: AppMIDIPane()
                     case .automation: AppAutomationPane()
                     case .view: AppViewPane()
+                    case .ai: AppAIModelsPane()
                     }
                 case .project:
                     switch projectPage {
@@ -800,6 +802,49 @@ private struct AppAutomationPane: View {
 }
 
 // MARK: - App Settings › View
+
+/// Settings › App › AI Models: the on-device models, their switch, status and licences.
+private struct AppAIModelsPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage(NeuralNotes.enabledKey) private var useAI = true
+    @State private var status = NeuralNotes.statusText
+    @State private var showLicense = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "Note Detection", footer: "Basic Pitch by Spotify, a neural network that runs on this iPad's Neural Engine, offline. It powers MIDI Extraction › Extract Notes (melody and chords) and Pitch Detection on audio regions. Off, or if the model can't load, DAWBREAKER's signal-processing detectors are used instead.") {
+                SettingsRow(title: "Use AI Models") { SettingsSwitch(isOn: $useAI) }
+                SettingsRow(title: "Basic Pitch", subtitle: NeuralNotes.isBundled ? status : "Model files missing from this build") {
+                    Button("Load Now") {
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            _ = NeuralNotes.model()
+                            DispatchQueue.main.async { status = NeuralNotes.statusText }
+                        }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                }
+                SettingsRow(title: "Licence", subtitle: "Apache License 2.0 · Copyright 2022 Spotify AB", last: true) {
+                    Button(showLicense ? "Hide" : "Show") { showLicense.toggle() }.buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                }
+            }
+            if showLicense {
+                Text(Self.licenseText).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    .textSelection(.enabled)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+            }
+        }
+        .onAppear { status = NeuralNotes.statusText }
+    }
+
+    static var licenseText: String {
+        guard let url = NeuralNotes.bundledFile("BasicPitch-LICENSE", "txt"), let s = try? String(contentsOf: url) else {
+            return "Basic Pitch, Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0"
+        }
+        return s
+    }
+}
 
 private struct AppViewPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

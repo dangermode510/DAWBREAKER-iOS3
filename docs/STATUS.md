@@ -5,6 +5,19 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## AI note detection: Basic Pitch on the Neural Engine (2026-11-04, Tyrone)
+
+- Tyrone: "how can we create an ai model that detects the audio?" … "yes lets do it". Step one of the plan (Basic Pitch first, Demucs stems next).
+- **MIDI Extraction › Extract Notes** and **Pitch Detection** now use **Basic Pitch** (Spotify, ICASSP 2022, Apache 2.0), a neural network trained on piano, guitar, voice and mixed instruments. It runs on the iPad's Neural Engine, offline (`Engine/NeuralNotes.swift`).
+  - The model ships unmodified in `Resources/AIModels/` (270 KB: `BasicPitch.bpmodel` and `.bpweights` are the model.mlmodel and weight.bin from Spotify's nmp.mlpackage, under neutral names so no build step touches them; `BasicPitch-LICENSE.txt` is its LICENSE and NOTICE). On first use the .mlpackage is rebuilt in Caches, compiled with Core ML and kept in Application Support, so later runs start at once.
+  - Audio is resampled to 22 050 Hz and run in 2 s windows (30-frame overlap). The windowing, unwrapping, frame timing and note creation (onset 0.5, frame 0.3, 127.7 ms minimum, inferred onsets, "melodia" pass) are ported line for line from basic_pitch's inference.py / note_creation.py, so the notes match Spotify's.
+  - Pitch Detection reads the model's pitch contour (a third of a semitone per bin, refined between bins): the frames where a key clearly sounds vote for the note, and their median gives the cents.
+  - Extract Drums stays signal processing (Basic Pitch is not a drum model).
+- **Settings › App › AI Models** (new page): Use AI Models switch (on by default; off, or if the model can't load, the old signal-processing detectors run), the model's status with Load Now, and the licence text (required by Apache 2.0).
+- Self-tests (`Tests/AnalysisSelfTest.swift`, R AI NOTES): the post-processing on a made-up posteriorgram gives exactly C4 (frames 10 → 50, velocity 114) and C5 (from its inferred onset); frame times carry Basic Pitch's per-window offset; 36 164-sample hop; 48 k → 22 050 Hz resample; model files are in the app.
+- Manual check: Settings › App › AI Models › Load Now reads "Ready (Neural Engine)". Then MIDI Extraction › Extract Notes on a piano or guitar part, and Pitch Detection on a vocal or bass: compare with Use AI Models off.
+- Not compiled here (no Xcode). The model itself was not run here (Core ML runs on Apple devices only).
+
 ## Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, MIDI Extraction (2026-11-04, Tyrone)
 
 - Tyrone: "what happened to the tempo detect and the pitch detection and the stem separation and the midi extraction, these must be in the context menu when you right click on the actual audio note".

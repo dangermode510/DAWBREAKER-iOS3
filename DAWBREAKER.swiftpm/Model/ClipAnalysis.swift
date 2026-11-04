@@ -11,6 +11,7 @@ import Foundation
 //   Tempo Detect       labels the clip with its tempo (shown on the region); nothing else moves.
 //   Pitch Detection    labels the clip with the note it mostly sits on and its tuning in
 //                      cents ("A2 +12¢"), for a monophonic part (voice, bass, a lead, an 808).
+//                      Uses the Basic Pitch AI model (Engine/NeuralNotes.swift), else YIN.
 //   Key Detect         labels the clip with its key (shown on the region).
 //   Detect and Match   Key Detect, then the project key becomes that key and Scale Lock turns
 //                      on (live notes, the piano roll's drawn / moved notes, the Play Surface).
@@ -181,9 +182,10 @@ extension Session {
             var foundPitch: DetectedPitch? = nil
             if needPitch, !mono.isEmpty {
                 let head = Array(mono.prefix(Int(120 * rate)))
-                if let p = AudioAnalysis.dominantPitch(head, sampleRate: rate, progress: { stepped($0) }) {
-                    foundPitch = DetectedPitch(midi: p.midi, cents: p.cents, hz: p.hz)
-                }
+                // The AI model (Engine/NeuralNotes.swift) when it can run, else YIN.
+                let p = NeuralNotes.dominantPitch(head, sampleRate: rate, progress: { stepped($0) })
+                    ?? AudioAnalysis.dominantPitch(head, sampleRate: rate, progress: { stepped($0) })
+                if let p { foundPitch = DetectedPitch(midi: p.midi, cents: p.cents, hz: p.hz) }
             }
             DispatchQueue.main.async {
                 guard let self else { return }
