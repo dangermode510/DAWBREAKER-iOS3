@@ -472,7 +472,7 @@ private struct TrackHeaderRow: View {
                     HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
                 }
                 HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8)
-                Button { session.mixerPaneOpen = true; session.openRack(track.id, section: .audioEffect) } label: {
+                Button { session.openRack(track.id, section: .audioEffect) } label: {
                     VStack(spacing: 2) {
                         Text("RACK").font(.system(size: 10, weight: .bold))
                         Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))

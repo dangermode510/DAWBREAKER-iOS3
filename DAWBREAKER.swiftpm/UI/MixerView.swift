@@ -21,8 +21,8 @@ struct MixerView: View {
         // track is added, removed or renamed; fader moves never reach this view.
         let _ = session.structureVersion
         VStack(spacing: 0) {
-            // Tracks and faders only (user): the Efx Rack is its own floating window
-            // (UI/RackPopupWindow.swift), opened from each strip's RACK key.
+            // Tracks and faders only (user): each strip's RACK key docks that track's Efx Rack
+            // in the Plug-ins window directly above the Mixer (no floating window).
             HStack(spacing: 8) {
                 Text("METERS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.accent, width: 40, height: 18) { session.meterPoint = .pre }

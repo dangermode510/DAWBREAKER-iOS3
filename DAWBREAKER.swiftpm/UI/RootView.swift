@@ -11,7 +11,7 @@ import UIKit
 //   Tracks Area     the main screen: track headers, ruler, regions
 //   Inspector strip Track · Sends · Output tabs, automation mode (I)
 //   Plug-in area    the selected track's MIDI FX + · instrument · Audio FX cards · +
-//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B, or a plug-in's own window)
+//   Docks stack like Logic for iPad: Tracks · Editor (E) · Plug-ins (B, a track's Efx Rack, or a plug-in's own window)
 //   · Mixer (X) · bottom buttons · Play Surfaces (P) at the very bottom; all can be open at once,
 //   each resizes from its own drag bar, and opening one shrinks the others to make room
 //   Bottom toolbar  browser, mixer, inspector · editor, metronome, mixer · play surface
@@ -73,8 +73,19 @@ struct RootView: View {
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                                 .zIndex(1)
                         }
-                        if session.pluginAreaOpen && full == nil {
-                            if let win = session.openPluginWindows.last {
+                        if session.pluginAreaOpen && (full == nil || (full == .plugins && session.pluginDockShowsRack)) {
+                            if let rackID = session.dockedRackID {
+                                // The track's Efx Rack / MIDI FX rack, docked here (Tyrone: no
+                                // overlays). Its bar resizes it like any window, ≡ fills the
+                                // screen, ✕ closes it; it follows the selected track.
+                                dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true)
+                                RackDrawerView(channelID: rackID)
+                                    .id(rackID)        // fresh drawer state per track; each track's chain is its own
+                                    .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
+                                    .clipped().dawMenuClip().contentShape(Rectangle())
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .zIndex(2)
+                            } else if let win = session.openPluginWindows.last {
                                 // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
                                 // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
                                 dockBar(title: "PLUG-IN", dock: .plugins, close: { session.closePluginWindow(win) })
@@ -105,8 +116,8 @@ struct RootView: View {
                             }
                         }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
-                        // faders sit at the bottom of the screen; the Plug-ins window always sits
-                        // directly above it, and its FX rack opens above the strips.
+                        // faders sit at the bottom of the screen; the Plug-ins window (Quick
+                        // Track, the docked Efx Rack or a plug-in) always sits directly above it.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
                             MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
@@ -117,6 +128,7 @@ struct RootView: View {
                     // Windows slide up from the bottom edge and back down behind the ones below.
                     .animation(.easeInOut(duration: 0.25), value: session.openDocks)
                     .animation(.easeInOut(duration: 0.25), value: session.fullScreenDock)
+                    .animation(.easeInOut(duration: 0.25), value: session.pluginDockContent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -133,8 +145,6 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
         .background(Hardware.surround.ignoresSafeArea())
-        // The Efx Rack: its own floating window over every other window (drag, resize, ≡, ✕).
-        .overlay { RackPopupWindow() }
         // Freeze / Bounce / Join / Bounce Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.
@@ -233,6 +243,14 @@ struct RootView: View {
     /// Strips plus, when a track's FX rack is open, the rack drawer stacked above them.
     private var mixerDockHeight: CGFloat {
         return CGFloat(session.mixerHeight)
+    }
+
+    /// The docked rack's bar: whose rack, which section, how full.
+    private func rackTitle(_ id: UUID) -> String {
+        guard let t = session.project.track(id) else { return "EFX RACK" }
+        let count = session.rackSection == .midiEffect ? "MIDI FX \(t.midiRack.loadedCount)/\(MidiRack.slotCount)"
+                                                       : "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount)"
+        return "\(count) · \(t.name.uppercased())"
     }
 
     private var editorTitle: String {

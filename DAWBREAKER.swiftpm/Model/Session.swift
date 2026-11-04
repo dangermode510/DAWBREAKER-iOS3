@@ -195,11 +195,9 @@ final class Session: ObservableObject {
         noteRecent(source, kind: kind)
     }
 
-    /// The Efx Rack (500 series) for a channel: opens on top of the Mixer, sliding up from
-    /// behind it.
+    /// The Efx Rack (500 series) for a channel: docks in the Plug-ins window at the bottom
+    /// (no floating window), in Quick Track's place; ✕ brings Quick Track back.
     func openEfxRack(_ channelID: UUID) {
-        // (The Mixer and the drawer animate themselves: RootView / MixerView watch these.)
-        if !mixerPaneOpen { mixerPaneOpen = true }
         openRack(channelID, section: .audioEffect)
     }
 
@@ -237,12 +235,17 @@ final class Session: ObservableObject {
     /// bar; swipe its header down to hide it.
     static let quickTrackHeight = 216.0   // Logic's B strip, measured
     /// Docks with a drag bar above them (Quick Track has none; a plug-in window does).
-    func hasDragBar(_ d: Dock) -> Bool { !(d == .plugins && openPluginWindows.isEmpty) }
+    func hasDragBar(_ d: Dock) -> Bool { !(d == .plugins && pluginDockContent == .quickTrack) }
 
     func dockHeight(_ d: Dock) -> Double {
         switch d {
         case .editor: return editorHeight
-        case .plugins: return openPluginWindows.isEmpty ? Self.quickTrackHeight : pluginWindowHeight
+        case .plugins:
+            switch pluginDockContent {
+            case .quickTrack: return Self.quickTrackHeight
+            case .rack: return rackDockHeight
+            case .window: return pluginWindowHeight
+            }
         case .mixer: return mixerHeight
         }
     }
@@ -252,7 +255,12 @@ final class Session: ObservableObject {
         if isSlim(d) { return }                     // Quick Track keeps its one size
         switch d {
         case .editor: editorHeight = v
-        case .plugins: if openPluginWindows.isEmpty { pluginHeight = v } else { pluginWindowHeight = v }
+        case .plugins:
+            switch pluginDockContent {
+            case .quickTrack: pluginHeight = v
+            case .rack: rackDockHeight = v
+            case .window: pluginWindowHeight = v
+            }
         case .mixer: mixerHeight = v
         }
     }
@@ -303,7 +311,7 @@ final class Session: ObservableObject {
     }
 
     /// The slim B strip keeps its height; everything else shares.
-    func isSlim(_ d: Dock) -> Bool { d == .plugins && openPluginWindows.isEmpty }
+    func isSlim(_ d: Dock) -> Bool { d == .plugins && pluginDockContent == .quickTrack }
 
     /// Heights for the open docks in a centre column `column` points tall (bars included).
     func dockLayout(column: CGFloat) -> [Dock: CGFloat] {
@@ -363,7 +371,14 @@ final class Session: ObservableObject {
     @Published var mixerPaneOpen = false { didSet { if mixerPaneOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// The inspector strip + plug-in area in the bottom pane (shown when neither mixer nor editor is).
     /// The plug-in area (MIDI FX | instrument | Audio FX cards) at the bottom when no editor, mixer or play surface is open.
-    @Published var pluginAreaOpen = false { didSet { if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() } } }
+    @Published var pluginAreaOpen = false {
+        didSet {
+            if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() }
+            // Hiding the Plug-ins window hides the Efx Rack docked in it too, so no RACK key
+            // stays lit for a rack nobody can see.
+            if !pluginAreaOpen && oldValue && openRackChannelID != nil { openRackChannelID = nil; rackOpenedPluginArea = false }
+        }
+    }
     /// Plug-ins dock tab: 0 Track (chain), 1 Sends, 2 Output.
     @Published var pluginTab = 0
     /// The narrow selected-channel Fader dock (independent of Browser / Inspector).
@@ -445,9 +460,8 @@ final class Session: ObservableObject {
     @Published var pluginWindowHeight: Double = 564
     @Published var playHeight: Double = 364
     @Published var mixerHeight: Double = 564
-    /// The rack drawer inside the Mixer (above the strips), and the module-face height it gives.
-    @Published var rackDrawerHeight: Double = 640
-    var rackFaceHeight: CGFloat { CGFloat(max(220, min(640, rackDrawerHeight - 330))) }
+    /// Height of the Plug-ins dock while the Efx Rack is docked in it (drag its bar).
+    @Published var rackDockHeight: Double = 564
     @Published var browserWidth: Double = 300
     @Published var inspectorWidth: Double = 260
     /// Track header column width on the Tracks Area (drag the divider: narrow = number, name, icon only).
@@ -1868,11 +1882,18 @@ final class Session: ObservableObject {
 
     func rackCount(_ channelID: UUID) -> Int { project.track(channelID)?.rack.loadedCount ?? 0 }
 
+    /// RACK / EFX RACK / MIDI FX: the track's rack docks in the Plug-ins window at the bottom
+    /// (Tyrone: no overlays). It sits in that window's place, sized and resized like any dock;
+    /// a plug-in window opened from it goes in front, and closing that brings the rack back.
     func openRack(_ channelID: UUID, section: PluginKind = .audioEffect) {
         select(channelID)
+        if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
+        pluginAreaOpen = true
         openRackChannelID = channelID
         rackSection = section
         rackBank = 0
+        rackInFront = true
+        pluginWindowFullScreen = false
     }
 
     func toggleRack(_ channelID: UUID, section: PluginKind) {
@@ -1882,20 +1903,46 @@ final class Session: ObservableObject {
 
     func closeRack() {
         // Closing never unloads anything: the snapshot is untouched.
-        if rackFullScreen { toggleRackFullScreen() }
+        if rackFullScreen { maximizedDock = nil }
+        let hideDock = rackOpenedPluginArea && openPluginWindows.isEmpty
         openRackChannelID = nil
+        rackOpenedPluginArea = false
+        // Opened with the Plug-ins window closed: ✕ closes the window again instead of
+        // leaving Quick Track there; opened over Quick Track, Quick Track comes back.
+        if hideDock { pluginAreaOpen = false }
     }
 
-    /// The Efx Rack window (floating, over everything): where it sits and how big it is.
-    @Published var rackWindowOrigin = CGPoint(x: 140, y: 110)
-    @Published var rackWindowSize = CGSize(width: 1040, height: 640)
-    /// ≡ on the rack window: it fills the screen; tap again to bring it back.
-    @Published private(set) var rackFullScreen = false
+    /// The Plug-ins window was closed when the rack opened (✕ on the rack closes it again).
+    private var rackOpenedPluginArea = false
+    /// The rack is in front of any plug-in window in the Plug-ins dock (false once a plug-in
+    /// window opens over it; closing that window shows the rack again).
+    @Published var rackInFront = false
+
+    /// What the Plug-ins dock at the bottom shows.
+    enum PluginDockContent: Equatable { case quickTrack, rack(UUID), window(UUID) }
+
+    var pluginDockContent: PluginDockContent {
+        if let r = openRackChannelID, project.track(r) != nil, rackInFront || openPluginWindows.isEmpty { return .rack(r) }
+        if let w = openPluginWindows.last { return .window(w) }
+        return .quickTrack
+    }
+
+    /// The track whose rack is docked in the Plug-ins window right now (nil = not showing).
+    var dockedRackID: UUID? {
+        if case .rack(let id) = pluginDockContent { return id }
+        return nil
+    }
+
+    var pluginDockShowsRack: Bool { dockedRackID != nil }
+
+    /// ≡ on the rack's dock bar: the Plug-ins dock (holding the rack) fills the screen; tap
+    /// again to put every window back as it was.
+    var rackFullScreen: Bool { pluginDockShowsRack && fullScreenDock == .plugins }
 
     func toggleRackFullScreen() {
-        if rackFullScreen { rackFullScreen = false; return }
-        guard openRackChannelID != nil else { return }
-        rackFullScreen = true
+        if rackFullScreen { maximizedDock = nil; return }
+        guard pluginDockShowsRack else { return }
+        maximizedDock = .plugins
     }
 
     @discardableResult
@@ -2529,11 +2576,16 @@ final class Session: ObservableObject {
         openPluginWindows.removeAll { $0 == instanceID }
         openPluginWindows.append(instanceID)
         pluginAreaOpen = true
+        rackInFront = false
+        // The docked rack's full screen belongs to the rack; a plug-in window has its own ⤢.
+        if maximizedDock == .plugins { maximizedDock = nil }
     }
 
     func closePluginWindow(_ instanceID: UUID) {
         openPluginWindows.removeAll { $0 == instanceID }
         if openPluginWindows.isEmpty { pluginWindowFullScreen = false }
+        // A plug-in window opened from the docked rack: closing it goes back to the rack.
+        if openRackChannelID != nil { rackInFront = true }
     }
 
     func hideAllPluginWindows() { openPluginWindows.removeAll(); pluginWindowFullScreen = false }

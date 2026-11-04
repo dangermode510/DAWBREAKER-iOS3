@@ -5,6 +5,19 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Efx Rack docks in the Plug-ins window; floating rack window removed (2026-11-04, Tyrone)
+
+- Tyrone: "the rack efx window is an overlay window that pops up". The floating rack window (`UI/RackPopupWindow.swift`, which sat over every other window) is gone.
+- RACK n/8 on a track header, EFX RACK / MIDI FX on a mixer strip, Open Efx Rack in Quick Track and the sends' aux rack keys now **dock that track's rack in the Plug-ins window at the bottom**, directly above the Mixer, in Quick Track's place. Nothing floats over anything.
+  - Its bar reads `EFX RACK n/8 · TRACK` (or `MIDI FX n/8 · TRACK`). Drag the bar to resize it like any window (opens at 564 pt, the same as the Editor and a plug-in window; `Session.rackDockHeight`). The other windows and the Tracks area make room by the usual rules.
+  - ≡ on the bar fills the screen with the rack; tap again and every window comes back as it was (the dock's own grabber, `Session.maximizedDock`).
+  - ✕ (on the bar, or in the rack's header) closes it. Opened while the Plug-ins window was hidden, the window hides again; opened over Quick Track, Quick Track comes back. Hiding the Plug-ins window (B) closes the rack in it.
+  - Open plug-in window / OPEN UI inside the rack puts that plug-in in front in the same dock; closing it brings the rack back (`Session.pluginDockContent`, `rackInFront`).
+  - The docked rack still follows the selected track, every track keeps its own chain, and the module faces still size to the height they get. The 500-series faces are untouched.
+  - The track header's RACK key no longer opens the Mixer too: the rack docks on its own.
+- Self-tests (`Tests/SelfTest.swift`, R RACK DOCK / R GRABBER): RACK docks the rack resizable in the Plug-ins window, with its own height; ≡ in and out; a plug-in window goes in front and closing it brings the rack back; ✕ closes the window it opened or brings Quick Track back; hiding the window closes the rack; the Mixer never gets taller.
+- Manual check: open the Mixer, tap EFX RACK on a strip: the rack appears above the strips with no shadow or floating frame; drag its bar, tap ≡ and back, tap another track (the rack follows), tap ✕.
+- No overlays added; one removed. Not compiled here (no Xcode).
 ## ⌘ tool menu is now a pie menu (2026-11-04, Tyrone)
 
 - Tyrone: "the menu when you hold cmd to select the tool must be a pie menu, the pie menu will have the icons for the different tools".
@@ -931,7 +944,7 @@ User: "we need knob values for all stock plugins and knobs, theres no values, va
 - Control bar: every one of these knobs already reports through `Session.setParameter` (500-series, console, MIDI FX) or the stock readout hooks (Red Clip, Console E, MS26, BreakBoss; commit 1473fd4). None of it has been on a device yet; if the control bar still shows nothing after this build, that's a bug to chase with a screen recording.
 - Not changed: MS26's and BreakBoss's own faceplates are their apps' code (ported, not edited here). BreakBoss already shows each knob's value on its screen; both report to the control bar.
 
-## Efx Rack is its own floating window; Mixer is tracks and faders only — NOT BUILT
+## Efx Rack is its own floating window; Mixer is tracks and faders only — NOT BUILT (floating window replaced by the docked rack, 2026-11-04)
 User: "lets remove the rack efxs window, and make it a resize able popup window that you can drag, this is its own pop up window separate from the other windows, please remove the rack efx section and make the mixer window only have tracks and faders".
 - The Mixer window no longer holds the rack drawer or its bar: METERS row, strips and master only. Its height no longer grows when a rack opens.
 - RACK / EFX RACK / MIDI FX on any strip (or the track menus) open the rack as a floating window over every other window (`UI/RackPopupWindow.swift`): drag the title bar to move it, drag the amber corner grip to resize (min 420 × 300), ≡ (or double-tap the title) fills the screen and back, ✕ closes. It can't be dragged off screen. Position and size stay for the session. Everything inside is the same rack (slots, faces, chain bypass, presets, copy / paste); faces size to the window's height.

@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - The per-track rack drawer
 //
-// Opens inside MIXER, under the console, for one track. Two sections, like a channel strip
+// Docks in the Plug-ins window at the bottom (RootView), above the Mixer, for one track. Two sections, like a channel strip
 // read top to bottom:
 //   MIDI FX   (green slots)  — MIDI processors, above the instrument
 //   INSTRUMENT               — one slot, between them (software-instrument tracks only)

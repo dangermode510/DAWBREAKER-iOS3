@@ -73,7 +73,7 @@ enum SelfTest {
         "Quick Track › Track: + MIDI FX / Instrument / Audio FX menus (search, Recent, Danger Audio, Audio Units by developer); cards slide in",
         "Quick Track › Sends: + Send → Create New Bus shows the aux (‹ back); Bus picker; Remove Send; knob shows dB while turning",
         "Quick Track › Output: Stereo Out Audio FX and Mastering",
-        "Mixer: tracks and faders only; EFX RACK n/8 opens the rack as its own floating window: drag its title bar, resize from the corner, ≡ fills the screen, ✕ closes",
+        "Mixer: tracks and faders only; EFX RACK n/8 docks the rack in the Plug-ins window above the Mixer (no floating window): drag its bar to resize, ≡ fills the screen, ✕ closes",
         "Fader dock: green ring on the pan knob shows how far left / right",
         "Old project with an AUv3 effect in its rack: it moves to Quick Track Audio FX and still sounds",
         "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
@@ -967,19 +967,41 @@ enum SelfTest {
                     s.setMute(tid, true)
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
-                    // The Efx Rack's ≡ grabber: rack fills the Mixer, Mixer full screen; again = back.
+                    // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
                     let hadMixer = s.mixerPaneOpen
                     s.mixerPaneOpen = true
-                    let hadDock = s.maximizedDock
+                    let hadArea = s.pluginAreaOpen, hadWindows = s.openPluginWindows
+                    s.pluginAreaOpen = false
+                    s.openPluginWindows = []
                     s.openRack(tid, section: .audioEffect)
+                    check(s.pluginAreaOpen && s.pluginDockContent == .rack(tid) && s.hasDragBar(.plugins) && !s.isSlim(.plugins),
+                          "R RACK DOCK: RACK must dock the track's rack in the Plug-ins window, resizable like any window")
+                    check(s.dockHeight(.plugins) == s.rackDockHeight, "R RACK DOCK: the docked rack must use its own height")
                     s.toggleRackFullScreen()
-                    let full = s.rackFullScreen && s.maximizedDock == hadDock          // the rack window alone, no dock changes
+                    let full = s.rackFullScreen && s.fullScreenDock == .plugins
                     s.toggleRackFullScreen()
-                    check(full && !s.rackFullScreen && s.maximizedDock == hadDock, "R GRABBER: the Efx Rack window's ≡ must fill the screen and come back")
-                    // The mixer holds tracks and faders only; the rack window stays on screen.
-                    check(s.preferredHeight(.mixer) == CGFloat(s.mixerHeight), "R RACK WINDOW: an open rack must not add height to the Mixer")
-                    let o = RackPopupWindow.clampedOrigin(CGPoint(x: 5000, y: -40), size: CGSize(width: 600, height: 400), in: CGSize(width: 1300, height: 900))
-                    check(o.x == 700 && o.y == 0, "R RACK WINDOW: the floating rack must never be dragged off screen")
+                    check(full && !s.rackFullScreen && s.maximizedDock == nil, "R GRABBER: the docked Efx Rack's ≡ must fill the screen and come back")
+                    // A plug-in window opened from the rack goes in front; closing it shows the rack again.
+                    let fakeWin = UUID()
+                    s.openPluginWindow(fakeWin)
+                    check(s.pluginDockContent == .window(fakeWin), "R RACK DOCK: a plug-in window opened from the rack must go in front of it")
+                    s.closePluginWindow(fakeWin)
+                    check(s.pluginDockContent == .rack(tid), "R RACK DOCK: closing that plug-in window must bring the rack back")
+                    // The mixer holds tracks and faders only; the rack never adds to its height.
+                    check(s.preferredHeight(.mixer) == CGFloat(s.mixerHeight), "R RACK DOCK: an open rack must not add height to the Mixer")
+                    // ✕: opened with the Plug-ins window closed, the window closes again.
+                    s.closeRack()
+                    check(s.openRackChannelID == nil && !s.pluginAreaOpen, "R RACK DOCK: ✕ must close the rack and the Plug-ins window it opened")
+                    // Opened over Quick Track, ✕ brings Quick Track back; hiding the window hides the rack.
+                    s.pluginAreaOpen = true
+                    s.openRack(tid, section: .audioEffect)
+                    s.closeRack()
+                    check(s.pluginAreaOpen && s.pluginDockContent == .quickTrack, "R RACK DOCK: ✕ over Quick Track must bring Quick Track back")
+                    s.openRack(tid, section: .audioEffect)
+                    s.pluginAreaOpen = false
+                    check(s.openRackChannelID == nil, "R RACK DOCK: hiding the Plug-ins window must close the rack in it")
+                    s.pluginAreaOpen = hadArea
+                    s.openPluginWindows = hadWindows
                     // Mixer strips: meters inside the fader on its own lines; collapse lengthens the fader.
                     let fh: CGFloat = 300
                     check(abs(MeteredStripFader.y(forDecibels: 6, height: fh) - MeteredStripFader.capHeight / 2) < 0.01
