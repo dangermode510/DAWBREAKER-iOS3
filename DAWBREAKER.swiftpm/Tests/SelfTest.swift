@@ -297,6 +297,7 @@ enum SelfTest {
         sessionRegressions(check)
         analysisRegressions(check)
         prismEQRegressions(check)
+        effectHardwareRegressions(check)
         audioEditorRegressions(check)
         channelStripRegressions(check)
         trackStackRegressions(check)

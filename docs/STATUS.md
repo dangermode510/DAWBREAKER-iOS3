@@ -39,6 +39,38 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Self-test `Tests/GlowSelfTest.swift` (R GLOW): COMP ratio about 3:1, LIMIT 10:1 or more and lower than COMP, nothing happens under threshold, ~10 ms attack, half the release in 60 ms with the rest taking seconds, slower release after a long hold, and MODE being a two-angle toggle (not a lit key) on the face.
 - Manual check on the iPad: load GLOW on a vocal, tap MODE: the lever swings to LIMIT, the needle digs deeper and the level flattens; tap again and it swings back to COMP. Not compiled here (no Xcode).
 
+## Effects audit: every knob, switch and button works like its hardware; PRISM EQ opens (2026-11-04, Tyrone)
+
+Tyrone: "make sure all knobs and switches and buttons work on all efx and they fully emulate the hardware they are modeled after", and "prism eq doesnt open, is it built?". GLOW's COMP / LIMIT switch was left alone (another thread is giving it LA-2A behaviour).
+
+**Audit.** Every printed control on all 43 500-series faces, Console E and Red Clip was checked against the art and the parameter map: each one is bound to a parameter and each parameter reaches the DSP. What was wrong was behaviour: controls that went dead in some states, meters and lamps reading the wrong thing, and DSP that didn't act like the hardware.
+
+**PRISM EQ is built** (24-band parametric / dynamic EQ, since 2026-11-03) but was easy to miss and could open on "NOT LOADED":
+- Adding PRISM EQ now opens its window straight away (Logic opens a new plug-in). Tapping its card in the rack's slot row, or anywhere on its bay, opens it too (also any AUv3 / stock plug-in card).
+- Quick Track › + Audio FX › Danger Audio now lists PRISM EQ (it loads into the track's Efx Rack and opens), next to the 500-Series Efx Rack link.
+- Opening a plug-in window on a track whose plug-ins were left unloaded (Only Load Plug-ins Needed for Playback, or frozen) loads them first, so the window always has a running instance.
+- A plug-in window opened while the Mixer or editor fills the screen brings the layout back, so the window is never hidden behind it.
+
+**Dead controls fixed.**
+- ECHO TIME, TAPE ECHO TIME, MOTION RATE: with SYNC lit the knob used to do nothing. Now it picks the note value (1/32 … 1 BAR, dotted and triplets), shown on its tag, like a hardware delay's tap/sync mode. SYNC off gives the free time back.
+- FLANGE RATE: SYNC was fixed at one sweep per bar and RATE did nothing. Now RATE picks 4 BARS · 2 BARS · 1 BAR · 1/2 · 1/4 · 1/8 · 1/16 along its travel, shown on its tag.
+- SWEEP's rate lamp blinked with signal; it now blinks with the LFO, as a phaser's rate LED does.
+- OVER's meter (printed DRIVE) followed the output; it now reads how hard the drive stage is hit.
+- PULSE FX froze on one step with the transport stopped (silence if that step was closed). It now keeps gating at the song tempo on its own clock, and the 16 step lamps keep walking.
+- Console E's EQ SOLO always auditioned the HF band; touching a band's FREQ or Q now picks the band it auditions, as on the Console E app.
+
+**DSP now closer to the hardware.**
+- SPACE: SIZE only darkened the tail. Now it scales every delay in the tank (0.4× to 1.6×), so a bigger room has later, sparser reflections and a longer tail. The DECAY TIME pointer reads the real RT60.
+- SCULPT: proportional Q like the classic 4-band 500-series EQs. Bells are broad for small moves and narrow as the boost or cut grows (Q 0.5 at 0 dB, 2.0 at ±15 dB).
+- OVER DIODE: works like the green overdrive pedal. Only the mids and highs above about 720 Hz are driven into the diodes and the lows pass clean underneath (the mid hump). TUBE is unchanged.
+- BANDPRESS crossovers and FIELD's BASS MONO used to copy one filter's memory into another while turning, which clicked. Each filter now keeps its own memory.
+- Shared reverb parts (`Engine/DSPKit.swift`): comb and allpass delays can change length without allocating (`setLength`, `ReverbTank.setSize`).
+
+**What each module is modelled on.** DESK: British console channel strip (E-series). GLUE: British console bus compressor. FAST: FET limiting amplifier (1176-style). GLOW: optical leveller (LA-2A-style). PRESS: VCA compressor (dbx-style). SCULPT: 4-band 500-series EQ (API-style, proportional Q). HERITAGE: passive program EQ (Pultec-style). BANDPRESS: 3-band compressor. BRICK: look-ahead brickwall limiter. TRANSIENT: transient designer. SILENCE: gate / expander. SIBIL: de-esser. MASTER: mastering chain (bus comp, width, air, limiter). SPACE: digital studio reverb (room / hall / plate). PLATE: plate reverb (EMT-style). SPRING: guitar-amp spring tank. IR ROOM: convolution reverb. ECHO: stereo digital delay. TAPE ECHO: tape echo (Space-Echo-style, wow, saturated repeats). ENSEMBLE: chorus / ensemble. MOTION: tremolo / auto-pan. SWEEP: 4/8/12-stage phaser. FLANGE: tape-style flanger. PULSE FX: tempo / trance gate. FOLLOW: envelope filter (Mu-Tron-style). VOWEL: formant filter. CRUSH: bit / sample-rate crusher. OVER: tube or diode overdrive (Tube-Screamer-style for DIODE). EDGE: clipper. HEAT: tape saturation. AMP ROOM: guitar / bass amp and cab. FIELD: stereo imager. SPLIT: mid / side matrix. TUNE: vocal pitch correction. NOTE: pitch shifter. SHIFT: micro-pitch doubler (H3000-style). VOXFORM: formant shifter. REEL: tape machine / vinyl. TRIM, TEST, TUNER, SCOPE, RESTORE: utilities. Console E: British console channel strip with brown / black EQ cards. Red Clip: mastering clipper. PRISM EQ: 24-band digital parametric / dynamic EQ.
+
+- No faces restyled: the 500-series art is untouched (only behaviour: knob roles, lamps, needles). Every knob still turns with the shared virtual knob (`KnobTurn`). No overlays added.
+- Self-test (`Tests/EffectHardwareSelfTest.swift`): flange sync note values; ECHO / TAPE ECHO / MOTION knobs carry their SYNC; OVER's meter follows DRIVE (more than 20 dB from 0 to 10); SWEEP's lamp follows the LFO; PULSE FX keeps gating when stopped; SPACE SIZE moves the energy centre more than 1.5×; SCULPT bells narrow with gain; BANDPRESS LOW X moves without a click; Console E solo bands; adding PRISM EQ opens its window with a running instance; opening it loads a deferred track. Manual check on the iPad: add PRISM EQ from the Efx Rack and from Quick Track's Audio FX; light ECHO's SYNC and turn TIME through 1/16 … 1 BAR; stop the transport with PULSE FX on a held note and watch the step lamps. Not compiled here (no Xcode); first build in Codemagic.
+
 ## Top-bar display: full position and song time, like Logic (2026-11-04, Tyrone)
 
 - Tyrone (screenshot, 2026-11-04): the display still showed "0…". That screenshot's top bar still has the old 52 pt key caps and the old DSP / COUNT IN widths, so the build on the iPad was made before the 2026-11-03 fix (commit 8527586) landed. Since then the position text can't be cut off: it is `fixedSize`, and the display is never squeezed.

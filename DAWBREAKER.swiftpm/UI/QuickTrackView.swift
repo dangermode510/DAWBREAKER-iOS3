@@ -312,13 +312,14 @@ struct QuickPluginMenu: View {
                         }
                     }
                     let danger = dangerItems
-                    if !danger.isEmpty {
+                    if !danger.isEmpty && kind != .audioEffect {
                         Section("Danger Audio") {
                             ForEach(danger, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
                         }
                     }
                     if kind == .audioEffect {
                         Section("Danger Audio") {
+                            ForEach(danger, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
                             Button {
                                 if let id = session.selectedChannelID { session.openEfxRack(id) }
                             } label: {
@@ -358,7 +359,8 @@ struct QuickPluginMenu: View {
     private struct Item { let name: String; let detail: String?; let source: PluginSource }
 
     /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
-    /// Audio FX: none here: the 500-series modules live in the Efx Rack.
+    /// Audio FX: the built-in plug-ins with their own window (PRISM EQ); picking one loads it
+    /// into the track's Efx Rack and opens it. The 500-series modules stay in the Efx Rack.
     private var dangerItems: [Item] {
         switch kind {
         case .midiEffect:
@@ -366,7 +368,8 @@ struct QuickPluginMenu: View {
         case .instrument:
             return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
         case .audioEffect:
-            return []
+            return StockCatalog.stock(of: .audioEffect).filter { Session.opensWindowOnLoad(.internalModule(typeID: $0.typeID)) }
+                .map { Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID)) }
         }
     }
 

@@ -66,7 +66,10 @@ struct FaceExtraView: View {
         let ri = Int(v("pulse.sync").rounded())
         let rateName = rateSpec.flatMap { $0.stepNames.indices.contains(ri) ? $0.stepNames[ri] : nil } ?? "1/16"
         let division = syncDivisions.first { $0.0 == rateName }?.1 ?? 0.25
-        let step = clock.transport.playing ? Int(floor(max(0, clock.transport.positionBeats) / max(division, 0.03125))) % 16 : -1
+        // Playing: the song position. Stopped: the gate keeps time on its own clock and reports
+        // the step it is on (its readout), so the keys keep walking like the hardware.
+        let step = clock.transport.playing ? Int(floor(max(0, clock.transport.positionBeats) / max(division, 0.03125))) % 16
+                                           : min(15, max(0, Int(meter.readout.rounded())))
         ForEach(Array(points.enumerated()), id: \.offset) { i, pt in
             let on = isRandom ? (i % 3 != 1) : pattern[i % pattern.count] == "X"
             let src = p(on ? lit : unlit), dst = p(pt)

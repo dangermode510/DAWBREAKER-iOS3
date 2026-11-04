@@ -253,7 +253,12 @@ private struct CEPanelKnob: View {
         // double-tap for the default (KnobTurn). ~240 points of drag cover the whole sweep.
         .knobTurn(value: CEPanelScale.position(angle, knob), travel: CEPanelScale.sweep(knob) / 1.1,
                   sweep: CEPanelScale.sweep(knob),
-                  onBegin: { turning = true; model.beginEditing() },
+                  onBegin: {
+                      turning = true; model.beginEditing()
+                      // EQ SOLO auditions the band being worked on, as on the Console E app's
+                      // own face: touching a band's FREQ or Q picks it.
+                      if let band = CEPanelScale.soloBand(for: knob.parameter) { model.set(.soloBand, band) }
+                  },
                   onChange: { model.set(knob.parameter, CEPanelScale.value(for: CEPanelScale.angle(atPosition: $0, knob), knob)) },
                   onEnd: { turning = false; model.endEditing() },
                   onDoubleTap: { model.reset(knob.parameter) })
@@ -264,6 +269,17 @@ private struct CEPanelKnob: View {
 }
 
 enum CEPanelScale {
+    /// The band EQ SOLO auditions when this knob is touched (HF 0 · HMF 1 · LMF 2 · LF 3).
+    static func soloBand(for p: StripParameter) -> Float? {
+        switch p {
+        case .hfFrequency: return 0
+        case .hmfFrequency, .hmfQ: return 1
+        case .lmfFrequency, .lmfQ: return 2
+        case .lfFrequency: return 3
+        default: return nil
+        }
+    }
+
     /// The printed arc: its first and last angle, and the degrees between.
     static func range(_ k: CEPanelKnobSpec) -> (lo: Double, hi: Double) {
         let angles = k.scale.map { $0.1 }

@@ -290,10 +290,13 @@ struct RackDrawerView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             if reordering { return }
-            if slot == nil {
-                openBrowser(kind: section, slot: i)
-            } else {
+            if let slot {
                 selectedSlot = i
+                // A plug-in with its own window (an AUv3, PRISM EQ, Red Clip, Console E) opens
+                // it, as tapping a plug-in does in Logic.
+                if slot.isExternal || slot.isStock { session.openPluginWindow(slot.instanceID) }
+            } else {
+                openBrowser(kind: section, slot: i)
             }
         }
         // Hold a loaded card to start reordering; then drag any card straight away.
@@ -817,6 +820,9 @@ struct StockFace: View {
             Spacer(minLength: 0)
             HardwareKey(title: "OPEN \(descriptor.displayName)", icon: "macwindow", height: 26) { session.openPluginWindow(instanceID) }
         }
+        // The whole card opens the plug-in's window, not only the key.
+        .contentShape(Rectangle())
+        .onTapGesture { session.openPluginWindow(instanceID) }
     }
 }
 

@@ -42,8 +42,12 @@ final class BandPressModule: ModuleBase {
     private var gcs = [GainComputer(), GainComputer(), GainComputer()]
     private var out: Float = 1
     override func update() {
-        lowLP.set(.lowpass, frequency: Double(p(I.lowX)), q: 0.707, sampleRate: sampleRate); lowLP2 = lowLP
-        highHP.set(.highpass, frequency: Double(p(I.highX)), q: 0.707, sampleRate: sampleRate); highHP2 = highHP
+        // Each section sets its own coefficients (assigning one filter to the other would also
+        // copy its memory and click while a crossover turns).
+        lowLP.set(.lowpass, frequency: Double(p(I.lowX)), q: 0.707, sampleRate: sampleRate)
+        lowLP2.set(.lowpass, frequency: Double(p(I.lowX)), q: 0.707, sampleRate: sampleRate)
+        highHP.set(.highpass, frequency: Double(p(I.highX)), q: 0.707, sampleRate: sampleRate)
+        highHP2.set(.highpass, frequency: Double(p(I.highX)), q: 0.707, sampleRate: sampleRate)
         for k in 0..<3 {
             envs[k].set(attack: 0.005, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
             gcs[k].thresholdDB = p([I.lowT, I.midT, I.highT][k]); gcs[k].ratio = p(I.ratio); gcs[k].kneeDB = 6

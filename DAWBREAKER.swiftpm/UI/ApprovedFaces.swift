@@ -25,6 +25,20 @@ struct FaceKnob {
     /// land on `stops` (their printed choices) or spread evenly over the same sweep.
     var angle: Double? = nil
     var stops: [Double]? = nil
+    /// A tempo SYNC key beside the knob (ECHO / TAPE ECHO TIME, MOTION RATE, FLANGE RATE). While
+    /// the key is lit the knob keeps working, as on hardware delays: it picks the note value.
+    var sync: FaceSync? = nil
+}
+
+enum FaceSync {
+    /// The SYNC key holds a stepped note value (0 = FREE): while synced, turning the knob
+    /// walks that parameter's note values (1 … last).
+    case steps(ParameterID)
+    /// The SYNC key is an on / off toggle: the knob keeps its own value, and the module reads
+    /// a note value from where it sits (`names`, evenly over the travel).
+    case toggle(ParameterID, names: [String])
+
+    var id: ParameterID { switch self { case .steps(let id): return id; case .toggle(let id, _): return id } }
 }
 struct FaceButton {
     let id: ParameterID; let x: CGFloat; let y: CGFloat; let w: CGFloat; let h: CGFloat; var value: Double = 1; var printedLit = false
@@ -44,7 +58,9 @@ struct FaceToggle {
 }
 struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat }
 struct FaceNeedle {
-    enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch, pitchCents }
+    enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch, pitchCents
+        /// The module's own readout in dB on a VU law (OVER's DRIVE meter: how hard the stage is driven).
+        case readoutVU }
     let pivot: CGPoint; let low: CGPoint; let high: CGPoint; let source: Source; var color: Color = Color(red: 0.12, green: 0.1, blue: 0.08)
     /// The meter window (normalized): the needle is only drawn inside it.
     var clip: CGRect? = nil
@@ -79,6 +95,8 @@ struct FaceLayout {
     var ledColumn: CGRect? = nil            // gain reduction LEDs (normalized rect)
     var lcd: CGRect? = nil                   // numeric readout window
     var lamps: [(CGPoint, ParameterID?)] = []  // small LEDs: lit by a toggle, or by activity when nil
+    /// Rate LEDs that blink with the module's LFO (its readout, −1 … 1), e.g. SWEEP.
+    var lfoLamps: [CGPoint] = []
     var extras: [FaceExtra] = []
 
     static func n(_ px: CGFloat, _ py: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGPoint { CGPoint(x: px / w, y: py / h) }
@@ -191,7 +209,7 @@ enum ApprovedFaces {
             knobs: [FaceKnob(id: "over.drive", x: 0.495, y: 0.226, r: 0.2), FaceKnob(id: "over.tone", x: 0.269, y: 0.42, r: 0.13),
                     FaceKnob(id: "over.level", x: 0.731, y: 0.42, r: 0.13), FaceKnob(id: "over.mix", x: 0.495, y: 0.877, r: 0.123)],
             buttons: [FaceButton(id: "over.circuit", x: 0.311, y: 0.571, w: 0.175, h: 0.034, value: 0, printedLit: true), FaceButton(id: "over.circuit", x: 0.705, y: 0.571, w: 0.175, h: 0.034, value: 1)],
-            needles: [FaceNeedle(pivot: FaceLayout.n(195, 700, 309, 876), low: FaceLayout.n(71, 630, 309, 876), high: FaceLayout.n(236, 627, 309, 876), source: .outputVU)])
+            needles: [FaceNeedle(pivot: FaceLayout.n(195, 700, 309, 876), low: FaceLayout.n(71, 630, 309, 876), high: FaceLayout.n(236, 627, 309, 876), source: .readoutVU)])
 
         m["danger.spring"] = FaceLayout(image: "fxface_spring", size: CGSize(width: 306, height: 877),
             knobs: [FaceKnob(id: "spring.tension", x: 0.261, y: 0.41, r: 0.131), FaceKnob(id: "spring.decay", x: 0.735, y: 0.41, r: 0.131),
@@ -212,10 +230,10 @@ enum ApprovedFaces {
                     FaceKnob(id: "sweep.feedback", x: 0.365, y: 0.673, r: 0.174, printed: 0.65), FaceKnob(id: "sweep.mix", x: 0.493, y: 0.876, r: 0.174, printed: 0.65)],
             buttons: [FaceButton(id: "sweep.stages", x: 0.82, y: 0.494, w: 0.09, h: 0.03, value: 0), FaceButton(id: "sweep.stages", x: 0.82, y: 0.555, w: 0.09, h: 0.03, value: 1, printedLit: true),
                       FaceButton(id: "sweep.stages", x: 0.82, y: 0.616, w: 0.09, h: 0.03, value: 2)],
-            lamps: [(FaceLayout.n(236, 143, 288, 877), nil)])
+            lfoLamps: [FaceLayout.n(236, 143, 288, 877)])
 
         m["danger.flange"] = FaceLayout(image: "fxface_flange", size: CGSize(width: 310, height: 877),
-            knobs: [FaceKnob(id: "flange.rate", x: 0.268, y: 0.242, r: 0.142, printed: 0.4), FaceKnob(id: "flange.depth", x: 0.742, y: 0.242, r: 0.142, printed: 0.65),
+            knobs: [FaceKnob(id: "flange.rate", x: 0.268, y: 0.242, r: 0.142, printed: 0.4, sync: .toggle("flange.sync", names: FlangeModule.syncNames)), FaceKnob(id: "flange.depth", x: 0.742, y: 0.242, r: 0.142, printed: 0.65),
                     FaceKnob(id: "flange.delay", x: 0.268, y: 0.465, r: 0.142, printed: 0.4), FaceKnob(id: "flange.feedback", x: 0.742, y: 0.465, r: 0.142, printed: 0.4),
                     FaceKnob(id: "flange.mix", x: 0.268, y: 0.686, r: 0.142, printed: 0.4)],
             buttons: [FaceButton(id: "flange.polarity", x: 0.703, y: 0.659, w: 0.077, h: 0.027, value: 0, printedLit: true), FaceButton(id: "flange.polarity", x: 0.703, y: 0.699, w: 0.077, h: 0.027, value: 1),
@@ -284,7 +302,10 @@ struct ApprovedFaceView: View {
                 ForEach(Array(layout.knobs.enumerated()), id: \.offset) { _, k in
                     if let spec = spec(k.id) {
                         FaceKnobView(knob: k, spec: spec, live: session.live(instance: instanceID, parameter: k.id), image: ui, size: size,
+                                     syncSpec: k.sync.flatMap { self.spec($0.id) },
+                                     syncLive: session.live(instance: instanceID, parameter: k.sync?.id ?? k.id),
                                      set: { session.setParameter(instance: instanceID, k.id, value: $0) },
+                                     setSync: { if let sid = k.sync?.id { session.setParameter(instance: instanceID, sid, value: $0) } },
                                      begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
                 }
@@ -320,6 +341,9 @@ struct ApprovedFaceView: View {
             ForEach(Array(layout.lamps.enumerated()), id: \.offset) { _, lamp in
                 FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: size)
             }
+            ForEach(Array(layout.lfoLamps.enumerated()), id: \.offset) { _, point in
+                FaceLamp(point: point, toggle: nil, meter: meter, size: size, followsLFO: true)
+            }
         }
         .frame(width: W, height: H)
         .clipShape(RoundedRectangle(cornerRadius: 3))
@@ -334,15 +358,42 @@ private struct FaceKnobView: View {
     @ObservedObject var live: ParameterLive
     let image: UIImage
     let size: CGSize
+    /// The SYNC key's parameter (FaceKnob.sync), watched so the knob switches role with it.
+    let syncSpec: ParameterSpec?
+    @ObservedObject var syncLive: ParameterLive
     let set: (Double) -> Void
+    let setSync: (Double) -> Void
     let begin: () -> Void
     let end: () -> Void
     @State private var turning = false
+
+    /// SYNC lit and the key holds the note value: the knob walks the note values 1 … last.
+    private var stepSyncCount: Int? {
+        guard case .steps? = knob.sync, let s = syncSpec, s.stepNames.count > 2, Int(syncLive.value.rounded()) != 0 else { return nil }
+        return s.stepNames.count - 1
+    }
+    /// The note value shown on the knob while SYNC is lit.
+    private var syncText: String? {
+        guard let sync = knob.sync else { return nil }
+        switch sync {
+        case .steps:
+            guard stepSyncCount != nil, let s = syncSpec else { return nil }
+            return s.formatted(syncLive.value)
+        case .toggle(_, let names):
+            guard syncLive.value >= 0.5, !names.isEmpty else { return nil }
+            let i = min(names.count - 1, max(0, Int((spec.normalized(live.value) * Double(names.count)).rounded(.down))))
+            return names[i]
+        }
+    }
 
     var body: some View {
         let c = CGPoint(x: knob.x * size.width, y: knob.y * size.height)
         let r = knob.r * size.width
         let delta: Double = {
+            if stepSyncCount != nil {
+                // Synced: the cap points at the note value's place on the travel.
+                return knob.angle.map { (-135 + turnValue * 270) - $0 } ?? (turnValue - knob.printed) * 270
+            }
             guard let printedAngle = knob.angle else { return (spec.normalized(live.value) - knob.printed) * 270 }
             if spec.unit == .steps {
                 let count = max(1, spec.stepNames.count)
@@ -357,7 +408,7 @@ private struct FaceKnobView: View {
             .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
             .allowsHitTesting(false)
         // The value: a small tag under the knob, a big one above it while it turns.
-        KnobValueTag(text: spec.formatted(live.value), active: turning, fontSize: max(8, min(13, r * 0.42)))
+        KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: max(8, min(13, r * 0.42)))
             .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : c.y + r + max(7, r * 0.3))
         // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
@@ -365,7 +416,9 @@ private struct FaceKnobView: View {
             .knobTurn(value: turnValue, travel: 220, center: c,
                       onBegin: { turning = true; begin() },
                       onChange: { n in
-                          if let order = stopOrder {
+                          if let count = stepSyncCount {
+                              setSync(Double(1 + KnobTurn.step(n, count: count)))
+                          } else if let order = stopOrder {
                               // A selector whose choices are printed out of value order (SCOPE's VIEW:
                               // LISSAJOUS · WAVE · SPECTRUM, left to right): the turn walks the
                               // printed positions, so turning toward a label always reaches it.
@@ -376,11 +429,15 @@ private struct FaceKnobView: View {
                       },
                       onEnd: { turning = false; end() },
                       onDoubleTap: { begin(); set(spec.defaultValue); end() })
-            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(spec.formatted(live.value))
+            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(syncText ?? spec.formatted(live.value))
     }
 
     /// The knob's 0…1 position on its arc (a printed-order selector: its place in that order).
     private var turnValue: Double {
+        if let count = stepSyncCount {
+            let i = min(count, max(1, Int(syncLive.value.rounded())))
+            return count > 1 ? Double(i - 1) / Double(count - 1) : 0
+        }
         if let order = stopOrder {
             let i = min(order.count - 1, max(0, Int(live.value.rounded())))
             return Double(order.firstIndex(of: i) ?? 0) / Double(max(1, order.count - 1))
@@ -526,6 +583,9 @@ struct FaceNeedleView: View {
                 let db = meter.outputDecibels
                 return min(1, max(0, pow(10, db / 20) / pow(10, 3.0 / 20)))
             case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
+            case .readoutVU:
+                // −20 … +3 VU scale: 0 VU at about two-thirds of the swing (linear in level).
+                return min(1, max(0, pow(10, meter.readout / 20) / pow(10, 3.0 / 20)))
             case .pitch: return 0.5
             case .pitchCents:
                 // Cents from the nearest note, −50…+50, against the module's A reference.
@@ -629,8 +689,10 @@ private struct FaceLamp: View {
     let toggle: ParameterLive?
     @ObservedObject var meter: ModuleMeter
     let size: CGSize
+    /// Blinks with the module's LFO (readout > 0) instead of following signal.
+    var followsLFO = false
     var body: some View {
-        let lit = toggle.map { $0.value >= 0.5 } ?? (meter.outputDecibels > -50)
+        let lit = followsLFO ? meter.readout > 0 : (toggle.map { $0.value >= 0.5 } ?? (meter.outputDecibels > -50))
         Circle().fill(lit ? Hardware.amber : Color(red: 0.2, green: 0.14, blue: 0.05))
             .frame(width: size.width * 0.035, height: size.width * 0.035)
             .shadow(color: lit ? Hardware.amber : .clear, radius: 4)

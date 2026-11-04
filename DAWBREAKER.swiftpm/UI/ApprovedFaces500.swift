@@ -68,14 +68,14 @@ extension ApprovedFaces {
             FaceKnob(id: "amp.cab", x: 0.7328, y: 0.6440, r: 0.1120, angle: 18, stops: [-90, -48, 0, 48, 90]),
             FaceKnob(id: "amp.master", x: 0.4971, y: 0.8046, r: 0.1481, angle: 2)])
         m["danger.echo"] = FaceLayout(image: "fxface_echo", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "echo.time", x: 0.2775, y: 0.3385, r: 0.1179, angle: 0),
+            FaceKnob(id: "echo.time", x: 0.2775, y: 0.3385, r: 0.1179, angle: 0, sync: .steps("echo.sync")),
             FaceKnob(id: "echo.feedback", x: 0.2786, y: 0.5522, r: 0.1176, angle: 0),
             FaceKnob(id: "echo.tone", x: 0.7251, y: 0.5522, r: 0.1179, angle: 2),
             FaceKnob(id: "echo.mix", x: 0.7238, y: 0.7467, r: 0.1180, angle: 0)], buttons: [
             FaceButton(id: "echo.sync", x: 0.7364, y: 0.3522, w: 0.1538, h: 0.0237, onStep: 5),
             FaceButton(id: "echo.pingpong", x: 0.2799, y: 0.7539, w: 0.1589, h: 0.0393)])
         m["danger.tapeecho"] = FaceLayout(image: "fxface_tapeecho", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "tape.time", x: 0.2863, y: 0.4700, r: 0.0975, angle: -22),
+            FaceKnob(id: "tape.time", x: 0.2863, y: 0.4700, r: 0.0975, angle: -22, sync: .steps("tape.sync")),
             FaceKnob(id: "tape.feedback", x: 0.2900, y: 0.6304, r: 0.1261, angle: -32),
             FaceKnob(id: "tape.wow", x: 0.7251, y: 0.6364, r: 0.1017, angle: 26),
             FaceKnob(id: "tape.drive", x: 0.2863, y: 0.8043, r: 0.0975, angle: -40),
@@ -93,7 +93,7 @@ extension ApprovedFaces {
             FaceKnob(id: "ensemble.voices", x: 0.2671, y: 0.6390, r: 0.1283, angle: -34, stops: [-40, 0, 40]),
             FaceKnob(id: "ensemble.mix", x: 0.7313, y: 0.6403, r: 0.1372, angle: 0)])
         m["danger.motion"] = FaceLayout(image: "fxface_motion", size: CGSize(width: 793, height: 1983), knobs: [
-            FaceKnob(id: "motion.rate", x: 0.2554, y: 0.3246, r: 0.1032, angle: -2),
+            FaceKnob(id: "motion.rate", x: 0.2554, y: 0.3246, r: 0.1032, angle: -2, sync: .steps("motion.sync")),
             FaceKnob(id: "motion.depth", x: 0.2573, y: 0.5159, r: 0.1052, angle: -2),
             FaceKnob(id: "motion.shape", x: 0.7383, y: 0.5207, r: 0.1110, angle: -38, stops: [-72, 0, 70]),
             FaceKnob(id: "motion.mode", x: 0.4995, y: 0.7132, r: 0.1061, angle: -2, stops: [-38, 38])], buttons: [

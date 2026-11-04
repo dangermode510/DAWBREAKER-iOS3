@@ -2009,15 +2009,25 @@ final class Session: ObservableObject {
     func loadEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
         if refusePlugins(on: channelID) { return nil }     // a Folder Stack's main
         var error: Rack.RackError?
+        var added: UUID?
         edit("Load \(source.displayName)") { p in
             p.update(channelID) { t in
                 do {
-                    if let index { try t.rack.load(source, into: index) }
-                    else { try t.rack.add(source) }
+                    if let index { added = try t.rack.load(source, into: index).instanceID }
+                    else { added = try t.rack.add(source).instanceID }
                 } catch let e as Rack.RackError { error = e } catch {}
             }
         }
+        // A built-in plug-in whose face lives in its own window (PRISM EQ) opens straight away,
+        // as a newly inserted plug-in does in Logic; Console E and Red Clip show in the bay.
+        if error == nil, let added, Session.opensWindowOnLoad(source) { openPluginWindow(added) }
         return error
+    }
+
+    /// Stock audio effects drawn in a plug-in window rather than in the rack bay.
+    static func opensWindowOnLoad(_ source: PluginSource) -> Bool {
+        guard let id = source.internalTypeID, let d = StockCatalog.descriptor(for: id), d.kind == .audioEffect else { return false }
+        return id != RedClipStock.descriptor.typeID && id != ConsoleEStock.descriptor.typeID
     }
 
     @discardableResult
@@ -2642,12 +2652,24 @@ final class Session: ObservableObject {
     /// Opens a plug-in's own window in the Plug-ins dock (like Logic for iPad: the plug-in
     /// takes over that pane, the other docks make room, the Play Surface stays at the bottom).
     func openPluginWindow(_ instanceID: UUID) {
+        // The window shows the running instance: if its track's plug-ins were left unloaded
+        // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
+        // built-in like PRISM EQ would open on "NOT LOADED".
+        if let owner = project.allChannels.first(where: { c in
+            c.rack.slot(withInstance: instanceID) != nil || c.instrument?.instanceID == instanceID
+        })?.id, engine.deferredPluginTracks.contains(owner) {
+            engine.deferredPluginTracks.remove(owner)
+            engine.apply(project)
+            structureVersion += 1
+        }
         openPluginWindows.removeAll { $0 == instanceID }
         openPluginWindows.append(instanceID)
         pluginAreaOpen = true
         rackInFront = false
         // The docked rack's full screen belongs to the rack; a plug-in window has its own ⤢.
-        if maximizedDock == .plugins { maximizedDock = nil }
+        // Any other dock filling the screen (the mixer, the editor) would hide the window it
+        // was asked to open, so the layout comes back, as Logic does for a new window.
+        if maximizedDock != nil { maximizedDock = nil }
     }
 
     func closePluginWindow(_ instanceID: UUID) {

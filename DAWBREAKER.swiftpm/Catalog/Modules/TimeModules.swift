@@ -172,13 +172,17 @@ final class PulseModule: ModuleBase {
     private var coef: Float = 0
     private var lastStep = -1
     private var randomHeld: Float = 1
+    /// With the transport stopped the gate keeps running at the song tempo from its own
+    /// clock, as a hardware tempo gate does (it never freezes on a closed step).
+    private var freeBeat: Double = 0
+    private(set) var currentStep: Int = 0
     private static let patterns: [[Bool]] = [[true, false, true, false], [true, true, false, false], [true, false, false, true], [true, true, true, false], [true, false, true, true]]
     override func update() { coef = Float(exp(-1 / (Double(p(I.smooth)) / 1000 * sampleRate))) }
     override func render(_ b: StereoBlock) {
         guard let host = ModuleClock.host else { return }
         let div = syncDivisions[step(I.sync) + 1].1, depth = p(I.depth) / 100, pat = step(I.pattern)
-        let beat = host.beat
         let framesPerBeat = sampleRate * 60 / ModuleClock.tempo
+        let beat = host.playing ? host.beat : freeBeat
         for i in 0..<b.frames {
             let pos = beat + Double(i) / framesPerBeat
             let stepIndex = Int(floor(pos / div))
@@ -189,7 +193,12 @@ final class PulseModule: ModuleBase {
             g = target + coef * (g - target)
             b.left[i] *= g; b.right[i] *= g
         }
+        freeBeat = beat + Double(b.frames) / framesPerBeat
+        if freeBeat > 1e6 { freeBeat = 0 }
+        currentStep = ((lastStep % 16) + 16) % 16
     }
+    /// The face's 16 keys follow the step the gate is on (also while stopped).
+    override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = Float(currentStep) }
 }
 
 /// Granular pitch shifter: two grains reading a delay line at a sweeping rate, crossfaded.

@@ -133,7 +133,10 @@ final class FieldModule: ModuleBase {
         parameters: [.pct("field.width", "WIDTH", 100, 0, 200), .hz("field.bassmono", "BASS MONO", 20, 400, 20), .pct("field.balance", "BALANCE", 0, -100, 100), .num("field.rotate", "ROTATE", -45, 45, 0)],
         dryWetIsCorrelated: true, make: { FieldModule(descriptor: FieldModule.descriptor) })
     private var lowL = DAWBiquad(), lowR = DAWBiquad()
-    override func update() { lowL.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate); lowR = lowL }
+    override func update() {
+        lowL.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate)
+        lowR.set(.lowpass, frequency: Double(p(I.bassMono)), q: 0.707, sampleRate: sampleRate)   // own memory, no click
+    }
     override func reset() { super.reset(); lowL.reset(); lowR.reset() }
     override func render(_ b: StereoBlock) {
         let w = p(I.width) / 100, monoOn = p(I.bassMono) > 25, bal = p(I.balance) / 100

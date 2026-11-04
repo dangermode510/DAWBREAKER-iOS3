@@ -263,10 +263,13 @@ final class SculptModule: ModuleBase {
     private var hf = DAWStereoBiquad(), hm = DAWStereoBiquad(), lm = DAWStereoBiquad(), lf = DAWStereoBiquad()
     private var inG: Float = 1, outG: Float = 1
     override func update() {
-        hf.set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: 0.7, gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
-        hm.set(on(I.hmBell) ? .peak : .highShelf, frequency: Double(p(I.hmF)), q: 0.9, gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
-        lm.set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: 0.9, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
-        lf.set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
+        // Proportional Q, as on the classic 4-band 500-series EQs: a bell is broad and gentle
+        // for small moves and narrows as the boost or cut grows (Q 0.5 at 0 dB → 2.0 at ±15 dB).
+        let pq: (Float) -> Double = { g in 0.5 + Double(abs(g)) / 15 * 1.5 }
+        hf.set(on(I.hfShelf) ? .highShelf : .peak, frequency: Double(p(I.hfF)), q: on(I.hfShelf) ? 0.7 : pq(p(I.hfG)), gainDB: Double(p(I.hfG)), sampleRate: sampleRate)
+        hm.set(on(I.hmBell) ? .peak : .highShelf, frequency: Double(p(I.hmF)), q: on(I.hmBell) ? pq(p(I.hmG)) : 0.7, gainDB: Double(p(I.hmG)), sampleRate: sampleRate)
+        lm.set(on(I.lmBell) ? .peak : .lowShelf, frequency: Double(p(I.lmF)), q: on(I.lmBell) ? pq(p(I.lmG)) : 0.7, gainDB: Double(p(I.lmG)), sampleRate: sampleRate)
+        lf.set(on(I.lfShelf) ? .lowShelf : .peak, frequency: Double(p(I.lfF)), q: on(I.lfShelf) ? 0.7 : pq(p(I.lfG)), gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
         inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
     }
     override func reset() { super.reset(); hf.reset(); hm.reset(); lm.reset(); lf.reset() }
@@ -374,14 +377,25 @@ final class SpaceModule: ModuleBase {
     private(set) var decaySeconds: Float = 2
     override func setup() {
         pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
-        tanks[0].prepare(sampleRate: sampleRate, sizeScale: 0.7); tanks[1].prepare(sampleRate: sampleRate, sizeScale: 1.4); tanks[2].prepare(sampleRate: sampleRate, sizeScale: 0.55)
+        tanks[0].prepare(sampleRate: sampleRate, sizeScale: 0.7, maxSize: SpaceModule.maxRoom)
+        tanks[1].prepare(sampleRate: sampleRate, sizeScale: 1.4, maxSize: SpaceModule.maxRoom)
+        tanks[2].prepare(sampleRate: sampleRate, sizeScale: 0.55, maxSize: SpaceModule.maxRoom)
+        lastRoom = -1
     }
+    /// SIZE moves the walls: every delay in the tank scales from 0.4× to 1.6× (a hardware
+    /// reverb's room-size control), so a bigger room has sparser, later reflections and a
+    /// longer tail at the same DECAY. DECAY sets the feedback; DAMP the high-frequency loss.
+    static let maxRoom = 1.6
+    private var lastRoom: Double = -1
     override func update() {
-        // SIZE lengthens the decay and darkens the room; DECAY sets feedback.
-        let fb = 0.62 + p(I.decay) / 10 * 0.36 + p(I.size) / 10 * 0.02
+        let room = 0.4 + Double(p(I.size)) / 10 * (SpaceModule.maxRoom - 0.4)
+        if abs(room - lastRoom) > 0.004 { for t in tanks { t.setSize(room) }; lastRoom = room }
+        let fb = 0.62 + p(I.decay) / 10 * 0.36
         for t in tanks { t.set(feedback: min(0.985, fb), damp: p(I.damp) / 10 * 0.8) }
-        sizeLP.set(.lowpass, frequency: 20000 - Double(p(I.size)) * 1200, q: 0.6, sampleRate: sampleRate)
-        decaySeconds = 0.2 * powf(50, (p(I.decay) + p(I.size) * 0.3) / 13)
+        sizeLP.set(.lowpass, frequency: 20000 - Double(p(I.size)) * 800, q: 0.6, sampleRate: sampleRate)
+        // RT60 of the comb bank: −60 dB after ln(1000)/ln(1/fb) trips round a ~36 ms loop × room.
+        let loop = 0.036 * Float(room) * [0.7, 1.4, 0.55][min(2, max(0, step(I.type)))]
+        decaySeconds = min(10, max(0.2, loop * logf(1000) / max(0.0005, -logf(min(0.985, fb)))))
     }
     override func reset() { super.reset(); tanks.forEach { $0.reset() }; pre.reset(); preR.reset(); sizeLP.reset() }
     override func render(_ b: StereoBlock) {
@@ -531,28 +545,41 @@ final class OverModule: ModuleBase {
         parameters: [.num("over.drive", "DRIVE", 0, 10, 4), .num("over.tone", "TONE", 0, 10, 5), .num("over.level", "LEVEL", 0, 10, 5),
                      .steps("over.circuit", label: "CIRCUIT", names: ["TUBE", "DIODE"], defaultIndex: 0), .pct("over.mix", "DRY / WET", 100)],
         dryWetIsCorrelated: true, make: { OverModule(descriptor: OverModule.descriptor) })
-    private var tone = DAWStereoBiquad(), pre = DAWStereoBiquad()
+    private var tone = DAWStereoBiquad(), pre = DAWStereoBiquad(), hump = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     private var driveEnv = DAWEnvelopeFollower()
     private(set) var driveLevel: Float = 0
     override func update() {
         tone.set(.lowpass, frequency: 800 * pow(16, Double(p(I.tone)) / 10), q: 0.7, sampleRate: sampleRate)
         pre.set(.highpass, frequency: 80, q: 0.7, sampleRate: sampleRate)
+        // DIODE is the classic green overdrive pedal: the clipping diodes sit in the op-amp's
+        // feedback loop behind a ~720 Hz high-pass, so only the mids and highs are driven
+        // into the diodes while the lows pass clean underneath (the famous mid hump).
+        hump.set(.highpass, frequency: 720, q: 0.6, sampleRate: sampleRate)
         driveEnv.set(attack: 0.005, release: 0.3, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); tone.reset(); pre.reset(); dc.reset(); dc2.reset(); driveEnv.reset() }
+    override func reset() { super.reset(); tone.reset(); pre.reset(); hump.reset(); dc.reset(); dc2.reset(); driveEnv.reset() }
     override func render(_ b: StereoBlock) {
         let d = 1 + p(I.drive) * p(I.drive) * 0.8, o = p(I.level) / 10 * 0.9, diode = step(I.circuit) == 1, mix = p(I.mix) / 100
         var pk: Float = 0
         for i in 0..<b.frames {
-            var l = pre.l.process(b.left[i]) * d, r = pre.r.process(b.right[i]) * d
-            pk = max(pk, driveEnv.process(max(abs(l), abs(r))))
-            if diode { l = Shaper.fuzz(l); r = Shaper.fuzz(r) } else { l = Shaper.tube(l, bias: 0.15); r = Shaper.tube(r, bias: 0.15) }
+            var l = pre.l.process(b.left[i]), r = pre.r.process(b.right[i])
+            if diode {
+                let hl = hump.l.process(l), hr = hump.r.process(r)
+                let cl = Shaper.fuzz(hl * d), cr = Shaper.fuzz(hr * d)
+                pk = max(pk, driveEnv.process(max(abs(hl * d), abs(hr * d))))
+                l = (l - hl) * 0.6 + cl; r = (r - hr) * 0.6 + cr      // clean lows + clipped mids/highs
+            } else {
+                l *= d; r *= d
+                pk = max(pk, driveEnv.process(max(abs(l), abs(r))))
+                l = Shaper.tube(l, bias: 0.15); r = Shaper.tube(r, bias: 0.15)
+            }
             let wl = tone.l.process(dc.process(l)) * o, wr = tone.r.process(dc2.process(r)) * o
             b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
         }
         driveLevel = pk
     }
+    /// The face's DRIVE meter reads how hard the stage is driven (dB, 0 = clipping starts).
     override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = linToDb(driveLevel + 1e-6) }
 }
 
@@ -698,9 +725,19 @@ final class FlangeModule: ModuleBase {
     private var fbL: Float = 0, fbR: Float = 0
     override func setup() { dl.prepare(maxSeconds: 0.03, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.03, sampleRate: sampleRate) }
     override func update() {
-        let hz = on(I.sync) ? ModuleClock.tempo / 60 / 4 : Double(p(I.rate))      // SYNC = one sweep per bar
+        // SYNC locks the sweep to the song: RATE then picks a note value along its travel.
+        let hz = on(I.sync) ? ModuleClock.tempo / 60 / FlangeModule.syncBeats(rate: p(I.rate)) : Double(p(I.rate))
         lfo.set(rateHz: hz, sampleRate: sampleRate)
     }
+    /// SYNC: one sweep per … (slowest first), chosen by where RATE sits on its travel.
+    static let syncNames = ["4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16"]
+    static let syncBeatList: [Double] = [16, 8, 4, 2, 1, 0.5, 0.25]
+    static func syncIndex(rate: Float) -> Int {
+        let spec = FlangeModule.descriptor.parameters[I.rate]
+        let n = spec.normalized(Double(rate))
+        return min(syncNames.count - 1, max(0, Int((n * Double(syncNames.count)).rounded(.down))))
+    }
+    static func syncBeats(rate: Float) -> Double { syncBeatList[syncIndex(rate: rate)] }
     override func reset() { super.reset(); dl.reset(); dr.reset(); fbL = 0; fbR = 0 }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 10, fb = p(I.feedback) / 10 * 0.9 * (step(I.polarity) == 1 ? -1 : 1), depth = p(I.depth) / 10

@@ -227,17 +227,24 @@ enum Shaper {
 final class CombFilter {
     private var buf: [Float] = []
     private var idx = 0
+    private var len = 1
     private var store: Float = 0
     var feedback: Float = 0.8
     var damp: Float = 0.2
-    func prepare(length: Int) { buf = [Float](repeating: 0, count: max(1, length)); idx = 0; store = 0 }
+    /// `capacity` (≥ length) is allocated up front so `setLength` can grow the delay later
+    /// without allocating (a reverb's SIZE control).
+    func prepare(length: Int, capacity: Int = 0) {
+        buf = [Float](repeating: 0, count: max(1, length, capacity)); len = max(1, length); idx = 0; store = 0
+    }
+    /// Audio-thread safe: never allocates.
+    func setLength(_ n: Int) { len = min(max(1, n), buf.count); if idx >= len { idx = 0 } }
     func reset() { for i in buf.indices { buf[i] = 0 }; store = 0 }
     @inline(__always) func process(_ x: Float) -> Float {
         let out = buf[idx]
         store = out * (1 - damp) + store * damp
         buf[idx] = x + store * feedback
         idx += 1
-        if idx >= buf.count { idx = 0 }
+        if idx >= len { idx = 0 }
         return out
     }
 }
@@ -245,15 +252,20 @@ final class CombFilter {
 final class AllpassFilter {
     private var buf: [Float] = []
     private var idx = 0
+    private var len = 1
     var feedback: Float = 0.5
-    func prepare(length: Int) { buf = [Float](repeating: 0, count: max(1, length)); idx = 0 }
+    func prepare(length: Int, capacity: Int = 0) {
+        buf = [Float](repeating: 0, count: max(1, length, capacity)); len = max(1, length); idx = 0
+    }
+    /// Audio-thread safe: never allocates.
+    func setLength(_ n: Int) { len = min(max(1, n), buf.count); if idx >= len { idx = 0 } }
     func reset() { for i in buf.indices { buf[i] = 0 } }
     @inline(__always) func process(_ x: Float) -> Float {
         let b = buf[idx]
         let out = -x + b
         buf[idx] = x + b * feedback
         idx += 1
-        if idx >= buf.count { idx = 0 }
+        if idx >= len { idx = 0 }
         return out
     }
 }
@@ -268,12 +280,27 @@ final class ReverbTank {
     private static let apTunings = [556, 441, 341, 225]
     private static let spread = 23
 
-    func prepare(sampleRate: Double, sizeScale: Double = 1) {
+    private var baseScale = 1.0
+    private var maxSize = 1.0
+    /// `maxSize` (≥ 1) leaves room for `setSize` to make the room that much bigger.
+    func prepare(sampleRate: Double, sizeScale: Double = 1, maxSize: Double = 1) {
         let scale = sampleRate / 44100 * sizeScale
-        for (i, c) in combsL.enumerated() { c.prepare(length: Int(Double(ReverbTank.combTunings[i]) * scale)) }
-        for (i, c) in combsR.enumerated() { c.prepare(length: Int(Double(ReverbTank.combTunings[i] + ReverbTank.spread) * scale)) }
-        for (i, a) in apL.enumerated() { a.prepare(length: Int(Double(ReverbTank.apTunings[i]) * scale)) }
-        for (i, a) in apR.enumerated() { a.prepare(length: Int(Double(ReverbTank.apTunings[i] + ReverbTank.spread) * scale)) }
+        baseScale = scale
+        self.maxSize = max(1, maxSize)
+        let cap = self.maxSize
+        for (i, c) in combsL.enumerated() { let n = Double(ReverbTank.combTunings[i]) * scale; c.prepare(length: Int(n), capacity: Int(n * cap) + 1) }
+        for (i, c) in combsR.enumerated() { let n = Double(ReverbTank.combTunings[i] + ReverbTank.spread) * scale; c.prepare(length: Int(n), capacity: Int(n * cap) + 1) }
+        for (i, a) in apL.enumerated() { let n = Double(ReverbTank.apTunings[i]) * scale; a.prepare(length: Int(n), capacity: Int(n * cap) + 1) }
+        for (i, a) in apR.enumerated() { let n = Double(ReverbTank.apTunings[i] + ReverbTank.spread) * scale; a.prepare(length: Int(n), capacity: Int(n * cap) + 1) }
+    }
+    /// Room size as a multiple of the prepared size (0.25 … maxSize): every delay in the tank
+    /// scales together, as the walls of a real room move. Audio-thread safe.
+    func setSize(_ k: Double) {
+        let s = baseScale * min(max(k, 0.25), maxSize)
+        for (i, c) in combsL.enumerated() { c.setLength(Int(Double(ReverbTank.combTunings[i]) * s)) }
+        for (i, c) in combsR.enumerated() { c.setLength(Int(Double(ReverbTank.combTunings[i] + ReverbTank.spread) * s)) }
+        for (i, a) in apL.enumerated() { a.setLength(Int(Double(ReverbTank.apTunings[i]) * s)) }
+        for (i, a) in apR.enumerated() { a.setLength(Int(Double(ReverbTank.apTunings[i] + ReverbTank.spread) * s)) }
     }
     func reset() { (combsL + combsR).forEach { $0.reset() }; (apL + apR).forEach { $0.reset() } }
     func set(feedback: Float, damp: Float) {
