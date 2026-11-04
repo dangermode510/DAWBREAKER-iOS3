@@ -285,21 +285,21 @@ struct DockDragBar: View {
         ZStack {
             LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
             HStack {
-                Text(title).font(.system(size: 11, weight: .bold)).kerning(1).foregroundStyle(Hardware.textSecondary).padding(.leading, 12)
+                Text(title).font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(Hardware.textSecondary).padding(.leading, 12)
                 Spacer()
                 // Grabber (Logic): tap for full screen, tap again to put every window back.
                 if let isFull = fullScreen, let onFullScreen {
                     Button(action: onFullScreen) {
                         VStack(spacing: 3) {
-                            Capsule().frame(width: 20, height: 2)
-                            Capsule().frame(width: 20, height: 2)
+                            Capsule().frame(width: 18, height: 2)
+                            Capsule().frame(width: 18, height: 2)
                         }
                         .foregroundStyle(isFull ? Hardware.accentInk : Hardware.textPrimary)
-                        .frame(width: 44, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(isFull ? Hardware.accent : Hardware.control))
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(isFull ? Hardware.accent : Color.black.opacity(0.6), lineWidth: 1))
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle().inset(by: -8))
+                        .frame(width: 44, height: 18)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(isFull ? Hardware.accent : Hardware.control))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isFull ? Hardware.accent : Color.black.opacity(0.6), lineWidth: 1))
+                        // Slim key, finger-sized touch: the hit area reaches 10 pt past it.
+                        .contentShape(Rectangle().inset(by: -10))
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, 4)
@@ -308,19 +308,19 @@ struct DockDragBar: View {
                 }
                 // Close: a real finger-sized key, not a speck.
                 Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 52, height: 26)
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 52, height: 18)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
-                        .contentShape(Rectangle().inset(by: -8))
+                        .contentShape(Rectangle().inset(by: -10))
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 6)
                 .accessibilityLabel("Close \(title)")
             }
-            Capsule().fill(Color.white.opacity(0.45)).frame(width: 60, height: 5)
+            Capsule().fill(Color.white.opacity(0.45)).frame(width: 52, height: 4)
         }
-        .frame(height: 32)
+        .frame(height: Session.dockBarHeight)      // slim (24 pt) so the windows get the room
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))

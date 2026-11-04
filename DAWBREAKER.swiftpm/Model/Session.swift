@@ -290,7 +290,8 @@ final class Session: ObservableObject {
     // share what is left in proportion. The B strip shrinks only if nothing else can.
 
     static let tracksMinimum: CGFloat = 64
-    static let dockBarHeight: CGFloat = 32
+    /// A dock's drag bar (title, grip, ✕): slim, so the windows under it get the height.
+    static let dockBarHeight: CGFloat = 24
 
     /// The height a dock wants (the Mixer includes the FX rack drawer above its strips).
     func preferredHeight(_ d: Dock) -> CGFloat {
@@ -1374,6 +1375,12 @@ final class Session: ObservableObject {
         if let channelID, openRackChannelID != nil, openRackChannelID != channelID, project.track(channelID) != nil {
             openRackChannelID = channelID
             rackBank = 0
+        }
+        // The Editors pane and the plug-in window follow the selected track too
+        // (Model/SelectionLinks.swift).
+        if let channelID {
+            followEditor(to: channelID)
+            followPluginWindow(to: channelID)
         }
         pushMIDITarget()
     }

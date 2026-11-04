@@ -58,18 +58,21 @@ struct MetalWell: View {
     let icon: String
     var lit = false
     var size: CGFloat = 54
+    /// Height; nil = the classic 0.82 × width well.
+    var height: CGFloat? = nil
     /// Lit colour; nil = the palette accent (these wells are navigation).
     var tint: Color? = nil
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         let tint = self.tint ?? palette.accent
+        let h = height ?? size * 0.82
         ZStack {
             RoundedRectangle(cornerRadius: 4).fill(lit ? tint : palette.control)
             RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider, lineWidth: 1)
-            Image(systemName: icon).font(.system(size: size * 0.4, weight: .regular))
+            Image(systemName: icon).font(.system(size: min(size * 0.4, h * 0.55), weight: .regular))
                 .foregroundStyle(lit ? palette.accentInk : palette.textPrimary)
         }
-        .frame(width: size, height: size * 0.82)
+        .frame(width: size, height: h)
     }
 }
 

@@ -112,11 +112,20 @@ struct PianoRollView: View {
         .libraryDrop(trackID: trackID) { p in
             scrollBeats + Double(max(0, p.x - keyWidth)) / session.editorPointsPerBeat
         }
-        .onAppear {
-            if let region { scrollBeats = max(0, region.startBeats) }
-            if let top = region?.notes.map(\.pitch).max() { scrollRows = Double(min(127, top + 6)) } else { scrollRows = 72 }
+        .onAppear { arrive(region) }
+        // Another track selected: the roll shows that track's region, scrolled to its notes
+        // (time and pitch), and the old track's note selection is let go.
+        .onChange(of: trackID) { _ in
+            session.selectedNoteIDs = []
+            arrive(session.editingRegion(for: trackID, atBeat: clock.transport.positionBeats))
         }
         .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
+    }
+
+    /// Scroll to a region's start and just above its highest note (C5 area when it is empty).
+    private func arrive(_ region: Region?) {
+        if let region { scrollBeats = max(0, region.startBeats) }
+        if let top = region?.notes.map(\.pitch).max() { scrollRows = Double(min(127, top + 6)) } else { scrollRows = 72 }
     }
 
     /// Quantize / Nudge step: the snap, or the grid line when the snap is off.

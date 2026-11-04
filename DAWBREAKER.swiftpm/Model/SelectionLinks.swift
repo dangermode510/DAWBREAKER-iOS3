@@ -36,4 +36,65 @@ extension Session {
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) { return t.id }
         return selectedChannelID
     }
+
+    // MARK: Editors and plug-in window follow the selected track
+
+    /// A region picked on another track would keep the Editors pane on that track
+    /// (`editorTrackID`). Selecting a track lets it go, so the editor shows the new track;
+    /// when a multi-selection already holds a region on the new track, that one is picked
+    /// instead and the set is kept.
+    func followEditor(to channelID: UUID) {
+        guard let rid = selectedRegionID, let t = project.track(channelID), t.region(rid) == nil else { return }
+        if let keep = t.sortedRegions.first(where: { selectedRegionIDs.contains($0.id) }) {
+            selectedRegionID = keep.id
+        } else {
+            selectedRegionID = nil
+        }
+    }
+
+    /// Where a plug-in lives on its channel.
+    enum PluginPlace: Equatable { case instrument, midiFX(Int), audioFX(Int) }
+
+    /// The channel and place of a plug-in instance, or nil if no channel holds it.
+    func pluginPlace(_ instanceID: UUID) -> (channelID: UUID, place: PluginPlace)? {
+        for c in project.allChannels {
+            if c.instrument?.instanceID == instanceID { return (c.id, .instrument) }
+            if let s = c.midiRack.slot(withInstance: instanceID) { return (c.id, .midiFX(s.index)) }
+            if let s = c.rack.slot(withInstance: instanceID) { return (c.id, .audioFX(s.index)) }
+        }
+        return nil
+    }
+
+    /// The plug-in a following window shows on `channel`: the one in the same place (the
+    /// instrument, or the same MIDI / audio FX slot), else the instrument, else the first audio
+    /// effect, else the first MIDI effect; nil when the channel has no plug-ins at all.
+    static func followingPlugin(on channel: Track, like place: PluginPlace) -> UUID? {
+        switch place {
+        case .instrument:
+            if let id = channel.instrument?.instanceID { return id }
+        case .midiFX(let i):
+            if channel.midiRack.slots.indices.contains(i), let s = channel.midiRack.slots[i] { return s.instanceID }
+        case .audioFX(let i):
+            if channel.rack.slots.indices.contains(i), let s = channel.rack.slots[i] { return s.instanceID }
+        }
+        if let id = channel.instrument?.instanceID { return id }
+        if let s = channel.rack.slots.lazy.compactMap({ $0 }).first { return s.instanceID }
+        return channel.midiRack.slots.lazy.compactMap { $0 }.first?.instanceID
+    }
+
+    /// The Plug-ins dock (and its full-screen copy) follow the selected track, like Logic's
+    /// linked plug-in window: the window showing track A's instrument shows track B's
+    /// instrument once B is selected (or B's effect in the same slot). A track with no
+    /// plug-ins closes the windows of other tracks, so the dock shows that track's chain.
+    func followPluginWindow(to channelID: UUID) {
+        guard let win = openPluginWindows.last, let from = pluginPlace(win), from.channelID != channelID,
+              let channel = project.track(channelID) else { return }
+        if let next = Session.followingPlugin(on: channel, like: from.place) {
+            openPluginWindows.removeAll { $0 == win || $0 == next }
+            openPluginWindows.append(next)
+        } else {
+            openPluginWindows.removeAll { id in pluginPlace(id).map { $0.channelID != channelID } ?? false }
+            if openPluginWindows.isEmpty { pluginWindowFullScreen = false }
+        }
+    }
 }

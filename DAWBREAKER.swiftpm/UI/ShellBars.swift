@@ -267,6 +267,10 @@ struct TransportCap: View {
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    /// Slim (was 70 pt) so the windows above get the room; the wells stay wide and easy to hit.
+    static let height: CGFloat = 46
+    static let wellWidth: CGFloat = 58
+    static let wellHeight: CGFloat = 36
 
     var body: some View {
         ZStack {
@@ -284,16 +288,18 @@ struct ViewBar: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: 70)
+        .frame(height: ViewBar.height)
         .background(GraphitePanel())
     }
 
     private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             ZStack {
-                MetalWell(icon: custom == nil ? icon : "", lit: lit, size: 64)
-                if let custom { custom.foregroundStyle(lit ? Hardware.accentInk : Hardware.textPrimary) }
+                MetalWell(icon: custom == nil ? icon : "", lit: lit, size: ViewBar.wellWidth, height: ViewBar.wellHeight)
+                if let custom { custom.foregroundStyle(lit ? Hardware.accentInk : Hardware.textPrimary).scaleEffect(0.8) }
             }
+            // Slim well, finger-sized touch: the hit area reaches 5 pt above and below it.
+            .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)

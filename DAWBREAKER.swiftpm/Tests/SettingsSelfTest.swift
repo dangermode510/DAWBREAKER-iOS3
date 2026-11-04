@@ -226,6 +226,21 @@ import Foundation
                 s.selectTrackForRegion(id)
                 check(stays && s.selectedChannelID == id,
                       "SETTINGS SELECTION: picking a region selects its track only with Select Track on Region Selection on (the editor follows it either way)")
+                // Selecting another track moves the Editors pane to it (a region picked on the
+                // old track is let go), and the plug-in window follows to the same place.
+                s.selectedRegionID = a.id
+                s.select(other)
+                check(s.selectedRegionID == nil && s.editorTrackID == other,
+                      "FOLLOW SELECTION: selecting another track moves the audio / MIDI editor to that track")
+                var withSynth = Track(name: "A", kind: .midi), withFX = Track(name: "B", kind: .midi)
+                let empty = Track(name: "C", kind: .audio)
+                withSynth.instrument = InstrumentSlot(source: .internalModule(typeID: "danger.ms26"))
+                withFX.midiRack.slots[2] = MidiSlot(source: .internalModule(typeID: "danger.arp"))
+                check(Session.followingPlugin(on: withSynth, like: .audioFX(3)) == withSynth.instrument?.instanceID
+                      && Session.followingPlugin(on: withFX, like: .midiFX(2)) == withFX.midiRack.slots[2]?.instanceID
+                      && Session.followingPlugin(on: withFX, like: .instrument) == withFX.midiRack.slots[2]?.instanceID
+                      && Session.followingPlugin(on: empty, like: .instrument) == nil,
+                      "FOLLOW SELECTION: the plug-in window shows the new track's plug-in in the same place, else its instrument, else its first effect")
             }
             app.selectRegionsOnTrackSelection = saved.0
             app.selectTrackOnRegionSelection = saved.1

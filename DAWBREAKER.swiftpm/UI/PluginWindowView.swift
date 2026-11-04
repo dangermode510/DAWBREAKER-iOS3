@@ -15,6 +15,11 @@ struct PluginWindowView: View {
     var fullScreen = false
     @EnvironmentObject var session: Session
 
+    /// The title row (name · maker · ⤢ · ‹ PLUG-INS): slim, so the plug-in's face gets the
+    /// height. Its keys are 28 pt tall with a touch area 6 pt larger all round.
+    static let headerHeight: CGFloat = 34
+    static let keyHeight: CGFloat = 28
+
     var body: some View {
         let unit = session.engine.unit(for: instanceID)
         let stock = session.engine.stockInstance(for: instanceID)
@@ -23,31 +28,34 @@ struct PluginWindowView: View {
         let stockName = session.stockDescriptor(for: instanceID)?.displayName ?? module?.displayName ?? midiModule?.displayName
         VStack(spacing: 0) {
             HStack {
-                Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).kerning(1)
+                Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).kerning(1)
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
                 Button { session.togglePluginWindowFullScreen() } label: {
                     Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 17, weight: .heavy))
+                        .font(.system(size: 13, weight: .heavy))
                         .foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 52, height: 44)
-                        .background(PaletteRaised(corner: 5))
+                        .frame(width: 44, height: Self.keyHeight)
+                        .background(PaletteRaised(corner: 4))
+                        .contentShape(Rectangle().inset(by: -6))      // slim key, finger-sized touch
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(fullScreen ? "Back to the Plug-ins dock" : "Full screen")
                 Button { session.closePluginWindow(instanceID) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.left").font(.system(size: 15, weight: .heavy))
-                        Text("PLUG-INS").font(Hardware.label(12))
+                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .heavy))
+                        Text("PLUG-INS").font(Hardware.label(11))
                     }
                     .foregroundStyle(Hardware.accentInk)
-                    .frame(width: 110, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.accent))
+                    .frame(width: 100, height: Self.keyHeight)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
+                    .contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12).padding(.vertical, 4)
+            .padding(.horizontal, 12)
+            .frame(height: Self.headerHeight)
             .background(Hardware.panel)   // the window frame follows the palette; the face inside does not
             if let stock {
                 stock.makeFace()

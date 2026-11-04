@@ -5,6 +5,26 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Plug-in window and editors follow the selected track; slimmer bars (2026-11-04, Tyrone)
+
+- Tyrone: "the plug in window must change depending on the track selected … and also the information in the audio/midi editor windows, also these panels are entirely too big".
+- **Plug-in window follows the track** (`Session.followPluginWindow`, `Model/SelectionLinks.swift`), like Logic's linked plug-in window. Select another track (track header, mixer strip, Fader dock, keyboard, a new track) and the Plug-ins dock, or its full-screen copy, swaps to that track:
+  - showing the old track's instrument → shows the new track's instrument;
+  - showing an effect in MIDI FX or Audio FX slot n → shows the new track's effect in the same slot;
+  - nothing in that place → the new track's instrument, else its first audio effect, else its first MIDI effect;
+  - a track with no plug-ins at all → the old track's windows close and the dock shows the new track's chain (Quick Track already followed the selection).
+  - Every track keeps its own plug-ins and settings; switching only changes what the window shows.
+- **Editors follow the track** (`Session.followEditor`). A region picked on another track used to keep the Audio / MIDI editor on that track when a track was selected from the mixer, Fader dock or elsewhere. Selecting a track now lets that region go, so the editor shows the new track's regions (if a multi-selection already holds a region on the new track, that one is shown and the set is kept). The piano roll also scrolls to the new track's region and notes, and lets go of the old track's selected notes. The audio editor and Step Sequencer already re-focused on a new track.
+- **Slimmer bars, more room for the instrument / effect face** (host chrome only; no plug-in face changed):
+  - dock drag bars (PLUG-IN, EDITOR, MIXER, PLAY SURFACES): 32 → 24 pt; ✕ and grabber keys 18 pt tall with a touch area 10 pt larger all round;
+  - plug-in title row (name · maker · ⤢ · ‹ PLUG-INS): about 52 → 34 pt; keys 28 pt with a touch area 6 pt larger;
+  - bottom view bar (folder, fader, inspector, pencil, plug, mixer, keys): 70 → 46 pt; wells 58 × 36 pt, hit area 5 pt taller above and below.
+  - About 50 pt more height for the plug-in face, which scales up to fill it.
+  - BreakBoss's own bottom strip (power, pattern, BreaKing logo) is part of its face and stays untouched, as are the 500-series faces.
+- Self-tests (`Tests/SettingsSelfTest.swift`, FOLLOW SELECTION): selecting another track moves the editor; the plug-in picked for the new track (same place, instrument, first effect, none). The dock layout self-tests use `Session.dockBarHeight` and follow the slimmer bar.
+- Manual check: open BreakBoss on track 2 in the Plug-ins dock, tap track 1 (MS26): the dock shows MS26; tap track 2 again: BreakBoss. Open the piano roll on track 1, tap track 2's header in the mixer: the roll shows track 2's notes. Tap each view-bar well and each ✕ / ⤢ / ‹ PLUG-INS key with a finger.
+- No overlays added. Not compiled here (no Xcode).
+
 ## Edit all selected notes together (2026-11-04, Tyrone)
 
 - Piano roll (MIDI and drum tracks), like Logic Pro: with several notes selected, editing one edits them all.
