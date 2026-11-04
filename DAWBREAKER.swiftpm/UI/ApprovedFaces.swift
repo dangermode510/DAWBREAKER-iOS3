@@ -314,7 +314,7 @@ private struct FaceKnobView: View {
     let set: (Double) -> Void
     let begin: () -> Void
     let end: () -> Void
-    @State private var start: Double? = nil
+    @State private var turning = false
 
     var body: some View {
         let c = CGPoint(x: knob.x * size.width, y: knob.y * size.height)
@@ -334,28 +334,35 @@ private struct FaceKnobView: View {
             .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
             .allowsHitTesting(false)
         // The value: a small tag under the knob, a big one above it while it turns.
-        KnobValueTag(text: spec.formatted(live.value), active: start != nil, fontSize: max(8, min(13, r * 0.42)))
-            .position(x: c.x, y: start != nil ? c.y - r - max(12, r * 0.5) : c.y + r + max(7, r * 0.3))
+        KnobValueTag(text: spec.formatted(live.value), active: turning, fontSize: max(8, min(13, r * 0.42)))
+            .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : c.y + r + max(7, r * 0.3))
+        // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
+        // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
-            .gesture(DragGesture(minimumDistance: 1)
-                .onChanged { g in
-                    if let order = stopOrder {
-                        // A selector whose choices are printed out of value order (SCOPE's VIEW:
-                        // LISSAJOUS · WAVE · SPECTRUM, left to right): the drag walks the
-                        // printed positions, so turning toward a label always reaches it.
-                        let i = min(order.count - 1, max(0, Int(live.value.rounded())))
-                        if start == nil { start = Double(order.firstIndex(of: i) ?? 0) / Double(max(1, order.count - 1)); begin() }
-                        let n = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 220))
-                        set(Double(order[Int((n * Double(order.count - 1)).rounded())]))
-                        return
-                    }
-                    if start == nil { start = spec.normalized(live.value); begin() }
-                    let n = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 220))
-                    set(spec.denormalized(n))
-                }
-                .onEnded { _ in start = nil; end() })
-            .onTapGesture(count: 2) { begin(); set(spec.defaultValue); end() }
+            .knobTurn(value: turnValue, travel: 220, center: c,
+                      onBegin: { turning = true; begin() },
+                      onChange: { n in
+                          if let order = stopOrder {
+                              // A selector whose choices are printed out of value order (SCOPE's VIEW:
+                              // LISSAJOUS · WAVE · SPECTRUM, left to right): the turn walks the
+                              // printed positions, so turning toward a label always reaches it.
+                              set(Double(order[KnobTurn.step(n, count: order.count)]))
+                          } else {
+                              set(spec.denormalized(n))
+                          }
+                      },
+                      onEnd: { turning = false; end() },
+                      onDoubleTap: { begin(); set(spec.defaultValue); end() })
             .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(spec.formatted(live.value))
+    }
+
+    /// The knob's 0…1 position on its arc (a printed-order selector: its place in that order).
+    private var turnValue: Double {
+        if let order = stopOrder {
+            let i = min(order.count - 1, max(0, Int(live.value.rounded())))
+            return Double(order.firstIndex(of: i) ?? 0) / Double(max(1, order.count - 1))
+        }
+        return spec.normalized(live.value)
     }
 
     /// Step indices in printed order (most anticlockwise first), when the stops say where each

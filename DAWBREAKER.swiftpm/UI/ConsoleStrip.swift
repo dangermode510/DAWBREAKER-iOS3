@@ -96,7 +96,8 @@ private struct ConsoleStripBody: View {
                     HStack(spacing: 2) {
                         Text("-20").font(.system(size: 6)); Spacer()
                         ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
-                                  color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") })
+                                  color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
+                                  name: "Trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
                         Spacer(); Text("+20").font(.system(size: 6))
                     }.foregroundStyle(Analog.engraving)
                     ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
@@ -107,7 +108,7 @@ private struct ConsoleStripBody: View {
                     VStack(spacing: 0) {
                         Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
                         ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
-                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0)
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
                     }
                     lamp("COMP", on: consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
                     lamp("GATE", on: consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
@@ -126,7 +127,8 @@ private struct ConsoleStripBody: View {
                         HStack(spacing: 2) {
                             Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
                             ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
-                                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0)
+                                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
+                                      name: "Aux \(i + 1)")
                             Text(i < session.project.buses.count ? "" : "—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
                             Spacer(minLength: 0)
                         }
@@ -135,7 +137,8 @@ private struct ConsoleStripBody: View {
                 HStack(spacing: 2) {
                     Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
                     PanValueText(pan: live.pan, size: 8)
                     Spacer(minLength: 0)
                 }
@@ -266,7 +269,8 @@ private struct ConsoleKnob: View {
     var body: some View {
         ColorKnob(value: Binding(get: { spec.normalized(live.value) }, set: { set(spec.denormalized($0)) }),
                   color: color, size: size, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: spec.label) },
-                  defaultValue: spec.normalized(spec.defaultValue))
+                  defaultValue: spec.normalized(spec.defaultValue), name: spec.label,
+                  format: { spec.formatted(spec.denormalized($0)) })
     }
 }
 

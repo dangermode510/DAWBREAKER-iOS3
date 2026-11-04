@@ -307,7 +307,6 @@ struct PadSteppedKnob: View {
     let count: Int
     let palette: BKMenuPalette
     let set: (Int) -> Void
-    @State private var start: Int?
 
     /// The knob turns 270°, from 7:30 to 4:30.
     private func angle(_ i: Int) -> Double { -135 + 270 * Double(i) / Double(max(1, count - 1)) }
@@ -329,14 +328,15 @@ struct PadSteppedKnob: View {
         .frame(width: size + 18, height: size + 18)
         .environment(\.seqFinish, palette.finish)
         .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 4)
-            .onChanged { d in
-                if start == nil { start = index }
-                let moved = Int(((d.translation.width - d.translation.height) / 24).rounded())
-                let next = min(count - 1, max(0, (start ?? index) + moved))
-                if next != index { set(next) }
-            }
-            .onEnded { _ in start = nil })
+        // A virtual knob (KnobTurn) that clicks between its choices: ~24 points of drag a step,
+        // up or right, or round it in circular mode. A tap steps to the next choice, so taps go
+        // past the drag (minimum distance 4) to the tap gesture.
+        .knobTurn(value: Double(index) / Double(max(1, count - 1)), travel: 24 * Double(max(1, count - 1)),
+                  minimumDistance: 4,
+                  onChange: { n in
+                      let next = KnobTurn.step(n, count: count)
+                      if next != index { set(next) }
+                  })
         .simultaneousGesture(TapGesture().onEnded { set((index + 1) % max(1, count)) })
     }
 }

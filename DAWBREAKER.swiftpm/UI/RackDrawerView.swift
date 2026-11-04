@@ -912,10 +912,18 @@ struct ParameterKnob: View {
     let set: (Double) -> Void
     let begin: () -> Void
     let end: () -> Void
+    /// True on a plug-in face (the rack's TRIM face, the 500-series module face): the machined
+    /// knob, look unchanged. False in the app's own panels: the flat virtual knob.
+    var machined = true
 
     var body: some View {
-        HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: cap, diameter: size,
-                     onBegin: begin, onEnd: end)
+        if machined {
+            MachinedKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: cap, diameter: size,
+                         onBegin: begin, onEnd: end)
+        } else {
+            HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: cap, diameter: size,
+                         onBegin: begin, onEnd: end)
+        }
     }
 }
 

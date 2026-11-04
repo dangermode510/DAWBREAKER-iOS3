@@ -445,6 +445,10 @@ private struct KnobControl: View {
     /// Travel still being absorbed before the knob breaks free.
     @State private var breakaway: Double = 0
     @State private var lastGrainAngle: Double = 0
+    /// Circular drag (KnobTurn's Knob Drag setting): the finger's last point and the knob's
+    /// centre, both in screen points.
+    @State private var lastLocation: CGPoint?
+    @State private var hitCenter: CGPoint = .zero
 
     private var id: String { parameter.spec.identifier }
     private var scale: KnobScale { KnobScale.scale(for: parameter, phone: geo.isPhone) }
@@ -476,6 +480,11 @@ private struct KnobControl: View {
                 }
                 Circle().fill(Color.clear)
                     .frame(width: hit * 2, height: hit * 2)
+                    .background(GeometryReader { g in
+                        Color.clear
+                            .onAppear { hitCenter = CGPoint(x: g.frame(in: .global).midX, y: g.frame(in: .global).midY) }
+                            .onChange(of: g.frame(in: .global)) { hitCenter = CGPoint(x: $0.midX, y: $0.midY) }
+                    }.allowsHitTesting(false))
                     .contentShape(Circle())
                     .gesture(drag)
                     .simultaneousGesture(hasSlope ? slopeHold : nil)
@@ -540,6 +549,8 @@ private struct KnobControl: View {
     ///   iPhone and iPad, zoomed in or not.
     /// - A soft haptic grain every few degrees gives it a damped, physical
     ///   feel, with a firmer bump at 0 dB on gain knobs (no snapping).
+    /// - Virtual knob: with Knob Drag set to CIRCULAR the pointer follows the finger round the
+    ///   knob instead (same break-away, grain and 0 dB bump; further out is finer).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { gesture in
@@ -550,6 +561,7 @@ private struct KnobControl: View {
                     dragAngle = current
                     lastGrainAngle = current
                     lastTranslation = .zero
+                    lastLocation = gesture.startLocation
                     breakaway = 6
                     Friction.prepare()
                     if let soloBand { model.set(.soloBand, soloBand) }
@@ -560,20 +572,33 @@ private struct KnobControl: View {
                 let dx = Double(gesture.translation.width - lastTranslation.width)
                 let dy = Double(gesture.translation.height - lastTranslation.height)
                 lastTranslation = gesture.translation
-                var travel = dx - dy
+                let circular = KnobTurn.mode == .circular
+                let previousLocation = lastLocation ?? gesture.startLocation
+                lastLocation = gesture.location
+                var travel = circular ? hypot(dx, dy) : dx - dy
                 if breakaway > 0 {
                     let absorbed = min(breakaway, abs(travel))
                     breakaway -= absorbed
                     travel = travel.sign == .minus ? min(0, travel + absorbed) : max(0, travel - absorbed)
                     if breakaway > 0 { return }
                 }
-                // Speed-sensitive damping: about 0.12°/pt when creeping (0.1 dB
-                // steps stay easy), up to 0.6°/pt when moving fast (a full
-                // sweep in ~500 points, or ~350 dragging up and to the right).
-                let speed = abs(travel)
-                let blend = min(1, max(0, (speed - 0.6) / 5.4))
-                let degreesPerPoint = 0.12 + (0.6 - 0.12) * blend * blend * (3 - 2 * blend)
-                angle = min(range.upperBound, max(range.lowerBound, angle + travel * degreesPerPoint))
+                if circular {
+                    // The pointer follows the finger round the knob's centre.
+                    let r0 = hypot(Double(previousLocation.x - hitCenter.x), Double(previousLocation.y - hitCenter.y))
+                    let r1 = hypot(Double(gesture.location.x - hitCenter.x), Double(gesture.location.y - hitCenter.y))
+                    guard r0 > Double(KnobTurn.circularDeadRadius), r1 > Double(KnobTurn.circularDeadRadius) else { return }
+                    let turned = KnobTurn.angleDelta(from: KnobTurn.bearing(of: previousLocation, around: hitCenter),
+                                                     to: KnobTurn.bearing(of: gesture.location, around: hitCenter))
+                    angle = min(range.upperBound, max(range.lowerBound, angle + turned))
+                } else {
+                    // Speed-sensitive damping: about 0.12°/pt when creeping (0.1 dB
+                    // steps stay easy), up to 0.6°/pt when moving fast (a full
+                    // sweep in ~500 points, or ~350 dragging up and to the right).
+                    let speed = abs(travel)
+                    let blend = min(1, max(0, (speed - 0.6) / 5.4))
+                    let degreesPerPoint = 0.12 + (0.6 - 0.12) * blend * blend * (3 - 2 * blend)
+                    angle = min(range.upperBound, max(range.lowerBound, angle + travel * degreesPerPoint))
+                }
                 dragAngle = angle
                 let next = KnobScale.quantize(scale.value(forAngle: angle), for: parameter)
                 let previous = model.value(parameter)
@@ -588,6 +613,7 @@ private struct KnobControl: View {
             }
             .onEnded { _ in
                 dragAngle = nil
+                lastLocation = nil
                 model.endEditing()
                 ui.endValue(parameter)
             }

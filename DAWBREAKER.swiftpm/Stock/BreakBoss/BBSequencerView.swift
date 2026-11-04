@@ -678,8 +678,8 @@ struct SequencerView: View {
             .place(r, s)
     }
     /// The picture's knob, turned to the value (drag up or right to turn it up).
-    func artKnob(_ r: [Double], _ s: CGFloat, value: Float, hud: KnobHUD? = nil, change: @escaping (Float, Bool) -> Void) -> some View {
-        ArtKnob(value: value, grip: 10 * s, hud: hud, change: change).place([r[0] - 10, r[1] - 10, r[2] + 10, r[3] + 10], s)
+    func artKnob(_ r: [Double], _ s: CGFloat, value: Float, reset: Float? = nil, hud: KnobHUD? = nil, change: @escaping (Float, Bool) -> Void) -> some View {
+        ArtKnob(value: value, grip: 10 * s, reset: reset, hud: hud, change: change).place([r[0] - 10, r[1] - 10, r[2] + 10, r[3] + 10], s)
     }
 
 }

@@ -102,7 +102,6 @@ struct SamplerKnob: View {
     var reset: Float? = nil
     var display: ((Float) -> String)? = nil
     let change: (Float, Bool) -> Void
-    @State private var start: Float?
     @State private var live: Float?
     @State private var lastTap = Date.distantPast
 
@@ -148,19 +147,11 @@ struct SamplerKnob: View {
         }
         .contentShape(Rectangle())
         .accessibilityValue(display?(value) ?? String(format: "%.3f", value))
-        // a short travel before it turns, so a two-finger tap (its tempo menu) isn't taken for a turn
-        .highPriorityGesture(DragGesture(minimumDistance: 2)
-            .onChanged { g in
-                if start == nil { start = value }
-                let n = ((start ?? value) + KnobFeel.delta(g.translation, travel: KnobFeel.small)).clamped(0, 1)
-                live = n
-                change(n, false)
-            }
-            .onEnded { g in
-                let n = ((start ?? value) + KnobFeel.delta(g.translation, travel: KnobFeel.small)).clamped(0, 1)
-                change(n, true)
-                start = nil; live = nil
-            })
+        // a short travel before it turns, so a two-finger tap (its tempo menu) isn't taken for a turn.
+        // A virtual knob (KnobTurn): up or right, or round it in circular mode; slow for fine.
+        .knobTurn(value: Double(value), travel: Double(KnobFeel.small), highPriority: true, minimumDistance: 2,
+                  onChange: { n in live = Float(n); change(Float(n), false) },
+                  onEnd: { change(live ?? value, true); live = nil })
         // double tap: back to its default (two single taps timed here: a count-2 tap gesture next to the
         // knob's two-finger menu recognizer never fired in the simulator)
         .simultaneousGesture(TapGesture().onEnded {

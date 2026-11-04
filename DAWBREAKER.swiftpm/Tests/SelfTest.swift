@@ -871,6 +871,57 @@ enum SelfTest {
         check(PanArc.sweepDegrees(pan: 0) == 0 && PanArc.sweepDegrees(pan: -1) == -135 && PanArc.sweepDegrees(pan: 0.5) == 67.5 && PanArc.sweepDegrees(pan: 3) == 135,
               "R PAN: the green pan ring must run from the centre to the pan position")
 
+        // Virtual knobs (UI/KnobTurn.swift, UI/VirtualKnob.swift): every knob's values sit on the
+        // same 270° arc and turn with one engine.
+        do {
+            let t0 = Date(timeIntervalSinceReferenceDate: 0)
+            func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+            check(KnobTurn.angle(0) == -135 && KnobTurn.angle(0.5) == 0 && KnobTurn.angle(1) == 135 && KnobTurn.angle(2) == 135,
+                  "R KNOB: values must sit on the 270° arc, -135° … +135° from the top")
+            var tap = KnobTurn(value: 0.3, at: .zero, center: .zero, mode: .vertical, time: t0)
+            check(tap.move(to: CGPoint(x: 1, y: -2), time: at(0.05)) == nil && !tap.turning && tap.value == 0.3,
+                  "R KNOB: a touch inside the 3 pt dead zone is a tap and never moves the knob")
+            var fast = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = fast.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
+            for i in 1...10 { _ = fast.move(to: CGPoint(x: 0, y: -4 - 10 * CGFloat(i)), time: at(0.01 + 0.02 * Double(i))) }
+            check(fast.turning && abs(fast.value - 0.5) < 1e-6 && !fast.fine,
+                  "R KNOB: a normal vertical drag of half the travel must turn the knob half way")
+            var slow = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = slow.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
+            for i in 1...100 { _ = slow.move(to: CGPoint(x: 0, y: -4 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
+            check(slow.fine && slow.value > 0.1 && slow.value < 0.15,
+                  "R KNOB: a slow drag must be fine adjustment (about a quarter of the rate)")
+            var right = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = right.move(to: CGPoint(x: 4, y: 0), time: at(0.01))
+            _ = right.move(to: CGPoint(x: 54, y: 0), time: at(0.06))
+            check(right.value > 0.5, "R KNOB: dragging right must turn the knob up")
+            func circle(_ deg: Double) -> CGPoint { CGPoint(x: 50 * sin(deg * .pi / 180), y: -50 * cos(deg * .pi / 180)) }
+            var turnRound = KnobTurn(value: 0.5, at: circle(0), center: .zero, mode: .circular, time: t0)
+            for i in 1...18 { _ = turnRound.move(to: circle(Double(i) * 5), time: at(0.01 * Double(i))) }
+            check(abs(turnRound.value - (0.5 + 85.0 / 270)) < 1e-6,
+                  "R KNOB: a circular drag must follow the finger's angle round the knob")
+            var clamp = KnobTurn(value: 0.9, at: circle(0), center: .zero, mode: .circular, time: t0)
+            for i in 1...36 { _ = clamp.move(to: circle(Double(i) * 5), time: at(0.01 * Double(i))) }
+            let atTop = clamp.value
+            for i in stride(from: 35, through: 0, by: -1) { _ = clamp.move(to: circle(Double(i) * 5), time: at(1 + 0.01 * Double(36 - i))) }
+            check(atTop == 1 && abs(clamp.value - (1 - 180.0 / 270)) < 1e-6,
+                  "R KNOB: a circular drag stops at the end of the arc and turns back at once")
+            check(KnobTurn.angleDelta(from: 170, to: -170) == 20 && KnobTurn.angleDelta(from: -170, to: 170) == -20,
+                  "R KNOB: crossing the bottom of the circle must not jump the knob")
+            var printed = KnobTurn(value: 0, at: circle(0), center: .zero, sweep: 180, mode: .circular, time: t0)
+            for i in 1...10 { _ = printed.move(to: circle(Double(i) * 9), time: at(0.01 * Double(i))) }
+            check(abs(printed.value - 81.0 / 180) < 1e-6, "R KNOB: a knob printed on a shorter arc follows the finger on that arc")
+            check(KnobTurn.step(0.5, count: 5) == 2 && KnobTurn.step(1, count: 5) == 4 && KnobTurn.step(0.1, count: 1) == 0,
+                  "R KNOB: a stepped knob must land on its steps")
+            check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
+                  && VirtualKnobStyle.origin(minimum: 0, maximum: 1, defaultNormalized: 0) == 0
+                  && VirtualKnobStyle.origin(minimum: -60, maximum: 6, defaultNormalized: 0.9) == 0,
+                  "R KNOB: pan and trim fill from the centre, other knobs from the minimum")
+            check(VirtualKnobStyle.tickCount(steps: nil) == 11 && VirtualKnobStyle.tickCount(steps: 5) == 5 && VirtualKnobStyle.tickCount(steps: 99) == 25,
+                  "R KNOB: a stepped knob gets one scale mark per step")
+            check(VirtualKnobDial.frame(34) == 42, "R KNOB: the virtual knob keeps the old knob's footprint, so no layout moves")
+        }
+
         // Quick Track sends: Send slots feed auxes; Create New Bus makes one and shows it; Remove Send.
         do {
             let src = s.project.tracks.first?.id

@@ -468,7 +468,8 @@ private struct TrackHeaderRow: View {
                 VStack(spacing: 0) {
                     PanValueText(pan: live.pan, size: 8)
                     ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
-                              color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
+                              color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
                     HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
                 }
                 HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8)

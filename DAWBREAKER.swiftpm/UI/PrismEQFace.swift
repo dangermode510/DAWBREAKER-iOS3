@@ -720,7 +720,7 @@ private struct PrismSoloButton: View {
 
 // MARK: - Small controls
 
-/// A knob: drag up/down (fine with left/right), double-tap for the default.
+/// A knob: drag up/down or round it (slow for fine), double-tap for the default.
 struct PrismDial: View {
     let label: String
     let value: Double
@@ -730,7 +730,6 @@ struct PrismDial: View {
     let format: (Double) -> String
     var color: Color = Hardware.amber
     let onChange: (Double) -> Void
-    @State private var start: Double?
     @Environment(\.prismGesture) private var gesture
 
     private func norm(_ v: Double) -> Double {
@@ -758,17 +757,12 @@ struct PrismDial: View {
             }
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { v in
-                    if start == nil { start = t; gesture(true) }
-                    let fine = Double(v.translation.width) / 900
-                    onChange(denorm((start ?? t) - Double(v.translation.height) / 220 + fine))
-                }
-                .onEnded { _ in
-                    if start != nil { gesture(false) }
-                    start = nil
-                })
-            .simultaneousGesture(TapGesture(count: 2).onEnded { gesture(false); onChange(defaultValue) })
+            // A virtual knob: vertical or circular drag, slow for fine, double-tap for the default.
+            .knobTurn(value: t, travel: 220,
+                      onBegin: { gesture(true) },
+                      onChange: { onChange(denorm($0)) },
+                      onEnd: { gesture(false) },
+                      onDoubleTap: { gesture(false); onChange(defaultValue) })
             EngravedLabel(text: label, size: 8, color: Hardware.dim)
             Text(format(value)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream).lineLimit(1).minimumScaleFactor(0.7)
         }

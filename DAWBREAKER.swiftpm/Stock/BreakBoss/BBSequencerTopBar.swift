@@ -113,7 +113,7 @@ extension SequencerView {
                     controller.set(.bounce, Float(($0 - 50) / 22))
                 }
             }
-        artKnob(A.swingKnob, s, value: controller.value(.bounce), hud: KnobHUD(title: "SWING", value: swingLabel)) { v, ended in
+        artKnob(A.swingKnob, s, value: controller.value(.bounce), reset: KParam.bounce.defaultValue, hud: KnobHUD(title: "SWING", value: swingLabel)) { v, ended in
             if swingStart == nil { swingStart = controller.value(.bounce) }
             controller.set(.bounce, v)
             if ended { swingStart = nil }
@@ -128,7 +128,7 @@ extension SequencerView {
                 }
             }
         artText((pattern.humanize ?? 0) < 0.01 ? "" : "\(Int((pattern.humanize ?? 0) * 100))%", [A.humanizeKnob[0] - 22, A.humanize[1], A.humanizeKnob[0] - 2, A.humanize[3]], s, size: 10, color: accent, align: .trailing)
-        artKnob(A.humanizeKnob, s, value: pattern.humanize ?? 0,
+        artKnob(A.humanizeKnob, s, value: pattern.humanize ?? 0, reset: 0,
                 hud: KnobHUD(title: "HUMANIZE", value: (pattern.humanize ?? 0) < 0.01 ? "OFF" : "\(Int((pattern.humanize ?? 0) * 100))%")) { v, ended in
             if humanizeStart == nil { humanizeStart = pattern.humanize ?? 0; undoStack.append(step(pattern)); redoStack = [] }
             var p = pattern

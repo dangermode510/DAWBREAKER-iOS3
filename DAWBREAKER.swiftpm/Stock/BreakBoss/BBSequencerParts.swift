@@ -31,7 +31,8 @@ struct TempoPanel: View {
     }
 }
 
-/// The picture's knob, turned to its value: drag up or right to turn it up.
+/// The picture's knob, turned to its value. A virtual knob (KnobTurn): drag up or right to turn
+/// it up, or round it in circular mode; drag slowly for fine; double-tap for its reset.
 struct ArtKnob: View {
     let value: Float
     /// Extra touchable margin round the knob (it's small in the picture).
@@ -43,17 +44,23 @@ struct ArtKnob: View {
     /// The value readout shown over the knob while it turns (Tyrone, Oct 19).
     var hud: KnobHUD? = nil
     let change: (Float, Bool) -> Void
-    @State private var start: Float?
-    @State private var lastTap: Date?
+    @State private var turning = false
+    @State private var last: Float?
     @State private var showHUD = false
     @State private var hudRelease = 0
+
+    private var doubleTapAction: (() -> Void)? {
+        if let doubleTap { let v = value, change = change; return { doubleTap(); change(v, true) } }
+        if let reset { let change = change; return { change(reset, true) } }
+        return nil
+    }
 
     var body: some View {
         MetalKnob().aspectRatio(1, contentMode: .fit)
             .rotationEffect(.degrees(BBKnobControl.angle(value)))
             // follows the finger exactly while it turns (an ease on every move made it lag and step);
             // a double tap's reset still swings there
-            .animation(start == nil ? .easeOut(duration: 0.15) : nil, value: value)
+            .animation(turning ? nil : .easeOut(duration: 0.15), value: value)
             .anchorPreference(key: KnobHUDKey.self, value: .bounds) { a in
                 guard showHUD, let hud else { return [] }
                 return [KnobHUDEntry(hud: hud, anchor: a)]
@@ -61,42 +68,47 @@ struct ArtKnob: View {
             .padding(grip)
             .contentShape(Rectangle())
             // high priority: the rack's knobs turn instead of scrolling the rack. That drag takes every
-            // touch, so an onTapGesture(count: 2) beside it never saw a tap: the double tap is counted here.
-            .highPriorityGesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if start == nil { start = value }
-                    if hud != nil && !showHUD { showHUD = true }
-                    hudRelease += 1
-                    let d = KnobFeel.delta(g.translation, travel: KnobFeel.small)
-                    change(((start ?? value) + d).clamped(0, 1), false)
-                }
-                .onEnded { g in
-                    let isTap = abs(g.translation.width) < 6 && abs(g.translation.height) < 6
-                    if isTap, reset != nil || doubleTap != nil, let t = lastTap, Date().timeIntervalSince(t) < 0.35 {
-                        if let doubleTap { doubleTap(); change(start ?? value, true) } else if let reset { change(reset, true) }
-                        lastTap = nil
-                    } else {
-                        let d = KnobFeel.delta(g.translation, travel: KnobFeel.small)
-                        change(((start ?? value) + d).clamped(0, 1), true)
-                        lastTap = isTap ? Date() : nil
-                    }
-                    start = nil
-                    // the readout stays a moment after the finger lifts, then goes
-                    hudRelease += 1
-                    let token = hudRelease
-                    DispatchQueue.main.asyncAfter(deadline: .now() + KnobHUD.linger) {
-                        if hudRelease == token { withAnimation(.easeOut(duration: 0.2)) { showHUD = false } }
-                    }
-                })
+            // touch, so the double tap is counted by the knob gesture itself.
+            .knobTurn(value: Double(value), travel: Double(KnobFeel.small), highPriority: true,
+                      onBegin: {
+                          turning = true
+                          if hud != nil && !showHUD { showHUD = true }
+                          hudRelease += 1
+                      },
+                      onChange: { n in
+                          last = Float(n)
+                          hudRelease += 1
+                          change(Float(n), false)
+                      },
+                      onEnd: {
+                          change(last ?? value, true)
+                          turning = false
+                          last = nil
+                          // the readout stays a moment after the finger lifts, then goes
+                          hudRelease += 1
+                          let token = hudRelease
+                          DispatchQueue.main.asyncAfter(deadline: .now() + KnobHUD.linger) {
+                              if hudRelease == token { withAnimation(.easeOut(duration: 0.2)) { showHUD = false } }
+                          }
+                      },
+                      onDoubleTap: doubleTapAction)
     }
 }
 
-/// A small knob (the track settings): drag up or right to turn it up.
+/// A small knob (the track settings), a virtual knob (KnobTurn): drag up or right to turn it up,
+/// or round it; slow for fine; double-tap for `reset`.
 struct DrumRollKnob: View {
     let value: Float
     var size: CGFloat = 36
+    var reset: Float? = nil
     let change: (Float, Bool) -> Void
-    @State private var start: Float?
+    @State private var last: Float?
+
+    private var resetAction: (() -> Void)? {
+        guard let reset else { return nil }
+        let change = change
+        return { change(reset, true) }
+    }
 
     var body: some View {
         ZStack {
@@ -107,17 +119,10 @@ struct DrumRollKnob: View {
         }
         .frame(width: size, height: size)
         .contentShape(Circle())
-        .gesture(DragGesture(minimumDistance: 1)
-            .onChanged { g in
-                if start == nil { start = value }
-                let d = KnobFeel.delta(g.translation, travel: KnobFeel.small)
-                change(((start ?? value) + d).clamped(0, 1), false)
-            }
-            .onEnded { g in
-                let d = KnobFeel.delta(g.translation, travel: KnobFeel.small)
-                change(((start ?? value) + d).clamped(0, 1), true)
-                start = nil
-            })
+        .knobTurn(value: Double(value), travel: Double(KnobFeel.small),
+                  onChange: { n in last = Float(n); change(Float(n), false) },
+                  onEnd: { change(last ?? value, true); last = nil },
+                  onDoubleTap: resetAction)
     }
 }
 

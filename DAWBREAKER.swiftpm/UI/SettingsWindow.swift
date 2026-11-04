@@ -806,6 +806,7 @@ private struct AppViewPane: View {
     @EnvironmentObject var session: Session
     @ObservedObject private var app = AppSettings.shared
     @AppStorage(KnobValueTag.alwaysKey) private var knobValuesAlways = true
+    @AppStorage(KnobTurn.modeKey) private var knobDrag = KnobTurn.Mode.vertical.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -824,7 +825,10 @@ private struct AppViewPane: View {
                     SettingsChoice(options: MIDIValueDisplay.allCases, selected: app.midiValueDisplay, label: \.rawValue) { app.midiValueDisplay = $0; session.appSettingsChanged() }
                 }
             }
-            SettingsSection(header: "Knob Values") {
+            SettingsSection(header: "Knobs", footer: "Every knob is a virtual knob: its values sit on an arc round it. Vertical: drag up or right to turn it up. Circular: the knob follows your finger round it; move further out for finer control. Either way, drag slowly for fine adjustment and double-tap for the default.") {
+                SettingsRow(title: "Knob Drag") {
+                    SettingsChoice(options: KnobTurn.Mode.allCases, selected: KnobTurn.Mode(rawValue: knobDrag) ?? .vertical, label: \.title) { knobDrag = $0.rawValue }
+                }
                 SettingsRow(title: "Show Knob Values", last: true) {
                     SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }
                 }

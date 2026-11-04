@@ -77,6 +77,7 @@ extension SequencerView {
             .allowsHitTesting(false)
             let h = A.fxKnobY1 - A.fxKnobY0
             ArtKnob(value: value(p), grip: 8 * s,
+                    reset: track != nil ? TrackFX.neutral(p) : p.defaultValue,
                     doubleTap: p == .textureDelay ? toggleDelaySync : nil,
                     hud: KnobHUD(title: track.map { "\($0.name) · \(Self.fxLabel(p))" } ?? "MAIN · \(Self.fxLabel(p))", value: p.text(value(p)))) { v, ended in
                 fxTurning = ended ? nil : p

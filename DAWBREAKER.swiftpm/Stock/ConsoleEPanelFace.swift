@@ -224,15 +224,15 @@ enum CEPanelLayout {
 private struct CEPanelKnob: View {
     @ObservedObject var model: StripModel
     let knob: CEPanelKnobSpec
-    @State private var startAngle: Double? = nil
+    @State private var turning = false
 
     /// The knob, plus its value: a small tag under it, and a big one above it while it turns
     /// (user: every stock knob shows its value).
     var body: some View {
         Group {
             knobBody
-            KnobValueTag(text: ConsoleEStock.text(knob.parameter, model.value(knob.parameter)), active: startAngle != nil, fontSize: 26)
-                .position(x: knob.x, y: startAngle != nil ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+            KnobValueTag(text: ConsoleEStock.text(knob.parameter, model.value(knob.parameter)), active: turning, fontSize: 26)
+                .position(x: knob.x, y: turning ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
         }
     }
 
@@ -249,15 +249,14 @@ private struct CEPanelKnob: View {
             }
         }
         .contentShape(Circle().inset(by: -12))
-        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in
-                if startAngle == nil { startAngle = angle; model.beginEditing() }
-                // Up or right turns clockwise; ~240 points of travel covers the whole sweep.
-                let a = (startAngle ?? angle) + Double(-g.translation.height + g.translation.width * 0.5) * 1.1
-                model.set(knob.parameter, CEPanelScale.value(for: a, knob))
-            }
-            .onEnded { _ in startAngle = nil; model.endEditing() })
-        .onTapGesture(count: 2) { model.reset(knob.parameter) }
+        // A virtual knob on the printed arc: vertical or circular drag, slow for fine,
+        // double-tap for the default (KnobTurn). ~240 points of drag cover the whole sweep.
+        .knobTurn(value: CEPanelScale.position(angle, knob), travel: CEPanelScale.sweep(knob) / 1.1,
+                  sweep: CEPanelScale.sweep(knob),
+                  onBegin: { turning = true; model.beginEditing() },
+                  onChange: { model.set(knob.parameter, CEPanelScale.value(for: CEPanelScale.angle(atPosition: $0, knob), knob)) },
+                  onEnd: { turning = false; model.endEditing() },
+                  onDoubleTap: { model.reset(knob.parameter) })
         .position(x: knob.x, y: knob.y)
         .accessibilityLabel(knob.parameter.spec.name)
         .accessibilityValue(knob.parameter.spec.formatted(v))
@@ -265,6 +264,20 @@ private struct CEPanelKnob: View {
 }
 
 enum CEPanelScale {
+    /// The printed arc: its first and last angle, and the degrees between.
+    static func range(_ k: CEPanelKnobSpec) -> (lo: Double, hi: Double) {
+        let angles = k.scale.map { $0.1 }
+        return (angles.min() ?? -135, angles.max() ?? 135)
+    }
+    static func sweep(_ k: CEPanelKnobSpec) -> Double { max(range(k).hi - range(k).lo, 1) }
+    /// An angle as a 0…1 position along the printed arc, and back.
+    static func position(_ angle: Double, _ k: CEPanelKnobSpec) -> Double {
+        min(max((angle - range(k).lo) / sweep(k), 0), 1)
+    }
+    static func angle(atPosition t: Double, _ k: CEPanelKnobSpec) -> Double {
+        range(k).lo + min(max(t, 0), 1) * sweep(k)
+    }
+
     private static func interp(_ a: Float, _ b: Float, _ t: Double, log: Bool) -> Float {
         if log && a > 0 && b > 0 { return a * pow(b / a, Float(t)) }
         return a + (b - a) * Float(t)

@@ -97,7 +97,9 @@ struct IlluminatedKey: View {
     }
 }
 
-/// A coloured rotary cap with pointer and dark skirt (EQ bands, pan, aux).
+/// A coloured knob on a 0…1 value (EQ bands, pan, aux, trim): a `VirtualKnob` with the colour
+/// on its cap and value arc. A centred knob (`bipolar` with its default in the middle) fills
+/// from the centre. `format` gives the value tag shown above it while it turns.
 struct ColorKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double        // 0…1
@@ -107,27 +109,23 @@ struct ColorKnob: View {
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     var defaultValue: Double = 0.5
-    @State private var start: Double? = nil
+    var name: String = "Knob"
+    /// The value arc's colour when it isn't the cap's (the Fader dock's green pan ring).
+    var arc: Color? = nil
+    var format: (Double) -> String = { String(format: "%.0f %%", $0 * 100) }
 
     var body: some View {
-        ZStack {
-            Circle().fill(Color.black.opacity(0.75)).frame(width: size * 1.12, height: size * 1.12)
-            Circle().fill(RadialGradient(colors: [color.opacity(1).lighter(0.35), color, color.darker(0.45)], center: UnitPoint(x: 0.35, y: 0.3), startRadius: 0, endRadius: size * 0.6))
-                .frame(width: size, height: size)
-            Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1).frame(width: size, height: size)
-            Capsule().fill(Color.white.opacity(0.95)).frame(width: max(2, size * 0.08), height: size * 0.36).offset(y: -size * 0.24)
-                .rotationEffect(.degrees(-135 + value * 270))
-        }
-        .frame(width: size * 1.15, height: size * 1.15)
-        .shadow(color: .black.opacity(0.5), radius: 1.5, x: 1, y: 1.5)
-        .contentShape(Rectangle().inset(by: -8))
-        .gesture(DragGesture(minimumDistance: 1)
-            .onChanged { g in
-                if start == nil { start = value; onBegin() }
-                value = min(1, max(0, (start ?? 0) - Double(g.translation.height) / 180))
-            }
-            .onEnded { _ in start = nil; onEnd() })
-        .onTapGesture(count: 2) { onBegin(); value = defaultValue; onEnd() }
+        let dark = VirtualKnobStyle.luminance(color) < 0.2
+        VirtualKnob(normalized: value,
+                    onChange: { value = min(1, max(0, $0)) },
+                    valueText: format(value),
+                    name: name,
+                    cap: dark ? paletteWatch.control : color,
+                    fill: arc ?? (dark ? paletteWatch.accent : color),
+                    diameter: size,
+                    origin: bipolar && abs(defaultValue - 0.5) < 1e-6 ? 0.5 : 0,
+                    defaultNormalized: defaultValue,
+                    onBegin: onBegin, onEnd: onEnd)
     }
 }
 

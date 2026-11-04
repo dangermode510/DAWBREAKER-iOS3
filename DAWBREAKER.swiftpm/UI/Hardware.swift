@@ -97,8 +97,10 @@ struct PanelBackground: View {
 
 // MARK: - Knob
 
-/// A machined knob with a fixed skirt (labels never rotate) and a rotating cap + pointer.
-/// Vertical drag, 270° sweep, value shown while editing. Double-tap returns the default.
+/// The app's knob for a parameter in its own units: a `VirtualKnob` (UI/VirtualKnob.swift):
+/// value arc and scale marks round a flat cap, vertical / circular drag, slow drag for fine,
+/// value shown while turning, double-tap for the default. `cap` colours the cap; a coloured
+/// cap also colours the value arc (a dark one uses the palette's accent).
 struct HardwareKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var value: Double          // raw value in the parameter's units
@@ -109,12 +111,40 @@ struct HardwareKnob: View {
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
 
-    @State private var dragStartNormalized: Double?
+    var body: some View {
+        let dn = spec.normalized(spec.defaultValue)
+        VirtualKnob(normalized: spec.normalized(value),
+                    onChange: { value = spec.denormalized($0) },
+                    label: showLabel ? spec.label : nil,
+                    valueText: spec.formatted(value),
+                    name: spec.label,
+                    cap: VirtualKnobStyle.luminance(cap) < 0.2 ? paletteWatch.control : cap,
+                    fill: VirtualKnobStyle.luminance(cap) < 0.2 ? paletteWatch.accent : cap,
+                    diameter: diameter,
+                    origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: dn),
+                    ticks: VirtualKnobStyle.tickCount(steps: spec.unit == .steps ? spec.stepNames.count : nil),
+                    defaultNormalized: dn,
+                    onBegin: onBegin, onEnd: onEnd)
+    }
+}
+
+/// The machined knob some plug-in faces are drawn with (the rack's TRIM face, the 500-series
+/// module face): a fixed skirt with tick marks (labels never rotate) and a rotating cap +
+/// pointer, its look unchanged. It turns like every other knob (`KnobTurn`).
+struct MachinedKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @Binding var value: Double          // raw value in the parameter's units
+    let spec: ParameterSpec
+    var cap: Color = Hardware.capBlack
+    var diameter: CGFloat = 34
+    var showLabel = true
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+
     @State private var editing = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var normalized: Double { spec.normalized(value) }
-    private var angle: Angle { .degrees(-135 + normalized * 270) }
+    private var angle: Angle { .degrees(KnobTurn.angle(normalized)) }
 
     var body: some View {
         VStack(spacing: 3) {
@@ -149,12 +179,11 @@ struct HardwareKnob: View {
             }
             .frame(width: diameter + 8, height: diameter + 8)
             .contentShape(Rectangle())
-            .gesture(drag)
-            .onTapGesture(count: 2) {
-                onBegin()
-                value = spec.defaultValue
-                onEnd()
-            }
+            .knobTurn(value: normalized,
+                      onBegin: { editing = true; onBegin() },
+                      onChange: { value = spec.denormalized($0) },
+                      onEnd: { editing = false; onEnd() },
+                      onDoubleTap: { onBegin(); value = spec.defaultValue; onEnd() })
             .accessibilityElement()
             .accessibilityLabel(spec.label)
             .accessibilityValue(spec.formatted(value))
@@ -169,29 +198,10 @@ struct HardwareKnob: View {
                 EngravedLabel(text: editing ? spec.formatted(value) : spec.label,
                               size: 8, color: editing ? Hardware.amber : Hardware.textPrimary)
                     .frame(height: 10)
-                // The value under the name (Settings › KNOB VALUES: ALWAYS).
+                // The value under the name (Settings › Knobs › Show Knob Values: Always).
                 if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8) }
             }
         }
-    }
-
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 1)
-            .onChanged { g in
-                if dragStartNormalized == nil {
-                    dragStartNormalized = normalized
-                    editing = true
-                    onBegin()
-                }
-                let travel = 160.0   // points of drag for the full sweep
-                let delta = -Double(g.translation.height) / travel
-                value = spec.denormalized((dragStartNormalized ?? 0) + delta)
-            }
-            .onEnded { _ in
-                dragStartNormalized = nil
-                editing = false
-                onEnd()
-            }
     }
 }
 
@@ -621,8 +631,8 @@ struct LCDGlass<Content: View>: View {
 
 // MARK: - Knob value tag
 
-/// A knob's value, in its units. Small and dark under the knob (when Settings › KNOB VALUES is
-/// ALWAYS, the default); big and amber above it while the knob turns (always). Never takes
+/// A knob's value, in its units. Small and dark under the knob (when Settings › Knobs › Show
+/// Knob Values is Always, the default); big and amber above it while the knob turns (always). Never takes
 /// touches.
 struct KnobValueTag: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

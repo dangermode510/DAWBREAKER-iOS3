@@ -49,9 +49,10 @@ struct FaderDock: View {
                 Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
                           color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
-                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") })
-                    // Logic's pan ring: a green arc from the top (centre) to the pan position.
-                    .overlay(PanArc(pan: live.pan, diameter: 44).allowsHitTesting(false))
+                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                          name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
+                    // Logic's pan ring: the knob's own value arc, green, from the top (centre) to
+                    // the pan position (it used to be a ring laid over the knob).
                 PanValueText(pan: live.pan, size: 8)
                 if live.kind == .audio || live.kind == .midi {
                     Button { session.select(channelID); session.toggleRecord() } label: {
@@ -124,28 +125,11 @@ struct DockFader: View {
     }
 }
 
-/// The green ring around a pan knob: from 12 o'clock (centre) round to where the pan points,
-/// left or right, so how far it is panned reads at a glance (Logic for iPad).
-struct PanArc: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let pan: Double          // -1 … +1
-    let diameter: CGFloat
+/// The green ring of a pan knob (Logic for iPad): the Fader dock's pan knob draws its value arc
+/// in this green, from 12 o'clock (centre) round to where the pan points, left or right, so how
+/// far it is panned reads at a glance. It is the knob's own arc (UI/VirtualKnob.swift).
+enum PanArc {
     /// The knob turns ±135° from the top; the arc follows it.
     static func sweepDegrees(pan: Double) -> Double { min(max(pan, -1), 1) * 135 }
-
-    var body: some View {
-        let sweep = PanArc.sweepDegrees(pan: pan)
-        ZStack {
-            Circle().stroke(Color.black.opacity(0.55), lineWidth: 3)
-            Path { p in
-                p.addArc(center: CGPoint(x: diameter / 2, y: diameter / 2), radius: diameter / 2,
-                         startAngle: .degrees(-90), endAngle: .degrees(-90 + sweep), clockwise: sweep < 0)
-            }
-            .stroke(Color(red: 0.30, green: 0.86, blue: 0.42), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            .shadow(color: Color(red: 0.30, green: 0.86, blue: 0.42).opacity(0.6), radius: 2)
-        }
-        .frame(width: diameter, height: diameter)
-        .animation(.easeOut(duration: 0.08), value: pan)
-        .accessibilityHidden(true)
-    }
+    static let green = Color(red: 0.30, green: 0.86, blue: 0.42)
 }

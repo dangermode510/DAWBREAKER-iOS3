@@ -220,7 +220,7 @@ enum RCPanelLayout {
 private struct RCPanelKnob: View {
     @ObservedObject var params: RCParamStore
     let knob: RCPanelKnobSpec
-    @State private var startAngle: Double? = nil
+    @State private var turning = false
 
     private var binding: Binding<Float> {
         switch knob.target {
@@ -250,8 +250,8 @@ private struct RCPanelKnob: View {
         }()
         Group {
             knobBody
-            KnobValueTag(text: text, active: startAngle != nil, fontSize: 26)
-                .position(x: knob.x, y: startAngle != nil ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
+            KnobValueTag(text: text, active: turning, fontSize: 26)
+                .position(x: knob.x, y: turning ? knob.y - knob.r - 34 : knob.y + knob.r + 22)
         }
     }
 
@@ -268,14 +268,14 @@ private struct RCPanelKnob: View {
             }
         }
         .contentShape(Circle().inset(by: -12))
-        .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in
-                if startAngle == nil { startAngle = angle }
-                let a = (startAngle ?? angle) + Double(-g.translation.height + g.translation.width * 0.5) * 1.1
-                binding.wrappedValue = RCPanelLayout.value(a, knob)
-            }
-            .onEnded { _ in startAngle = nil })
-        .onTapGesture(count: 2) { binding.wrappedValue = defaultValue }
+        // A virtual knob on the printed 270° arc: vertical or circular drag, slow for fine,
+        // double-tap for the default (KnobTurn). ~245 points of drag cover the whole sweep.
+        .knobTurn(value: (angle + RCPanelLayout.sweep) / (2 * RCPanelLayout.sweep),
+                  travel: 2 * RCPanelLayout.sweep / 1.1, sweep: 2 * RCPanelLayout.sweep,
+                  onBegin: { turning = true },
+                  onChange: { binding.wrappedValue = RCPanelLayout.value(-RCPanelLayout.sweep + $0 * 2 * RCPanelLayout.sweep, knob) },
+                  onEnd: { turning = false },
+                  onDoubleTap: { binding.wrappedValue = defaultValue })
         .position(x: knob.x, y: knob.y)
         .accessibilityLabel(knob.name)
         .accessibilityValue(String(format: "%.1f", v))

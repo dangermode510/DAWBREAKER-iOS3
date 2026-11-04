@@ -588,7 +588,8 @@ private struct PluginTileKnobs: View {
                 ForEach(specs, id: \.id) { spec in
                     ParameterKnob(live: session.live(instance: instance, parameter: spec.id), spec: spec, cap: tint, size: 26,
                                   set: { session.setParameter(instance: instance, spec.id, value: $0) },
-                                  begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                                  begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) },
+                                  machined: false)
                 }
             }
             .frame(maxWidth: .infinity)

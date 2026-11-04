@@ -41,37 +41,12 @@ private struct KnobTurnGesture: ViewModifier {
     let onChange: (Double) -> Void
     let onReset: (() -> Void)?
 
-    @State private var start: Double?
-    @State private var lastTap = Date.distantPast
-
+    /// A virtual knob (KnobTurn): up or right turns it up, or round it in circular mode; a slow
+    /// drag is fine; double-tap resets (with a light tap of haptics).
     func body(content: Content) -> some View {
         content
             .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        let moved = abs(g.translation.width) + abs(g.translation.height)
-                        if start == nil {
-                            guard moved > 2.5 else { return }
-                            start = value
-                            onBegin()
-                        }
-                        let delta = Double(g.translation.width * 0.7 - g.translation.height) / sensitivity
-                        onChange(min(max((start ?? value) + delta, 0), 1))
-                    }
-                    .onEnded { _ in
-                        defer { start = nil }
-                        guard start == nil else { return }       // it was a drag, not a tap
-                        let now = Date()
-                        if now.timeIntervalSince(lastTap) < 0.34, let onReset {
-                            lastTap = .distantPast
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                            onReset()
-                        } else {
-                            lastTap = now
-                        }
-                    }
-            )
+            .knobTurn(value: value, travel: sensitivity, onBegin: onBegin, onChange: onChange, onDoubleTap: onReset)
     }
 }
 

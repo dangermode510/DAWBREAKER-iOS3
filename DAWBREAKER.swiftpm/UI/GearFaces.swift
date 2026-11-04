@@ -296,7 +296,6 @@ struct GearKnob: View {
     let set: (Double) -> Void
     let begin: () -> Void
     let end: () -> Void
-    @State private var dragStart: Double?
     @State private var editing = false
 
     private var normalized: Double { spec.normalized(live.value) }
@@ -315,8 +314,12 @@ struct GearKnob: View {
             }
             .frame(width: diameter + 12, height: diameter + 12)
             .contentShape(Rectangle())
-            .gesture(drag)
-            .onTapGesture(count: 2) { begin(); set(spec.defaultValue); end() }
+            // A virtual knob: vertical or circular drag, slow for fine, double-tap for the default.
+            .knobTurn(value: normalized, travel: 160,
+                      onBegin: { editing = true; begin() },
+                      onChange: { set(spec.denormalized($0)) },
+                      onEnd: { editing = false; end() },
+                      onDoubleTap: { begin(); set(spec.defaultValue); end() })
             .accessibilityElement()
             .accessibilityLabel(spec.label)
             .accessibilityValue(spec.formatted(live.value))
@@ -329,7 +332,7 @@ struct GearKnob: View {
                 .foregroundStyle(editing ? style.accent : style.print)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(width: diameter + 22, height: 10)
-            // The value under the name (Settings › KNOB VALUES: ALWAYS).
+            // The value under the name (Settings › Knobs › Show Knob Values: Always).
             if !editing { KnobValueTag(text: spec.formatted(live.value), active: false, fontSize: 7.5) }
         }
     }
@@ -390,16 +393,6 @@ struct GearKnob: View {
             }
             .shadow(color: .black.opacity(0.6), radius: 2, x: 1.5, y: 2)
         }
-    }
-
-    private var drag: some Gesture {
-        DragGesture(minimumDistance: 1)
-            .onChanged { g in
-                if dragStart == nil { dragStart = normalized; editing = true; begin() }
-                let delta = -Double(g.translation.height) / 160
-                set(spec.denormalized((dragStart ?? 0) + delta))
-            }
-            .onEnded { _ in dragStart = nil; editing = false; end() }
     }
 }
 

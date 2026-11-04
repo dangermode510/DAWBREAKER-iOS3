@@ -112,7 +112,8 @@ extension View {
 
 // MARK: - Knob
 
-/// Black brushed knob in a glowing red ring with a tick scale. Drag up/down, double-tap to reset.
+/// Black brushed knob in a glowing red ring with a tick scale. A virtual knob: drag up/down or
+/// round it, slow for fine, double-tap to reset.
 struct Knob: View {
     let title: String
     @Binding var value: Float
@@ -122,8 +123,6 @@ struct Knob: View {
     var minLabel: String = ""
     var maxLabel: String = ""
     var format: (Float) -> String = { String(format: "%.1f", $0) }
-
-    @State var dragStart: Float?
 
     private var norm: Double { Double((value - range.lowerBound) / (range.upperBound - range.lowerBound)) }
 
@@ -172,18 +171,13 @@ struct Knob: View {
                 .padding(.horizontal, -diameter * 0.04)
             }
             .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        if dragStart == nil { dragStart = value }
-                        let span = range.upperBound - range.lowerBound
-                        // Tension: a full sweep takes 900 points of drag on every knob, big or small
-                        let delta = Float(-g.translation.height + g.translation.width * 0.3) / 900 * span
-                        value = min(max((dragStart ?? value) + delta, range.lowerBound), range.upperBound)
-                    }
-                    .onEnded { _ in dragStart = nil }
-            )
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = defaultValue })
+            // A virtual knob (KnobTurn). Tension: a full sweep takes 900 points of drag on every
+            // knob, big or small; or turn it round in circular mode; a slow drag is fine.
+            .knobTurn(value: norm, travel: 900,
+                      onChange: { n in
+                          value = range.lowerBound + Float(n) * (range.upperBound - range.lowerBound)
+                      },
+                      onDoubleTap: { value = defaultValue })
             .padding(.bottom, diameter * 0.06)
 
             Text(format(value))

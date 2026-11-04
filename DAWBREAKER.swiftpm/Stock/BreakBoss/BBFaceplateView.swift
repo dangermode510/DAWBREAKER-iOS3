@@ -461,10 +461,8 @@ struct BBKnobControl: View {
     let param: KParam
     let knob: FaceplateLayout.Knob
     let scale: CGFloat
-    @State private var start: Float?
     @State private var showHUD = false
     @State private var hudRelease = 0
-    @State private var lastTap: Date?
 
     static let order: [KParam] = [.pitch, .tune, .bounce, .velocity, .filter, .clipDrive, .output,
                                   .boost, .punch, .analogEQ, .grit, .shine, .tighten, .noise]
@@ -494,34 +492,21 @@ struct BBKnobControl: View {
         // a fingertip-sized grip round the cap (it reaches most of the way to the next knob)
         .frame(width: r * 3.2, height: r * 3.2)
         .contentShape(Circle())
-        // takes the touch the moment a finger lands (no dead zone before it grabs), and counts the
-        // double tap itself: a separate tap gesture made SwiftUI wait to tell a drag from a tap
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if start == nil { start = v }
-                    if !showHUD { showHUD = true }
-                    hudRelease += 1
-                    // Up or right turns it up, with a real pot's weight (KnobFeel)
-                    let delta = KnobFeel.delta(g.translation, travel: KnobFeel.face1)
-                    controller.set(param, (start ?? v) + delta)
-                }
-                .onEnded { g in
-                    let isTap = abs(g.translation.width) < 6 && abs(g.translation.height) < 6
-                    if isTap, let t = lastTap, Date().timeIntervalSince(t) < 0.35 {
-                        controller.resetKnob(param)
-                        lastTap = nil
-                    } else {
-                        lastTap = isTap ? Date() : nil
-                    }
-                    start = nil
-                    hudRelease += 1
-                    let token = hudRelease
-                    DispatchQueue.main.asyncAfter(deadline: .now() + KnobHUD.linger) {
-                        if hudRelease == token { withAnimation(.easeOut(duration: 0.2)) { showHUD = false } }
-                    }
-                }
-        )
+        // A virtual knob (KnobTurn): takes the touch the moment a finger lands and counts the
+        // double tap itself (a separate tap gesture made SwiftUI wait to tell a drag from a tap).
+        // Up or right turns it up with a real pot's weight (KnobFeel), or round the cap in
+        // circular mode; a slow drag is fine.
+        .knobTurn(value: Double(v), travel: Double(KnobFeel.face1), highPriority: true,
+                  onBegin: { if !showHUD { showHUD = true }; hudRelease += 1 },
+                  onChange: { n in hudRelease += 1; controller.set(param, Float(n)) },
+                  onEnd: {
+                      hudRelease += 1
+                      let token = hudRelease
+                      DispatchQueue.main.asyncAfter(deadline: .now() + KnobHUD.linger) {
+                          if hudRelease == token { withAnimation(.easeOut(duration: 0.2)) { showHUD = false } }
+                      }
+                  },
+                  onDoubleTap: { controller.resetKnob(param) })
         .position(x: knob.x * scale, y: knob.y * scale)
         .accessibilityLabel(param.name)
         .accessibilityValue(param.text(v))

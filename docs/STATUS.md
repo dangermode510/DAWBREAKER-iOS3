@@ -5,6 +5,29 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Every knob is a virtual knob (2026-11-04, Tyrone)
+
+- Tyrone: "all knobs must be (Virtual Knob): a type of range control in which the available values are displayed on a circle (or a fragment of a circle)".
+- **One gesture engine for every knob** (`UI/KnobTurn.swift`: `KnobTurn` + `.knobTurn(...)`). Every knob's values sit on the same arc (270°, −135° … +135° from the top; a knob whose art prints a shorter arc, like MS26's WAVE or Console E's printed scales, uses its own arc) and turns the same way:
+  - **Vertical drag** (default): up or right turns it up, down or left turns it down.
+  - **Circular drag**: the knob follows the finger round its centre; further out = finer. New setting: **Settings › App Settings › View › Knobs › Knob Drag: Vertical / Circular** (per iPad).
+  - **Fine adjust**: drag slowly and the knob moves at a quarter of the rate; speed up and it's back to full rate (Console E keeps its own speed-sensitive feel, and gets circular mode).
+  - **Double-tap**: the default value (or the knob's own double-tap action, e.g. BreakBoss DELAY's tempo lock, MS26's preset position).
+  - A 3 pt dead zone, so a tap never nudges a knob. Each knob keeps its own drag length (a BreakBoss Face 1 knob still has its heavy 560 pt pot weight, Red Clip its 900 pt tension).
+- **The app's own knobs are drawn as virtual knobs** (`UI/VirtualKnob.swift`: `VirtualKnob`, `VirtualKnobDial`, `KnobArc`), flat palette, no gradients or shadows:
+  - a track ring round the full range, **scale marks** round it (11, or one per step on a stepped knob), the **value filled along the ring** from its origin (the minimum, or the centre on pan / trim / EQ gain, marked with a dot), and a flat cap whose pointer points at the value;
+  - **value while turning**: the name row turns amber and shows the value (as before); a knob with no name row shows a value tag above it while it turns;
+  - same footprint as the old knob (diameter + 8 pt), so nothing in any layout moved.
+  - Where: mixer strips (pan, sends, master monitor), Track Inspector (input trim, test signal Hz / dB), Sends, Quick Track cards and sends, Plug-ins tiles, track header pan, Fader dock pan (its green pan ring is now the knob's own arc, so the ring laid over the knob is gone), console strip (trim, HPF, comp, EQ gain / frequency, aux, pan). `HardwareKnob` and `ColorKnob` now draw this.
+- **Plug-in faces keep their look exactly** and only turn as virtual knobs: the 500-series approved faces and module face (`MachinedKnob`, the old machined knob unchanged), the rack's TRIM face, the gear faces, PRISM EQ, Console E and Red Clip's panels, and the stock plug-ins' own knobs: BreakBoss (Face 1 knobs, material knobs, rack volume / pan, FX footer, swing / humanize, sampler knobs, track strip TUNE / DECAY / FILTER, repeat-division selector), MS26 (faceplate knobs with their notch clicks, OUTPUT, MOD AMOUNT and stacked-cord knobs, sequencer knobs), Red Clip's own knobs, Console E's channel-strip knobs.
+  - New double-tap resets where a knob had none: BreakBoss FX footer knobs (main: the parameter's default; a track's own insert: neutral), SWING (its default), HUMANIZE (off), track strip TUNE (0), DECAY (full), FILTER (open).
+  - BreakBoss's repeat-division selector keeps tap = next choice, so it has no double-tap reset (it has no default).
+- Overlay (intentional, transient): the value tag above a knob with no name row exists only while a finger turns it and never takes touches. No other overlays added; one removed (the Fader dock's pan ring).
+- `Stock/<Name>/` files were edited here (BreakBoss 8 files, MS26 2, Red Clip 2, Console E 1). The same changes for each app's own repo are in the project files: `patches/breakboss-virtual-knobs.patch` (apply after `patches/breakboss-group-note-edits.patch`), `patches/ms26-virtual-knobs.patch`, `patches/redclip-virtual-knobs.patch`, `patches/consolee-virtual-knobs.patch`. Each adds `KnobTurn.swift` to the app. Apply them before the next `tools/port_app.py` run, and pass `--exclude KnobTurn.swift` to the port (DAWBREAKER has the same file in `UI/`).
+- Self-tests (`Tests/SelfTest.swift`, R KNOB): the arc's angles, tap dead zone, vertical drag rate, slow-drag fine rate, right = up, circular follows the finger, stops at the arc's end and turns straight back, no jump across the bottom of the circle, a shorter printed arc, stepped knobs land on steps, centre vs minimum fill, scale marks per step, unchanged footprint.
+- Manual check: mixer pan knob: drag up, value shows in amber; drag slowly, it creeps; double-tap, back to C. Settings › View › Knobs › Knob Drag: Circular, then turn a BreakBoss Face 1 knob, an MS26 faceplate knob and a 500-series knob round with a finger: each follows the finger and keeps its own look.
+- Not compiled here (no Xcode).
+
 ## Cycle: the first notes play on every pass (2026-11-04, Tyrone)
 
 - Tyrone: "on cycle when it loops and the cycle starts back from 0 the very first notes in the midi clip dont sound like they are cut off slightly and not picking up".

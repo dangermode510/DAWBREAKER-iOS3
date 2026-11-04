@@ -264,9 +264,9 @@ extension SequencerView {
                 labelBox("cable.connector", midiOutLabel(pad), lit: controller.midiOutOn && controller.midiOutChannels[pad] >= 0)
                     .bbMenu(title: "MIDI out · \(ch.name)", width: 240) { midiOutChannelItems(pad) }
                 divider
-                stripKnob("TUNE", ps.tune, -24...24, String(format: "%+.1f", ps.tune)) { v in set { $0.tune = (v * 2).rounded() / 2 } }
-                stripKnob("DECAY", ps.decay, 0.05...1, ps.decay >= 0.999 ? "FULL" : String(format: "%.0f%%", ps.decay * 100)) { v in set { $0.decay = v } }
-                stripKnob("FILTER", ps.filter, 0...1, ps.filter >= 0.999 ? "OPEN" : String(format: "%.0f Hz", 40 * powf(450, ps.filter))) { v in set { $0.filter = v } }
+                stripKnob("TUNE", ps.tune, -24...24, String(format: "%+.1f", ps.tune), reset: 0) { v in set { $0.tune = (v * 2).rounded() / 2 } }
+                stripKnob("DECAY", ps.decay, 0.05...1, ps.decay >= 0.999 ? "FULL" : String(format: "%.0f%%", ps.decay * 100), reset: 1) { v in set { $0.decay = v } }
+                stripKnob("FILTER", ps.filter, 0...1, ps.filter >= 0.999 ? "OPEN" : String(format: "%.0f Hz", 40 * powf(450, ps.filter)), reset: 1) { v in set { $0.filter = v } }
                 Button { set { $0.reverse.toggle() } } label: { labelBox("arrow.left.arrow.right", "REV", lit: ps.reverse) }
                 Button { controller.toggleSolo(pad) } label: { labelBox("s.square", "SOLO", lit: controller.soloPads[pad]) }
             }
@@ -286,11 +286,12 @@ extension SequencerView {
         return items
     }
 
-    func stripKnob(_ title: String, _ value: Float, _ range: ClosedRange<Float>, _ text: String,
+    func stripKnob(_ title: String, _ value: Float, _ range: ClosedRange<Float>, _ text: String, reset: Float,
                            set: @escaping (Float) -> Void) -> some View {
         let norm = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        let resetNorm = (reset - range.lowerBound) / (range.upperBound - range.lowerBound)
         return HStack(spacing: 6) {
-            DrumRollKnob(value: norm) { v, _ in set(range.lowerBound + v * (range.upperBound - range.lowerBound)) }
+            DrumRollKnob(value: norm, reset: resetNorm) { v, _ in set(range.lowerBound + v * (range.upperBound - range.lowerBound)) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(S.dim)
                 Text(text).font(.system(size: 12, design: .monospaced)).foregroundColor(S.text)

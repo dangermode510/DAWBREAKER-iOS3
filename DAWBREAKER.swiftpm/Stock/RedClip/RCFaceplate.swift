@@ -298,7 +298,6 @@ struct PlateKnob: View {
     let pointerTo: CGFloat
     let pointerWidth: CGFloat
     let theme: PlateTheme
-    @State var dragStart: Float?
 
     var body: some View {
         let span = range.upperBound - range.lowerBound
@@ -315,17 +314,11 @@ struct PlateKnob: View {
                 .rotationEffect(.degrees(-135 + 270 * norm))
         }
         .contentShape(Circle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if dragStart == nil { dragStart = value }
-                    // Tension: a full sweep takes 900 points of drag on every knob, big or small
-                    let delta = Float(-g.translation.height + g.translation.width * 0.3) / 900 * span
-                    value = min(max((dragStart ?? value) + delta, range.lowerBound), range.upperBound)
-                }
-                .onEnded { _ in dragStart = nil }
-        )
-        .simultaneousGesture(TapGesture(count: 2).onEnded { value = defaultValue })
+        // A virtual knob (KnobTurn). Tension: a full sweep takes 900 points of drag on every knob,
+        // big or small; or turn it round in circular mode; a slow drag is fine.
+        .knobTurn(value: norm, travel: 900,
+                  onChange: { n in value = range.lowerBound + Float(n) * span },
+                  onDoubleTap: { value = defaultValue })
     }
 }
 

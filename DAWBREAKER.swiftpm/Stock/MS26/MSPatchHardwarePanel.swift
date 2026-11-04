@@ -351,10 +351,8 @@ struct PanelKnob: View {
     /// One shared, ready-to-fire generator: a new one per step can arrive late or be dropped.
     private static let detentClick = UISelectionFeedbackGenerator()
 
-    @State private var detentOrigin: Int?
     @State private var lastDetent: Int?
     @State private var turning = false
-    @State private var lastTap = Date.distantPast
 
     init(engine: AudioEngineHost, spec: PanelKnobSpec) {
         self.engine = engine
@@ -422,54 +420,39 @@ struct PanelKnob: View {
         }
         .frame(width: max(58, spec.radius * 2.15), height: max(58, spec.radius * 2.15))
         .contentShape(Circle())
-        .gesture(
-            // One gesture handles both turning and double-tap reset. A separate
-            // onTapGesture(count: 2) never fires underneath a minimumDistance-0 drag.
-            DragGesture(minimumDistance: 0)
-                .onChanged { drag in
-                    let moved = abs(drag.translation.width) + abs(drag.translation.height)
-                    if !turning {
-                        guard moved > 2.5 else { return }
-                        turning = true
-                        PanelKnob.detentClick.prepare()
-                        engine.cancelGlide(spec.parameterID)
-                        engine.recordUndoPoint()          // the whole drag is one undo step
-                        detentOrigin = detentIndex
-                        lastDetent = detentIndex
-                    }
-
-                    let movement = Double(-drag.translation.height + drag.translation.width * 0.70)
-                    // Selectors need a deliberate movement per click. A full turn of a pot takes the
-                    // same finger travel as before (about 225 points), now in 40 notches.
-                    let pointsPerStep = detentCount <= 8 ? 18.0 : 5.6
-                    let stepOffset = Int((movement / pointsPerStep).rounded(.toNearestOrAwayFromZero))
-                    let index = min(max((detentOrigin ?? detentIndex) + stepOffset, 0), detentCount - 1)
-
-                    guard lastDetent != index else { return }
-                    // A click on every step, like a stepped pot (it used to be every 5th).
-                    PanelKnob.detentClick.selectionChanged()
-                    PanelKnob.detentClick.prepare()
-                    lastDetent = index
-                    setDetent(index)
-                    engine.showReadout(spec.label + "  " + displayValue)
-                }
-                .onEnded { _ in
-                    let wasTurning = turning
-                    detentOrigin = nil
-                    lastDetent = nil
-                    turning = false
-                    guard !wasTurning else { return }
-                    let now = Date()
-                    if now.timeIntervalSince(lastTap) < 0.34 {
-                        lastTap = .distantPast
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        engine.glideParameterToPresetInitial(spec.parameterID)
-                        engine.showReadout(spec.label + "  PRESET")
-                    } else {
-                        lastTap = now
-                    }
-                }
-        )
+        // A virtual knob (KnobTurn) that clicks between notches. One gesture handles both turning
+        // and double-tap reset (a separate onTapGesture(count: 2) never fires underneath a
+        // minimumDistance-0 drag). Up or right turns it up, or round it in circular mode; a slow
+        // drag is fine. Selectors need a deliberate movement per click (18 points); a full turn of
+        // a pot takes about 225 points, in 40 notches.
+        .knobTurn(value: Double(detentIndex) / Double(max(1, detentCount - 1)),
+                  travel: (detentCount <= 8 ? 18.0 : 5.6) * Double(max(1, detentCount - 1)),
+                  sweep: spec.values != nil && spec.id.hasSuffix("Wave") ? 180 : 270,
+                  onBegin: {
+                      turning = true
+                      PanelKnob.detentClick.prepare()
+                      engine.cancelGlide(spec.parameterID)
+                      engine.recordUndoPoint()          // the whole drag is one undo step
+                      lastDetent = detentIndex
+                  },
+                  onChange: { n in
+                      let index = KnobTurn.step(n, count: detentCount)
+                      guard lastDetent != index else { return }
+                      // A click on every step, like a stepped pot (it used to be every 5th).
+                      PanelKnob.detentClick.selectionChanged()
+                      PanelKnob.detentClick.prepare()
+                      lastDetent = index
+                      setDetent(index)
+                      engine.showReadout(spec.label + "  " + displayValue)
+                  },
+                  onEnd: {
+                      lastDetent = nil
+                      turning = false
+                  },
+                  onDoubleTap: {
+                      engine.glideParameterToPresetInitial(spec.parameterID)
+                      engine.showReadout(spec.label + "  PRESET")
+                  })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spec.label)
         .accessibilityValue(displayValue)

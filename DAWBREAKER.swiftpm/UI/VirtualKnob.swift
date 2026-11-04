@@ -1,0 +1,184 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - The virtual knob (the app's own knob, in the flat palette)
+//
+// A range control whose values sit on a fragment of a circle: a 270° track ring with scale
+// marks round it (one mark per step on a stepped knob), the value filled along the ring from
+// its origin (the minimum, or the centre on a centred knob such as pan or trim), and a flat
+// cap whose pointer points at the value. It turns with `KnobTurn` (vertical or circular drag,
+// slow drag for fine, double-tap for the default). While it turns its value shows in amber in
+// the label row; a knob without a label row shows a value tag above it instead.
+//
+// Plug-in faces (the 500-series, the stock plug-ins, PRISM EQ, the gear faces) keep their own
+// art and use only `KnobTurn`, so every knob in the app turns the same way.
+
+/// A fragment of the knob's 270° circle, between two 0…1 positions.
+struct KnobArc: Shape {
+    var from: Double
+    var to: Double
+    var animatableData: AnimatablePair<Double, Double> {
+        get { AnimatablePair(from, to) }
+        set { from = newValue.first; to = newValue.second }
+    }
+    func path(in rect: CGRect) -> Path {
+        let lo = min(max(min(from, to), 0), 1), hi = min(max(max(from, to), 0), 1)
+        var p = Path()
+        guard hi > lo else { return p }
+        let r = min(rect.width, rect.height) / 2
+        // SwiftUI angles start at 3 o'clock; the knob's start at 12 o'clock.
+        p.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: r,
+                 startAngle: .degrees(KnobTurn.angle(lo) - 90), endAngle: .degrees(KnobTurn.angle(hi) - 90), clockwise: false)
+        return p
+    }
+}
+
+enum VirtualKnobStyle {
+    /// How many scale marks a knob gets: one per step on a stepped knob (up to 25), else 11.
+    static func tickCount(steps: Int?) -> Int {
+        guard let steps, steps > 1 else { return 11 }
+        return min(steps, 25)
+    }
+    /// Where the value fill starts: the centre when the default sits in the middle of a
+    /// symmetric range (pan, trim, EQ gain), else the minimum.
+    static func origin(minimum: Double, maximum: Double, defaultNormalized: Double) -> Double {
+        if abs(minimum + maximum) < 1e-9 && minimum < 0 { return 0.5 }
+        if minimum >= maximum { return 0 }
+        return abs(defaultNormalized - 0.5) < 1e-6 && minimum < 0 ? 0.5 : 0
+    }
+    /// Relative luminance (0 dark … 1 light) of a colour, for picking readable ink.
+    static func luminance(_ color: Color) -> Double {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) else { return 0.2 }
+        return 0.2126 * Double(r) + 0.7152 * Double(g) + 0.0722 * Double(b)
+    }
+}
+
+/// The drawing: ring, marks, value fill, cap and pointer. Sized `diameter + 8` square, the
+/// same footprint the old machined knob had, so no layout moved.
+struct VirtualKnobDial: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let normalized: Double
+    var origin: Double = 0
+    var cap: Color
+    var fill: Color
+    var diameter: CGFloat
+    var ticks: Int = 11
+    var turning = false
+
+    static func frame(_ diameter: CGFloat) -> CGFloat { diameter + 8 }
+
+    var body: some View {
+        let d = diameter
+        let ring = max(2.5, d * 0.09)
+        let capD = d - ring * 2 - max(3, d * 0.08)
+        let capLight = VirtualKnobStyle.luminance(cap) > 0.55
+        ZStack {
+            // Scale marks round the ring (static): ends and centre longer.
+            ForEach(0..<max(ticks, 2), id: \.self) { i in
+                let t = Double(i) / Double(max(ticks, 2) - 1)
+                let major = i == 0 || i == max(ticks, 2) - 1 || abs(t - 0.5) < 1e-6
+                Rectangle()
+                    .fill(paletteWatch.textSecondary.opacity(major ? 0.95 : 0.6))
+                    .frame(width: 1, height: major ? 3.5 : 2.5)
+                    .offset(y: -(d / 2 + 0.5 + (major ? 1.75 : 1.25)))
+                    .rotationEffect(.degrees(KnobTurn.angle(t)))
+            }
+            // The track: the whole range of values.
+            KnobArc(from: 0, to: 1)
+                .stroke(paletteWatch.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .frame(width: d - ring, height: d - ring)
+            // The value, filled along the ring from its origin.
+            KnobArc(from: origin, to: normalized)
+                .stroke(fill, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .frame(width: d - ring, height: d - ring)
+            // A dot at the origin of a centred knob, so "centre" reads at a glance.
+            if origin > 0 {
+                Circle().fill(paletteWatch.textSecondary)
+                    .frame(width: max(2, ring * 0.55), height: max(2, ring * 0.55))
+                    .offset(y: -(d - ring) / 2)
+                    .rotationEffect(.degrees(KnobTurn.angle(origin)))
+            }
+            // Cap (flat) with its pointer.
+            Circle().fill(cap)
+                .overlay(Circle().strokeBorder(turning ? fill : paletteWatch.divider, lineWidth: 1))
+                .frame(width: capD, height: capD)
+            Capsule()
+                .fill(capLight ? Color.black.opacity(0.85) : paletteWatch.textPrimary)
+                .frame(width: max(2, d * 0.07), height: capD * 0.38)
+                .offset(y: -capD * 0.25)
+                .rotationEffect(.degrees(KnobTurn.angle(normalized)))
+        }
+        .frame(width: VirtualKnobDial.frame(d), height: VirtualKnobDial.frame(d))
+        .accessibilityHidden(true)
+    }
+}
+
+/// The complete control: dial + touch + label / value. Works in 0…1; the adapters below
+/// (`HardwareKnob`, `ColorKnob`) map a parameter's own units onto it.
+struct VirtualKnob: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let normalized: Double
+    let onChange: (Double) -> Void
+    var label: String? = nil
+    var valueText: String
+    /// VoiceOver's name for a knob without a label row.
+    var name: String? = nil
+    var cap: Color
+    var fill: Color
+    var diameter: CGFloat = 34
+    var origin: Double = 0
+    var ticks: Int = 11
+    var defaultNormalized: Double? = nil
+    var travel: Double = KnobTurn.standardTravel
+    var onBegin: () -> Void = {}
+    var onEnd: () -> Void = {}
+
+    @State private var turning = false
+
+    private var resetAction: (() -> Void)? {
+        guard let d = defaultNormalized else { return nil }
+        let begin = onBegin, change = onChange, end = onEnd
+        return { begin(); change(d); end() }
+    }
+
+    var body: some View {
+        VStack(spacing: 3) {
+            VirtualKnobDial(normalized: normalized, origin: origin, cap: cap, fill: fill,
+                            diameter: diameter, ticks: ticks, turning: turning)
+                .contentShape(Rectangle())
+                .knobTurn(value: normalized, travel: travel,
+                          onBegin: { turning = true; onBegin() },
+                          onChange: onChange,
+                          onEnd: { turning = false; onEnd() },
+                          onDoubleTap: resetAction)
+                // No label row: the value shows in a tag above the knob, only while it turns.
+                // It is a transient readout (never takes touches), listed in docs/STATUS.md.
+                .overlay(alignment: .top) {
+                    if label == nil && turning {
+                        KnobValueTag(text: valueText, active: true, fontSize: max(8, min(11, diameter * 0.3)))
+                            .offset(y: -max(14, diameter * 0.45))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityElement()
+                .accessibilityLabel(label ?? name ?? "Knob")
+                .accessibilityValue(valueText)
+                .accessibilityAdjustableAction { direction in
+                    let step = ticks > 11 ? 1.0 / Double(max(ticks - 1, 1)) : 0.02
+                    onBegin()
+                    onChange(min(max(normalized + (direction == .increment ? step : -step), 0), 1))
+                    onEnd()
+                }
+
+            if let label {
+                EngravedLabel(text: turning ? valueText : label,
+                              size: 8, color: turning ? Hardware.amber : Hardware.textPrimary)
+                    .frame(height: 10)
+                // The value under the name (Settings › Knobs › Show Knob Values: Always).
+                if !turning { KnobValueTag(text: valueText, active: false, fontSize: 8) }
+            }
+        }
+    }
+}
