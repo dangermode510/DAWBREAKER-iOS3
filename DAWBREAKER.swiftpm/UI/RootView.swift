@@ -144,6 +144,11 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
+        // The bottom bar (or Play Surfaces) sits flush on the screen's bottom edge: no empty
+        // home-indicator strip under it (Tyrone, 2026-11-04). The keyboard inset still applies.
+        .ignoresSafeArea(.container, edges: .bottom)
+        // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
+        .defersSystemGestures(on: .bottom)
         .background(Hardware.surround.ignoresSafeArea())
         // Freeze / Bounce / Join / Bounce Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit

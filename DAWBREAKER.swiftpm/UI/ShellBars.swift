@@ -288,11 +288,12 @@ struct TransportCap: View {
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Slim (was 70, then 46 pt) so the windows above get the room. The keys are bare glyphs
-    /// (no tiles); each touch area is the full bar height and 46 pt wide.
-    static let height: CGFloat = 34
-    static let keyWidth: CGFloat = 46
-    static let iconSize: CGFloat = 16
+    /// Slim (was 70, then 46, then 34 pt) and flush on the screen's bottom edge, so the windows
+    /// above get the room. The keys are bare glyphs (no tiles); each touch area is the full bar
+    /// height and 44 pt wide.
+    static let height: CGFloat = 28
+    static let keyWidth: CGFloat = 44
+    static let iconSize: CGFloat = 13
 
     var body: some View {
         ZStack {
@@ -335,8 +336,8 @@ private struct SingleSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         ZStack {
-            Rectangle().frame(width: 1.5, height: 16)
-            RoundedRectangle(cornerRadius: 1).frame(width: 8, height: 4.5).offset(y: 1)
+            Rectangle().frame(width: 1.5, height: 13)
+            RoundedRectangle(cornerRadius: 1).frame(width: 7, height: 4).offset(y: 1)
         }
     }
 }
@@ -345,9 +346,9 @@ private struct SingleSliderGlyph: View {
 private struct TwoSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
-        VStack(spacing: 4) {
-            ZStack { Rectangle().frame(width: 18, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4.5, height: 7).offset(x: 4) }
-            ZStack { Rectangle().frame(width: 18, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4.5, height: 7).offset(x: -4) }
+        VStack(spacing: 3) {
+            ZStack { Rectangle().frame(width: 15, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4, height: 6).offset(x: 3.5) }
+            ZStack { Rectangle().frame(width: 15, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4, height: 6).offset(x: -3.5) }
         }
     }
 }
