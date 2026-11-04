@@ -746,6 +746,20 @@ struct MidiModuleFace: View {
             if let component = slot.source.auv3Component {
                 AUv3Face(instanceID: slot.instanceID, component: component, kind: .midiEffect)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if slot.source.internalTypeID == StepSequencerModule.typeID {
+                // The Step Sequencer has no knobs: its face is the step grid, in the Editor pane.
+                VStack(spacing: 8) {
+                    Text("Steps are notes in this track's clip.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                        .multilineTextAlignment(.center)
+                    Button { session.openStepSequencer(channelID) } label: {
+                        Text("OPEN STEP SEQUENCER").font(Hardware.label(10)).foregroundStyle(Hardware.accentInk)
+                            .padding(.horizontal, 12).frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let d = slot.midiDescriptor {
                 ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: rackFaceHeight)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

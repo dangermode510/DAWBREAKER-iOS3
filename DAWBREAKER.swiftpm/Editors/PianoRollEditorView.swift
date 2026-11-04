@@ -1,8 +1,8 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-/// The Editors pane (E): the piano roll for MIDI tracks (with the Step Sequencer tab when
-/// BreakBoss is the instrument), the audio editor for audio tracks.
+/// The Editors pane (E): the piano roll and the Step Sequencer for MIDI tracks, the audio editor
+/// for audio tracks.
 struct EditorPaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -12,20 +12,18 @@ struct EditorPaneView: View {
         if let id = session.editorTrackID, let track = session.project.track(id) {
             switch track.kind {
             case .midi:
-                if let bb = session.breakBoss(on: id) {
-                    VStack(spacing: 0) {
-                        editorSwitch(id)
-                        if session.stepSequencerTracks.contains(id) {
-                            SequencerView(controller: bb.controller, loop: bb.controller.screenPattern)
-                                .id(id)
-                                // Library drops: onto this track, at the playhead (the step grid has no song beats).
-                                .libraryDrop(trackID: id) { _ in session.playheadBeats }
-                        } else {
-                            PianoRollView(trackID: id)
-                        }
+                // Every MIDI track has both editors (Logic's Piano Roll / Step Sequencer tabs). Both
+                // show the same region's notes, so an edit in one is in the other at once.
+                VStack(spacing: 0) {
+                    editorSwitch(id, breakBoss: session.breakBoss(on: id) != nil)
+                    if session.stepSequencerTracks.contains(id) {
+                        StepSequencerView(trackID: id, state: session.stepSeq)
+                            .id(id)
+                            // Library drops: onto this track, at the playhead (the step grid has no song beats).
+                            .libraryDrop(trackID: id) { _ in session.playheadBeats }
+                    } else {
+                        PianoRollView(trackID: id)
                     }
-                } else {
-                    PianoRollView(trackID: id)
                 }
             case .audio:
                 // Library drops: onto this track at the beat under the finger.
@@ -43,22 +41,24 @@ struct EditorPaneView: View {
         }
     }
 
-    /// Drum tracks get both editors, like Logic's Piano Roll / Step Sequencer tabs.
-    private func editorSwitch(_ id: UUID) -> some View {
+    /// Both editors, like Logic's Piano Roll / Step Sequencer tabs; OPEN BREAKBOSS on a BreakBoss track.
+    private func editorSwitch(_ id: UUID, breakBoss: Bool) -> some View {
         let step = session.stepSequencerTracks.contains(id)
         return HStack(spacing: 3) {
             SquareSwitch(title: "PIANO ROLL", isOn: !step, onColor: Hardware.accent, width: 96) { session.stepSequencerTracks.remove(id) }
             SquareSwitch(title: "STEP SEQUENCER", isOn: step, onColor: Hardware.capGreen, width: 124) { session.stepSequencerTracks.insert(id) }
             Spacer()
-            Button { if let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) } } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.up.forward.square").font(.system(size: 11, weight: .semibold))
-                    Text("OPEN BREAKBOSS").font(.system(size: 10, weight: .bold, design: .monospaced)).kerning(1)
+            if breakBoss {
+                Button { if let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) } } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "arrow.up.forward.square").font(.system(size: 11, weight: .semibold))
+                        Text("OPEN BREAKBOSS").font(.system(size: 10, weight: .bold, design: .monospaced)).kerning(1)
+                    }
+                    .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
                 }
-                .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 10).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panelLight))
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 10).frame(height: 34)
         .background(Hardware.surround)

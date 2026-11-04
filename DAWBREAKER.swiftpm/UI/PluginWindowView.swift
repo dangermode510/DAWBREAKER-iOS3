@@ -68,6 +68,9 @@ struct PluginWindowView: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
+            } else if midiModule?.typeID == StepSequencerModule.typeID, let trackID = session.project.allChannels.first(where: { $0.midiRack.slot(withInstance: instanceID) != nil })?.id {
+                // The STEP SEQUENCER MIDI FX: its window is the step grid for its track.
+                StepSequencerView(trackID: trackID, state: session.stepSeq)
             } else if let midiModule {
                 GeometryReader { g in
                     ModuleFace500(instanceID: instanceID, midi: midiModule, approvedHeight: max(200, g.size.height - 24))

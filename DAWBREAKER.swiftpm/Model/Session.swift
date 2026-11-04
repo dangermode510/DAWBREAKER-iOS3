@@ -407,6 +407,9 @@ final class Session: ObservableObject {
     /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
     /// sequencer is BreakBoss's own — it is an instrument's editor, not a page of the DAW.
     @Published var stepSequencerTracks: Set<UUID> = []
+    /// The Step Sequencer's view choices (rows, step size, lane, tool), per track; its notes live
+    /// in the regions (Model/StepSequencer.swift, Model/StepSequencerSession.swift).
+    let stepSeq = StepSequencerUIState()
     /// Set after a drum instrument lands on a track: the shell asks "Open Step Sequencer / Open BreakBoss".
     @Published var instrumentChoice: UUID? = nil
     /// A sound dropped on the track headers: Sample to Keyboard / Add to BreakBoss / Cancel (Model/HeaderDrop.swift).
@@ -1235,6 +1238,28 @@ final class Session: ObservableObject {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             project.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            structureVersion += 1
+        }
+    }
+
+    /// Continuous region edits (the Step Sequencer's SWING knob moves notes and the knob together):
+    /// live while dragging, one undo step on commit, like `updateNotes`.
+    func updateRegion(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit region", _ change: (inout Region) -> Void) {
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project
+            copy.update(trackID) { $0.update(region: regionID) { change(&$0) } }
+            if copy != before {
+                history.push(before, label: label)
+                self.commit(copy)
+            } else {
+                project = copy
+                structureVersion += 1
+            }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID) { $0.update(region: regionID) { change(&$0) } }
             structureVersion += 1
         }
     }
@@ -2068,6 +2093,8 @@ final class Session: ObservableObject {
                 } catch let e as Rack.RackError { error = e } catch {}
             }
         }
+        // The Step Sequencer opens on its track as soon as it is put in front of the instrument.
+        if error == nil, source.internalTypeID == StepSequencerModule.typeID { openStepSequencer(channelID) }
         return error
     }
 
@@ -2085,11 +2112,25 @@ final class Session: ObservableObject {
 
     /// Built-in instruments are `.internalModule(typeID)`; AUv3 instruments are `.auv3`.
     func setInstrument(_ source: PluginSource?, channelID: UUID) {
+        // STEP SEQUENCER picked from an instrument list: it is a MIDI FX in front of the instrument,
+        // so it goes in the green slots and BreakBoss plays it when the track has no instrument yet.
+        if source?.internalTypeID == StepSequencerModule.typeID { placeStepSequencer(channelID: channelID); return }
         edit(source == nil ? "Remove instrument" : "Load \(source!.displayName)") { p in
             p.update(channelID) { t in
                 guard t.supportsInstrument else { return }
                 if let source { t.instrument = InstrumentSlot(source: source) } else { t.instrument = nil }
             }
+        }
+    }
+
+    /// The Step Sequencer on a track: its MIDI FX (once) and, on an empty instrument slot, BreakBoss.
+    func placeStepSequencer(channelID: UUID) {
+        guard let t = project.track(channelID), t.supportsInstrument else { flash("THE STEP SEQUENCER GOES ON SOFTWARE INSTRUMENT TRACKS"); return }
+        if t.instrument == nil { setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: channelID) }
+        if project.track(channelID)?.midiRack.loaded.contains(where: { $0.source.internalTypeID == StepSequencerModule.typeID }) == true {
+            openStepSequencer(channelID)
+        } else if loadMidiEffect(.internalModule(typeID: StepSequencerModule.typeID), channelID: channelID, into: nil) == .full {
+            flash("MIDI FX IS FULL (8/8)"); openStepSequencer(channelID)
         }
     }
 
@@ -2165,7 +2206,7 @@ final class Session: ObservableObject {
     }
 
     /// Create Pattern Region: a one-bar looping region for step programming, opened in the
-    /// Step Sequencer when the track's instrument is BreakBoss, else in the piano roll.
+    /// Step Sequencer (DAWBREAKER's own, for any instrument).
     func createPatternRegion(trackID: UUID?, atBeat beat: Double) {
         guard let id = midiTrackForCreate(trackID) else { return }
         let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
@@ -2174,7 +2215,7 @@ final class Session: ObservableObject {
         select(id)
         selectedRegionID = r.id
         growSong(to: r.endBeats)
-        if breakBoss(on: id) != nil { openStepSequencer(id) } else { editorOpen = true }
+        openStepSequencer(id)     // a pattern region is for step programming, on any instrument (Logic)
     }
 
     enum SessionPlayerStyle: String, CaseIterable { case drummer = "Drummer", bass = "Bass", keys = "Keys" }
