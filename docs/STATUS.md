@@ -17,7 +17,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Step Sequencer (BreakBoss's drum editor):
   - Velocity graph: a drag that starts on one of several selected notes moves all the selected notes by the same amount (0.05…1).
   - Draw tool: dragging the tail of one of several selected 808 notes trims them all. The SELECT tool's trim already did.
-  - These edits are in the ported `Stock/BreakBoss/` files and in the BreakBoss app's own repo (same change), so the next port keeps them.
+  - These edits are in the ported `Stock/BreakBoss/` files only. The same change for the BreakBoss app's own repo is in the project files as `patches/breakboss-group-note-edits.patch` (not pushed there yet). Apply it there before the next `tools/port_app.py` run, or the port will undo it.
 - Self-tests: group length, group start trim, group velocity in the piano roll, and the drum roll's group velocity.
 - Manual check: select three notes and drag one tail; all three change length. Select three notes, open the velocity lane and drag one selected stem; all three move with their differences kept. Then undo once; all three go back.
 - No overlays added.
