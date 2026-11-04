@@ -188,8 +188,12 @@ final class MidiTrackPlayer {
         }
         if host.frame != lastBlockEndFrame || !wasPlaying {
             // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
+            // The note-offs go out first, at frame 0, so a note that ends on the cycle end and
+            // one that starts on the cycle start (same pitch or not) never cancel each other.
             releasePlan(out, &n, capacity: capacity, frame: 0)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+            pickUpEarlyNotes(plan.events, before: b0, framesPerBeat: framesPerBeat, sampleRate: host.sampleRate,
+                             out, &n, capacity: capacity)
         } else if ObjectIdentifier(plan) != lastPlan {
             // A new plan (a note was just recorded, or the region was edited) while playing: find
             // our place in it BY BEAT. Keeping the old index replayed notes already played — a
@@ -218,6 +222,54 @@ final class MidiTrackPlayer {
         }
         lastBlockEndFrame = host.frame + Int64(frames)
         return n
+    }
+
+    /// How far before a jump point (the cycle start after a wrap, a locate, pressing play) a note
+    /// may start and still be played on the jump point: 50 ms. Covers notes played or quantised a
+    /// hair early (just before the cycle start) and the last fraction of a frame lost when the
+    /// block's beat is worked out from its frame. A note that started earlier than that is not
+    /// chased, like Logic.
+    static let earlyNoteSeconds = 0.05
+
+    /// Per pitch: notes the pick-up window left on, and the velocity of the last one.
+    private var pickupOn = [Int16](repeating: 0, count: 128)
+    private var pickupVelocity = [UInt8](repeating: 0, count: 128)
+
+    /// Audio thread, on a jump only. Notes that start within `earlyNoteSeconds` before `beat` and
+    /// are still held at `beat` sound at frame 0; their note-offs come later in the plan and are
+    /// played as usual (the cursor is already past their note-ons).
+    @inline(__always) private func pickUpEarlyNotes(_ events: [MidiPlan.Event], before beat: Double, framesPerBeat: Double,
+                                                    sampleRate: Double, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                                    _ n: inout Int, capacity: Int) {
+        guard framesPerBeat > 0, cursor > 0 else { return }
+        let windowStart = beat - MidiTrackPlayer.earlyNoteSeconds * sampleRate / framesPerBeat
+        var first = cursor
+        while first > 0 && events[first - 1].beat >= windowStart { first -= 1 }
+        guard first < cursor else { return }
+        for i in first..<cursor {
+            let ev = events[i]
+            let p = Int(ev.pitch)
+            if ev.velocity > 0 {
+                pickupOn[p] += 1
+                pickupVelocity[p] = ev.velocity
+            } else if pickupOn[p] > 0 {
+                pickupOn[p] -= 1
+            }
+        }
+        // A note that ends exactly on the jump point is over: no blip at frame 0.
+        var j = cursor
+        while j < events.count && events[j].beat <= beat {
+            if events[j].velocity == 0 && pickupOn[Int(events[j].pitch)] > 0 { pickupOn[Int(events[j].pitch)] -= 1 }
+            j += 1
+        }
+        for i in first..<cursor {
+            let p = Int(events[i].pitch)
+            guard pickupOn[p] > 0 else { continue }
+            emit(out, &n, capacity: capacity, frame: 0, 0x90, UInt8(p), pickupVelocity[p])
+            planSounding[p] += 1
+            pickupOn[p] = 0
+        }
+        for i in first..<cursor { pickupOn[Int(events[i].pitch)] = 0 }
     }
 
     @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {

@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Cycle: the first notes play on every pass (2026-11-04, Tyrone)
+
+- Tyrone: "on cycle when it loops and the cycle starts back from 0 the very first notes in the midi clip dont sound like they are cut off slightly and not picking up".
+- **Cause:** the engine rendered each device buffer (256+ frames) whole and only checked for the cycle end afterwards. The buffer that crossed the end played a few ms past it, then the playhead jumped to *cycle start + that overshoot*. The MIDI player then looked for notes at or after that late position, so a note sitting right on the cycle start was skipped (or clipped), on almost every pass. The click on the downbeat and the start of audio regions lost the same few ms.
+- **Fix, sample-accurate** (`AudioEngine.framesToCycleEnd`, used by the live render and every offline render): the buffer is split exactly at the cycle end. The first part ends on the cycle end; the rest starts exactly on the cycle start, so the MIDI player, the metronome, the MIDI clock and audio regions all see the cycle start on its own frame.
+- At the wrap the notes still sounding from the end of the cycle are released at frame 0 **before** the new note-ons (`MidiTrackPlayer`), so a note ending on the cycle end never cuts the first note.
+- **Early notes:** a note that starts up to 50 ms before the cycle start (played or quantised a hair early) and is still held at the cycle start now plays on the cycle start (`MidiTrackPlayer.earlyNoteSeconds`). The same applies when pressing play or locating onto a note. A note that ends exactly on the cycle start does not blip. Notes that began earlier than 50 ms are not chased, as in Logic.
+- Self-tests (`Tests/SelfTest.swift`, R CYCLE): the split lands on the cycle end; three passes of a 4…8 cycle in 256-frame buffers play the cycle-start note on frame 0 every time, note-offs before note-ons, the early note picked up every pass, no blip.
+- Manual check: cycle bars 2–3 with a MIDI region whose first note is on bar 2 beat 1, any instrument with a sharp attack (drum kit): every pass hits the downbeat cleanly, the click lands with it.
+- Not compiled here (no Xcode).
+
 ## Efx Rack docks in the Plug-ins window; floating rack window removed (2026-11-04, Tyrone)
 
 - Tyrone: "the rack efx window is an overlay window that pops up". The floating rack window (`UI/RackPopupWindow.swift`, which sat over every other window) is gone.

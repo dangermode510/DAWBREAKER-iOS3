@@ -1097,7 +1097,8 @@ final class AudioEngine {
         if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
         var offset = 0
         while offset < frameCount {
-            let n = min(frameCount - offset, snap.maximumFrames)
+            // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
+            let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
@@ -1241,7 +1242,7 @@ final class AudioEngine {
         while offset < frames {
             adoptPendingSnapshot()
             drainMailbox()
-            let n = min(frames - offset, AudioEngine.maximumFrames)
+            let n = framesToCycleEnd(min(frames - offset, AudioEngine.maximumFrames))
             if let snap = current {
                 for i in 0..<n { inputL[i] = 0; inputR[i] = 0 }
                 snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
@@ -1336,6 +1337,26 @@ final class AudioEngine {
             ol[i] += cl[i]
             or[i] += cr[i]
         }
+    }
+
+    /// Audio thread. How much of a sub-block of `frames` to render before the cycle end.
+    /// The device buffer (256 frames or more) almost never ends exactly on the cycle end. Rendering
+    /// the whole buffer and wrapping afterwards played a few ms past the end, then jumped to
+    /// cycle start + that overshoot, so whatever sits right on the cycle start (the first notes of
+    /// a MIDI region, the click, the start of an audio region) was skipped or clipped on every
+    /// pass. Cutting the buffer at the cycle end makes the next sub-block start exactly on the
+    /// cycle start, sample-accurately, with the note-offs of the end landing before the new note-ons.
+    @inline(__always) private func framesToCycleEnd(_ frames: Int) -> Int {
+        AudioEngine.framesToCycleEnd(frames, position: positionFrames, playing: playing, cycleOn: loopEnabled,
+                                     cycleStart: loopStartFrames, cycleEnd: loopEndFrames)
+    }
+
+    /// Pure form of the split (the self-test checks it).
+    @inline(__always) static func framesToCycleEnd(_ frames: Int, position: Int64, playing: Bool, cycleOn: Bool,
+                                                    cycleStart: Int64, cycleEnd: Int64) -> Int {
+        guard playing, cycleOn, cycleEnd > cycleStart,
+              position < cycleEnd, position + Int64(frames) > cycleEnd else { return frames }
+        return Int(cycleEnd - position)
     }
 
     /// Audio thread. Position advances only while playing; monitoring and tails keep rendering

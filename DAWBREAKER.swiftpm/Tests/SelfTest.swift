@@ -367,6 +367,50 @@ enum SelfTest {
         }
         check(ons == 1 && offsBeforeEnd == 0, "R MIDI: a recorded note must play once and hold to its end (\(ons) note-ons, \(offsBeforeEnd) early note-offs)")
 
+        // Cycle: the buffer is cut at the cycle end, so the wrap lands exactly on the cycle start
+        // (it used to render past the end and come back at start + overshoot, skipping the first notes).
+        check(AudioEngine.framesToCycleEnd(256, position: 95_900, playing: true, cycleOn: true, cycleStart: 0, cycleEnd: 96_000) == 100
+              && AudioEngine.framesToCycleEnd(256, position: 95_744, playing: true, cycleOn: true, cycleStart: 0, cycleEnd: 96_000) == 256
+              && AudioEngine.framesToCycleEnd(256, position: 95_900, playing: true, cycleOn: false, cycleStart: 0, cycleEnd: 96_000) == 256
+              && AudioEngine.framesToCycleEnd(256, position: 96_100, playing: true, cycleOn: true, cycleStart: 0, cycleEnd: 96_000) == 256,
+              "R CYCLE: the render must split the buffer exactly at the cycle end")
+        do {
+            // A cycle 4…8 at 120 BPM / 48 kHz played in 256-frame buffers split at the end, as the engine does.
+            let sr = 48000.0, bpm = 120.0, fpb = sr * 60 / bpm
+            let cs = Int64(4 * fpb), ce = Int64(8 * fpb)
+            let plan = MidiPlan(events: [.init(beat: 3.98, pitch: 55, velocity: 90), .init(beat: 4.5, pitch: 55, velocity: 0),   // a hair early
+                                         .init(beat: 3.9, pitch: 57, velocity: 90), .init(beat: 4.0, pitch: 57, velocity: 0),    // ends on the start
+                                         .init(beat: 4, pitch: 60, velocity: 100), .init(beat: 4.25, pitch: 60, velocity: 0),
+                                         .init(beat: 7.5, pitch: 60, velocity: 100), .init(beat: 8, pitch: 60, velocity: 0)])
+            let cyc = MidiTrackPlayer()
+            var pos = cs
+            var passStartOK = 0, passes = 0, offBeforeOn = true, earlyOK = 0, blips = 0
+            var rendered: Int64 = 0
+            while rendered < Int64(fpb * 4 * 3) {          // three passes
+                let n = AudioEngine.framesToCycleEnd(256, position: pos, playing: true, cycleOn: true, cycleStart: cs, cycleEnd: ce)
+                let h = HostTiming(tempo: bpm, beat: Double(pos) / fpb, playing: true, recording: false, sampleRate: sr, valid: true,
+                                   recordFromBeat: 0, frame: pos)
+                let count = cyc.process(frames: n, host: h, plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+                if pos == cs {
+                    passes += 1
+                    var sawOn = false
+                    for i in 0..<count {
+                        let on = out[i].b0 & 0xF0 == 0x90 && out[i].b2 > 0
+                        if on { sawOn = true; if out[i].b1 == 57 { blips += 1 } }
+                        else if sawOn { offBeforeOn = false }
+                        if on && out[i].b1 == 60 && out[i].sampleOffset == 0 { passStartOK += 1 }
+                        if on && out[i].b1 == 55 && out[i].sampleOffset == 0 { earlyOK += 1 }
+                    }
+                }
+                pos += Int64(n); rendered += Int64(n)
+                if pos >= ce { pos = cs + (pos - ce) % (ce - cs) }
+            }
+            check(passes == 3 && passStartOK == 3, "R CYCLE: the note on the cycle start must play on its first frame every pass (\(passStartOK) of \(passes))")
+            check(offBeforeOn, "R CYCLE: at the wrap the note-offs of the end must go out before the new note-ons")
+            check(earlyOK == 3, "R CYCLE: a note starting a hair before the cycle start must play on the cycle start (\(earlyOK) of 3)")
+            check(blips == 0, "R CYCLE: a note that ends exactly on the cycle start must not blip at the wrap")
+        }
+
         // Piano roll: a touch anywhere inside a note's row finds that note's pitch (it used to
         // land one row low, so notes could not be grabbed to move them).
         var rowsOK = true
