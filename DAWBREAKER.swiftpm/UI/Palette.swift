@@ -188,10 +188,13 @@ final class PaletteStore: ObservableObject {
     private var defaultsObserver: NSObjectProtocol?
 
     private init() {
-        paletteID = PaletteStore.loadSavedID()
-        ColorPalette.current = ColorPalette.make(paletteID)
-        theme = ShellTheme.loadSaved()
-        ShellTheme.current = theme
+        // Locals first: every stored property is set before self is read.
+        let savedID = PaletteStore.loadSavedID()
+        let savedTheme = ShellTheme.loadSaved()
+        paletteID = savedID
+        theme = savedTheme
+        ColorPalette.current = ColorPalette.make(savedID)
+        ShellTheme.current = savedTheme
         // Another window (scene) or a Settings change made elsewhere: follow it.
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
