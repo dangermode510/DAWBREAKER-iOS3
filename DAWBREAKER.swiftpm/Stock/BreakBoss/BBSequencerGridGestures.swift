@@ -86,7 +86,12 @@ extension SequencerView {
                 if let hit {
                     let r = noteRect(hit, w: w, L) ?? .zero
                     if Int(hit.pad) == Pad.bass808.rawValue && start.x > r.maxX - 14 {
-                        drag = .resize(key: NoteKey(hit), origin: pattern)
+                        // one of several selected notes: they all get longer / shorter together
+                        if selection.count > 1 && selection.contains(NoteKey(hit)) {
+                            drag = .trim(keys: selection, origin: pattern, startTick: tickAt(start.x, w))
+                        } else {
+                            drag = .resize(key: NoteKey(hit), origin: pattern)
+                        }
                     } else {
                         drag = .tapOnNote(key: NoteKey(hit))
                     }
@@ -384,6 +389,16 @@ extension SequencerView {
     func graphChanged(_ g: DragGesture.Value, w: CGFloat) {
         guard case let .graph(pad, top, h) = drag else { return }
         let v = Float(1 - (g.location.y - top - 4) / (h - 8)).clamped(0, 1)
+        // Velocity, with several notes selected and the finger down on one of them: every selected
+        // note moves by the same amount from where it was, keeping their differences (Logic).
+        if lane == .velocity, selection.count > 1, let origin = laneOrigin,
+           let grabbed = origin.events.filter({ e in
+               visible(e) && Int(e.pad) == pad && selection.contains(NoteKey(e)) && abs(x(e.tick, w) + 5 - g.startLocation.x) <= 8
+           }).min(by: { abs(x($0.tick, w) + 5 - g.startLocation.x) < abs(x($1.tick, w) + 5 - g.startLocation.x) }) {
+            work = PatternEdit.offsetVelocity(origin, selection, by: max(0.05, v) - grabbed.velocity)
+            lastVelocity = max(0.05, v)
+            return
+        }
         let keys = Set(pattern.events.filter { e in
             visible(e) && Int(e.pad) == pad && abs(x(e.tick, w) + 5 - g.location.x) <= 8 && (selection.isEmpty || selection.contains(NoteKey(e)))
         }.map(NoteKey.init))

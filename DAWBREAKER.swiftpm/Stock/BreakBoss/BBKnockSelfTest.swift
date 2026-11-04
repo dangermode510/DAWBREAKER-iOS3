@@ -3125,6 +3125,11 @@ enum KnockSelfTest {
         check(resized.events.first { Int($0.pad) == Pad.bass808.rawValue }.map { $0.tick + $0.length <= bar * 2 } == true, "drum roll: 808 stretch stays inside")
         let vel = PatternEdit.setVelocity(p, [kickKey], 0.2)
         check(vel.events.first { NoteKey($0) == kickKey }?.velocity == 0.2, "drum roll: velocity lane")
+        let group = PatternEdit.offsetVelocity(p, [kickKey, bassKey], by: -0.3)
+        let gk = group.events.first { NoteKey($0) == kickKey }?.velocity ?? 0, gb = group.events.first { NoteKey($0) == bassKey }?.velocity ?? 0
+        let floored = PatternEdit.offsetVelocity(p, [kickKey, bassKey], by: -2).events.filter { [kickKey, bassKey].contains(NoteKey($0)) }.map(\.velocity)
+        check(abs(gk - 0.2) < 1e-4 && abs(gb - 0.7) < 1e-4 && floored.allSatisfy { $0 == 0.05 },
+              "drum roll: a velocity drag on one of several selected notes moves them all by the same amount (0.05…1)")
         let (pitched, pitchedKeys) = PatternEdit.setPitch(p, [kickKey], 30)
         check(pitched.events.first { Int($0.pad) == Pad.kick.rawValue }?.semis == 12 && pitchedKeys.count == 1, "drum roll: drum pitch limited to +12")
         let (dup, dupKeys) = PatternEdit.duplicate(p, [kickKey, bassKey])

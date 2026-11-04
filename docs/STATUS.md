@@ -5,6 +5,22 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Edit all selected notes together (2026-11-04, Tyrone)
+
+- Piano roll (MIDI and drum tracks), like Logic Pro: with several notes selected, editing one edits them all.
+  - **Length**: drag the tail of a selected note. Its end lands on the snap, and every selected note gets longer or shorter by the same amount. A note never goes below one snap step, and a note already shorter than that is never lengthened by a shrink.
+  - **Start trim (new)**: drag the first 8 pt of a note wider than 30 pt. Its start moves on the snap with its end kept, and every selected note's start moves by the same amount. The middle of a note still moves it.
+  - Grabbing an unselected note's tail or head still edits just that note and selects it.
+  - **Velocity lane**: with more than one note selected, put the finger on a selected note's stem and drag. Every selected note moves by the same amount and keeps its distance from the others, held inside 1…127. The control bar shows the change (+12 / −8). Draw anywhere else and Ramp work as before.
+  - **Velocity…** (right-click / long-press menu): with more than one note the slider moves them together from where they were (the window says "moved together"). One note still takes the slider's value.
+  - Each drag is one undo step.
+- Step Sequencer (BreakBoss's drum editor):
+  - Velocity graph: a drag that starts on one of several selected notes moves all the selected notes by the same amount (0.05…1).
+  - Draw tool: dragging the tail of one of several selected 808 notes trims them all. The SELECT tool's trim already did.
+  - These edits are in the ported `Stock/BreakBoss/` files and in the BreakBoss app's own repo (same change), so the next port keeps them.
+- Self-tests: group length, group start trim, group velocity in the piano roll, and the drum roll's group velocity.
+- Manual check: select three notes and drag one tail; all three change length. Select three notes, open the velocity lane and drag one selected stem; all three move with their differences kept. Then undo once; all three go back.
+- No overlays added.
 ## Piano roll: two-finger vertical scrolling (2026-11-04, Tyrone)
 
 - Tyrone: "the piano roll window needs 2 finger vertical scrolling". Two fingers dragged up or down now scroll the piano roll through the notes and pitches, on the screen and on a trackpad / Magic Keyboard (`Editors/PianoRollView.swift`).

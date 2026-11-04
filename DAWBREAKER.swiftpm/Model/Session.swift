@@ -507,6 +507,16 @@ final class Session: ObservableObject {
         }
     }
 
+    /// Logic's group velocity edit (the lane, Velocity…): every note in `origin` (id → its velocity
+    /// when the edit started) moves by `delta`, held inside 1…127, so the notes keep their
+    /// differences. Live while dragging; one undo step on commit.
+    func offsetVelocities(regionID: UUID, trackID: UUID, from origin: [UUID: Int], by delta: Int, commit: Bool) {
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            for i in notes.indices { if let v = origin[notes[i].id] { notes[i].velocity = RollGeometry.offsetVelocity(v, by: delta) } }
+        }
+        showReadout(trackID, "Velocity", delta >= 0 ? "+\(delta)" : "\(delta)")
+    }
+
     /// Ramp: every note starting between `a` and `b` (content beats) gets a velocity on the
     /// straight line from `va` to `vb` (only the selected ones if a selection is in that span).
     func rampVelocities(regionID: UUID, trackID: UUID, from a: Double, _ va: Int, to b: Double, _ vb: Int) {

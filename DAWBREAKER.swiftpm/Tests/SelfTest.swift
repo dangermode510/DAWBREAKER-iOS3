@@ -657,6 +657,17 @@ enum SelfTest {
         s.rampVelocities(regionID: mr.id, trackID: mt.id, from: 0, 20, to: 1, 120)
         let rNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(rNotes.map(\.velocity) == [20, 120], "R VELOCITY: Ramp must slope the notes from the start value to the end value (got \(rNotes.map(\.velocity)))")
+        // Group edits (Logic): several selected notes move velocity together, keeping their differences.
+        s.offsetVelocities(regionID: mr.id, trackID: mt.id, from: Dictionary(uniqueKeysWithValues: rNotes.map { ($0.id, $0.velocity) }), by: 20, commit: true)
+        let gNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
+        check(gNotes.map(\.velocity) == [40, 127], "R VELOCITY: a group velocity edit must move every selected note by the same amount, held in 1…127 (got \(gNotes.map(\.velocity)))")
+        check(RollGeometry.groupLength(1, delta: -0.5, minLength: 0.25) == 0.5 && RollGeometry.groupLength(0.1, delta: -0.5, minLength: 0.25) == 0.1
+              && RollGeometry.groupLength(2, delta: 1, minLength: 0.25) == 3,
+              "R ROLL: resizing one selected note must lengthen / shorten every selected note by the same amount, never below one step")
+        let gs = RollGeometry.groupStart(start: 1, length: 2, delta: 0.5, minLength: 0.25)
+        let gs2 = RollGeometry.groupStart(start: 1, length: 0.5, delta: 1, minLength: 0.25)
+        check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && RollGeometry.trimmedStart(start: 1.13, end: 2, grid: 0.25) == 1.25,
+              "R ROLL: trimming one selected note's start must move every selected note's start by the same amount with its end kept")
         check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,
               "R VELOCITY: the lane's top is 127 and its bottom 0")
         s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)

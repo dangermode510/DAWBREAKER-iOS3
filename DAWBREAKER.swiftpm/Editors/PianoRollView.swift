@@ -34,6 +34,10 @@ struct PianoRollView: View {
     /// The menu's Velocity…: a quick slider for the selected notes.
     @State private var showVelocity = false
     @State private var menuVelocity = 100.0
+    /// The notes' velocities when Velocity… opened: with more than one note the slider moves them
+    /// all by the same amount from there (Logic's relative edit), so their differences stay.
+    @State private var menuOrigin: [UUID: Int] = [:]
+    @State private var menuStart = 100
     private var velocity: Int { session.noteVelocity }
     private let keyWidth: CGFloat = 64
     private let rulerHeight: CGFloat = 24
@@ -127,7 +131,9 @@ struct PianoRollView: View {
         Button {
             let ids = session.selectedNoteIDs.isEmpty ? Set(region.notes.map(\.id)) : session.selectedNoteIDs
             let vs = region.notes.filter { ids.contains($0.id) }.map(\.velocity)
-            menuVelocity = vs.isEmpty ? Double(session.noteVelocity) : Double(vs.reduce(0, +)) / Double(vs.count)
+            menuVelocity = (vs.isEmpty ? Double(session.noteVelocity) : Double(vs.reduce(0, +)) / Double(vs.count)).rounded()
+            menuStart = Int(menuVelocity)
+            menuOrigin = Dictionary(uniqueKeysWithValues: region.notes.filter { ids.contains($0.id) }.map { ($0.id, $0.velocity) })
             showVelocity = true
         } label: { Label("Velocity…", systemImage: "slider.horizontal.3") }
         Menu {
@@ -148,16 +154,27 @@ struct PianoRollView: View {
             Text("VELOCITY").font(Hardware.label(11)).kerning(1.5).foregroundStyle(Hardware.textPrimary)
             Text(MIDIValueDisplay.current.text(menuVelocity.rounded())).font(.system(size: 32, weight: .medium, design: .monospaced)).foregroundStyle(VelocityLane.red)
             Slider(value: $menuVelocity, in: 1...127, step: 1, onEditingChanged: { editing in
-                if !editing { session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(menuVelocity), commit: true) }
+                if !editing { applyMenuVelocity(track: track, region: region, commit: true) }
             })
             .tint(VelocityLane.red)
-            .onChange(of: menuVelocity) { v in session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(v), commit: false) }
-            Text(session.selectedNoteIDs.isEmpty ? "All notes in the region" : "\(session.selectedNoteIDs.count) selected notes")
+            .onChange(of: menuVelocity) { _ in applyMenuVelocity(track: track, region: region, commit: false) }
+            Text((session.selectedNoteIDs.isEmpty ? "All notes in the region" : "\(session.selectedNoteIDs.count) selected notes")
+                 + (menuOrigin.count > 1 ? ", moved together" : ""))
                 .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(18)
         .frame(width: 300)
         .background(Hardware.popover.ignoresSafeArea())
+    }
+
+    /// Velocity…'s slider: one note takes the value; several move together by the slider's change
+    /// from where they were when the window opened.
+    private func applyMenuVelocity(track: Track, region: Region, commit: Bool) {
+        if menuOrigin.count > 1 {
+            session.offsetVelocities(regionID: region.id, trackID: track.id, from: menuOrigin, by: Int(menuVelocity) - menuStart, commit: commit)
+        } else {
+            session.setNoteVelocity(regionID: region.id, trackID: track.id, value: Int(menuVelocity), commit: commit)
+        }
     }
 
     /// How many note rows the grid shows.
@@ -365,6 +382,30 @@ enum RollGeometry {
         let snappedEnd = (end / grid).rounded() * grid
         return max(grid, snappedEnd - start)
     }
+    /// A start-trimmed note's new start: rounded to the nearest grid line (song beats in, song
+    /// beats out), never past one step before the note's end and never before beat 0.
+    static func trimmedStart(start: Double, end: Double, grid: Double) -> Double {
+        let g = grid > 0 ? grid : 1.0 / 960
+        let snapped = grid > 0 ? (start / grid).rounded() * grid : start
+        return max(0, min(snapped, end - g))
+    }
+    /// Logic's group length edit: every selected note gets longer or shorter by the same amount
+    /// as the note being dragged (`delta` beats). A note already shorter than `minLength` is
+    /// never lengthened by a shrink; no note goes below that floor otherwise.
+    static func groupLength(_ length: Double, delta: Double, minLength: Double) -> Double {
+        max(min(length, minLength), length + delta)
+    }
+    /// Logic's group start trim: every selected note's start moves by the same `delta` beats with
+    /// its end kept where it was; a start never passes `minLength` before the end or goes below 0.
+    static func groupStart(start: Double, length: Double, delta: Double, minLength: Double) -> (start: Double, length: Double) {
+        let end = start + length
+        let floor = min(length, minLength)
+        let s = max(0, min(start + delta, end - floor))
+        return (s, end - s)
+    }
+    /// Logic's group velocity edit: every note keeps its distance from the others; each moves by
+    /// `delta` from where it was when the edit started, held inside 1…127.
+    static func offsetVelocity(_ v: Int, by delta: Int) -> Int { max(1, min(127, v + delta)) }
 }
 
 // MARK: - The grid of notes
@@ -387,7 +428,8 @@ private struct NoteGrid: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(id: UUID, original: MidiNote), lasso(origin: CGPoint), marquee(origin: CGPoint), done }
+    private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), done }
     @State private var drag: Drag = .none
     @State private var lassoRect: CGRect? = nil
 
@@ -519,6 +561,16 @@ private struct NoteGrid: View {
         }
     }
 
+    /// The notes a length / start drag works on: the whole selection when the grabbed note is in
+    /// it, else just that note (which becomes the selection, like Logic).
+    private func grabbedSelection(_ n: MidiNote) -> [UUID: MidiNote] {
+        var ids = session.selectedNoteIDs
+        if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
+        var out: [UUID: MidiNote] = [:]
+        for m in region.notes where ids.contains(m.id) { out[m.id] = m }
+        return out
+    }
+
     @State private var lastTapTime: TimeInterval = 0
     @State private var lastMarqueeTap: TimeInterval = 0
     @State private var pendingCopy = false
@@ -566,9 +618,14 @@ private struct NoteGrid: View {
                             return
                         }
                         let s = region.startBeats + n.startBeats - region.offsetBeats
+                        let headX = x(forBeat: s)
                         let tailX = x(forBeat: s + n.lengthBeats)
                         if g.startLocation.x > tailX - 10 && n.lengthBeats * ppb > 14 {
-                            drag = .resize(id: n.id, original: n)
+                            // Tail: length. A selected note takes every selected note with it (Logic).
+                            drag = .resize(grab: n.id, originals: grabbedSelection(n))
+                        } else if g.startLocation.x < headX + 8 && n.lengthBeats * ppb > 30 {
+                            // Head (wide notes only, so the middle still moves): trim the start, end kept.
+                            drag = .trimStart(grab: n.id, originals: grabbedSelection(n))
                         } else {
                             var ids = session.selectedNoteIDs
                             if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
@@ -588,7 +645,7 @@ private struct NoteGrid: View {
                         session.selectedNoteIDs = [n.id]
                         session.liveNoteOn(p, velocity: velocity)
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(p) }
-                        drag = .resize(id: n.id, original: n)
+                        drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(origin: g.startLocation)
                     }
@@ -613,13 +670,38 @@ private struct NoteGrid: View {
                             notes[i].pitch = max(0, min(127, o.pitch + dPitch))
                         }
                     }
-                case let .resize(id, original):
-                    // Trim: the note's END lands on the grid (the snap, or the zoom's line), never
-                    // shorter than one grid step.
+                case let .resize(grab, originals):
+                    // Trim: the dragged note's END lands on the grid (the snap, or the zoom's line),
+                    // never shorter than one grid step; every other selected note changes length by
+                    // the same amount, like Logic.
+                    guard let original = originals[grab] else { break }
                     let dBeats = Double(g.translation.width) / ppb
+                    let newLength = RollGeometry.trimmedLength(start: original.startBeats, end: original.endBeats + dBeats, grid: step)
+                    let delta = newLength - original.lengthBeats
+                    let floor = step > 0 ? step : 1.0 / 960
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
-                        if let i = notes.firstIndex(where: { $0.id == id }) {
-                            notes[i].lengthBeats = RollGeometry.trimmedLength(start: original.startBeats, end: original.endBeats + dBeats, grid: step)
+                        for i in notes.indices {
+                            guard let o = originals[notes[i].id] else { continue }
+                            notes[i].lengthBeats = notes[i].id == grab ? newLength : RollGeometry.groupLength(o.lengthBeats, delta: delta, minLength: floor)
+                        }
+                    }
+
+                case let .trimStart(grab, originals):
+                    // Start trim: the dragged note's START lands on the grid (song beats) with its end
+                    // kept; every other selected note's start moves by the same amount.
+                    guard let original = originals[grab] else { break }
+                    let offset = region.startBeats - region.offsetBeats          // content → song beats
+                    let songStart = original.startBeats + offset
+                    let wanted = songStart + Double(g.translation.width) / ppb
+                    let floor = step > 0 ? step : 1.0 / 960
+                    let newSong = RollGeometry.trimmedStart(start: wanted, end: songStart + original.lengthBeats, grid: step)
+                    let delta = newSong - songStart
+                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
+                        for i in notes.indices {
+                            guard let o = originals[notes[i].id] else { continue }
+                            let t = RollGeometry.groupStart(start: o.startBeats, length: o.lengthBeats, delta: delta, minLength: floor)
+                            notes[i].startBeats = t.start
+                            notes[i].lengthBeats = t.length
                         }
                     }
                 case let .lasso(origin):
@@ -650,7 +732,7 @@ private struct NoteGrid: View {
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 // A tap inside the Marquee range: play just that section; a second tap cuts there.
                 var resizing = false
-                if case .resize = drag { resizing = true }
+                switch drag { case .resize, .trimStart: resizing = true; default: break }
                 if !moved, !resizing, let m = session.rollMarquee {
                     let b = beat(forX: g.startLocation.x)
                     if b >= m.start && b <= m.end {
@@ -691,7 +773,7 @@ private struct NoteGrid: View {
                         }
                         session.endGesture(label: "Select")
                     }
-                case .resize:
+                case .resize, .trimStart:
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
                 case .lasso:
                     if moved, let l = lassoRect {
@@ -979,6 +1061,11 @@ struct VelocityLane: View {
     @State private var ramp = false
     @State private var rampStart: CGPoint? = nil
     @State private var rampNow: CGPoint? = nil
+    /// Draw on a SELECTED note's stem with more than one note selected: Logic's group edit. The
+    /// selected notes' velocities when the finger went down, and the grabbed note's.
+    @State private var groupOrigin: [UUID: Int]? = nil
+    @State private var groupGrab = 0
+    @State private var drawStarted = false
 
     static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
     static let redMuted = Color(red: 0.93, green: 0.16, blue: 0.20).opacity(0.35)
@@ -1072,6 +1159,24 @@ struct VelocityLane: View {
                     if rampStart == nil { rampStart = g.startLocation }
                     rampNow = g.location
                 } else {
+                    if !drawStarted {
+                        drawStarted = true
+                        // A selected note's stem under the finger, with others selected too: every
+                        // selected note moves by the same amount, keeping their differences (Logic).
+                        let at = contentBeat(forX: g.startLocation.x)
+                        let sel = session.selectedNoteIDs
+                        if sel.count > 1,
+                           let hit = region.notes.filter({ sel.contains($0.id) && abs($0.startBeats - at) <= 8 / ppb })
+                                                  .min(by: { abs($0.startBeats - at) < abs($1.startBeats - at) }) {
+                            groupGrab = hit.velocity
+                            groupOrigin = Dictionary(uniqueKeysWithValues: region.notes.filter { sel.contains($0.id) }.map { ($0.id, $0.velocity) })
+                        }
+                    }
+                    if let origin = groupOrigin {
+                        let delta = Self.value(forY: g.location.y, height: h, pad: pad) - groupGrab
+                        session.offsetVelocities(regionID: region.id, trackID: track.id, from: origin, by: delta, commit: false)
+                        return
+                    }
                     // Draw: the note(s) under the finger take the height of the finger.
                     session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
                                           tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: false)
@@ -1082,11 +1187,15 @@ struct VelocityLane: View {
                     session.rampVelocities(regionID: region.id, trackID: track.id,
                                            from: contentBeat(forX: a.x), Self.value(forY: a.y, height: h, pad: pad),
                                            to: contentBeat(forX: g.location.x), Self.value(forY: g.location.y, height: h, pad: pad))
+                } else if let origin = groupOrigin {
+                    let delta = Self.value(forY: g.location.y, height: h, pad: pad) - groupGrab
+                    session.offsetVelocities(regionID: region.id, trackID: track.id, from: origin, by: delta, commit: true)
                 } else {
                     session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
                                           tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: true)
                 }
                 rampStart = nil; rampNow = nil
+                groupOrigin = nil; drawStarted = false
             })
     }
 }

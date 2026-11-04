@@ -249,6 +249,14 @@ enum PatternEdit {
         return p
     }
 
+    /// Group velocity edit: every note in `keys` moves by `delta` from its velocity in `origin`
+    /// (held inside 0.05…1), so the selected notes keep their differences.
+    static func offsetVelocity(_ origin: PatternData, _ keys: Set<NoteKey>, by delta: Float) -> PatternData {
+        var p = origin
+        for i in p.events.indices where keys.contains(NoteKey(p.events[i])) { p.events[i].velocity = (p.events[i].velocity + delta).clamped(0.05, 1) }
+        return p
+    }
+
     /// Lane dice: new velocities only (the notes, timing and pitch stay). Only `pad`'s notes when one
     /// is given, every note otherwise. Downbeats lean loud, off-beats and ghost spots lean softer.
     static func randomizeVelocity(_ pattern: PatternData, pad: Int?, keys: Set<NoteKey> = [], seed: UInt64) -> PatternData {
