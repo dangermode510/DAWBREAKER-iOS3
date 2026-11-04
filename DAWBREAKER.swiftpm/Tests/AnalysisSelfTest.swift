@@ -228,6 +228,15 @@ import Foundation
               && Session.StemChoice.single(.guitar).outputs == [[.guitar]] && !Session.StemChoice.single(.vocals).mutesOriginal
               && Session.StemChoice.vocalsAndInstrumental.names == ["VOCALS", "INSTRUMENTAL"],
               "R STEMS: the Stem Separation choices must give the right outputs and mute the original only when they cover everything")
+        // AI stems (Engine/StemSeparatorAI.swift): the AI model adds PIANO; without it, piano stays in OTHER.
+        check(Session.StemChoice.allStems.outputs(ai: true).count == 6 && Session.StemChoice.allStems.names(ai: true).contains("PIANO")
+              && Session.StemChoice.single(.piano).outputs(ai: true) == [[.piano]] && Session.StemChoice.single(.piano).outputs(ai: false) == [[.other]]
+              && Session.StemChoice.vocalsAndInstrumental.outputs(ai: true)[1].contains(.piano),
+              "R AI STEMS: the AI choices must include piano, and the splitter without it must fall back to OTHER")
+        check(DemucsStems.reflect([1, 2, 3, 4], left: 2, right: 3) == [3, 2, 1, 2, 3, 4, 3, 2, 1],
+              "R AI STEMS: reflect padding must match numpy / torch")
+        check(DemucsStems.crossfade(5).map { ($0 * 3).rounded() } == [1, 2, 3, 2, 1], "R AI STEMS: segment cross-fade must be Demucs' triangle")
+        check(abs(DemucsStems.window[1024] - 0.5) < 1e-6 && DemucsStems.window[0] == 0, "R AI STEMS: the STFT window must be torch's periodic Hann")
 
         // AI note detection (Engine/NeuralNotes.swift): the Basic Pitch post-processing on a
         // made-up posteriorgram. C4 with a predicted onset at frame 10, held to frame 50; C5 from

@@ -25,9 +25,13 @@ enum StemSeparator {
     /// The five stems, in mask order.
     enum Stem: Int, CaseIterable {
         case drums, bass, vocals, guitar, other
-        var name: String { ["DRUMS", "BASS", "VOCALS", "GUITAR", "OTHER"][rawValue] }
+        /// Only the AI model (Engine/StemSeparatorAI.swift) separates piano; this splitter
+        /// leaves it in OTHER (its mask here is always zero).
+        case piano
+        var name: String { ["DRUMS", "BASS", "VOCALS", "GUITAR", "OTHER", "PIANO"][rawValue] }
     }
-    static let names = Stem.allCases.map(\.name)
+    /// The stems this signal-processing splitter makes.
+    static let names = Stem.allCases.filter { $0 != .piano }.map(\.name)
     static let fftSize = 4096
     static let hop = 2048
     static let reach = 4            // ± frames (time median) and ± bins (frequency median)
@@ -36,7 +40,7 @@ enum StemSeparator {
     /// output is the sum of the stems in it (`[[.vocals], [.drums, .bass, .guitar, .other]]` gives
     /// an acapella and an instrumental). Returns false if a file can't be written.
     static func separate(left: UnsafePointer<Float>, right: UnsafePointer<Float>, count: Int, sampleRate: Double,
-                         outputs: [[Stem]] = Stem.allCases.map { [$0] },
+                         outputs: [[Stem]] = Stem.allCases.filter { $0 != .piano }.map { [$0] },
                          to urls: [URL], progress: (Double) -> Void = { _ in }) -> Bool {
         let n = fftSize, half = n / 2, R = reach, span = 2 * R + 1
         guard count > 0, !outputs.isEmpty, urls.count == outputs.count else { return false }

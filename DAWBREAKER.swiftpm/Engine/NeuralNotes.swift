@@ -11,10 +11,8 @@ import CoreML
 //   onset    88 keys: how likely each starts here,
 //   contour  264 bins (a third of a semitone each): where the pitch actually is.
 // The model ships unmodified (Resources/AIModels: BasicPitch.bpmodel = its model.mlmodel,
-// BasicPitch.bpweights = its weight.bin; BasicPitch-LICENSE.txt = LICENSE + NOTICE). Opaque
-// extensions so neither Swift Playgrounds nor Xcode touches them; on first use they are put
-// back into an .mlpackage in Caches, compiled with `MLModel.compileModel`, and the compiled
-// model is kept in Application Support. Background queues only.
+// BasicPitch.bpweights = its weight.bin; BasicPitch-LICENSE.txt = LICENSE + NOTICE), loaded by
+// Engine/AIModels.swift. Background queues only.
 //
 // Used by MIDI Extraction › Extract Notes and by Pitch Detection when Settings › App › AI
 // Models › Use AI Models is on (the default). When the model can't load, the signal-processing
@@ -48,95 +46,12 @@ enum NeuralNotes {
 
     // MARK: Model
 
-    /// Bump when the bundled model changes, so the compiled copy is rebuilt.
-    static let modelVersion = "basic-pitch-icassp2022-fa5997a"
-    private static let lock = NSLock()
-    private static var cached: MLModel?
-    private static var loadFailed = false
-
-    /// What Settings shows: "Ready (Neural Engine)", "Not loaded yet", or why it can't run.
-    private(set) static var statusText = "Not loaded yet"
-
-    /// The model, loaded (and compiled the first time) on the calling background queue. Nil
-    /// when the files are missing or Core ML refuses them; the caller then uses the DSP path.
-    static func model() -> MLModel? {
-        lock.lock(); defer { lock.unlock() }
-        if let cached { return cached }
-        if loadFailed { return nil }
-        do {
-            let compiled = try compiledModelURL()
-            let config = MLModelConfiguration()
-            config.computeUnits = .all                // Neural Engine when it can, else GPU / CPU
-            let m = try MLModel(contentsOf: compiled, configuration: config)
-            cached = m
-            statusText = "Ready (Neural Engine)"
-            return m
-        } catch {
-            loadFailed = true
-            statusText = "Can't load: \(error.localizedDescription)"
-            return nil
-        }
-    }
-
-    /// The bundled model files, wherever the build put them (bundle root or AIModels/).
-    static func bundledFile(_ name: String, _ ext: String) -> URL? {
-        for bundle in [Bundle.main] + Bundle.allBundles {
-            if let u = bundle.url(forResource: name, withExtension: ext) ?? bundle.url(forResource: name, withExtension: ext, subdirectory: "AIModels") {
-                return u
-            }
-        }
-        return nil
-    }
-
-    static var isBundled: Bool { bundledFile("BasicPitch", "bpmodel") != nil && bundledFile("BasicPitch", "bpweights") != nil }
-
-    private struct Missing: LocalizedError { var errorDescription: String? { "the model files are not in the app" } }
-
-    private static func compiledModelURL() throws -> URL {
-        let fm = FileManager.default
-        let support = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("AIModels", isDirectory: true)
-        let compiled = support.appendingPathComponent("\(modelVersion).mlmodelc", isDirectory: true)
-        if fm.fileExists(atPath: compiled.path) { return compiled }
-        guard let spec = bundledFile("BasicPitch", "bpmodel"), let weights = bundledFile("BasicPitch", "bpweights") else { throw Missing() }
-
-        // Rebuild the .mlpackage exactly as Spotify ships it.
-        let caches = try fm.url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let package = caches.appendingPathComponent("\(modelVersion).mlpackage", isDirectory: true)
-        try? fm.removeItem(at: package)
-        let data = package.appendingPathComponent("Data/com.apple.CoreML", isDirectory: true)
-        try fm.createDirectory(at: data.appendingPathComponent("weights", isDirectory: true), withIntermediateDirectories: true)
-        try fm.copyItem(at: spec, to: data.appendingPathComponent("model.mlmodel"))
-        try fm.copyItem(at: weights, to: data.appendingPathComponent("weights/weight.bin"))
-        let manifest = """
-        {
-            "fileFormatVersion": "1.0.0",
-            "itemInfoEntries": {
-                "7EB69391-53BD-4281-BFA1-831180579ABC": {
-                    "author": "com.apple.CoreML",
-                    "description": "CoreML Model Specification",
-                    "name": "model.mlmodel",
-                    "path": "com.apple.CoreML/model.mlmodel"
-                },
-                "C784FB56-1BA8-4A0E-AC2A-F0388FE1A2DB": {
-                    "author": "com.apple.CoreML",
-                    "description": "CoreML Model Weights",
-                    "name": "weights",
-                    "path": "com.apple.CoreML/weights"
-                }
-            },
-            "rootModelIdentifier": "7EB69391-53BD-4281-BFA1-831180579ABC"
-        }
-        """
-        try Data(manifest.utf8).write(to: package.appendingPathComponent("Manifest.json"))
-        defer { try? fm.removeItem(at: package) }
-
-        let temp = try MLModel.compileModel(at: package)
-        try fm.createDirectory(at: support, withIntermediateDirectories: true)
-        try? fm.removeItem(at: compiled)
-        try fm.moveItem(at: temp, to: compiled)
-        return compiled
-    }
+    static let loader = AIModelLoader(name: "BasicPitch", specExtension: "bpmodel", weightsExtension: "bpweights",
+                                      version: "basic-pitch-icassp2022-fa5997a")
+    static func model() -> MLModel? { loader.model() }
+    static var statusText: String { loader.statusText }
+    static var isBundled: Bool { loader.isBundled }
+    static func bundledFile(_ name: String, _ ext: String) -> URL? { AIModelLoader.bundledFile(name, ext) }
 
     // MARK: Inference
 

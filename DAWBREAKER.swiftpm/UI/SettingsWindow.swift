@@ -808,10 +808,23 @@ private struct AppAIModelsPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @AppStorage(NeuralNotes.enabledKey) private var useAI = true
     @State private var status = NeuralNotes.statusText
+    @State private var demucsStatus = DemucsStems.loader.statusText
     @State private var showLicense = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "Stem Separation", footer: "HTDemucs by Meta (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine. Stem Separation uses it when it is in this build and Use AI Models is on; otherwise the signal-processing splitter runs (no piano stem). MIT licence, Copyright Meta Platforms, Inc.") {
+                SettingsRow(title: "HTDemucs 6-Stem", subtitle: DemucsStems.loader.isBundled ? demucsStatus : "Model not in this build yet", last: true) {
+                    Button("Load Now") {
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            _ = DemucsStems.loader.model()
+                            DispatchQueue.main.async { demucsStatus = DemucsStems.loader.statusText }
+                        }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                    .disabled(!DemucsStems.loader.isBundled)
+                }
+            }
             SettingsSection(header: "Note Detection", footer: "Basic Pitch by Spotify, a neural network that runs on this iPad's Neural Engine, offline. It powers MIDI Extraction › Extract Notes (melody and chords) and Pitch Detection on audio regions. Off, or if the model can't load, DAWBREAKER's signal-processing detectors are used instead.") {
                 SettingsRow(title: "Use AI Models") { SettingsSwitch(isOn: $useAI) }
                 SettingsRow(title: "Basic Pitch", subtitle: NeuralNotes.isBundled ? status : "Model files missing from this build") {
@@ -835,7 +848,7 @@ private struct AppAIModelsPane: View {
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
             }
         }
-        .onAppear { status = NeuralNotes.statusText }
+        .onAppear { status = NeuralNotes.statusText; demucsStatus = DemucsStems.loader.statusText }
     }
 
     static var licenseText: String {

@@ -5,6 +5,18 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## AI Stem Separation: HTDemucs 6-stem, everything but the model file (2026-11-04, Tyrone)
+
+- Tyrone: "ok" (go ahead with Demucs). Step two of the AI plan.
+- **Built:** `Engine/StemSeparatorAI.swift` runs Meta's **HTDemucs 6-stem** (vocals, drums, bass, guitar, **piano**, other; MIT) through Core ML. Core ML has no complex STFT, so only the network is converted (`tools/demucs/core.py`, `convert.py`); the app does the rest with vDSP: decode at 44.1 kHz, normalise, 7.8 s segments with 25 % overlap and Demucs' triangle cross-fade, reflect-padded STFT (4096 / 1024, periodic Hann), the model, iSTFT plus the waveform branch, overlap-add, streamed to one WAV per stem.
+- **Checked:** the same algorithm written in numpy (`tools/demucs/mirror.py`) equals Demucs' own `apply_model` to 4 × 10⁻⁷ of full scale. The conversion to an FP16 Core ML program for iOS 16 works (tested on a stand-in model of the same shape: 27 M parameters, 75 MB).
+- **Stem Separation › Piano Only** is new, and All Stems / Vocals + Instrumental include piano when the AI model runs. Without the model (or with AI Models off) the signal-processing splitter runs as before, and Piano Only gives OTHER with a message saying piano needs the AI model.
+- **Settings › App › AI Models** has a Stem Separation row (status, Load Now, MIT licence). `Engine/AIModels.swift` now loads both models (Basic Pitch moved onto it).
+- **Not in yet:** the model file itself. The workspace's network policy blocks `dl.fbaipublicfiles.com`, where Meta hosts the weights, so the real model couldn't be downloaded and converted. Until it is, the row reads "Model not in this build yet" and the old splitter runs. To finish: allow that domain (or run `tools/demucs/README.md` on a Mac), convert, and copy the two files into `Resources/AIModels/` as `HTDemucs6.dmmodel` / `.dmweights`.
+- Self-tests (`Tests/AnalysisSelfTest.swift`, R AI STEMS): piano in the AI choices and the fallback to OTHER, reflect padding = numpy, Demucs' cross-fade, torch's periodic Hann.
+- Not compiled here (no Xcode).
+
+
 ## Option / Shift editing, several tracks at once, Folder and Summing Stacks (2026-11-04, Tyrone)
 
 - Tyrone: Option-drag duplicates clips and notes; Shift adds / removes clips, notes and tracks; Shift-tap on track headers selects a range; the arrangement's primary tool works like the piano roll's; clips move on the grid; selecting several tracks gives Logic's track menu (screenshot); "learn the difference between [folder and summing stacks] and add it".

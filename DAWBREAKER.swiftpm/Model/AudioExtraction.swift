@@ -31,21 +31,28 @@ extension Session {
         case allStems, vocalsAndInstrumental
         case single(StemSeparator.Stem)
 
-        /// Each output file: the stems summed into it.
-        var outputs: [[StemSeparator.Stem]] {
+        /// Each output file: the stems summed into it. The AI model (`ai`) also has PIANO; the
+        /// signal-processing splitter leaves piano in OTHER.
+        func outputs(ai: Bool) -> [[StemSeparator.Stem]] {
             switch self {
-            case .allStems: return [[.vocals], [.drums], [.bass], [.guitar], [.other]]
-            case .vocalsAndInstrumental: return [[.vocals], [.drums, .bass, .guitar, .other]]
+            case .allStems:
+                return ai ? [[.vocals], [.drums], [.bass], [.guitar], [.piano], [.other]] : [[.vocals], [.drums], [.bass], [.guitar], [.other]]
+            case .vocalsAndInstrumental:
+                return ai ? [[.vocals], [.drums, .bass, .guitar, .piano, .other]] : [[.vocals], [.drums, .bass, .guitar, .other]]
+            case .single(.piano): return ai ? [[.piano]] : [[.other]]
             case .single(let s): return [[s]]
             }
         }
         /// Track / clip names, one per output.
-        var names: [String] {
+        func names(ai: Bool) -> [String] {
             switch self {
             case .vocalsAndInstrumental: return ["VOCALS", "INSTRUMENTAL"]
-            default: return outputs.map { $0[0].name }
+            default: return outputs(ai: ai).map { $0[0].name }
             }
         }
+        /// The signal-processing versions (what runs without the AI model).
+        var outputs: [[StemSeparator.Stem]] { outputs(ai: false) }
+        var names: [String] { names(ai: false) }
         /// The outputs add back up to the original, so it is muted (else it keeps playing).
         var mutesOriginal: Bool { self == .allStems || self == .vocalsAndInstrumental }
     }
@@ -80,7 +87,8 @@ extension Session {
         let url = store.audioFolder.appendingPathComponent(clip.fileName)
         let offset = max(0, Int(region.offsetBeats * framesPerBeat))
         let wanted = Int(region.lengthBeats * framesPerBeat)
-        let stemIDs = stems.outputs.map { _ in UUID() }
+        // Enough files for the AI model's outputs (it may make one more: PIANO).
+        let stemIDs = stems.outputs(ai: true).map { _ in UUID() }
         let stemURLs = stemIDs.map { store.audioFolder.appendingPathComponent("\($0.uuidString).wav") }
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
 
@@ -105,6 +113,11 @@ extension Session {
             let count = max(0, min(wanted, source.frames - offset))
             var notes: [AudioToMIDI.Note] = []
             var stemsOK = false
+            // What the stems came out as: names, sample rate, length, and whether the AI made them.
+            var stemNames = stems.names(ai: false)
+            var stemRate = rate
+            var stemFrames = count
+            var stemsByAI = false
             if count > 0 {
                 switch kind {
                 case .notes, .drums:
@@ -117,8 +130,25 @@ extension Session {
                            ?? AudioToMIDI.extractNotes(mono.samples, sampleRate: mono.rate, progress: report))
                         : AudioToMIDI.extractDrums(mono.samples, sampleRate: mono.rate, progress: report)
                 case .stems:
-                    stemsOK = StemSeparator.separate(left: source.left + offset, right: source.right + offset, count: count,
-                                                     sampleRate: rate, outputs: stems.outputs, to: stemURLs, progress: report)
+                    // The AI model (Engine/StemSeparatorAI.swift) works at 44.1 kHz on the file;
+                    // without it (switched off, or it can't load) the signal-processing splitter runs.
+                    if NeuralNotes.enabled, DemucsStems.loader.isBundled, let ai = AudioClipStore.decode(url, to: DemucsStems.sampleRate) {
+                        let f44 = DemucsStems.sampleRate * 60 / tempo
+                        let off44 = max(0, Int(region.offsetBeats * f44))
+                        let count44 = max(0, min(Int(region.lengthBeats * f44), ai.frames - off44))
+                        let outs = stems.outputs(ai: true)
+                        if count44 > 0, let ok = DemucsStems.separate(left: ai.left + off44, right: ai.right + off44, count: count44,
+                                                                       outputs: outs.map { $0.map(\.name) },
+                                                                       to: Array(stemURLs.prefix(outs.count)), progress: report) {
+                            stemsOK = ok; stemsByAI = true
+                            stemNames = stems.names(ai: true); stemRate = DemucsStems.sampleRate; stemFrames = count44
+                        }
+                    }
+                    if !stemsByAI {
+                        let outs = stems.outputs(ai: false)
+                        stemsOK = StemSeparator.separate(left: source.left + offset, right: source.right + offset, count: count,
+                                                         sampleRate: rate, outputs: outs, to: Array(stemURLs.prefix(outs.count)), progress: report)
+                    }
                 }
             }
             DispatchQueue.main.async {
@@ -136,7 +166,10 @@ extension Session {
                         stemURLs.forEach { try? FileManager.default.removeItem(at: $0) }
                         self.flash("STEM SEPARATION FAILED"); return
                     }
-                    self.placeStems(ids: stemIDs, urls: stemURLs, frames: Int64(count), rate: rate, region: region, trackID: trackID, choice: stems)
+                    let n = stemNames.count
+                    stemURLs.dropFirst(n).forEach { try? FileManager.default.removeItem(at: $0) }
+                    self.placeStems(ids: Array(stemIDs.prefix(n)), urls: Array(stemURLs.prefix(n)), names: stemNames, frames: Int64(stemFrames),
+                                    rate: stemRate, region: region, trackID: trackID, choice: stems, byAI: stemsByAI)
                 }
             }
         }
@@ -165,7 +198,8 @@ extension Session {
         flash("\(midiNotes.count) \(kind == .drums ? "HITS" : "NOTES") → \(newTrack.name)")
     }
 
-    private func placeStems(ids: [UUID], urls: [URL], frames: Int64, rate: Double, region: Region, trackID: UUID, choice: StemChoice) {
+    private func placeStems(ids: [UUID], urls: [URL], names: [String], frames: Int64, rate: Double, region: Region, trackID: UUID,
+                            choice: StemChoice, byAI: Bool) {
         let sourceName = project.track(trackID)?.name ?? region.name
         func color(_ name: String) -> TrackColor {
             switch name {
@@ -173,12 +207,13 @@ extension Session {
             case "DRUMS": return .red
             case "BASS": return .violet
             case "GUITAR": return .orange
+            case "PIANO": return .blue
             default: return .teal
             }
         }
         var clips: [AudioClip] = []
         var tracks: [Track] = []
-        for (i, name) in choice.names.enumerated() {
+        for (i, name) in names.enumerated() {
             let clip = AudioClip(id: ids[i], name: "\(region.name) \(name)", fileName: urls[i].lastPathComponent,
                                  sampleRate: rate, frames: frames, channels: 2)
             var t = Track(name: "\(sourceName) \(name)", kind: .audio)
@@ -197,7 +232,12 @@ extension Session {
             let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
             p.tracks.insert(contentsOf: tracks, at: min(at, p.tracks.count))
         }
-        flash(choice.mutesOriginal ? "\(tracks.count) STEMS UNDER \(sourceName.uppercased()) · ORIGINAL MUTED"
-                                   : "\(choice.names.joined(separator: " + ")) UNDER \(sourceName.uppercased())")
+        let how = byAI ? " (AI)" : ""
+        if choice == .single(.piano) && !byAI {
+            flash("PIANO NEEDS THE AI MODEL: GAVE OTHER INSTRUMENTS UNDER \(sourceName.uppercased())")
+        } else {
+            flash(choice.mutesOriginal ? "\(tracks.count) STEMS\(how) UNDER \(sourceName.uppercased()) · ORIGINAL MUTED"
+                                       : "\(names.joined(separator: " + "))\(how) UNDER \(sourceName.uppercased())")
+        }
     }
 }

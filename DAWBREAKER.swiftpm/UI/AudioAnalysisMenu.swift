@@ -9,7 +9,7 @@ import SwiftUI
 //   Tempo Detect · Pitch Detection · Key Detect          what the clip is (labelled on the region)
 //   Match Track Tempo · Track Match · Detect and Match   fit the clip to the project, or the project to it
 //   Stem Separation › All Stems / Vocals + Instrumental / Vocals / Drums / Bass / Guitar /
-//                     Other Instruments                  each stem → its own clip on its own track
+//                     Piano / Other Instruments (AI model: Engine/StemSeparatorAI.swift)                  each stem → its own clip on its own track
 //   MIDI Extraction › Extract Notes / Extract Drums      audio → a new MIDI track
 //
 // The work is in Model/ClipAnalysis.swift and Model/AudioExtraction.swift (background, one undo each).
@@ -66,7 +66,7 @@ struct StemSeparationMenuItems: View {
 
     var body: some View {
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .allStems) } label: {
-            Label("All Stems (Vocals, Drums, Bass, Guitar, Other)", systemImage: "square.3.layers.3d")
+            Label("All Stems (Vocals, Drums, Bass, Guitar, Piano, Other)", systemImage: "square.3.layers.3d")
         }
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .vocalsAndInstrumental) } label: {
             Label("Vocals + Instrumental", systemImage: "person.wave.2")
@@ -83,6 +83,9 @@ struct StemSeparationMenuItems: View {
         }
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .single(.guitar)) } label: {
             Label("Guitar Only", systemImage: "guitars")
+        }
+        Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .single(.piano)) } label: {
+            Label("Piano Only", systemImage: "pianokeys.inverse")
         }
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .single(.other)) } label: {
             Label("Other Instruments Only", systemImage: "pianokeys")
