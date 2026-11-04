@@ -254,14 +254,33 @@ struct PianoRollView: View {
     // Piano Roll · the track chip · the tools (left, so the row has room) · Velocity · snap ·
     // key · Scale Lock (also turns the scale highlighting on) · Ghost Notes · typing · more.
 
+    /// Every key of the Classic header is here too (Tyrone, 2026-11-04): Follow, zoom − / +, delete
+    /// selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
+    /// it drops the title, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            altHeaderRow(track: track, region: region, compact: false)
+            altHeaderRow(track: track, region: region, compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { altHeaderRow(track: track, region: region, compact: true) }
+        }
+        .frame(height: 46)
+        .background(Hardware.surround)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private func altHeaderRow(track: Track?, region: Region?, compact: Bool) -> some View {
         let key = session.project.key
-        return HStack(spacing: 8) {
-            Text("Piano Roll").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
-                .accessibilityAddTraits(.isHeader)
+        return HStack(spacing: compact ? 6 : 8) {
+            if !compact {
+                Text("Piano Roll").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+            }
             HStack(spacing: 6) {
                 Image(systemName: track.map(AltTrackIcon.name) ?? "pianokeys").font(.system(size: 12, weight: .semibold))
-                Text(track?.name ?? "—").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(track?.name ?? "—").font(.system(size: 13, weight: .medium)).lineLimit(1)
+                    Text(region?.name ?? "no region").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                }
             }
             .foregroundStyle(Hardware.textPrimary)
             .padding(.horizontal, 10).frame(height: 32)
@@ -293,6 +312,18 @@ struct PianoRollView: View {
                 .accessibilityHint("Snaps live notes to the key and highlights the scale")
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                 .accessibilityLabel("Ghost notes")
+            altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
+            // New-note velocity (the Classic header's VEL slider).
+            HStack(spacing: 4) {
+                Text("Vel").font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textSecondary)
+                AltHSlider(value: Double(session.noteVelocity - 1) / 126,
+                           onChange: { session.noteVelocity = max(1, min(127, Int(($0 * 126).rounded()) + 1)) },
+                           fill: VelocityLane.red, defaultValue: 99.0 / 126, thumb: 14, name: "New note velocity",
+                           valueText: { MIDIValueDisplay.current.text(Int(($0 * 126).rounded()) + 1) })
+                    .frame(width: compact ? 60 : 80, height: 28)
+                Text(MIDIValueDisplay.current.text(session.noteVelocity)).font(.system(size: 11).monospacedDigit()).foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1).frame(width: 34)
+            }
             Button { session.editorTypingOn.toggle() } label: {
                 AltKeyFace(lit: session.editorTypingOn, width: 42, height: 32) {
                     Image(systemName: "keyboard").font(.system(size: 15, weight: .semibold))
@@ -301,24 +332,28 @@ struct PianoRollView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Musical typing")
             .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-            Menu {
-                Toggle("Follow Playhead", isOn: $session.followRoll)
-                Button { session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
-                Button { session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
-                if let region {
-                    Divider()
-                    Button(role: .destructive) { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) } label: {
-                        Label("Delete Selected Notes", systemImage: "trash")
-                    }
-                }
-            } label: {
-                AltKeyFace(width: 36, height: 32) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)) }
+            altIcon("minus.magnifyingglass", on: false, name: "Zoom out") {
+                session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25)
             }
-            .accessibilityLabel("More")
+            altIcon("plus.magnifyingglass", on: false, name: "Zoom in") {
+                session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25)
+            }
+            if let region {
+                altIcon("trash", on: false, name: "Delete selected notes") {
+                    session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID)
+                }
+            }
         }
         .padding(.horizontal, 10).frame(height: 46)
-        .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private func altIcon(_ icon: String, on: Bool, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            AltKeyFace(lit: on, width: 36, height: 32) { Image(systemName: icon).font(.system(size: 14, weight: .semibold)) }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
     /// The tools as flat keys (Pointer filled in the accent when on), then Stamp's chord menu.

@@ -247,13 +247,29 @@ struct AltTopBar: View {
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
 
+    /// Every key of the Classic top bar is here too (Tyrone, 2026-11-04): « and » (a bar back /
+    /// on), the song time, musical typing and the DSP load. Narrower windows drop the wordmark and
+    /// the song time first; narrower still, the bar scrolls sideways.
     var body: some View {
-        HStack(spacing: 10) {
-            AltWordmark()
-            AltRule()
+        ViewThatFits(in: .horizontal) {
+            bar(compact: false)
+            bar(compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { bar(compact: true) }
+        }
+        .frame(height: 62)
+        .background(paletteWatch.canvas)
+        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+    }
+
+    private func bar(compact: Bool) -> some View {
+        HStack(spacing: compact ? 6 : 10) {
+            if !compact {
+                AltWordmark()
+                AltRule()
+            }
             projectButton
             AltRule()
-            transport
+            transport(compact: compact)
             AltRule()
             // The position; while a value changes (pan, volume, a knob) it shows that value.
             ControlBarReadout(readout: session.readout) {
@@ -265,6 +281,12 @@ struct AltTopBar: View {
             }
             .fixedSize()
             .layoutPriority(2)
+            if !compact {
+                Text(ShellTopBarLCD.time(seconds: clock.transport.positionSeconds))
+                    .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
+                    .lineLimit(1).fixedSize()
+                    .accessibilityLabel("Song time")
+            }
             AltRule()
             AltTempoReadout()
             AltRule()
@@ -289,16 +311,17 @@ struct AltTopBar: View {
                 AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
                     .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
                 metronome
+                AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
+                    .accessibilityValue(session.editorTypingOn ? "On" : "Off")
                 AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: 44, name: "Automation") {
                     session.automationView.toggle()
                 }
+                DSPLoadLamp(health: clock.health)
                 AltIconKey(icon: "gearshape", width: 44, iconSize: 19, name: "Settings") { showSettings = true }
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, compact ? 8 : 12)
         .frame(height: 62)
-        .background(paletteWatch.canvas)
-        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
     }
 
     /// ‹ Project name: tap for Projects; hold for the project menu.
@@ -327,8 +350,9 @@ struct AltTopBar: View {
         .accessibilityLabel("\(session.project.name). All Projects")
     }
 
-    private var transport: some View {
-        HStack(spacing: 6) {
+    private func transport(compact: Bool) -> some View {
+        HStack(spacing: compact ? 4 : 6) {
+            AltIconKey(icon: "backward.fill", width: compact ? 40 : 44, name: "Back one bar") { session.nudge(bars: -1) }
             AltIconKey(icon: "backward.end.fill", width: 48, name: "Go to beginning") { session.stop(); session.returnToStart() }
             AltIconKey(icon: "stop.fill", width: 48, name: "Stop") { session.stop() }
             // Play is always green; while playing it is the lit green, stopped a step darker.
@@ -347,6 +371,7 @@ struct AltTopBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
+            AltIconKey(icon: "forward.fill", width: compact ? 40 : 44, name: "Forward one bar") { session.nudge(bars: 1) }
             AltIconKey(icon: "repeat", lit: session.project.transport.loopEnabled, width: 48, name: "Cycle") { session.toggleLoop() }
         }
     }

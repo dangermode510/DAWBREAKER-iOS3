@@ -95,6 +95,10 @@ final class ConsoleEProcessor: AudioProcessor {
         dsp.resetMeters()
     }
 
+    /// The strip's compressor and gate gain reduction (dB), for the channel's lamps.
+    var compressorReductionDB: Float { dsp.compressorReductionDB }
+    var gateReductionDB: Float { dsp.gateReductionDB }
+
     func publishTelemetry(into slot: inout ModuleTelemetry) {
         slot.peakLeft = peakL
         slot.peakRight = peakR
@@ -124,6 +128,32 @@ enum ConsoleEStock {
         if s.unit == ":1" { return String(format: "%.1f:1", v) }
         if s.unit == "Hz" && v >= 1000 { return String(format: "%.2f kHz", v / 1000) }
         return StockReadoutCoalescer.number(Double(v), s.unit)
+    }
+
+    // MARK: The channel's built-in Console E strip (Tyrone, 2026-11-04: "use Console Es code")
+    //
+    // Every track, bus and the master has a Console E strip of its own, the same DSP as the
+    // plug-in (ChannelStripDSP through its parameter mailbox). Its values are kept in the
+    // channel's `console` values under the plug-in's own ids ("consolee.<index>"), next to the
+    // DESK console's "desk.*" ones, so saving, undo, Copy / Paste Channel Strip Setting and the
+    // parameter path all work unchanged. The DSP is skipped until a control moves off its default.
+
+    static func isChannelID(_ id: ParameterID) -> Bool { id.rawValue.hasPrefix("consolee.") }
+    static func channelID(_ p: StripParameter) -> ParameterID { ParameterID("consolee.\(p.rawValue)") }
+    static func stripParameter(_ id: ParameterID) -> StripParameter? {
+        guard isChannelID(id), let i = Int(id.rawValue.dropFirst("consolee.".count)) else { return nil }
+        return StripParameter(rawValue: i)
+    }
+    static func channelSpec(_ id: ParameterID) -> ParameterSpec? {
+        guard isChannelID(id), let i = Int(id.rawValue.dropFirst("consolee.".count)), parameters.indices.contains(i) else { return nil }
+        return parameters[i]
+    }
+    /// True when any Console E control of the channel is away from its default.
+    static func channelIsActive(_ values: ParameterValues) -> Bool {
+        for p in StripParameter.allCases {
+            if let v = values[channelID(p)], abs(Float(v) - p.spec.defaultValue) > 1e-5 { return true }
+        }
+        return false
     }
 
     static let parameters: [ParameterSpec] = StripParameter.allCases.map { p in

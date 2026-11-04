@@ -90,6 +90,8 @@ private struct FloatingRackWindow: View {
     /// The frame while a move or resize is in progress (nil = the session's).
     @State private var live: CGRect? = nil
     @State private var startFrame: CGRect? = nil
+    /// Where the window was before ⤢ filled the workspace (nil = not filling it).
+    @State private var beforeFill: CGRect? = nil
 
     private var saved: CGRect {
         FloatingRackGeometry.clamp(session.rackWindowFrame ?? FloatingRackGeometry.defaultFrame(in: bounds), in: bounds)
@@ -137,6 +139,24 @@ private struct FloatingRackWindow: View {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
             Spacer(minLength: 8)
+            // ⤢: the window fills the workspace; again puts it back (the docked rack's ≡).
+            Button {
+                if let back = beforeFill {
+                    session.rackWindowFrame = FloatingRackGeometry.clamp(back, in: bounds)
+                    beforeFill = nil
+                } else {
+                    beforeFill = saved
+                    session.rackWindowFrame = CGRect(origin: .zero, size: bounds)
+                }
+            } label: {
+                Image(systemName: beforeFill == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
+                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
+                    .frame(width: 40, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(beforeFill == nil ? "Fill the workspace" : "Back to its size")
             Button { session.setRackFloating(false) } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "rectangle.bottomhalf.inset.filled").font(.system(size: 12, weight: .semibold))
@@ -198,7 +218,7 @@ private struct FloatingRackWindow: View {
                 live = FloatingRackGeometry.dragged(start, handle: h, by: g.translation, in: bounds)
             }
             .onEnded { _ in
-                if let l = live { session.rackWindowFrame = l }
+                if let l = live { session.rackWindowFrame = l; beforeFill = nil }
                 live = nil
                 startFrame = nil
             }

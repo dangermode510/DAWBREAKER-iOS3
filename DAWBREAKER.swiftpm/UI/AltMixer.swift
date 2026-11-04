@@ -16,6 +16,8 @@ struct AltMixerView: View {
     @EnvironmentObject var clock: DisplayClock
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
+    /// The Console E channel section shown or folded away on every strip (kept on this iPad).
+    @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
 
     static let stripWidth: CGFloat = 164
 
@@ -31,7 +33,7 @@ struct AltMixerView: View {
                                 let channels = tab == "Returns" ? session.project.buses : session.project.tracks
                                 ForEach(channels) { t in
                                     AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
-                                        .frame(height: max(AltStrip.minimumHeight, viewport.size.height - 12))
+                                        .frame(height: max(AltStrip.minimumHeight(console: consoleOpen), viewport.size.height - 12))
                                 }
                                 if channels.isEmpty {
                                     Text(tab == "Returns" ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
@@ -94,16 +96,37 @@ private struct AltStrip: View {
     @ObservedObject var meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var stripPrompt: MixerStripPrompt? = nil
+    @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
+    @State private var showDesk = false
 
-    static let minimumHeight: CGFloat = 620
+    static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v1"
+    /// With the Console E section open the strip is taller and the mixer scrolls up / down.
+    static func minimumHeight(console: Bool) -> CGFloat { console ? 1560 : 710 }
     private var track: Track? { session.project.track(channelID) }
     private var isSelected: Bool { session.selectedChannelID == channelID }
 
     var body: some View {
         VStack(spacing: 10) {
             namePlate
+            // The clip preview (tap: open it in its editor), as on the Classic strip.
+            if live.kind != .bus && track?.stackKind == nil {
+                ClipTile(track: track).frame(height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
             fxKey
             sends
+            HStack(spacing: 6) {
+                consoleToggle
+                // DESK: the channel's other built-in console (the Classic strip's DYN key).
+                Button { showDesk = true } label: {
+                    AltKeyFace(width: 46, height: 28, corner: 6) { Text("DESK").font(.system(size: 11, weight: .bold)) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("DESK console channel")
+            }
+            if consoleOpen && track?.stackKind != .folder {
+                AltConsoleESection(channelID: channelID, live: live, meter: meter)
+            }
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             VStack(spacing: 2) {
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
@@ -112,6 +135,7 @@ private struct AltStrip: View {
                 HStack { Text("L"); Spacer(); Text("R") }
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
             }
+            automationMenu
             HStack(spacing: 8) {
                 key("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(channelID, !live.mute) }
                 key("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(channelID, !live.solo) }
@@ -140,6 +164,62 @@ private struct AltStrip: View {
         .onTapGesture { session.select(channelID) }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .mixerStripPrompts($stripPrompt, channelID: channelID)
+        .sheet(isPresented: $showDesk) {
+            VStack(spacing: 10) {
+                Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
+                if let layout = ApprovedFaces.layout(for: "danger.desk") {
+                    ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
+                }
+                Text("Built-in: after the input trim, before Console E and the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                Button("Done") { showDesk = false }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minHeight: 44)
+            }
+            .padding(20)
+            .background(Hardware.popover)
+            .environmentObject(session)
+            .paletteScene()
+        }
+    }
+
+    /// Automation mode (Off / Read / Touch / Latch …), as on the Classic strip.
+    @ViewBuilder private var automationMenu: some View {
+        if let t = track, live.kind != .master {
+            Menu {
+                ForEach(AutomationMode.allCases, id: \.self) { m in
+                    Button { session.setAutomationMode(channelID, m) } label: {
+                        if t.automationMode == m { MenuCheckedLabel(m.rawValue) } else { Text(m.rawValue) }
+                    }
+                }
+            } label: {
+                let lit = t.automationMode == .latch || t.automationMode == .read
+                AltKeyFace(lit: lit, tint: t.automationMode == .latch ? Analog.recordRed : AltShell.playGreen.darker(0.2), width: 120, height: 30, corner: 6, whiteInk: true) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "point.topleft.down.to.point.bottomright.curvepath").font(.system(size: 11, weight: .semibold))
+                        Text(t.automationMode.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
+                    }
+                }
+            }
+            .accessibilityLabel("Automation mode, \(t.automationMode.rawValue)")
+        }
+    }
+
+    /// Shows or folds the Console E channel section on every strip.
+    private var consoleToggle: some View {
+        Button { withAnimation(.easeInOut(duration: 0.2)) { consoleOpen.toggle() } } label: {
+            HStack(spacing: 6) {
+                Image(systemName: consoleOpen ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .bold))
+                Text("CONSOLE E").font(.system(size: 12, weight: .bold)).kerning(0.5)
+                Spacer(minLength: 0)
+                Circle().fill(ConsoleEStock.channelIsActive(track?.console ?? [:]) ? AltShell.playGreen : paletteWatch.textSecondary.opacity(0.3))
+                    .frame(width: 8, height: 8)
+            }
+            .foregroundStyle(paletteWatch.textPrimary)
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(consoleOpen ? "Hide the Console E channel" : "Show the Console E channel")
     }
 
     /// Icon and name on a plate with the track's colour down its leading edge.

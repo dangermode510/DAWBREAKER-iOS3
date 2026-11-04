@@ -181,6 +181,14 @@ final class ChannelNode {
     /// channel's own processing. Neutral (and skipped) until a console control moves.
     let console = DeskModule(descriptor: DeskModule.descriptor)
     var consoleActive = false
+    /// The channel's built-in Console E strip (Stock/ConsoleEStock.swift): Console E's own DSP,
+    /// right after the DESK console and before the inserts. Values arrive through its mailbox;
+    /// skipped (and reset when it comes back in) while every control is at its default.
+    let channelE = ConsoleEProcessor(parameters: CEParameterMailbox())
+    var channelEActive = false
+    private var channelEWasActive = false
+    /// Main thread only: the active flag last posted.
+    var appliedChannelEActive = false
     /// Main thread only: the console values last sent to this node.
     var appliedConsole = ParameterValues()
 
@@ -250,6 +258,7 @@ final class ChannelNode {
 
     func configureSmoothing(sampleRate: Double) {
         console.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
+        channelE.prepare(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames)
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -452,6 +461,12 @@ final class ChannelNode {
             console.process(block)
             telemetry.consoleGR = max(telemetry.consoleGR, console.gainReductionDB)
         }
+        if channelEActive {
+            if !channelEWasActive { channelE.reset() }
+            channelE.process(block)
+            telemetry.consoleGR = max(telemetry.consoleGR, channelE.compressorReductionDB, channelE.gateReductionDB)
+        }
+        channelEWasActive = channelEActive
         for s in slots {
             guard let s else { continue }
             s.process(block)

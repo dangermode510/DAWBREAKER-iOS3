@@ -283,6 +283,34 @@ enum SelfTest {
         // Shell theme (Settings › App › Appearance): Classic / Alternate, saved, independent of the palette.
         let themeFailures = ShellThemeSelfTest.failures()
         check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
+        // The channel's built-in Console E strip (the Alternate mixer's channel section) is Console
+        // E's own DSP: neutral at its defaults, the high-pass really cuts the lows.
+        do {
+            let frames = 4800
+            func rms(hpf: Float?) -> Float {
+                let proc = ConsoleEProcessor(parameters: CEParameterMailbox())
+                proc.prepare(sampleRate: 48_000, maximumFrames: frames)
+                if let hpf { proc.setParameter(ConsoleEStock.channelID(.hpf), value: Double(hpf)) }
+                let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+                defer { l.deallocate(); r.deallocate() }
+                var sum: Float = 0
+                for pass in 0..<4 {
+                    for i in 0..<frames { let v = 0.5 * sin(2 * Float.pi * 60 * Float(pass * frames + i) / 48_000); l[i] = v; r[i] = v }
+                    proc.process(StereoBlock(left: l, right: r, frames: frames))
+                    if pass == 3 { for i in 0..<frames { sum += l[i] * l[i] } }
+                }
+                return (sum / Float(frames)).squareRoot()
+            }
+            let flat = rms(hpf: nil), cut = rms(hpf: 350)
+            check(abs(flat - 0.3536) < 0.05, String(format: "R CONSOLE E CHANNEL: at its defaults the strip must pass a 60 Hz tone unchanged (rms %.3f)", flat))
+            check(cut < flat * 0.25, String(format: "R CONSOLE E CHANNEL: HPF 350 Hz must cut a 60 Hz tone (%.3f vs %.3f)", cut, flat))
+            check(ConsoleEStock.channelIsActive([:]) == false
+                  && ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 0]) == false
+                  && ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 4]) == true
+                  && ConsoleEStock.stripParameter(ConsoleEStock.channelID(.gateRange)) == .gateRange
+                  && ConsoleEStock.stripParameter("desk.hpf") == nil,
+                  "R CONSOLE E CHANNEL: the strip must be skipped until a control leaves its default, and its ids must not be DESK's")
+        }
 
         regressions(check)
         return report
@@ -1287,6 +1315,17 @@ enum SelfTest {
                     s.setMute(tid, true)
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
+                    // Console E channel controls are the track's own values (saved, undone, copied).
+                    let hfID = ConsoleEStock.channelID(.hfGain)
+                    s.setParameter(instance: tid, hfID, value: 40)
+                    check(s.project.track(tid)?.console[hfID] == 18 && s.live(instance: tid, parameter: hfID).value == 18
+                          && ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]),
+                          "R CONSOLE E CHANNEL: a strip knob must store on the track, clamped to Console E's range (+18 dB)")
+                    s.setParameter(instance: tid, ConsoleEStock.channelID(.compFast), value: 0.7)
+                    check(s.project.track(tid)?.console[ConsoleEStock.channelID(.compFast)] == 1, "R CONSOLE E CHANNEL: a switch must land on on / off")
+                    s.setParameter(instance: tid, hfID, value: 0)
+                    s.setParameter(instance: tid, ConsoleEStock.channelID(.compFast), value: 0)
+                    check(!ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]), "R CONSOLE E CHANNEL: back at its defaults the strip must be skipped again")
                     // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
                     // (Docked mode for these checks; the floating window is checked after them.)
                     let hadFloat = s.rackFloating

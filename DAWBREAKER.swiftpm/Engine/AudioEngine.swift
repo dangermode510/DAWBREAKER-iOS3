@@ -665,13 +665,23 @@ final class AudioEngine {
             }
             // Built-in console values.
             let consoleActive = AudioEngine.consoleIsActive(track.console)
+            let channelEActive = ConsoleEStock.channelIsActive(track.console)
             if isNew {
-                for (id, v) in track.console { n.console.setParameter(id, value: v) }
+                for (id, v) in track.console where !ConsoleEStock.isChannelID(id) { n.console.setParameter(id, value: v) }
+                for (id, v) in track.console where ConsoleEStock.isChannelID(id) { n.channelE.setParameter(id, value: v) }
                 n.consoleActive = consoleActive
+                n.channelEActive = channelEActive
             } else {
-                for (id, v) in track.console where n.appliedConsole[id] != v { post(.console(n, id: id, value: v, active: consoleActive)) }
+                for (id, v) in track.console where !ConsoleEStock.isChannelID(id) && n.appliedConsole[id] != v { post(.console(n, id: id, value: v, active: consoleActive)) }
                 if n.consoleActive != consoleActive && track.console.isEmpty { post(.console(n, id: "desk.level", value: 0, active: false)) }
+                // Console E: straight into its mailbox (thread-safe); a value taken away goes back to its default.
+                for (id, v) in track.console where ConsoleEStock.isChannelID(id) && n.appliedConsole[id] != v { n.channelE.setParameter(id, value: v) }
+                for (id, _) in n.appliedConsole where ConsoleEStock.isChannelID(id) && track.console[id] == nil {
+                    if let spec = ConsoleEStock.channelSpec(id) { n.channelE.setParameter(id, value: spec.defaultValue) }
+                }
+                if n.appliedChannelEActive != channelEActive { post(.channelE(n, active: channelEActive)) }
             }
+            n.appliedChannelEActive = channelEActive
             n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
                                             pan: track.pan, sends: sends, sendPre: pres, mute: muteSolo.mute, solo: muteSolo.solo,
@@ -954,6 +964,7 @@ final class AudioEngine {
         case channelSend(ChannelNode, index: Int, level: Double)
         case channelSendPre(ChannelNode, index: Int, pre: Bool)
         case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
+        case channelE(ChannelNode, active: Bool)
         case channelMute(ChannelNode, Bool)
         case channelSolo(ChannelNode, Bool)
         case testTone(ChannelNode, enabled: Bool, frequencyHz: Double, levelDecibels: Double)
@@ -1035,6 +1046,8 @@ final class AudioEngine {
         case let .console(c, id, value, active):
             c.console.setParameter(id, value: value)
             c.consoleActive = active
+        case let .channelE(c, active):
+            c.channelEActive = active
         case let .channelSendPre(c, index, pre):
             if index >= 0 && index < ChannelNode.maxSends { c.sendPre[index] = pre }
         case let .channelMute(c, on):

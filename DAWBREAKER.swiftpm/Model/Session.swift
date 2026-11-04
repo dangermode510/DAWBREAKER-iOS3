@@ -844,7 +844,7 @@ final class Session: ObservableObject {
                 if let spec = slot.midiDescriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
                 return slot.parameters[parameter] ?? 0
             }
-            if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) {
+            if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) ?? ConsoleEStock.channelSpec(parameter) {
                 return c.console[parameter] ?? spec.defaultValue
             }
         }
@@ -1911,7 +1911,10 @@ final class Session: ObservableObject {
         // The built-in console: the "instance" is the channel itself.
         var isConsole = false
         if !isMidi, project.allChannels.contains(where: { $0.id == instance }), project.allChannels.allSatisfy({ $0.rack.slot(withInstance: instance) == nil }) {
-            if let spec = DeskModule.descriptor.spec(id) { stored = spec.clamped(value) }
+            if let spec = DeskModule.descriptor.spec(id) ?? ConsoleEStock.channelSpec(id) { stored = spec.clamped(value) }
+            if let p = ConsoleEStock.stripParameter(id) {
+                stored = Double(p.spec.clamp(Float(stored)))     // discrete switches land on 0 / 1
+            }
             project.update(instance) { $0.console[id] = stored }
             isConsole = true
         }
@@ -1919,7 +1922,14 @@ final class Session: ObservableObject {
         readoutForParameter(instance: instance, id: id, value: stored)
         if isConsole {
             if let node = engine.uiSnapshot?.channel(instance), let t = project.track(instance) {
-                engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
+                if ConsoleEStock.isChannelID(id) {
+                    node.channelE.setParameter(id, value: stored)
+                    let active = ConsoleEStock.channelIsActive(t.console)
+                    if node.appliedChannelEActive != active { node.appliedChannelEActive = active; engine.post(.channelE(node, active: active)) }
+                    node.appliedConsole[id] = stored
+                } else {
+                    engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
+                }
             }
             return
         }
@@ -3005,6 +3015,9 @@ final class Session: ObservableObject {
             }
             if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
                 readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if c.id == instance, let p = ConsoleEStock.stripParameter(id) {
+                readout.show(title: "\(c.name) · CONSOLE E · \(p.spec.name.uppercased())", value: ConsoleEStock.text(p, Float(value))); return
             }
         }
     }

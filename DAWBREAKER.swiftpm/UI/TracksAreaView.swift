@@ -155,24 +155,52 @@ struct TracksAreaView: View {
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
-    /// Tracks · Pointer, Pencil, Automation · Snap · the file menu · Follow · key.
+    /// Tracks · header size, regions, automation · Pointer, Pencil, Trim, Loop, Scissors, Stretch,
+    /// Text · Snap · the file menu · Follow · zoom · key. Every key of the Classic toolbar is here
+    /// (Tyrone, 2026-11-04: "if a button we have in our current version isnt on the alternate
+    /// version add it"). When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
-        HStack(spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            altToolbarRow(compact: false)
+            altToolbarRow(compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { altToolbarRow(compact: true) }
+        }
+        .frame(height: 60)
+        .background(Hardware.surround)
+    }
+
+    private func altToolbarRow(compact: Bool) -> some View {
+        let k: CGFloat = compact ? 40 : 48
+        return HStack(spacing: compact ? 6 : 10) {
             AltWindowTitle(title: "Tracks", icon: "square.3.layers.3d")
-                .frame(width: min(240, max(140, CGFloat(session.headerWidth) - 40)), alignment: .leading)
+                .frame(width: compact ? 110 : min(200, max(130, CGFloat(session.headerWidth) - 60)), alignment: .leading)
             AltRule()
-            HStack(spacing: 6) {
-                altTool("cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, name: "Pointer") { session.setTool(.pointer, window: .tracks) }
-                altTool("pencil", lit: session.tracksTool == .pencil, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
-                altTool("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, name: "Automation") { session.automationView.toggle() }
+            HStack(spacing: 4) {
+                AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, name: "Wide track headers") {
+                    withAnimation(.easeOut(duration: 0.15)) { session.toggleHeaderWidth() }
+                }
+                AltIconKey(icon: "rectangle", lit: !session.automationView, width: k, height: 40, name: "Regions") { session.automationView = false }
+                AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, name: "Automation") { session.automationView.toggle() }
             }
             AltRule()
-            Text("Snap").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary)
+            HStack(spacing: 4) {
+                AltIconKey(icon: "cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, width: k, height: 40, name: "Pointer") {
+                    session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
+                }
+                AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
+                AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, name: "Trim") { session.trackTool = .pointer }
+                AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, name: "Loop") { session.trackTool = .loop }
+                AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, name: "Scissors") { session.trackTool = .split }
+                AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, name: "Stretch") { session.flash("STRETCH (FLEX TIME) — NOT BUILT YET (MILESTONE 4)") }
+                AltIconKey(icon: "textformat", lit: session.trackTool == .text, width: k, height: 40, name: "Text") { session.trackTool = .text }
+            }
+            AltRule()
+            if !compact { Text("Snap").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary) }
             Menu {
                 SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
                     v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
                 }
-            } label: { AltDropdownFace(text: snapLabel, width: 150) }
+            } label: { AltDropdownFace(text: snapLabel, width: compact ? 110 : 150) }
             .accessibilityLabel("Snap")
             Menu {
                 Button("Import audio file…") { showImporter = true }
@@ -180,6 +208,8 @@ struct TracksAreaView: View {
                     guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
                     session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
                 }
+                Button("New audio track") { session.addTrack(kind: .audio) }
+                Button("New MIDI track") { session.addTrack(kind: .midi) }
                 if let rid = session.selectedRegionID {
                     Divider()
                     Button("Delete region", role: .destructive) {
@@ -190,17 +220,17 @@ struct TracksAreaView: View {
                 AltKeyFace(width: 44, height: 40) { Image(systemName: "doc.on.doc").font(.system(size: 16, weight: .semibold)) }
             }
             .accessibilityLabel("Region and file menu")
-            altTool("arrow.right.to.line", lit: session.followArrange, name: session.followArrange ? "Follow playhead on" : "Follow playhead off") { session.followArrange.toggle() }
+            AltIconKey(icon: "arrow.right.to.line", lit: session.followArrange, width: k, height: 40,
+                       name: session.followArrange ? "Follow playhead on" : "Follow playhead off") { session.followArrange.toggle() }
+            HStack(spacing: 4) {
+                AltIconKey(icon: "minus.magnifyingglass", width: k, height: 40, name: "Zoom out") { zoom(by: 1 / 1.25) }
+                AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, name: "Zoom in") { zoom(by: 1.25) }
+            }
             Spacer(minLength: 4)
-            AltKeyMenu(face: true, width: 170)
+            AltKeyMenu(face: true, width: compact ? 130 : 170)
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, compact ? 10 : 14)
         .frame(height: 60)
-        .background(Hardware.surround)
-    }
-
-    private func altTool(_ icon: String, lit: Bool, name: String, action: @escaping () -> Void) -> some View {
-        AltIconKey(icon: icon, lit: lit, width: 48, height: 40, name: name, action: action)
     }
 
     private var snapLabel: String { session.arrangementSnapReadout }
@@ -637,6 +667,9 @@ private struct TrackHeaderRow: View {
             HStack(spacing: 4) {
                 if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(track.id, !live.mute) } }
                 if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(track.id, !live.solo) } }
+                if track.kind == .audio && session.headerButtons.contains(.input) {
+                    altKey("I", on: live.monitor == .on, color: Analog.vocalAmber, name: "Input monitoring") { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                     altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm") {
                         session.select(track.id); session.toggleRecord()

@@ -289,7 +289,7 @@ private struct ConsoleKnob: View {
 }
 
 /// The selected / last region's preview; tap opens it in the matching editor.
-private struct ClipTile: View {
+struct ClipTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track?
     @EnvironmentObject var session: Session
