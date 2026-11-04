@@ -14,6 +14,7 @@ if len(sys.argv) > 2:
 else:
     model = HTDemucs(sources=["drums", "bass", "other", "vocals", "guitar", "piano"], channels=16, segment=Fraction(39, 5))
 model.eval()
+torch.backends.mha.set_fastpath_enabled(False)
 core = Core(model).eval()
 N, HL = model.nfft, model.hop_length
 L = int(model.segment * model.samplerate)

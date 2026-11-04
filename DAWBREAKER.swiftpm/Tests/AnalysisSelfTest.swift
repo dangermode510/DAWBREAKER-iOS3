@@ -236,6 +236,7 @@ import Foundation
         check(DemucsStems.reflect([1, 2, 3, 4], left: 2, right: 3) == [3, 2, 1, 2, 3, 4, 3, 2, 1],
               "R AI STEMS: reflect padding must match numpy / torch")
         check(DemucsStems.crossfade(5).map { ($0 * 3).rounded() } == [1, 2, 3, 2, 1], "R AI STEMS: segment cross-fade must be Demucs' triangle")
+        check(DemucsStems.loader.isBundled, "R AI STEMS: the HTDemucs model files must be in the app (Resources/AIModels)")
         check(abs(DemucsStems.window[1024] - 0.5) < 1e-6 && DemucsStems.window[0] == 0, "R AI STEMS: the STFT window must be torch's periodic Hann")
 
         // AI note detection (Engine/NeuralNotes.swift): the Basic Pitch post-processing on a

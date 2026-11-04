@@ -28,6 +28,10 @@ enum DemucsStems {
 
     static let loader = AIModelLoader(name: "HTDemucs6", specExtension: "dmmodel", weightsExtension: "dmweights",
                                       version: "htdemucs6s-5c90dfd2-v1")
+    /// The same model on the CPU only: a segment is re-run there if the Neural Engine's FP16
+    /// maths ever overflows (non-finite output).
+    static let cpuLoader = AIModelLoader(name: "HTDemucs6", specExtension: "dmmodel", weightsExtension: "dmweights",
+                                         version: "htdemucs6s-5c90dfd2-v1")
     static let sampleRate = 44100.0
     static let nfft = 4096
     static let hop = 1024
@@ -167,12 +171,20 @@ enum DemucsStems {
                 }
             }
 
-            guard let features = try? MLDictionaryFeatureProvider(dictionary: ["spec": MLFeatureValue(multiArray: specIn),
-                                                                               "mix": MLFeatureValue(multiArray: mixIn)]),
-                  let result = try? model.prediction(from: features),
-                  let zspec = result.featureValue(for: "zspec")?.multiArrayValue,
-                  let wave = result.featureValue(for: "wave")?.multiArrayValue,
-                  zspec.shape.count == 4, zspec.shape[1].intValue == S * 4, wave.shape.count == 3 else { return false }
+            func predict(_ m: MLModel) -> (MLMultiArray, MLMultiArray)? {
+                guard let features = try? MLDictionaryFeatureProvider(dictionary: ["spec": MLFeatureValue(multiArray: specIn),
+                                                                                   "mix": MLFeatureValue(multiArray: mixIn)]),
+                      let result = try? m.prediction(from: features),
+                      let zspec = result.featureValue(for: "zspec")?.multiArrayValue,
+                      let wave = result.featureValue(for: "wave")?.multiArrayValue,
+                      zspec.shape.count == 4, zspec.shape[1].intValue == S * 4, wave.shape.count == 3,
+                      Reader(zspec).allFinite, Reader(wave).allFinite else { return nil }
+                return (zspec, wave)
+            }
+            // Neural Engine first; the CPU if that fails; else give up and let the caller use
+            // the signal-processing splitter (nil).
+            guard let predicted = predict(model) ?? cpuLoader.model(computeUnits: .cpuOnly).flatMap(predict) else { return nil }
+            let (zspec, wave) = predicted
             let z = Reader(zspec), w = Reader(wave)
 
             // Each source: iSTFT of its spectrogram + its waveform branch.
@@ -260,6 +272,18 @@ enum DemucsStems {
             strides = a.strides.map(\.intValue)
             f32 = a.dataType == .float32 ? a.dataPointer.bindMemory(to: Float.self, capacity: a.count) : nil
             f64 = a.dataType == .double ? a.dataPointer.bindMemory(to: Double.self, capacity: a.count) : nil
+        }
+        /// No NaN / infinity anywhere (an FP16 overflow would show up as one).
+        var allFinite: Bool {
+            if let f32 {
+                for i in 0..<a.count where !f32[i].isFinite { return false }
+                return true
+            }
+            if let f64 {
+                for i in 0..<a.count where !f64[i].isFinite { return false }
+                return true
+            }
+            return true
         }
         /// [1, c, k, t]
         func value(_ c: Int, _ k: Int, _ t: Int) -> Float {

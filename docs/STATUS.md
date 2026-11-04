@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## AI Stem Separation: the HTDemucs 6-stem model is in (2026-11-04, Tyrone)
+
+- Tyrone allowed `dl.fbaipublicfiles.com`. Meta's htdemucs_6s weights (5c90dfd2, checksum prefix 34c22ccb as Demucs checks) were downloaded and converted with `tools/demucs/convert.py` to an FP16 Core ML program for iOS 16 (27.4 M parameters). They are now in `Resources/AIModels/` as `HTDemucs6.dmmodel` (620 KB) and `HTDemucs6.dmweights` (76 MB), with `HTDemucs6-LICENSE.txt` (MIT).
+- With the real weights, the app's algorithm (numpy copy, `tools/demucs/mirror.py`) again equals Demucs' own `apply_model` (1.2 × 10⁻⁶ of full scale).
+- **Stem Separation** now uses the model: All Stems gives VOCALS, DRUMS, BASS, GUITAR, PIANO, OTHER; Vocals + Instrumental, and each "… Only" choice, take what they need from the same six. The progress bar on the clip moves per 7.8 s segment.
+- Safety net: if a segment comes back with NaN / infinity (an FP16 overflow on the Neural Engine), it is re-run on the CPU; if that fails too, the whole job falls back to the signal-processing splitter.
+- The app is 76 MB bigger. The first separation compiles the model once (a few seconds); later ones start at once.
+- Self-test R AI STEMS: the model files are in the app.
+- Manual check: Settings › App › AI Models › HTDemucs 6-Stem › Load Now reads "Ready (Neural Engine)". Then Stem Separation › All Stems on a full song: six tracks under it, the original muted; play them together, they sum back to the song. Not run here (Core ML runs on Apple devices only); not compiled here.
+
 ## PROJECTS deck: each song plays as a WAV tape, VU needles follow it, DUB adds FLAC (2026-11-04, Tyrone)
 
 - Tyrone: "the selected project should play as a wav file with the vu meters reacting to the signal of the project.. selecting a different projects loads a different song onto the tape to play, and dub exports as the different audio file types". His video showed the reels turning and the needles still: the tape on the deck (Untitled 4) has 0 tracks, so there was nothing to read, and the needles only read the live engine.
