@@ -5,6 +5,20 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## ⌘ tool menu is now a pie menu (2026-11-04, Tyrone)
+
+- Tyrone: "the menu when you hold cmd to select the tool must be a pie menu, the pie menu will have the icons for the different tools".
+- The tool bubble is replaced by a **radial pie menu** (`ToolPieLayer` / `ToolPieView` / `ToolPieGeometry` in `UI/RootView.swift`, logic in `Session.setCmdHeld` / `pickTool`), in the Tracks area and the piano roll, the two places the bubble existed:
+  - Hold ⌘ alone (~0.35 s) over the Tracks area or the piano roll: the pie opens **centred on the pointer**, one ring slice per tool with its icon and name, clockwise from the top. Tracks area: Marquee · Pencil · Scissors · Fade. Piano roll: Marquee · Pencil · Scissors. The ⌘ symbol sits in the hub.
+  - **Move toward a slice** (any distance past an 18 pt dead centre): it fills with the accent colour. **Let go of ⌘ to pick it**, like Logic's tool menu. Letting go with the pointer still in the centre keeps the current tool. A click on a slice picks it at once and closes the pie.
+  - The window's current ⌘ tool has an accent ring.
+  - Touch: two fingers held still (~0.45 s) open the same pie at the fingers, with POINTER as the first slice. Tap a slice, or put a finger down and slide onto a slice and lift, to pick it (the pick stays on for touch until POINTER is picked, as before). The ✕ hub or a tap outside closes it.
+  - Any other key with ⌘ (⌘Z…) still cancels the pie. Near a screen edge the pie is pulled in so it stays whole.
+- Overlay (intentional, transient): while the pie is open, a clear full-screen layer follows the pointer and closes the pie on a tap / click outside it. It exists only while ⌘ is held or the touch pie is up. Flat palette colours (control / accent / popover, divider rim), no shadow.
+- Self-tests (`Tests/SelfTest.swift`, R TOOLS): slice order clockwise from the top for 4 and 3 tools, dead centre, touch reach, pie kept on screen, each window's slice list, ⌘ release picks the pointed slice and closes, release in the centre keeps the tool, a tool the window doesn't offer is refused, a slice click picks and closes.
+- Manual check (hardware keyboard + trackpad): hold ⌘ over the Tracks area, move right toward PENCIL, let go: toast "⌘ = PENCIL" and ⌘-drag draws a region. Same in the piano roll. Two-finger hold in the lanes, tap SCISSORS: one-finger taps now cut.
+- Not compiled here (no Xcode).
+
 ## Plug-in window and editors follow the selected track; slimmer bars (2026-11-04, Tyrone)
 
 - Tyrone: "the plug in window must change depending on the track selected … and also the information in the audio/midi editor windows, also these panels are entirely too big".
@@ -182,7 +196,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Tyrone: remove the old faceplate look from the app and keep only the new palette UI; everything aligned, no overlays or cover-ups. Plug-in faces (Red Clip, Console E, MS26, BreakBoss, PRISM EQ and every 500-series module) are untouched, as Tyrone chose.
 - Removed: the screw heads (deleted `ScrewHead`, and the `screws:` option on `DAWPlatinumPlate` / `GraphitePanel`) from the top bar, track headers, fader dock and console strips; brushed-metal gradients and highlight lines on the bars; bevels, gradients, inner glows and drop shadows on panels, keys, transport keys, wells, M/S/R keys, LCD readouts and the track number column. Every shell surface is now one palette fill plus a 1 pt divider edge (`UI/Hardware.swift`, `UI/AnalogKit.swift`, `UI/ShellBars.swift`, `UI/RootView.swift`, `UI/TracksAreaView.swift`, `UI/FaderDock.swift`, `UI/ConsoleStrip.swift`). Sizes and positions are unchanged, so nothing moves.
 - Hidden cover-ups fixed: SwiftUI's `clipped()` only hides overflow and still takes taps on it. Every clipped shell box now also limits its touches to its own frame: Browser, Inspector, track header rows, Tracks headers and lanes, Piano Roll, Audio Editor lanes and automation, the floating Efx Rack's contents. The bottom toast ("SAVED" etc.) no longer swallows taps under it.
-- Overlays that stay on purpose (each only while it is showing): the Efx Rack window you open and move; the render progress card (blocks edits only while a bounce / freeze renders); an open menu's tap-outside-to-close layer; the ⌘ / two-finger tool bubble; the selection outline on the selected track header and mixer strip.
+- Overlays that stay on purpose (each only while it is showing): the Efx Rack window you open and move; the render progress card (blocks edits only while a bounce / freeze renders); an open menu's tap-outside-to-close layer; the ⌘ / two-finger tool pie; the selection outline on the selected track header and mixer strip.
 - Manual check: every top-bar, Tracks toolbar, bottom-bar and dock key responds; track headers line up with their lanes at every header width and with automation shown; open each dock and side panel and tap controls at their edges; switch palettes and confirm no screws, gradients or glows remain outside plug-in faces. Not compiled here (no Xcode).
 
 ## Tracks toolbar taps work again (2026-11-03)

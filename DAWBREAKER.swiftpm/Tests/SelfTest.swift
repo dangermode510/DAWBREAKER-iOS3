@@ -611,6 +611,37 @@ enum SelfTest {
         check(s.activeTool(.pianoRoll) == .pointer, "R TOOLS: picking Pointer in the touch bubble must go back to normal")
         s.tracksCmdTool = .marquee
 
+        // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌘ picks it.
+        check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1
+              && ToolPieGeometry.slice(dx: 0, dy: 60, count: 4) == 2 && ToolPieGeometry.slice(dx: -60, dy: 0, count: 4) == 3,
+              "R TOOLS: the pie's slices must run clockwise from the top")
+        check(ToolPieGeometry.slice(dx: 5, dy: -5, count: 4) == nil && ToolPieGeometry.slice(dx: 0, dy: -400, count: 4, reach: 120) == nil
+              && ToolPieGeometry.slice(dx: 0, dy: -400, count: 4) == 0,
+              "R TOOLS: the pie's centre picks nothing; a reach limit applies only to touch")
+        check(ToolPieGeometry.slice(dx: 50, dy: 40, count: 3) == 1 && ToolPieGeometry.slice(dx: -50, dy: 40, count: 3) == 2,
+              "R TOOLS: the piano roll's three-slice pie must split the circle in thirds")
+        let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
+        check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
+        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.marquee, .pencil, .scissors, .fade]
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors],
+              "R TOOLS: the pie must show each window's tools (Pointer first in the touch pie)")
+        s.setCmdHeld(true)
+        s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
+        s.toolPieHover = .scissors
+        s.setCmdHeld(false)
+        check(s.rollCmdTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil, "R TOOLS: letting go of ⌘ must pick the slice pointed at and close the pie")
+        s.setCmdHeld(true)
+        s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
+        s.setCmdHeld(false)
+        check(s.rollCmdTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the tool")
+        s.setCmdHeld(true)
+        s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
+        s.pickTool(.fade)
+        check(s.rollCmdTool == .scissors && s.toolBubble != nil, "R TOOLS: a tool the window doesn't offer must not be picked")
+        s.pickTool(.pencil)
+        check(s.rollCmdTool == .pencil && s.toolBubble == nil, "R TOOLS: a click on a slice must pick it and close the pie")
+        s.setCmdHeld(false)
+
         // Marquee double-click, Option-drag copy, Pencil region, Fade, Scissors on notes.
         var tt = Track(name: "TT", kind: .audio)
         var tr = Region(kind: .audio, name: "A", startBeats: 0, lengthBeats: 8)

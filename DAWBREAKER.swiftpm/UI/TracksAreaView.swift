@@ -369,7 +369,7 @@ struct TracksAreaView: View {
                     zoom(step, !session.shiftHeld, anchor)
                 }
                 .onEnded { _ in trackpadScale = nil })
-        // Where the pointer is, so the ⌘ tool bubble opens next to it.
+        // Where the pointer is, so the ⌘ tool pie opens centred on it.
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let p) = phase { session.pointerWindow = .tracks; session.pointerPoint = p }
         }

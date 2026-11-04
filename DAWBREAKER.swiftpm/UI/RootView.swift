@@ -151,21 +151,12 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        // The tool bubble: next to the pointer while ⌘ is held, or where two fingers were held.
+        // The tool pie: centred on the pointer while ⌘ is held, or where two fingers were held.
+        // A transient popup: while it is open, a tap / click outside it closes it.
         .overlay {
             if let b = session.toolBubble {
-                GeometryReader { g in
-                    let o = g.frame(in: .global).origin
-                    ZStack(alignment: .topLeading) {
-                        if b.touch {
-                            Color.black.opacity(0.001).onTapGesture { session.toolBubble = nil }
-                        }
-                        ToolBubbleView(bubble: b)
-                            .position(x: min(max(b.point.x - o.x + 110, 120), g.size.width - 120),
-                                      y: min(max(b.point.y - o.y - 40, 40), g.size.height - 40))
-                    }
-                }
-                .transition(.opacity)
+                ToolPieLayer(bubble: b)
+                    .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
         .animation(.easeOut(duration: 0.12), value: session.toolBubble)
@@ -642,38 +633,165 @@ private struct DAWShareSheet: UIViewControllerRepresentable {
 }
 
 
-// MARK: - Tool bubble (⌘ held, or two-finger touch-and-hold)
+// MARK: - Tool pie (⌘ held, or two-finger touch-and-hold)
 
-struct ToolBubbleView: View {
+/// The pie's geometry: slices clockwise from the top, a dead centre, a little slack outside the
+/// rim. Pure maths so the self-tests can check it.
+enum ToolPieGeometry {
+    static let outerRadius: CGFloat = 92
+    static let innerRadius: CGFloat = 28
+    /// Moving the pointer this far from the centre in a slice's direction points at it.
+    static let deadZone: CGFloat = 18
+    /// The ring's width centre, where each icon sits.
+    static var iconRadius: CGFloat { (outerRadius + innerRadius) / 2 + 2 }
+
+    /// Centre angle of slice `i` of `n`, in radians, 0 = right, clockwise on screen (top = -π/2).
+    static func angle(of i: Int, count n: Int) -> Double { -Double.pi / 2 + Double(i) * 2 * .pi / Double(max(n, 1)) }
+
+    /// The slice in direction (dx, dy) from the centre (screen y grows down). `reach` caps the
+    /// distance (nil = any distance, as for the ⌘ pointer moving toward a slice).
+    static func slice(dx: CGFloat, dy: CGFloat, count n: Int, reach: CGFloat? = nil) -> Int? {
+        guard n > 0 else { return nil }
+        let d = (dx * dx + dy * dy).squareRoot()
+        guard d >= deadZone else { return nil }
+        if let reach, d > reach { return nil }
+        let step = 2 * Double.pi / Double(n)
+        var a = atan2(Double(dy), Double(dx)) + Double.pi / 2 + step / 2   // 0 at the top slice's leading edge
+        a = a.truncatingRemainder(dividingBy: 2 * .pi); if a < 0 { a += 2 * .pi }
+        return min(n - 1, Int(a / step))
+    }
+
+    /// Where the pie's centre goes: on the point, pulled in so the whole pie stays on screen.
+    static func centre(for p: CGPoint, in size: CGSize) -> CGPoint {
+        let m = outerRadius + 6
+        return CGPoint(x: min(max(p.x, m), max(m, size.width - m)), y: min(max(p.y, m), max(m, size.height - m)))
+    }
+}
+
+/// The full-screen layer while the pie is open: follows the pointer to light the slice it moves
+/// toward, and closes the pie on a tap outside it.
+struct ToolPieLayer: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let bubble: Session.ToolBubble
     @EnvironmentObject var session: Session
 
     var body: some View {
-        let tools = (bubble.touch ? [EditTool.pointer] : []) + bubble.window.cmdTools
-        let current = bubble.touch ? (bubble.window == .tracks ? session.tracksTouchTool : session.rollTouchTool) : session.cmdTool(bubble.window)
-        HStack(spacing: 4) {
-            if !bubble.touch {
-                Text("⌘").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 4)
+        GeometryReader { g in
+            let frame = g.frame(in: .global)
+            let c = ToolPieGeometry.centre(for: CGPoint(x: bubble.point.x - frame.minX, y: bubble.point.y - frame.minY), in: g.size)
+            let tools = bubble.tools
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { session.toolBubble = nil }
+                ToolPieView(bubble: bubble, tools: tools)
+                    .frame(width: ToolPieGeometry.outerRadius * 2, height: ToolPieGeometry.outerRadius * 2)
+                    .position(c)
             }
-            ForEach(tools, id: \.self) { t in
-                Button { session.pickTool(t) } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: t.symbol).font(.system(size: 17, weight: .semibold))
-                        Text(t.rawValue).font(.system(size: 8, weight: .bold)).kerning(0.5)
-                    }
-                    .foregroundStyle(t == current ? Hardware.accentInk : Hardware.textPrimary)
-                    .frame(width: 58, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(t == current ? Hardware.accent : Hardware.control))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(t.rawValue)
-                .accessibilityAddTraits(t == current ? .isSelected : [])
+            // Pointer moves (trackpad / mouse): the slice it moves toward lights up; letting go of
+            // ⌘ picks it (Session.setCmdHeld).
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                guard case .active(let p) = phase else { return }
+                let i = ToolPieGeometry.slice(dx: p.x - c.x, dy: p.y - c.y, count: tools.count,
+                                              reach: bubble.touch ? ToolPieGeometry.outerRadius + 24 : nil)
+                let t = i.map { tools[$0] }
+                if session.toolPieHover != t { session.toolPieHover = t }
             }
         }
-        .padding(5)
-        .background(RoundedRectangle(cornerRadius: 11).fill(Hardware.popover).shadow(color: .black.opacity(0.6), radius: 10, y: 4))
-        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Color.white.opacity(0.12)))
+    }
+}
+
+/// The pie itself: one slice per tool with its icon and name; the current tool has an accent
+/// ring, the slice being pointed at is filled with the accent. Tap / click a slice, or drag a
+/// finger onto one and lift, to pick it; the centre closes the pie.
+struct ToolPieView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let bubble: Session.ToolBubble
+    let tools: [EditTool]
+    @EnvironmentObject var session: Session
+
+    private var current: EditTool {
+        bubble.touch ? (bubble.window == .tracks ? session.tracksTouchTool : session.rollTouchTool) : session.cmdTool(bubble.window)
+    }
+
+    var body: some View {
+        let R = ToolPieGeometry.outerRadius
+        let n = tools.count
+        let hover = session.toolPieHover
+        ZStack {
+            ForEach(Array(tools.enumerated()), id: \.element) { i, t in
+                let on = hover == t
+                let a = ToolPieGeometry.angle(of: i, count: n)
+                let wedge = PieWedge(index: i, count: n, inner: ToolPieGeometry.innerRadius, outer: R, gapDegrees: n > 1 ? 1.5 : 0)
+                ZStack {
+                    wedge.fill(on ? Hardware.accent : Hardware.control)
+                    if t == current && !on {
+                        wedge.stroke(Hardware.accent, lineWidth: 2)
+                    }
+                    VStack(spacing: 2) {
+                        Image(systemName: t.symbol).font(.system(size: 19, weight: .semibold))
+                        Text(t.rawValue).font(.system(size: 7.5, weight: .bold)).kerning(0.4)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                    .frame(width: 58)
+                    .foregroundStyle(on ? Hardware.accentInk : Hardware.textPrimary)
+                    .position(x: R + ToolPieGeometry.iconRadius * CGFloat(cos(a)),
+                              y: R + ToolPieGeometry.iconRadius * CGFloat(sin(a)))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(t.rawValue.capitalized + " tool")
+                .accessibilityAddTraits(t == current ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { session.pickTool(t) }
+            }
+            // The hub: ⌘ (or the touch pie's ✕), ringed like the rim.
+            Circle().fill(Hardware.popover).frame(width: ToolPieGeometry.innerRadius * 2 - 6, height: ToolPieGeometry.innerRadius * 2 - 6)
+            Image(systemName: bubble.touch ? "xmark" : "command")
+                .font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                .accessibilityLabel("Close tools")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { session.toolBubble = nil }
+        }
+        .frame(width: R * 2, height: R * 2)
+        .background(Circle().fill(Hardware.popover))
+        .overlay(Circle().strokeBorder(ColorPalette.current.divider, lineWidth: 1))
+        .clipShape(Circle())
+        .contentShape(Circle())
+        // One gesture for tap, click and drag-and-lift: where it ends picks the slice there.
+        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .onChanged { v in
+                let i = ToolPieGeometry.slice(dx: v.location.x - R, dy: v.location.y - R, count: n, reach: R + 24)
+                let t = i.map { tools[$0] }
+                if session.toolPieHover != t { session.toolPieHover = t }
+            }
+            .onEnded { v in
+                if let i = ToolPieGeometry.slice(dx: v.location.x - R, dy: v.location.y - R, count: n, reach: R + 24) {
+                    session.pickTool(tools[i])
+                } else if bubble.touch || hypot(v.location.x - R, v.location.y - R) < ToolPieGeometry.deadZone {
+                    session.toolBubble = nil
+                }
+            })
+    }
+}
+
+/// One ring slice of the tool pie (slice `index` of `count`, clockwise from the top).
+struct PieWedge: Shape {
+    var index: Int
+    var count: Int
+    var inner: CGFloat
+    var outer: CGFloat
+    var gapDegrees: Double
+
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let step = 360.0 / Double(max(count, 1))
+        let mid = ToolPieGeometry.angle(of: index, count: count) * 180 / .pi
+        let a0 = Angle(degrees: mid - step / 2 + gapDegrees / 2)
+        let a1 = Angle(degrees: mid + step / 2 - gapDegrees / 2)
+        var p = Path()
+        p.addArc(center: c, radius: outer, startAngle: a0, endAngle: a1, clockwise: false)
+        p.addArc(center: c, radius: inner, startAngle: a1, endAngle: a0, clockwise: true)
+        p.closeSubpath()
+        return p
     }
 }
 

@@ -2182,7 +2182,7 @@ final class Session: ObservableObject {
         if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
     }
 
-    // MARK: Tools (Pointer primary; ⌘ tool per window; touch-and-hold bubble)
+    // MARK: Tools (Pointer primary; ⌘ tool per window; the tool pie)
 
     /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
     @Published private(set) var cmdHeld = false
@@ -2200,9 +2200,14 @@ final class Session: ObservableObject {
     @Published var tracksTouchTool: EditTool = .pointer
     @Published var rollTouchTool: EditTool = .pointer
 
-    struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool }
-    /// The tool bubble on screen (global coordinates), if any.
-    @Published var toolBubble: ToolBubble? = nil
+    struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool
+        /// The slices of the pie, clockwise from the top: Pointer (touch pie only) then the window's ⌘ tools.
+        var tools: [EditTool] { (touch ? [EditTool.pointer] : []) + window.cmdTools }
+    }
+    /// The tool pie on screen, centred on the pointer / fingers (global coordinates), if any.
+    @Published var toolBubble: ToolBubble? = nil { didSet { if toolBubble != oldValue { toolPieHover = nil } } }
+    /// The slice the pointer (or finger) is pointing at in the pie; letting go of ⌘ picks it.
+    @Published var toolPieHover: EditTool? = nil
     /// Where the pointer last hovered, per window (global coordinates); not published.
     var pointerWindow: ToolWindow? = nil
     var pointerPoint: CGPoint = .zero
@@ -2216,7 +2221,8 @@ final class Session: ObservableObject {
     }
 
     /// KeyHost: ⌘ went down or up. Held on its own for a moment over the Tracks area or the
-    /// piano roll, the bubble appears next to the pointer; any other key (⌘Z…) cancels it.
+    /// piano roll, the tool pie opens centred on the pointer; any other key (⌘Z…) cancels it.
+    /// Letting go of ⌘ picks the slice the pointer moved toward, if any.
     func setCmdHeld(_ down: Bool) {
         guard down != cmdHeld else { return }
         cmdHeld = down
@@ -2226,7 +2232,9 @@ final class Session: ObservableObject {
                 guard let self, self.cmdHeld, !self.cmdUsedForShortcut, let w = self.pointerWindow else { return }
                 self.toolBubble = ToolBubble(window: w, point: self.pointerPoint, touch: false)
             }
-        } else if toolBubble?.touch == false {
+        } else if let b = toolBubble, !b.touch {
+            // Letting go of ⌘ confirms the slice the pointer moved toward (Logic's tool menu).
+            if let t = toolPieHover, b.tools.contains(t) { setCmdTool(t, window: b.window) }
             toolBubble = nil
         }
     }
@@ -2235,18 +2243,24 @@ final class Session: ObservableObject {
 
     func showTouchToolBubble(_ w: ToolWindow, at point: CGPoint) { toolBubble = ToolBubble(window: w, point: point, touch: true) }
 
-    /// A pick in the bubble. With ⌘ held it sets that window's ⌘ tool; from the touch bubble it
-    /// sets the touch tool (Pointer puts touch back to normal).
+    /// A pick in the pie (a tap or click on a slice). With ⌘ held it sets that window's ⌘ tool;
+    /// from the touch pie it sets the touch tool (Pointer puts touch back to normal). Either way
+    /// the pie closes.
     func pickTool(_ t: EditTool) {
-        guard let b = toolBubble else { return }
+        guard let b = toolBubble, b.tools.contains(t) else { return }
         if b.touch {
             if b.window == .tracks { tracksTouchTool = t } else { rollTouchTool = t }
             toolBubble = nil
             flash(t == .pointer ? "POINTER" : "\(t.rawValue) — TOUCH-AND-HOLD AGAIN FOR POINTER")
         } else {
-            if b.window == .tracks { tracksCmdTool = t } else { rollCmdTool = t }
-            flash("⌘ = \(t.rawValue)")
+            setCmdTool(t, window: b.window)
+            toolBubble = nil
         }
+    }
+
+    private func setCmdTool(_ t: EditTool, window w: ToolWindow) {
+        if w == .tracks { tracksCmdTool = t } else { rollCmdTool = t }
+        flash("⌘ = \(t.rawValue)")
     }
 
     // Marquee selections.
