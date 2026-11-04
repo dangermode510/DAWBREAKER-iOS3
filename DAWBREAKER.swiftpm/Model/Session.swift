@@ -1286,10 +1286,11 @@ final class Session: ObservableObject {
                 }
             }
         }
-        if let n = project.track(trackID)?.region(regionID)?.notes.first(where: { ids.contains($0.id) }) {
-            liveNoteOn(n.pitch, velocity: n.velocity)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.liveNoteOff(n.pitch) }
-        }
+        // Every transposed note plays at its new pitch (a chord is heard as a chord), as in Logic.
+        let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
+        let audition = NoteAudition()
+        audition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) }, on: { liveNoteOn($0, velocity: $1) }, off: { liveNoteOff($0) })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in audition.stop { self?.liveNoteOff($0) } }
     }
 
     func selectAllNotes(regionID: UUID, trackID: UUID) {

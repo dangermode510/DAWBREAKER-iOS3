@@ -1137,12 +1137,38 @@ enum SelfTest {
         check(TwoFingerIntent.decide(travel: CGPoint(x: 1, y: 4), spreadChange: 2) == .undecided
               && TwoFingerIntent.decide(travel: CGPoint(x: 2, y: 30), spreadChange: 6) == .scroll(.vertical)
               && TwoFingerIntent.decide(travel: CGPoint(x: -30, y: 4), spreadChange: 3) == .scroll(.horizontal)
-              && TwoFingerIntent.decide(travel: CGPoint(x: 20, y: 18), spreadChange: 0) == .scroll(.free)
+              && TwoFingerIntent.decide(travel: CGPoint(x: 20, y: 18), spreadChange: 0) == .scroll(.horizontal)
+              && TwoFingerIntent.decide(travel: CGPoint(x: 14, y: 16), spreadChange: 0) == .scroll(.vertical)
+              && TwoFingerIntent.axis(for: CGPoint(x: 9, y: 9)) == .vertical
               && TwoFingerIntent.decide(travel: CGPoint(x: 3, y: 6), spreadChange: -40) == .zoom
               && TwoFingerIntent.decide(travel: CGPoint(x: 0, y: 40), spreadChange: 25) == .scroll(.vertical)
               && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .vertical) == CGPoint(x: 0, y: -12)
-              && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .free) == CGPoint(x: 3, y: -12),
+              && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .horizontal) == CGPoint(x: 3, y: 0),
               "R ROLL TWO-FINGER: two fingers must scroll up / down through the pitches without zooming, and pinch must zoom without scrolling")
+        // Mixer: a two-way scroll keeps to one axis (no diagonal scrolling).
+        check(ScrollAxisLock.axis(for: CGPoint(x: 1, y: 1)) == nil
+              && ScrollAxisLock.axis(for: CGPoint(x: 30, y: 25)) == .horizontal
+              && ScrollAxisLock.axis(for: CGPoint(x: -12, y: 40)) == .vertical
+              && ScrollAxisLock.axis(for: CGPoint(x: 10, y: -10)) == .vertical
+              && ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: .horizontal) == CGPoint(x: 80, y: 10)
+              && ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: .vertical) == CGPoint(x: 20, y: 33)
+              && ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: nil) == CGPoint(x: 20, y: 10),
+              "R MIXER SCROLL: the mixer must scroll up / down or left / right, never diagonally")
+        // Piano roll: notes dragged to a new pitch play again there (Logic), a chord as a chord.
+        do {
+            var log: [String] = []
+            let a = NoteAudition()
+            a.play([(pitch: 60, velocity: 90), (pitch: 64, velocity: 80), (pitch: 67, velocity: 200)],
+                   on: { log.append("on \($0) \($1)") }, off: { log.append("off \($0)") })
+            a.play([(pitch: 61, velocity: 90), (pitch: 65, velocity: 80), (pitch: 65, velocity: 70), (pitch: 128, velocity: 9)],
+                   on: { log.append("on \($0) \($1)") }, off: { log.append("off \($0)") })
+            a.stop { log.append("off \($0)") }
+            check(log == ["on 60 90", "on 64 80", "on 67 127", "off 60", "off 64", "off 67", "on 61 90", "on 65 80", "off 61", "off 65"] && a.held.isEmpty,
+                  "R ROLL RETRIGGER: a moved chord must stop at its old pitch and play again at the new one, then stop on release")
+            let big = NoteAudition()
+            big.play((0..<40).map { (pitch: 40 + $0, velocity: 100) }, on: { _, _ in }, off: { _ in })
+            check(big.held.count == NoteAudition.limit, "R ROLL RETRIGGER: a huge selection must sound at most \(NoteAudition.limit) notes")
+        }
         // A one-finger edit taken back by a two-finger scroll leaves the project and undo as they were.
         do {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-ROLL-\(UUID().uuidString)", isDirectory: true)

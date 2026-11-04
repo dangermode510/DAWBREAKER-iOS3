@@ -60,6 +60,9 @@ struct MixerView: View {
                             }
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+                            // Up / down or left / right, never diagonal (Tyrone): each drag keeps
+                            // to the axis it starts on until it and its coast are over.
+                            .scrollLockedToOneAxis()
                         }
                     }
                     ScrollView(.vertical, showsIndicators: true) {
