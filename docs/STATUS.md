@@ -5,6 +5,18 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Piano roll: two-finger vertical scrolling (2026-11-04, Tyrone)
+
+- Tyrone: "the piano roll window needs 2 finger vertical scrolling". Two fingers dragged up or down now scroll the piano roll through the notes and pitches, on the screen and on a trackpad / Magic Keyboard (`Editors/PianoRollView.swift`).
+- Why it didn't work before: the two-finger pan and the pinch ran at the same time, so moving two fingers up and down also zoomed the rows. The first finger also started its own one-finger edit (moved the note it landed on, drew a Pencil note, cut with Scissors or drew a selection box). On top of that, the keyboard on the left took no two-finger scroll at all.
+- Now one tracker reads the fingers themselves, and each two-finger touch is decided once: a **scroll** when the fingers travel together, a **zoom** when their spread changes (`TwoFingerIntent`). A scroll never zooms and a zoom never scrolls. A scroll that starts mostly up / down stays on the pitches and never drifts in time (it also no longer turns Follow off). A sideways one stays on time. A diagonal one moves both ways. The roll catches up with the fingers from where they first came down, so nothing jumps.
+- It works over the keyboard as well as over the grid. The keyboard and the grid read the same scroll position and row height, so the keys stay lined up with their rows while scrolling and zooming. Scrolling stops at the lowest and highest MIDI notes, as the scroll bar does, and zooming the rows keeps the view inside that range too.
+- One-finger edits are untouched. When a second finger lands, whatever the first finger started is taken back with no undo step and nothing saved (`Session.cancelGesture`). That covers a move, a trim, an ⌥-copy, a Pencil note, a Scissors cut, a selection box or a Marquee. The selection is restored too, a key the first finger was playing stops, and nothing edits again until every finger is up.
+- Pinch zoom works as before: fingers side by side zoom time, one above the other zoom the rows, and the snap still follows the zoom. The two-finger touch-and-hold tool bubble works as before.
+- Trackpad: two-finger scroll locks to up / down or sideways the same way. ⌘/⌥-scroll and trackpad pinch still zoom (⇧ zooms the rows).
+- No overlay is drawn. The gesture layer is the same invisible one as before, now covering the keyboard as well as the grid, and it takes no single touches.
+- Self-test (`Tests/SelfTest.swift`, R ROLL TWO-FINGER): scroll vs zoom decisions, axis lock, and a taken-back note leaving the project and undo unchanged. Manual-check line added for the iPad. Not compiled here (no Xcode).
+
 ## Tap to Tempo pop-up on the BPM (2026-11-03, Tyrone)
 
 - Tapping the BPM in the top bar's display now opens a small **Tap to Tempo** pop-up below it, like Logic Pro for iPad (`TapTempoPanel` in `UI/ShellBars.swift`). Dragging the BPM left / right still changes the tempo as before: one gesture tells them apart (a touch that moves less than 4 pt is a tap), so they never fight.
@@ -388,7 +400,7 @@ claimed anywhere.
   Scale Lock and is recorded (R) into a region on the armed track while playing.
 - `Editors/PianoRollView.swift`: scale highlighting (key + scale from the project's key), Scale Lock,
   ghost notes (other regions/tracks), tap to add, drag to move, tail drag to resize, lasso, double-tap
-  delete, keyboard column plays the track, pinch zoom, two-finger scroll, snap menu, velocity.
+  delete, keyboard column plays the track, pinch zoom, two-finger scroll (up / down through the pitches, over the keys too), snap menu, velocity.
   Not carried over from CPTP: chord stamps, style generator, MIDI file drag-out (rebuild on request).
 - `UI/KeyHost.swift`: UIKit key commands replace hidden SwiftUI buttons (shortcuts now reliable);
   typing keyboard (A–' / W–P, Z/X octave, C/V velocity) feeds the MIDI input ring when the Play

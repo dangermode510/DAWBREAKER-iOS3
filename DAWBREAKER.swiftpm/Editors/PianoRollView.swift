@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - DAWBREAKER's piano roll
 //
@@ -16,7 +17,10 @@ import UIKit
 //   (drag for length), Scissors cuts a note where tapped, Marquee selects a time range —
 //   tap it to hear just that section, double-tap to cut the notes at its edges.
 //   keyboard column       plays the track (through Scale Lock, recorded when armed)
-//   pinch                 zoom time (horizontal) / rows (vertical)   two-finger drag  scroll
+//   two-finger drag       scroll: up / down through the pitches, sideways through time (the
+//                         keyboard scrolls with the grid); a mostly-vertical drag stays vertical
+//   pinch                 zoom time (fingers side by side) / rows (fingers one above the other)
+//   trackpad              two-finger scroll moves the roll; ⌘/⌥-scroll or pinch zooms
 
 struct PianoRollView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -25,6 +29,8 @@ struct PianoRollView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var scrollBeats = 0.0
     @State private var scrollRows = 36.0          // top row index from the bottom (pitch 0 = row 0)
+    /// Two or more fingers are on the keyboard / grid: a scroll or zoom, so one-finger edits stand aside.
+    @State private var twoFingers = false
     /// The menu's Velocity…: a quick slider for the selected notes.
     @State private var showVelocity = false
     @State private var menuVelocity = 100.0
@@ -42,20 +48,11 @@ struct PianoRollView: View {
                 GeometryReader { geo in
                     HStack(spacing: 0) {
                         KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.mask,
-                                       root: session.project.key.root, height: geo.size.height - rulerHeight)
+                                       root: session.project.key.root, height: geo.size.height - rulerHeight, twoFingers: twoFingers)
                             .padding(.top, rulerHeight)
                         NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
-                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height))
-                            .overlay(RollGestures(onPinch: { scale, horizontal in
-                                if horizontal { session.editorPointsPerBeat = min(2400, max(8, session.editorPointsPerBeat * scale)) }
-                                else { session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale)) }
-                            }, onPan: { dx, dy in
-                                if abs(dx) > 2, session.followRoll, clock.transport.playing { session.followRoll = false }   // scrolling releases Follow
-                                scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
-                                scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
-                                                                            visibleRows: visibleRows(geo))
-                            }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) }))
+                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers)
                             // Vertical scroll bar: the whole MIDI range, lowest note to highest.
                             .overlay(alignment: .trailing) {
                                 RollScrollBar(scrollRows: $scrollRows, visibleRows: visibleRows(geo))
@@ -71,6 +68,22 @@ struct PianoRollView: View {
                                 if case .active(let p) = phase { session.pointerWindow = .pianoRoll; session.pointerPoint = p }
                             }
                     }
+                    // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
+                    // pitches, sideways through time) or pinch zoom, never both at once. The keyboard
+                    // and the grid read the same scrollRows / row height, so they move together.
+                    .overlay(RollGestures(onPinch: { scale, horizontal in
+                        if horizontal { session.editorPointsPerBeat = min(2400, max(8, session.editorPointsPerBeat * scale)) }
+                        else {
+                            session.editorRowHeight = min(40, max(6, session.editorRowHeight * scale))
+                            scrollRows = RollGeometry.clampedScrollRows(scrollRows, visibleRows: visibleRows(geo))
+                        }
+                    }, onPan: { dx, dy in
+                        if abs(dx) > 2, session.followRoll, clock.transport.playing { session.followRoll = false }   // scrolling releases Follow
+                        scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
+                        scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
+                                                                    visibleRows: visibleRows(geo))
+                    }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
+                       onTwoFingers: { on in twoFingers = on }))
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
@@ -281,6 +294,8 @@ private struct KeyboardColumn: View {
     let mask: UInt16
     let root: Int
     let height: CGFloat
+    /// Two fingers are down (a scroll or zoom): the keys stop playing until every finger lifts.
+    let twoFingers: Bool
     @EnvironmentObject var session: Session
     @State private var held: Int? = nil
 
@@ -310,11 +325,14 @@ private struct KeyboardColumn: View {
         .background(Hardware.rail)
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
+                guard !twoFingers else { return }
                 let pitch = RollGeometry.pitch(forY: Double(g.location.y), scrollRows: scrollRows, rowHeight: rowHeight)
                 guard pitch >= 0 && pitch <= 127 else { return }
                 if held != pitch { if let h = held { session.liveNoteOff(h) }; held = pitch; session.liveNoteOn(pitch) }
             }
             .onEnded { _ in if let h = held { session.liveNoteOff(h) }; held = nil })
+        // A second finger turns the touch into a scroll: the key the first finger was playing stops.
+        .onChange(of: twoFingers) { on in if on, let h = held { session.liveNoteOff(h); held = nil } }
     }
 }
 
@@ -362,6 +380,10 @@ private struct NoteGrid: View {
     let lineStep: Double
     let rulerHeight: CGFloat
     let size: CGSize
+    /// Two or more fingers are down: a scroll or zoom. Whatever the first finger started (a move,
+    /// a trim, a new Pencil note, a cut, a box) is taken back, and nothing else edits until every
+    /// finger has lifted.
+    let twoFingers: Bool
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -478,6 +500,14 @@ private struct NoteGrid: View {
             .gesture(mainGesture)
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
+        .onChange(of: twoFingers) { on in
+            if on { takeBack(); return }
+            // Every finger is up. If the touch was cancelled rather than ended, its end never
+            // arrives: clear the take-back here (after any end that is still on its way).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                if takenBack, !twoFingers { takenBack = false; drag = .none; lassoRect = nil }
+            }
+        }
     }
 
     private func note(at pt: CGPoint) -> MidiNote? {
@@ -493,14 +523,37 @@ private struct NoteGrid: View {
     @State private var lastMarqueeTap: TimeInterval = 0
     @State private var pendingCopy = false
     @State private var lastTapNote: UUID? = nil
+    /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
+    @State private var takenBack = false
+    /// What the selection and the Marquee were when the one-finger edit began (restored on take-back).
+    @State private var selectionAtStart: Set<UUID> = []
+    @State private var marqueeAtStart: MarqueeRange? = nil
+
+    /// Two fingers came down: undo the first finger's edit (no undo step, nothing saved) and put
+    /// the selection back, so the scroll never moves, adds, cuts or selects notes.
+    private func takeBack() {
+        if case .none = drag {} else {
+            session.cancelGesture()
+            session.selectedNoteIDs = selectionAtStart
+            session.rollMarquee = marqueeAtStart
+        }
+        takenBack = true
+        drag = .done
+        lassoRect = nil
+        pendingCopy = false
+    }
 
     private var mainGesture: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                if takenBack { return }
+                if twoFingers { takeBack(); return }
                 switch drag {
                 case .none:
                     guard g.startLocation.y >= rulerHeight else { return }
                     let tool = session.activeTool(.pianoRoll)
+                    selectionAtStart = session.selectedNoteIDs
+                    marqueeAtStart = session.rollMarquee
                     session.beginGesture()
                     if tool == .marquee {
                         drag = .marquee(origin: g.startLocation)
@@ -587,6 +640,13 @@ private struct NoteGrid: View {
                 }
             }
             .onEnded { g in
+                if takenBack || twoFingers {
+                    // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
+                    if !takenBack { takeBack() }
+                    takenBack = false
+                    drag = .none; lassoRect = nil; pendingCopy = false
+                    return
+                }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 // A tap inside the Marquee range: play just that section; a second tap cuts there.
                 var resizing = false
@@ -660,14 +720,94 @@ private struct NoteGrid: View {
     }
 }
 
-// MARK: - Pinch / two-finger pan (UIKit, attached to the hosting view so SwiftUI's
+// MARK: - Two-finger scroll / pinch zoom (UIKit, attached to the hosting view so SwiftUI's
 // single-finger drags stay free — the same pattern as the Tracks Area)
+
+/// What two fingers on the roll are doing. Decided once per touch, from how far the fingers'
+/// midpoint has travelled against how much their spread has changed, so a scroll never zooms
+/// and a zoom never scrolls. A scroll that starts clearly up / down (or sideways) stays on that
+/// axis, so scrolling through the pitches never drifts in time. Checked by the self-test.
+enum TwoFingerIntent: Equatable {
+    enum Axis: Equatable { case vertical, horizontal, free }
+    case undecided
+    case scroll(Axis)
+    case zoom
+
+    /// Midpoint travel (pt) that makes it a scroll; spread change (pt) that makes it a zoom.
+    static let scrollTravel: CGFloat = 10
+    static let zoomSpread: CGFloat = 18
+    /// One axis must lead the other by this much for the scroll to lock to it.
+    static let axisLead: CGFloat = 2
+
+    static func decide(travel: CGPoint, spreadChange: CGFloat) -> TwoFingerIntent {
+        let moved = hypot(travel.x, travel.y), spread = abs(spreadChange)
+        if spread >= zoomSpread && spread > moved { return .zoom }
+        if moved >= scrollTravel && moved >= spread { return .scroll(axis(for: travel)) }
+        return .undecided
+    }
+
+    static func axis(for travel: CGPoint) -> Axis {
+        let x = abs(travel.x), y = abs(travel.y)
+        if y >= axisLead * x { return .vertical }
+        if x >= axisLead * y { return .horizontal }
+        return .free
+    }
+
+    /// The part of a move the scroll uses on this axis.
+    static func filtered(_ d: CGPoint, _ axis: Axis) -> CGPoint {
+        switch axis {
+        case .vertical: return CGPoint(x: 0, y: d.y)
+        case .horizontal: return CGPoint(x: d.x, y: 0)
+        case .free: return d
+        }
+    }
+}
+
+/// Reads every finger on the roll without ever claiming a touch: SwiftUI's one-finger drags
+/// keep working underneath, and two fingers become a scroll or a zoom.
+final class TwoFingerTracker: UIGestureRecognizer {
+    /// Fingers currently on the area, in the order they came down.
+    private(set) var fingers: [UITouch] = []
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+    }
+
+    var onChange: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        for t in touches where !fingers.contains(t) { fingers.append(t) }
+        onChange?()
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { onChange?() }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { lift(touches) }
+
+    private func lift(_ touches: Set<UITouch>) {
+        fingers.removeAll { touches.contains($0) }
+        onChange?()
+        // Never recognises: once every finger is up it fails, and UIKit resets it for the next touch.
+        if fingers.isEmpty { state = .failed }
+    }
+    override func reset() {
+        super.reset()
+        if !fingers.isEmpty { fingers.removeAll(); onChange?() }
+    }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+}
 
 struct RollGestures: UIViewRepresentable {
     let onPinch: (Double, Bool) -> Void
     let onPan: (CGFloat, CGFloat) -> Void
     /// Two fingers held still: the touch tool bubble (global point).
     var onTouchHold: ((CGPoint) -> Void)? = nil
+    /// Two or more fingers came down (true) / every finger lifted (false).
+    var onTwoFingers: ((Bool) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -692,8 +832,11 @@ struct RollGestures: UIViewRepresentable {
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
             recognizers.removeAll()
             guard window != nil, let host = superview else { return }
-            let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.pan(_:)))
-            pan.minimumNumberOfTouches = 2; pan.maximumNumberOfTouches = 2; pan.delegate = co
+            // Fingers on the screen: scroll and zoom both come from the fingers themselves.
+            let fingers = TwoFingerTracker(target: nil, action: nil)
+            fingers.delegate = co
+            fingers.onChange = { [weak co, weak fingers] in if let co, let fingers { co.fingersChanged(fingers) } }
+            // Trackpad pinch (no fingers on the screen): zoom time, ⇧ zooms the rows.
             let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinch(_:)))
             pinch.delegate = co
             // Trackpad / mouse: scroll moves the roll; ⌘/⌥-scroll zooms time, ⇧ with it zooms keys.
@@ -706,8 +849,8 @@ struct RollGestures: UIViewRepresentable {
             hold.minimumPressDuration = 0.45
             hold.allowableMovement = 12
             hold.delegate = co
-            host.addGestureRecognizer(pan); host.addGestureRecognizer(pinch); host.addGestureRecognizer(scroll); host.addGestureRecognizer(hold)
-            recognizers = [pan, pinch, scroll, hold]
+            host.addGestureRecognizer(fingers); host.addGestureRecognizer(pinch); host.addGestureRecognizer(scroll); host.addGestureRecognizer(hold)
+            recognizers = [fingers, pinch, scroll, hold]
             attachedTo = host
             co.area = self
         }
@@ -715,9 +858,6 @@ struct RollGestures: UIViewRepresentable {
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: RollGestures
-        private var lastScale: CGFloat = 1
-        private var horizontal = true
-        private var lastPan: CGPoint = .zero
         weak var area: UIView?
         init(_ parent: RollGestures) { self.parent = parent }
 
@@ -726,42 +866,101 @@ struct RollGestures: UIViewRepresentable {
             parent.onTouchHold?(g.location(in: nil))
         }
 
+        // MARK: Fingers on the screen
+
+        private var twoDown = false
+        private var pair: (UITouch, UITouch)? = nil
+        private var intent: TwoFingerIntent = .undecided
+        private var startMid: CGPoint = .zero, lastMid: CGPoint = .zero
+        private var startSpread: CGFloat = 0, lastSpread: CGFloat = 0
+        /// Fingers side by side zoom time; one above the other zoom the rows.
+        private var horizontalSpread = true
+
+        func fingersChanged(_ g: TwoFingerTracker) {
+            guard let area else { return }
+            let f = g.fingers
+            if f.count >= 2 {
+                let a = f[0], b = f[1]
+                let pa = a.location(in: area), pb = b.location(in: area)
+                let mid = CGPoint(x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2)
+                let spread = hypot(pa.x - pb.x, pa.y - pb.y)
+                if pair == nil || pair!.0 !== a || pair!.1 !== b {
+                    // A new pair: start over from here.
+                    pair = (a, b)
+                    intent = .undecided
+                    startMid = mid; lastMid = mid
+                    startSpread = spread; lastSpread = spread
+                    horizontalSpread = abs(pa.x - pb.x) >= abs(pa.y - pb.y)
+                    if !twoDown { twoDown = true; parent.onTwoFingers?(true) }
+                    return
+                }
+                if intent == .undecided {
+                    intent = TwoFingerIntent.decide(travel: CGPoint(x: mid.x - startMid.x, y: mid.y - startMid.y),
+                                                    spreadChange: spread - startSpread)
+                    // The roll catches up with the fingers from where they first came down.
+                    if intent != .undecided { lastMid = startMid; lastSpread = startSpread }
+                }
+                switch intent {
+                case .undecided: break
+                case .scroll(let axis):
+                    let d = TwoFingerIntent.filtered(CGPoint(x: mid.x - lastMid.x, y: mid.y - lastMid.y), axis)
+                    if d != .zero { parent.onPan(d.x, d.y) }
+                case .zoom:
+                    if lastSpread > 1, spread > 1, spread != lastSpread { parent.onPinch(Double(spread / lastSpread), horizontalSpread) }
+                }
+                lastMid = mid; lastSpread = spread
+            } else {
+                // Down to one finger (or none): the scroll / zoom is over. One-finger edits stay
+                // off until every finger is up, so the finger left behind never edits.
+                pair = nil
+                intent = .undecided
+                if f.isEmpty, twoDown { twoDown = false; parent.onTwoFingers?(false) }
+            }
+        }
+
+        // MARK: Trackpad
+
+        private var lastScale: CGFloat = 1
+        private var trackpadHorizontal = true
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
+            // Finger pinches are read from the fingers (above); this is the trackpad's, which puts
+            // no finger on the screen.
+            guard !twoDown else { return }
             switch g.state {
             case .began:
-                lastScale = 1
-                if g.numberOfTouches >= 2, let v = g.view {
-                    let a = g.location(ofTouch: 0, in: v), b = g.location(ofTouch: 1, in: v)
-                    horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
-                } else {
-                    horizontal = !g.modifierFlags.contains(.shift)   // trackpad pinch
-                }
+                lastScale = g.scale
+                trackpadHorizontal = !g.modifierFlags.contains(.shift)
             case .changed:
-                parent.onPinch(Double(g.scale / lastScale), horizontal); lastScale = g.scale
+                parent.onPinch(Double(g.scale / max(lastScale, 0.0001)), trackpadHorizontal); lastScale = g.scale
             default: break
             }
         }
-        @objc func pan(_ g: UIPanGestureRecognizer) {
-            guard let v = g.view else { return }
-            let t = g.translation(in: v)
-            if g.state == .began { lastPan = .zero }
-            if g.state == .changed { parent.onPan(t.x - lastPan.x, t.y - lastPan.y); lastPan = t }
-        }
+
         private var lastScroll: CGPoint = .zero
+        private var scrollAxis: TwoFingerIntent.Axis? = nil
         @objc func scroll(_ g: UIPanGestureRecognizer) {
             guard let v = g.view else { return }
             let t = g.translation(in: v)
-            if g.state == .began { lastScroll = .zero }
+            if g.state == .began { lastScroll = .zero; scrollAxis = nil }
             guard g.state == .changed else { return }
-            let dx = t.x - lastScroll.x, dy = t.y - lastScroll.y
-            lastScroll = t
             let mods = g.modifierFlags
             if mods.contains(.command) || mods.contains(.alternate) {
+                let dy = t.y - lastScroll.y
+                lastScroll = t
                 parent.onPinch(exp(Double(-dy) / 200), !mods.contains(.shift))
-            } else {
-                parent.onPan(dx, dy)
+                return
             }
+            // Lock to an axis once the scroll has gone a few points (mostly up / down stays
+            // up / down), then catch up with everything so far.
+            if scrollAxis == nil {
+                guard hypot(t.x, t.y) >= 6 else { return }
+                scrollAxis = TwoFingerIntent.axis(for: t)
+            }
+            let d = TwoFingerIntent.filtered(CGPoint(x: t.x - lastScroll.x, y: t.y - lastScroll.y), scrollAxis ?? .free)
+            lastScroll = t
+            if d != .zero { parent.onPan(d.x, d.y) }
         }
+
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
     }
 }

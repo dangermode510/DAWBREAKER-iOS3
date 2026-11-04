@@ -66,6 +66,7 @@ enum SelfTest {
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
         "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",
         "Piano roll: scroll bar on the right reaches the lowest and highest notes",
+        "Piano roll two-finger scroll: on the screen, drag two fingers up / down over the grid and over the keyboard; the pitches scroll and the keys stay lined up with the rows, nothing zooms, no note moves, no note is drawn (Pencil) and no box appears; drag sideways to scroll time; pinch still zooms (side by side = time, one above the other = rows); on the trackpad, two-finger scroll up / down does the same; one-finger editing still works straight after",
         "Top bar: Undo / Redo keys after the project name; greyed out with nothing to undo / redo; same history as ⌘Z",
         "Top display: turning pan / volume / a send / any knob replaces the whole display with just the value (pan +25, volume -1.0 dB), then everything comes back",
         "B: Quick Track slides up; one size, no drag bar; swipe its header down to hide it",
@@ -817,6 +818,36 @@ enum SelfTest {
         check(RollGeometry.clampedScrollRows(200, visibleRows: 30) == 127 && RollGeometry.clampedScrollRows(-5, visibleRows: 30) == 29
               && RollGeometry.clampedScrollRows(60, visibleRows: 30) == 60,
               "R ROLL SCROLL: the roll must scroll from the lowest MIDI note to the highest")
+        // Piano roll two-finger touch: a scroll never zooms and a zoom never scrolls; an up / down
+        // scroll stays on the pitches (no drift in time), and a diagonal one moves both ways.
+        check(TwoFingerIntent.decide(travel: CGPoint(x: 1, y: 4), spreadChange: 2) == .undecided
+              && TwoFingerIntent.decide(travel: CGPoint(x: 2, y: 30), spreadChange: 6) == .scroll(.vertical)
+              && TwoFingerIntent.decide(travel: CGPoint(x: -30, y: 4), spreadChange: 3) == .scroll(.horizontal)
+              && TwoFingerIntent.decide(travel: CGPoint(x: 20, y: 18), spreadChange: 0) == .scroll(.free)
+              && TwoFingerIntent.decide(travel: CGPoint(x: 3, y: 6), spreadChange: -40) == .zoom
+              && TwoFingerIntent.decide(travel: CGPoint(x: 0, y: 40), spreadChange: 25) == .scroll(.vertical)
+              && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .vertical) == CGPoint(x: 0, y: -12)
+              && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .free) == CGPoint(x: 3, y: -12),
+              "R ROLL TWO-FINGER: two fingers must scroll up / down through the pitches without zooming, and pinch must zoom without scrolling")
+        // A one-finger edit taken back by a two-finger scroll leaves the project and undo as they were.
+        do {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-ROLL-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+            s.addTrack(kind: .midi)
+            if let t = s.project.tracks.last {
+                s.addMidiRegion(trackID: t.id, atBeat: 0)
+                if let r = s.project.track(t.id)?.regions.last {
+                    let before = s.project
+                    s.beginGesture()
+                    s.updateNotes(regionID: r.id, trackID: t.id, commit: false) { $0.append(MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1)) }
+                    s.cancelGesture()
+                    s.endGesture(label: "Edit notes")
+                    check(s.project == before && s.project.track(t.id)?.regions.last?.notes.isEmpty == true,
+                          "R ROLL TWO-FINGER: a note the first finger started must be taken back when two fingers scroll")
+                }
+            }
+        }
 
         // Join (MIDI): one region with every note as it played, loops unrolled.
         do {

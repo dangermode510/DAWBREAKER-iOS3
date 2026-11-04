@@ -1399,6 +1399,18 @@ final class Session: ObservableObject {
         }
     }
 
+    /// A one-finger edit that turned into a two-finger scroll or zoom (the piano roll): put the
+    /// project back as it was when the edit began. No undo step, nothing autosaved. The edit's
+    /// uncommitted changes never reached the engine, so it has nothing to undo either.
+    func cancelGesture() {
+        guard let before = gestureBefore else { return }
+        gestureBefore = nil
+        if before != project {
+            project = before
+            structureVersion += 1
+        }
+    }
+
     /// A stock plug-in's face changed its state (PRISM EQ). The instance already plays it; the
     /// project keeps a copy in the slot so undo / redo / save carry it. A drag is one undo step
     /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
