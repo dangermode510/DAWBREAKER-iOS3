@@ -5,6 +5,21 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## PROJECTS deck: each song plays as a WAV tape, VU needles follow it, DUB adds FLAC (2026-11-04, Tyrone)
+
+- Tyrone: "the selected project should play as a wav file with the vu meters reacting to the signal of the project.. selecting a different projects loads a different song onto the tape to play, and dub exports as the different audio file types". His video showed the reels turning and the needles still: the tape on the deck (Untitled 4) has 0 tracks, so there was nothing to read, and the needles only read the live engine.
+- **Threading a tape** (`Model/TapeDeck.swift`): selecting a project (tap a tape, NEW TAPE, opening the page) renders the whole song through every track, rack, bus and the master (the same offline render as Bounce / Dub) into a 24-bit WAV. It waits for the song's AUv3s to finish loading first, up to 20 s, so the tape has every instrument on it. Tapes are cached in Caches/Tapes by a fingerprint of the song and its audio files, so an unchanged song loads at once and an edited one renders again. Renaming doesn't re-render. Choosing another tape while one renders waits for it, then switches.
+- **PREVIEW plays the WAV** (AVAudioPlayer): Play / **Space** plays and pauses, Stop pauses, Rewind (and **Return**) goes back to the top and keeps playing if it was, RESET stops and rewinds. The arrangement's transport is stopped while you're on the page.
+- **VU meters:** the L and R needles read the tape's own samples at the point being heard (output latency taken off). The levels come from an envelope measured once when the tape loads (peak and sum of squares per 256 frames, per side), fed through the same `ChannelMeter` ballistics as the console's VUs. Silence shows the floor.
+- **Tape counter and reels:** the counter is the player's position (mm:ss:hundredths), and the reels turn while the tape plays. Both watch a small `TapePosition` object, so the rest of the page doesn't redraw 60 times a second.
+- **Label strip** now ends with the tape's state: THREADING n %, TAPE m:ss, BLANK TAPE (a song with no regions; Play and DUB say so instead of running silently), or the latest note (DUB DONE — FILE).
+- **DUB** encodes the tape on the deck, so there's no second render: WAV, AIFF, CAF, **FLAC (new; 24-bit, falls back to 16-bit if the encoder refuses 24)**, ALAC, AAC, M4A, MP4A, M4R (first 40 s), M4B. MP3 and M4P are still greyed out, for the same reasons as before. The ⋯ › Dub on another tape threads that tape first, then dubs it. Files go to Documents/Dubs and the share sheet opens.
+- Open / double-tap on a tape while another is rendering waits for the render, then opens. If you leave the page mid-render, the existing render card (THREADING TAPE) shows over the arrangement until the render finishes. This is the same card Bounce and Dub use, not a new overlay.
+- Self-tests (`Tests/TapeDeckSelfTest.swift`, R TAPE) cover: envelope peaks and RMS per side, a display tick shorter than a window, silence past the end, the deck's VU needles following the tape, fingerprint (same song / rename / edit), BLANK TAPE and Play on it, and a FLAC dub reading back with the same length and level.
+- Manual check on the iPad: select a project with regions, watch THREADING reach 100 %, press Space, and the L/R needles should move with the song and the counter should run. Pick another tape and it should switch songs. Try DUB › FLAC and confirm the file plays in Files.
+- Not compiled here (no Xcode).
+
+
 ## AI Stem Separation: HTDemucs 6-stem, everything but the model file (2026-11-04, Tyrone)
 
 - Tyrone: "ok" (go ahead with Demucs). Step two of the AI plan.

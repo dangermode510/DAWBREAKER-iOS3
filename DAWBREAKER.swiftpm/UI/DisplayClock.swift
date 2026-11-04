@@ -28,6 +28,8 @@ final class DisplayClock: ObservableObject {
     private var lateTicks = 0
     private var channelMeters: [UUID: ChannelMeter] = [:]
     private var moduleMeters: [UUID: ModuleMeter] = [:]
+    /// The PROJECTS deck's tape: its counter and VU needles advance on this clock's tick.
+    weak var tapeDeck: TapeDeck?
     private var healthCountdown = 0
     private var idleTicks = 0
     private var idling = false
@@ -132,6 +134,10 @@ final class DisplayClock: ObservableObject {
         }
         for (id, t) in engine.publishedModules {
             meter(module: id).apply(t, dt: dt, fresh: fresh)
+        }
+        if let deck = tapeDeck {
+            deck.tick(dt: dt)
+            if deck.playing || deck.meter.isActive { anyActive = true }
         }
         let newTransport = engine.publishedTransport
         if newTransport.playing != transport.playing || newTransport.positionFrames != transport.positionFrames

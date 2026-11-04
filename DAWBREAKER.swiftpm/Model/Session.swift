@@ -21,6 +21,8 @@ import UIKit
 final class Session: ObservableObject {
     let engine: AudioEngine
     let store: ProjectStore
+    /// The PROJECTS page's tape deck (Model/TapeDeck.swift).
+    lazy var tapeDeck = TapeDeck(session: self)
     let history = UndoHistory()
 
     /// The project value. Not published on its own: continuous moves (a fader drag) change
@@ -973,10 +975,7 @@ final class Session: ObservableObject {
     /// `format`. Completion (main thread) gets the file, or nil with the reason flashed.
     func dub(_ format: DubFormat, completion: @escaping (URL?) -> Void) {
         guard format.isSupported else { flash("\(format.label) — \(format.unsupportedReason ?? "NOT AVAILABLE")"); completion(nil); return }
-        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
-        guard lastEnd > 0 else { flash("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }
-        var seconds = lastEnd * 60 / project.tempo + 2.0
-        if format == .m4r { seconds = min(seconds, 40) }          // iOS ringtones are 40 s at most
+        guard let seconds = songRenderSeconds() else { flash("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }
         let frames = Int64(seconds * engine.sampleRate)
         let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -998,6 +997,50 @@ final class Session: ObservableObject {
                     case .success(let url): self.flash("DUB DONE — \(url.lastPathComponent.uppercased())"); completion(url)
                     case .failure(let e): self.flash("DUB FAILED — \(e.localizedDescription)"); completion(nil)
                     }
+                }
+            }
+        }
+    }
+
+    /// How long a full-song render runs: to the end of the last region plus a two-second tail.
+    /// Nil when the song has no regions.
+    func songRenderSeconds() -> Double? {
+        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
+        guard lastEnd > 0 else { return nil }
+        return lastEnd * 60 / project.tempo + 2.0
+    }
+
+    /// The Projects deck's tape: the whole song rendered to a 24-bit WAV at `url` (the same
+    /// render as Bounce). Returns false (and calls nothing) when another render is running.
+    @discardableResult
+    func renderTape(to url: URL, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) -> Bool {
+        guard let seconds = songRenderSeconds() else { return false }
+        guard renderJob == nil, !engine.offlineRenderActive else { return false }
+        renderJob = RenderJob(title: "THREADING TAPE", progress: 0)
+        stop()
+        engine.bounce(to: url, frames: Int64(seconds * engine.sampleRate), progress: { [weak self] p in
+            self?.renderProgress(p); progress(p)
+        }) { [weak self] ok in
+            self?.endRender()
+            completion(ok)
+        }
+        return true
+    }
+
+    /// DUB from the deck: encodes an already rendered tape in `format` (no second render).
+    /// Completion (main thread) gets the file, or nil, and a line for the deck.
+    func dub(_ format: DubFormat, fromTape wav: URL, completion: @escaping (URL?, String) -> Void) {
+        guard format.isSupported else { completion(nil, "\(format.label) — \(format.unsupportedReason ?? "NOT AVAILABLE")"); return }
+        let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(format.fileSuffix)")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format) }
+            DispatchQueue.main.async {
+                switch result {
+                case .success(let url): completion(url, "DUB DONE — \(url.lastPathComponent.uppercased())")
+                case .failure(let e): completion(nil, "DUB FAILED — \(e.localizedDescription.uppercased())")
                 }
             }
         }

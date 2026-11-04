@@ -26,6 +26,9 @@ final class DAWBREAKERCore {
         store = ProjectStore()
         session = Session(engine: engine, store: store)
         clock = DisplayClock(engine: engine)
+        clock.tapeDeck = session.tapeDeck
+        let displayClock = clock
+        session.tapeDeck.wakeDisplay = { [weak displayClock] in displayClock?.wake() }
         SelfTest.runInBackground()   // debug builds only; see Tests/SelfTest.swift
     }
 }

@@ -312,6 +312,11 @@ final class AudioEngine {
     /// The loaded unit behind a slot, for the plug-in window and state saving.
     func unit(for instanceID: UUID) -> AUv3Unit? { units[instanceID] }
 
+    /// True while any AUv3 is still being instantiated (a render now would miss its sound).
+    var pluginsLoading: Bool {
+        units.values.contains { if case .loading = $0.state { return true } else { return false } }
+    }
+
     /// The built-in plug-in behind a slot, for its face and state saving.
     func stockInstance(for instanceID: UUID) -> StockInstance? { stockInstances[instanceID] }
 

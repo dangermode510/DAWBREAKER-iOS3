@@ -117,6 +117,14 @@ struct ShortcutLayer: View {
     }
 
     private func perform(_ s: Shortcut) {
+        // PROJECTS page: Space plays / pauses the tape on the deck, Return rewinds it.
+        if showOpen {
+            switch s.name {
+            case "Play / Stop": session.tapeDeck.togglePlay(); clock.wake(); return
+            case "Go to Beginning": session.tapeDeck.rewind(); return
+            default: break
+            }
+        }
         // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
         if session.renderJob != nil { return }
         if let when = s.notBuiltUntil {

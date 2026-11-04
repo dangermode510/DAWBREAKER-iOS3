@@ -7,10 +7,10 @@ import UniformTypeIdentifiers
 //
 // Left: every saved project as a tape (name, BPM · key, last edited), search and sort, ⋯ menu
 // (Open, Dub, Rename, Duplicate, Delete) and NEW TAPE. Right: the deck. Tapping a tape loads
-// that project onto the reels; PREVIEW plays, stops and rewinds it through the real engine (the
-// reels turn with the transport, VUs show the master, the counter shows the song position).
-// DUB exports the mix (WAV, AIFF, CAF, ALAC, AAC, M4A, MP4A, M4R, M4B). OPEN PROJECT goes to
-// the arrangement.
+// that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
+// (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
+// the counter is its position, the reels turn while it plays. DUB exports the tape (WAV, AIFF,
+// CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B). OPEN PROJECT goes to the arrangement.
 
 struct ProjectSummary: Identifiable, Equatable {
     var id: URL { url }
@@ -27,6 +27,7 @@ struct ProjectsView: View {
     @Binding var isPresented: Bool
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    @ObservedObject var deck: TapeDeck
 
     enum Sort: String, CaseIterable { case recent = "RECENT", name = "NAME", tempo = "BPM" }
 
@@ -39,7 +40,6 @@ struct ProjectsView: View {
     @State private var deleteTarget: ProjectSummary? = nil
     @State private var showImporter = false
     @State private var dubbedFile: DubbedFile? = nil
-    @State private var dubbing = false
 
     private var shown: [ProjectSummary] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -57,7 +57,7 @@ struct ProjectsView: View {
             GeometryReader { geo in
                 HStack(spacing: 10) {
                     tapeList.frame(width: max(300, geo.size.width * 0.32))
-                    deck
+                    deckPanel
                 }
                 .padding(10)
             }
@@ -65,11 +65,14 @@ struct ProjectsView: View {
         .background(Analog.graphiteDeep.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .onAppear {
+            session.stop()
             if !session.project.tracks.isEmpty { session.save() }
             reload()
             loadedURL = session.store.url(for: session.project)
+            deck.threadCurrent()
             clock.wake()
         }
+        .onDisappear { deck.leave() }
         .alert("Rename tape", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
             TextField("Name", text: $renameText)
             Button("Rename") { rename() }
@@ -181,7 +184,7 @@ struct ProjectsView: View {
             .padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 104)
             .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.93, green: 0.88, blue: 0.76), Color(red: 0.85, green: 0.78, blue: 0.62)], startPoint: .top, endPoint: .bottom)))
             Menu {
-                Button("Open") { load(s.url); isPresented = false }
+                Button("Open") { open(s.url) }
                 Menu("Dub (export audio)") { dubMenu(for: s) }
                 Button("Rename…") { renameText = s.name; renameTarget = s }
                 Button("Duplicate") { if let u = try? session.store.duplicate(s.url) { reload(); _ = u } }
@@ -196,33 +199,29 @@ struct ProjectsView: View {
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.accent : Color.black, lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
-        .onTapGesture(count: 2) { load(s.url); isPresented = false }
+        .onTapGesture(count: 2) { open(s.url) }
         .onTapGesture { load(s.url) }
     }
 
     // MARK: Deck
 
-    private var deck: some View {
-        let t = clock.transport
-        let songBeats = max(Double(session.project.lengthBars) * session.beatsPerBar, 1)
-        let progress = min(1, max(0, t.positionBeats / songBeats))
-        return HStack(spacing: 0) {
+    private var deckPanel: some View {
+        HStack(spacing: 0) {
             walnut
             VStack(spacing: 8) {
                 ZStack {
                     if let plate = TapeArt.image("TapeDeckPlate") {
                         Image(uiImage: plate).resizable().aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
                     }
-                    DATapeReels(transport: t.playing ? .playing : .stopped, progress: progress, isVisible: isPresented,
-                                label: session.project.name)
+                    TapeDeckReels(deck: deck, position: deck.position, isVisible: isPresented, label: session.project.name)
                         .aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
                         .allowsHitTesting(false)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 labelStrip
                 HStack(spacing: 8) {
-                    VUMeterView(meter: clock.meter(session.project.master.id), caption: "L").frame(maxWidth: .infinity).frame(height: 110)
-                    VUMeterView(meter: clock.meter(session.project.master.id), caption: "R").frame(maxWidth: .infinity).frame(height: 110)
+                    VUMeterView(meter: deck.meter, caption: "L").frame(maxWidth: .infinity).frame(height: 110)
+                    VUMeterView(meter: deck.meter, caption: "R").frame(maxWidth: .infinity).frame(height: 110)
                     tapeCounter
                 }
                 previewRow
@@ -248,22 +247,34 @@ struct ProjectsView: View {
             Text(session.project.key.label).font(.system(size: 15, weight: .semibold))
             Rectangle().fill(Color.black.opacity(0.4)).frame(width: 1, height: 22)
             Text("\(session.project.tracks.count) TRACKS").font(.system(size: 15, weight: .semibold))
+            Rectangle().fill(Color.black.opacity(0.4)).frame(width: 1, height: 22)
+            Text(tapeStatus).font(.system(size: 13, weight: .bold, design: .monospaced)).lineLimit(1)
+                .frame(minWidth: 120, alignment: .trailing)
         }
         .foregroundStyle(Color(red: 0.15, green: 0.13, blue: 0.1))
         .padding(.horizontal, 30).frame(height: 50)
         .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.92, green: 0.89, blue: 0.80), Color(red: 0.80, green: 0.77, blue: 0.68)], startPoint: .top, endPoint: .bottom)))
     }
 
+    /// What is on the tape, or the deck's latest note (dub done, blank tape…).
+    private var tapeStatus: String {
+        if let m = deck.message { return m }
+        if deck.dubbing { return "DUBBING…" }
+        switch deck.status {
+        case .unloaded: return "NO TAPE"
+        case .blank: return "BLANK TAPE"
+        case .threading(let p): return "THREADING \(Int(p * 100))%"
+        case .ready: return "TAPE \(TapeCounterReadout.clock(deck.position.duration, hundredths: false))"
+        case .failed(let why): return why
+        }
+    }
+
     private var tapeCounter: some View {
-        let secs = max(0, clock.transport.positionSeconds)
-        let m = Int(secs) / 60, sec = Int(secs) % 60, ff = Int((secs - floor(secs)) * 100)
-        return VStack(spacing: 8) {
+        VStack(spacing: 8) {
             Text("TAPE COUNTER").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
             HStack(spacing: 12) {
-                Text(String(format: "%02d:%02d:%02d", m, sec, ff)).font(.system(size: 30, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Hardware.amber).padding(.horizontal, 12).frame(height: 54)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.black))
-                Button { session.stop(); session.returnToStart() } label: {
+                TapeCounterReadout(position: deck.position)
+                Button { deck.stop(rewind: true) } label: {
                     VStack(spacing: 4) {
                         Circle().fill(RadialGradient(colors: [Color(white: 0.6), Hardware.panel], center: .topLeading, startRadius: 1, endRadius: 18)).frame(width: 30, height: 30)
                         Text("RESET").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.textPrimary)
@@ -280,15 +291,15 @@ struct ProjectsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("PREVIEW").font(.system(size: 11, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textPrimary)
                 HStack(spacing: 12) {
-                    deckKey("backward.fill", lit: false) { session.returnToStart() }
-                    deckKey("stop.fill", lit: false) { session.stop() }
-                    deckKey("play.fill", lit: clock.transport.playing, tint: Analog.playGreen) { session.togglePlay() }
+                    deckKey("backward.fill", lit: false) { deck.rewind() }
+                    deckKey("stop.fill", lit: false) { deck.stop(rewind: false) }
+                    deckKey("play.fill", lit: deck.playing, tint: Analog.playGreen) { deck.togglePlay(); clock.wake() }
                 }
             }
             Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 70)
             Menu { dubMenu(for: nil) } label: {
                 VStack(spacing: 4) {
-                    Image(systemName: dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 22))
+                    Image(systemName: deck.dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 22))
                     Text("DUB").font(.system(size: 13, weight: .bold)).kerning(1)
                 }
                 .foregroundStyle(Hardware.textPrimary).frame(width: 96, height: 84)
@@ -324,10 +335,8 @@ struct ProjectsView: View {
     @ViewBuilder private func dubMenu(for target: ProjectSummary?) -> some View {
         ForEach(DubFormat.allCases) { f in
             Button {
-                if let target, target.url.standardizedFileURL != loadedURL?.standardizedFileURL { load(target.url) }
-                dubbing = true
-                session.dub(f) { url in
-                    dubbing = false
+                if let target { loadedURL = target.url }
+                deck.dub(f, target: target?.url) { url in
                     if let url { dubbedFile = DubbedFile(url: url) }
                 }
             } label: {
@@ -347,12 +356,21 @@ struct ProjectsView: View {
         }
     }
 
+    /// Tapping a tape: that song goes onto the deck (rendered to its WAV tape).
     private func load(_ url: URL) {
-        session.load(projectAt: url)
         loadedURL = url
+        deck.select(url)
+    }
+
+    /// Open / double-tap: that song in the arrangement (waits for a tape still rendering).
+    private func open(_ url: URL) {
+        loadedURL = url
+        deck.select(url, thread: false) { isPresented = false }
     }
 
     private func newTape() {
+        guard !deck.isThreading else { return }
+        deck.stop(rewind: true)
         if !session.project.tracks.isEmpty { session.save() }
         session.newProject()
         var n = 1
@@ -362,6 +380,7 @@ struct ProjectsView: View {
         session.save()
         reload()
         loadedURL = session.store.url(for: session.project)
+        deck.threadCurrent()
     }
 
     private func rename() {
@@ -389,6 +408,37 @@ struct ProjectsView: View {
             let f = DateFormatter(); f.dateStyle = .medium
             return "Edited \(f.string(from: d))"
         }
+    }
+}
+
+/// The reels, watching only the tape's position (the counter's object), so they follow the
+/// tape without redrawing the whole page.
+private struct TapeDeckReels: View {
+    @ObservedObject var deck: TapeDeck
+    @ObservedObject var position: TapePosition
+    let isVisible: Bool
+    let label: String
+
+    var body: some View {
+        DATapeReels(transport: deck.playing ? .playing : .stopped, progress: position.progress,
+                    isVisible: isVisible, label: label)
+    }
+}
+
+/// The amber counter: minutes : seconds : hundredths of the tape that is playing.
+struct TapeCounterReadout: View {
+    @ObservedObject var position: TapePosition
+
+    static func clock(_ seconds: Double, hundredths: Bool = true) -> String {
+        let s = max(0, seconds)
+        let m = Int(s) / 60, sec = Int(s) % 60, ff = Int((s - floor(s)) * 100)
+        return hundredths ? String(format: "%02d:%02d:%02d", m, sec, ff) : String(format: "%d:%02d", m, sec)
+    }
+
+    var body: some View {
+        Text(TapeCounterReadout.clock(position.seconds)).font(.system(size: 30, weight: .medium, design: .monospaced))
+            .foregroundStyle(Hardware.amber).padding(.horizontal, 12).frame(height: 54)
+            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black))
     }
 }
 

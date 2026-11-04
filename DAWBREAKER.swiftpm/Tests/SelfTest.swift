@@ -297,6 +297,7 @@ enum SelfTest {
         prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)
         settingsRegressions(check)
+        tapeDeckRegressions(check)
     }
 
     /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).
