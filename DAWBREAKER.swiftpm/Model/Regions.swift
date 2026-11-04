@@ -42,12 +42,14 @@ enum EditTool: String, CaseIterable {
 enum ToolWindow { case tracks, pianoRoll, audioEditor
     /// The tools that window's pie offers after the Pointer (Fade is for audio regions, so not
     /// in the piano roll; Pencil draws MIDI, so not in the audio editor; Stamp Chord writes
-    /// notes, so the piano roll only).
+    /// notes, so the piano roll only). No Marquee (Tyrone, 2026-11-04): the Pointer already
+    /// drag-selects (the selection box in the Tracks area, the lasso in the piano roll), and the
+    /// audio editor keeps its own Select key in its tool row.
     var cmdTools: [EditTool] {
         switch self {
-        case .tracks: return [.marquee, .pencil, .scissors, .fade]
-        case .pianoRoll: return [.marquee, .pencil, .scissors, .stamp]
-        case .audioEditor: return [.marquee, .scissors, .fade, .loop, .stretch, .copy]
+        case .tracks: return [.pencil, .scissors, .fade]
+        case .pianoRoll: return [.pencil, .scissors, .stamp]
+        case .audioEditor: return [.scissors, .fade, .loop, .stretch, .copy]
         }
     }
     /// Every slice of the pie, clockwise from the top: the Pointer, then the window's tools.

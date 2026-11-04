@@ -721,7 +721,7 @@ enum SelfTest {
         check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer && s.activeTool(.audioEditor) == .pointer,
               "R TOOLS: the Pointer must be the default tool")
         s.setCmdHeld(true)
-        check(s.activeTool(.tracks) == .marquee && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
+        check(s.activeTool(.tracks) == .pencil && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.pickTool(.scissors)
         check(s.tracksTool == .scissors && s.rollTool == .pointer && s.toolBubble == nil,
@@ -739,19 +739,21 @@ enum SelfTest {
         s.trackTool = .pointer
         s.showTouchToolBubble(.pianoRoll, at: .zero)
         s.pickTool(.marquee)
-        check(s.activeTool(.pianoRoll) == .marquee && s.toolBubble == nil, "R TOOLS: a touch-pie pick must stay on")
+        check(s.activeTool(.pianoRoll) == .pointer && s.toolBubble != nil, "R TOOLS: the pie must not offer the Marquee (the Pointer drag-selects)")
+        s.pickTool(.scissors)
+        check(s.activeTool(.pianoRoll) == .scissors && s.toolBubble == nil, "R TOOLS: a touch-pie pick must stay on")
         s.showTouchToolBubble(.pianoRoll, at: .zero)
         s.pickTool(.pointer)
-        check(s.activeTool(.pianoRoll) == .pointer && s.rollCmdTool == .marquee,
+        check(s.activeTool(.pianoRoll) == .pointer && s.rollCmdTool == .scissors,
               "R TOOLS: picking Pointer must go back to normal and keep the last tool as the ⌘ alternate")
-        // The audio editor's pie: Pointer = Trim, Marquee = Select mode, Scissors = Split, Fade.
+        // The audio editor's pie: Pointer = Trim, Scissors = Split, Fade (Select mode is its own key).
         s.showTouchToolBubble(.audioEditor, at: .zero)
         s.pickTool(.scissors)
         check(s.audioEditor.tool == .split && !s.audioEditor.selectMode && s.activeTool(.audioEditor) == .scissors,
               "R TOOLS: Scissors from the pie must be the audio editor's Split tool")
         s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
         s.pickTool(.marquee)
-        check(s.audioEditor.selectMode && s.activeTool(.audioEditor) == .marquee, "R TOOLS: Marquee from the pie must enter the audio editor's Select mode")
+        check(!s.audioEditor.selectMode && s.toolBubble != nil, "R TOOLS: the audio editor's pie must not offer the Marquee")
         s.toolBubble = Session.ToolBubble(window: .audioEditor, point: .zero, touch: false)
         s.pickTool(.fade)
         check(s.audioEditor.tool == .fade && !s.audioEditor.selectMode, "R TOOLS: Fade from the pie must be the audio editor's Fade tool")
@@ -773,9 +775,9 @@ enum SelfTest {
               "R TOOLS: a three-slice pie must split the circle in thirds")
         let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
         check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
-        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .marquee, .pencil, .scissors, .fade]
-              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors, .stamp]
-              && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools.first == .pointer,
+        check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.pointer, .pencil, .scissors, .fade]
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .pencil, .scissors, .stamp]
+              && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools == [.pointer, .scissors, .fade, .loop, .stretch, .copy],
               "R TOOLS: the pie must show each window's tools, Pointer first (Stamp Chord in the piano roll only)")
         // Stamp Chord (Tyrone, 2026-11-04): CPTP's chord list, rooted on the tapped row.
         let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }
@@ -821,7 +823,7 @@ enum SelfTest {
         s.setCmdHeld(false)
         // Put every window back on the Pointer for the tests below.
         s.setTool(.pointer, window: .tracks); s.setTool(.pointer, window: .pianoRoll); s.setTool(.pointer, window: .audioEditor)
-        s.tracksCmdTool = .marquee; s.rollCmdTool = .pencil
+        s.tracksCmdTool = .pencil; s.rollCmdTool = .pencil
 
         // Marquee double-click, Option-drag copy, Pencil region, Fade, Scissors on notes.
         var tt = Track(name: "TT", kind: .audio)

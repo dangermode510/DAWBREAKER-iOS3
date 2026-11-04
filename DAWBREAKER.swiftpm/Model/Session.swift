@@ -2377,8 +2377,8 @@ final class Session: ObservableObject {
     /// The pointer's x in the Tracks lanes (trackpad zoom anchors there); nil when it is elsewhere.
     var lanePointerX: CGFloat? = nil
     /// Each window's ⌘-click alternate while the Pointer is on: the last tool picked there
-    /// (Logic's defaults to start: Marquee in the Tracks area, Pencil in the roll).
-    @Published var tracksCmdTool: EditTool = .marquee
+    /// (Pencil in both to start; the Marquee is no longer a tool there, the Pointer drag-selects).
+    @Published var tracksCmdTool: EditTool = .pencil
     @Published var rollCmdTool: EditTool = .pencil
     /// Each window's pointer tool, picked in the tool pie (⌘ held or two-finger touch-and-hold)
     /// or the piano roll's tool keys. It stays on until Pointer is picked again.
