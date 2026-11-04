@@ -308,9 +308,54 @@ struct PianoRollView: View {
                 .accessibilityLabel(t.rawValue.capitalized + (isCmd ? ", command tool" : ""))
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
             }
+            // Stamp Chord's chord: right of the Stamp tool (the last tool), CPTP's chord list.
+            stampChordMenu
         }
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.35)))
+    }
+
+    /// The Stamp tool's dropdown: every chord CPTP stamps, by group, plus CPTP's chords from the
+    /// key (Triad / 7th / 9th / Sus on the tapped degree) and their voicing. Picking one turns the
+    /// Stamp tool on, so the next tap on the grid places it.
+    private var stampChordMenu: some View {
+        let current = session.stampChord
+        return Menu {
+            ForEach(StampChord.groups) { group in
+                Menu(group.title) {
+                    ForEach(group.chords, id: \.self) { c in
+                        Button { session.pickStampChord(c) } label: {
+                            if c == current { MenuCheckedLabel(c.name) } else { Text(c.name) }
+                        }
+                    }
+                }
+            }
+            Menu("From the Key") {
+                ForEach(StampKeyType.allCases) { t in
+                    let c = StampChord.fromKey(t)
+                    Button { session.pickStampChord(c) } label: {
+                        if c == current { MenuCheckedLabel(t.rawValue) } else { Text(t.rawValue) }
+                    }
+                }
+                Menu("Voicing") {
+                    ForEach(StampVoicing.allCases) { v in
+                        Button { session.stampVoicing = v } label: {
+                            if v == session.stampVoicing { MenuCheckedLabel(v.rawValue) } else { Text(v.rawValue) }
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 3) {
+                Text(current.keyType == nil ? current.name : "\(current.name) · \(session.stampVoicing.rawValue)")
+                    .font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+            }
+            .foregroundStyle(Hardware.textPrimary)
+            .padding(.horizontal, 6).frame(width: 100, height: 32, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Stamp chord: \(current.name)")
     }
 
     private var snapLabel: String {
@@ -482,9 +527,12 @@ private struct NoteGrid: View {
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
-                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), done }
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), stamp, done }
     @State private var drag: Drag = .none
     @State private var lassoRect: CGRect? = nil
+    /// Stamp Chord: where the chord would go (root row, song beat on the snap), shown as outlines
+    /// under the finger while it is down or under the pointer while it hovers; nil = nothing shown.
+    @State private var stampAt: (root: Int, beat: Double)? = nil
 
     private var ppb: Double { session.editorPointsPerBeat }
     private var rowH: Double { session.editorRowHeight }
@@ -503,6 +551,27 @@ private struct NoteGrid: View {
     private func y(forPitch p: Int) -> CGFloat { CGFloat((scrollRows - Double(p)) * rowH) + rulerHeight }
     private func pitch(forY y: CGFloat) -> Int { RollGeometry.pitch(forY: Double(y - rulerHeight), scrollRows: scrollRows, rowHeight: rowH) }
     private func snap(_ b: Double) -> Double { (b / step).rounded(.down) * step }
+
+    /// Stamp Chord: the root row and snapped song beat under a point, or nil outside the region.
+    private func stampSpot(_ pt: CGPoint) -> (root: Int, beat: Double)? {
+        guard pt.y >= rulerHeight else { return nil }
+        let b = snap(beat(forX: pt.x))
+        let p = pitch(forY: pt.y)
+        guard (0...127).contains(p), b >= region.startBeats, b < region.endBeats else { return nil }
+        return (p, b)
+    }
+
+    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard.
+    private func placeStamp(_ spot: (root: Int, beat: Double)) {
+        let notes = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
+                                             length: StampChord.length(snap: newNoteLength), velocity: velocity,
+                                             key: session.project.key, voicing: session.stampVoicing)
+        guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
+        session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
+        session.selectedNoteIDs = Set(notes.map(\.id))
+        for n in notes { session.liveNoteOn(n.pitch, velocity: velocity) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { for n in notes { session.liveNoteOff(n.pitch) } }
+    }
 
     /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.
     private var ghosts: [(Double, Double, Int)] {
@@ -577,6 +646,15 @@ private struct NoteGrid: View {
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
                     if r.width > 14 { ctx.fill(Path(CGRect(x: r.maxX - 5, y: r.minY + 2, width: 3, height: r.height - 4)), with: .color(.white.opacity(0.35))) }
                 }
+                // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
+                if let at = stampAt {
+                    let len = StampChord.length(snap: newNoteLength)
+                    for p in session.stampChord.pitches(root: at.root, key: session.project.key, voicing: session.stampVoicing) {
+                        let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
+                        ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent.opacity(0.25)))
+                        ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent), lineWidth: p == at.root ? 1.6 : 1)
+                    }
+                }
                 // Marquee: a time range across every pitch.
                 if let m = session.rollMarquee, m.end > m.start {
                     let band = CGRect(x: x(forBeat: m.start), y: rulerHeight, width: CGFloat((m.end - m.start) * ppb), height: sz.height - rulerHeight)
@@ -595,6 +673,12 @@ private struct NoteGrid: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .gesture(mainGesture)
+            // Stamp Chord with a trackpad / mouse: the chord follows the pointer before the click.
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                guard case .none = drag else { return }
+                if case .active(let p) = phase, session.activeTool(.pianoRoll) == .stamp { stampAt = stampSpot(p) }
+                else if stampAt != nil { stampAt = nil }
+            }
         }
         .clipped().contentShape(Rectangle()).dawMenuClip()
         .onChange(of: twoFingers) { on in
@@ -652,6 +736,7 @@ private struct NoteGrid: View {
         takenBack = true
         drag = .done
         lassoRect = nil
+        stampAt = nil
         pendingCopy = false
     }
 
@@ -669,7 +754,12 @@ private struct NoteGrid: View {
                     pressedNote = nil
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()
-                    if tool == .marquee {
+                    if tool == .stamp {
+                        // Stamp Chord: the chord shows under the finger and is placed where it lifts
+                        // (on top of notes too: the tool always stamps).
+                        stampAt = stampSpot(g.startLocation)
+                        drag = .stamp
+                    } else if tool == .marquee {
                         drag = .marquee(origin: g.startLocation)
                     } else if let n = note(at: g.startLocation) {
                         if tool == .scissors {
@@ -784,6 +874,8 @@ private struct NoteGrid: View {
                         let s = region.startBeats + n.startBeats - region.offsetBeats
                         return s < m.end && s + n.lengthBeats > m.start
                     }.map(\.id))
+                case .stamp:
+                    stampAt = stampSpot(g.location)
                 case .done:
                     break
                 }
@@ -793,7 +885,14 @@ private struct NoteGrid: View {
                     // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
                     if !takenBack { takeBack() }
                     takenBack = false
-                    drag = .none; lassoRect = nil; pendingCopy = false
+                    drag = .none; lassoRect = nil; stampAt = nil; pendingCopy = false
+                    return
+                }
+                if case .stamp = drag {
+                    // Stamp Chord: place it where the finger lifted (the Marquee's tap rules don't apply).
+                    if let spot = stampSpot(g.location) { placeStamp(spot) } else { session.endGesture(label: "Stamp Chord") }
+                    stampAt = nil
+                    drag = .none
                     return
                 }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
@@ -818,7 +917,7 @@ private struct NoteGrid: View {
                     session.rollMarquee = nil
                 }
                 switch drag {
-                case .none, .done: session.endGesture(label: "Edit notes")
+                case .none, .done, .stamp: session.endGesture(label: "Edit notes")
                 case .marquee:
                     if !moved { session.rollMarquee = nil }
                     session.endGesture(label: "Select")

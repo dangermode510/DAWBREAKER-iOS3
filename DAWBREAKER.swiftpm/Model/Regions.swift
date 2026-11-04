@@ -17,6 +17,8 @@ enum RegionKind: String, Codable { case midi, audio }
 /// (or, by touch, from the two-finger touch-and-hold bubble, where the pick stays on).
 enum EditTool: String, CaseIterable {
     case pointer = "POINTER", marquee = "MARQUEE", pencil = "PENCIL", scissors = "SCISSORS", fade = "FADE"
+    /// Piano roll only: Stamp Chord puts the chord picked in the roll's chord menu where you tap.
+    case stamp = "STAMP"
     var symbol: String {
         switch self {
         case .pointer: return "cursorarrow"
@@ -24,14 +26,16 @@ enum EditTool: String, CaseIterable {
         case .pencil: return "pencil"
         case .scissors: return "scissors"
         case .fade: return "chart.line.downtrend.xyaxis"
+        case .stamp: return "music.quarternote.3"
         }
     }
 }
 
 /// Which window a tool choice belongs to (each remembers its own).
 enum ToolWindow { case tracks, pianoRoll
-    /// The tools that window's bubble offers (Fade is for audio regions, so Tracks only).
-    var cmdTools: [EditTool] { self == .tracks ? [.marquee, .pencil, .scissors, .fade] : [.marquee, .pencil, .scissors] }
+    /// The tools that window's bubble offers (Fade is for audio regions, so Tracks only; Stamp
+    /// Chord writes notes, so the piano roll only).
+    var cmdTools: [EditTool] { self == .tracks ? [.marquee, .pencil, .scissors, .fade] : [.marquee, .pencil, .scissors, .stamp] }
 }
 
 /// A Marquee selection: a time range on one or more tracks (Tracks area), or a time range in

@@ -691,8 +691,34 @@ enum SelfTest {
         let pc = ToolPieGeometry.centre(for: CGPoint(x: 3, y: 2000), in: CGSize(width: 1000, height: 700))
         check(pc.x == ToolPieGeometry.outerRadius + 6 && pc.y == 700 - ToolPieGeometry.outerRadius - 6, "R TOOLS: the pie must stay on screen")
         check(Session.ToolBubble(window: .tracks, point: .zero, touch: false).tools == [.marquee, .pencil, .scissors, .fade]
-              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors],
-              "R TOOLS: the pie must show each window's tools (Pointer first in the touch pie)")
+              && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .marquee, .pencil, .scissors, .stamp],
+              "R TOOLS: the pie must show each window's tools (Pointer first in the touch pie; Stamp Chord in the piano roll only)")
+        // Stamp Chord (Tyrone, 2026-11-04): CPTP's chord list, rooted on the tapped row.
+        let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }
+        check(StampChord.groups.count == 7 && stampNames.count == 41 && Set(stampNames).count == 41
+              && ["Major", "Minor", "Dominant 7th", "Minor 7♭5", "13th", "7♯9", "sus2", "9sus4", "6/9", "Minor 7th interval"].allSatisfy { stampNames.contains($0) },
+              "R STAMP: the chord menu must hold CPTP's 41 stamp chords in its 7 groups")
+        var cMaj = MusicalKey(); cMaj.root = 0; cMaj.minor = false; cMaj.scaleID = "major"
+        check(StampChord(name: "Major 7th", intervals: [0, 4, 7, 11]).pitches(root: 62, key: cMaj, voicing: .close) == [62, 66, 69, 73],
+              "R STAMP: a fixed chord must sit on the tapped row whatever the key")
+        check(StampChord.fromKey(.triad).pitches(root: 62, key: cMaj, voicing: .close) == [62, 65, 69]
+              && StampChord.fromKey(.seventh).pitches(root: 67, key: cMaj, voicing: .close) == [67, 71, 74, 77],
+              "R STAMP: From the Key must stack thirds through the scale (D → Dm, G → G7 in C major)")
+        check(StampVoicing.open.voiced([60, 64, 67]) == [60, 67, 76] && StampVoicing.drop2.voiced([60, 64, 67, 71]) == [55, 60, 64, 71],
+              "R STAMP: Open and Drop 2 must voice like CPTP")
+        var cLock = cMaj; cLock.scaleLock = true
+        check(StampChord.major.pitches(root: 61, key: cLock, voicing: .close).first.map { MusicScale.inScale($0, mask: cLock.mask) } == true,
+              "R STAMP: Scale Lock must move the stamp's root into the key")
+        check(StampChord(name: "Two octaves", intervals: [0, 12, 24]).pitches(root: 110, key: cMaj, voicing: .close) == [110, 122],
+              "R STAMP: notes past 127 must be left out")
+        let stamped = StampChord.major.notes(root: 60, start: 2, length: StampChord.length(snap: 0.25), velocity: 90, key: cMaj, voicing: .close)
+        check(stamped.count == 3 && stamped.allSatisfy { $0.startBeats == 2 && $0.lengthBeats == 1 && $0.velocity == 90 },
+              "R STAMP: a stamp's notes must start together on the snap, at least a beat long, at the roll's velocity")
+        let toolBefore = s.rollTouchTool
+        s.pickStampChord(StampChord.groups[1].chords[2])
+        check(s.stampChord.name == "Dominant 7th" && s.rollTouchTool == .stamp && s.activeTool(.pianoRoll) == .stamp,
+              "R STAMP: picking a chord in the roll's menu must turn the Stamp tool on")
+        s.rollTouchTool = toolBefore; s.stampChord = .major
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.toolPieHover = .scissors

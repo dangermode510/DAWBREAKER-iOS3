@@ -2338,6 +2338,18 @@ final class Session: ObservableObject {
     /// Picked from the two-finger touch-and-hold bubble: stays on for touch until Pointer is picked.
     @Published var tracksTouchTool: EditTool = .pointer
     @Published var rollTouchTool: EditTool = .pointer
+    /// Stamp Chord (piano roll): the chord the Stamp tool puts down, picked in the roll's chord
+    /// menu (CPTP's list), and the voicing its "From the Key" chords use.
+    @Published var stampChord: StampChord = .major
+    @Published var stampVoicing: StampVoicing = .close
+
+    /// A pick in the roll's chord menu: that chord, and the Stamp tool on for touch / click so the
+    /// next tap on the grid places it (the ⌘ tool is left as it is).
+    func pickStampChord(_ c: StampChord) {
+        stampChord = c
+        rollTouchTool = .stamp
+        flash("STAMP: \(c.name.uppercased()) — TAP THE ROLL")
+    }
 
     struct ToolBubble: Equatable { var window: ToolWindow; var point: CGPoint; var touch: Bool
         /// The slices of the pie, clockwise from the top: Pointer (touch pie only) then the window's ⌘ tools.

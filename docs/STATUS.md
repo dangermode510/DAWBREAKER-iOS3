@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Piano roll: Stamp Chord tool with a chord dropdown (2026-11-04, Tyrone)
+
+- Tyrone: "in cptp we have a stamp chord tool, we need to add the stamp chord button to the toolbar in the piano roll, and make the chord you select from a drop down menu … with all the chord types that are in cptp". CPTP's chord stamps were left out when the CPTP port was removed (see "Not carried over from CPTP" below); they are back, rebuilt on DAWBREAKER's own roll.
+- **STAMP** tool (♫ glyph) in the piano roll toolbar, after Pointer / Marquee / Pencil / Scissors, with the **chord dropdown** right beside it showing the chord picked (for example "Major ▾"). Tap the glyph to make Stamp the touch / click tool, or pick a chord in the dropdown, which also turns the tool on.
+- **The dropdown holds every chord in CPTP's stamp menu**, in CPTP's groups and order (`Model/ChordStamps.swift`, copied from CPTP's `RollStampMenu.swift`): Major & Minor (4), Sevenths (6), Extended (7), Altered & Symmetric (5), Suspended (4), Added Tones (5), Intervals & Octaves (10). That is 41 chords. **From the Key** has CPTP's key chords too: Triad, 7th, 9th and Sus, stacked in thirds through the project's scale from the degree you tap. It also has CPTP's **Voicing** (Close, Open, Drop 2, Spread).
+- **Placing:** with Stamp on, touch the grid and the chord shows as outlines under the finger. Slide to move it, and lift to place it. With a trackpad the outline follows the pointer and a click places it. The chord's root sits on the row you tap and every note starts on the snap (Snap menu). The notes are one snap long but never shorter than a beat, like CPTP. They use the roll's VEL. Scale Lock moves the root into the key, as CPTP did. Notes above 127 are left out. Each stamp is one undo step, the new notes come out selected, and you hear the chord. Stamp places a chord on top of existing notes too; switch back to Pointer to move them. Outside the region nothing is placed. A second finger (scroll / zoom) cancels the stamp, like the other tools.
+- **Tool pie:** Stamp is a slice in the piano roll's ⌘ pie and in the two-finger touch-and-hold pie, so it can be the ⌘ tool as well. The Tracks area's pie is unchanged.
+- **No overlays:** the dropdown sits in the toolbar row next to the tools; the stamp outline is drawn in the grid's own canvas and takes no touches.
+- Self-tests (R STAMP): there are 41 chords in 7 groups, a fixed chord sits on the tapped row, From the Key gives Dm on D and G7 on G in C major, Open and Drop 2 voice like CPTP, Scale Lock moves the root into the key, notes past 127 are dropped, stamped notes start together and are at least a beat long, and picking a chord turns the Stamp tool on. The R TOOLS pie test now expects Stamp in the piano roll's pie. The app was not compiled here (no Xcode). Manual check: on the iPad, pick Minor 7th in the dropdown, tap the roll on D3 at bar 2, and check D F A C appear on the snap and that Undo removes them in one step.
+
 ## Pinch zoom in the piano roll and audio editor works like the arrangement (2026-11-04, Tyrone)
 
 - Ask (Tyrone): the two-finger squeeze / spread zoom in the Tracks area should also be in the piano roll and the audio editor, zooming the notes and clips, with the snap to grid changing with the zoom the same way the arrangement does.
@@ -701,7 +711,7 @@ claimed anywhere.
 - `Editors/PianoRollView.swift`: scale highlighting (key + scale from the project's key), Scale Lock,
   ghost notes (other regions/tracks), tap to add, drag to move, tail drag to resize, lasso, double-tap
   delete, keyboard column plays the track, pinch zoom, two-finger scroll (up / down through the pitches, over the keys too), snap menu, velocity.
-  Not carried over from CPTP: chord stamps, style generator, MIDI file drag-out (rebuild on request).
+  Not carried over from CPTP: chord stamps, style generator, MIDI file drag-out (rebuild on request). Chord stamps were rebuilt on 2026-11-04 as the piano roll's Stamp Chord tool.
 - `UI/KeyHost.swift`: UIKit key commands replace hidden SwiftUI buttons (shortcuts now reliable);
   typing keyboard (A–' / W–P, Z/X octave, C/V velocity) feeds the MIDI input ring when the Play
   Surface is open or the editor's TYPING is on; all shortcuts stand aside while the Play Surface is open.
