@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Marquee tool taken out of the tool pie (2026-11-04, Tyrone)
+
+- Tyrone: "remove the square circle select tool from the tool menu since the pointer tool naturally already drag selects".
+- The **Marquee** (the dashed-square icon) is gone from the tool pie in the Tracks area, the piano roll and the audio editor, and from the piano roll's header tool keys, which are built from the same list. The pies now read: Tracks area Pointer · Pencil · Scissors · Fade; piano roll Pointer · Pencil · Scissors · Stamp; audio editor Pointer · Scissors · Fade · Loop · Stretch · Copy.
+- **Drag-select stays on the Pointer.** In the Tracks area a Pointer drag on empty space draws the selection box (every region it touches, across tracks); in the piano roll a Pointer drag on empty grid lassoes notes. Neither path changed.
+- The Tracks area's ⌘-click alternate now starts on **Pencil** (it was Marquee), the same as the piano roll; after you pick a tool in the pie, that tool is the ⌘ alternate as before.
+- The audio editor's own **Select** key in its tool row is kept. It is that editor's Select mode (the time range and the Selection / Cut / Copy / Paste row), not a pie tool, and the audio editor's Pointer is Trim, so it has no other way to select a range.
+- Self-tests (`Tests/SelfTest.swift`, R TOOLS) updated: each window's pie has no Marquee, picking it does nothing and leaves the pie open, the ⌘ alternate starts on Pencil. The app was not compiled here (no Xcode / Swift toolchain). Manual check on the iPad: hold ⌘ (or two-finger touch-and-hold) over the Tracks area, piano roll and audio editor and see no dashed-square slice; drag on empty lane space with the Pointer and the selection box still picks regions.
+
 ## Mixer scrolls one way at a time; piano roll two-finger scroll rebuilt; dragged notes retrigger (2026-11-04, Tyrone)
 
 - Tyrone: "the scrolling in the mixer needs to be fixed, no diag scrolls just up/down left right, the piano roll window also needs 2 finger vertical scrolling .. moving a note you selected to a different pitch on the piano roll up and down retriggers the selected note/notes/chords sound in that pitch" (with two Logic Pro for iPad screen recordings).
