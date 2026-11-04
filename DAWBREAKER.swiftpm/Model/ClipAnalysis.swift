@@ -8,6 +8,9 @@ import Foundation
 //                      region plays the new clip. Undo goes back to the original clip.
 //   Track Match        the project follows the audio: project tempo = the clip's tempo; the
 //                      region is resized so it still holds all of its audio.
+//   Tempo Detect       labels the clip with its tempo (shown on the region); nothing else moves.
+//   Pitch Detection    labels the clip with the note it mostly sits on and its tuning in
+//                      cents ("A2 +12¢"), for a monophonic part (voice, bass, a lead, an 808).
 //   Key Detect         labels the clip with its key (shown on the region).
 //   Detect and Match   Key Detect, then the project key becomes that key and Scale Lock turns
 //                      on (live notes, the piano roll's drawn / moved notes, the Play Surface).
@@ -25,9 +28,43 @@ import Foundation
 // edit through `Session.edit`, after looking the region up again (it may have been deleted
 // or moved meanwhile). Results are kept on the AudioClip, so a second ask is instant.
 
+/// A region-menu analysis running on a clip, for the progress bar drawn on its regions.
+struct ClipJob: Equatable {
+    var title: String
+    /// 0 … 1; nil while the step can't say how far it is.
+    var fraction: Double?
+}
+
+/// What the progress bar on a region shows: the job's name, and how far (nil = still working).
+struct RegionProgress: Equatable {
+    var title: String
+    var fraction: Double?
+}
+
 extension Session {
 
+    /// The job running on a region, if any: its own (Stem Separation, MIDI Extraction) first,
+    /// then its clip's (Tempo Detect, Pitch Detection, Key Detect, Match Track Tempo…).
+    func regionProgress(for region: Region) -> RegionProgress? {
+        if let status = regionJobStatus[region.id] {
+            let title = status.components(separatedBy: " ").filter { !$0.hasSuffix("%") && Int($0) == nil }.joined(separator: " ")
+            return RegionProgress(title: title, fraction: regionJobFraction[region.id])
+        }
+        guard region.kind == .audio, let id = region.audioClipID else { return nil }
+        if let job = clipJobs[id] { return RegionProgress(title: job.title, fraction: job.fraction) }
+        if analyzingClipIDs.contains(id) { return RegionProgress(title: "ANALYSING", fraction: nil) }
+        return nil
+    }
+
+    /// Moves a clip's progress bar (main thread). Ignored once the job has ended.
+    func setClipJob(_ clipID: UUID, title: String? = nil, fraction: Double?) {
+        guard let job = clipJobs[clipID] else { return }
+        clipJobs[clipID] = ClipJob(title: title ?? job.title, fraction: fraction.map { min(max($0, 0), 1) })
+    }
+
     enum ClipAction: String {
+        case tempoDetect = "Tempo Detect"
+        case pitchDetect = "Pitch Detection"
         case matchTrackTempo = "Match Track Tempo"
         case trackMatch = "Track Match"
         case keyDetect = "Key Detect"
@@ -45,8 +82,7 @@ extension Session {
         var parts: [String] = []
         if let k = clip.detectedKey { parts.append(k.label) }
         if let t = clip.detectedTempo { parts.append(Session.tempoText(t)) }
-        if analyzingClipIDs.contains(clip.id) { parts.append("ANALYSING…") }
-        if let job = regionJobStatus[region.id] { parts.append(job) }
+        if let p = clip.detectedPitch { parts.append(p.label) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -57,11 +93,19 @@ extension Session {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
             flash("\(action.rawValue.uppercased()): PICK AN AUDIO REGION"); return
         }
-        let wantsTempo = action == .matchTrackTempo || action == .trackMatch
+        let wantsTempo = action == .matchTrackTempo || action == .trackMatch || action == .tempoDetect
+        let wantsKey = action == .keyDetect || action == .detectAndMatch
+        let wantsPitch = action == .pitchDetect
         flash("\(action.rawValue.uppercased())…")
-        detect(clip, tempo: wantsTempo, key: !wantsTempo) { [weak self] tempo, key in
+        detect(clip, title: action.rawValue.uppercased(), tempo: wantsTempo, key: wantsKey, pitch: wantsPitch) { [weak self] tempo, key, pitch in
             guard let self else { return }
             switch action {
+            case .tempoDetect:
+                guard let tempo else { self.flash("NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
+                self.applyTempo(tempo, clipID: clip.id)
+            case .pitchDetect:
+                guard let pitch else { self.flash("NO CLEAR PITCH IN \(clip.name.uppercased()) (USE A SINGLE VOICE OR INSTRUMENT)"); return }
+                self.applyPitch(pitch, clipID: clip.id)
             case .keyDetect, .detectAndMatch:
                 guard let key else { self.flash("NO CLEAR KEY IN \(clip.name.uppercased())"); return }
                 self.applyKey(key, clipID: clip.id, matchProject: action == .detectAndMatch)
@@ -79,12 +123,28 @@ extension Session {
 
     /// Uses what the clip already knows; analyses the rest on a background queue. `done` runs
     /// on the main thread.
-    private func detect(_ clip: AudioClip, tempo: Bool, key: Bool, done: @escaping (Double?, MusicalKey?) -> Void) {
+    private func detect(_ clip: AudioClip, title: String = "ANALYSING", tempo: Bool, key: Bool, pitch: Bool = false,
+                        done: @escaping (Double?, MusicalKey?, DetectedPitch?) -> Void) {
         let needTempo = tempo && clip.detectedTempo == nil
         let needKey = key && clip.detectedKey == nil
-        guard needTempo || needKey else { done(clip.detectedTempo, clip.detectedKey); return }
+        let needPitch = pitch && clip.detectedPitch == nil
+        guard needTempo || needKey || needPitch else { done(clip.detectedTempo, clip.detectedKey, clip.detectedPitch); return }
         guard !analyzingClipIDs.contains(clip.id) else { flash("STILL ANALYSING \(clip.name.uppercased())"); return }
         analyzingClipIDs.insert(clip.id)
+        clipJobs[clip.id] = ClipJob(title: title, fraction: 0)
+        let clipID = clip.id
+        // Progress from the background queue: posted only when the whole percent changes.
+        var lastPercent = -1
+        let report: (Double) -> Void = { [weak self] fraction in
+            let percent = Int(fraction * 100)
+            guard percent != lastPercent else { return }
+            lastPercent = percent
+            DispatchQueue.main.async { self?.setClipJob(clipID, fraction: fraction) }
+        }
+        // Each step's share of the bar: read the audio, then tempo, key and pitch as asked.
+        let steps = [true, needTempo, needKey, needPitch].filter { $0 }.count
+        var stepIndex = 0
+        func stepped(_ inside: Double = 1) { report((Double(stepIndex) + inside) / Double(steps)) }
 
         // A clip that is a stretch of another is analysed as itself: its tempo is the one it was made at.
         let buffer = engine.clips.buffer(for: clip.id)
@@ -104,6 +164,7 @@ extension Session {
                                                     sampleRate: 22050, maxSeconds: 240)
                 mono = m.samples; rate = m.rate
             }
+            stepped(); stepIndex += 1
             var foundTempo: Double? = nil
             if needTempo, !mono.isEmpty {
                 let head = Array(mono.prefix(Int(90 * rate)))
@@ -111,24 +172,50 @@ extension Session {
                     foundTempo = AudioAnalysis.loopCorrected(t.bpm, seconds: seconds, beatsPerBar: beatsPerBar)
                 }
             }
+            if needTempo { stepped(); stepIndex += 1 }
             var foundKey: MusicalKey? = nil
             if needKey, !mono.isEmpty, let k = AudioAnalysis.key(mono, sampleRate: rate), k.correlation > 0.3 {
                 foundKey = MusicalKey(root: k.root, minor: k.minor, scaleID: k.scaleID)
             }
+            if needKey { stepped(); stepIndex += 1 }
+            var foundPitch: DetectedPitch? = nil
+            if needPitch, !mono.isEmpty {
+                let head = Array(mono.prefix(Int(120 * rate)))
+                if let p = AudioAnalysis.dominantPitch(head, sampleRate: rate, progress: { stepped($0) }) {
+                    foundPitch = DetectedPitch(midi: p.midi, cents: p.cents, hz: p.hz)
+                }
+            }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.analyzingClipIDs.remove(clip.id)
-                done(needTempo ? foundTempo : clip.detectedTempo, needKey ? foundKey : clip.detectedKey)
+                self.clipJobs[clip.id] = nil
+                done(needTempo ? foundTempo : clip.detectedTempo, needKey ? foundKey : clip.detectedKey,
+                     needPitch ? foundPitch : clip.detectedPitch)
             }
         }
     }
 
     // MARK: The four actions (main thread, one undo step each)
 
-    private func storeDetection(_ p: inout Project, clipID: UUID, tempo: Double? = nil, key: MusicalKey? = nil) {
+    private func storeDetection(_ p: inout Project, clipID: UUID, tempo: Double? = nil, key: MusicalKey? = nil,
+                                pitch: DetectedPitch? = nil) {
         guard let i = p.audioClips.firstIndex(where: { $0.id == clipID }) else { return }
         if let tempo { p.audioClips[i].detectedTempo = tempo }
         if let key { p.audioClips[i].detectedKey = key }
+        if let pitch { p.audioClips[i].detectedPitch = pitch }
+    }
+
+    /// Tempo Detect: the clip is labelled with its tempo; project and region stay as they are.
+    func applyTempo(_ tempo: Double, clipID: UUID) {
+        let t = (tempo * 10).rounded() / 10
+        edit(ClipAction.tempoDetect.rawValue) { storeDetection(&$0, clipID: clipID, tempo: t) }
+        flash("TEMPO: \(Self.tempoText(t))")
+    }
+
+    /// Pitch Detection: the clip is labelled with its main note and tuning.
+    func applyPitch(_ pitch: DetectedPitch, clipID: UUID) {
+        edit(ClipAction.pitchDetect.rawValue) { storeDetection(&$0, clipID: clipID, pitch: pitch) }
+        flash("PITCH: \(pitch.label) · \(String(format: "%.1f", pitch.hz)) HZ")
     }
 
     func applyKey(_ key: MusicalKey, clipID: UUID, matchProject: Bool) {
@@ -193,12 +280,21 @@ extension Session {
         let sourceURL = store.audioFolder.appendingPathComponent(original.fileName)
         let destURL = store.audioFolder.appendingPathComponent(fileName)
         analyzingClipIDs.insert(clipID)
+        clipJobs[clipID] = ClipJob(title: "MATCH TRACK TEMPO", fraction: 0)
         flash("STRETCHING \(Self.tempoText(src)) → \(Self.tempoText(target))…")
+        var lastPercent = -1
+        let report: (Double) -> Void = { [weak self] fraction in
+            let percent = Int(fraction * 100)
+            guard percent != lastPercent else { return }
+            lastPercent = percent
+            DispatchQueue.main.async { self?.setClipJob(clipID, fraction: fraction) }
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: rate) }
+            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: rate, progress: report) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.analyzingClipIDs.remove(clipID)
+                self.clipJobs[clipID] = nil
                 guard case .success(let info) = result, info.frames > 0 else {
                     try? FileManager.default.removeItem(at: destURL)
                     self.flash("TIME-STRETCH FAILED"); return
@@ -209,6 +305,7 @@ extension Session {
                 let stretched = AudioClip(id: newID, name: "\(original.name) @\(Self.tempoText(target))", fileName: fileName,
                                           sampleRate: info.sampleRate, frames: info.frames, channels: info.channels,
                                           detectedTempo: target, detectedKey: original.detectedKey ?? current.detectedKey,
+                                          detectedPitch: original.detectedPitch ?? current.detectedPitch,
                                           stretchedFrom: original.id)
                 // The region keeps its place and covers the same music: scale it by new length / old length.
                 let f = stretched.seconds / max(current.seconds, 1e-6)
@@ -256,7 +353,7 @@ extension Session {
     /// put the region's start on the nearest bar.
     private func smartTempo(regionID: UUID, trackID: UUID, alignBars: Bool) {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
-        detect(clip, tempo: true, key: false) { [weak self] tempo, _ in
+        detect(clip, tempo: true, key: false) { [weak self] tempo, _, _ in
             guard let self else { return }
             guard let tempo else { self.flash("SMART TEMPO: NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
             self.matchTrackTempo(sourceTempo: tempo, clipID: clip.id, regionID: regionID, trackID: trackID) { [weak self] in

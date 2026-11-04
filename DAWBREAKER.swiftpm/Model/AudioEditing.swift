@@ -306,6 +306,7 @@ extension Session {
                 let clip = AudioClip(id: newID, name: source.name + String(format: " ×%.2f", total), fileName: fileName,
                                      sampleRate: info.sampleRate, frames: info.frames, channels: info.channels,
                                      detectedTempo: source.detectedTempo.map { $0 / total }, detectedKey: source.detectedKey,
+                                     detectedPitch: source.detectedPitch,
                                      stretchedFrom: source.id)
                 self.edit("Time-stretch region") { p in
                     p.audioClips.append(clip)

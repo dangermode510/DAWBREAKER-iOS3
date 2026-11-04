@@ -210,7 +210,10 @@ struct AudioEditorView: View {
                 ForEach(TrackColor.allCases, id: \.self) { c in Button(c.rawValue.capitalized) { session.audioSetColor(trackID, c) } }
             }.disabled(none)
         }
-        Button("Stem Splitter…") { if let r = targets.first { session.separateStems(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
+        Menu("Stem Separation") {
+            if let r = targets.first { StemSeparationMenuItems(regionID: r.id, trackID: trackID) }
+        }.disabled(targets.count != 1)
+        Button("Pitch Detection") { if let r = targets.first { session.runClipAction(.pitchDetect, regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Button("Extract Notes to MIDI") { if let r = targets.first { session.extractNotes(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Button("Extract Drums to MIDI") { if let r = targets.first { session.extractDrums(regionID: r.id, trackID: trackID) } }.disabled(targets.count != 1)
         Menu("Move") {
@@ -242,6 +245,7 @@ struct AudioEditorView: View {
         }
         Button("Normalize Region Gain…") { showNormalize = true }.disabled(none)
         Menu("Tempo") {
+            Button("Tempo Detect") { if let r = targets.first { session.runClipAction(.tempoDetect, regionID: r.id, trackID: trackID) } }
             Button("Match Track Tempo (\(Session.tempoText(session.project.tempo)))") { if let r = targets.first { session.runClipAction(.matchTrackTempo, regionID: r.id, trackID: trackID) } }
             Button("Track Match (Project Tempo to Audio)") { if let r = targets.first { session.runClipAction(.trackMatch, regionID: r.id, trackID: trackID) } }
         }.disabled(none)
@@ -497,13 +501,16 @@ private struct AELane: View {
     private func regionView(_ r: Region) -> some View {
         let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
         let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
-        return AERegionView(region: r, trackColor: track.color, selected: selected, analysing: r.audioClipID.map { session.analyzingClipIDs.contains($0) } ?? false,
-                            jobStatus: session.regionJobStatus[r.id],
+        return AERegionView(region: r, trackColor: track.color, selected: selected, progress: session.regionProgress(for: r),
                             visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
                             buffer: r.audioClipID.flatMap { session.engine.clips.buffer(for: $0) },
                             stereo: (session.project.audioClips.first { $0.id == r.audioClipID }?.channels ?? 2) > 1,
                             tempo: session.project.tempo, sampleRate: session.engine.sampleRate)
             .frame(width: max(2, x1 - x0), height: height)
+            // Right-click / touch-and-hold on the region: Tempo Detect, Pitch Detection, Key
+            // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
+            // Before the offset, so the menu's area is where the region is drawn.
+            .dawContextMenu { AudioAnalysisMenuItems(regionID: r.id, trackID: track.id) }
             .offset(x: x0)
     }
 
@@ -723,8 +730,8 @@ private struct AERegionView: View {
     let region: Region
     let trackColor: TrackColor
     let selected: Bool
-    let analysing: Bool
-    let jobStatus: String?
+    /// A region-menu job running on it: drawn as the bar along its bottom.
+    let progress: RegionProgress?
     let visibleStart: Double
     let visibleEnd: Double
     let pointsPerBeat: Double
@@ -752,15 +759,18 @@ private struct AERegionView: View {
                     Text("⧉ \(region.activeTake + 1)/\(region.takes.count)").font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Color.black.opacity(0.75))
                 }
-                if let jobStatus {
-                    Text(jobStatus).font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Color.black.opacity(0.75))
-                }
                 if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
-                if analysing { ProgressView().scaleEffect(0.5).frame(width: 12, height: 12) }
             }
             .padding(.horizontal, 6).frame(height: band)
             Canvas { ctx, size in draw(&ctx, size: size) }
                 .padding(.top, band)
+            if let progress {
+                GeometryReader { g in
+                    ClipProgressBar(progress: progress, width: g.size.width)
+                        .padding(.horizontal, 3).padding(.bottom, 3)
+                        .frame(width: g.size.width, height: g.size.height, alignment: .bottom)
+                }
+            }
         }
         .overlay(Rectangle().strokeBorder(selected ? Hardware.textPrimary : tint.opacity(0.8), lineWidth: selected ? 2 : 1))
         .allowsHitTesting(false)

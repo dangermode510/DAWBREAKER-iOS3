@@ -13,7 +13,8 @@ enum TimeStretch {
     enum Failure: Error { case unreadable, renderFailed(String) }
 
     /// `rate` > 1 plays faster (shorter file), < 1 slower. Returns the new file's length.
-    static func render(_ source: URL, to destination: URL, rate: Double) throws -> (frames: Int64, sampleRate: Double, channels: Int) {
+    static func render(_ source: URL, to destination: URL, rate: Double,
+                       progress: ((Double) -> Void)? = nil) throws -> (frames: Int64, sampleRate: Double, channels: Int) {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: source) } catch { throw Failure.unreadable }
         let format = file.processingFormat
@@ -78,6 +79,7 @@ enum TimeStretch {
                 buffer.frameLength = AVAudioFrameCount(frames)
                 do { try output.write(from: buffer) } catch { throw Failure.renderFailed(error.localizedDescription) }
                 written += frames
+                progress?(Double(written) / Double(max(wanted, 1)))
             case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
                 stalls += 1
                 if stalls > 1000 { throw Failure.renderFailed("render stalled") }

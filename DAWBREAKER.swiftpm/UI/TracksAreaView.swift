@@ -999,6 +999,13 @@ private struct RegionView: View {
                 if isSelected {
                     handle.offset(x: w - 10, y: 0)
                 }
+                // A region-menu job on this clip (Tempo Detect, Pitch Detection, Stem
+                // Separation, MIDI Extraction…): its progress bar, inside the region's bottom edge.
+                if let job = session.regionProgress(for: region) {
+                    ClipProgressBar(progress: job, width: w)
+                        .padding(.horizontal, 3).padding(.bottom, 3)
+                        .frame(width: w, height: h, alignment: .bottom)
+                }
             }
             .overlay(alignment: .topLeading) { fades(height: h) }
             .overlay(alignment: .topLeading) { cutLine(height: h) }
@@ -1010,6 +1017,10 @@ private struct RegionView: View {
             }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
             .frame(width: w, height: h)
+            // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu. Set
+            // before the offset so the menu's area sits where the region is drawn (after it, the
+            // area stayed at the lane's left edge and the lane's menu opened instead).
+            .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
             .offset(x: x + dragDX + follow.width, y: dragDY + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero ? 0 : 10)
             .gesture(regionDrag(height: h))
@@ -1027,8 +1038,6 @@ private struct RegionView: View {
                     session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + e.location.x) / CGFloat(pointsPerBeat)))
                 } else if session.trackTool == .text { onRename(region) }
             })
-            // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu.
-            .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
         }
     }
 
@@ -1503,34 +1512,8 @@ private struct RegionMenu: View {
             Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
         }
         if region.kind == .audio {
-            // Tempo and key of the imported audio (Model/ClipAnalysis.swift).
             Divider()
-            Button { session.runClipAction(.matchTrackTempo, regionID: region.id, trackID: track.id) } label: {
-                Label("Match Track Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "metronome")
-            }
-            .disabled(!session.project.settings.flexMode.flexOn)      // Settings › Project › Flex › Flex Off
-            Button { session.runClipAction(.trackMatch, regionID: region.id, trackID: track.id) } label: {
-                Label("Track Match (Project Tempo to Audio)", systemImage: "arrow.left.arrow.right")
-            }
-            Button { session.runClipAction(.keyDetect, regionID: region.id, trackID: track.id) } label: {
-                Label("Key Detect", systemImage: "music.note")
-            }
-            Button { session.runClipAction(.detectAndMatch, regionID: region.id, trackID: track.id) } label: {
-                Label("Detect and Match (Project Key + Scale Lock)", systemImage: "lock")
-            }
-            // Audio › audio-to-MIDI and stems (Model/AudioExtraction.swift). For a dense mix,
-            // separate the stems first, then extract from the one you want.
-            Menu {
-                Button { session.extractNotes(regionID: region.id, trackID: track.id) } label: {
-                    Label("Extract Notes", systemImage: "pianokeys")
-                }
-                Button { session.extractDrums(regionID: region.id, trackID: track.id) } label: {
-                    Label("Extract Drums", systemImage: "circle.grid.2x2")
-                }
-                Button { session.separateStems(regionID: region.id, trackID: track.id) } label: {
-                    Label("Stem Separation", systemImage: "square.3.layers.3d")
-                }
-            } label: { Label("Audio", systemImage: "waveform") }
+            AudioAnalysisMenuItems(regionID: region.id, trackID: track.id)
         }
         Divider()
         Menu("Edit") {

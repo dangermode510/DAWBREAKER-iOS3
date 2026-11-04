@@ -5,6 +5,22 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Audio region menu: Tempo Detect, Pitch Detection, Stem Separation, MIDI Extraction (2026-11-04, Tyrone)
+
+- Tyrone: "what happened to the tempo detect and the pitch detection and the stem separation and the midi extraction, these must be in the context menu when you right click on the actual audio note".
+- **What happened:** nothing was deleted. Key Detect, Match Track Tempo, Track Match, Detect and Match (9957ba1) and Extract Notes / Extract Drums / Stem Separation (0cb455f) were all still in the region menu. When the app-drawn menus replaced the iOS ones (c5669b8), the region's menu area was measured **before its offset on the lane**, so it sat at the lane's left edge, not where the clip is drawn. Right-click / touch-and-hold on any clip not at the start of the song opened the lane's menu (Create Region…) instead, and the audio tools looked gone. Fixed: the area is now taken where the region is drawn (`UI/TracksAreaView.swift` › `RegionView`).
+- The audio region menu (Tracks area, and now also right-click / touch-and-hold on a region in the audio editor) has, in this order (`UI/AudioAnalysisMenu.swift`):
+  - **Tempo Detect** (new): labels the clip with its tempo; project and region stay as they are.
+  - **Pitch Detection** (new): YIN over the clip (first 2 min); the clear, pitched windows vote for their note. Labels the clip with its main note and tuning, e.g. `A2 +12¢`, and flashes the Hz. A drum loop or noise says "NO CLEAR PITCH". Meant for one voice or instrument (vocal, bass, lead, 808).
+  - Key Detect, Match Track Tempo, Track Match, Detect and Match (as before).
+  - **Stem Separation ›** All Stems (Vocals, Drums, Bass, Guitar, Other) · Vocals + Instrumental · Vocals Only · Drums Only · Bass Only · Guitar Only · Other Instruments Only. Each stem is its own audio clip on its own new track directly under the source, lined up with the region. All Stems and Vocals + Instrumental mute the original (they add back up to it); a single stem leaves it playing. **Guitar** is new: the separator now has five masks (`Engine/StemSeparator.swift`): guitar = the sustained, off-centre material from 80 Hz to 5 kHz. It is signal processing, not a trained model, so a guitar mixed dead centre goes with the vocals.
+  - **MIDI Extraction ›** Extract Notes (melody and chords) · Extract Drums (kick, snare, hats). The notes go into a new MIDI region on a new MIDI track directly under the audio track, same start and length as the clip.
+- **Progress on the clip** (`UI/ClipProgressBar.swift`): while any of these runs, a bar along the bottom inside the region shows the job's name (TEMPO DETECT, PITCH DETECTION, MATCH TRACK TEMPO, STEM SEPARATION, MIDI EXTRACTION…), a fill and the percent; a spinner while a step can't say how far it is. Match Track Tempo reports real progress from the time-stretch render; Stem Separation and MIDI Extraction from their passes; the detectors per step. The bar sits inside the region's frame and takes no taps (no overlay). The old "ANALYSING…" / "STEMS 35 %" text tags are gone from the label.
+- The audio editor's Functions menu also has Pitch Detection, Tempo › Tempo Detect and the same Stem Separation choices.
+- Old projects open unchanged (the clip's new `detectedPitch` is optional).
+- Self-tests (`Tests/AnalysisSelfTest.swift`): R TEMPO DETECT (label only, one undo), R PITCH DETECTION (A2 +20 cents reads A2 +20¢, noise reads nothing, label, undo), R REGION MENU, R CLIP PROGRESS (clip and region jobs, late reports ignored), R STEMS (five stems full length, Vocals + Instrumental two files, which choices mute the original), R CLIP DECODE.
+- Manual check: import a loop, put it at bar 5, right-click / touch-and-hold on it: the audio items appear (not Create Region). Run Tempo Detect, Pitch Detection on a bass or vocal, Stem Separation › All Stems and › Guitar Only, MIDI Extraction › Extract Notes: each shows the bar on the clip, then the label / new tracks right under it. Do the same on a region in the audio editor.
+
 ## Every knob is a virtual knob (2026-11-04, Tyrone)
 
 - Tyrone: "all knobs must be (Virtual Knob): a type of range control in which the available values are displayed on a circle (or a fragment of a circle)".

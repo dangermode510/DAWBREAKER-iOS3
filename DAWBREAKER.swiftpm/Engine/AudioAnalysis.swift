@@ -140,6 +140,32 @@ enum AudioAnalysis {
         return Pitch(hz: hz, midi: nearest, cents: (exact - Double(nearest)) * 100, clarity: Double(max(0, 1 - cmnd[best])))
     }
 
+    /// Pitch Detection on a whole clip: YIN over 2048-sample windows (hop 1024), the voiced,
+    /// clear windows vote for their nearest note, the winner's median cents give its tuning.
+    /// Nil when too little of the clip is pitched (a drum loop, noise, silence).
+    static func dominantPitch(_ x: [Float], sampleRate: Double, window: Int = 2048, hop: Int = 1024,
+                              minClarity: Double = 0.8, progress: ((Double) -> Void)? = nil) -> Pitch? {
+        guard x.count >= window else { return nil }
+        let total = max(1, (x.count - window) / hop + 1)
+        var votes: [Int: [Double]] = [:]
+        var windows = 0, voiced = 0
+        var start = 0
+        while start + window <= x.count {
+            windows += 1
+            if let p = pitch(Array(x[start..<(start + window)]), sampleRate: sampleRate), p.clarity >= minClarity {
+                voiced += 1
+                votes[p.midi, default: []].append(p.cents)
+            }
+            start += hop
+            if windows % 64 == 0 { progress?(Double(windows) / Double(total)) }
+        }
+        guard voiced >= 3, Double(voiced) / Double(max(windows, 1)) >= 0.15,
+              let best = votes.max(by: { $0.value.count != $1.value.count ? $0.value.count < $1.value.count : $0.key > $1.key }) else { return nil }
+        let cents = best.value.sorted()[best.value.count / 2]
+        let hz = 440 * pow(2, (Double(best.key) + cents / 100 - 69) / 12)
+        return Pitch(hz: hz, midi: best.key, cents: cents, clarity: Double(best.value.count) / Double(voiced))
+    }
+
     // MARK: Tempo
 
     static let onsetFFT = 1024

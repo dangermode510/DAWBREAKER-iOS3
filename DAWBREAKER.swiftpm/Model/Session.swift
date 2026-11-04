@@ -447,6 +447,11 @@ final class Session: ObservableObject {
     @Published var analyzingClipIDs: Set<UUID> = []
     /// Region menu › Audio jobs in progress, by region: "STEMS 35 %" (Model/AudioExtraction.swift).
     @Published var regionJobStatus: [UUID: String] = [:]
+    /// How far each of those region jobs is, 0 … 1 (drawn as the bar on the clip).
+    @Published var regionJobFraction: [UUID: Double] = [:]
+    /// Region menu analysis running on a clip (Tempo Detect, Pitch Detection, Key Detect,
+    /// Match Track Tempo…): its name and how far it is (UI/ClipProgressBar.swift).
+    @Published var clipJobs: [UUID: ClipJob] = [:]
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     @Published var trackTool: TrackTool = .pointer

@@ -21,13 +21,15 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/AUv3Host.swift` | Loads an AUv3 and drives its render block from our graph; `AUv3EffectProcessor` for rack slots. |
 | `Engine/PluginRegistry.swift` | Scans the AUv3s installed on the iPad, grouped by company. |
 | `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block; ports switched off in Settings, articulation remote keys, clock messages to the follower. |
-| `Engine/AudioAnalysis.swift` | Pitch (YIN), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
+| `Engine/AudioAnalysis.swift` | Pitch (YIN, plus a clip's main note for Pitch Detection), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
 | `Engine/LiveInputAnalyzer.swift` | Live note / cents / tempo of the incoming audio: input-callback tap → background queue → Inspector readout. |
 | `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file, for Match Track Tempo. |
 | `Engine/AudioToMIDI.swift` | Extract Notes (polyphonic) and Extract Drums (onsets → GM kick/snare/hats). |
-| `Engine/StemSeparator.swift` | Drums / bass / vocals / other split, streamed to four WAVs. |
+| `Engine/StemSeparator.swift` | Vocals / drums / bass / guitar / other split, streamed to one WAV per chosen output (a stem, or a sum such as Instrumental). |
 | `Model/AudioExtraction.swift` | Region menu › Audio: runs those in the background, places the new tracks, shows progress. |
-| `Model/ClipAnalysis.swift` | Region menu: Match Track Tempo, Track Match, Key Detect, Detect and Match. |
+| `Model/ClipAnalysis.swift` | Region menu: Tempo Detect, Pitch Detection, Key Detect, Match Track Tempo, Track Match, Detect and Match; the progress state the clip's bar shows (`regionProgress`). |
+| `UI/AudioAnalysisMenu.swift` | The audio region menu items (Tracks area and audio editor): the detectors, tempo matching, Stem Separation's choices, MIDI Extraction. |
+| `UI/ClipProgressBar.swift` | The progress bar drawn inside a region while one of those jobs runs. |
 | `Model/RegionSelection.swift` | Tracks area drag-select (the Pointer's rubber band) and the multi-region edits it enables: group move / ⌥-copy / trim, Cut / Copy / Paste / Delete of the selection. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |

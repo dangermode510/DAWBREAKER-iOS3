@@ -164,6 +164,20 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
 
 /// An imported audio file. The samples live in Documents/Audio/<id>.<ext>; the engine
 /// loads them into memory at the engine's sample rate when the project is applied.
+/// Region menu › Pitch Detection: the note a clip mostly sits on (YIN over the whole clip)
+/// and its tuning against equal temperament.
+struct DetectedPitch: Codable, Equatable {
+    var midi: Int
+    /// -50 … +50 from that note.
+    var cents: Double
+    var hz: Double
+    /// "A2 +12¢" (cents left out when within ±1).
+    var label: String {
+        let c = Int(cents.rounded())
+        return AudioAnalysis.noteName(midi) + (abs(c) <= 1 ? "" : (c > 0 ? " +\(c)¢" : " \(c)¢"))
+    }
+}
+
 struct AudioClip: Codable, Equatable, Identifiable {
     var id: UUID = UUID()
     var name: String
@@ -175,6 +189,8 @@ struct AudioClip: Codable, Equatable, Identifiable {
     /// decode without them.
     var detectedTempo: Double? = nil
     var detectedKey: MusicalKey? = nil
+    /// Pitch Detection: the clip's main note and how far it sits from it (nil until detected).
+    var detectedPitch: DetectedPitch? = nil
     /// Match Track Tempo: the clip this one was time-stretched from.
     var stretchedFrom: UUID? = nil
 

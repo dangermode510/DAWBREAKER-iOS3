@@ -100,12 +100,63 @@ import Foundation
               "R DETECT AND MATCH: project key must become F minor with Scale Lock on")
         check(MusicScale.snap(66, mask: s.project.key.mask) != 66, "R DETECT AND MATCH: Scale Lock must fold F# (not in F minor) into the key")
 
+        // Tempo Detect: the clip is labelled, the project and region stay put; one undo.
+        let before = s.project.tempo
+        s.applyTempo(97.04, clipID: clip.id)
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedTempo == 97 && s.project.tempo == before
+              && s.project.track(track.id)?.region(region.id)?.lengthBeats == 8,
+              "R TEMPO DETECT: the clip must be labelled 97 BPM and the project tempo and region left alone")
+        check(s.analysisLabel(for: region)?.contains(Session.tempoText(97)) == true, "R TEMPO DETECT: the region must show its tempo (got \(s.analysisLabel(for: region) ?? "nil"))")
+        s.undo()
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedTempo == nil, "R TEMPO DETECT: one undo must take the label off")
+
+        // Pitch Detection: a sawtooth-ish A2 played 20 cents sharp reads "A2 +20¢"; noise reads nothing.
+        let sharpA2 = 110 * pow(2, 20.0 / 1200)
+        var a2Tone = [Float](repeating: 0, count: Int(3 * 22050.0))
+        for i in a2Tone.indices {
+            let t = Double(i) / 22050
+            var v = 0.0
+            for h in 1...4 { v += sin(2 * .pi * sharpA2 * Double(h) * t) / Double(h) }
+            a2Tone[i] = Float(v * 0.2)
+        }
+        let p = AudioAnalysis.dominantPitch(a2Tone, sampleRate: 22050)
+        check(p?.midi == 45 && abs((p?.cents ?? 0) - 20) < 4, "R PITCH DETECTION: A2 +20 cents must read A2 about +20¢ (got \(p.map { "\($0.noteName) \($0.cents)" } ?? "nil"))")
+        var hissSeed: UInt32 = 99
+        let hiss = (0..<Int(2 * 22050.0)).map { _ -> Float in hissSeed = hissSeed &* 1664525 &+ 1013904223; return Float(Int32(bitPattern: hissSeed)) / Float(Int32.max) * 0.3 }
+        check(AudioAnalysis.dominantPitch(hiss, sampleRate: 22050) == nil, "R PITCH DETECTION: noise must give no pitch")
+        let detected = DetectedPitch(midi: 45, cents: 20, hz: sharpA2)
+        check(detected.label == "A2 +20¢" && DetectedPitch(midi: 60, cents: -0.4, hz: 261.6).label == "C4", "R PITCH DETECTION: label must read A2 +20¢ / C4 (got \(detected.label))")
+        s.applyPitch(detected, clipID: clip.id)
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedPitch == detected && s.analysisLabel(for: region)?.contains("A2 +20¢") == true,
+              "R PITCH DETECTION: the clip must keep its pitch and the region show it (got \(s.analysisLabel(for: region) ?? "nil"))")
+        s.undo()
+        check(s.project.audioClips.first { $0.id == clip.id }?.detectedPitch == nil, "R PITCH DETECTION: one undo must take the label off")
+        let names: [Session.ClipAction] = [.tempoDetect, .pitchDetect]
+        check(names.map(\.rawValue) == ["Tempo Detect", "Pitch Detection"], "R REGION MENU: Tempo Detect and Pitch Detection must be region actions")
+
+        // Progress on the clip: a clip job (Tempo Detect…) and a region job (Stem Separation…).
+        check(s.regionProgress(for: region) == nil, "R CLIP PROGRESS: an idle region shows no bar")
+        s.clipJobs[clip.id] = ClipJob(title: "TEMPO DETECT", fraction: 0)
+        s.setClipJob(clip.id, fraction: 0.5)
+        check(s.regionProgress(for: region) == RegionProgress(title: "TEMPO DETECT", fraction: 0.5), "R CLIP PROGRESS: Tempo Detect must show its bar at 50 %")
+        s.clipJobs[clip.id] = nil
+        s.setClipJob(clip.id, fraction: 0.9)
+        check(s.clipJobs[clip.id] == nil && s.regionProgress(for: region) == nil, "R CLIP PROGRESS: a late report after the job ended must not bring the bar back")
+        s.regionJobStatus[region.id] = "\(Session.ExtractionKind.stems.title) 35 %"
+        s.regionJobFraction[region.id] = 0.35
+        check(s.regionProgress(for: region) == RegionProgress(title: "STEM SEPARATION", fraction: 0.35), "R CLIP PROGRESS: Stem Separation must show its name and 35 % (got \(String(describing: s.regionProgress(for: region))))")
+        s.regionJobStatus[region.id] = nil; s.regionJobFraction[region.id] = nil
+        s.analyzingClipIDs.insert(clip.id)
+        check(s.regionProgress(for: region)?.fraction == nil && s.regionProgress(for: region) != nil, "R CLIP PROGRESS: other clip work shows a working bar")
+        s.analyzingClipIDs.remove(clip.id)
+        check(Session.ExtractionKind.notes.title == "MIDI EXTRACTION", "R CLIP PROGRESS: Extract Notes shows as MIDI EXTRACTION")
+
         extractionRegressions(check)
 
         // Old projects decode without the new clip fields.
         let old = #"{"id":"\#(UUID().uuidString)","name":"X","fileName":"x.wav","sampleRate":48000,"frames":10,"channels":2}"#
         let decoded = try? JSONDecoder().decode(AudioClip.self, from: Data(old.utf8))
-        check(decoded != nil && decoded?.detectedKey == nil && decoded?.detectedTempo == nil, "R CLIP DECODE: a clip saved before key/tempo detection must still open")
+        check(decoded != nil && decoded?.detectedKey == nil && decoded?.detectedTempo == nil && decoded?.detectedPitch == nil, "R CLIP DECODE: a clip saved before key/tempo detection must still open")
     }
 
     /// Extract Notes, Extract Drums, Stem Separation.
@@ -159,12 +210,24 @@ import Foundation
         let count = 30000
         let l = (0..<count).map { (i: Int) -> Float in Float(0.2 * sin(Double(i) * 0.05)) + (i % 6000 < 40 ? 0.5 : 0) }
         let r = l
-        let urls = (0..<4).map { folder.appendingPathComponent("stem\($0).wav") }
+        let urls = (0..<5).map { folder.appendingPathComponent("stem\($0).wav") }
         let ok = l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in
             StemSeparator.separate(left: lp.baseAddress!, right: rp.baseAddress!, count: count, sampleRate: 48000, to: urls)
         } }
         let lengths = urls.map { AudioClipStore.describe($0)?.frames ?? -1 }
-        check(ok && lengths.allSatisfy { $0 == Int64(count) }, "R STEMS: four stems, each exactly as long as the region (got \(lengths))")
+        check(ok && lengths.allSatisfy { $0 == Int64(count) }, "R STEMS: five stems (drums, bass, vocals, guitar, other), each exactly as long as the region (got \(lengths))")
+        check(StemSeparator.names == ["DRUMS", "BASS", "VOCALS", "GUITAR", "OTHER"], "R STEMS: the five stems must be drums, bass, vocals, guitar, other")
+        // Vocals + Instrumental: two files from the same masks.
+        let pair = (0..<2).map { folder.appendingPathComponent("pair\($0).wav") }
+        let pairOK = l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in
+            StemSeparator.separate(left: lp.baseAddress!, right: rp.baseAddress!, count: count, sampleRate: 48000,
+                                   outputs: Session.StemChoice.vocalsAndInstrumental.outputs, to: pair)
+        } }
+        check(pairOK && pair.allSatisfy { AudioClipStore.describe($0)?.frames == Int64(count) }, "R STEMS: Vocals + Instrumental must write two full-length files")
+        check(Session.StemChoice.allStems.outputs.count == 5 && Session.StemChoice.allStems.mutesOriginal
+              && Session.StemChoice.single(.guitar).outputs == [[.guitar]] && !Session.StemChoice.single(.vocals).mutesOriginal
+              && Session.StemChoice.vocalsAndInstrumental.names == ["VOCALS", "INSTRUMENTAL"],
+              "R STEMS: the Stem Separation choices must give the right outputs and mute the original only when they cover everything")
 
         // Placing: notes land on a new MIDI track under the source, in beats from the region start.
         let sf = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
