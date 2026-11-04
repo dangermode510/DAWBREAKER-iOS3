@@ -86,25 +86,22 @@ struct TracksAreaView: View {
                 iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
                 iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             Spacer()
             // Tool matrix: select · trim · loop · scissors · stretch
             HStack(spacing: 2) {
                 iconKey("rectangle.dashed", lit: session.trackTool == .pointer) { session.trackTool = .pointer }
                 Button { session.trackTool = .pointer } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "arrow.left.and.right.square").font(.system(size: 14, weight: .semibold))
-                        Text("Trim").font(.system(size: 14, weight: .medium))
+                    GlyphKey(lit: session.trackTool == .pointer, width: 62, height: TracksAreaView.toolbarHeight) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.left.and.right.square").font(.system(size: 13, weight: .regular))
+                            Text("Trim").font(.system(size: 12, weight: .medium))
+                        }
                     }
-                    .foregroundStyle(session.trackTool == .pointer ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                    .padding(.horizontal, 12).frame(height: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(session.trackTool == .pointer ? Hardware.accent : Color.clear))
                 }.buttonStyle(.plain)
                 iconKey("arrow.triangle.2.circlepath", lit: session.trackTool == .loop) { session.trackTool = .loop }
                 iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
                 iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.flash("STRETCH (FLEX TIME) — NOT BUILT YET (MILESTONE 4)") }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
             iconKey("textformat", lit: session.trackTool == .text) { session.trackTool = .text }
             Menu {
                 Button("Import audio file…") { showImporter = true }
@@ -121,8 +118,7 @@ struct TracksAreaView: View {
                     }
                 }
             } label: {
-                Image(systemName: "doc.on.doc").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 40, height: 32).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
+                GlyphKey(icon: "doc.on.doc", lit: false, width: 34, height: TracksAreaView.toolbarHeight, iconSize: 13)
             }
             Spacer()
             // Snap
@@ -134,10 +130,10 @@ struct TracksAreaView: View {
                 // Line (the default) reads out what the zoom has made it, live while you pinch
                 // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Logic's Smart snap).
                 // Fixed width so the readout changing never shifts the keys beside it.
-                VStack(spacing: 1) {
-                    Text("Snap").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                VStack(spacing: 0) {
+                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     HStack(spacing: 3) {
-                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                        Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                             .lineLimit(1).minimumScaleFactor(0.8)
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
@@ -150,15 +146,18 @@ struct TracksAreaView: View {
             iconKey("ellipsis", lit: false) { session.flash("MORE — ZOOM: PINCH THE LANES; − / + KEYS: CMD − / CMD =") }
         }
         .padding(.horizontal, 10)
-        .frame(height: 44)
+        .frame(height: TracksAreaView.toolbarHeight)
         .background(BrushedMetal(dark: true))
     }
+
+    /// Slim edit bar (was 44 pt); its keys are bare glyphs, each the full bar height to touch.
+    static let toolbarHeight: CGFloat = 32
 
     private var snapLabel: String { session.arrangementSnapReadout }
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ConsoleKeyCap(icon: icon, lit: lit, tint: Hardware.accent, width: 40, height: 30, iconSize: 14)
+            GlyphKey(icon: icon, lit: lit, width: 34, height: TracksAreaView.toolbarHeight, iconSize: 13)
         }
         .buttonStyle(.plain)
     }

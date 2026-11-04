@@ -267,39 +267,39 @@ struct TransportCap: View {
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Slim (was 70 pt) so the windows above get the room; the wells stay wide and easy to hit.
-    static let height: CGFloat = 46
-    static let wellWidth: CGFloat = 58
-    static let wellHeight: CGFloat = 36
+    /// Slim (was 70, then 46 pt) so the windows above get the room. The keys are bare glyphs
+    /// (no tiles); each touch area is the full bar height and 46 pt wide.
+    static let height: CGFloat = 34
+    static let keyWidth: CGFloat = 46
+    static let iconSize: CGFloat = 16
 
     var body: some View {
         ZStack {
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 well("folder", lit: session.browserVisible, name: "Browser") { session.toggleBrowser() }
                 well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
                 well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph())) { session.toggleInspector() }
                 Spacer()
                 well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 4) {
                 well("pencil", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
                 well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins") { session.togglePluginArea() }
                 well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 10)
         .frame(height: ViewBar.height)
         .background(GraphitePanel())
     }
 
     private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            ZStack {
-                MetalWell(icon: custom == nil ? icon : "", lit: lit, size: ViewBar.wellWidth, height: ViewBar.wellHeight)
-                if let custom { custom.foregroundStyle(lit ? Hardware.accentInk : Hardware.textPrimary).scaleEffect(0.8) }
+            if let custom {
+                GlyphKey(lit: lit, width: ViewBar.keyWidth, height: ViewBar.height) { custom }
+            } else {
+                GlyphKey(icon: icon, lit: lit, width: ViewBar.keyWidth, height: ViewBar.height, iconSize: ViewBar.iconSize)
             }
-            // Slim well, finger-sized touch: the hit area reaches 5 pt above and below it.
-            .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
@@ -314,8 +314,8 @@ private struct SingleSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         ZStack {
-            Rectangle().frame(width: 2.5, height: 26)
-            RoundedRectangle(cornerRadius: 1.5).frame(width: 12, height: 7).offset(y: 2)
+            Rectangle().frame(width: 1.5, height: 16)
+            RoundedRectangle(cornerRadius: 1).frame(width: 8, height: 4.5).offset(y: 1)
         }
     }
 }
@@ -324,9 +324,9 @@ private struct SingleSliderGlyph: View {
 private struct TwoSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
-        VStack(spacing: 7) {
-            ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: 6) }
-            ZStack { Rectangle().frame(width: 28, height: 2.5); RoundedRectangle(cornerRadius: 1.5).frame(width: 7, height: 10).offset(x: -6) }
+        VStack(spacing: 4) {
+            ZStack { Rectangle().frame(width: 18, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4.5, height: 7).offset(x: 4) }
+            ZStack { Rectangle().frame(width: 18, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4.5, height: 7).offset(x: -4) }
         }
     }
 }

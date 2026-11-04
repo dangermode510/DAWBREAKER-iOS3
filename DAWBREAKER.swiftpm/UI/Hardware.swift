@@ -612,6 +612,38 @@ struct ConsoleKeyCap: View {
     }
 }
 
+/// A bare glyph key (Tyrone, 2026-11-04: "make them look like glyphs"): no tile, no border.
+/// Off it is the plain text colour; on, the glyph itself turns the accent and a 2 pt accent bar
+/// sits under it. The touch area is the whole (invisible) frame, which stays inside its bar.
+struct GlyphKey<Glyph: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var lit: Bool
+    var tint: Color? = nil
+    var width: CGFloat = 36
+    var height: CGFloat = 32
+    @ViewBuilder var glyph: () -> Glyph
+    var body: some View {
+        let on = tint ?? paletteWatch.accent
+        ZStack(alignment: .bottom) {
+            glyph()
+                .foregroundStyle(lit ? on : Hardware.textPrimary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Capsule().fill(lit ? on : Color.clear).frame(width: 14, height: 2).padding(.bottom, 2)
+        }
+        .frame(width: width, height: height)
+        .contentShape(Rectangle())
+    }
+}
+
+extension GlyphKey where Glyph == AnyView {
+    /// An SF Symbol glyph key.
+    init(icon: String, lit: Bool, tint: Color? = nil, width: CGFloat = 36, height: CGFloat = 32, iconSize: CGFloat = 14) {
+        self.init(lit: lit, tint: tint, width: width, height: height) {
+            AnyView(Image(systemName: icon).font(.system(size: iconSize, weight: lit ? .semibold : .regular)))
+        }
+    }
+}
+
 /// Backlit LCD glass: warm amber phosphor on dark glass with an inner shadow and a faint scanline.
 struct LCDGlass<Content: View>: View {
     @PaletteWatch() private var paletteWatch: ColorPalette

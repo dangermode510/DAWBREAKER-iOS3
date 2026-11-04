@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Window buttons and edit-bar icons: much smaller, bare glyphs (2026-11-04, Tyrone)
+
+- Tyrone: "i need the icons for the windows to be waaaay smaller, why are the so huge" and "i dont like the flat square look, make them look like glyphs".
+- **Bottom window bar** (Browser, Fader, Inspector, Editors, Plug-ins, Mixer, Play Surfaces): the square tiles are gone. Each button is now a bare 16 pt glyph (was a 58 × 36 tile with a 23 pt icon). The bar is 34 pt tall (was 46, originally 70). The Fader and Inspector drawings were redrawn at the new size.
+- **Edit bar under the transport** (track list, regions, automation, select, Trim, loop, scissors, stretch, text, region menu, Follow, ⋯): bare 13 pt glyphs, no tiles and no grey group rails. The bar is 32 pt (was 44). Snap's label and readout went down to 9 / 12 pt to fit.
+- **On state:** the glyph itself turns the palette accent (a touch heavier) with a 2 pt accent line under it. Off is the plain text colour. New shared view `GlyphKey` in `UI/Hardware.swift`.
+- **Touch:** each key's touch area is its whole invisible frame, which is the full bar height (46 pt wide at the bottom, 34 pt in the edit bar). It never reaches past its bar, so there is no hidden overlay on the windows. This is below the 44 pt tall rule in DESIGN_RULES on purpose, because Tyrone asked for slimmer bars.
+- Self-test R GLYPH KEYS checks the bar heights and key width. Manual check: open each window from the bottom bar and pick each tool; the lit glyph turns the accent colour with the line under it. Not compiled here (no Xcode).
+
 ## Build fix: MIDI clock start position (2026-11-04)
 
 - Codemagic error (Tyrone): `Engine/MIDIClock.swift:115: cannot assign to value: 'startBeat' is a 'let' constant`. In `configure(…startBeat:…)` the parameter has the same name as the clock's `startBeat` property, so the assignment hit the parameter. It now writes `self.startBeat`, so the clock really starts from the requested beat. The rest of the file has no other assignment to a shadowed parameter. Not compiled here (no Xcode).
