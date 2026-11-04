@@ -106,9 +106,15 @@ final class EnsembleModule: ModuleBase {
         dryWetIsCorrelated: false, make: { EnsembleModule(descriptor: EnsembleModule.descriptor) })
     private let dl = DelayLine(), dr = DelayLine()
     private var lfo = LFO()
-    override func setup() { dl.prepare(maxSeconds: 0.06, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.06, sampleRate: sampleRate) }
+    /// Bucket-brigade ensembles band-limit their delayed voices (the BBD's clock filters):
+    /// the wet is darker than the dry, which is much of the classic ensemble sound.
+    private var bbd = DAWStereoBiquad()
+    override func setup() {
+        dl.prepare(maxSeconds: 0.06, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
+        bbd.set(.lowpass, frequency: min(9000, sampleRate * 0.45), q: 0.6, sampleRate: sampleRate)
+    }
     override func update() { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate) }
-    override func reset() { super.reset(); dl.reset(); dr.reset() }
+    override func reset() { super.reset(); dl.reset(); dr.reset(); bbd.reset() }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 100, depth = Float(sampleRate) * 0.006 * p(I.depth) / 100, voices = [2, 4, 6][step(I.voices)]
         let center = Float(sampleRate) * 0.012
@@ -122,7 +128,8 @@ final class EnsembleModule: ModuleBase {
                 if v % 2 == 0 { wl += dl.read(d); wr += dr.read(d * 1.07) } else { wr += dr.read(d); wl += dl.read(d * 1.07) }
             }
             let norm = 1 / Float(voices)
-            b.left[i] = lerp(b.left[i], wl * norm, mix); b.right[i] = lerp(b.right[i], wr * norm, mix)
+            wl = bbd.l.process(wl * norm); wr = bbd.r.process(wr * norm)
+            b.left[i] = lerp(b.left[i], wl, mix); b.right[i] = lerp(b.right[i], wr, mix)
         }
     }
 }
@@ -219,8 +226,10 @@ struct GrainShifter {
         if phase >= grain { phase -= grain } else if phase < 0 { phase += grain }
         let d1 = phase + 2, d2 = phase + 2 + grain / 2
         let a = line.read(d1 > grain ? d1 - grain : d1), c = line.read(d2 > grain ? d2 - grain : d2)
-        let w = Float(0.5 - 0.5 * cosf(2 * .pi * (phase / grain)))      // raised-cosine crossfade
-        return a * (1 - w) + c * w
+        // Raised-cosine crossfade. Each tap must be silent where its read point wraps (tap a
+        // at phase 0, tap c at half a grain), so a's weight is w and c's is 1 − w.
+        let w = Float(0.5 - 0.5 * cosf(2 * .pi * (phase / grain)))
+        return a * w + c * (1 - w)
     }
 }
 

@@ -110,19 +110,23 @@ final class TuneModule: ModuleBase {
     private var currentShift: Float = 0          // semitones, glides toward the target
     private var mask: UInt16 = 0
     private var coef: Float = 0
+    /// Samples since the last pitch decision. Kept between blocks: the engine's blocks are
+    /// often shorter than one 256-sample hop, so a counter reset every block never fired.
+    private var hopCounter = 0
     /// Set by the engine from the project's key (SONG KEY on).
     var songMask: UInt16 = 0
     override var latencySamples: Int { 1024 }
     override func setup() { tracker.prepare(sampleRate: sampleRate); shifter.prepare(sampleRate: sampleRate); shifterR.prepare(sampleRate: sampleRate) }
     override func update() {
         mask = on(I.followKey) && songMask != 0 ? songMask : MusicScale.all[min(step(I.scale), MusicScale.all.count - 1)].mask(root: step(I.root))
-        let hops = max(1.0, Double(p(I.speed)) / 1000 * sampleRate / 256)
-        coef = Float(exp(-1 / hops))
+        // SPEED 0 is hard tune: the note snaps at once (the robotic effect). Otherwise the
+        // correction glides over SPEED milliseconds.
+        let hops = Double(p(I.speed)) / 1000 * sampleRate / 256
+        coef = hops < 0.5 ? 0 : Float(exp(-1 / hops))
     }
-    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); currentShift = 0 }
+    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); currentShift = 0; hopCounter = 0 }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 100, amount = p(I.amount) / 100
-        var hopCounter = 0
         for i in 0..<b.frames {
             let mono = (b.left[i] + b.right[i]) * 0.5
             tracker.push(mono)

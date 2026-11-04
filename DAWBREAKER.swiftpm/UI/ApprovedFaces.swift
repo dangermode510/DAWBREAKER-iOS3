@@ -28,6 +28,9 @@ struct FaceKnob {
     /// A tempo SYNC key beside the knob (ECHO / TAPE ECHO TIME, MOTION RATE, FLANGE RATE). While
     /// the key is lit the knob keeps working, as on hardware delays: it picks the note value.
     var sync: FaceSync? = nil
+    /// Hardware detents (in the parameter's own units): the knob clicks between these values
+    /// only, like the stepped switches on a console bus compressor.
+    var detents: [Double]? = nil
 }
 
 enum FaceSync {
@@ -127,8 +130,10 @@ enum ApprovedFaces {
             lamps: [(FaceLayout.n(15, 588, 353, 915), "desk.gate.in"), (FaceLayout.n(15, 690, 353, 915), "desk.comp.in")])
 
         m["danger.glue"] = FaceLayout(image: "fxface_glue", size: CGSize(width: 281, height: 915),
-            knobs: [FaceKnob(id: "glue.threshold", x: 0.256, y: 0.402, r: 0.093), FaceKnob(id: "glue.ratio", x: 0.73, y: 0.402, r: 0.093, printed: 0.55),
-                    FaceKnob(id: "glue.attack", x: 0.256, y: 0.574, r: 0.093), FaceKnob(id: "glue.release", x: 0.73, y: 0.574, r: 0.093),
+            knobs: [FaceKnob(id: "glue.threshold", x: 0.256, y: 0.402, r: 0.093), FaceKnob(id: "glue.ratio", x: 0.73, y: 0.402, r: 0.093, printed: 0.55, detents: [1.5, 2, 4, 10]),
+                    // Stepped like the console bus compressor's rotary switches.
+                    FaceKnob(id: "glue.attack", x: 0.256, y: 0.574, r: 0.093, detents: [0.1, 0.3, 1, 3, 10, 30]),
+                    FaceKnob(id: "glue.release", x: 0.73, y: 0.574, r: 0.093, detents: [0.1, 0.3, 0.6, 1.2, 3]),
                     FaceKnob(id: "glue.schpf", x: 0.256, y: 0.745, r: 0.093, printed: 0.4), FaceKnob(id: "glue.makeup", x: 0.73, y: 0.745, r: 0.093, printed: 0.35),
                     FaceKnob(id: "glue.mix", x: 0.292, y: 0.903, r: 0.093)],
             buttons: [FaceButton(id: "glue.in", x: 0.744, y: 0.87, w: 0.164, h: 0.039, printedLit: true), FaceButton(id: "glue.auto", x: 0.744, y: 0.934, w: 0.164, h: 0.039)],
@@ -328,7 +333,8 @@ struct ApprovedFaceView: View {
                     .overlay(Text("FACE ART MISSING: \(name)").font(Hardware.label(9)).foregroundStyle(Hardware.amber))
             }
             ForEach(Array(layout.buttons.enumerated()), id: \.offset) { _, b in
-                FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id), size: size) { v in
+                FaceButtonView(button: b, spec: spec(b.id), live: session.live(instance: instanceID, parameter: b.id),
+                               image: ApprovedFaces.image(name), imageName: name, size: size) { v in
                     session.beginGesture(); session.setParameter(instance: instanceID, b.id, value: v); session.endGesture(label: b.id.rawValue)
                 }
             }
@@ -339,10 +345,11 @@ struct ApprovedFaceView: View {
             if let r = layout.ledColumn { FaceLEDColumn(rect: r, meter: meter, size: size) }
             if let r = layout.lcd { FaceLCD(rect: r, meter: meter, size: size) }
             ForEach(Array(layout.lamps.enumerated()), id: \.offset) { _, lamp in
-                FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: size)
+                FaceLamp(point: lamp.0, toggle: lamp.1.map { session.live(instance: instanceID, parameter: $0) }, meter: meter, size: size,
+                         image: ApprovedFaces.image(name), imageName: name)
             }
             ForEach(Array(layout.lfoLamps.enumerated()), id: \.offset) { _, point in
-                FaceLamp(point: point, toggle: nil, meter: meter, size: size, followsLFO: true)
+                FaceLamp(point: point, toggle: nil, meter: meter, size: size, image: ApprovedFaces.image(name), imageName: name, followsLFO: true)
             }
         }
         .frame(width: W, height: H)
@@ -406,6 +413,10 @@ private struct FaceKnobView: View {
         Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
             .mask(Circle().frame(width: r * 2, height: r * 2).position(c))
             .rotationEffect(.degrees(delta), anchor: UnitPoint(x: knob.x, y: knob.y))
+            // Motion: a stepped knob clicks into each detent with a little settle, always (finger,
+            // preset, undo, automation). A smooth knob follows the finger exactly, and glides with
+            // weight when something else moves it (double-tap to default, preset, undo, automation).
+            .animation(capMotion, value: delta)
             .allowsHitTesting(false)
         // The value: a small tag under the knob, a big one above it while it turns.
         KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: max(8, min(13, r * 0.42)))
@@ -418,6 +429,8 @@ private struct FaceKnobView: View {
                       onChange: { n in
                           if let count = stepSyncCount {
                               setSync(Double(1 + KnobTurn.step(n, count: count)))
+                          } else if let detents = knob.detents, !detents.isEmpty {
+                              set(FaceKnob.nearestDetent(detents, to: n, spec: spec))
                           } else if let order = stopOrder {
                               // A selector whose choices are printed out of value order (SCOPE's VIEW:
                               // LISSAJOUS · WAVE · SPECTRUM, left to right): the turn walks the
@@ -448,9 +461,28 @@ private struct FaceKnobView: View {
     /// Step indices in printed order (most anticlockwise first), when the stops say where each
     /// choice is printed and that isn't value order; nil otherwise.
     private var stopOrder: [Int]? { FaceKnob.printedOrder(knob, steps: spec.stepNames.count) }
+
+    /// Stepped knobs always click into place; smooth ones glide unless the finger is on them.
+    private var capMotion: Animation? { isStepped ? FaceMotion.detent : (turning ? nil : FaceMotion.glide) }
+    /// A selector, a synced note value or a detented knob: it moves in clicks.
+    private var isStepped: Bool { spec.unit == .steps || stepSyncCount != nil || knob.detents != nil }
+}
+
+/// The motion every face control shares.
+enum FaceMotion {
+    /// A detent: quick, with a small overshoot and settle, like a rotary switch's click.
+    static let detent = Animation.interpolatingSpring(stiffness: 520, damping: 19)
+    /// A smooth knob or fader moved by something other than the finger: a weighted glide.
+    static let glide = Animation.interpolatingSpring(stiffness: 170, damping: 22)
+    /// A toggle lever snapping over centre.
+    static let lever = Animation.interpolatingSpring(stiffness: 900, damping: 24)
 }
 
 extension FaceKnob {
+    /// The detent closest to a 0…1 knob position (compared on the knob's own travel).
+    static func nearestDetent(_ detents: [Double], to n: Double, spec: ParameterSpec) -> Double {
+        detents.min { abs(spec.normalized($0) - n) < abs(spec.normalized($1) - n) } ?? spec.denormalized(n)
+    }
     static func printedOrder(_ knob: FaceKnob, steps: Int) -> [Int]? {
         guard let stops = knob.stops, steps > 1, stops.count >= steps else { return nil }
         let order = (0..<steps).sorted { stops[$0] < stops[$1] }
@@ -482,7 +514,7 @@ private struct FaceToggleView: View {
                                      center: .center, startRadius: 0, endRadius: r))
                 .frame(width: r * 2, height: r * 2).position(c))
             .rotationEffect(.degrees(toggle.angles[index]), anchor: UnitPoint(x: toggle.x, y: toggle.y))
-            .animation(.easeOut(duration: 0.09), value: index)
+            .animation(FaceMotion.lever, value: index)
             .allowsHitTesting(false)
         // Touch: the circle itself (at least 44 pt), never past it.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2), height: max(44, r * 2)).position(c)
@@ -518,6 +550,7 @@ private struct FaceSliderView: View {
         Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
             .mask(Rectangle().frame(width: capRect.width, height: capRect.height).position(x: capRect.midX, y: capRect.midY))
             .offset(y: yNow - printed)
+            .animation(start == nil ? Optional(FaceMotion.glide) : nil, value: yNow)
             .allowsHitTesting(false)
         Rectangle().fill(Color.white.opacity(0.001)).frame(width: max(44, capRect.width * 1.6), height: (slider.y1 - slider.y0) * size.height + capRect.height)
             .position(x: capRect.midX, y: (slider.y0 + slider.y1) / 2 * size.height)
@@ -531,36 +564,61 @@ private struct FaceSliderView: View {
     }
 }
 
+/// A key on the face: the printed key travels in while it's held (cut out of the art and
+/// pushed in a little, as a real cap moves inside its bezel), and its lamp lights like a real
+/// one (FaceGlow) in the key's own printed colour.
 private struct FaceButtonView: View {
     let button: FaceButton
     let spec: ParameterSpec?
     @ObservedObject var live: ParameterLive
+    let image: UIImage?
+    let imageName: String
     let size: CGSize
     let set: (Double) -> Void
+    @State private var pressed = false
 
     var body: some View {
         let isStep = spec?.unit == .steps && button.onStep == nil
         let on = button.onStep != nil ? Int(live.value.rounded()) != 0 : (isStep ? Int(live.value.rounded()) == Int(button.value) : live.value >= 0.5)
         let rect = CGRect(x: (button.x - button.w / 2) * size.width, y: (button.y - button.h / 2) * size.height, width: button.w * size.width, height: button.h * size.height)
-        ZStack {
-            if on && !button.printedLit {
-                RoundedRectangle(cornerRadius: 3).fill(Hardware.amber.opacity(0.55)).blendMode(.screen)
-                RoundedRectangle(cornerRadius: 3).fill(Hardware.amber.opacity(0.35)).blur(radius: 5)
-            } else if !on && button.printedLit {
-                RoundedRectangle(cornerRadius: 3).fill(Color(red: 0.25, green: 0.25, blue: 0.25)).blendMode(.color)
-                RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.5)).blendMode(.multiply)
-            }
+        let corner = min(rect.width, rect.height) * 0.14
+        // Key travel: the printed cap, pushed in while the finger is down.
+        if let image {
+            Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+                .mask(RoundedRectangle(cornerRadius: corner, style: .continuous).frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY))
+                .scaleEffect(pressed ? 0.93 : 1, anchor: UnitPoint(x: button.x, y: button.y))
+                .brightness(pressed ? -0.1 : 0)
+                .opacity(pressed ? 1 : 0)
+                .animation(pressed ? Animation.easeOut(duration: 0.05) : Animation.spring(response: 0.16, dampingFraction: 0.55), value: pressed)
+                .allowsHitTesting(false)
         }
-        .frame(width: rect.width, height: rect.height)
-        .position(x: rect.midX, y: rect.midY)
-        .allowsHitTesting(false)
+        FaceGlow(on: on, tint: tint, size: rect.size, cornerRadius: corner, printedLit: button.printedLit)
+            .scaleEffect(pressed ? 0.93 : 1)
+            .animation(Animation.spring(response: 0.16, dampingFraction: 0.55), value: pressed)
+            .position(x: rect.midX, y: rect.midY)
         Rectangle().fill(Color.white.opacity(0.001))
             .frame(width: max(44, rect.width), height: max(44, rect.height))
             .position(x: rect.midX, y: rect.midY)
-            .onTapGesture {
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !pressed { pressed = true } }
+                .onEnded { g in
+                    pressed = false
+                    // A press that ends on the key switches it (slide off to cancel, like a real key).
+                    let slack = max(44, max(rect.width, rect.height))
+                    guard abs(g.translation.width) < slack, abs(g.translation.height) < slack else { return }
+                    if let step = button.onStep { set(on ? 0 : Double(step)) } else { set(isStep ? button.value : (on ? 0 : 1)) }
+                })
+            .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction {
                 if let step = button.onStep { set(on ? 0 : Double(step)) } else { set(isStep ? button.value : (on ? 0 : 1)) }
             }
-            .accessibilityElement().accessibilityLabel(spec?.label ?? button.id.rawValue).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// The key's lamp colour: what the art prints lit there, else incandescent amber.
+    private var tint: LampTint {
+        guard button.printedLit, let image else { return .amber }
+        let r = CGRect(x: button.x - button.w / 2, y: button.y - button.h / 2, width: button.w, height: button.h)
+        return ApprovedFaces.lampTint(image: image, key: "\(imageName)#\(button.id.rawValue)#\(button.x)#\(button.y)", rect: r) ?? .amber
     }
 }
 
@@ -683,20 +741,27 @@ private struct FaceLCD: View {
     }
 }
 
-/// A small LED: follows a toggle, or lights with signal when there is no toggle.
+/// A small LED: follows a toggle, or lights with signal when there is no toggle. It is the
+/// printed LED, lit like a real one in its printed colour (FaceGlow), dark when off.
 private struct FaceLamp: View {
     let point: CGPoint
     let toggle: ParameterLive?
     @ObservedObject var meter: ModuleMeter
     let size: CGSize
+    var image: UIImage? = nil
+    var imageName = ""
     /// Blinks with the module's LFO (readout > 0) instead of following signal.
     var followsLFO = false
     var body: some View {
         let lit = followsLFO ? meter.readout > 0 : (toggle.map { $0.value >= 0.5 } ?? (meter.outputDecibels > -50))
-        Circle().fill(lit ? Hardware.amber : Color(red: 0.2, green: 0.14, blue: 0.05))
-            .frame(width: size.width * 0.035, height: size.width * 0.035)
-            .shadow(color: lit ? Hardware.amber : .clear, radius: 4)
+        let d = size.width * 0.035
+        FaceGlow(on: lit, tint: tint, size: CGSize(width: d, height: d), cornerRadius: d / 2, printedLit: true)
             .position(x: point.x * size.width, y: point.y * size.height)
-            .allowsHitTesting(false)
+    }
+    private var tint: LampTint {
+        guard let image else { return .amber }
+        let rw = 0.03, rh = 0.03 * Double(size.width / max(1, size.height))
+        let r = CGRect(x: point.x - rw / 2, y: point.y - rh / 2, width: rw, height: rh)
+        return ApprovedFaces.lampTint(image: image, key: "\(imageName)#lamp#\(point.x)#\(point.y)", rect: r) ?? .amber
     }
 }

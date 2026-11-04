@@ -89,29 +89,44 @@ final class BrickModule: ModuleBase {
     private var gainEnv: Float = 1
     private var releaseCoef: Float = 0
     private var ceiling: Float = 1, gain: Float = 1
-    private var peakWindow: [Float] = []
+    // Look-ahead: the gain each sample needs, its minimum over the look-ahead window, then a
+    // moving average over the same length. The gain is already down when the peak arrives and
+    // it ramps there smoothly instead of stepping (a hardware brickwall's look-ahead attack),
+    // so limiting doesn't crackle. The final clamp only catches float rounding.
+    private var needWindow: [Float] = []
     private var pw = 0
+    private var box: [Float] = []
+    private var bw = 0
+    private var boxSum: Double = 0
     override func setup() {
-        lookahead = Int(sampleRate * 0.0015)
+        lookahead = max(8, Int(sampleRate * 0.0015))
         dl.prepare(maxSeconds: 0.01, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.01, sampleRate: sampleRate)
-        peakWindow = [Float](repeating: 0, count: lookahead + 1)
+        needWindow = [Float](repeating: 1, count: lookahead + 1)
+        box = [Float](repeating: 1, count: lookahead)
+        boxSum = Double(lookahead); pw = 0; bw = 0
     }
     override func update() {
         ceiling = dbToLin(p(I.ceiling)); gain = dbToLin(p(I.gain))
         releaseCoef = Float(exp(-1 / (Double(p(I.release)) / 1000 * sampleRate)))
     }
-    override func reset() { super.reset(); dl.reset(); dr.reset(); gainEnv = 1; for i in peakWindow.indices { peakWindow[i] = 0 } }
+    override func reset() {
+        super.reset(); dl.reset(); dr.reset(); gainEnv = 1
+        for i in needWindow.indices { needWindow[i] = 1 }
+        for i in box.indices { box[i] = 1 }
+        boxSum = Double(box.count); pw = 0; bw = 0
+    }
     override func render(_ b: StereoBlock) {
         var worst: Float = 0
-        let n = peakWindow.count
+        let n = needWindow.count, nb = box.count
+        guard n > 1, nb > 0 else { return }
         for i in 0..<b.frames {
             let l = b.left[i] * gain, r = b.right[i] * gain
             let pk = max(abs(l), abs(r))
-            peakWindow[pw] = pk; pw += 1; if pw >= n { pw = 0 }
-            // The gain needed for the loudest sample inside the lookahead window.
-            var m: Float = 0
-            for k in 0..<n where peakWindow[k] > m { m = peakWindow[k] }
-            let need = m > ceiling ? ceiling / m : 1
+            needWindow[pw] = pk > ceiling ? ceiling / pk : 1; pw += 1; if pw >= n { pw = 0 }
+            var m: Float = 1
+            for k in 0..<n where needWindow[k] < m { m = needWindow[k] }
+            boxSum += Double(m - box[bw]); box[bw] = m; bw += 1; if bw >= nb { bw = 0 }
+            let need = min(1, Float(boxSum / Double(nb)))
             if need < gainEnv { gainEnv = need } else { gainEnv = need + releaseCoef * (gainEnv - need) }
             dl.push(l); dr.push(r)
             let ol = dl.readInt(lookahead) * gainEnv, orr = dr.readInt(lookahead) * gainEnv
@@ -165,20 +180,24 @@ final class SilenceModule: ModuleBase {
         dryWetIsCorrelated: true, make: { SilenceModule(descriptor: SilenceModule.descriptor) })
     private var env = DAWEnvelopeFollower()
     private var g: Float = 0, holdLeft = 0, holdFrames = 0
-    private var aCoef: Float = 0, rCoef: Float = 0, thr: Float = 0, floorLin: Float = 0
+    private var aCoef: Float = 0, rCoef: Float = 0, thr: Float = 0, closeThr: Float = 0, floorLin: Float = 0
+    /// A hardware gate opens at THRESH and closes 4 dB under it (hysteresis), so a note
+    /// hovering at the threshold doesn't make it chatter.
+    private var isOpen = false
     override func update() {
         env.set(attack: 0.0002, release: 0.005, sampleRate: sampleRate)
         aCoef = Float(exp(-1 / (Double(p(I.attack)) / 1000 * sampleRate)))
         rCoef = Float(exp(-1 / (Double(p(I.release)) / 1000 * sampleRate)))
         holdFrames = Int(Double(p(I.hold)) / 1000 * sampleRate)
-        thr = dbToLin(p(I.threshold)); floorLin = dbToLin(p(I.range))
+        thr = dbToLin(p(I.threshold)); closeThr = dbToLin(p(I.threshold) - 4); floorLin = dbToLin(p(I.range))
     }
-    override func reset() { super.reset(); env.reset(); g = 0 }
+    override func reset() { super.reset(); env.reset(); g = 0; isOpen = false; holdLeft = 0 }
     override func render(_ b: StereoBlock) {
         var worst: Float = 0
         for i in 0..<b.frames {
             let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
-            let open = level > thr
+            if level > thr { isOpen = true } else if level < closeThr { isOpen = false }
+            let open = isOpen
             if open { holdLeft = holdFrames }
             let target: Float = (open || holdLeft > 0) ? 1 : floorLin
             if holdLeft > 0 { holdLeft -= 1 }

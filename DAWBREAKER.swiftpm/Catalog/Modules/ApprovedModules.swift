@@ -30,6 +30,9 @@ final class DeskModule: ModuleBase {
     private var hp = DAWStereoBiquad(), lp = DAWStereoBiquad(), hf = DAWStereoBiquad(), hmf = DAWStereoBiquad(), lmf = DAWStereoBiquad(), lf = DAWStereoBiquad()
     private var gateEnv = DAWEnvelopeFollower(), compEnv = DAWEnvelopeFollower()
     private var gateG: Float = 1, gateA: Float = 0, gateR: Float = 0
+    /// The console gate opens at THRESH, closes 4 dB under it and holds 20 ms first, so it
+    /// doesn't chatter on a decaying note (as the channel gates on a large-format desk).
+    private var gateOpen = false, gateHold = 0, gateHoldFrames = 0
     private var gc = GainComputer()
     private var trim: Float = 1, out: Float = 1
     override func update() {
@@ -41,14 +44,15 @@ final class DeskModule: ModuleBase {
         lf.set(.lowShelf, frequency: Double(p(I.lfF)), q: on(I.lfQ) ? 1.2 : 0.7, gainDB: Double(p(I.lfG)), sampleRate: sampleRate)
         gateEnv.set(attack: 0.0003, release: 0.01, sampleRate: sampleRate)
         gateA = Float(exp(-1 / (0.001 * sampleRate))); gateR = Float(exp(-1 / (0.08 * sampleRate)))
+        gateHoldFrames = Int(0.02 * sampleRate)
         compEnv.set(attack: Double(p(I.compA)) / 1000, release: Double(p(I.compR)) / 1000, sampleRate: sampleRate)
         gc.thresholdDB = p(I.compT); gc.ratio = p(I.compRatio); gc.kneeDB = 6
         trim = dbToLin(p(I.trim)); out = dbToLin(p(I.output)) * dbToLin(p(I.level))
     }
-    override func reset() { super.reset(); hp.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1 }
+    override func reset() { super.reset(); hp.reset(); lp.reset(); hf.reset(); hmf.reset(); lmf.reset(); lf.reset(); gateEnv.reset(); compEnv.reset(); gateG = 1; gateOpen = false; gateHold = 0 }
     override func render(_ b: StereoBlock) {
         let useHP = p(I.hpf) > 21, useLP = p(I.lpf) < 19900, gateOn = on(I.gateIn), compOn = on(I.compIn)
-        let thr = dbToLin(p(I.gateT)), floorG = dbToLin(-p(I.gateR))
+        let thr = dbToLin(p(I.gateT)), closeThr = dbToLin(p(I.gateT) - 4), floorG = dbToLin(-p(I.gateR))
         var worst: Float = 0
         for i in 0..<b.frames {
             var l = b.left[i] * trim, r = b.right[i] * trim
@@ -57,7 +61,9 @@ final class DeskModule: ModuleBase {
             l = lf.l.process(lmf.l.process(hmf.l.process(hf.l.process(l)))); r = lf.r.process(lmf.r.process(hmf.r.process(hf.r.process(r))))
             if gateOn {
                 let level = gateEnv.process(max(abs(l), abs(r)))
-                let target: Float = level > thr ? 1 : floorG
+                if level > thr { gateOpen = true; gateHold = gateHoldFrames } else if level < closeThr { gateOpen = false }
+                if gateHold > 0 { gateHold -= 1 }
+                let target: Float = (gateOpen || gateHold > 0) ? 1 : floorG
                 gateG = target > gateG ? target + gateA * (gateG - target) : target + gateR * (gateG - target)
                 l *= gateG; r *= gateG
                 worst = max(worst, -linToDb(gateG))
@@ -74,7 +80,11 @@ final class DeskModule: ModuleBase {
     }
 }
 
-// MARK: GLUE — bus compressor
+// MARK: GLUE — bus compressor (British console bus compressor style)
+//
+// RMS-sensing VCA bus compressor. AUTO is the console's program-dependent release: short
+// (~0.1 s) after a transient, stretching toward ~1.2 s while the mix is held down for a
+// while, so drums breathe and sustained passages don't pump.
 
 final class GlueModule: ModuleBase {
     enum I { static let threshold = 0, ratio = 1, attack = 2, release = 3, scHPF = 4, makeup = 5, mix = 6, inSw = 7, auto = 8 }
@@ -86,27 +96,41 @@ final class GlueModule: ModuleBase {
                      .hz("glue.schpf", "SC HPF", 20, 250, 20), .db("glue.makeup", "MAKEUP", -12, 24, 0), .pct("glue.mix", "MIX", 100),
                      .toggle("glue.in", label: "IN", defaultOn: true), .toggle("glue.auto", label: "AUTO", defaultOn: true)],
         dryWetIsCorrelated: true, make: { GlueModule(descriptor: GlueModule.descriptor) })
-    private var envFast = DAWEnvelopeFollower(), envSlow = DAWEnvelopeFollower()
+    private var envFast = DAWEnvelopeFollower()
+    private var autoSq: Float = 0, autoMemory: Float = 0, autoAttack: Float = 0, memCharge: Float = 0, memRest: Float = 0
+    private var lastGR: Float = 0
     private var sc = DAWStereoBiquad()
     private var gc = GainComputer()
     override func update() {
         envFast.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)), sampleRate: sampleRate)
-        envSlow.set(attack: Double(p(I.attack)) / 1000, release: 2.5, sampleRate: sampleRate)
+        autoAttack = Float(exp(-1 / (max(0.00005, Double(p(I.attack)) / 1000) * sampleRate)))
+        memCharge = Float(exp(-1 / (1.5 * sampleRate))); memRest = Float(exp(-1 / (3.0 * sampleRate)))
         sc.set(.highpass, frequency: Double(p(I.scHPF)), q: 0.707, sampleRate: sampleRate)
         gc.thresholdDB = p(I.threshold); gc.ratio = max(1, p(I.ratio)); gc.kneeDB = 8; gc.makeupLin = dbToLin(p(I.makeup))
     }
-    override func reset() { super.reset(); envFast.reset(); envSlow.reset(); sc.reset() }
+    override func reset() { super.reset(); envFast.reset(); sc.reset(); autoSq = 0; autoMemory = 0; lastGR = 0 }
     override func render(_ b: StereoBlock) {
         guard on(I.inSw) else { gainReductionDB = 0; return }
         var worst: Float = 0
         let mix = p(I.mix) / 100, auto = on(I.auto), useSC = p(I.scHPF) > 21
+        // AUTO release for this block: 0.1 s fresh, up to 1.2 s after sustained reduction.
+        let autoRelease = Float(exp(-1 / ((0.1 + 1.1 * Double(autoMemory)) * sampleRate)))
         for i in 0..<b.frames {
             var dl = b.left[i], dr = b.right[i]
             if useSC { dl = sc.l.process(dl); dr = sc.r.process(dr) }
             let x = max(abs(dl), abs(dr))
-            var level = envFast.processSquared(x)
-            if auto { level = max(level, envSlow.processSquared(x)) }
+            let level: Float
+            if auto {
+                let sq = x * x
+                autoSq = sq > autoSq ? sq + autoAttack * (autoSq - sq) : sq + autoRelease * (autoSq - sq)
+                level = sqrtf(max(autoSq, 0))
+                let drive = min(1, lastGR / 4)
+                autoMemory = drive > autoMemory ? drive + memCharge * (autoMemory - drive) : memRest * autoMemory
+            } else {
+                level = envFast.processSquared(x)
+            }
             let g = gc.gainDB(forLevelDB: linToDb(level))
+            lastGR = -g
             if -g > worst { worst = -g }
             let lin = dbToLin(g) * gc.makeupLin
             b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
@@ -282,7 +306,11 @@ final class SculptModule: ModuleBase {
     }
 }
 
-// MARK: PRESS — VCA compressor
+// MARK: PRESS — VCA compressor (dbx 160 style)
+//
+// A VCA compressor of the 160 school: a true-RMS detector (it reacts to loudness, not
+// peaks, so it pumps less and grabs bass evenly), a wide "over-easy" soft knee, and fast,
+// clean VCA gain. ATTACK / RELEASE set the RMS detector's times.
 
 final class PressModule: ModuleBase {
     enum I { static let input = 0, output = 1, attack = 2, release = 3, ratio = 4, mix = 5 }
@@ -298,7 +326,7 @@ final class PressModule: ModuleBase {
     private var inG: Float = 1, outG: Float = 1
     override func update() {
         env.set(attack: Double(p(I.attack)) / 1000, release: Double(p(I.release)) / 1000, sampleRate: sampleRate)
-        gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 6
+        gc.thresholdDB = -18; gc.ratio = [2, 4, 8, 12][step(I.ratio)]; gc.kneeDB = 10
         inG = dbToLin(p(I.input)); outG = dbToLin(p(I.output))
     }
     override func reset() { super.reset(); env.reset() }
@@ -307,7 +335,9 @@ final class PressModule: ModuleBase {
         let mix = p(I.mix) / 100
         for i in 0..<b.frames {
             let l = b.left[i] * inG, r = b.right[i] * inG
-            let level = env.process(max(abs(l), abs(r)))
+            // True RMS of the stereo pair (mean square, square-rooted; +3 dB so a sine's RMS
+            // reads like its peak on the threshold scale).
+            let level = env.processSquared(sqrtf((l * l + r * r) * 0.5) * 1.414)
             let g = gc.gainDB(forLevelDB: linToDb(level))
             if -g > worst { worst = -g }
             let lin = dbToLin(g) * outG
@@ -682,26 +712,40 @@ final class SweepModule: ModuleBase {
         parameters: [.num("sweep.rate", "RATE", 0.1, 10, 0.5), .num("sweep.depth", "DEPTH", 0, 10, 7), .num("sweep.feedback", "FEEDBACK", 0, 10, 3),
                      .steps("sweep.stages", label: "STAGES", names: ["4", "8", "12"], defaultIndex: 1), .num("sweep.mix", "MIX", 0, 10, 5)],
         dryWetIsCorrelated: true, make: { SweepModule(descriptor: SweepModule.descriptor) })
-    private var apL = [DAWBiquad](repeating: DAWBiquad(), count: 12), apR = [DAWBiquad](repeating: DAWBiquad(), count: 12)
+    // First-order all-pass stages, as in the classic stomp-box and studio phasers: every two
+    // stages make one notch (4 stages = 2 notches, 8 = 4, 12 = 6). The LFO sweeps the
+    // stages' corner exponentially, like a phaser's JFET / LDR control.
+    private var zL = [Float](repeating: 0, count: 12), zR = [Float](repeating: 0, count: 12)
+    private var apCoef: Float = 0
     private var lfo = LFO()
     private var fbL: Float = 0, fbR: Float = 0
     private var counter = 0
     private(set) var lfoValue: Float = 0
     override func update() { lfo.set(rateHz: Double(p(I.rate)), sampleRate: sampleRate) }
-    override func reset() { super.reset(); for i in 0..<12 { apL[i].reset(); apR[i].reset() }; fbL = 0; fbR = 0 }
+    override func reset() { super.reset(); for i in 0..<12 { zL[i] = 0; zR[i] = 0 }; fbL = 0; fbR = 0 }
+    /// First-order all-pass coefficient for a corner at `hz`.
+    @inline(__always) static func allpassCoef(hz: Double, sampleRate: Double) -> Float {
+        let t = tan(Double.pi * min(hz, sampleRate * 0.45) / sampleRate)
+        return Float((t - 1) / (t + 1))
+    }
     override func render(_ b: StereoBlock) {
         let stages = [4, 8, 12][step(I.stages)], mix = p(I.mix) / 10, fb = p(I.feedback) / 10 * 0.9, depth = Double(p(I.depth)) / 10
         for i in 0..<b.frames {
             let m = Double(lfo.next())
             counter += 1
-            if counter >= 8 {
+            if counter >= 8 || i == 0 {
                 counter = 0
-                let f = 800 * pow(4, m * depth)
-                for k in 0..<stages { let fk = f * (1 + Double(k) * 0.08); apL[k].set(.allpass, frequency: fk, q: 0.5, sampleRate: sampleRate); apR[k].set(.allpass, frequency: fk, q: 0.5, sampleRate: sampleRate) }
+                // Sweep 200 Hz … 3.2 kHz at full depth, centred on 800 Hz.
+                apCoef = SweepModule.allpassCoef(hz: 800 * pow(4, m * depth), sampleRate: sampleRate)
                 lfoValue = Float(m)
             }
             var l = b.left[i] + fbL * fb, r = b.right[i] + fbR * fb
-            for k in 0..<stages { l = apL[k].process(l); r = apR[k].process(r) }
+            let a = apCoef
+            for k in 0..<stages {
+                // y = a·x + z;  z = x − a·y   (first-order all-pass, transposed form)
+                let yl = a * l + zL[k]; zL[k] = l - a * yl; l = yl
+                let yr = a * r + zR[k]; zR[k] = r - a * yr; r = yr
+            }
             fbL = l; fbR = r
             b.left[i] = lerp(b.left[i], (b.left[i] + l) * 0.5, mix); b.right[i] = lerp(b.right[i], (b.right[i] + r) * 0.5, mix)
         }

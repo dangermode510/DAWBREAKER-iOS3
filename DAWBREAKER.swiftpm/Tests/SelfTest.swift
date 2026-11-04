@@ -309,6 +309,7 @@ enum SelfTest {
         settingsRegressions(check)
         tapeDeckRegressions(check)
         glowRegressions(check)
+        module500Regressions(check)
         faderDockScopeRegressions(check)
     }
 

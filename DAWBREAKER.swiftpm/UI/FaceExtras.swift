@@ -29,13 +29,14 @@ struct FaceExtraView: View {
         case .gateLamp(let c, let r):
             // Printed lamp is lit; closed = dim lens. Open needs real signal through and no
             // gate reduction; a 1 dB band keeps it from chattering at the threshold.
+            // Lit like a real LED in its printed green (FaceGlow): hot core, spill, dark when shut.
             let open = meter.outputDecibels > -75 && meter.gainReductionDecibels < 1
-            Circle().fill(Color.black.opacity(open ? 0 : 0.72))
-                .overlay(Circle().fill(Color(red: 0.05, green: 0.18, blue: 0.08).opacity(open ? 0 : 0.6)).blendMode(.color))
-                .frame(width: r * size.width * 2, height: r * size.width * 2)
+            let d = r * size.width * 2
+            let rh = r * 2 * size.width / max(1, size.height)
+            FaceGlow(on: open, tint: ApprovedFaces.lampTint(image: image, key: "gateLamp#\(c.x)#\(c.y)",
+                                                            rect: CGRect(x: c.x - r, y: c.y - rh / 2, width: r * 2, height: rh)) ?? LampTint(r: 0.35, g: 1, b: 0.45),
+                     size: CGSize(width: d, height: d), cornerRadius: d / 2, printedLit: true)
                 .position(p(c))
-                .animation(.easeOut(duration: 0.12), value: open)
-                .allowsHitTesting(false)
         case .steps(let points, let lit, let unlit, let s):
             stepsView(points: points, lit: lit, unlit: unlit, keySize: s * size.width)
         case .noteWindow(let r, let dark):
@@ -78,6 +79,10 @@ struct FaceExtraView: View {
                 .offset(x: dst.x - src.x, y: dst.y - src.y)
                 .brightness(on && i == step ? 0.18 : (on && step >= 0 ? -0.08 : 0))
                 .allowsHitTesting(false)
+            // The step playing now throws real light (the art's lit key is the lens).
+            FaceGlow(on: on && i == step, tint: .amber, size: CGSize(width: keySize * 0.8, height: keySize * 0.8),
+                     cornerRadius: keySize * 0.12, printedLit: false, intensity: 0.7)
+                .position(dst)
         }
     }
 
