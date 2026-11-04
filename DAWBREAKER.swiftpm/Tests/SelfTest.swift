@@ -330,6 +330,8 @@ enum SelfTest {
         check(ShellTopBarLCD.position(beats: 0, beatsPerBar: 4) == "001:01:000", "LCD: the start must read 001:01:000")
         check(ShellTopBarLCD.position(beats: 33.5, beatsPerBar: 4) == "009:02:480", "LCD: bar 9 beat 2 half must read 009:02:480")
         check(ShellTopBarLCD.position(beats: 3995.25, beatsPerBar: 4).count == 10, "LCD: a long song must keep the full 10-character position")
+        check(ShellTopBarLCD.time(seconds: 2.7) == "00:02" && ShellTopBarLCD.time(seconds: 754) == "12:34", "LCD: song time must read MM:SS")
+        check(ShellTopBarLCD.time(seconds: 3735) == "1:02:15" && ShellTopBarLCD.time(seconds: -1) == "00:00", "LCD: song time past an hour reads H:MM:SS, never negative")
     }
 
     /// MIDI player: a rebuilt plan mid-play must not replay notes behind the playhead

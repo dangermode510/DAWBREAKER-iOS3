@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Top-bar display: full position and song time, like Logic (2026-11-04, Tyrone)
+
+- Tyrone (screenshot, 2026-11-04): the display still showed "0…". That screenshot's top bar still has the old 52 pt key caps and the old DSP / COUNT IN widths, so the build on the iPad was made before the 2026-11-03 fix (commit 8527586) landed. Since then the position text can't be cut off: it is `fixedSize`, and the display is never squeezed.
+- "Full time", from Tyrone's Logic for iPad recording: the display now shows the song time beside the bars, as Logic does: BAR:BEAT:TICK (`009:02:480`), then MM:SS (`00:02`; H:MM:SS from an hour on), then the tempo slider (still a drag slider), then the metre over the key (`4/4` over `D MIN`), stacked like Logic's so the display stays narrow. Every text is one line at full width; nothing truncates, wraps or covers anything. No overlays added. 500-series plug-in faces untouched.
+- Self-test: `ShellTopBarLCD.time` gives `00:02`, `12:34`, `1:02:15` and never a negative time; the position checks stay. Manual check on the 12.9" iPad: play past bar 10 and past one minute; the position, time, BPM, 4/4 and key all show in full. Not compiled here (no Xcode).
+
 ## Window buttons and edit-bar icons: much smaller, bare glyphs (2026-11-04, Tyrone)
 
 - Tyrone: "i need the icons for the windows to be waaaay smaller, why are the so huge" and "i dont like the flat square look, make them look like glyphs".

@@ -93,28 +93,39 @@ struct TopBar: View {
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10)
                 divider
+                // The song time beside the bars, like Logic's display (00:02, 1:02:15 past an hour).
+                Text(lcdTime).font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .lineLimit(1).fixedSize()
+                    .padding(.horizontal, 8)
+                divider
                 // BPM: a horizontal slider right in the display. Drag left / right to slow down /
                 // speed up; tap it for the Tap to Tempo pop-up (Tyrone, 2026-11-03).
                 TempoSlider()
                     .padding(.horizontal, 6)
                 divider
-                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                    .lineLimit(1).fixedSize().padding(.horizontal, 8)
-                divider
-                Menu {
-                    ForEach(0..<12, id: \.self) { root in
-                        Menu(MusicalKey.noteNames[root]) {
-                            ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(root: root, scaleID: sc.id) } }
-                        }
-                    }
-                } label: {
-                    Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")").font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                // Metre over key, stacked like Logic's, so both stay whole in a narrow column.
+                VStack(spacing: 1) {
+                    Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
+                        .font(.system(size: 14, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                         .lineLimit(1).fixedSize()
-                }.padding(.horizontal, 8)
+                    Menu {
+                        ForEach(0..<12, id: \.self) { root in
+                            Menu(MusicalKey.noteNames[root]) {
+                                ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(root: root, scaleID: sc.id) } }
+                            }
+                        }
+                    } label: {
+                        Text("\(session.project.key.rootName) \(session.project.key.minor ? "MIN" : "MAJ")")
+                            .font(.system(size: 14, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                            .lineLimit(1).fixedSize()
+                    }
+                    .accessibilityLabel("Key")
+                }
+                .padding(.horizontal, 8)
             }
             }
             // The display is never squeezed: it keeps the width its contents need (position,
-            // tempo slider, metre, key on one line each) and the project name gives way instead.
+            // song time, tempo slider, metre over key) and the project name gives way instead.
             .fixedSize(horizontal: true, vertical: false)
             .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
@@ -204,6 +215,9 @@ struct TopBar: View {
         return ShellTopBarLCD.position(beats: t.positionBeats, beatsPerBar: t.beatsPerBar)
     }
 
+    /// The song time at the playhead (00:02, or 1:02:15 past an hour).
+    private var lcdTime: String { ShellTopBarLCD.time(seconds: clock.transport.positionSeconds) }
+
     private var divider: some View { Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 28) }
 
     private func historyKey(_ icon: String, enabled: Bool, label: String, detail: String, action: @escaping () -> Void) -> some View {
@@ -242,6 +256,13 @@ enum ShellTopBarLCD {
         let beat = Int(floor(beats.truncatingRemainder(dividingBy: bpb))) + 1
         let tick = Int((beats - floor(beats)) * 960)
         return String(format: "%03d:%02d:%03d", bar, max(1, beat), max(0, tick))
+    }
+
+    /// MM:SS song time, H:MM:SS from an hour on (whole seconds, never negative).
+    static func time(seconds: Double) -> String {
+        let s = max(0, Int(seconds.isFinite ? seconds : 0))
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%02d:%02d", m, sec)
     }
 }
 
