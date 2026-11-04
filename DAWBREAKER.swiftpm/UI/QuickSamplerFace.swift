@@ -587,9 +587,11 @@ private struct QSRegionRow: View {
                 QSKey(title: "Follow Tempo", on: p.followTempo) {
                     sampler.update("Follow Tempo", { $0.followTempo ? "ON" : "OFF" }) { $0.followTempo.toggle() }
                 }
-                QSStepper(caption: "Sample Tempo", value: p.originalTempo > 0 ? String(format: "%.1f", p.originalTempo) : "–",
-                          minus: { sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = max(40, ($0.originalTempo > 0 ? $0.originalTempo : 120) - 1) } },
-                          plus: { sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = min(300, ($0.originalTempo > 0 ? $0.originalTempo : 120) + 1) } })
+                // A knob, not −/+ keys (Tyrone doesn't want tempo buttons).
+                QSKnob(label: "Sample BPM", value: p.originalTempo > 0 ? p.originalTempo : 120, range: 40...300, defaultValue: 120, diameter: 28,
+                       format: { p.originalTempo > 0 ? String(format: "%.1f", $0) : "–" }) { v in
+                    sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = (v * 10).rounded() / 10 }
+                }
                 QSMenuKey(caption: "Speed", value: QSSpeed.names[p.speed] + "×", width: 64) {
                     ForEach(QSSpeed.names.indices, id: \.self) { i in
                         Button { sampler.update("Speed", { QSSpeed.names[$0.speed] + "×" }) { $0.speed = i } } label: {
