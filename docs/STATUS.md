@@ -5,6 +5,19 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## GLOW: the COMP / LIMIT switch moves and works like an LA-2A (2026-11-04, Tyrone)
+
+- Tyrone: "the Glow compressor efx has a switch for COMP, and LIMIT, it doesnt move or do anything, it needs to change how the comp works, working like a real la2a".
+- **Why it was dead:** MODE was wired as a lit-key hotspot (a value-1 button), not a switch. A tap could only ever set LIMIT, never back to COMP, and all it drew was an amber shade over the printed lever. The lever art never moved.
+- **The switch now moves** (`FaceToggle` / `FaceToggleView` in `UI/ApprovedFaces.swift`): the printed nut, bat and ball are cut out of GLOW's own art in a circle and swung about the nut, the same way the knob caps turn. LIMIT is the lever as printed (leaning toward LIMIT); COMP swings it 50° to lean toward COMP. Tap flips it; a sideways push picks that side. The edge of the cut-out is feathered so it blends into the panel. The GLOW face art is unchanged (no new or edited image), and no other 500-series face was touched. No overlays added: the turned circle sits on top of exactly the printed circle it came from, and its touch area is that circle (64 pt on the 307 pt face).
+- **The DSP is now LA-2A style** (`GlowModule` in `Catalog/Modules/ApprovedModules.swift`):
+  - Feedback detector: the cell hears its own output, as an LA-2A's T4 does, which gives the soft, program-dependent feel.
+  - **COMP:** about 3:1 (measured 3.2:1) with a wide 10 dB soft knee. **LIMIT:** 12:1 slope with a tight 3 dB knee (measured well over 10:1 on a sine), so it holds the level lower and flatter at the same PEAK REDUCTION.
+  - Optical timing: ~10 ms attack; release in two stages, about half let go in ~60 ms and the rest over 0.5 to 5 s. The slow stage gets slower the longer and harder the cell has been working, and recovers while it rests (the opto "memory").
+  - PEAK REDUCTION, GAIN (10 = unity), MIX and IN work as before; switching MODE while playing glides through the cell, so it doesn't click.
+- Self-test `Tests/GlowSelfTest.swift` (R GLOW): COMP ratio about 3:1, LIMIT 10:1 or more and lower than COMP, nothing happens under threshold, ~10 ms attack, half the release in 60 ms with the rest taking seconds, slower release after a long hold, and MODE being a two-angle toggle (not a lit key) on the face.
+- Manual check on the iPad: load GLOW on a vocal, tap MODE: the lever swings to LIMIT, the needle digs deeper and the level flattens; tap again and it swings back to COMP. Not compiled here (no Xcode).
+
 ## Top-bar display: full position and song time, like Logic (2026-11-04, Tyrone)
 
 - Tyrone (screenshot, 2026-11-04): the display still showed "0…". That screenshot's top bar still has the old 52 pt key caps and the old DSP / COUNT IN widths, so the build on the iPad was made before the 2026-11-03 fix (commit 8527586) landed. Since then the position text can't be cut off: it is `fixedSize`, and the display is never squeezed.

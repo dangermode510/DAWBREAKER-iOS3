@@ -11,6 +11,8 @@ import UIKit
 //              cap, its pointer and its knurling are the original art; the scale stays fixed
 //   button   — lit / unlit is a glow or a shade over the printed key
 //   slider   — the printed cap is cut out and moved along its slot
+//   toggle   — the printed bat lever and its nut are cut out in a circle and swung to the
+//              side of the printed label for the value (GLOW's COMP / LIMIT)
 //   needle   — a live needle swings from the meter's pivot (printed needle removed)
 //   pointer  — a live marker on a printed scale (decay time)
 //   leds/lcd — drawn into the printed windows from telemetry
@@ -29,6 +31,16 @@ struct FaceButton {
     /// A sync switch on a stepped parameter: lit when the value isn't 0 (FREE); a tap goes
     /// between 0 and this step.
     var onStep: Int? = nil
+}
+/// A printed bat-lever toggle on a stepped parameter. The circle (nut, bat and ball) is cut
+/// out of the art and turned about its centre; `angles` is the turn for each step from the
+/// printed position (degrees, clockwise). A tap goes to the next step; a sideways drag picks
+/// the side it is pushed toward (left = first step).
+struct FaceToggle {
+    let id: ParameterID; let x: CGFloat; let y: CGFloat; let r: CGFloat
+    let angles: [Double]
+    /// Soft edge of the cut-out, as a fraction of `r`, so the turned circle blends into the panel.
+    var feather: CGFloat = 0.12
 }
 struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1: CGFloat; let capW: CGFloat; let capH: CGFloat; let printedY: CGFloat }
 struct FaceNeedle {
@@ -61,6 +73,7 @@ struct FaceLayout {
     var knobs: [FaceKnob] = []
     var buttons: [FaceButton] = []
     var sliders: [FaceSlider] = []
+    var toggles: [FaceToggle] = []
     var needles: [FaceNeedle] = []
     var pointer: FacePointer? = nil
     var ledColumn: CGRect? = nil            // gain reduction LEDs (normalized rect)
@@ -115,7 +128,10 @@ enum ApprovedFaces {
         m["danger.glow"] = FaceLayout(image: "fxface_glow", size: CGSize(width: 307, height: 915),
             knobs: [FaceKnob(id: "glow.peak", x: 0.27, y: 0.508, r: 0.15, printed: 0.62), FaceKnob(id: "glow.gain", x: 0.743, y: 0.508, r: 0.15, printed: 0.62),
                     FaceKnob(id: "glow.mix", x: 0.319, y: 0.891, r: 0.11)],
-            buttons: [FaceButton(id: "glow.mode", x: 0.482, y: 0.708, w: 0.1, h: 0.065, value: 1), FaceButton(id: "glow.in", x: 0.743, y: 0.878, w: 0.163, h: 0.048, printedLit: true)],
+            buttons: [FaceButton(id: "glow.in", x: 0.743, y: 0.878, w: 0.163, h: 0.048, printedLit: true)],
+            // MODE: the printed bat leans toward LIMIT, so LIMIT is the art as printed and COMP
+            // swings it 50° to lean the same amount toward COMP (centre 150.5, 645 of 307 × 915).
+            toggles: [FaceToggle(id: "glow.mode", x: 150.5 / 307, y: 645.0 / 915, r: 32.0 / 307, angles: [50, 0])],
             needles: [FaceNeedle(pivot: FaceLayout.n(191, 287, 307, 915), low: FaceLayout.n(77, 200, 307, 915), high: FaceLayout.n(233, 200, 307, 915), source: .gainReduction(maxDB: 20))])
 
         m["danger.sculpt"] = FaceLayout(image: "fxface_sculpt", size: CGSize(width: 330, height: 862),
@@ -272,6 +288,13 @@ struct ApprovedFaceView: View {
                                      begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
                     }
                 }
+                ForEach(Array(layout.toggles.enumerated()), id: \.offset) { _, t in
+                    if let spec = spec(t.id) {
+                        FaceToggleView(toggle: t, spec: spec, live: session.live(instance: instanceID, parameter: t.id), image: ui, size: size) { v in
+                            session.beginGesture(); session.setParameter(instance: instanceID, t.id, value: v); session.endGesture(label: spec.label)
+                        }
+                    }
+                }
                 ForEach(Array(layout.sliders.enumerated()), id: \.offset) { _, s in
                     if let spec = spec(s.id) {
                         FaceSliderView(slider: s, spec: spec, live: session.live(instance: instanceID, parameter: s.id), image: ui, size: size,
@@ -375,6 +398,45 @@ extension FaceKnob {
         guard let stops = knob.stops, steps > 1, stops.count >= steps else { return nil }
         let order = (0..<steps).sorted { stops[$0] < stops[$1] }
         return order == Array(0..<steps) ? nil : order
+    }
+}
+
+/// The printed toggle, cut out and swung to the side of its value. The art is unchanged: the
+/// same pixels turn, the way the knob caps do.
+private struct FaceToggleView: View {
+    let toggle: FaceToggle
+    let spec: ParameterSpec
+    @ObservedObject var live: ParameterLive
+    let image: UIImage
+    let size: CGSize
+    let set: (Double) -> Void
+
+    private var count: Int { max(1, min(toggle.angles.count, max(1, spec.stepNames.count))) }
+    private var index: Int { min(count - 1, max(0, Int(live.value.rounded()))) }
+
+    var body: some View {
+        let c = CGPoint(x: toggle.x * size.width, y: toggle.y * size.height)
+        let r = toggle.r * size.width
+        let solid = max(0, min(1, 1 - toggle.feather))
+        Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
+            .mask(Circle()
+                .fill(RadialGradient(gradient: Gradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: solid),
+                                                                .init(color: .clear, location: 1)]),
+                                     center: .center, startRadius: 0, endRadius: r))
+                .frame(width: r * 2, height: r * 2).position(c))
+            .rotationEffect(.degrees(toggle.angles[index]), anchor: UnitPoint(x: toggle.x, y: toggle.y))
+            .animation(.easeOut(duration: 0.09), value: index)
+            .allowsHitTesting(false)
+        // Touch: the circle itself (at least 44 pt), never past it.
+        Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2), height: max(44, r * 2)).position(c)
+            .onTapGesture { set(Double((index + 1) % count)) }
+            .gesture(DragGesture(minimumDistance: 6).onEnded { g in
+                guard abs(g.translation.width) > abs(g.translation.height) else { return }
+                let want = g.translation.width < 0 ? 0 : count - 1
+                if want != index { set(Double(want)) }
+            })
+            .accessibilityElement().accessibilityLabel(spec.label).accessibilityValue(spec.formatted(live.value))
+            .accessibilityAddTraits(.isButton)
     }
 }
 

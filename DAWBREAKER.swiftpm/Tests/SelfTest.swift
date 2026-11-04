@@ -298,6 +298,7 @@ enum SelfTest {
         libraryDragAndTempoRegressions(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)
+        glowRegressions(check)
     }
 
     /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).

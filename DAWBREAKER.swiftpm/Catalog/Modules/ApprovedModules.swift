@@ -157,40 +157,90 @@ final class FastModule: ModuleBase {
     }
 }
 
-// MARK: GLOW — optical compressor
+// MARK: GLOW — optical compressor (LA-2A style)
+//
+// Modelled on the LA-2A's behaviour, not its schematic:
+//   • Feedback detector: the cell hears the output, not the input, which is what makes an
+//     opto sound gentle. A feedback slope k gives a static ratio of 1 + k.
+//   • MODE COMP: about 3:1 with a wide soft knee. MODE LIMIT: about 12:1 with a tight knee.
+//   • T4 optical cell: about 10 ms attack; release in two stages: the first half lets go in
+//     about 60 ms, the rest over 0.5 to 5 s. The slow stage gets slower the longer and harder
+//     the cell has been driven (the phosphor "remembers"), and recovers when it rests.
+//   • PEAK REDUCTION sets how hard the cell is driven (threshold 0 to -40 dBFS), GAIN is the
+//     make-up (10 = unity), MIX blends dry under it.
 
 final class GlowModule: ModuleBase {
     enum I { static let peak = 0, gain = 1, mode = 2, mix = 3, inSw = 4 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.glow", displayName: "GLOW", subtitle: "Optical compressor", category: .dynamics,
-        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth"],
+        searchTags: ["opto", "optical", "leveller", "vocal", "bass", "smooth", "la-2a", "la2a", "limiter"],
         parameters: [.num("glow.peak", "PEAK REDUCTION", 0, 40, 15), .db("glow.gain", "GAIN", -10, 40, 10),
                      .steps("glow.mode", label: "MODE", names: ["COMP", "LIMIT"], defaultIndex: 0), .pct("glow.mix", "MIX", 100),
                      .toggle("glow.in", label: "IN", defaultOn: true)],
         dryWetIsCorrelated: true, make: { GlowModule(descriptor: GlowModule.descriptor) })
-    private var env = DAWEnvelopeFollower()
-    private var cell: Float = 0
-    private var gc = GainComputer()
-    private var makeup: Float = 1
+
+    /// Static curve for each MODE position: feedback slope (ratio − 1) and knee width (dB).
+    static func curve(mode: Int) -> (slope: Float, kneeDB: Float) { mode == 0 ? (2, 10) : (11, 3) }
+    /// Feedback gain reduction (dB, positive) the cell aims for at this output level.
+    @inline(__always) static func target(levelDB: Float, thresholdDB: Float, slope: Float, kneeDB: Float) -> Float {
+        let over = levelDB - thresholdDB
+        if over <= -kneeDB / 2 { return 0 }
+        if over >= kneeDB / 2 { return slope * over }
+        let t = over + kneeDB / 2
+        return slope * t * t / (2 * kneeDB)
+    }
+
+    // Detector (rectified output level) and the two halves of the T4 cell, in dB of reduction.
+    private var level: Float = 0
+    private var fastGR: Float = 0, slowGR: Float = 0
+    /// 0…1: how long and hard the cell has been lit; slows the second release stage.
+    private var memory: Float = 0
+    /// Last cell gain (linear), for the feedback detector.
+    private var cellGain: Float = 1
+    private var thresholdDB: Float = -15, slope: Float = 2, kneeDB: Float = 10, makeup: Float = 1
+    private var detAttack: Float = 0, detRelease: Float = 0, cellAttack: Float = 0, fastRelease: Float = 0
+    private var memCharge: Float = 0, memRest: Float = 0
+    private var minSlowTau: Float = 0.5, maxSlowTau: Float = 5
+
     override func update() {
-        env.set(attack: 0.01, release: 0.06, sampleRate: sampleRate)
-        gc.thresholdDB = -p(I.peak)
-        gc.ratio = step(I.mode) == 0 ? 3 : 12
-        gc.kneeDB = 12
+        let sr = sampleRate
+        func coef(_ seconds: Double) -> Float { Float(exp(-1 / (seconds * sr))) }
+        detAttack = coef(0.0005); detRelease = coef(0.012)
+        cellAttack = coef(0.010); fastRelease = coef(0.020)   // the fast half is gone by ~60 ms
+        memCharge = coef(4.0); memRest = coef(12.0)
+        thresholdDB = -p(I.peak)
+        let c = GlowModule.curve(mode: step(I.mode))
+        slope = c.slope; kneeDB = c.kneeDB
         makeup = dbToLin(p(I.gain) - 10)
     }
-    override func reset() { super.reset(); env.reset(); cell = 0 }
+    override func reset() {
+        super.reset(); level = 0; fastGR = 0; slowGR = 0; memory = 0; cellGain = 1
+    }
     override func render(_ b: StereoBlock) {
-        guard on(I.inSw) else { gainReductionDB = 0; return }
+        guard on(I.inSw) else { gainReductionDB = 0; fastGR = 0; slowGR = 0; cellGain = 1; level = 0; return }
         var worst: Float = 0
         let mix = p(I.mix) / 100
-        let slow = Float(exp(-1 / (1.5 * sampleRate))), fast = Float(exp(-1 / (0.08 * sampleRate)))
+        let perSample = Float(1 / sampleRate)
         for i in 0..<b.frames {
-            let level = env.process(max(abs(b.left[i]), abs(b.right[i])))
-            let want = -gc.gainDB(forLevelDB: linToDb(level))
-            if want > cell { cell = want + fast * (cell - want) } else { cell = want + (cell > 3 ? slow : fast) * (cell - want) }
-            if cell > worst { worst = cell }
-            let lin = dbToLin(-cell) * makeup
+            let x = max(abs(b.left[i]), abs(b.right[i])) * cellGain      // feedback: what the cell put out
+            level = x > level ? x + detAttack * (level - x) : x + detRelease * (level - x)
+            let want = GlowModule.target(levelDB: linToDb(level), thresholdDB: thresholdDB, slope: slope, kneeDB: kneeDB)
+            // Fast half: 10 ms on; off in ~60 ms (time constant 20 ms).
+            fastGR = want > fastGR ? want + cellAttack * (fastGR - want) : want + fastRelease * (fastGR - want)
+            // Slow half: same attack; lets go over 0.5–5 s depending on the cell's memory.
+            if want > slowGR {
+                slowGR = want + cellAttack * (slowGR - want)
+            } else {
+                let tau = minSlowTau + (maxSlowTau - minSlowTau) * memory
+                slowGR = want + expf(-perSample / tau) * (slowGR - want)
+            }
+            let gr = 0.5 * (fastGR + slowGR)
+            // Memory charges while the cell is working hard, and fades while it rests.
+            let drive = min(1, gr / 6)
+            memory = drive > memory ? drive + memCharge * (memory - drive) : memRest * memory
+            if gr > worst { worst = gr }
+            cellGain = dbToLin(-gr)
+            let lin = cellGain * makeup
             b.left[i] = lerp(b.left[i], b.left[i] * lin, mix); b.right[i] = lerp(b.right[i], b.right[i] * lin, mix)
         }
         gainReductionDB = worst
