@@ -3331,8 +3331,22 @@ final class Session: ObservableObject {
         noteTransport(false)
         if takeInProgress { finishTake() }
     }
-    /// Return / Enter: the playhead to the very start of the song (1 1 1 1), cycle on or off.
-    func returnToStart() { engine.post(.returnToStart) }
+    /// Return / Enter (and the to-start keys), from any window: Cycle on = the playhead goes to
+    /// the first beat of the cycle, wherever the cycle sits in the arrangement; Cycle off = the
+    /// song start (1 1 1 1). Playing keeps playing from there.
+    func returnToStart() {
+        let beats = Session.returnTarget(project.transport)
+        if beats > 0 {
+            engine.post(.locate(beats: beats))
+        } else {
+            engine.post(.returnToStart)
+        }
+    }
+    /// Where Return puts the playhead, in beats.
+    static func returnTarget(_ t: TransportState) -> Double {
+        guard t.loopEnabled, t.loopEndBeats > t.loopStartBeats else { return 0 }
+        return max(0, t.loopStartBeats)
+    }
     /// Space / the Play key: play, or pause if playing. Decided from what this session last
     /// told the engine (for half a second), then from the engine itself — never from the
     /// screen's display clock, which updates only 10× a second when idle and made quick

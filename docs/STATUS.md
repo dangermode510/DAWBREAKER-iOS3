@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Return goes to the cycle start, Space plays / pauses, from every window (2026-11-04, Tyrone)
+
+- Tyrone: "pressing enter needs to reset the play head back to the beginning of the loop cycle every time, no matter which window is open… when loop cycle is activated it resets to the beginning of the cycle, wherever the cycle is in the arrangement". This replaces the earlier rule (Return = 1 1 1 1 even with Cycle on).
+- **Return / Enter** (and keypad Enter, and the on-screen to-start keys): Cycle on puts the playhead on the cycle's first beat, wherever the cycle sits; Cycle off puts it on the song start. If the song is playing it keeps playing from there (`Session.returnToStart`, `Session.returnTarget`). Loading or deleting a project still rewinds to the song start.
+- **Space** still plays / pauses (`Session.togglePlay`).
+- **Every window:** both keys already reach the transport three ways (UIKit key command, the raw press and the GameController keyboard, which sees every key on any screen: arrangement, piano roll, audio editor, mixer, plug-in windows, sheets and full-screen covers); one press fires once. Only a text field being typed in keeps Space and Return for itself. The Projects page still uses them for its tape deck.
+- **BreakBoss no longer grabs Space inside DAWBREAKER.** Its sequencer view made itself focusable and played its own pattern on Space even as a plug-in, so Space in an open BreakBoss window played BreakBoss as well as the song. As a plug-in it now leaves Space to the DAW (standalone BreakBoss unchanged). This is a hand edit in `Stock/BreakBoss/BBSequencerView.swift`; the same change is in project files `patches/breakboss-daw-owns-space.patch` for the BreakBoss repo before any re-port.
+- Self-tests (R KEYS) updated: Return with Cycle on goes to the cycle start (cycle at beat 32 → 32; an engine at beat 12 with a cycle from beat 8 lands on beat 8), Cycle off goes to 0, an empty cycle goes to 0. The app was not compiled here (no Swift toolchain in this environment); manual check: open the piano roll, a plug-in window and the mixer in turn, set a cycle at bar 9, press Return in each, and the playhead jumps to bar 9; turn Cycle off and Return jumps to bar 1.
+
 ## Piano roll Scissors: every cut is a new note that plays (2026-11-04, Tyrone)
 
 - Tyrone: cutting a note with Scissors must make separate notes, so one note cut once plays twice, and each further cut adds another note that plays.

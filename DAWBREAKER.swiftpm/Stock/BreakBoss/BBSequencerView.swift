@@ -587,7 +587,7 @@ struct SequencerView: View {
                 controller.setLoop(loop, PatternData(name: "LOOP \(loop + 1)", lengthTicks: controller.loops[loop].lengthTicks, events: []))
             }
         }
-        .modifier(SpaceBarKey { if !showMenu { controller.togglePlayback(pattern: loop) } })
+        .modifier(SpaceBarKey(enabled: !controller.isPlugin) { if !showMenu { controller.togglePlayback(pattern: loop) } })
         .onChange(of: loop) { _ in viewStart = 0; selection = []; undoStack = []; redoStack = []; controller.showPattern(loop); rollBottoms = [:]; octaveNote = nil; pinRoll() }
         .onChange(of: expandedID) { _ in octaveNote = nil; pinRoll() }
         // a new pattern or kit: the open piano roll finds its notes again
@@ -627,11 +627,15 @@ struct SequencerView: View {
 
     struct PadID: Identifiable { let pad: Int; var id: Int { pad } }
 
-    /// Space bar = play / stop (hardware keyboard, standalone and plug-in on iOS 17+).
+    /// Space bar = play / stop (hardware keyboard, standalone on iOS 17+). In a DAW the space
+    /// bar belongs to the DAW's transport, so the plug-in neither takes focus nor the key.
     struct SpaceBarKey: ViewModifier {
+        var enabled = true
         let toggle: () -> Void
         func body(content: Content) -> some View {
-            if #available(iOS 17.0, *) {
+            if !enabled {
+                content
+            } else if #available(iOS 17.0, *) {
                 content.focusable().focusEffectDisabled().onKeyPress(.space) { toggle(); return .handled }
             } else {
                 content

@@ -950,16 +950,25 @@ enum SelfTest {
         s.togglePlay()
         check(s.isTransportPlaying, "R KEYS: Space when paused must play")
         s.stop()
-        // Return: the playhead goes to the song start even with Cycle on.
+        // Return: Cycle on = the cycle's first beat (wherever the cycle sits), Cycle off = the song start.
+        var rt = TransportState()
+        rt.loopEnabled = true; rt.loopStartBeats = 32; rt.loopEndBeats = 48
+        check(Session.returnTarget(rt) == 32, "R KEYS: Return with Cycle on must go to the cycle start (got \(Session.returnTarget(rt)))")
+        rt.loopEnabled = false
+        check(Session.returnTarget(rt) == 0, "R KEYS: Return with Cycle off must go to the song start")
+        rt.loopEnabled = true; rt.loopStartBeats = 16; rt.loopEndBeats = 16
+        check(Session.returnTarget(rt) == 0, "R KEYS: Return with an empty cycle must go to the song start")
         let re = AudioEngine()
         var rp = Project.new(name: "Return")
         rp.transport.loopEnabled = true; rp.transport.loopStartBeats = 8; rp.transport.loopEndBeats = 16
         re.apply(rp)
-        re.post(.locate(beats: 10))
-        re.post(.returnToStart)
+        re.post(.locate(beats: 12))
+        re.post(.locate(beats: Session.returnTarget(rp.transport)))
         let scratch = SampleBuffer(capacity: 64)
         re.renderOffline(frames: 64, outL: scratch.pointer, outR: scratch.pointer)
-        check(re.offlinePositionFrames == 0, "R KEYS: Return must put the playhead at the song start, cycle on or off (at frame \(re.offlinePositionFrames))")
+        let cycleStartFrames = Int64(8 * 60 / rp.tempo * re.sampleRate)
+        check(abs(re.offlinePositionFrames - cycleStartFrames) <= 64,
+              "R KEYS: Return with Cycle on must put the playhead at the cycle start (at frame \(re.offlinePositionFrames), want \(cycleStartFrames))")
 
         // B strip: content taller than its space scales down to fit (no 40 % floor), and
         // is never squeezed into an unmeasured zero box.
