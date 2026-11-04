@@ -1,0 +1,343 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - The Alternate theme's mixer (UI/ShellTheme.swift)
+//
+// Header: Mixer · Tracks / Returns · + Add Track. One rounded strip per channel: the track's
+// icon and name on a plate edged in its colour (hold it for the strip menu), FX (tap: the Efx
+// Rack; hold: MIDI FX / Audio FX), S1 / S2 sends, pan (a virtual knob), M S, the long fader beside
+// a segmented meter with its scale, and the level. The master section on the right: L and R arc
+// VUs with PRE / POST, MASTER (fader, meter, level), MON (MONO, DIM, the monitor level).
+// Every control writes the same channel state as the Classic strips and the track headers.
+
+struct AltMixerView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    /// Tracks or Returns (the aux buses), kept on this iPad.
+    @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
+
+    static let stripWidth: CGFloat = 164
+
+    var body: some View {
+        let _ = session.structureVersion
+        VStack(spacing: 0) {
+            header
+            GeometryReader { geo in
+                HStack(alignment: .top, spacing: 10) {
+                    GeometryReader { viewport in
+                        ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                            HStack(alignment: .top, spacing: 0) {
+                                let channels = tab == "Returns" ? session.project.buses : session.project.tracks
+                                ForEach(channels) { t in
+                                    AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
+                                        .frame(height: max(AltStrip.minimumHeight, viewport.size.height - 12))
+                                }
+                                if channels.isEmpty {
+                                    Text(tab == "Returns" ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
+                                        .font(.system(size: 15)).foregroundStyle(paletteWatch.textSecondary)
+                                        .padding(30)
+                                }
+                            }
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.panel))
+                            .padding(6)
+                            .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+                            .scrollLockedToOneAxis()
+                        }
+                    }
+                    ScrollView(.vertical, showsIndicators: true) {
+                        AltMasterSection(channelID: session.project.master.id, live: session.live(session.project.master.id),
+                                         meter: clock.meter(session.project.master.id))
+                            .frame(height: max(AltMasterSection.minimumHeight, geo.size.height - 12))
+                            .padding(6)
+                    }
+                    .frame(width: AltMasterSection.width + 12)
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            }
+        }
+        .background(paletteWatch.canvas)
+        .onAppear { clock.wake() }
+    }
+
+    private var header: some View {
+        HStack(spacing: 14) {
+            AltWindowTitle(title: "Mixer")
+            AltRule()
+            AltSegmented(options: ["Tracks", "Returns"], selected: tab, segmentWidth: 124, height: 38) { tab = $0 }
+            Spacer()
+            Menu {
+                Button { session.addTrack(kind: .audio) } label: { Label("Audio Track", systemImage: "waveform") }
+                Button { session.addTrack(kind: .midi) } label: { Label("MIDI Track", systemImage: "pianokeys") }
+                Button { session.addSendBus(); tab = "Returns" } label: { Label("Aux Return", systemImage: "arrow.triangle.branch") }
+            } label: {
+                AltKeyFace(height: 40) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: 17, weight: .medium))
+                        Text("Add Track").font(.system(size: 16, weight: .medium))
+                    }
+                }
+            }
+            .accessibilityLabel("Add Track")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: 58)
+    }
+}
+
+// MARK: - A strip
+
+private struct AltStrip: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let channelID: UUID
+    @ObservedObject var live: ChannelLive
+    @ObservedObject var meter: ChannelMeter
+    @EnvironmentObject var session: Session
+    @State private var stripPrompt: MixerStripPrompt? = nil
+
+    static let minimumHeight: CGFloat = 620
+    private var track: Track? { session.project.track(channelID) }
+    private var isSelected: Bool { session.selectedChannelID == channelID }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            namePlate
+            fxKey
+            sends
+            Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
+            VStack(spacing: 2) {
+                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                          color: paletteWatch.control, size: 46, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                          name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                HStack { Text("L"); Spacer(); Text("R") }
+                    .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
+            }
+            HStack(spacing: 8) {
+                key("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(channelID, !live.mute) }
+                key("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(channelID, !live.solo) }
+                if live.kind == .audio || live.kind == .midi {
+                    key("R", on: live.armed, color: Analog.recordRed, name: "Record arm") { session.select(channelID); session.toggleRecord() }
+                }
+            }
+            HStack(alignment: .top, spacing: 8) {
+                AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                         onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") }, name: "\(live.name) volume")
+                AltSegmentMeter(meter: meter)
+            }
+            .frame(maxHeight: .infinity)
+            Text(live.faderDecibels <= -119 ? "-∞ dB" : String(format: "%.1f dB", live.faderDecibels))
+                .font(.system(size: 20, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 10)
+        .frame(width: AltMixerView.stripWidth)
+        .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isSelected ? paletteWatch.accent : Color.clear, lineWidth: 2).padding(1).allowsHitTesting(false))
+        .contentShape(Rectangle())
+        .onTapGesture { session.select(channelID) }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .mixerStripPrompts($stripPrompt, channelID: channelID)
+    }
+
+    /// Icon and name on a plate with the track's colour down its leading edge.
+    private var namePlate: some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(track?.color.color ?? paletteWatch.accent).frame(width: 4)
+            Image(systemName: track.map(AltTrackIcon.name) ?? "waveform").font(.system(size: 20, weight: .regular))
+            Text(live.name).font(.system(size: 18, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(live.testSignalOn ? Hardware.amber : paletteWatch.textPrimary)
+        .frame(height: 56)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? paletteWatch.control : paletteWatch.panelRaised))
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(Rectangle())
+        .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(live.name)
+    }
+
+    /// FX: tap opens the Efx Rack; hold picks MIDI FX or Audio FX (tracks that take an instrument).
+    @ViewBuilder private var fxKey: some View {
+        if track?.canHostPlugins == false {
+            Text("No Plug-ins").font(.system(size: 13)).foregroundStyle(paletteWatch.textSecondary).frame(height: 36)
+        } else {
+            let open = session.openRackChannelID == channelID
+            Menu {
+                Button { session.openRack(channelID, section: .audioEffect) } label: { Label("Audio FX (\(live.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
+                if live.kind == .audio || live.kind == .midi {
+                    Button { session.openRack(channelID, section: .midiEffect) } label: { Label("MIDI FX (\(live.midiCount)/\(MidiRack.slotCount))", systemImage: "arrow.triangle.branch") }
+                }
+            } label: {
+                AltKeyFace(lit: open, width: 96, height: 36) {
+                    Text("FX").font(.system(size: 17, weight: .medium))
+                }
+            } primaryAction: { session.toggleRack(channelID, section: .audioEffect) }
+            .accessibilityLabel("FX, \(live.rackCount) of 8 effects")
+        }
+    }
+
+    /// S1 / S2: the first two aux sends (all eight are in Plug-ins › Sends).
+    @ViewBuilder private var sends: some View {
+        if live.kind != .bus || track?.stackKind == .summing {
+            VStack(spacing: 6) {
+                ForEach(0..<2, id: \.self) { i in
+                    let exists = i < session.project.buses.count
+                    HStack(spacing: 8) {
+                        Text("S\(i + 1)").font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 26, alignment: .leading)
+                        AltHSlider(value: live.sends.count > i ? live.sends[i] : 0,
+                                   onChange: { session.setSend(channelID, index: i, level: $0) },
+                                   name: "Send \(i + 1)",
+                                   onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send \(i + 1)") })
+                            .disabled(!exists)
+                            .opacity(exists ? 1 : 0.4)
+                    }
+                    .accessibilityHint(exists ? "" : "Add an aux return to use this send")
+                }
+            }
+        } else {
+            // A return: where it is fed from, in the sends' space so every strip lines up.
+            VStack(spacing: 4) {
+                Text("Return").font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary)
+                Text("Send \((session.project.buses.firstIndex { $0.id == channelID } ?? 0) + 1)")
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(paletteWatch.textPrimary)
+            }
+            .frame(height: 62)
+        }
+    }
+
+    private func key(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            AltKeyFace(lit: on, tint: color, width: 44, height: 36, whiteInk: true) {
+                Text(t).font(.system(size: 16, weight: .semibold))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+// MARK: - Master and monitor
+
+private struct AltMasterSection: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let channelID: UUID
+    @ObservedObject var live: ChannelLive
+    @ObservedObject var meter: ChannelMeter
+    @EnvironmentObject var session: Session
+    @State private var monitor: Double = 0.9
+    @State private var dim = false
+    @State private var stripPrompt: MixerStripPrompt? = nil
+
+    static let width: CGFloat = 380
+    static let minimumHeight: CGFloat = 620
+
+    var body: some View {
+        VStack(spacing: 12) {
+            // L / R arc VUs and the meter point.
+            VStack(spacing: 6) {
+                AltArcVU(meter: meter, caption: "L").frame(height: 96)
+                AltArcVU(meter: meter, caption: "R").frame(height: 96)
+                HStack(spacing: 4) {
+                    pointKey("PRE", on: session.meterPoint == .pre) { session.meterPoint = .pre }
+                    pointKey("POST", on: session.meterPoint == .post) { session.meterPoint = .post }
+                }
+                .padding(.bottom, 4)
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.well))
+            Rectangle().fill(paletteWatch.divider).frame(height: 1)
+            HStack(alignment: .top, spacing: 0) {
+                masterColumn
+                Rectangle().fill(paletteWatch.divider).frame(width: 1).padding(.vertical, 8)
+                monitorColumn
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .padding(10)
+        .frame(width: AltMasterSection.width)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.panel))
+        .mixerStripPrompts($stripPrompt, channelID: channelID)
+        .onAppear { monitor = session.project.monitorLevel }
+    }
+
+    private var masterColumn: some View {
+        VStack(spacing: 10) {
+            Text("MASTER").font(.system(size: 19, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+                .frame(height: 30)
+                .contentShape(Rectangle())
+                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
+            Button { session.toggleRack(channelID, section: .audioEffect) } label: {
+                AltKeyFace(lit: session.openRackChannelID == channelID, width: 76, height: 30, corner: 6) {
+                    Text("FX \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Master FX, \(live.rackCount) of 8")
+            HStack(alignment: .top, spacing: 8) {
+                AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
+                         onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") }, name: "Master volume")
+                AltSegmentMeter(meter: meter)
+            }
+            .frame(maxHeight: .infinity)
+            Text(live.faderDecibels <= -119 ? "-∞ dB" : String(format: "%+.1f dB", live.faderDecibels))
+                .font(.system(size: 20, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7).frame(height: 28)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// The monitor level: what you hear, after the master (MONO folds it, DIM drops it 20 dB).
+    private var monitorDecibels: Double { monitor <= 0.0001 ? -120 : 20 * log10(monitor) }
+
+    private var monitorColumn: some View {
+        VStack(spacing: 10) {
+            Text("MON").font(.system(size: 19, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).frame(height: 30)
+            HStack(spacing: 8) {
+                Button { session.setMonoCheck(!session.monoCheck) } label: {
+                    AltKeyFace(lit: session.monoCheck, width: 66, height: 30, corner: 6) { Text("MONO").font(.system(size: 12, weight: .semibold)) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Mono check")
+                .accessibilityValue(session.monoCheck ? "On" : "Off")
+                Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: {
+                    AltKeyFace(lit: dim, width: 56, height: 30, corner: 6) { Text("DIM").font(.system(size: 12, weight: .semibold)) }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dim")
+                .accessibilityValue(dim ? "On" : "Off")
+            }
+            HStack(alignment: .top, spacing: 8) {
+                AltFader(decibels: Binding(get: { min(0, monitorDecibels) },
+                                           set: { db in
+                                               monitor = min(1, db <= -119 ? 0 : pow(10, min(0, db) / 20))
+                                               session.setMonitorLevel(dim ? monitor * 0.1 : monitor)
+                                           }),
+                         name: "Monitor level")
+                AltSegmentMeter(meter: meter)
+            }
+            .frame(maxHeight: .infinity)
+            Text(monitorDecibels <= -119 ? "-∞ dB" : String(format: "%.1f dB", monitorDecibels + (dim ? -20 : 0)))
+                .font(.system(size: 20, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.7).frame(height: 28)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func pointKey(_ t: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(.system(size: 16, weight: .medium))
+                .foregroundStyle(on ? Color.white : paletteWatch.textPrimary)
+                .frame(width: 104, height: 34)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? paletteWatch.accent : paletteWatch.control))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Meters \(t.lowercased())-fader")
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}

@@ -27,10 +27,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 }
 
 enum AppSettingsPage: String, CaseIterable, Identifiable {
-    case general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", automation = "Automation", view = "View", ai = "AI Models"
+    case appearance = "Appearance", general = "General", audio = "Audio", recording = "Recording", midi = "MIDI", automation = "Automation", view = "View", shortcuts = "Shortcuts", ai = "AI Models"
     var id: String { rawValue }
     var icon: String {
         switch self {
+        case .appearance: return "paintpalette"
+        case .shortcuts: return "command"
         case .general: return "gearshape"
         case .audio: return "speaker.wave.2"
         case .recording: return "record.circle"
@@ -99,8 +101,14 @@ struct SettingsWindow: View {
 
     private var header: some View {
         HStack(spacing: 0) {
-            Color.clear.frame(width: 52, height: 52)
-            Spacer(minLength: 0)
+            if ShellTheme.isAlternate {
+                Text("Settings").font(.system(size: 20, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                    .padding(.leading, 14).padding(.trailing, 18)
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                Color.clear.frame(width: 52, height: 52)
+                Spacer(minLength: 0)
+            }
             SettingsSegments(options: SettingsTab.allCases.map(\.rawValue), selected: tab.rawValue, width: 360) { t in
                 tab = SettingsTab(rawValue: t) ?? .app
             }
@@ -154,7 +162,9 @@ struct SettingsWindow: View {
                     case .recording: AppRecordingPane()
                     case .midi: AppMIDIPane()
                     case .automation: AppAutomationPane()
+                    case .appearance: AppAppearancePane()
                     case .view: AppViewPane()
+                    case .shortcuts: AppShortcutsPane()
                     case .ai: AppAIModelsPane()
                     }
                 case .project:
@@ -192,10 +202,21 @@ private struct SidebarRow: View {
                 Text(title).font(.system(size: 16, weight: selected ? .semibold : .regular)).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(selected ? Hardware.accentInk : Hardware.textPrimary)
+            .foregroundStyle(selected ? (ShellTheme.isAlternate ? Hardware.textPrimary : Hardware.accentInk) : Hardware.textPrimary)
             .padding(.horizontal, 12)
             .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Hardware.accent : Color.clear))
+            .background {
+                if ShellTheme.isAlternate {
+                    // Alternate: a soft row with an accent bar down its left edge (inside the row).
+                    HStack(spacing: 0) {
+                        Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 3)
+                        Rectangle().fill(selected ? Hardware.accent.opacity(0.16) : Color.clear)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                } else {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(selected ? Hardware.accent : Color.clear)
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -891,12 +912,47 @@ private struct AppViewPane: View {
                     SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }
                 }
             }
+        }
+    }
+}
+
+// MARK: - App Settings › Appearance (Tyrone, 2026-11-04: "add an 'alternate theme' setting")
+//
+// The shell theme (Classic or Alternate) and the colour palette. The theme changes the shape of
+// the shell (top bar, view bar, mixer, tracks toolbar, piano roll header, browser); the palette
+// changes its colours. The two are independent: every palette works with either theme.
+
+private struct AppAppearancePane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("APPEARANCE").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary).padding(.leading, 14)
+                Text("THEME").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary).padding(.leading, 14)
+                ShellThemePicker()
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+                Text("Classic is the original DAWBREAKER shell. Alternate is the flat studio layout: a single top bar with the transport in the middle, big tiles for Editors, Plug-ins and Mixer, and wide mixer strips with segment meters. Plug-in faces and the 500-series modules look the same in both.")
+                    .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("COLOR PALETTE").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary).padding(.leading, 14)
                 ColorPalettePicker()
                     .padding(14)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
             }
+        }
+    }
+}
+
+// MARK: - App Settings › Shortcuts
+
+private struct AppShortcutsPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var body: some View {
+        SettingsSection(header: "Keyboard Shortcuts", footer: "With a hardware keyboard attached. Hold ⌘ to use the tool picked on the ⌘ pie; let go to return to the Pointer.") {
+            ShortcutListView().padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

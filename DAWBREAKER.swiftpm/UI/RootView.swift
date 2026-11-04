@@ -25,7 +25,12 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
+            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic or Alternate shell.
+            if ShellTheme.isAlternate {
+                AltTopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
+            } else {
+                TopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
+            }
             GeometryReader { outer in
             // Left side: Library · Inspector · Fader/VU, side by side, all open at once if
             // wanted, together never wider than 45 % of the screen; the Tracks area keeps the rest.
@@ -78,7 +83,8 @@ struct RootView: View {
                                 // The track's Efx Rack / MIDI FX rack, docked here (Tyrone: no
                                 // overlays). Its bar resizes it like any window, ≡ fills the
                                 // screen, ✕ closes it; it follows the selected track.
-                                dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true)
+                                dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true,
+                                        float: { session.setRackFloating(true) })
                                 RackDrawerView(channelID: rackID)
                                     .id(rackID)        // fresh drawer state per track; each track's chain is its own
                                     .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
@@ -120,7 +126,7 @@ struct RootView: View {
                         // Track, the docked Efx Rack or a plug-in) always sits directly above it.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
-                            MixerView().frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
+                            Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                                 .transition(.move(edge: .bottom).combined(with: .opacity))
                                 .zIndex(3)
                         }
@@ -134,7 +140,11 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            ViewBar()
+            // The FX rack as a floating window (Tyrone, 2026-11-04): moved by its title bar,
+            // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
+            // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
+            .overlay { FloatingRackLayer() }
+            if ShellTheme.isAlternate { AltViewBar() } else { ViewBar() }
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
@@ -270,13 +280,14 @@ struct RootView: View {
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
     /// A lower dock's drag bar: the shared border with the window above it (see
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
-    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false) -> some View {
+    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false, float: (() -> Void)? = nil) -> some View {
         let isFull = session.fullScreenDock == dock
         return DockDragBar(title: title,
                            onDrag: { dy in if !isFull { session.dragDockBorder(above: dock, dy: Double(dy)) } },
                            onClose: close,
                            fullScreen: grabber ? isFull : nil,
-                           onFullScreen: grabber ? { session.toggleMaximize(dock) } : nil)
+                           onFullScreen: grabber ? { session.toggleMaximize(dock) } : nil,
+                           onFloat: float)
             // Above its own window and every window above it (its ✕ is never covered), under
             // the windows below, so a window sliding up passes over the ones above it.
             .zIndex(dock == .editor ? 1.5 : (dock == .plugins ? 2.5 : 3.5))          // above every dock's contents, so its ✕ can never be covered
@@ -297,13 +308,31 @@ struct DockDragBar: View {
     /// The full-screen grabber (Editor, Mixer): nil = none; true = this window is full screen.
     var fullScreen: Bool? = nil
     var onFullScreen: (() -> Void)? = nil
+    /// The docked FX rack: lift it out into its floating window.
+    var onFloat: (() -> Void)? = nil
     @State private var last: CGFloat = 0
     var body: some View {
+        let alt = ShellTheme.isAlternate
         ZStack {
-            LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
+            // Alternate theme: one flat fill (the canvas), sentence-case title; Classic: the bar gradient.
+            if alt { paletteWatch.canvas } else {
+                LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
+            }
             HStack {
-                Text(title).font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(Hardware.textSecondary).padding(.leading, 12)
+                Text(alt ? title.capitalized : title).font(.system(size: alt ? 12 : 10, weight: alt ? .semibold : .bold)).kerning(alt ? 0 : 1)
+                    .foregroundStyle(Hardware.textSecondary).padding(.leading, 12).lineLimit(1)
                 Spacer()
+                if let onFloat {
+                    Button(action: onFloat) {
+                        Image(systemName: "macwindow.on.rectangle").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                            .frame(width: 44, height: 18)
+                            .background(RoundedRectangle(cornerRadius: alt ? 6 : 4).fill(Hardware.control))
+                            .contentShape(Rectangle().inset(by: -10))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 4)
+                    .accessibilityLabel("Float \(title) in its own window")
+                }
                 // Grabber (Logic): tap for full screen, tap again to put every window back.
                 if let isFull = fullScreen, let onFullScreen {
                     Button(action: onFullScreen) {
@@ -335,7 +364,7 @@ struct DockDragBar: View {
                 .padding(.trailing, 6)
                 .accessibilityLabel("Close \(title)")
             }
-            Capsule().fill(Color.white.opacity(0.45)).frame(width: 52, height: 4)
+            Capsule().fill(Color.white.opacity(0.45)).frame(width: 52, height: 4).allowsHitTesting(false)
         }
         .frame(height: Session.dockBarHeight)      // slim (24 pt) so the windows get the room
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }

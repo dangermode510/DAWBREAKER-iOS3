@@ -30,7 +30,10 @@ struct ProjectsView: View {
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var deck: TapeDeck
 
-    enum Sort: String, CaseIterable { case recent = "RECENT", name = "NAME", tempo = "BPM" }
+    enum Sort: String, CaseIterable {
+        case recent = "RECENT", name = "NAME", tempo = "BPM"
+        var altTitle: String { self == .tempo ? "BPM" : rawValue.capitalized }
+    }
 
     @State private var summaries: [ProjectSummary] = []
     @State private var query = ""
@@ -63,17 +66,17 @@ struct ProjectsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            if ShellTheme.isAlternate { altHeader } else { header }
             GeometryReader { geo in
-                HStack(spacing: 10) {
+                HStack(spacing: ShellTheme.isAlternate ? 14 : 10) {
                     tapeList.frame(width: max(300, geo.size.width * 0.32))
-                    deckPanel
+                    if ShellTheme.isAlternate { altDeckPanel } else { deckPanel }
                 }
-                .padding(10)
+                .padding(ShellTheme.isAlternate ? 14 : 10)
             }
         }
-        .background(Analog.graphiteDeep.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        .background((ShellTheme.isAlternate ? paletteWatch.canvas : Analog.graphiteDeep).ignoresSafeArea())
+        .preferredColorScheme(ShellTheme.isAlternate ? nil : .dark)
         .onAppear {
             session.stop()
             if !session.project.tracks.isEmpty { session.save() }
@@ -138,6 +141,7 @@ struct ProjectsView: View {
 
     private var tapeList: some View {
         VStack(spacing: 10) {
+            if ShellTheme.isAlternate { altListBar } else {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Hardware.textPrimary)
@@ -153,6 +157,7 @@ struct ProjectsView: View {
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
                 }
             }
+            }
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 10) {
                     if shown.isEmpty {
@@ -160,6 +165,7 @@ struct ProjectsView: View {
                             .font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).padding(.top, 30)
                     }
                     ForEach(shown) { s in swipeRow(s) }
+                    if ShellTheme.isAlternate { altNewTapeCard }
                 }
             }
             // The list's own width (not its content's), so a card follows the panel on rotation.
@@ -168,6 +174,7 @@ struct ProjectsView: View {
                     .onAppear { cardWidth = g.size.width }
                     .onChange(of: g.size.width) { cardWidth = $0 }
             })
+            if !ShellTheme.isAlternate {
             Button { newTape() } label: {
                 HStack(spacing: 18) {
                     Image(systemName: "plus").font(.system(size: 26, weight: .medium))
@@ -176,12 +183,28 @@ struct ProjectsView: View {
                 .foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 84)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black)))
             }.buttonStyle(.plain)
+            }
         }
-        .padding(10)
-        .background(GraphitePanel())
+        .padding(ShellTheme.isAlternate ? 0 : 10)
+        .background { if !ShellTheme.isAlternate { GraphitePanel() } }
     }
 
-    private func tapeCard(_ s: ProjectSummary) -> some View {
+    @ViewBuilder private func tapeCard(_ s: ProjectSummary) -> some View {
+        if ShellTheme.isAlternate { altTapeCard(s) } else { classicTapeCard(s) }
+    }
+
+    private func tapeMenu(_ s: ProjectSummary) -> some View {
+        Group {
+            Button("Open") { open(s.url) }
+            Menu("Dub (export audio)") { dubMenu(for: s) }
+            Button("Rename…") { renameText = s.name; renameTarget = s }
+            Button("Duplicate") { if let u = try? session.store.duplicate(s.url) { reload(); _ = u } }
+            Divider()
+            Button("Delete…", role: .destructive) { deleteTarget = s }
+        }
+    }
+
+    private func classicTapeCard(_ s: ProjectSummary) -> some View {
         let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
         return HStack(spacing: 10) {
             ZStack(alignment: .topLeading) {
@@ -200,12 +223,7 @@ struct ProjectsView: View {
             .padding(10).frame(maxWidth: .infinity, alignment: .leading).frame(height: 104)
             .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(red: 0.93, green: 0.88, blue: 0.76), Color(red: 0.85, green: 0.78, blue: 0.62)], startPoint: .top, endPoint: .bottom)))
             Menu {
-                Button("Open") { open(s.url) }
-                Menu("Dub (export audio)") { dubMenu(for: s) }
-                Button("Rename…") { renameText = s.name; renameTarget = s }
-                Button("Duplicate") { if let u = try? session.store.duplicate(s.url) { reload(); _ = u } }
-                Divider()
-                Button("Delete…", role: .destructive) { deleteTarget = s }
+                tapeMenu(s)
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44).background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite))
@@ -220,6 +238,188 @@ struct ProjectsView: View {
             if swipedURL != nil { closeSwipe(); return }       // a tap closes an open DELETE key first
             load(s.url)
         }
+    }
+
+    // MARK: Alternate theme (Tyrone, 2026-11-04 mockup: "Projects")
+    //
+    // The same page in the flat studio look: a header with the wordmark, search and sort on top
+    // of the tape list, cards with a reel, the name, BPM | key and when it was edited (the one on
+    // the deck outlined in the accent), and the deck in a rounded panel with two arc VUs, the
+    // counter and the transport keys. Swipe to delete, the ⋯ menu, tap / double-tap all work the
+    // same as Classic (the cards go through swipeRow).
+
+    private var altHeader: some View {
+        HStack(spacing: 14) {
+            AltIconKey(icon: "chevron.left", width: 48, height: 44, iconSize: 20, name: "Back to the arrangement") { isPresented = false }
+            AltWordmark(size: 22)
+            Rectangle().fill(paletteWatch.divider).frame(width: 1, height: 28)
+            Text("Projects").font(.system(size: 22, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { newTape() } label: {
+                AltKeyFace(lit: true, height: 44) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "plus").font(.system(size: 16, weight: .bold))
+                        Text("New Tape").font(.system(size: 16, weight: .semibold))
+                    }
+                }
+            }.buttonStyle(.plain).accessibilityLabel("New tape")
+            Button { showImporter = true } label: {
+                AltKeyFace(height: 44) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "square.and.arrow.down").font(.system(size: 16, weight: .semibold))
+                        Text("Import").font(.system(size: 16, weight: .semibold))
+                    }
+                }
+            }.buttonStyle(.plain).accessibilityLabel("Import a project")
+        }
+        .padding(.horizontal, 14).frame(height: 64)
+        .background(paletteWatch.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+    }
+
+    private var altListBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(paletteWatch.textSecondary)
+                TextField("Search projects", text: $query).foregroundStyle(paletteWatch.textPrimary)
+            }
+            .padding(.horizontal, 12).frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(paletteWatch.control))
+            .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
+            Menu {
+                ForEach(Sort.allCases, id: \.self) { s in
+                    Button { sort = s } label: { MenuCheckedRowLabel(checked: sort == s) { Text(s.altTitle) } }
+                }
+            } label: {
+                AltDropdownFace(text: sort.altTitle, width: 130, height: 44)
+            }
+            .accessibilityLabel("Sort by \(sort.altTitle)")
+        }
+    }
+
+    private var altNewTapeCard: some View {
+        Button { newTape() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "plus").font(.system(size: 20, weight: .semibold))
+                Text("New Tape").font(.system(size: 17, weight: .semibold))
+            }
+            .foregroundStyle(paletteWatch.textSecondary).frame(maxWidth: .infinity).frame(height: 64)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+                .strokeBorder(paletteWatch.divider, style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func altTapeCard(_ s: ProjectSummary) -> some View {
+        let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
+        return HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(paletteWatch.well)
+                if let img = TapeArt.image("TapeReelFace") {
+                    Image(uiImage: img).resizable().scaledToFit().padding(6)
+                } else {
+                    Image(systemName: "recordingtape").font(.system(size: 28)).foregroundStyle(paletteWatch.textSecondary)
+                }
+            }
+            .frame(width: 76, height: 76)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(s.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+                Text("\(Int(s.tempo.rounded())) BPM  |  \(s.keyLabel)").font(.system(size: 13, weight: .medium)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
+                Text(edited(s.modified)).font(.system(size: 12)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Menu { tapeMenu(s) } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("More for \(s.name)")
+        }
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous).fill(selected ? paletteWatch.accent.opacity(0.10) : paletteWatch.panel))
+        .overlay(RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous).strokeBorder(selected ? paletteWatch.accent : paletteWatch.divider, lineWidth: selected ? 2 : 1).allowsHitTesting(false))
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { closeSwipe(); open(s.url) }
+        .onTapGesture {
+            if swipedURL != nil { closeSwipe(); return }
+            load(s.url)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var altDeckPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(session.project.name).font(.system(size: 24, weight: .bold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
+            }
+            Text("\(Int(session.project.tempo.rounded())) BPM  |  \(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)  |  \(AltShell.keyName(session.project.key))  |  \(session.project.tracks.count) tracks")
+                .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
+            ZStack {
+                if let plate = TapeArt.image("TapeDeckPlate") {
+                    Image(uiImage: plate).resizable().aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
+                }
+                TapeDeckReels(deck: deck, position: deck.position, isVisible: isPresented, label: session.project.name)
+                    .aspectRatio(DATapeReelsUIView.artSize, contentMode: .fit)
+                    .allowsHitTesting(false)
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous).fill(paletteWatch.well))
+            .clipShape(RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous))
+            HStack(spacing: 12) {
+                AltArcVU(meter: deck.meter, caption: "L").frame(maxWidth: .infinity).frame(height: 110)
+                AltArcVU(meter: deck.meter, caption: "R").frame(maxWidth: .infinity).frame(height: 110)
+                VStack(spacing: 6) {
+                    Text("Tape Counter").font(.system(size: 12, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary)
+                    TapeCounterReadout(position: deck.position)
+                    Button { deck.stop(rewind: true) } label: {
+                        AltKeyFace(height: 30) { Text("Reset").font(.system(size: 13, weight: .semibold)) }
+                    }.buttonStyle(.plain).accessibilityLabel("Reset tape counter")
+                }
+                .frame(width: 190)
+            }
+            HStack(spacing: 10) {
+                AltIconKey(icon: "backward.fill", width: 64, height: 56, iconSize: 22, name: "Rewind") { deck.rewind() }
+                AltIconKey(icon: "stop.fill", width: 64, height: 56, iconSize: 22, name: "Stop") { deck.stop(rewind: false) }
+                AltIconKey(icon: "play.fill", lit: deck.playing, tint: AltShell.playGreen, width: 64, height: 56, iconSize: 22, whiteInk: true,
+                           name: deck.playing ? "Pause the tape" : "Play the tape") { deck.togglePlay(); clock.wake() }
+                Spacer(minLength: 8)
+                Menu { dubMenu(for: nil) } label: {
+                    AltKeyFace(height: 56) {
+                        HStack(spacing: 8) {
+                            Image(systemName: deck.dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 18, weight: .semibold))
+                            Text("Dub").font(.system(size: 16, weight: .semibold))
+                        }
+                    }
+                }
+                .accessibilityLabel("Dub, export audio")
+                Button {
+                    if let s = summaries.first(where: { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }) {
+                        renameText = s.name; renameTarget = s
+                    }
+                } label: {
+                    AltKeyFace(height: 56) { Text("Rename").font(.system(size: 16, weight: .semibold)) }
+                }
+                .buttonStyle(.plain)
+                .disabled(loadedURL == nil)
+                Button { isPresented = false } label: {
+                    AltKeyFace(lit: true, height: 56) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "folder.fill").font(.system(size: 18, weight: .semibold))
+                            Text("Open Project").font(.system(size: 18, weight: .bold))
+                        }
+                        .padding(.horizontal, 10)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(16)
+        .background(RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous).fill(paletteWatch.panel))
+        .overlay(RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1).allowsHitTesting(false))
     }
 
     // MARK: Swipe to delete

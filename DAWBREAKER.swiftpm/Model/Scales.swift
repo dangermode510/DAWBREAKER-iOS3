@@ -60,4 +60,7 @@ extension MusicalKey {
     var scale: MusicScale { MusicScale.named(scaleID ?? (minor ? "minor" : "major")) }
     var mask: UInt16 { scale.mask(root: root) }
     var rootName: String { MusicalKey.noteNames[max(0, min(11, root))] }
+    /// The piano roll's scale highlighting (keyboard and rows): the key's scale while Scale Lock
+    /// is on, nothing while it is off (Tyrone, 2026-11-04: Scale Lock turns highlighting on too).
+    var highlightMask: UInt16 { scaleLock ? mask : 0 }
 }

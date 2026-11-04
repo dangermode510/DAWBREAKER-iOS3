@@ -48,6 +48,8 @@ struct PianoRollView: View {
     @State private var menuStart = 100
     private var velocity: Int { session.noteVelocity }
     private let keyWidth: CGFloat = 64
+    /// The Alternate theme's pan / volume column left of the keys (0 in Classic).
+    private var sideWidth: CGFloat { ShellTheme.isAlternate ? AltRollChannel.width : 0 }
     private let rulerHeight: CGFloat = 24
 
     var body: some View {
@@ -59,19 +61,25 @@ struct PianoRollView: View {
             if let region, let track {
                 GeometryReader { geo in
                     HStack(spacing: 0) {
-                        KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.mask,
+                        // Alternate theme: the track's pan and volume beside the keys (its own
+                        // column; the keyboard and grid start after it).
+                        if ShellTheme.isAlternate {
+                            AltRollChannel(trackID: track.id, live: session.live(track.id))
+                                .frame(width: AltRollChannel.width, height: geo.size.height)
+                        }
+                        KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.highlightMask,
                                        root: session.project.key.root, height: geo.size.height - rulerHeight, twoFingers: twoFingers)
                             .padding(.top, rulerHeight)
                         NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
-                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers)
+                                 size: CGSize(width: geo.size.width - keyWidth - sideWidth, height: geo.size.height), twoFingers: twoFingers)
                             // Vertical scroll bar: the whole MIDI range, lowest note to highest.
                             .overlay(alignment: .trailing) {
                                 RollScrollBar(scrollRows: $scrollRows, visibleRows: visibleRows(geo))
                                     .padding(.top, rulerHeight)
                             }
                             .background(RollFollower(scrollBeats: $scrollBeats,
-                                                     visibleBeats: Double(geo.size.width - keyWidth) / session.editorPointsPerBeat))
+                                                     visibleBeats: Double(geo.size.width - keyWidth - sideWidth) / session.editorPointsPerBeat))
                             // Right-click / long-press in the note editor: Quantize, Velocity,
                             // Transpose, Nudge (the selected notes, or all of them if none is).
                             .dawContextMenu { rollMenu(track: track, region: region) }
@@ -104,7 +112,7 @@ struct PianoRollView: View {
                                 let last = trackpadScale ?? 1
                                 trackpadScale = value
                                 guard !twoFingers, pinchOwner.claim(.swiftUI) else { return }
-                                let anchor = pointer ?? CGPoint(x: keyWidth + (geo.size.width - keyWidth) / 2, y: geo.size.height / 2)
+                                let anchor = pointer ?? CGPoint(x: keyWidth + sideWidth + (geo.size.width - keyWidth - sideWidth) / 2, y: geo.size.height / 2)
                                 zoom(Double(value / max(last, 0.0001)), horizontal: !session.shiftHeld, at: anchor, geo)
                             }
                             .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
@@ -114,7 +122,7 @@ struct PianoRollView: View {
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
-                    VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth)
+                    VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth + sideWidth)
                         .frame(height: 176)
                 }
             } else {
@@ -133,7 +141,7 @@ struct PianoRollView: View {
         // Library drops (plug-ins, sounds, sample folders): onto this track at the beat under
         // the finger (left of the grid = the grid's first beat).
         .libraryDrop(trackID: trackID) { p in
-            scrollBeats + Double(max(0, p.x - keyWidth)) / session.editorPointsPerBeat
+            scrollBeats + Double(max(0, p.x - keyWidth - sideWidth)) / session.editorPointsPerBeat
         }
         .onAppear { arrive(region) }
         // Another track selected: the roll shows that track's region, scrolled to its notes
@@ -149,7 +157,7 @@ struct PianoRollView: View {
     /// (points in the keyboard + grid area) where it is.
     private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, _ geo: GeometryProxy) {
         if horizontal {
-            let gx = Double(min(max(p.x - keyWidth, 0), max(0, geo.size.width - keyWidth)))
+            let gx = Double(min(max(p.x - keyWidth - sideWidth, 0), max(0, geo.size.width - keyWidth - sideWidth)))
             let old = session.editorPointsPerBeat
             let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
             session.editorPointsPerBeat = new
@@ -237,7 +245,137 @@ struct PianoRollView: View {
 
     // MARK: Header
 
-    private func header(track: Track?, region: Region?) -> some View {
+    @ViewBuilder private func header(track: Track?, region: Region?) -> some View {
+        if ShellTheme.isAlternate { altHeader(track: track, region: region) } else { classicHeader(track: track, region: region) }
+    }
+
+    // MARK: Alternate header (UI/ShellTheme.swift)
+    //
+    // Piano Roll · the track chip · the tools (left, so the row has room) · Velocity · snap ·
+    // key · Scale Lock (also turns the scale highlighting on) · Ghost Notes · typing · more.
+
+    private func altHeader(track: Track?, region: Region?) -> some View {
+        let key = session.project.key
+        return HStack(spacing: 8) {
+            Text("Piano Roll").font(.system(size: 17, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Image(systemName: track.map(AltTrackIcon.name) ?? "pianokeys").font(.system(size: 12, weight: .semibold))
+                Text(track?.name ?? "—").font(.system(size: 13, weight: .medium)).lineLimit(1)
+            }
+            .foregroundStyle(Hardware.textPrimary)
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill((track?.color.color ?? Hardware.accent).opacity(0.35)))
+            .frame(maxWidth: 150, alignment: .leading)
+            AltRule(height: 26)
+            altTools
+            AltRule(height: 26)
+            Menu {
+                Toggle("Velocity Lane", isOn: $session.velocityLaneOpen)
+                Divider()
+                ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
+                    Button { session.noteVelocity = v } label: {
+                        if session.noteVelocity == v { MenuCheckedLabel("New notes: \(MIDIValueDisplay.current.text(v))") } else { Text("New notes: \(MIDIValueDisplay.current.text(v))") }
+                    }
+                }
+            } label: {
+                altChip(session.velocityLaneOpen ? "Velocity ✓" : "Velocity", width: 112, lit: session.velocityLaneOpen)
+            }
+            .accessibilityLabel("Velocity")
+            Menu {
+                SnapMenuItems(selection: $session.editorSnap, includeMain: true) { $0.readout(beatsPerBar: session.beatsPerBar, lineBeats: lineStep) }
+            } label: { altChip(altSnapLabel, width: 92) }
+            .accessibilityLabel("Snap")
+            AltKeyMenu(face: false)
+                .font(.system(size: 13))
+            Spacer(minLength: 4)
+            altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
+                .accessibilityHint("Snaps live notes to the key and highlights the scale")
+            altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
+                .accessibilityLabel("Ghost notes")
+            Button { session.editorTypingOn.toggle() } label: {
+                AltKeyFace(lit: session.editorTypingOn, width: 42, height: 32) {
+                    Image(systemName: "keyboard").font(.system(size: 15, weight: .semibold))
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Musical typing")
+            .accessibilityValue(session.editorTypingOn ? "On" : "Off")
+            Menu {
+                Toggle("Follow Playhead", isOn: $session.followRoll)
+                Button { session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+                Button { session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+                if let region {
+                    Divider()
+                    Button(role: .destructive) { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) } label: {
+                        Label("Delete Selected Notes", systemImage: "trash")
+                    }
+                }
+            } label: {
+                AltKeyFace(width: 36, height: 32) { Image(systemName: "ellipsis").font(.system(size: 15, weight: .bold)) }
+            }
+            .accessibilityLabel("More")
+        }
+        .padding(.horizontal, 10).frame(height: 46)
+        .background(Hardware.surround)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    /// The tools as flat keys (Pointer filled in the accent when on), then Stamp's chord menu.
+    private var altTools: some View {
+        HStack(spacing: 4) {
+            ForEach([EditTool.pointer] + ToolWindow.pianoRoll.cmdTools, id: \.self) { t in
+                let on = session.rollTool == t
+                let isCmd = session.rollTool == .pointer && session.rollCmdTool == t
+                Button { session.setTool(t, window: .pianoRoll) } label: {
+                    AltKeyFace(lit: on, width: 40, height: 32) {
+                        Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(2) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(t.rawValue.capitalized + (isCmd ? ", command tool" : ""))
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            }
+            stampChordMenu
+        }
+    }
+
+    private var altSnapLabel: String {
+        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
+        return v.followsZoom ? ZoomGrid.label(snapStep, beatsPerBar: session.beatsPerBar) : (session.editorSnap == .main ? "Main" : session.editorSnap.label)
+    }
+
+    private func altChip(_ text: String, width: CGFloat, lit: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            Text(text).font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 2)
+            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+        }
+        .foregroundStyle(lit ? Hardware.accent : Hardware.textPrimary)
+        .padding(.horizontal, 10)
+        .frame(width: width, height: 32)
+        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Hardware.control))
+        .contentShape(Rectangle())
+    }
+
+    private func altToggle(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            AltKeyFace(lit: on, height: 32) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon).font(.system(size: 13, weight: .semibold))
+                    Text(title).font(.system(size: 13, weight: .medium)).lineLimit(1).fixedSize()
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    private func classicHeader(track: Track?, region: Region?) -> some View {
         let key = session.project.key
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
@@ -504,6 +642,10 @@ enum RollGeometry {
     static func pitch(forY y: Double, scrollRows: Double, rowHeight: Double) -> Int {
         Int((scrollRows - y / rowHeight).rounded(.up))
     }
+    /// The Pointer trims a note when it grabs within this many points of either end: 10 pt, or a
+    /// third of a short note, so the middle third of every note still moves it.
+    static func trimZone(width: Double) -> Double { min(10, max(0, width) / 3) }
+
     /// A trimmed note's length: its end rounded to the nearest grid line, at least one step.
     static func trimmedLength(start: Double, end: Double, grid: Double) -> Double {
         guard grid > 0 else { return max(1.0 / 960, end - start) }
@@ -620,7 +762,8 @@ private struct NoteGrid: View {
     }
 
     var body: some View {
-        let mask = session.project.key.mask
+        // Scale highlighting follows Scale Lock (Tyrone, 2026-11-04): lit rows only while it is on.
+        let mask = session.project.key.highlightMask
         let root = session.project.key.root
         let playhead = clock.transport.positionBeats
         ZStack(alignment: .topLeading) {
@@ -674,7 +817,7 @@ private struct NoteGrid: View {
                     let fill = sel ? Hardware.accent : track.color.color.opacity(0.45 + 0.55 * v)
                     ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
-                    if r.width > 14 { ctx.fill(Path(CGRect(x: r.maxX - 5, y: r.minY + 2, width: 3, height: r.height - 4)), with: .color(.white.opacity(0.35))) }
+                    // No grabber drawn on a note (Tyrone, 2026-11-04): the Pointer trims at either end by itself.
                 }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
@@ -815,10 +958,11 @@ private struct NoteGrid: View {
                         let s = region.startBeats + n.startBeats - region.offsetBeats
                         let headX = x(forBeat: s)
                         let tailX = x(forBeat: s + n.lengthBeats)
-                        if g.startLocation.x > tailX - 10 && n.lengthBeats * ppb > 14 {
+                        let zone = RollGeometry.trimZone(width: Double(tailX - headX))
+                        if Double(g.startLocation.x) > Double(tailX) - zone {
                             // Tail: length. A selected note takes every selected note with it (Logic).
                             drag = .resize(grab: n.id, originals: grabbedSelection(n))
-                        } else if g.startLocation.x < headX + 8 && n.lengthBeats * ppb > 30 {
+                        } else if Double(g.startLocation.x) < Double(headX) + zone {
                             // Head (wide notes only, so the middle still moves): trim the start, end kept.
                             drag = .trimStart(grab: n.id, originals: grabbedSelection(n))
                         } else {
@@ -1565,5 +1709,34 @@ private struct RollFollower: View {
                     scrollBeats = to
                 }
             }
+    }
+}
+
+
+// MARK: - Alternate theme: the track's pan and volume beside the keys
+
+struct AltRollChannel: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    static let width: CGFloat = 96
+    let trackID: UUID
+    @ObservedObject var live: ChannelLive
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        VStack(spacing: 8) {
+            ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(trackID, $0 * 2 - 1) }),
+                      color: paletteWatch.control, size: 40, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                      name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+            HStack { Text("L"); Spacer(); Text("R") }
+                .font(.system(size: 11, weight: .medium)).foregroundStyle(paletteWatch.textSecondary).frame(width: 64)
+            AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(trackID, decibels: $0) }),
+                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") }, name: "Volume")
+                .frame(maxHeight: .infinity)
+            Text(live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels))
+                .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
+        }
+        .padding(.vertical, 10)
+        .frame(width: AltRollChannel.width)
+        .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(paletteWatch.panel).padding(4))
     }
 }

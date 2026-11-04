@@ -296,7 +296,162 @@ struct BrowserPanel: View {
         }
     }
 
+    @State private var internalOpen = true
+    @State private var externalOpen = false
+    @State private var searchKind: PluginKind = .instrument
+
     var body: some View {
+        if ShellTheme.isAlternate && page == nil {
+            altRoot
+                .onAppear { takeRequestedPage() }
+                .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
+        } else {
+            classicBody
+        }
+    }
+
+    // MARK: Alternate root (UI/ShellTheme.swift): search, categories, INTERNAL cards, EXTERNAL
+
+    private var altRoot: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Browser").font(.system(size: 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button { registry.rescan() } label: {
+                    Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                        .frame(width: 40, height: 40).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rescan plug-ins")
+                Button { session.browserVisible = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close library")
+            }
+            .padding(.horizontal, 14).frame(height: 58)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Hardware.textSecondary)
+                TextField("Search", text: $query).font(.system(size: 17)).foregroundStyle(Hardware.textPrimary)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+            .padding(.horizontal, 12).padding(.bottom, 10)
+            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                ScrollView {
+                    VStack(spacing: 8) {
+                        VStack(spacing: 0) {
+                            altRow("Instruments", icon: "pianokeys", page: .instruments)
+                            altRow("Audio Effects", icon: "waveform.path", page: .audioEffects)
+                            altRow("MIDI Effects", icon: "circle.grid.3x3", page: .midiEffects)
+                            altRow("Samples", icon: "chart.bar.xaxis", page: .sampleFolders)
+                            altRow("Loops", icon: "repeat", page: .loops)
+                            altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
+                            altRow("Audio Patches", icon: "waveform", page: .yourAudioPatches)
+                            altRow("Favorites", icon: "star", page: .favorites, last: true)
+                        }
+                        altSection("INTERNAL", open: $internalOpen)
+                        if internalOpen {
+                            VStack(spacing: 8) {
+                                ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in altInstrumentCard(d) }
+                            }
+                        }
+                        altSection("EXTERNAL", open: $externalOpen)
+                        if externalOpen {
+                            VStack(spacing: 0) {
+                                altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
+                                altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
+                                altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
+                            }
+                            Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                        }
+                    }
+                    .padding(.horizontal, 12).padding(.bottom, 12)
+                }
+            } else {
+                // Search: every instrument / effect whose name or tags match, by kind.
+                AltSegmented(options: ["Instruments", "Audio FX", "MIDI FX"],
+                             selected: searchKind == .instrument ? "Instruments" : searchKind == .audioEffect ? "Audio FX" : "MIDI FX",
+                             segmentWidth: 104, height: 34) { o in
+                    searchKind = o == "Instruments" ? .instrument : o == "Audio FX" ? .audioEffect : .midiEffect
+                }
+                .padding(.bottom, 6)
+                Text(targetLine).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PluginListView(kind: searchKind, query: query, registry: registry) { source in
+                    session.flash(session.addToSelectedTrack(source, kind: searchKind))
+                }
+            }
+        }
+        .background(Hardware.panel)
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 1) }
+    }
+
+    private func altRow(_ title: String, icon: String, page p: Page, last: Bool = false) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon).font(.system(size: 19)).foregroundStyle(Hardware.textPrimary).frame(width: 28)
+                Text(title).font(.system(size: 18)).foregroundStyle(Hardware.textPrimary)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+            }
+            .padding(.horizontal, 12).frame(height: 52)
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 54) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(p.notBuilt ?? "")
+    }
+
+    private func altSection(_ title: String, open: Binding<Bool>) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+            HStack {
+                Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                Spacer()
+                Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+            }
+            .padding(.horizontal, 14).frame(height: 48)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control.opacity(0.6)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 8)
+        .accessibilityValue(open.wrappedValue ? "Expanded" : "Collapsed")
+    }
+
+    /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
+    private func altInstrumentCard(_ d: StockDescriptor) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: d.typeID.contains("breakboss") ? "waveform.path" : d.typeID.contains("sampler") ? "square.grid.3x3.fill" : "pianokeys")
+                .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
+                .frame(width: 52, height: 52)
+                .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(d.displayName).font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(d.subtitle).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) } label: {
+                Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    .frame(width: 44, height: 44)
+                    .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("New track with \(d.displayName)")
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Hardware.surround.opacity(0.6)))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var classicBody: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let page {

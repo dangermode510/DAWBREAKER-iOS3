@@ -1,0 +1,206 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - The floating FX rack (Tyrone, 2026-11-04: "make the efx rack window a resizable
+// floating window that can be moved around")
+//
+// RACK / FX on any strip or header opens the track's Efx Rack (or MIDI FX rack) in this window
+// over the workspace. Drag the title bar to move it; drag its left, right or bottom edge, or the
+// grip in its lower-right corner, to resize it. It always stays inside the workspace (between
+// the top bar and the bottom bar) and never gets smaller than `minimumSize`. Where it was left
+// is remembered (Session.rackWindowFrame). Dock puts the rack back in the Plug-ins window
+// (Session.setRackFloating); the docked rack's bar has Float to lift it out again. ✕ closes it
+// (nothing is unloaded). It follows the selected track like the docked rack.
+//
+// While a move or resize is in progress only this view redraws (local state); the session gets
+// the new frame once, when the finger lifts.
+
+enum FloatingRackGeometry {
+    static let minimumSize = CGSize(width: 460, height: 300)
+    static let titleHeight: CGFloat = 40
+    static let edge: CGFloat = 14
+
+    /// Where the window opens the first time: centred across, sitting near the bottom.
+    static func defaultFrame(in bounds: CGSize) -> CGRect {
+        let w = min(max(minimumSize.width, bounds.width - 80), 1100)
+        let h = min(max(minimumSize.height, bounds.height * 0.62), 560)
+        return clamp(CGRect(x: (bounds.width - w) / 2, y: bounds.height - h - 16, width: w, height: h), in: bounds)
+    }
+
+    /// The frame kept inside `bounds` and at least the minimum size (as much of it as fits).
+    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
+        guard bounds.width > 0, bounds.height > 0 else { return r }
+        let w = min(max(r.width, minimumSize.width), bounds.width)
+        let h = min(max(r.height, minimumSize.height), bounds.height)
+        let x = min(max(r.minX, 0), bounds.width - w)
+        let y = min(max(r.minY, 0), bounds.height - h)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    enum Handle { case move, left, right, bottom, corner }
+
+    /// A drag of `d` on `handle`, from the frame `r`, kept inside `bounds`.
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
+        var out = r
+        switch handle {
+        case .move:
+            out.origin.x += d.width
+            out.origin.y += d.height
+            return clamp(out, in: bounds)
+        case .right:
+            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
+        case .bottom:
+            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
+        case .corner:
+            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
+            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
+        case .left:
+            // The right edge stays put; the left edge follows the finger.
+            let right = r.maxX
+            let x = min(max(r.minX + d.width, 0), right - minimumSize.width)
+            out.origin.x = x
+            out.size.width = right - x
+        }
+        return clamp(out, in: bounds)
+    }
+}
+
+/// Draws the window when a rack is floating. Fills the workspace but takes no touches outside
+/// the window itself (the layer has no background of its own).
+struct FloatingRackLayer: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        GeometryReader { geo in
+            if let id = session.floatingRackID {
+                FloatingRackWindow(channelID: id, bounds: geo.size)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: session.floatingRackID)
+    }
+}
+
+private struct FloatingRackWindow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let channelID: UUID
+    let bounds: CGSize
+    @EnvironmentObject var session: Session
+    /// The frame while a move or resize is in progress (nil = the session's).
+    @State private var live: CGRect? = nil
+    @State private var startFrame: CGRect? = nil
+
+    private var saved: CGRect {
+        FloatingRackGeometry.clamp(session.rackWindowFrame ?? FloatingRackGeometry.defaultFrame(in: bounds), in: bounds)
+    }
+
+    var body: some View {
+        let f = live ?? saved
+        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        VStack(spacing: 0) {
+            titleBar
+            RackDrawerView(channelID: channelID)
+                .id(channelID)        // fresh drawer state per track; each track's chain is its own
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped().dawMenuClip().contentShape(Rectangle())
+        }
+        .frame(width: f.width, height: f.height)
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.highlight, lineWidth: 1).allowsHitTesting(false))
+        // Resize handles: thin strips inside the window's own edges (no part sits outside it).
+        .overlay(alignment: .leading) { edgeHandle(.left).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
+        .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
+        .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: FloatingRackGeometry.edge).padding(.horizontal, 30) }
+        .overlay(alignment: .bottomTrailing) { cornerGrip }
+        .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)
+        .position(x: f.midX, y: f.midY)
+        .onChange(of: bounds) { _ in
+            // Rotation or a panel opening: keep the window on screen.
+            if let r = session.rackWindowFrame {
+                let c = FloatingRackGeometry.clamp(r, in: bounds)
+                if c != r { session.rackWindowFrame = c }
+            }
+        }
+    }
+
+    private var title: String {
+        guard let t = session.project.track(channelID) else { return "FX Rack" }
+        let count = session.rackSection == .midiEffect ? "MIDI FX \(t.midiRack.loadedCount)/\(MidiRack.slotCount)"
+                                                       : "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount)"
+        return "\(count) · \(t.name)"
+    }
+
+    private var titleBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
+            Spacer(minLength: 8)
+            Button { session.setRackFloating(false) } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "rectangle.bottomhalf.inset.filled").font(.system(size: 12, weight: .semibold))
+                    Text("Dock").font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(paletteWatch.textPrimary)
+                .padding(.horizontal, 10).frame(height: 28)
+                .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Dock the rack in the Plug-ins window")
+            Button { session.closeRack() } label: {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)
+                    .frame(width: 44, height: 28)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close the rack")
+        }
+        .padding(.horizontal, 12)
+        .frame(height: FloatingRackGeometry.titleHeight)
+        .background(paletteWatch.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+        .contentShape(Rectangle())
+        .gesture(drag(.move))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(title) window. Drag to move")
+    }
+
+    private func edgeHandle(_ h: FloatingRackGeometry.Handle) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(drag(h))
+            .accessibilityHidden(true)
+    }
+
+    private var cornerGrip: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Color.clear
+            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11, weight: .bold))
+                .foregroundStyle(paletteWatch.textSecondary)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 5).fill(paletteWatch.control.opacity(0.9)))
+                .padding(4)
+        }
+        .frame(width: 40, height: 40)
+        .contentShape(Rectangle())
+        .gesture(drag(.corner))
+        .accessibilityLabel("Resize the rack window")
+    }
+
+    private func drag(_ h: FloatingRackGeometry.Handle) -> some Gesture {
+        DragGesture(minimumDistance: 2, coordinateSpace: .global)
+            .onChanged { g in
+                let start = startFrame ?? saved
+                if startFrame == nil { startFrame = start }
+                live = FloatingRackGeometry.dragged(start, handle: h, by: g.translation, in: bounds)
+            }
+            .onEnded { _ in
+                if let l = live { session.rackWindowFrame = l }
+                live = nil
+                startFrame = nil
+            }
+    }
+}

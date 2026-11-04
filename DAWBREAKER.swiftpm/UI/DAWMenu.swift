@@ -32,6 +32,10 @@ final class DAWMenuPresenter: ObservableObject {
         let id = UUID()
         let title: AnyView?
         let content: AnyView
+        /// Alternate theme (cascading submenus): the top of the row that opened this page, in
+        /// the presenter's space, and that row's id (so it shows as open). Nil for the first page.
+        var rowY: CGFloat? = nil
+        var sourceRow: UUID? = nil
     }
 
     struct Area {
@@ -79,6 +83,22 @@ final class DAWMenuPresenter: ObservableObject {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
 
+    /// Cascading submenus (Alternate theme): a submenu row on page `depth` opens its page to the
+    /// right of that page. Any deeper pages already open (another row's submenu) are closed
+    /// first; tapping the row whose submenu is open closes it again.
+    func push(title: AnyView, content: AnyView, fromDepth depth: Int, rowY: CGFloat, rowID: UUID) {
+        guard depth >= 0, depth < pages.count else { return }
+        let wasOpen = pages.count > depth + 1 && pages[depth + 1].sourceRow == rowID
+        pages = Array(pages.prefix(depth + 1))
+        if !wasOpen { pages.append(Page(title: title, content: content, rowY: rowY, sourceRow: rowID)) }
+        UIAccessibility.post(notification: .layoutChanged, argument: nil)
+    }
+
+    /// The row whose submenu is open on page `depth + 1`, if any.
+    func openRow(atDepth depth: Int) -> UUID? {
+        pages.count > depth + 1 ? pages[depth + 1].sourceRow : nil
+    }
+
     func pop() {
         if pages.count > 1 { pages.removeLast() } else { close() }
     }
@@ -122,6 +142,7 @@ private struct DAWMenuPresenterKey: EnvironmentKey { static let defaultValue: DA
 private struct DAWMenuInPanelKey: EnvironmentKey { static let defaultValue = false }
 private struct DAWMenuKeepsOpenKey: EnvironmentKey { static let defaultValue = false }
 private struct DAWMenuClipKey: EnvironmentKey { static let defaultValue: DAWMenuClipBox? = nil }
+private struct DAWMenuDepthKey: EnvironmentKey { static let defaultValue = 0 }
 
 extension EnvironmentValues {
     var dawMenuPresenter: DAWMenuPresenter? {
@@ -138,6 +159,11 @@ extension EnvironmentValues {
         get { self[DAWMenuClipKey.self] }
         set { self[DAWMenuClipKey.self] = newValue }
     }
+    /// Which page of the open menu a row is drawn on (0 = the first page).
+    var dawMenuDepth: Int {
+        get { self[DAWMenuDepthKey.self] }
+        set { self[DAWMenuDepthKey.self] = newValue }
+    }
     /// A row that must not close the menu when tapped (submenu rows, the back row).
     var dawMenuKeepsOpen: Bool {
         get { self[DAWMenuKeepsOpenKey.self] }
@@ -149,7 +175,7 @@ enum DAWMenuContent {
     /// Menu items as panel content: row styles applied closest to the items (so they win),
     /// then the call site's whole environment (session, clock, palette…) forwarded, because
     /// the panel draws at the scene root, outside the call site's hierarchy.
-    static func wrap<C: View>(_ content: C, env: EnvironmentValues, presenter: DAWMenuPresenter) -> AnyView {
+    static func wrap<C: View>(_ content: C, env: EnvironmentValues, presenter: DAWMenuPresenter, depth: Int = 0) -> AnyView {
         AnyView(
             content
                 .buttonStyle(DAWMenuRowStyle())
@@ -157,6 +183,7 @@ enum DAWMenuContent {
                 .labelStyle(DAWMenuLabelStyle())
                 .font(.system(size: 15))
                 .foregroundStyle(Hardware.textPrimary)
+                .environment(\.dawMenuDepth, depth)
                 .environment(\.dawMenuInPanel, true)
                 .environment(\.dawMenuKeepsOpen, false)
                 .environment(\.dawMenuPresenter, presenter)
@@ -174,11 +201,13 @@ struct Menu<MenuLabel: View, Content: View>: View {
 
     @Environment(\.dawMenuPresenter) private var presenter
     @Environment(\.dawMenuInPanel) private var inPanel
+    @Environment(\.dawMenuDepth) private var depth
     @Environment(\.self) private var env
     @PaletteWatch() private var palette: ColorPalette
     @State private var box = DAWMenuAnchorBox()
     @State private var fallbackOpen = false
     @State private var fallback: DAWMenuPresenter? = nil
+    @State private var rowID = UUID()
 
     init(@ViewBuilder content: () -> Content, @ViewBuilder label: () -> MenuLabel) {
         self.content = content()
@@ -197,19 +226,38 @@ struct Menu<MenuLabel: View, Content: View>: View {
     }
 
     /// Inside a panel: a row with a chevron that slides the submenu in.
+    /// Alternate theme on a wide enough screen: the submenu cascades out beside this page
+    /// instead (DAWMenuOverlay draws the pages side by side), and the row shows as open.
     private var submenuRow: some View {
-        Button {
+        let open = ShellTheme.isAlternate && presenter?.openRow(atDepth: depth) == rowID
+        return Button {
             guard let presenter else { return }
-            presenter.push(title: AnyView(label), content: DAWMenuContent.wrap(content, env: env, presenter: presenter))
+            let page = DAWMenuContent.wrap(content, env: env, presenter: presenter, depth: depth + 1)
+            if ShellTheme.isAlternate {
+                presenter.push(title: AnyView(label), content: page, fromDepth: depth, rowY: box.frame.minY, rowID: rowID)
+            } else {
+                presenter.push(title: AnyView(label), content: page)
+            }
         } label: {
             HStack(spacing: 8) {
                 label
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textSecondary)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(open ? palette.accent : palette.textSecondary)
             }
         }
         .environment(\.dawMenuKeepsOpen, true)
+        .background(
+            // The open row: a soft accent fill behind it (the row's own background, not on top).
+            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(open ? palette.accent.opacity(0.18) : Color.clear)
+        )
+        .background(GeometryReader { g in
+            let f = g.frame(in: .named(DAWMenuPresenter.space))
+            Color.clear
+                .onAppear { box.frame = f }
+                .onChange(of: f) { box.frame = $0 }
+        })
         .accessibilityHint("Opens a submenu")
+        .accessibilityAddTraits(open ? .isSelected : [])
     }
 
     /// Outside a panel: the label; tap opens (or runs primaryAction; then hold opens).
@@ -376,12 +424,20 @@ struct MenuCheckedRowLabel<Title: View>: View {
 
 struct DAWMenuPanel: View {
     @ObservedObject var presenter: DAWMenuPresenter
+    /// Cascading (Alternate theme): the one page this panel shows, with no back row. Nil: the
+    /// last page, sliding in over its parent with a ‹ back row (Classic, and narrow screens).
+    var depth: Int? = nil
     @PaletteWatch() private var palette: ColorPalette
+
+    private var page: DAWMenuPresenter.Page? {
+        if let depth { return presenter.pages.indices.contains(depth) ? presenter.pages[depth] : nil }
+        return presenter.pages.last
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let page = presenter.pages.last {
-                if presenter.pages.count > 1 {
+            if let page {
+                if depth == nil, presenter.pages.count > 1 {
                     Button { presenter.pop() } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "chevron.left").font(.system(size: 14, weight: .bold)).foregroundStyle(palette.accent)
@@ -406,10 +462,12 @@ struct DAWMenuPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(palette.highlight, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.55), radius: 16, x: 2, y: 8)
-        .background(
-            // Esc closes (hardware keyboard).
-            Button("") { presenter.close() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
-        )
+        .background {
+            // Esc closes (hardware keyboard). One per menu: only the first (or only) panel.
+            if (depth ?? 0) == 0 {
+                Button("") { presenter.close() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { presenter.close() }
@@ -448,17 +506,66 @@ struct DAWMenuOverlay: View {
                         .contentShape(Rectangle())
                         .onTapGesture { presenter.close() }
                         .accessibilityHidden(true)
+                    let cascade = ShellTheme.isAlternate
+                        ? DAWMenuOverlay.cascade(first: x, width: width, rowTops: presenter.pages.dropFirst().map { $0.rowY ?? 0 }, in: size)
+                        : nil
+                    if let cascade, presenter.pages.count > 1 {
+                        // Alternate theme: the first page where it always opens, each submenu beside
+                        // its parent, its top level with the row that opened it. Side by side, never
+                        // on top of each other (cascade() returns nil when they would not fit).
+                        DAWMenuPanel(presenter: presenter, depth: 0)
+                            .frame(width: width)
+                            .frame(width: width, height: room, alignment: placeBelow ? .top : .bottom)
+                            .offset(x: x, y: placeBelow ? a.maxY + 4 : a.minY - 4 - room)
+                        ForEach(Array(cascade.enumerated()), id: \.offset) { i, spot in
+                            DAWMenuPanel(presenter: presenter, depth: i + 1)
+                                .frame(width: width)
+                                .frame(width: width, height: spot.height, alignment: .top)
+                                .offset(x: spot.minX, y: spot.minY)
+                                .id(presenter.pages.indices.contains(i + 1) ? presenter.pages[i + 1].id : UUID())
+                                .transition(reduceMotion ? .identity : .opacity)
+                        }
+                    } else {
                     DAWMenuPanel(presenter: presenter)
                         .frame(width: width)
                         .frame(width: width, height: room, alignment: placeBelow ? .top : .bottom)
                         .offset(x: x, y: placeBelow ? a.maxY + 4 : a.minY - 4 - room)
                         .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97, anchor: placeBelow ? .top : .bottom)))
+                    }
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: presenter.isOpen)
         .allowsHitTesting(presenter.isOpen)
+    }
+
+    /// Where each submenu panel goes when they cascade: to the right of its parent (or to the
+    /// left when the right is out of room), its top 6 pt above the row that opened it, kept on
+    /// screen. Nil when a panel would have to sit over its parent (narrow screen): then the
+    /// menu slides its pages in one panel instead.
+    static func cascade(first x0: CGFloat, width: CGFloat, rowTops: [CGFloat], in size: CGSize) -> [CGRect]? {
+        guard !rowTops.isEmpty else { return [] }
+        let gap: CGFloat = 4, margin: CGFloat = 8, minHeight: CGFloat = 160
+        var out: [CGRect] = []
+        var parentX = x0
+        var taken: [CGFloat] = [x0]       // every panel's left edge so far (they are all `width` wide)
+        func free(_ x: CGFloat) -> Bool {
+            x >= margin && x + width <= size.width - margin && taken.allSatisfy { abs($0 - x) >= width + gap - 0.5 }
+        }
+        for top in rowTops {
+            let right = parentX + width + gap
+            let left = parentX - width - gap
+            let x: CGFloat
+            if free(right) { x = right }
+            else if free(left) { x = left }
+            else { return nil }
+            taken.append(x)
+            let y = min(max(margin, top - 6), max(margin, size.height - margin - minHeight))
+            out.append(CGRect(x: x, y: y, width: width, height: max(minHeight, size.height - margin - y)))
+            parentX = x
+        }
+        return out
     }
 }
 
@@ -704,6 +811,27 @@ enum DAWMenuSelfTest {
         if p.pages.count != 2 { f.append("MENUS: a submenu must slide in as a second page") }
         p.pop()
         if p.pages.count != 1 || !p.isOpen { f.append("MENUS: back must return to the parent page, menu still open") }
+        // Cascading (Alternate): a second row on the first page replaces the open submenu; the
+        // same row again closes it; a row on page 1 opens page 2 beside it.
+        let rowA = UUID(), rowB = UUID(), rowC = UUID()
+        p.push(title: AnyView(Text("A")), content: AnyView(Text("a")), fromDepth: 0, rowY: 40, rowID: rowA)
+        p.push(title: AnyView(Text("C")), content: AnyView(Text("c")), fromDepth: 1, rowY: 80, rowID: rowC)
+        if p.pages.count != 3 || p.openRow(atDepth: 0) != rowA || p.openRow(atDepth: 1) != rowC { f.append("MENUS: cascading submenus must stack page by page") }
+        p.push(title: AnyView(Text("B")), content: AnyView(Text("b")), fromDepth: 0, rowY: 84, rowID: rowB)
+        if p.pages.count != 2 || p.openRow(atDepth: 0) != rowB { f.append("MENUS: another parent row must replace the open submenus") }
+        p.push(title: AnyView(Text("B")), content: AnyView(Text("b")), fromDepth: 0, rowY: 84, rowID: rowB)
+        if p.pages.count != 1 || !p.isOpen { f.append("MENUS: the open row tapped again must close its submenu") }
+        let wide = DAWMenuOverlay.cascade(first: 100, width: 300, rowTops: [200, 260], in: CGSize(width: 1180, height: 820)) ?? []
+        if wide.count != 2 || wide[0].minX != 404 || wide[1].minX != 708 || wide[0].minY != 194 { f.append("MENUS: submenus must cascade to the right, level with their row") }
+        let edge = DAWMenuOverlay.cascade(first: 860, width: 300, rowTops: [100], in: CGSize(width: 1180, height: 820)) ?? []
+        if edge.first?.minX != 556 { f.append("MENUS: a submenu with no room on the right must open on the left") }
+        if DAWMenuOverlay.cascade(first: 8, width: 300, rowTops: [100], in: CGSize(width: 500, height: 820)) != nil { f.append("MENUS: a narrow screen must fall back to sliding pages") }
+        // 1000 wide, first panel at 100: page 1 goes right (404); page 2 has no room right and its
+        // left would be the first page's place, so the menu falls back rather than overlap.
+        if DAWMenuOverlay.cascade(first: 100, width: 300, rowTops: [100, 140], in: CGSize(width: 1000, height: 820)) != nil { f.append("MENUS: a submenu must never cascade over an earlier panel") }
+        for (i, r) in wide.enumerated() where r.intersects(i == 0 ? CGRect(x: 100, y: 0, width: 300, height: 820) : wide[i - 1]) {
+            f.append("MENUS: cascading panels must never overlap")
+        }
         p.close()
         if p.isOpen || closed != 1 { f.append("MENUS: close must empty the panel once") }
         // Context areas: the innermost (smallest) area under the finger wins.

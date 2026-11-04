@@ -45,8 +45,14 @@ struct EditorPaneView: View {
     private func editorSwitch(_ id: UUID, breakBoss: Bool) -> some View {
         let step = session.stepSequencerTracks.contains(id)
         return HStack(spacing: 3) {
-            SquareSwitch(title: "PIANO ROLL", isOn: !step, onColor: Hardware.accent, width: 96) { session.stepSequencerTracks.remove(id) }
-            SquareSwitch(title: "STEP SEQUENCER", isOn: step, onColor: Hardware.capGreen, width: 124) { session.stepSequencerTracks.insert(id) }
+            if ShellTheme.isAlternate {
+                AltSegmented(options: ["Piano Roll", "Step Sequencer"], selected: step ? "Step Sequencer" : "Piano Roll", segmentWidth: 130, height: 26) { o in
+                    if o == "Piano Roll" { session.stepSequencerTracks.remove(id) } else { session.stepSequencerTracks.insert(id) }
+                }
+            } else {
+                SquareSwitch(title: "PIANO ROLL", isOn: !step, onColor: Hardware.accent, width: 96) { session.stepSequencerTracks.remove(id) }
+                SquareSwitch(title: "STEP SEQUENCER", isOn: step, onColor: Hardware.capGreen, width: 124) { session.stepSequencerTracks.insert(id) }
+            }
             Spacer()
             if breakBoss {
                 Button { if let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) } } label: {

@@ -378,7 +378,8 @@ final class Session: ObservableObject {
             if pluginAreaOpen && !oldValue { exitFullScreenForNewWindow() }
             // Hiding the Plug-ins window hides the Efx Rack docked in it too, so no RACK key
             // stays lit for a rack nobody can see.
-            if !pluginAreaOpen && oldValue && openRackChannelID != nil { openRackChannelID = nil; rackOpenedPluginArea = false }
+            // A floating rack is its own window: hiding the dock leaves it open.
+            if !pluginAreaOpen && oldValue && openRackChannelID != nil && !rackFloating { openRackChannelID = nil; rackOpenedPluginArea = false }
         }
     }
     /// Plug-ins dock tab: 0 Track (chain), 1 Sends, 2 Output.
@@ -1992,6 +1993,15 @@ final class Session: ObservableObject {
     func openRack(_ channelID: UUID, section: PluginKind = .audioEffect) {
         select(channelID)
         if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
+        if rackFloating {
+            // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
+            openRackChannelID = channelID
+            rackSection = section
+            rackBank = 0
+            rackInFront = true
+            pluginWindowFullScreen = false
+            return
+        }
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
         pluginAreaOpen = true
         openRackChannelID = channelID
@@ -2008,6 +2018,11 @@ final class Session: ObservableObject {
 
     func closeRack() {
         // Closing never unloads anything: the snapshot is untouched.
+        if rackFloating {
+            openRackChannelID = nil
+            rackOpenedPluginArea = false
+            return
+        }
         if rackFullScreen { maximizedDock = nil }
         let hideDock = rackOpenedPluginArea && openPluginWindows.isEmpty
         openRackChannelID = nil
@@ -2027,7 +2042,7 @@ final class Session: ObservableObject {
     enum PluginDockContent: Equatable { case quickTrack, rack(UUID), window(UUID) }
 
     var pluginDockContent: PluginDockContent {
-        if let r = openRackChannelID, project.track(r) != nil, rackInFront || openPluginWindows.isEmpty { return .rack(r) }
+        if !rackFloating, let r = openRackChannelID, project.track(r) != nil, rackInFront || openPluginWindows.isEmpty { return .rack(r) }
         if let w = openPluginWindows.last { return .window(w) }
         return .quickTrack
     }
@@ -2039,6 +2054,61 @@ final class Session: ObservableObject {
     }
 
     var pluginDockShowsRack: Bool { dockedRackID != nil }
+
+    // MARK: The floating FX rack (Tyrone, 2026-11-04)
+
+    static let rackFloatingKey = "DAWBREAKER.RackFloating.v1"
+    static let rackFrameKey = "DAWBREAKER.RackWindowFrame.v1"
+
+    /// The FX rack opens as a movable, resizable floating window (true, the default) or docks in
+    /// the Plug-ins window (false). The window's title bar has Dock; the docked rack's bar has
+    /// Float. Kept on this iPad for every project.
+    @Published var rackFloating: Bool = UserDefaults.standard.object(forKey: Session.rackFloatingKey) as? Bool ?? true {
+        didSet { if rackFloating != oldValue { UserDefaults.standard.set(rackFloating, forKey: Session.rackFloatingKey) } }
+    }
+
+    /// Where the floating rack sits in the workspace (points; nil = not placed yet, so it opens
+    /// centred near the bottom). Saved when a move or resize ends.
+    @Published var rackWindowFrame: CGRect? = Session.loadRackFrame() {
+        didSet {
+            if let f = rackWindowFrame { UserDefaults.standard.set(NSCoder.string(for: f), forKey: Session.rackFrameKey) }
+            else { UserDefaults.standard.removeObject(forKey: Session.rackFrameKey) }
+        }
+    }
+
+    private static func loadRackFrame() -> CGRect? {
+        guard let s = UserDefaults.standard.string(forKey: rackFrameKey) else { return nil }
+        let r = NSCoder.cgRect(for: s)
+        return r.width > 0 && r.height > 0 ? r : nil
+    }
+
+    /// The track whose rack is in the floating window right now (nil = no window).
+    var floatingRackID: UUID? {
+        guard rackFloating, let r = openRackChannelID, project.track(r) != nil else { return nil }
+        return r
+    }
+
+    /// Float ⇄ Dock, keeping the rack open on the same track and section.
+    func setRackFloating(_ on: Bool) {
+        guard on != rackFloating else { return }
+        let open = openRackChannelID
+        if on {
+            // Out of the dock: a Plug-ins window the rack opened closes again, full screen ends.
+            let hideDock = rackOpenedPluginArea && openPluginWindows.isEmpty
+            if rackFullScreen { maximizedDock = nil }
+            rackFloating = true
+            rackOpenedPluginArea = false
+            if open != nil && hideDock { pluginAreaOpen = false }
+        } else {
+            rackFloating = false
+            if let open {
+                rackOpenedPluginArea = !pluginAreaOpen
+                pluginAreaOpen = true
+                openRackChannelID = open
+                rackInFront = true
+            }
+        }
+    }
 
     /// ≡ on the rack's dock bar: the Plug-ins dock (holding the rack) fills the screen; tap
     /// again to put every window back as it was.
@@ -2470,13 +2540,17 @@ final class Session: ObservableObject {
         cmdHeld = down
         if down {
             cmdUsedForShortcut = false
+            let downAt = pointerPoint
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                guard let self, self.cmdHeld, !self.cmdUsedForShortcut, let w = self.pointerWindow else { return }
+                // ⌘ held still opens the pie; ⌘ held while the pointer moves is the ⌘ tool in use
+                // (Tyrone, 2026-11-04: "hold cmd, select tool, use tool").
+                guard let self, self.cmdHeld, !self.cmdUsedForShortcut, let w = self.pointerWindow,
+                      Session.pieWaits(from: downAt, to: self.pointerPoint) else { return }
                 self.toolBubble = ToolBubble(window: w, point: self.pointerPoint, touch: false)
             }
         } else if let b = toolBubble, !b.touch {
-            // Letting go of ⌘ confirms the slice the pointer moved toward (Logic's tool menu).
-            if let t = toolPieHover, b.tools.contains(t) { setTool(t, window: b.window); flashTool(t) }
+            // Letting go of ⌘ confirms the slice the pointer moved toward as the ⌘ tool.
+            if let t = toolPieHover, b.tools.contains(t) { setCmdTool(t, window: b.window); flashCmdTool(t) }
             toolBubble = nil
         }
     }
@@ -2489,9 +2563,46 @@ final class Session: ObservableObject {
     /// window's pointer until Pointer is picked again, and the pie closes.
     func pickTool(_ t: EditTool) {
         guard let b = toolBubble, b.tools.contains(t) else { return }
-        setTool(t, window: b.window)
+        if b.touch {
+            // The two-finger pie has no ⌘ to hold: the pick is the pointer until Pointer is picked.
+            setTool(t, window: b.window)
+            flashTool(t)
+        } else {
+            // The ⌘ pie (Tyrone, 2026-11-04): the pick is the ⌘ tool. While ⌘ stays down the
+            // pointer IS that tool; let go of ⌘ and the Pointer (select, trim, drag-select) is back.
+            setCmdTool(t, window: b.window)
+            cmdUsedForShortcut = true            // the pie doesn't reopen during this hold
+            flashCmdTool(t)
+        }
         toolBubble = nil
-        flashTool(t)
+    }
+
+    /// The ⌘ pie's pick: the tool used while ⌘ is held; the window's main tool goes back to the Pointer.
+    func setCmdTool(_ t: EditTool, window w: ToolWindow) {
+        guard w.pieTools.contains(t) else { return }
+        switch w {
+        case .tracks:
+            tracksTool = .pointer
+            if t != .pointer { tracksCmdTool = t }
+            trackTool = .pointer
+        case .pianoRoll:
+            rollTool = .pointer
+            if t != .pointer { rollCmdTool = t }
+        case .audioEditor:
+            audioEditor.setPieTool(t)
+        }
+        ToolCursor.refresh()
+    }
+
+    /// The ⌘ pie waits for the pointer to stay put: moving more than this while ⌘ is held means
+    /// the ⌘ tool is being used, not looked for.
+    static let pieStillDistance: CGFloat = 6
+    static func pieWaits(from a: CGPoint, to b: CGPoint) -> Bool {
+        hypot(b.x - a.x, b.y - a.y) <= pieStillDistance
+    }
+
+    private func flashCmdTool(_ t: EditTool) {
+        flash(t == .pointer ? "POINTER" : "⌘ \(t.rawValue) — HOLD ⌘ TO USE IT")
     }
 
     private func flashTool(_ t: EditTool) {

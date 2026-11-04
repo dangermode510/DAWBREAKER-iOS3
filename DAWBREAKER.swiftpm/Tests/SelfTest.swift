@@ -280,6 +280,9 @@ enum SelfTest {
         // App-drawn menus: pages, back, close, innermost context area under the finger.
         let menuFailures = DAWMenuSelfTest.failures()
         check(menuFailures.isEmpty, menuFailures.joined(separator: "; "))
+        // Shell theme (Settings › App › Appearance): Classic / Alternate, saved, independent of the palette.
+        let themeFailures = ShellThemeSelfTest.failures()
+        check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
 
         regressions(check)
         return report
@@ -716,19 +719,31 @@ enum SelfTest {
         check(ViewBar.height <= 28 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
               "R GLYPH KEYS: the window buttons bar must be 28 pt or less and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
 
-        // Tools (Tyrone, 2026-11-04): the tool picked in the pie becomes the pointer and stays on
-        // until Pointer is picked; ⌘ held flips to the alternate for one click.
+        // Tools (Tyrone, 2026-11-04): the Pointer is the main tool (select, trim, drag-select). The
+        // ⌘ pie picks the ⌘ tool: while ⌘ is held the pointer is that tool; let go and the Pointer
+        // is back. The two-finger touch pie (no ⌘ on a touch screen) makes its pick the pointer.
         check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer && s.activeTool(.audioEditor) == .pointer,
               "R TOOLS: the Pointer must be the default tool")
         s.setCmdHeld(true)
         check(s.activeTool(.tracks) == .pencil && s.activeTool(.pianoRoll) == .pencil, "R TOOLS: ⌘ held with the Pointer on must give each window its ⌘ alternate")
         s.toolBubble = Session.ToolBubble(window: .tracks, point: .zero, touch: false)
         s.pickTool(.scissors)
-        check(s.tracksTool == .scissors && s.rollTool == .pointer && s.toolBubble == nil,
-              "R TOOLS: a pie pick must make that window's pointer the tool (and only that window's)")
+        check(s.tracksTool == .pointer && s.tracksCmdTool == .scissors && s.rollCmdTool == .pencil && s.toolBubble == nil,
+              "R TOOLS: a ⌘-pie pick must make that window's ⌘ tool the pick (and only that window's)")
+        check(s.activeTool(.tracks) == .scissors, "R TOOLS: with ⌘ still held after the pick, the pointer must be the picked tool")
+        s.setCmdHeld(false)
+        check(s.activeTool(.tracks) == .pointer, "R TOOLS: letting go of ⌘ must put the Pointer back")
+        s.setCmdHeld(true)
+        check(s.activeTool(.tracks) == .scissors, "R TOOLS: holding ⌘ again must give the picked tool straight away")
+        s.setCmdHeld(false)
+        check(Session.pieWaits(from: .zero, to: CGPoint(x: 3, y: 3)) && !Session.pieWaits(from: .zero, to: CGPoint(x: 20, y: 0)),
+              "R TOOLS: the ⌘ pie opens only while the pointer stays put (a moving pointer is using the ⌘ tool)")
+        s.setTool(.scissors, window: .tracks)
+        check(s.activeTool(.tracks) == .scissors, "R TOOLS: a tool set as the pointer must be what a click does")
+        s.setCmdHeld(true)
         check(s.activeTool(.tracks) == .pointer, "R TOOLS: ⌘ held with a tool on must flip back to the Pointer")
         s.setCmdHeld(false)
-        check(s.activeTool(.tracks) == .scissors, "R TOOLS: letting go of ⌘ must leave the picked tool as the pointer")
+        s.setTool(.pointer, window: .tracks)
         check(ToolCursorShape.path(.scissors) != nil && ToolCursorShape.path(.pointer) == nil,
               "R TOOLS: the pointer must take the Scissors' shape (and keep the system pointer for Pointer)")
         check(EditTool.allCases.filter { $0 != .pointer }.allSatisfy { t in
@@ -809,17 +824,19 @@ enum SelfTest {
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.toolPieHover = .scissors
         s.setCmdHeld(false)
-        check(s.rollTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil, "R TOOLS: letting go of ⌘ must pick the slice pointed at, make it the pointer and close the pie")
+        check(s.rollTool == .pointer && s.rollCmdTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil,
+              "R TOOLS: letting go of ⌘ must pick the slice pointed at as the ⌘ tool and close the pie")
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.setCmdHeld(false)
-        check(s.rollTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the tool")
+        check(s.rollCmdTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the ⌘ tool")
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.pickTool(.fade)
-        check(s.rollTool == .scissors && s.toolBubble != nil, "R TOOLS: a tool the window doesn't offer must not be picked")
+        check(s.rollCmdTool == .scissors && s.toolBubble != nil, "R TOOLS: a tool the window doesn't offer must not be picked")
         s.pickTool(.pencil)
-        check(s.rollTool == .pencil && s.toolBubble == nil, "R TOOLS: a click on a slice must pick it and close the pie")
+        check(s.rollCmdTool == .pencil && s.rollTool == .pointer && s.toolBubble == nil && s.activeTool(.pianoRoll) == .pencil,
+              "R TOOLS: a click on a slice must pick it as the ⌘ tool, close the pie and be in use while ⌘ is held")
         s.setCmdHeld(false)
         // Put every window back on the Pointer for the tests below.
         s.setTool(.pointer, window: .tracks); s.setTool(.pointer, window: .pianoRoll); s.setTool(.pointer, window: .audioEditor)
@@ -913,6 +930,9 @@ enum SelfTest {
         let gs2 = RollGeometry.groupStart(start: 1, length: 0.5, delta: 1, minLength: 0.25)
         check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && RollGeometry.trimmedStart(start: 1.13, end: 2, grid: 0.25) == 1.25,
               "R ROLL: trimming one selected note's start must move every selected note's start by the same amount with its end kept")
+        // Notes have no grabbers (Tyrone, 2026-11-04): the Pointer trims from either end of any note.
+        check(RollGeometry.trimZone(width: 60) == 10 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
+              "R ROLL TRIM: every note must trim from both ends, the zone never more than a third of the note")
         check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,
               "R VELOCITY: the lane's top is 127 and its bottom 0")
         s.isolateRollMarquee(MarqueeRange(tracks: [], start: 0.5, end: 1.5), regionID: mr.id, trackID: mt.id, contentOffset: 0)
@@ -1268,6 +1288,9 @@ enum SelfTest {
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
                     // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
+                    // (Docked mode for these checks; the floating window is checked after them.)
+                    let hadFloat = s.rackFloating
+                    s.rackFloating = false
                     let hadMixer = s.mixerPaneOpen
                     s.mixerPaneOpen = true
                     let hadArea = s.pluginAreaOpen, hadWindows = s.openPluginWindows
@@ -1300,6 +1323,39 @@ enum SelfTest {
                     s.openRack(tid, section: .audioEffect)
                     s.pluginAreaOpen = false
                     check(s.openRackChannelID == nil, "R RACK DOCK: hiding the Plug-ins window must close the rack in it")
+                    // The floating rack window (Tyrone, 2026-11-04): opens over the workspace and leaves
+                    // the docks alone; Dock puts it in the Plug-ins window, Float lifts it out again.
+                    s.pluginAreaOpen = false
+                    s.rackFloating = true
+                    s.openRack(tid, section: .audioEffect)
+                    check(s.floatingRackID == tid && !s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
+                          "R RACK FLOAT: RACK must open the floating window without opening the Plug-ins window")
+                    s.closeRack()
+                    check(s.floatingRackID == nil && s.openRackChannelID == nil && !s.pluginAreaOpen, "R RACK FLOAT: ✕ must close the floating rack")
+                    s.openRack(tid, section: .audioEffect)
+                    s.setRackFloating(false)
+                    check(!s.rackFloating && s.floatingRackID == nil && s.pluginAreaOpen && s.pluginDockContent == .rack(tid),
+                          "R RACK FLOAT: Dock must put the open rack in the Plug-ins window")
+                    s.setRackFloating(true)
+                    check(s.rackFloating && s.floatingRackID == tid && !s.pluginAreaOpen,
+                          "R RACK FLOAT: Float must lift the rack out and close the Plug-ins window it opened")
+                    s.closeRack()
+                    let ws = CGSize(width: 1180, height: 700)
+                    let df = FloatingRackGeometry.defaultFrame(in: ws)
+                    check(CGRect(origin: .zero, size: ws).contains(df) && df.width >= FloatingRackGeometry.minimumSize.width,
+                          "R RACK FLOAT: the window must open inside the workspace, at least its minimum size")
+                    let tiny = FloatingRackGeometry.dragged(df, handle: .corner, by: CGSize(width: -2000, height: -2000), in: ws)
+                    check(tiny.size == FloatingRackGeometry.minimumSize && tiny.origin == df.origin,
+                          "R RACK FLOAT: resizing must stop at the minimum size with the top-left kept")
+                    let flung = FloatingRackGeometry.dragged(df, handle: .move, by: CGSize(width: 5000, height: 5000), in: ws)
+                    check(flung.maxX == ws.width && flung.maxY == ws.height && flung.size == df.size,
+                          "R RACK FLOAT: moving must keep the whole window inside the workspace")
+                    let lefted = FloatingRackGeometry.dragged(df, handle: .left, by: CGSize(width: -60, height: 0), in: ws)
+                    check(lefted.maxX == df.maxX && (lefted.minX == max(0, df.minX - 60)),
+                          "R RACK FLOAT: the left edge must follow the finger with the right edge kept")
+                    let squeezed = FloatingRackGeometry.clamp(CGRect(x: 900, y: 600, width: 800, height: 500), in: CGSize(width: 1000, height: 700))
+                    check(squeezed == CGRect(x: 200, y: 200, width: 800, height: 500), "R RACK FLOAT: a smaller workspace must pull the window back on screen")
+                    s.rackFloating = hadFloat
                     s.pluginAreaOpen = hadArea
                     s.openPluginWindows = hadWindows
                     // Mixer strips: meters inside the fader on its own lines; collapse lengthens the fader.

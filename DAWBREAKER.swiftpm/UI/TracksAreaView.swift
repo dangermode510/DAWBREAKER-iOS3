@@ -33,7 +33,7 @@ struct TracksAreaView: View {
     var body: some View {
         let _ = session.structureVersion
         VStack(spacing: 0) {
-            toolbar
+            if ShellTheme.isAlternate { altToolbar } else { toolbar }
             GeometryReader { geo in
                 let headerWidth = CGFloat(session.headerWidth)
                 HStack(spacing: 0) {
@@ -153,6 +153,56 @@ struct TracksAreaView: View {
     /// Slim edit bar (was 44 pt); its keys are bare glyphs, each the full bar height to touch.
     static let toolbarHeight: CGFloat = 32
 
+    // MARK: Alternate toolbar (UI/ShellTheme.swift)
+
+    /// Tracks · Pointer, Pencil, Automation · Snap · the file menu · Follow · key.
+    private var altToolbar: some View {
+        HStack(spacing: 10) {
+            AltWindowTitle(title: "Tracks", icon: "square.3.layers.3d")
+                .frame(width: min(240, max(140, CGFloat(session.headerWidth) - 40)), alignment: .leading)
+            AltRule()
+            HStack(spacing: 6) {
+                altTool("cursorarrow", lit: session.tracksTool == .pointer && session.trackTool == .pointer, name: "Pointer") { session.setTool(.pointer, window: .tracks) }
+                altTool("pencil", lit: session.tracksTool == .pencil, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
+                altTool("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, name: "Automation") { session.automationView.toggle() }
+            }
+            AltRule()
+            Text("Snap").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary)
+            Menu {
+                SnapMenuItems(selection: $session.arrangeSnap, includeMain: false) { v in
+                    v.readout(beatsPerBar: session.beatsPerBar, lineBeats: session.arrangementLineBeats)
+                }
+            } label: { AltDropdownFace(text: snapLabel, width: 150) }
+            .accessibilityLabel("Snap")
+            Menu {
+                Button("Import audio file…") { showImporter = true }
+                Button("New MIDI region at playhead") {
+                    guard let id = session.selectedChannelID, session.project.track(id)?.kind == .midi else { session.flash("SELECT A MIDI TRACK FIRST"); return }
+                    session.addMidiRegion(trackID: id, atBeat: clock.transport.positionBeats)
+                }
+                if let rid = session.selectedRegionID {
+                    Divider()
+                    Button("Delete region", role: .destructive) {
+                        if let t = session.project.tracks.first(where: { $0.region(rid) != nil }) { session.deleteRegion(rid, trackID: t.id) }
+                    }
+                }
+            } label: {
+                AltKeyFace(width: 44, height: 40) { Image(systemName: "doc.on.doc").font(.system(size: 16, weight: .semibold)) }
+            }
+            .accessibilityLabel("Region and file menu")
+            altTool("arrow.right.to.line", lit: session.followArrange, name: session.followArrange ? "Follow playhead on" : "Follow playhead off") { session.followArrange.toggle() }
+            Spacer(minLength: 4)
+            AltKeyMenu(face: true, width: 170)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 60)
+        .background(Hardware.surround)
+    }
+
+    private func altTool(_ icon: String, lit: Bool, name: String, action: @escaping () -> Void) -> some View {
+        AltIconKey(icon: icon, lit: lit, width: 48, height: 40, name: name, action: action)
+    }
+
     private var snapLabel: String { session.arrangementSnapReadout }
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
@@ -171,25 +221,7 @@ struct TracksAreaView: View {
     private var headers: some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Menu {
-                    Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
-                    Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
-                    Button { session.showMasterTrack.toggle() } label: {
-                        Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
-                    }
-                    Section("Stock instruments") {
-                        ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
-                            Button(d.displayName) { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) }
-                        }
-                    }
-                    ForEach(session.plugins.instruments) { company in
-                        Section(company.name) {
-                            ForEach(company.plugins) { p in
-                                Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
-                            }
-                        }
-                    }
-                } label: {
+                addTrackMenu {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
@@ -220,6 +252,19 @@ struct TracksAreaView: View {
                             AutomationHeaderCell(track: master).frame(height: automationLaneHeight)
                         }
                     }
+                    // Alternate theme: + Add Track under the last header (the same choices as +).
+                    if ShellTheme.isAlternate {
+                        addTrackMenu {
+                            AltKeyFace(height: 44) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "plus").font(.system(size: 18, weight: .medium))
+                                    Text("Add Track").font(.system(size: 17, weight: .medium))
+                                }
+                            }
+                        }
+                        .padding(.leading, 12).padding(.top, 22)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     Spacer(minLength: 0)
                 }
                 // Same top-pinned layout as the lanes (see `lanes`), so a header and its clips
@@ -247,6 +292,29 @@ struct TracksAreaView: View {
             }
         }
         .background(Hardware.panel)
+    }
+
+    /// + / Add Track: audio, MIDI, the master track, stock and AUv3 instruments.
+    private func addTrackMenu<L: View>(@ViewBuilder label: () -> L) -> some View {
+        Menu {
+            Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
+            Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
+            Button { session.showMasterTrack.toggle() } label: {
+                Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
+            }
+            Section("Stock instruments") {
+                ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
+                    Button(d.displayName) { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) }
+                }
+            }
+            ForEach(session.plugins.instruments) { company in
+                Section(company.name) {
+                    ForEach(company.plugins) { p in
+                        Button(p.component.name) { session.addInstrumentTrack(.auv3(p.component)) }
+                    }
+                }
+            }
+        } label: { label() }
     }
 
     /// The track whose header is at `y` (points from the top of the first header, scrolling
@@ -448,11 +516,11 @@ private struct TrackHeaderRow: View {
                 track.color.color
                 Text("\(index + 1)").font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(width: expanded ? 46 : 0)
+            .frame(width: expanded && !ShellTheme.isAlternate ? 46 : 0)
             .clipped()
-            if expanded { expandedBody } else { compactBody }
+            if ShellTheme.isAlternate { altBody(selected: selected) } else if expanded { expandedBody } else { compactBody }
         }
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Hardware.accent : Color.clear, lineWidth: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected && !ShellTheme.isAlternate ? Hardware.accent : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
         // Tap: this track; Shift-tap: a range of tracks, or a selected one out (TrackSelection).
         .onTapGesture { session.tapTrackHeader(track.id) }
@@ -552,6 +620,78 @@ private struct TrackHeaderRow: View {
             .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
         }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
+    }
+
+    // MARK: Alternate (UI/ShellTheme.swift): icon, name, M S R, volume, pan, FX
+
+    private func altBody(selected: Bool) -> some View {
+        let wide = session.headerWidth >= 300
+        return HStack(spacing: 8) {
+            // The selected track: an accent bar on the leading edge and a lifted row.
+            Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 4)
+            Image(systemName: AltTrackIcon.name(track)).font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Hardware.textPrimary).frame(width: 30)
+            Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .frame(maxWidth: wide ? 120 : .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(track.id, !live.mute) } }
+                if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(track.id, !live.solo) } }
+                if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
+                    altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm") {
+                        session.select(track.id); session.toggleRecord()
+                    }
+                }
+                if track.stackKind == .summing && session.headerButtons.contains(.record) {
+                    altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)") { session.toggleStackArm(track.id) }
+                }
+                if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
+                    altKey("❄", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze" : "Freeze") { session.toggleFreeze(track.id) }
+                }
+            }
+            if wide {
+                // Volume: the same fader law as every fader; green up to the level.
+                AltHSlider(value: LongFader.position(forDecibels: live.faderDecibels),
+                           onChange: { session.setFader(track.id, decibels: LongFader.decibels(forPosition: $0)) },
+                           defaultValue: LongFader.position(forDecibels: 0), thumb: 16, name: "Volume",
+                           valueText: { p in let d = LongFader.decibels(forPosition: p); return d <= -119 ? "minus infinity" : String(format: "%.1f dB", d) },
+                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                    .frame(width: 80)
+                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
+                          color: Hardware.control, size: 28, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                          name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                if track.canHostPlugins {
+                    Button { session.openRack(track.id, section: .audioEffect) } label: {
+                        AltKeyFace(lit: session.openRackChannelID == track.id, width: 40, height: 30, corner: 6) {
+                            Text("FX").font(.system(size: 13, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("FX rack, \(live.rackCount) of 8")
+                }
+            }
+            if track.isStackMain { stackChevron }
+            Spacer(minLength: 0)
+        }
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .background(selected ? Hardware.control.opacity(0.55) : Hardware.panel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .clipped().contentShape(Rectangle())
+    }
+
+    private func altKey(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(t).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(on ? Color.white : Hardware.textPrimary)
+                .frame(width: 26, height: 26)
+                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? color : Hardware.control))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Hardware.seam, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     // MARK: Track stacks (Model/TrackStacks.swift)
@@ -1118,11 +1258,12 @@ private struct RegionView: View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(LinearGradient(colors: [tint.darker(0.05), tint.darker(0.35)], startPoint: .top, endPoint: .bottom).opacity(region.muted ? 0.3 : 0.92))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.textPrimary : tint, lineWidth: isSelected ? 2 : 1))
+                // Flat and square-cornered (Tyrone, 2026-11-04): one fill, one outline, no gradient.
+                Rectangle()
+                    .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
+                    .overlay(Rectangle().strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
                 content(height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                    .clipShape(Rectangle())
                 VStack(alignment: .leading, spacing: 0) {
                     Text(region.name + (region.looped ? " ⟳" : ""))
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary).shadow(color: .black.opacity(0.5), radius: 1)
@@ -1170,8 +1311,8 @@ private struct RegionView: View {
             // (a drag preview, takes no touches).
             .overlay(alignment: .topLeading) {
                 if let ghost = copyGhost {
-                    RoundedRectangle(cornerRadius: 3).fill(tint.opacity(0.45))
-                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                    Rectangle().fill(tint.opacity(0.45))
+                        .overlay(Rectangle().strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
                         .overlay(alignment: .topLeading) {
                             Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)
@@ -1241,7 +1382,6 @@ private struct RegionView: View {
             Capsule().fill(Hardware.textPrimary.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
         }
         .frame(width: z, height: h)
-        .clipShape(RoundedRectangle(cornerRadius: 3))
         .allowsHitTesting(false)
     }
 

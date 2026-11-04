@@ -181,6 +181,8 @@ final class PaletteStore: ObservableObject {
     static let shared = PaletteStore()
 
     @Published private(set) var paletteID: PaletteID
+    /// The shell's look (Settings › Appearance › Theme): Classic or Alternate (UI/ShellTheme.swift).
+    @Published private(set) var theme: ShellTheme
     var palette: ColorPalette { ColorPalette.current }
 
     private var defaultsObserver: NSObjectProtocol?
@@ -188,12 +190,30 @@ final class PaletteStore: ObservableObject {
     private init() {
         paletteID = PaletteStore.loadSavedID()
         ColorPalette.current = ColorPalette.make(paletteID)
+        theme = ShellTheme.loadSaved()
+        ShellTheme.current = theme
         // Another window (scene) or a Settings change made elsewhere: follow it.
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             let saved = PaletteStore.loadSavedID()
             if saved != self.paletteID { self.apply(saved, save: false) }
+            let savedTheme = ShellTheme.loadSaved()
+            if savedTheme != self.theme { self.applyTheme(savedTheme, save: false) }
         }
+    }
+
+    /// Select the shell theme: every window redraws in place in the new look. Like a palette,
+    /// it is not an edit: no undo step, nothing reaches the engine, no window closes.
+    func selectTheme(_ t: ShellTheme) {
+        guard t != theme else { return }
+        applyTheme(t, save: true)
+    }
+
+    private func applyTheme(_ t: ShellTheme, save: Bool) {
+        // The token first, then publish, so every re-evaluated body reads the new theme.
+        ShellTheme.current = t
+        if save { UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey) }
+        theme = t
     }
 
     static func loadSavedID(_ defaults: UserDefaults = .standard) -> PaletteID {
@@ -248,7 +268,7 @@ final class PaletteStore: ObservableObject {
 struct PaletteWatch: DynamicProperty {
     @ObservedObject private var store = PaletteStore.shared
     init() {}
-    var wrappedValue: ColorPalette { _ = store.paletteID; return ColorPalette.current }
+    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; return ColorPalette.current }
 }
 
 // MARK: - Scene injection
