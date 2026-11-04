@@ -117,7 +117,7 @@ import Foundation
         var p = s.project
         p.tracks.removeAll { $0.id == sum.id }
         p.normalizeStacks()
-        check(p.tracks.allSatisfy { $0.stackParentID == nil || p.tracks.contains(where: { m in m.id == $0.stackParentID && m.isStackMain }) },
+        check(p.tracks.allSatisfy { t in t.stackParentID == nil || p.tracks.contains(where: { m in m.id == t.stackParentID && m.isStackMain }) },
               "R STACKS: a subtrack must never point at a missing main")
 
         // The engine's table falls back to plain routing when it doesn't match the tracks.

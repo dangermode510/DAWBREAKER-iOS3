@@ -39,7 +39,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - Intentional overlays (decoration only, no touches): the ⌥-copy preview, and the stack tint / name band on lanes.
 - Not built: Logic's track-stack patches (saving a whole stack as one patch).
 - Self-tests (`Tests/TrackStackSelfTest.swift`): R TRACKS (Shift range, Shift remove, menu targets, plain tap, Color and numbered Rename on several, one undo), R STACKS (summing main placement / routing / render order, mute and solo through a stack, collapse, folder holding a stack, nested render order, folder refuses plug-ins and sends, duplicate a stack whole, Delete Unused keeps stacks with regions, Flatten, delete a main with its stack and undo, broken stack heals, bad routing table never reaches the audio thread). Manual checks added to Settings › Self-Test.
-- Not compiled in this session (no Xcode here): build in Codemagic and run the self-test.
+- Build fix (Codemagic): `Tests/TrackStackSelfTest.swift` used `$0` inside a closure that already named its argument (`m`); the outer closure's argument is named now (`t`). Every other closure added in this change was checked for the same mistake.
 ## AI note detection: Basic Pitch on the Neural Engine (2026-11-04, Tyrone)
 
 - Tyrone: "how can we create an ai model that detects the audio?" … "yes lets do it". Step one of the plan (Basic Pitch first, Demucs stems next).
