@@ -42,6 +42,11 @@ final class MidiPlan {
     /// content to fill its length; every note is clipped to the region it sits in.
     static func build(regions: [Region]) -> MidiPlan {
         var events: [Event] = []
+        // Beats on a 1e-9 grid: a note cut in two with Scissors ends where the next piece starts,
+        // but start + length can land a hair past the cut in floating point. Unrounded, that
+        // note-off sorted after the next piece's note-on and silenced it. Rounded, the two share
+        // one beat and the note-off goes first, so every piece retriggers.
+        func q(_ b: Double) -> Double { (b * 1e9).rounded() / 1e9 }
         for r in regions where r.kind == .midi && !r.muted {
             let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
             var repeatStart = 0.0
@@ -52,8 +57,8 @@ final class MidiPlan {
                     guard s >= 0, s < windowEnd else { continue }
                     let e = min(n.endBeats - r.offsetBeats, windowEnd)
                     guard e > s else { continue }
-                    let on = r.startBeats + repeatStart + s
-                    let off = r.startBeats + repeatStart + e
+                    let on = q(r.startBeats + repeatStart + s)
+                    let off = q(r.startBeats + repeatStart + e)
                     events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity)))))
                     events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))
                 }

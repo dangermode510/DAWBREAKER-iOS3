@@ -764,9 +764,12 @@ private struct NoteGrid: View {
                         drag = .marquee(origin: g.startLocation)
                     } else if let n = note(at: g.startLocation) {
                         if tool == .scissors {
-                            // Scissors: cut the note where it was touched (on the snap).
+                            // Scissors: cut the note where it was touched (on the snap). On a
+                            // selected note, every selected note crossing that beat is cut too.
+                            // Each piece is its own note and plays its own note-on.
                             let cut = RollGeometry.scissorsBeat(beat(forX: g.startLocation.x), step: step) - region.startBeats + region.offsetBeats
-                            session.splitNote(n.id, regionID: region.id, trackID: track.id, atContentBeat: cut)
+                            let ids: Set<UUID> = session.selectedNoteIDs.contains(n.id) ? session.selectedNoteIDs : [n.id]
+                            session.splitNotes(ids, regionID: region.id, trackID: track.id, atContentBeat: cut)
                             drag = .done
                             return
                         }

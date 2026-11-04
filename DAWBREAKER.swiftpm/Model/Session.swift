@@ -2545,16 +2545,26 @@ final class Session: ObservableObject {
 
     /// Scissors in the piano roll: cut one note in two at `atContentBeat` (region-content beats).
     func splitNote(_ noteID: UUID, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
+        splitNotes([noteID], regionID: regionID, trackID: trackID, atContentBeat: b)
+    }
+
+    /// Scissors on a selection: every one of `noteIDs` that crosses beat `b` is cut there, in
+    /// one undo step. Each cut makes a new note (same pitch and velocity) that plays its own
+    /// note-on, so a note cut twice sounds three times. Notes the cut misses are left alone.
+    func splitNotes(_ noteIDs: Set<UUID>, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
         updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
-            guard let i = notes.firstIndex(where: { $0.id == noteID }) else { return }
-            let n = notes[i]
-            guard b > n.startBeats + 1e-6, b < n.endBeats - 1e-6 else { return }
-            var right = n
-            right.id = UUID()
-            right.startBeats = b
-            right.lengthBeats = n.endBeats - b
-            notes[i].lengthBeats = b - n.startBeats
-            notes.append(right)
+            var pieces: [MidiNote] = []
+            for i in notes.indices where noteIDs.contains(notes[i].id) {
+                let n = notes[i]
+                guard b > n.startBeats + 1e-6, b < n.endBeats - 1e-6 else { continue }
+                var right = n
+                right.id = UUID()
+                right.startBeats = b
+                right.lengthBeats = n.endBeats - b
+                notes[i].lengthBeats = b - n.startBeats
+                pieces.append(right)
+            }
+            notes.append(contentsOf: pieces)
         }
         updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
     }

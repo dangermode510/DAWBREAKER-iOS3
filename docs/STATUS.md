@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Piano roll Scissors: every cut is a new note that plays (2026-11-04, Tyrone)
+
+- Tyrone: cutting a note with Scissors must make separate notes, so one note cut once plays twice, and each further cut adds another note that plays.
+- **What was checked:** Scissors already cut the touched note into two notes, each with the note's pitch and velocity, on the snap. But a cut could make the second piece silent. The first piece's end (start + length) can land a tiny fraction past the cut in floating point. Its note-off then came just after the next piece's note-on and switched the new piece off. That depended on where you cut. **Fixed:** the MIDI player puts every note-on and note-off on a fine grid (a billionth of a beat), so a piece's note-off and the next piece's note-on fall on the same beat and the note-off always goes first (`Engine/MidiTrackPlayer.swift`). Every piece now retriggers.
+- **Several notes at once:** clicking a selected note with Scissors now cuts every selected note that crosses that beat, in one undo step (`Session.splitNotes`). Clicking an unselected note cuts only that note, as before.
+- Self-tests (R TOOLS): one note cut twice leaves three notes with the same pitch and velocity, the player plays three note-ons and never has two sounding at once, a cut on three selected notes cuts the two it crosses and leaves the third, and one Undo puts them back. The app was not compiled here (no Xcode). Manual check: cut a long note twice and play it; you should hear three hits.
+
 ## The tool picked in the pie becomes the pointer (2026-11-04, Tyrone)
 
 - Hold ⌘ (or touch and hold with two fingers) over the Tracks area, the piano roll or the audio editor and pick a tool in the pie: that tool now becomes the pointer and stays on until you pick Pointer again. Before, a ⌘ pick only worked while ⌘ stayed held.

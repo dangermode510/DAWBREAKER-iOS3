@@ -807,6 +807,37 @@ enum SelfTest {
         s.splitNote(longNote.id, regionID: mr.id, trackID: mt.id, atContentBeat: 1)
         let cutNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(cutNotes.map(\.startBeats) == [0, 1] && cutNotes.map(\.lengthBeats) == [1, 1], "R TOOLS: Scissors must cut a note in two")
+        // Every cut is a new note that retriggers (Tyrone, 2026-11-04): one note cut twice at awkward
+        // beats plays three note-ons, same pitch and velocity, and no note-off lands after the next
+        // piece's note-on (which would silence it).
+        do {
+            var cn = MidiNote(pitch: 64, startBeats: 0.1, lengthBeats: 0.9); cn.velocity = 77
+            var cr = Region(kind: .midi, name: "Cut", startBeats: 0, lengthBeats: 4); cr.notes = [cn]
+            var ct = Track(name: "Cut", kind: .midi); ct.regions = [cr]
+            s.edit("Self-test cut") { $0.tracks.append(ct) }
+            s.splitNote(cn.id, regionID: cr.id, trackID: ct.id, atContentBeat: 0.3)
+            let mid = s.project.track(ct.id)?.region(cr.id)?.notes.first { abs($0.startBeats - 0.3) < 1e-9 }
+            if let mid { s.splitNote(mid.id, regionID: cr.id, trackID: ct.id, atContentBeat: 0.7) }
+            let parts = (s.project.track(ct.id)?.region(cr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
+            check(parts.count == 3 && parts.allSatisfy { $0.pitch == 64 && $0.velocity == 77 } && Set(parts.map(\.id)).count == 3,
+                  "R TOOLS: two Scissors cuts must leave three separate notes with the same pitch and velocity")
+            let plan = MidiPlan.build(regions: s.project.track(ct.id)?.regions ?? [])
+            var sounding = 0, ons = 0, worst = 0
+            for e in plan.events { if e.velocity > 0 { sounding += 1; ons += 1 } else { sounding -= 1 }; worst = max(worst, sounding) }
+            check(ons == 3 && worst == 1, "R TOOLS: each cut piece must play its own note-on, with the note-off before the next piece's note-on")
+            // A cut on a selection cuts every selected note crossing that beat, in one undo step.
+            let a = MidiNote(pitch: 60, startBeats: 0, lengthBeats: 2), b = MidiNote(pitch: 67, startBeats: 0.5, lengthBeats: 2),
+                c = MidiNote(pitch: 72, startBeats: 3, lengthBeats: 0.5)
+            s.updateNotes(regionID: cr.id, trackID: ct.id, commit: true) { $0 = [a, b, c] }
+            s.splitNotes([a.id, b.id, c.id], regionID: cr.id, trackID: ct.id, atContentBeat: 1)
+            let after = s.project.track(ct.id)?.region(cr.id)?.notes ?? []
+            check(after.count == 5 && after.filter { $0.pitch == 60 }.count == 2 && after.filter { $0.pitch == 67 }.count == 2
+                  && after.filter { $0.pitch == 72 }.count == 1,
+                  "R TOOLS: one Scissors cut on selected notes must cut every one it crosses, and leave the rest")
+            s.undo()
+            check((s.project.track(ct.id)?.region(cr.id)?.notes.count ?? 0) == 3, "R TOOLS: a cut on several notes must undo in one step")
+            s.edit("Self-test cut done") { $0.tracks.removeAll { $0.id == ct.id } }
+        }
         // Velocity lane: Draw sets the note under the finger; Ramp slopes the notes in its span.
         s.selectedNoteIDs = []
         s.setVelocities(regionID: mr.id, trackID: mt.id, nearContentBeat: 1.02, tolerance: 0.05, value: 40, commit: true)
