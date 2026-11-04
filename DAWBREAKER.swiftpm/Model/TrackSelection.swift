@@ -1,0 +1,201 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Several tracks at once (Tyrone, 2026-11-04: Logic for iPad's track selection)
+//
+//   Tap a header            selects that track only (and starts a Shift range there).
+//   Shift-tap a header      selects every track from the last tapped one to this one
+//                           (Track 1, then Shift-tap Track 5: tracks 1 to 5).
+//   Shift-tap a selected    takes just that track out of the selection.
+//   Right-click / hold      the track menu acts on every selected track: Name, Color, and
+//                           Icon › · Duplicate · Duplicate with Content · Create Summing Stack ·
+//                           Create Folder Stack · Show Patches · Save Patch · Delete · Delete
+//                           Unused Tracks. Each is one undo step.
+//   With Settings › General › Select Regions on Track Selection on, the regions of every
+//   selected track are selected too.
+
+extension Session {
+
+    /// The selected tracks in track order: the multi-selection, else the one selected track.
+    var selectedTrackList: [UUID] {
+        if selectedTrackIDs.count > 1 { return project.tracks.filter { selectedTrackIDs.contains($0.id) }.map(\.id) }
+        if let id = selectedChannelID, project.tracks.contains(where: { $0.id == id }) { return [id] }
+        return []
+    }
+
+    func isTrackSelected(_ id: UUID) -> Bool { selectedChannelID == id || selectedTrackIDs.contains(id) }
+
+    /// The tracks a header's menu works on: every selected track when this one is part of a
+    /// multi-selection, else just this one.
+    func menuTracks(for id: UUID) -> [UUID] {
+        selectedTrackIDs.count > 1 && selectedTrackIDs.contains(id) ? selectedTrackList : [id]
+    }
+
+    // MARK: Header taps
+
+    /// A tap on a track header: Shift adds a range or takes a selected track out; a plain tap
+    /// selects that track alone.
+    func tapTrackHeader(_ id: UUID) {
+        if shiftHeld { shiftTapTrackHeader(id); return }
+        selectedTrackIDs = []
+        trackSelectionAnchor = id
+        selectTrackFromHeader(id)
+    }
+
+    func shiftTapTrackHeader(_ id: UUID) {
+        let current: Set<UUID> = selectedTrackIDs.isEmpty ? Set(selectedChannelID.map { [$0] } ?? []) : selectedTrackIDs
+        if current.count > 1, current.contains(id) {
+            // Shift-tap on a selected track: just that one leaves the selection.
+            let rest = current.subtracting([id])
+            let order = project.tracks.filter { rest.contains($0.id) }.map(\.id)
+            selectedTrackIDs = rest.count > 1 ? rest : []
+            if let focus = (selectedChannelID.flatMap { rest.contains($0) ? $0 : nil }) ?? order.first { select(focus) }
+            if trackSelectionAnchor == id { trackSelectionAnchor = order.first }
+        } else {
+            // A range from the anchor (the last plainly tapped track) to this one, as shown.
+            let shown = project.arrangeTracks.map(\.id)
+            let anchor = trackSelectionAnchor.flatMap { a in shown.contains(a) ? a : nil }
+                ?? selectedChannelID.flatMap { s in shown.contains(s) ? s : nil } ?? id
+            guard let a = shown.firstIndex(of: anchor), let b = shown.firstIndex(of: id) else { return }
+            let range = Array(shown[min(a, b)...max(a, b)])
+            trackSelectionAnchor = anchor
+            selectedTrackIDs = range.count > 1 ? Set(range) : []
+            select(id)
+        }
+        selectRegionsOfSelectedTracks()
+        if selectedTrackIDs.count > 1 { flash("\(selectedTrackIDs.count) TRACKS SELECTED") }
+    }
+
+    /// Select Regions on Track Selection: the regions on every selected track.
+    private func selectRegionsOfSelectedTracks() {
+        guard AppSettings.shared.selectRegionsOnTrackSelection else { return }
+        let ids = project.tracks.filter { isTrackSelected($0.id) }.flatMap { $0.sortedRegions.map(\.id) }
+        guard let first = ids.first else { selectedRegionIDs = []; selectedRegionID = nil; return }
+        selectedRegionIDs = ids.count > 1 ? Set(ids) : []
+        selectedRegionID = first
+    }
+
+    // MARK: The track menu, on every selected track
+
+    /// Name, Color, and Icon › Rename: one track takes the name; several take it numbered
+    /// (NAME 1, NAME 2 …), like Logic.
+    func renameTracks(_ ids: [UUID], _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces).uppercased()
+        guard !n.isEmpty, !ids.isEmpty else { return }
+        if ids.count == 1 { rename(ids[0], n); return }
+        edit("Rename \(ids.count) tracks") { p in
+            for (k, id) in ids.enumerated() { p.update(id) { $0.name = "\(n) \(k + 1)" } }
+        }
+    }
+
+    func setTracksColor(_ ids: [UUID], _ color: TrackColor) {
+        edit(ids.count == 1 ? "Track colour" : "Colour \(ids.count) tracks") { p in for id in ids { p.update(id) { $0.color = color } } }
+    }
+
+    func setTracksIcon(_ ids: [UUID], _ icon: String?) {
+        edit(ids.count == 1 ? "Track icon" : "Icon \(ids.count) tracks") { p in for id in ids { p.update(id) { $0.icon = icon } } }
+    }
+
+    /// A copy of a track for Duplicate: a new ID, fresh plug-in instances (automation follows
+    /// them), not soloed or armed; its regions (with new IDs) only with content.
+    static func duplicated(_ source: Track, withContent: Bool) -> Track {
+        var t = source
+        var remap: [UUID: UUID] = [:]
+        t.id = UUID()
+        t.name = t.name + " COPY"
+        t.solo = false; t.recordArmed = false
+        if t.instrument != nil { let n = UUID(); remap[t.instrument!.instanceID] = n; t.instrument!.instanceID = n }
+        for k in t.rack.slots.indices where t.rack.slots[k] != nil { let n = UUID(); remap[t.rack.slots[k]!.instanceID] = n; t.rack.slots[k]!.instanceID = n }
+        for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { let n = UUID(); remap[t.midiRack.slots[k]!.instanceID] = n; t.midiRack.slots[k]!.instanceID = n }
+        for k in t.automation.indices {
+            switch t.automation[k].target {
+            case .parameter(let inst, let pid): if let n = remap[inst] { t.automation[k].target = .parameter(instance: n, id: pid) }
+            case .dryWet(let inst): if let n = remap[inst] { t.automation[k].target = .dryWet(instance: n) }
+            default: break
+            }
+        }
+        if withContent {
+            for k in t.regions.indices {
+                t.regions[k].id = UUID()
+                for j in t.regions[k].notes.indices { t.regions[k].notes[j].id = UUID() }
+            }
+        } else {
+            t.regions = []
+        }
+        return t
+    }
+
+    /// Duplicate / Duplicate with Content on every selected track (a stack main brings its
+    /// subtracks). The copies go below the last of them, in the same order and stacks, and
+    /// become the selection. One undo step.
+    func duplicateTracks(_ ids: [UUID], withContent: Bool) {
+        let all = project.withStackContents(ids)
+        guard !all.isEmpty else { return }
+        var newID: [UUID: UUID] = [:]
+        var copies: [Track] = []
+        for id in all {
+            guard let t = project.tracks.first(where: { $0.id == id }) else { continue }
+            var c = Session.duplicated(t, withContent: withContent)
+            newID[id] = c.id
+            if let p = t.stackParentID, let np = newID[p] { c.stackParentID = np }
+            copies.append(c)
+        }
+        let block = copies
+        let lastOriginal = all.last
+        edit(withContent ? "Duplicate \(copies.count) tracks with content" : "Duplicate \(copies.count) tracks") { p in
+            let at = lastOriginal.flatMap { id in p.tracks.firstIndex { $0.id == id } }.map { $0 + 1 } ?? p.tracks.count
+            p.tracks.insert(contentsOf: block, at: min(at, p.tracks.count))
+            p.normalizeStacks()
+        }
+        let topCopies = ids.compactMap { newID[$0] }
+        selectedTrackIDs = topCopies.count > 1 ? Set(topCopies) : []
+        select(topCopies.first)
+        trackSelectionAnchor = topCopies.first
+    }
+
+    /// Delete on every selected track (a stack main takes its subtracks with it). One undo step.
+    func deleteTracks(_ ids: [UUID]) {
+        let gone = Set(project.withStackContents(ids))
+        guard !gone.isEmpty else { return }
+        edit(gone.count == 1 ? "Remove track" : "Delete \(gone.count) tracks") { p in
+            p.tracks.removeAll { gone.contains($0.id) }
+            p.normalizeStacks()
+        }
+        selectedTrackIDs = []
+        if let sel = selectedChannelID, gone.contains(sel) { select(project.tracks.first?.id) }
+        if let r = openRackChannelID, gone.contains(r) { openRackChannelID = nil }
+        if gone.count > 1 { flash("DELETED \(gone.count) TRACKS") }
+    }
+
+    /// Save Patch from the track menu: one track saves its channel strip under the name; several
+    /// save one patch each, NAME – TRACK.
+    func saveTrackPatches(_ ids: [UUID], name: String) {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, !ids.isEmpty else { return }
+        if ids.count == 1 { saveChannelPatch(ids[0], name: n); return }
+        for id in ids {
+            guard let t = project.track(id), t.canHostPlugins else { continue }
+            saveChannelPatch(id, name: "\(n) – \(t.name)")
+        }
+        flash("SAVED \(ids.count) PATCHES")
+    }
+
+    /// Show Patches: the Library opens on your saved patches for the track's kind (instrument
+    /// patches for a software instrument track, audio patches otherwise); tapping one there
+    /// loads it onto every selected track.
+    func showPatches(for id: UUID) {
+        let instrument = project.track(id)?.kind == .midi
+        browserRequestedPage = instrument ? "Your Instrument Patches" : "Your Audio Patches"
+        browserOpen = true
+    }
+
+    /// A patch from the Library onto every selected track that can take it. One undo step.
+    func loadPatchOntoSelectedTracks(_ patch: ChannelStripSetting) {
+        let ids = selectedTrackList.filter { project.track($0)?.canHostPlugins == true }
+        guard !ids.isEmpty else { flash("SELECT A TRACK WHICH CAN HOST PLUG-INS"); return }
+        edit(ids.count == 1 ? "Load patch \(patch.name)" : "Load patch \(patch.name) on \(ids.count) tracks") { p in
+            for id in ids { p.update(id) { patch.apply(to: &$0) } }
+        }
+        flash(ids.count == 1 ? "LOADED PATCH \(patch.name.uppercased())" : "LOADED PATCH \(patch.name.uppercased()) ON \(ids.count) TRACKS")
+    }
+}

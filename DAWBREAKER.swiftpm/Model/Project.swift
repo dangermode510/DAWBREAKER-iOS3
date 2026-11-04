@@ -141,6 +141,13 @@ struct Track: Codable, Equatable, Identifiable {
     var testSignal: TestSignal? = nil
     /// Settings › App › MIDI › Articulation Switches, when a setting is Per Track (nil = defaults).
     var articulation: TrackArticulation? = nil
+    /// Track stacks (Model/TrackStacks.swift). On a stack's main track: Folder or Summing.
+    /// The main is a `.bus` channel in `tracks`, followed by its subtracks.
+    var stackKind: TrackStackKind? = nil
+    /// On a subtrack: the stack's main track.
+    var stackParentID: UUID? = nil
+    /// On a stack's main track: its subtracks are hidden in the Tracks area.
+    var stackCollapsed = false
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -406,6 +413,9 @@ extension Track {
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]
         testSignal = try c.decodeIfPresent(TestSignal.self, forKey: .testSignal)
         articulation = try? c.decodeIfPresent(TrackArticulation.self, forKey: .articulation)
+        stackKind = try? c.decodeIfPresent(TrackStackKind.self, forKey: .stackKind)
+        stackParentID = try? c.decodeIfPresent(UUID.self, forKey: .stackParentID)
+        stackCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .stackCollapsed)) ?? false
     }
 }
 

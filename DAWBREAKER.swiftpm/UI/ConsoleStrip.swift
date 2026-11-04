@@ -59,7 +59,15 @@ private struct ConsoleStripBody: View {
                 .contentShape(Rectangle())
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             // Clip preview / aux routing tile
-            if isBus {
+            if let kind = track?.stackKind {
+                // A track stack's main (Model/TrackStacks.swift): what it sums.
+                VStack(spacing: 1) {
+                    Text(kind.title.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Text("\(session.project.stackDescendantIDs(of: channelID).count) TRACKS → ST OUT").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity).frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+            } else if isBus {
                 VStack(spacing: 1) {
                     Text("AUX → \(track?.rack.loaded.first?.displayName ?? "EMPTY")").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                     Text("SEND \((busIndex ?? 0) + 1)").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
@@ -69,16 +77,22 @@ private struct ConsoleStripBody: View {
             } else {
                 ClipTile(track: track).frame(height: 34)
             }
-            // RACK / AUDIO EFX n/8
-            Button { session.toggleRack(channelID, section: .audioEffect) } label: {
-                VStack(spacing: 0) {
-                    Text("RACK /").font(.system(size: 8, weight: .bold))
-                    Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
-                }
-                .foregroundStyle(session.openRackChannelID == channelID ? Color.black : .white)
-                .frame(maxWidth: .infinity).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
-            }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
+            // RACK / AUDIO EFX n/8 (a Folder Stack's main hosts no plug-ins: same-size plate)
+            if track?.canHostPlugins == false {
+                Text("NO PLUG-INS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                    .frame(maxWidth: .infinity).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel.opacity(0.5)))
+            } else {
+                Button { session.toggleRack(channelID, section: .audioEffect) } label: {
+                    VStack(spacing: 0) {
+                        Text("RACK /").font(.system(size: 8, weight: .bold))
+                        Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
+                    }
+                    .foregroundStyle(session.openRackChannelID == channelID ? Color.black : .white)
+                    .frame(maxWidth: .infinity).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
+                }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
+            }
 
             // Collapse / expand the channel section (trim → automation mode) on every strip.
             Button { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } } label: {
@@ -121,8 +135,8 @@ private struct ConsoleStripBody: View {
                 eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
                 eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
                 eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
-                // AUX 1 / AUX 2
-                if !isBus {
+                // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
+                if !isBus || track?.stackKind == .summing {
                     ForEach(0..<2, id: \.self) { i in
                         HStack(spacing: 2) {
                             Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)

@@ -27,6 +27,10 @@ struct QuickTrackArea: View {
                     QuickAuxView(bus: bus, editing: editing)
                 } else if session.pluginTab == 2 {
                     QuickChainRow(channel: session.project.master, editing: editing, showMastering: true)
+                } else if let id = session.selectedChannelID, let t = session.project.track(id), !t.canHostPlugins {
+                    // A Folder Stack's main (Logic's own words).
+                    Text("Select a track which can host plug-ins.").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let id = session.selectedChannelID, let t = session.project.track(id) {
                     if session.pluginTab == 1 && (t.kind == .audio || t.kind == .midi) {
                         QuickSendsRow(track: t)

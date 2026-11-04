@@ -584,6 +584,11 @@ private struct NoteGrid: View {
     @State private var lastMarqueeTap: TimeInterval = 0
     @State private var pendingCopy = false
     @State private var lastTapNote: UUID? = nil
+    /// The note the finger came down on (a tap acts on it, not on the whole selection).
+    @State private var pressedNote: UUID? = nil
+    /// Shift was held when the touch began: a tap toggles that note in or out of the
+    /// selection, a drag-select adds to it, a tap on empty grid keeps it.
+    @State private var shiftAtStart = false
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
     /// What the selection and the Marquee were when the one-finger edit began (restored on take-back).
@@ -614,6 +619,8 @@ private struct NoteGrid: View {
                     guard g.startLocation.y >= rulerHeight else { return }
                     let tool = session.activeTool(.pianoRoll)
                     selectionAtStart = session.selectedNoteIDs
+                    shiftAtStart = session.shiftHeld
+                    pressedNote = nil
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()
                     if tool == .marquee {
@@ -637,7 +644,12 @@ private struct NoteGrid: View {
                             drag = .trimStart(grab: n.id, originals: grabbedSelection(n))
                         } else {
                             var ids = session.selectedNoteIDs
-                            if !ids.contains(n.id) { ids = [n.id]; session.selectedNoteIDs = ids }
+                            if !ids.contains(n.id) {
+                                // Shift: the note joins the selection (and moves / copies with it).
+                                if shiftAtStart { ids.insert(n.id) } else { ids = [n.id] }
+                                session.selectedNoteIDs = ids
+                            }
+                            pressedNote = n.id
                             var originals: [UUID: MidiNote] = [:]
                             for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
                             pendingCopy = session.optionHeld      // ⌥-drag: copies, made once the drag moves
@@ -767,7 +779,13 @@ private struct NoteGrid: View {
                 case .move(let ids, _):
                     if moved {
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
-                    } else if let id = ids.first, let n = region.notes.first(where: { $0.id == id }) {
+                    } else if shiftAtStart, let id = pressedNote ?? ids.first {
+                        // Shift-tap: that note in or out of the selection, the rest kept.
+                        if selectionAtStart.contains(id) { session.selectedNoteIDs = selectionAtStart.subtracting([id]) }
+                        else { session.selectedNoteIDs = selectionAtStart.union([id]) }
+                        lastTapNote = nil
+                        session.endGesture(label: "Select")
+                    } else if let id = pressedNote ?? ids.first, let n = region.notes.first(where: { $0.id == id }) {
                         // A tap on a note: select; a second tap within 0.35 s deletes it.
                         let now = Date().timeIntervalSinceReferenceDate
                         if lastTapNote == n.id && now - lastTapTime < 0.35 {
@@ -792,11 +810,13 @@ private struct NoteGrid: View {
                             let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch), width: CGFloat(n.lengthBeats * ppb), height: rowH)
                             if r.intersects(l) { picked.insert(n.id) }
                         }
-                        session.selectedNoteIDs = picked
+                        // Shift-drag adds what the box touches to the selection.
+                        session.selectedNoteIDs = shiftAtStart ? selectionAtStart.union(picked) : picked
                         session.endGesture(label: "Select")
                     } else if g.startLocation.y >= rulerHeight {
-                        // Pointer tap on empty grid: clear the selection (the Pencil draws notes).
-                        session.selectedNoteIDs = []
+                        // Pointer tap on empty grid: clear the selection (the Pencil draws notes);
+                        // with Shift the selection stays.
+                        if !shiftAtStart { session.selectedNoteIDs = [] }
                         session.endGesture(label: "Select")
                     } else {
                         // Ruler tap: locate.

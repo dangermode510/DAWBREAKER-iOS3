@@ -98,7 +98,13 @@ enum SelfTest {
         "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo",
         "Tracks area with a trackpad: spread two fingers to zoom in, pinch to zoom out, around the pointer; Shift-pinch changes track height; a finger pinch on the screen still zooms",
         "Track header divider: tap it, or flick right / left: the headers snap between wide and narrow; the name and buttons stay at the left edge",
-        "Right-click an empty lane: Create MIDI / Pattern / Session Player Region land on the clicked bar; Select All and Select All Inside Cycle highlight the regions; Delete removes them"
+        "Right-click an empty lane: Create MIDI / Pattern / Session Player Region land on the clicked bar; Select All and Select All Inside Cycle highlight the regions; Delete removes them",
+        "Tap track 1's header, Shift-tap track 5: tracks 1 to 5 light; Shift-tap track 3: only it goes dark; right-click one: the menu says 4 Tracks and Color / Duplicate / Delete act on all four",
+        "Create Summing Stack: SUM n header with a chevron, the subtracks bracketed in its colour, its name on a tinted lane; a plug-in on SUM n changes the sound of every subtrack; the chevron hides and shows them",
+        "Create Folder Stack: SUB n header with no RACK key; its fader / mute / solo change every subtrack; selecting it shows 'Select a track which can host plug-ins.' in the Plug-ins area",
+        "Option-drag a region: the original stays, a dashed copy follows on the snap and lands there; Option-drag a note up / sideways: a copy lands on that pitch / beat",
+        "Shift-tap regions and notes: each one goes in or out of the selection; Shift-drag on empty space adds to it; move / copy / delete act on all of them",
+        "Track menu › Show Patches: the Library opens on Your Patches; tap one to load it onto every selected track; Save Patch with several tracks saves one each"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -286,6 +292,7 @@ enum SelfTest {
         prismEQRegressions(check)
         audioEditorRegressions(check)
         channelStripRegressions(check)
+        trackStackRegressions(check)
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)

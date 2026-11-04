@@ -441,6 +441,13 @@ final class Session: ObservableObject {
     var arrangeMenuBeat: Double? = nil
     /// Regions picked together (Select All, Select All Inside Cycle); empty = just `selectedRegionID`.
     @Published var selectedRegionIDs: Set<UUID> = []
+    /// Tracks picked together (Shift-tap on track headers, Model/TrackSelection.swift); empty =
+    /// just `selectedChannelID`. When not empty it always holds `selectedChannelID`.
+    @Published var selectedTrackIDs: Set<UUID> = []
+    /// Where a Shift-tap range on the track headers starts: the last header tapped plainly.
+    var trackSelectionAnchor: UUID? = nil
+    /// Show Patches: the Browser page to open (read once by the Browser panel, then cleared).
+    @Published var browserRequestedPage: String? = nil
     /// The audio editor's own state (tool, selection, zoom, clipboard): Model/AudioEditing.swift.
     let audioEditor = AudioEditorModel()
     /// Clips being analysed or time-stretched by the region menu (Model/ClipAnalysis.swift).
@@ -1386,6 +1393,8 @@ final class Session: ObservableObject {
     }
 
     func select(_ channelID: UUID?) {
+        // A multi-track selection stays while the focus moves inside it; anything else ends it.
+        if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
         selectedChannelID = channelID
         if let channelID { loadDeferredPlugins(channelID) }
         // An open FX rack follows the selected track (like Logic's plug-in window "link"):
@@ -1584,7 +1593,7 @@ final class Session: ObservableObject {
     }
 
     func setSend(_ channelID: UUID, index: Int, level: Double) {
-        guard index >= 0 && index < ChannelNode.maxSends else { return }
+        guard index >= 0 && index < ChannelNode.maxSends, project.track(channelID)?.canHostPlugins != false else { return }
         let v = min(max(level, 0), 1)
         project.update(channelID) { t in
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
@@ -1892,6 +1901,7 @@ final class Session: ObservableObject {
     /// a plug-in window opened from it goes in front, and closing that brings the rack back.
     func openRack(_ channelID: UUID, section: PluginKind = .audioEffect) {
         select(channelID)
+        if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
         pluginAreaOpen = true
         openRackChannelID = channelID
@@ -1952,6 +1962,7 @@ final class Session: ObservableObject {
 
     @discardableResult
     func loadEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
+        if refusePlugins(on: channelID) { return nil }     // a Folder Stack's main
         var error: Rack.RackError?
         edit("Load \(source.displayName)") { p in
             p.update(channelID) { t in
@@ -1973,6 +1984,7 @@ final class Session: ObservableObject {
 
     @discardableResult
     func loadMidiEffect(_ source: PluginSource, channelID: UUID, into index: Int?) -> Rack.RackError? {
+        if refusePlugins(on: channelID) { return nil }     // a Folder Stack's main
         var error: Rack.RackError?
         edit("Load MIDI FX \(source.displayName)") { p in
             p.update(channelID) { t in
@@ -2011,6 +2023,7 @@ final class Session: ObservableObject {
     @discardableResult
     func addToSelectedTrack(_ source: PluginSource, kind: PluginKind) -> String {
         guard let id = selectedChannelID ?? project.tracks.first?.id, let t = project.track(id) else { return "No track selected" }
+        guard t.canHostPlugins else { return "Select a track which can host plug-ins." }
         switch kind {
         case .instrument:
             guard t.supportsInstrument else { return "\(t.name) cannot hold an instrument" }
@@ -2175,15 +2188,17 @@ final class Session: ObservableObject {
     /// Drag a region onto another track of the same kind (MIDI clip → MIDI track, audio → audio).
     /// `rows` is how many tracks up (negative) or down (positive) the finger travelled.
     func moveRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
-        guard rows != 0, let from = project.tracks.firstIndex(where: { $0.id == trackID }),
-              let region = project.tracks[from].regions.first(where: { $0.id == id }) else {
+        // Rows count the tracks on screen (a collapsed stack hides its subtracks).
+        let shown = project.arrangeTracks
+        guard rows != 0, let from = shown.firstIndex(where: { $0.id == trackID }),
+              let region = shown[from].regions.first(where: { $0.id == id }) else {
             moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
         }
         let to = from + rows
-        guard project.tracks.indices.contains(to), project.tracks[to].kind == project.tracks[from].kind else {
+        guard shown.indices.contains(to), shown[to].kind == shown[from].kind else {
             moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
         }
-        let target = project.tracks[to].id
+        let target = shown[to].id
         var moved = region
         moved.startBeats = snapBeat(toBeat)
         edit("Move region") { p in
@@ -2358,15 +2373,19 @@ final class Session: ObservableObject {
 
     /// Option-drag (Pointer): a copy of the region lands where it was dropped; the original stays.
     func copyRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
-        guard let from = project.tracks.firstIndex(where: { $0.id == trackID }),
-              var copy = project.tracks[from].regions.first(where: { $0.id == id }) else { return }
+        let shown = project.arrangeTracks
+        guard let from = shown.firstIndex(where: { $0.id == trackID }),
+              var copy = shown[from].regions.first(where: { $0.id == id }) else { return }
         let to = from + rows
-        guard project.tracks.indices.contains(to), project.tracks[to].kind == project.tracks[from].kind else { return }
+        guard shown.indices.contains(to), shown[to].kind == shown[from].kind else {
+            flash("A COPY CAN ONLY GO ON A TRACK OF THE SAME KIND"); return
+        }
         let start = snapBeat(toBeat)
+        guard start != copy.startBeats || rows != 0 else { return }   // dropped where it started: nothing to copy
         copy.id = UUID()
         copy.startBeats = start
         for i in copy.notes.indices { copy.notes[i].id = UUID() }
-        let target = project.tracks[to].id
+        let target = shown[to].id
         edit("Copy region") { $0.update(target) { $0.regions.append(copy) } }
         selectedRegionID = copy.id
         growSong(to: copy.endBeats)
@@ -3010,6 +3029,8 @@ final class Session: ObservableObject {
     }
     /// A track rename asked for from its menu (the Tracks area shows the name box).
     @Published var renameTrackRequest: UUID? = nil
+    /// Track menu › Save Patch: the tracks waiting for a patch name (Model/TrackSelection.swift).
+    @Published var savePatchTracksRequest: [UUID]? = nil
     @Published var regionClipboard: ClipboardRegion? = nil
 
     func copyRegionToClipboard(_ id: UUID, trackID: UUID) {
@@ -3117,20 +3138,24 @@ final class Session: ObservableObject {
     }
 
     /// Delete Unused Tracks: every track with no regions on it.
+    /// A stack's main goes too when nothing inside it has regions (an empty stack).
     func deleteUnusedTracks() {
-        let unused = project.tracks.filter { $0.regions.isEmpty }.map(\.id)
+        let empty = Set(project.tracks.filter { !$0.isStackMain && $0.regions.isEmpty }.map(\.id))
+        let unused = project.tracks.filter { t in
+            if t.isStackMain { return project.stackDescendantIDs(of: t.id).allSatisfy { id in empty.contains(id) || project.track(id)?.isStackMain == true } }
+            return empty.contains(t.id)
+        }.map(\.id)
         guard !unused.isEmpty else { flash("NO UNUSED TRACKS"); return }
-        edit("Delete unused tracks") { p in p.tracks.removeAll { unused.contains($0.id) } }
+        edit("Delete unused tracks") { p in p.tracks.removeAll { unused.contains($0.id) }; p.normalizeStacks() }
+        selectedTrackIDs.subtract(unused)
+        if selectedTrackIDs.count < 2 { selectedTrackIDs = [] }
         if let sel = selectedChannelID, unused.contains(sel) { select(project.tracks.first?.id) }
         if let r = openRackChannelID, unused.contains(r) { openRackChannelID = nil }
         flash("DELETED \(unused.count) UNUSED TRACK\(unused.count == 1 ? "" : "S")")
     }
 
-    func removeTrack(_ id: UUID) {
-        edit("Remove track") { p in p.tracks.removeAll { $0.id == id } }
-        if selectedChannelID == id { select(project.tracks.first?.id) }
-        if openRackChannelID == id { openRackChannelID = nil }
-    }
+    /// A stack's main takes its subtracks with it (Model/TrackSelection.swift).
+    func removeTrack(_ id: UUID) { deleteTracks([id]) }
 
     // MARK: Transport
 

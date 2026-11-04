@@ -621,6 +621,9 @@ final class AudioEngine {
             // in the project (state and all) but none are loaded until it is needed.
             let deferred = deferredPluginTracks.contains(track.id)
 
+            // Track stacks: a muted / soloed main mutes / solos what is inside it, and a soloed
+            // subtrack keeps its mains sounding (Model/TrackStacks.swift).
+            let muteSolo = project.stackMuteSolo(track)
             let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
             let pres = (0..<ChannelNode.maxSends).map { track.sendPre.count > $0 ? track.sendPre[$0] : false }
             if isNew {
@@ -628,8 +631,8 @@ final class AudioEngine {
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
                 n.pan.set(track.pan)
                 for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendPre[i] = pres[i] }
-                n.mute = track.mute
-                n.solo = track.solo
+                n.mute = muteSolo.mute
+                n.solo = muteSolo.solo
                 if let tone = track.testSignal {
                     n.testToneEnabled = true
                     n.testToneIncrement = 2 * Double.pi * tone.frequencyHz / sampleRate
@@ -642,8 +645,8 @@ final class AudioEngine {
                 if a.pan != track.pan { post(.channelPan(n, value: track.pan)) }
                 for i in 0..<ChannelNode.maxSends where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
                 for i in 0..<ChannelNode.maxSends where a.sendPre[i] != pres[i] { post(.channelSendPre(n, index: i, pre: pres[i])) }
-                if a.mute != track.mute { post(.channelMute(n, track.mute)) }
-                if a.solo != track.solo { post(.channelSolo(n, track.solo)) }
+                if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
+                if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
                 if a.testSignal != track.testSignal {
                     let tone = track.testSignal ?? TestSignal()
                     post(.testTone(n, enabled: track.testSignal != nil, frequencyHz: tone.frequencyHz, levelDecibels: tone.levelDecibels))
@@ -660,7 +663,7 @@ final class AudioEngine {
             }
             n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
-                                            pan: track.pan, sends: sends, sendPre: pres, mute: track.mute, solo: track.solo,
+                                            pan: track.pan, sends: sends, sendPre: pres, mute: muteSolo.mute, solo: muteSolo.solo,
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
@@ -850,7 +853,9 @@ final class AudioEngine {
         let buses = project.buses.map(node(for:))
         let master = node(for: project.master)
         generation += 1
-        let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames)
+        let routing = project.stackRouting()
+        let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames,
+                                 trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains)
 
         // Telemetry staging arrays are sized for this snapshot and built here, off the audio
         // thread. They are swapped in under the telemetry lock.

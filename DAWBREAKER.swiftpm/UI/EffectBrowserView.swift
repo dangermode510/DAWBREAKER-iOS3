@@ -286,7 +286,7 @@ struct BrowserPanel: View {
         }
         var notBuilt: String? {
             switch self {
-            case .instrumentPatches, .audioPatches, .yourInstrumentPatches, .yourAudioPatches: return "Patches (saved channel strips) — Milestone 3"
+            case .instrumentPatches, .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
             case .loops, .samples: return "Loop and sample browser — Milestone 4"
             case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
             case .patterns: return "Pattern browser — Milestone 4 (BreakBoss patterns live inside the plug-in for now)"
@@ -337,6 +337,15 @@ struct BrowserPanel: View {
         }
         .background(Hardware.rail)
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 2) }
+        // Track menu › Show Patches opens a page here.
+        .onAppear { takeRequestedPage() }
+        .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
+    }
+
+    private func takeRequestedPage() {
+        guard let name = session.browserRequestedPage else { return }
+        session.browserRequestedPage = nil
+        if let p = Page(rawValue: name) { page = p }
     }
 
     private var sections: some View {
@@ -379,6 +388,8 @@ struct BrowserPanel: View {
     private func pageView(_ p: Page) -> some View {
         if p == .sampleFolders {
             SampleFoldersView()
+        } else if p == .yourInstrumentPatches || p == .yourAudioPatches {
+            SavedPatchesView(instrument: p == .yourInstrumentPatches)
         } else if p == .auInstruments || p == .auMidiEffects || p == .auAudioEffects, let kind = p.kind {
             AUv3FolderView(kind: kind, registry: registry)
         } else if let kind = p.kind {
@@ -402,5 +413,72 @@ struct BrowserPanel: View {
             return "Tap to add to \(t.name)"
         }
         return "Select a track to add to"
+    }
+}
+
+// MARK: - Your saved patches (Track menu › Show Patches, Save Patch; mixer strip › Save Patch)
+
+/// The patches you saved (channel strips: instrument, MIDI FX, Audio FX, console), split like
+/// Logic's Library: instrument patches (with an instrument) and audio patches (without). Tap
+/// one to load it onto every selected track; swipe or hold for Delete.
+struct SavedPatchesView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let instrument: Bool
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let patches = session.savedPatches.filter { ($0.instrument != nil) == instrument }
+        let targets = session.selectedTrackList.compactMap { session.project.track($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(targets.isEmpty ? "Select a track to load onto"
+                 : targets.count == 1 ? "Tap to load onto \(targets[0].name)" : "Tap to load onto \(targets.count) selected tracks")
+                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
+            if patches.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
+                    Text("No saved \(instrument ? "instrument" : "audio") patches yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                    Text("Track menu › Save Patch, or a mixer strip's menu › Save Patch").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(patches, id: \.name) { patch in
+                            Button { session.loadPatchOntoSelectedTracks(patch) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 13)).foregroundStyle(Hardware.amber).frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                                        Text(summary(patch)).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14).frame(height: 48)
+                                .background(Hardware.panel)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .dawContextMenu {
+                                Button { session.loadPatchOntoSelectedTracks(patch) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+                                Button(role: .destructive) { session.deleteChannelPatch(patch) } label: { Label("Delete Patch", systemImage: "trash") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// "MS26 · 3 Audio FX · 1 MIDI FX"
+    private func summary(_ p: ChannelStripSetting) -> String {
+        var parts: [String] = []
+        if let i = p.instrument { parts.append(i.displayName) }
+        let fx = p.rack.loaded.count, midi = p.midiRack.loadedCount
+        if fx > 0 { parts.append("\(fx) Audio FX") }
+        if midi > 0 { parts.append("\(midi) MIDI FX") }
+        return parts.isEmpty ? "Channel settings" : parts.joined(separator: " · ")
     }
 }

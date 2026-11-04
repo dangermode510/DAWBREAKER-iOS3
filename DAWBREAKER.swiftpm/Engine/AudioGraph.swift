@@ -606,13 +606,30 @@ final class GraphSnapshot {
     let buses: [ChannelEntry]       // exactly three in Milestone 1: sends A, B, C
     let master: ChannelEntry
     let maximumFrames: Int
+    /// Track stacks (Model/TrackStacks.swift), one entry per track: where its output goes (the
+    /// index of its stack's main in `tracks`, -1 = the master), the order tracks render in
+    /// (subtracks before their main), and which tracks are mains (no source: their input is
+    /// the sum of their subtracks).
+    let trackTargets: [Int]
+    let renderOrder: [Int]
+    let stackMains: [Bool]
 
-    init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int) {
+    init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
+         trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = []) {
         self.generation = generation
         self.tracks = tracks
         self.buses = buses
         self.master = master
         self.maximumFrames = maximumFrames
+        // Anything that doesn't match the track list falls back to "every track to the master,
+        // in order", so a bad table can never index out of range on the audio thread.
+        let n = tracks.count
+        let valid = trackTargets.count == n && stackMains.count == n && renderOrder.count == n
+            && Set(renderOrder) == Set(0..<n) && trackTargets.allSatisfy { $0 >= -1 && $0 < n }
+            && trackTargets.indices.allSatisfy { trackTargets[$0] < 0 || stackMains[trackTargets[$0]] }
+        self.trackTargets = valid ? trackTargets : Array(repeating: -1, count: n)
+        self.renderOrder = valid ? renderOrder : Array(0..<n)
+        self.stackMains = valid ? stackMains : Array(repeating: false, count: n)
     }
 
     var allEntries: [ChannelEntry] { tracks + buses + [master] }
@@ -652,13 +669,21 @@ final class GraphSnapshot {
             b.node.left.clear(frames)
             b.node.right.clear(frames)
         }
+        // Stack mains sum their subtracks, which render first and mix in.
+        for i in tracks.indices where stackMains[i] {
+            tracks[i].node.left.clear(frames)
+            tracks[i].node.right.clear(frames)
+        }
 
-        for t in tracks {
+        for ti in renderOrder {
+            let t = tracks[ti]
             let n = t.node
             if playing, let auto = t.automation { auto.apply(node: n, beat: host.beat) }
-            n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
-                           midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
-                           inputL: inputL, inputR: inputR)
+            if !stackMains[ti] {
+                n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
+                               midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
+                               inputL: inputL, inputR: inputR)
+            }
             if let c = capture, c.channelID == n.id, c.preRack {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
             }
@@ -670,7 +695,8 @@ final class GraphSnapshot {
             // Pre-fader sends: after the rack, before fader and pan.
             for k in 0..<sendCount where n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
-            n.mix(into: m, frames: frames)
+            let target = trackTargets[ti]
+            n.mix(into: target >= 0 ? tracks[target].node : m, frames: frames)
             for k in 0..<sendCount where !n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
         }
 

@@ -26,6 +26,7 @@ struct TracksAreaView: View {
     @State private var renameText = ""
     @State private var showRename = false
     @State private var trackRenameText = ""
+    @State private var patchNameText = ""
 
     private let rulerHeight: CGFloat = 36
 
@@ -52,10 +53,21 @@ struct TracksAreaView: View {
         }
         .alert("Track name", isPresented: Binding(get: { session.renameTrackRequest != nil }, set: { if !$0 { session.renameTrackRequest = nil } })) {
             TextField("Name", text: $trackRenameText)
-            Button("Rename") { if let id = session.renameTrackRequest { session.rename(id, trackRenameText) }; session.renameTrackRequest = nil }
+            // Several tracks selected: they all take the name, numbered (NAME 1, NAME 2 …).
+            Button("Rename") { if let id = session.renameTrackRequest { session.renameTracks(session.menuTracks(for: id), trackRenameText) }; session.renameTrackRequest = nil }
             Button("Cancel", role: .cancel) { session.renameTrackRequest = nil }
         }
         .onChange(of: session.renameTrackRequest) { id in trackRenameText = id.flatMap { session.project.track($0)?.name } ?? "" }
+        .alert("Save patch", isPresented: Binding(get: { session.savePatchTracksRequest != nil }, set: { if !$0 { session.savePatchTracksRequest = nil } })) {
+            TextField("Patch name", text: $patchNameText)
+            Button("Save") { if let ids = session.savePatchTracksRequest { session.saveTrackPatches(ids, name: patchNameText) }; session.savePatchTracksRequest = nil }
+            Button("Cancel", role: .cancel) { session.savePatchTracksRequest = nil }
+        } message: {
+            Text((session.savePatchTracksRequest?.count ?? 0) > 1
+                 ? "Saves one patch for each selected track (name – track): instrument, MIDI FX, Audio FX and console settings."
+                 : "Saves this track's instrument, MIDI FX, Audio FX and console settings.")
+        }
+        .onChange(of: session.savePatchTracksRequest) { ids in patchNameText = ids?.first.flatMap { session.project.track($0)?.name } ?? "" }
         .alert("Region name", isPresented: $showRename) {
             TextField("Name", text: $renameText)
             Button("Rename") { if let t = renameTarget { session.renameRegion(t.region, trackID: t.track, renameText) } }
@@ -189,8 +201,11 @@ struct TracksAreaView: View {
             .background(BrushedMetal(dark: true))
             GeometryReader { geo in
                 VStack(spacing: 2) {
-                    ForEach(Array(session.project.tracks.enumerated()), id: \.element.id) { i, track in
-                        TrackHeaderRow(track: track, index: i, live: session.live(track.id))
+                    // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
+                    // numbers stay the tracks' own, like Logic.
+                    let allTracks = session.project.tracks
+                    ForEach(session.project.arrangeTracks) { track in
+                        TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
                             .frame(height: track.laneHeight)
                         if session.automationView {
                             AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
@@ -252,7 +267,7 @@ struct TracksAreaView: View {
                         GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
                     }
                     VStack(spacing: 2) {
-                        ForEach(session.project.tracks) { track in
+                        ForEach(session.project.arrangeTracks) { track in
                             TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
                                      onRename: { region in
                                          renameTarget = (region.id, track.id, region.name)
@@ -344,7 +359,7 @@ struct TracksAreaView: View {
                     if abs(dx) > 2, session.followArrange, clock.transport.playing { session.followArrange = false }   // Logic: scrolling releases Catch
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
                     let extra = session.automationView ? automationLaneHeight + 2 : 0
-                    let maxY = max(0, session.project.tracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
+                    let maxY = max(0, session.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
                     session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
                 },
                 pinch: zoom,
@@ -394,8 +409,13 @@ private struct TrackHeaderRow: View {
     private var expanded: Bool { session.headerWidth >= 300 }
 
     var body: some View {
-        let selected = session.selectedChannelID == track.id
+        let selected = session.isTrackSelected(track.id)
         HStack(spacing: 0) {
+            // Inside a stack: a bracket in each stack's colour, outermost first (Logic's indent).
+            ForEach(Array(stackBrackets.enumerated()), id: \.offset) { _, color in
+                Rectangle().fill(color.color).frame(width: 6)
+                    .overlay(alignment: .trailing) { Rectangle().fill(Color.black.opacity(0.35)).frame(width: 1) }
+            }
             // Number column in the track colour.
             ZStack(alignment: .topLeading) {
                 track.color.color
@@ -407,8 +427,10 @@ private struct TrackHeaderRow: View {
         }
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(selected ? Hardware.accent : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
-        .onTapGesture { session.selectTrackFromHeader(track.id) }
-        // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu.
+        // Tap: this track; Shift-tap: a range of tracks, or a selected one out (TrackSelection).
+        .onTapGesture { session.tapTrackHeader(track.id) }
+        // Right-click, two-finger click / tap, or touch-and-hold: Logic's track menu, on every
+        // selected track.
         .dawContextMenu { TrackMenu(track: track) }
     }
 
@@ -439,6 +461,7 @@ private struct TrackHeaderRow: View {
                                     .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
                             }.buttonStyle(.plain)
                         }
+                        if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 32, h: 28) }
                     }
                     if track.kind == .audio {
                         Menu {
@@ -448,6 +471,10 @@ private struct TrackHeaderRow: View {
                                 .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
                                 .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                         }
+                    } else if let kind = track.stackKind {
+                        Text(kind.title.uppercased()).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                            .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
                     } else {
                         Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                             .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
@@ -473,21 +500,61 @@ private struct TrackHeaderRow: View {
                     HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
                 }
                 HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8)
-                Button { session.openRack(track.id, section: .audioEffect) } label: {
-                    VStack(spacing: 2) {
-                        Text("RACK").font(.system(size: 10, weight: .bold))
-                        Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    }
-                    .foregroundStyle(Hardware.textPrimary).frame(width: 56, height: 50)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
-                }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
+                if track.canHostPlugins { rackKey } else {
+                    // A Folder Stack's main hosts no plug-ins: the key's space stays, so every
+                    // header's controls line up.
+                    Color.clear.frame(width: 56, height: 50)
+                }
+                if track.isStackMain { stackChevron }
             }
             .padding(.horizontal, 12)
             // The name and every key stay pinned to the left edge whatever the width (user's call).
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .clipped().contentShape(Rectangle())
+    }
+
+    /// RACK n/8: opens the track's rack in the Plug-ins dock.
+    private var rackKey: some View {
+        Button { session.openRack(track.id, section: .audioEffect) } label: {
+            VStack(spacing: 2) {
+                Text("RACK").font(.system(size: 10, weight: .bold))
+                Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
+            }
+            .foregroundStyle(Hardware.textPrimary).frame(width: 56, height: 50)
+            .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
+        }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
+    }
+
+    // MARK: Track stacks (Model/TrackStacks.swift)
+
+    /// The colours of the stacks this track sits in, outermost first.
+    private var stackBrackets: [TrackColor] {
+        let p = session.project
+        return p.stackAncestorIDs(of: track.id).reversed().compactMap { id in p.tracks.first { $0.id == id }?.color }
+    }
+
+    /// The chevron on a stack's main: collapse / expand its subtracks.
+    private var stackChevron: some View {
+        Button { session.toggleStackCollapsed(track.id) } label: {
+            Image(systemName: track.stackCollapsed ? "chevron.right" : "chevron.down")
+                .font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                .frame(width: 32, height: 32)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panel))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(track.stackCollapsed ? "Expand \(track.name)" : "Collapse \(track.name)")
+    }
+
+    /// R on a Summing Stack's main: arms every subtrack.
+    private func stackArmKey(w: CGFloat, h: CGFloat) -> some View {
+        Button { session.toggleStackArm(track.id) } label: {
+            IlluminatedKey(title: "R", lit: session.stackArmed(track.id), litColor: Analog.recordRed, width: w, height: h)
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Arm every track in \(track.name)")
     }
 
     // MARK: Compact: number box, name, type well, M S R, meter
@@ -520,10 +587,12 @@ private struct TrackHeaderRow: View {
                                         .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
                                 }.buttonStyle(.plain)
                             }
+                            if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 24, h: 24) }
                         }
                     }
                 }
                 Spacer(minLength: 0)
+                if track.isStackMain { stackChevron }
                 if session.headerWidth >= 170 { HeaderMeter(meter: clock.meter(track.id)).frame(width: 18).padding(.vertical, 6) }
             }
             .padding(.horizontal, 8)
@@ -533,7 +602,7 @@ private struct TrackHeaderRow: View {
     }
 
     /// Change Icon: the track's own icon, else waveform (audio) / keys (MIDI).
-    private var trackIcon: String { track.icon ?? (track.kind == .midi ? "pianokeys" : "waveform") }
+    private var trackIcon: String { track.icon ?? (track.stackKind == .folder ? "folder" : track.stackKind == .summing ? "sum" : track.kind == .midi ? "pianokeys" : "waveform") }
 
     /// Freeze (❄): lit while the track plays its render.
     private func freezeKey(w: CGFloat, h: CGFloat) -> some View {
@@ -826,7 +895,7 @@ private struct TrackLaneView: View {
     /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
     /// finger has passed (rows by the lane height).
     static func marquee(session: Session, from trackID: UUID, rows dy: CGFloat, laneHeight: Double, a: Double, b: Double) -> MarqueeRange {
-        let tracks = session.project.tracks
+        let tracks = session.project.arrangeTracks
         let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
         let rows = Int((Double(dy) / max(laneHeight + 2, 24)).rounded())
         let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
@@ -850,7 +919,7 @@ private struct TrackLaneView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(session.selectedChannelID == track.id ? Hardware.accent.opacity(0.08) : Color.clear)
+            Rectangle().fill(session.isTrackSelected(track.id) ? Hardware.accent.opacity(0.08) : Color.clear)
                 .contentShape(Rectangle())
                 .gesture(emptyLaneDrag)
                 // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
@@ -865,6 +934,10 @@ private struct TrackLaneView: View {
                         session.addEmptyRegion(trackID: track.id, startBeat: beat(at: e.location.x), lengthBeats: session.beatsPerBar)
                     }
                 })
+            // Track stacks: the stack's colour across its main and subtracks, its name on the
+            // main's lane, and (collapsed) where the subtracks' regions are. Decoration only.
+            StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
+                .allowsHitTesting(false)
             ForEach(track.regions) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, onRename: onRename)
             }
@@ -882,6 +955,44 @@ private struct TrackLaneView: View {
             DragPayload.load(from: providers) { payload in
                 session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(startBeat + Double(location.x) / pointsPerBeat))
             }
+        }
+    }
+}
+
+/// A stack's colour on the lanes (Model/TrackStacks.swift): a tinted band with the stack's name
+/// on the main's lane, a lighter tint on each subtrack's, and on a collapsed main a bar for
+/// every region inside the stack, so it still shows where the music is.
+private struct StackLaneBand: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let width: CGFloat
+    let startBeat: Double
+    let pointsPerBeat: Double
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let p = session.project
+        if track.isStackMain {
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(track.color.color.opacity(0.16))
+                if track.stackCollapsed {
+                    let inside = Set(p.stackDescendantIDs(of: track.id))
+                    let regions = p.tracks.filter { inside.contains($0.id) }.flatMap(\.regions)
+                    ForEach(regions) { r in
+                        RoundedRectangle(cornerRadius: 2).fill(track.color.color.opacity(0.55))
+                            .frame(width: max(3, CGFloat(r.lengthBeats * pointsPerBeat)), height: 6)
+                            .offset(x: CGFloat((r.startBeats - startBeat) * pointsPerBeat), y: CGFloat(track.laneHeight) - 14)
+                    }
+                }
+                Text(track.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(track.color.color)
+                    .lineLimit(1)
+                    .frame(width: width, height: CGFloat(track.laneHeight))
+            }
+            .frame(width: width, height: CGFloat(track.laneHeight), alignment: .topLeading)
+            .clipped()
+        } else if let parent = track.stackParentID, let main = p.tracks.first(where: { $0.id == parent }) {
+            Rectangle().fill(main.color.color.opacity(0.07))
+                .frame(width: width, height: CGFloat(track.laneHeight))
         }
     }
 }
@@ -955,7 +1066,14 @@ private struct RegionView: View {
 
     /// Another selected region is being dragged: how far this one is drawn from where it sits.
     private var follow: CGSize {
-        guard dragMode == .none, let g = session.regionGroupDrag, g.ids.contains(region.id) else { return .zero }
+        guard dragMode == .none, let g = session.regionGroupDrag, !g.copy, g.ids.contains(region.id) else { return .zero }
+        return CGSize(width: g.dx, height: g.dy)
+    }
+
+    /// ⌥-drag: where this region's copy is drawn (the original stays where it is), or nil.
+    private var copyGhost: CGSize? {
+        if dragMode == .copy { return CGSize(width: dragDX, height: dragDY) }
+        guard let g = session.regionGroupDrag, g.copy, g.ids.contains(region.id) else { return nil }
         return CGSize(width: g.dx, height: g.dy)
     }
 
@@ -1021,8 +1139,23 @@ private struct RegionView: View {
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
             .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
-            .offset(x: x + dragDX + follow.width, y: dragDY + follow.height)
-            .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero ? 0 : 10)
+            // ⌥-drag copy: an outline of the copy where it will land, the original stays put
+            // (a drag preview, takes no touches).
+            .overlay(alignment: .topLeading) {
+                if let ghost = copyGhost {
+                    RoundedRectangle(cornerRadius: 3).fill(tint.opacity(0.45))
+                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                        .overlay(alignment: .topLeading) {
+                            Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)
+                        }
+                        .frame(width: w, height: h)
+                        .offset(x: ghost.width, y: ghost.height)
+                        .allowsHitTesting(false)
+                }
+            }
+            .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
+            .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
             .simultaneousGesture(SpatialTapGesture().onEnded { e in
                 session.selectTrackForRegion(track.id)
@@ -1117,7 +1250,13 @@ private struct RegionView: View {
                 let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
                 if dragMode == .none {
                     session.selectTrackForRegion(track.id)
-                    session.selectedRegionID = region.id
+                    if session.shiftHeld && !isSelected && session.activeTool(.tracks) == .pointer {
+                        // Shift-drag on a region that isn't picked: it joins the selection and
+                        // they all move (or, with ⌥, copy) together.
+                        session.toggleRegionInSelection(region.id)
+                    } else {
+                        session.selectedRegionID = region.id
+                    }
                     dragStartBeat = region.startBeats
                     let start = g.startLocation
                     let tool = session.activeTool(.tracks)
@@ -1154,9 +1293,11 @@ private struct RegionView: View {
                 }
                 switch dragMode {
                 case .copy:
-                    dragDX = g.translation.width
+                    // The copy is drawn where it will land: on the snap, like a move.
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
                     dragDY = g.translation.height
-                    if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY) }
+                    if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
                 case .marquee:
                     let a = startBeat + Double((x + g.startLocation.x) / CGFloat(pointsPerBeat))
                     session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
@@ -1541,45 +1682,61 @@ private struct TrackMenu: View {
     let track: Track
     @EnvironmentObject var session: Session
 
+    /// Logic for iPad's track menu (Tyrone's screenshot, 2026-11-04). With several tracks
+    /// selected every item acts on all of them (Model/TrackSelection.swift).
     var body: some View {
-        Text(track.name)
+        let ids = session.menuTracks(for: track.id)
+        let many = ids.count > 1
+        Text(many ? "\(ids.count) Tracks" : track.name)
+        Menu {
+            Button(many ? "Name \(ids.count) Tracks…" : "Rename…") { session.renameTrackRequest = track.id }
+            Menu("Color") {
+                ForEach(TrackColor.allCases, id: \.self) { c in
+                    Button(c.rawValue.capitalized) { session.setTracksColor(ids, c) }
+                }
+            }
+            Menu("Icon") {
+                Button("Default") { session.setTracksIcon(ids, nil) }
+                ForEach(Session.trackIcons, id: \.self) { name in
+                    Button { session.setTracksIcon(ids, name) } label: { Label(name, systemImage: name) }
+                }
+            }
+        } label: { Label("Name, Color, and Icon", systemImage: "pencil") }
+        Button { session.duplicateTracks(ids, withContent: false) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button { session.duplicateTracks(ids, withContent: true) } label: { Label("Duplicate with Content", systemImage: "square.on.square") }
+        Divider()
+        Button { session.createTrackStack(.summing, from: ids) } label: { Label("Create Summing Stack", systemImage: "sum") }
+        Button { session.createTrackStack(.folder, from: ids) } label: { Label("Create Folder Stack", systemImage: "folder") }
+        if !many && track.isStackMain {
+            Button { session.toggleStackCollapsed(track.id) } label: {
+                Label(track.stackCollapsed ? "Expand Stack" : "Collapse Stack", systemImage: track.stackCollapsed ? "chevron.down" : "chevron.right")
+            }
+            Button { session.flattenStack(track.id) } label: { Label("Flatten Stack", systemImage: "square.stack.3d.down.right") }
+        }
+        Divider()
+        Button { session.showPatches(for: track.id) } label: { Label("Show Patches", systemImage: "square.grid.2x2") }
+        Button { session.savePatchTracksRequest = ids } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+            .disabled(!ids.contains { session.project.track($0)?.canHostPlugins == true })
+        Divider()
+        // DAWBREAKER's own track items (kept from the earlier menu).
         Menu {
             Button("Audio Track") { session.addTrack(kind: .audio) }
             Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
             Button("Aux") { session.addSendBus() }
         } label: { Label("New Track", systemImage: "plus") }
-        Button { session.addTrack(kind: .audio) } label: { Label("New Audio Track", systemImage: "waveform") }
-        Button { session.addSoftwareInstrumentTrack() } label: { Label("New Software Instrument", systemImage: "pianokeys") }
-        Divider()
-        Button { session.duplicateTrack(track.id, withContent: false) } label: { Label("Duplicate Track", systemImage: "plus.square.on.square") }
-        Button("Duplicate with Content") { session.duplicateTrack(track.id, withContent: true) }
-        Button(role: .destructive) { session.removeTrack(track.id) } label: { Label("Delete Track", systemImage: "trash") }
-        Button("Delete Unused Tracks", role: .destructive) { session.deleteUnusedTracks() }
-        Divider()
-        Menu {
-            Button("Rename…") { session.renameTrackRequest = track.id }
-            Menu("Color") {
-                ForEach(TrackColor.allCases, id: \.self) { c in
-                    Button(c.rawValue.capitalized) { session.setColor(track.id, c) }
-                }
-            }
-            Menu("Change Icon") {
-                Button("Default") { session.setTrackIcon(track.id, nil) }
-                ForEach(Session.trackIcons, id: \.self) { name in
-                    Button { session.setTrackIcon(track.id, name) } label: { Label(name, systemImage: name) }
-                }
-            }
-        } label: { Label("Rename Track or Change Icon", systemImage: "pencil") }
         Menu {
             ForEach(Session.HeaderButton.allCases, id: \.self) { b in
                 Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
             }
         } label: { Label("Configure Track Header", systemImage: "switch.2") }
-        if track.kind == .audio || track.kind == .midi {
+        if !many && (track.kind == .audio || track.kind == .midi) {
             Button { session.toggleFreeze(track.id) } label: {
                 Label(track.frozenClipID != nil ? "Unfreeze" : "Freeze", systemImage: "snowflake")
             }
         }
+        Divider()
+        Button(role: .destructive) { session.deleteTracks(ids) } label: { Label("Delete", systemImage: "trash") }
+        Button(role: .destructive) { session.deleteUnusedTracks() } label: { Label("Delete Unused Tracks", systemImage: "trash.slash") }
     }
 }
 

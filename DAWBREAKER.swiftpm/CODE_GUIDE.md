@@ -58,6 +58,8 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/Tuning.swift` | Software instrument Tune and Scale: the note → Hz table the preview voice reads, the pitch-bend offset other instruments get. |
 | `Engine/AudioDevices.swift` | Settings › Audio › Devices: autoselect / input, output route, iPad microphone orientation, input gain. |
 | `Model/AutomationFollow.swift` | Move Track Automation with Regions (Never / Always / Ask). |
+| `Model/TrackSelection.swift` | Several tracks at once: Shift-tap ranges / removal on track headers, and the track menu's items acting on every selected track (rename, colour, icon, duplicate, delete, Save Patch, Show Patches). |
+| `Model/TrackStacks.swift` | Folder Stacks and Summing Stacks: the stack fields' rules (`normalizeStacks`), what the Tracks area shows (`arrangeTracks`), the engine's routing table and mute / solo through stacks, create / flatten / collapse. |
 | `Model/SelectionLinks.swift` | Select Regions on Track Selection, Select Track on Region Selection, the editor's track. |
 | `Tests/SettingsSelfTest.swift` | One self-test per setting that changes behaviour. |
 

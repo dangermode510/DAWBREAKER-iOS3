@@ -33,6 +33,8 @@ struct RegionGroupDrag: Equatable {
     var ids: Set<UUID>
     var dx: CGFloat
     var dy: CGFloat
+    /// ⌥-drag: the originals stay put and a copy of each is drawn at the offset.
+    var copy: Bool = false
 }
 
 extension Session {
@@ -42,7 +44,7 @@ extension Session {
     /// Each track's lane top and height in the lanes' content space, in the order they are drawn
     /// (2 pt between lanes, an automation lane under each track when that view is on).
     func laneLayout() -> [(track: Track, top: Double, height: Double)] {
-        Session.laneLayout(tracks: project.tracks, automation: automationView ? automationLaneHeight : nil)
+        Session.laneLayout(tracks: project.arrangeTracks, automation: automationView ? automationLaneHeight : nil)
     }
 
     static func laneLayout(tracks: [Track], automation: Double?) -> [(track: Track, top: Double, height: Double)] {
@@ -132,11 +134,12 @@ extension Session {
     private func groupTargets(_ origins: [UUID: (track: UUID, region: Region)], rows: Int) -> [UUID: UUID]? {
         guard rows != 0 else { return nil }
         var out: [UUID: UUID] = [:]
+        let shown = project.arrangeTracks     // rows count the tracks on screen (a collapsed stack hides some)
         for (id, o) in origins {
-            guard let i = project.tracks.firstIndex(where: { $0.id == o.track }) else { return nil }
+            guard let i = shown.firstIndex(where: { $0.id == o.track }) else { return nil }
             let j = i + rows
-            guard project.tracks.indices.contains(j), project.tracks[j].kind == project.tracks[i].kind else { return nil }
-            out[id] = project.tracks[j].id
+            guard shown.indices.contains(j), shown[j].kind == shown[i].kind else { return nil }
+            out[id] = shown[j].id
         }
         return out
     }
