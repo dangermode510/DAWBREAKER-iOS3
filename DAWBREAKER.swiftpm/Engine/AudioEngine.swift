@@ -148,6 +148,10 @@ final class AudioEngine {
     let recordRing = InputRing(capacity: 1 << 19)
     /// Live pitch / tempo detection: the input callback copies here while it is on (LiveInputAnalyzer).
     let analysisTap = InputAnalysisTap()
+    /// Quick Sampler's Recorder mode: the input callback copies here while it records.
+    let samplerTap = InputAnalysisTap()
+    /// The input's own rate (what the taps above carry). Main thread.
+    var inputSampleRate: Double { avEngine.inputNode.outputFormat(forBus: 0).sampleRate }
     private var inputL: UnsafeMutablePointer<Float>
     private var inputR: UnsafeMutablePointer<Float>
     private var anyArmedAudio = false
@@ -455,6 +459,7 @@ final class AudioEngine {
         guard format.channelCount > 0 else { return }
         let ring = inputRing
         let tap = analysisTap
+        let samplerTap = self.samplerTap
         let channels = Int(format.channelCount)
         let sink = AVAudioSinkNode { _, frameCount, list -> OSStatus in
             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
@@ -462,6 +467,7 @@ final class AudioEngine {
             let b = (channels >= 2 && buffers.count >= 2) ? (buffers[1].mData?.assumingMemoryBound(to: Float.self) ?? a) : a
             ring.push(a, b, count: Int(frameCount))
             if tap.enabled { tap.ring.push(a, b, count: Int(frameCount)) }   // try-lock + copy only
+            if samplerTap.enabled { samplerTap.ring.push(a, b, count: Int(frameCount)) }
             return noErr
         }
         sinkNode = sink

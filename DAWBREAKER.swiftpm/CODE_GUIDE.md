@@ -48,6 +48,8 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Stock/StockPlugins.swift` | The built-in plug-in layer: `StockInstance`, `StockInstrument`, the catalog. |
 | `Stock/RedClipStock.swift`, `ConsoleEStock.swift`, `MS26Stock.swift`, `BreakBossStock.swift` | Each app as a built-in: DSP driven from the engine, face in the plug-in window, state with the project. |
 | `Stock/PrismEQStock.swift`, `Engine/PrismEQDSP.swift`, `UI/PrismEQFace.swift` | PRISM EQ, the stock 24-band parametric / dynamic EQ: model + state, real-time DSP, spectrum face. |
+| `Stock/QuickSamplerStock.swift`, `Engine/QuickSamplerDSP.swift`, `UI/QuickSamplerFace.swift` | Quick Sampler, the stock one-sample instrument (Classic, One Shot, Slice, Recorder; mapped from C1): instance + sample loading / Follow Tempo / Recorder, voice engine and slicer, face. |
+| `Model/HeaderDrop.swift`, `UI/SampleDropChoiceView.swift` | Library drops on the track headers: a sound asks Sample to Keyboard / Add to BreakBoss / Cancel; an instrument makes a new track. |
 | `Stock/<Name>/` | The app's own sources, ported by `tools/port_app.py`; `PORT_NOTES.md` lists the renamed names. Do not edit these by hand: fix in the app's repo and re-run the port. |
 | `Editors/PianoRoll/` | CPTP's piano roll, ported file for file. |
 | `Editors/AudioEditorView.swift`, `Model/AudioEditing.swift` | The audio editor (E on an audio track): waveform view, tools, Select mode, Selection / Functions menus; its commands go through the session's edit funnel. |

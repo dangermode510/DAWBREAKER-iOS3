@@ -1,0 +1,1060 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Quick Sampler: the patch and the voice engine
+//
+// Danger Audio's stock one-sample instrument, laid out like Logic's Quick Sampler:
+//
+//   Classic    the sample plays while the key is held (loop it with Loop), released by the
+//              amp envelope.
+//   One Shot   the whole sample (start → end marker) plays on every note; note-off is ignored.
+//   Slice      the sample is cut at its transients / beats / equal parts; slice 1 is on the
+//              Slice key (C1), slice 2 on the next key up, and so on, each at its own pitch.
+//   Recorder   records the audio input into the sampler (Stock/QuickSamplerStock.swift),
+//              then plays like Classic.
+//
+// The sample is mapped to the keyboard from its Root Key, C1 by default (the key labelled C1
+// on the Play Surface, MIDI 24): that key plays it at its own pitch, every other key
+// transposes it. Pitch (coarse, fine, glide, pitch envelope, bend range, key tracking),
+// Filter (6 types, cutoff, resonance, drive, key tracking, envelope), Amp (volume, pan,
+// velocity, voices, envelope), two LFOs and a four-slot Mod Matrix act on every voice.
+//
+// The patch (`QSPatch`) is the face's model and the state saved with the project. The audio
+// thread never sees it: `QSParams` is a plain-number copy (no strings or arrays), and the
+// sample with its slice table is an immutable `QSRuntime`. The main thread publishes both
+// under a lock the audio thread only tries; old runtimes are released on the main thread.
+
+enum QSMode: Int, Codable, CaseIterable {
+    case classic, oneShot, slice, recorder
+    var title: String { ["Classic", "One Shot", "Slice", "Recorder"][rawValue] }
+}
+
+enum QSLoopMode: Int, Codable, CaseIterable {
+    case off, forward, alternate
+    var title: String { ["No Loop", "Forward", "Alternate"][rawValue] }
+}
+
+enum QSFilterType: Int, Codable, CaseIterable {
+    case lp12Lush, lp24, hp12, hp24, bp12, notch
+    var title: String { ["LP 12dB Lush", "LP 24dB", "HP 12dB", "HP 24dB", "BP 12dB", "Notch"][rawValue] }
+}
+
+enum QSWave: Int, Codable, CaseIterable {
+    case sine, triangle, sawUp, sawDown, square, sampleHold, noise
+    var title: String { ["Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Sample & Hold", "Noise"][rawValue] }
+    var symbol: String { ["∿", "⋀", "⩘", "⩗", "⊓", "▚", "≋"][rawValue] }
+}
+
+enum QSModTarget: Int, Codable, CaseIterable {
+    case none, pitch, cutoff, resonance, volume, pan, drive, sampleStart
+    var title: String { ["–", "Pitch", "Cutoff", "Resonance", "Volume", "Pan", "Drive", "Sample Start"][rawValue] }
+}
+
+enum QSModSource: Int, Codable, CaseIterable {
+    case off, lfo1, lfo2, filterEnv, ampEnv, velocity, modWheel, aftertouch, pitchBend, keyPosition, random
+    var title: String {
+        ["–", "LFO 1", "LFO 2", "Filter Env", "Amp Env", "Velocity", "Mod Wheel", "Aftertouch", "Pitch Bend", "Key Position", "Random"][rawValue]
+    }
+}
+
+enum QSVia: Int, Codable, CaseIterable {
+    case none, modWheel, velocity, aftertouch
+    var title: String { ["–", "Mod Wheel", "Velocity", "Aftertouch"][rawValue] }
+}
+
+enum QSSliceMode: Int, Codable, CaseIterable {
+    case transient, beat, equal
+    var title: String { ["Transient", "Beat", "Equal"][rawValue] }
+}
+
+/// Note values for synced LFOs and Beat slicing, in quarter notes.
+enum QSDivision {
+    static let names = ["4 bars", "2 bars", "1 bar", "1/2", "1/2T", "1/4.", "1/4", "1/4T", "1/8.", "1/8", "1/8T", "1/16.", "1/16", "1/16T", "1/32"]
+    static let beats: [Double] = [16, 8, 4, 2, 4.0 / 3, 1.5, 1, 2.0 / 3, 0.75, 0.5, 1.0 / 3, 0.375, 0.25, 1.0 / 6, 0.125]
+    static func beats(_ i: Int) -> Double { beats[min(max(i, 0), beats.count - 1)] }
+}
+
+/// Follow Tempo's Speed choices.
+enum QSSpeed {
+    static let names = ["1/4", "1/2", "1", "2", "4"]
+    static let values: [Double] = [0.25, 0.5, 1, 2, 4]
+    static func value(_ i: Int) -> Double { values[min(max(i, 0), values.count - 1)] }
+}
+
+struct QSEnvelope: Codable, Equatable {
+    var attack: Double = 0.0005     // seconds
+    var decay: Double = 0.3
+    var sustain: Double = 1         // 0 … 1
+    var release: Double = 0.08
+}
+
+struct QSLFO: Codable, Equatable {
+    var on = true
+    var wave: QSWave = .triangle
+    var rateHz: Double = 2
+    var sync = false
+    var division = 9                // 1/8
+    var fadeIn: Double = 0          // seconds
+    var phase: Double = 0           // degrees, where a key-triggered LFO starts
+    var poly = true                 // one LFO per voice (Poly) or one for all (Mono)
+    var keyTrigger = true
+    var amount: Double = 0          // -1 … 1
+    var via: QSVia = .none
+    var target: QSModTarget = .pitch
+}
+
+struct QSModSlot: Codable, Equatable {
+    var source: QSModSource = .off
+    var via: QSVia = .none
+    var target: QSModTarget = .none
+    var amount: Double = 0          // -1 … 1
+}
+
+/// Everything the face edits and the project saves.
+struct QSPatch: Codable, Equatable {
+    static let defaultRootKey = 24          // C1 on the Play Surface
+    static let modSlots = 4
+    static let maxSlices = 128
+
+    var mode: QSMode = .classic
+    /// File name in the project's Audio folder (nil = no sample yet).
+    var sampleFile: String? = nil
+    var sampleName: String = ""
+
+    // Sample region (fractions of the file)
+    var rootKey: Int = QSPatch.defaultRootKey
+    var rootCents: Double = 0               // the sample's own tuning, corrected on playback
+    var start: Double = 0
+    var end: Double = 1
+    var fadeIn: Double = 0                  // fraction of the start → end region
+    var fadeOut: Double = 0
+    var reverse = false
+    var loop: QSLoopMode = .off
+    var loopStart: Double = 0
+    var loopEnd: Double = 1
+    var loopCrossfade: Double = 0           // fraction of the loop, 0 … 0.5
+    var snapZeroCrossing = true
+
+    // Follow Tempo
+    var followTempo = false
+    var originalTempo: Double = 0           // the sample's tempo (0 = not known)
+    var speed = 2                           // QSSpeed index (1×)
+
+    // Slice
+    var sliceMode: QSSliceMode = .transient
+    var sliceSensitivity: Double = 50       // 0 … 100
+    var sliceDivision = 12                  // QSDivision index (1/16)
+    var sliceCount = 16
+    var slices: [Double] = []               // slice starts (fractions), first = 0
+    var sliceStartKey: Int = QSPatch.defaultRootKey
+    var sliceGate = false                   // off: each slice plays through (one shot)
+
+    // Pitch
+    var coarse: Double = 0                  // semitones -24 … 24
+    var fine: Double = 0                    // cents -50 … 50
+    var glide: Double = 0                   // seconds
+    var pitchEnvDepth: Double = 0           // semitones -48 … 48
+    var pitchEnvTime: Double = 0.1          // seconds for the pitch envelope to settle
+    var bendRange: Double = 2
+    var keyTracking = true
+
+    // Filter
+    var filterOn = false
+    var filterType: QSFilterType = .lp12Lush
+    var cutoff: Double = 20_000
+    var resonance: Double = 0               // 0 … 1
+    var drive: Double = 0                   // 0 … 1
+    var filterKeyTracking: Double = 0       // 0 … 1
+    var filterEnvDepth: Double = 0          // -1 … 1 (± 6 octaves)
+    var filterEnv = QSEnvelope(attack: 0.001, decay: 0.4, sustain: 0, release: 0.3)
+
+    // Amp
+    var volume: Double = 0                  // dB
+    var pan: Double = 0                     // -1 … 1
+    var velocitySensitivity: Double = 0.75
+    var voices = 16
+    var ampEnv = QSEnvelope()
+
+    // Modulation
+    var lfo1 = QSLFO()
+    var lfo2 = QSLFO(on: true, wave: .sine, rateHz: 0.5, target: .cutoff)
+    var mods: [QSModSlot] = Array(repeating: QSModSlot(), count: QSPatch.modSlots)
+
+    init() {}
+
+    /// Keeps every value inside its range (after a load or a face edit).
+    mutating func sanitize() {
+        func c(_ v: inout Double, _ lo: Double, _ hi: Double, _ d: Double) { v = v.isFinite ? min(max(v, lo), hi) : d }
+        rootKey = min(max(rootKey, 0), 127)
+        c(&rootCents, -50, 50, 0)
+        c(&start, 0, 1, 0); c(&end, 0, 1, 1)
+        if end - start < 0.0005 { if end >= 0.0005 { start = max(0, end - 0.0005) } else { end = min(1, start + 0.0005) } }
+        c(&fadeIn, 0, 1, 0); c(&fadeOut, 0, 1, 0)
+        if fadeIn + fadeOut > 1 { fadeOut = 1 - fadeIn }
+        c(&loopStart, 0, 1, 0); c(&loopEnd, 0, 1, 1)
+        loopStart = min(max(loopStart, start), end); loopEnd = min(max(loopEnd, start), end)
+        if loopEnd - loopStart < 0.0005 { loopStart = start; loopEnd = end }
+        c(&loopCrossfade, 0, 0.5, 0)
+        c(&originalTempo, 0, 400, 0)
+        speed = min(max(speed, 0), QSSpeed.values.count - 1)
+        c(&sliceSensitivity, 0, 100, 50)
+        sliceDivision = min(max(sliceDivision, 0), QSDivision.beats.count - 1)
+        sliceCount = min(max(sliceCount, 2), QSPatch.maxSlices)
+        slices = Array(slices.filter { $0.isFinite && $0 >= 0 && $0 < 1 }.sorted().prefix(QSPatch.maxSlices))
+        sliceStartKey = min(max(sliceStartKey, 0), 127)
+        c(&coarse, -24, 24, 0); coarse = coarse.rounded()
+        c(&fine, -50, 50, 0)
+        c(&glide, 0, 5, 0)
+        c(&pitchEnvDepth, -48, 48, 0)
+        c(&pitchEnvTime, 0.001, 5, 0.1)
+        c(&bendRange, 0, 24, 2); bendRange = bendRange.rounded()
+        c(&cutoff, 20, 20_000, 20_000)
+        c(&resonance, 0, 1, 0); c(&drive, 0, 1, 0)
+        c(&filterKeyTracking, 0, 1, 0); c(&filterEnvDepth, -1, 1, 0)
+        for e in [\QSPatch.filterEnv, \QSPatch.ampEnv] {
+            c(&self[keyPath: e].attack, 0, 10, 0.001)
+            c(&self[keyPath: e].decay, 0.001, 10, 0.3)
+            c(&self[keyPath: e].sustain, 0, 1, 1)
+            c(&self[keyPath: e].release, 0.001, 10, 0.08)
+        }
+        c(&volume, -60, 12, 0); c(&pan, -1, 1, 0); c(&velocitySensitivity, 0, 1, 0.75)
+        voices = min(max(voices, 1), 32)
+        for l in [\QSPatch.lfo1, \QSPatch.lfo2] {
+            c(&self[keyPath: l].rateHz, 0.05, 40, 2)
+            self[keyPath: l].division = min(max(self[keyPath: l].division, 0), QSDivision.beats.count - 1)
+            c(&self[keyPath: l].fadeIn, 0, 10, 0)
+            c(&self[keyPath: l].phase, 0, 360, 0)
+            c(&self[keyPath: l].amount, -1, 1, 0)
+        }
+        if mods.count != QSPatch.modSlots {
+            mods = Array((mods + Array(repeating: QSModSlot(), count: QSPatch.modSlots)).prefix(QSPatch.modSlots))
+        }
+        for i in mods.indices { c(&mods[i].amount, -1, 1, 0) }
+    }
+
+    /// The slice starts in use (Slice mode): always begins at 0.
+    var sliceStarts: [Double] {
+        var s = slices.filter { $0 > start + 1e-6 && $0 < end - 1e-6 }
+        s.insert(start, at: 0)
+        return Array(s.prefix(QSPatch.maxSlices))
+    }
+
+    static func noteName(_ midi: Int) -> String {
+        let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+        return "\(names[((midi % 12) + 12) % 12])\(Int(floor(Double(midi) / 12)) - 1)"
+    }
+}
+
+// The patch decodes with defaults for anything a newer version added, so older projects open.
+extension QSPatch {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func d<T: Decodable>(_ key: CodingKeys, _ value: inout T) { if let v = try? c.decode(T.self, forKey: key) { value = v } }
+        d(.mode, &mode); sampleFile = try? c.decode(String.self, forKey: .sampleFile); d(.sampleName, &sampleName)
+        d(.rootKey, &rootKey); d(.rootCents, &rootCents); d(.start, &start); d(.end, &end)
+        d(.fadeIn, &fadeIn); d(.fadeOut, &fadeOut); d(.reverse, &reverse); d(.loop, &loop)
+        d(.loopStart, &loopStart); d(.loopEnd, &loopEnd); d(.loopCrossfade, &loopCrossfade); d(.snapZeroCrossing, &snapZeroCrossing)
+        d(.followTempo, &followTempo); d(.originalTempo, &originalTempo); d(.speed, &speed)
+        d(.sliceMode, &sliceMode); d(.sliceSensitivity, &sliceSensitivity); d(.sliceDivision, &sliceDivision)
+        d(.sliceCount, &sliceCount); d(.slices, &slices); d(.sliceStartKey, &sliceStartKey); d(.sliceGate, &sliceGate)
+        d(.coarse, &coarse); d(.fine, &fine); d(.glide, &glide); d(.pitchEnvDepth, &pitchEnvDepth)
+        d(.pitchEnvTime, &pitchEnvTime); d(.bendRange, &bendRange); d(.keyTracking, &keyTracking)
+        d(.filterOn, &filterOn); d(.filterType, &filterType); d(.cutoff, &cutoff); d(.resonance, &resonance)
+        d(.drive, &drive); d(.filterKeyTracking, &filterKeyTracking); d(.filterEnvDepth, &filterEnvDepth); d(.filterEnv, &filterEnv)
+        d(.volume, &volume); d(.pan, &pan); d(.velocitySensitivity, &velocitySensitivity); d(.voices, &voices); d(.ampEnv, &ampEnv)
+        d(.lfo1, &lfo1); d(.lfo2, &lfo2); d(.mods, &mods)
+        sanitize()
+    }
+}
+
+// MARK: - What the audio thread reads
+
+/// The patch as plain numbers, region positions already in frames of the playing buffer.
+struct QSParams {
+    var mode: QSMode = .classic
+    var rootKey = 24
+    var rootCents = 0.0
+    var startFrame = 0, endFrame = 0
+    var fadeInFrames = 0, fadeOutFrames = 0
+    var reverse = false
+    var loop: QSLoopMode = .off
+    var loopStartFrame = 0, loopEndFrame = 0, loopCrossfadeFrames = 0
+    var sliceStartKey = 24
+    var sliceGate = false
+    var sliceFadeFrames = 0
+    var coarse = 0.0, fine = 0.0, glide = 0.0
+    var pitchEnvDepth = 0.0, pitchEnvTime = 0.1, bendRange = 2.0
+    var keyTracking = true
+    var filterOn = false
+    var filterType: QSFilterType = .lp12Lush
+    var cutoff = 20_000.0, resonance = 0.0, drive = 0.0, filterKeyTracking = 0.0, filterEnvDepth = 0.0
+    var filterEnv = QSEnvelope(attack: 0.001, decay: 0.4, sustain: 0, release: 0.3)
+    var gain: Float = 1
+    var pan = 0.0
+    var velocitySensitivity = 0.75
+    var voices = 16
+    var ampEnv = QSEnvelope()
+    var lfo1 = QSLFO()
+    var lfo2 = QSLFO()
+    var mod0 = QSModSlot(), mod1 = QSModSlot(), mod2 = QSModSlot(), mod3 = QSModSlot()
+
+    init() {}
+
+    init(_ p: QSPatch, frames: Int) {
+        let n = max(frames, 0)
+        func f(_ x: Double) -> Int { min(max(Int((x * Double(n)).rounded()), 0), n) }
+        mode = p.mode
+        rootKey = p.rootKey; rootCents = p.rootCents
+        startFrame = f(p.start); endFrame = max(f(p.end), min(startFrame + 1, n))
+        let region = max(endFrame - startFrame, 0)
+        fadeInFrames = Int(p.fadeIn * Double(region)); fadeOutFrames = Int(p.fadeOut * Double(region))
+        reverse = p.reverse
+        loop = (p.mode == .classic || p.mode == .recorder) ? p.loop : .off
+        loopStartFrame = min(max(f(p.loopStart), startFrame), endFrame)
+        loopEndFrame = min(max(f(p.loopEnd), loopStartFrame + 1), endFrame)
+        if loopEndFrame - loopStartFrame < 2 { loop = .off }
+        let loopLen = max(loopEndFrame - loopStartFrame, 0)
+        loopCrossfadeFrames = min(Int(p.loopCrossfade * Double(loopLen)), max(loopStartFrame - 0, 0), loopLen / 2)
+        sliceStartKey = p.sliceStartKey; sliceGate = p.sliceGate
+        sliceFadeFrames = 64
+        coarse = p.coarse; fine = p.fine; glide = p.glide
+        pitchEnvDepth = p.pitchEnvDepth; pitchEnvTime = p.pitchEnvTime; bendRange = p.bendRange
+        keyTracking = p.keyTracking
+        filterOn = p.filterOn; filterType = p.filterType
+        cutoff = p.cutoff; resonance = p.resonance; drive = p.drive
+        filterKeyTracking = p.filterKeyTracking; filterEnvDepth = p.filterEnvDepth; filterEnv = p.filterEnv
+        gain = Float(Gain.linear(fromDecibels: p.volume)); pan = p.pan
+        velocitySensitivity = p.velocitySensitivity; voices = p.voices; ampEnv = p.ampEnv
+        lfo1 = p.lfo1; lfo2 = p.lfo2
+        let m = p.mods + Array(repeating: QSModSlot(), count: 4)
+        mod0 = m[0]; mod1 = m[1]; mod2 = m[2]; mod3 = m[3]
+    }
+}
+
+/// The sample and its slice table as the audio thread plays them. Never changed once made.
+final class QSRuntime {
+    let buffer: ClipBuffer?
+    /// Slice start frames, ascending; slice i ends where i + 1 starts (the last at the end marker).
+    let sliceFrames: [Int]
+
+    init(buffer: ClipBuffer?, sliceFrames: [Int]) {
+        self.buffer = buffer
+        self.sliceFrames = sliceFrames
+    }
+}
+
+extension QSParams {
+    /// Mod Matrix slot `i` (0 … 3), without building an array on the audio thread.
+    @inline(__always) func mod(_ i: Int) -> QSModSlot {
+        switch i { case 0: return mod0; case 1: return mod1; case 2: return mod2; default: return mod3 }
+    }
+}
+
+/// The modulation one voice gets this control period, by target.
+private struct QSModSum {
+    var pitch = 0.0, cutoff = 0.0, resonance = 0.0, volume = 0.0, pan = 0.0, drive = 0.0
+    @inline(__always) mutating func add(_ target: QSModTarget, _ value: Double) {
+        switch target {
+        case .pitch: pitch += value
+        case .cutoff: cutoff += value
+        case .resonance: resonance += value
+        case .volume: volume += value
+        case .pan: pan += value
+        case .drive: drive += value
+        case .none, .sampleStart: break
+        }
+    }
+}
+
+// MARK: - Voices
+
+private struct QSEnvState {
+    var stage = 0          // 0 idle, 1 attack, 2 decay, 3 sustain, 4 release
+    var level = 0.0
+
+    mutating func gate(_ on: Bool) { stage = on ? 1 : (stage == 0 ? 0 : 4) }
+
+    /// One sample of an ADSR: linear attack, exponential decay and release.
+    @inline(__always) mutating func next(_ e: QSEnvelope, _ dt: Double) -> Double {
+        switch stage {
+        case 1:
+            if e.attack <= 0.0001 { level = 1; stage = 2 } else {
+                level += dt / e.attack
+                if level >= 1 { level = 1; stage = 2 }
+            }
+        case 2:
+            let k = 1 - exp(-dt / max(e.decay / 4.6, 0.0001))
+            level += (e.sustain - level) * k
+            if abs(level - e.sustain) < 0.0005 { level = e.sustain; stage = 3 }
+        case 3:
+            level = e.sustain
+        case 4:
+            let k = 1 - exp(-dt / max(e.release / 4.6, 0.0001))
+            level -= level * k
+            if level < 0.0001 { level = 0; stage = 0 }
+        default:
+            level = 0
+        }
+        return level
+    }
+}
+
+private struct QSFilterState {
+    var a1 = 0.0, a2 = 0.0, b1 = 0.0, b2 = 0.0      // stage 1 L / R integrators
+    var c1 = 0.0, c2 = 0.0, d1 = 0.0, d2 = 0.0      // stage 2 L / R
+}
+
+private struct QSVoice {
+    var active = false
+    var note = 0
+    var velocity = 0.0
+    var age: UInt64 = 0
+    var gate = false              // key down (or held by the pedal)
+    var sustained = false         // key up while the pedal is down
+    var oneShot = false           // note-off ignored
+    var pos = 0.0
+    var dir = 1.0
+    var regionStart = 0
+    var regionEnd = 0
+    var basePitch = 0.0           // semitones from the root
+    var glide = 0.0               // semitones still to glide (decays to 0)
+    var amp = QSEnvState()
+    var fenv = QSEnvState()
+    var time = 0.0                // seconds since note-on
+    var phase1 = 0.0, phase2 = 0.0
+    var hold1 = 0.0, hold2 = 0.0  // sample & hold values
+    var random = 0.0
+    var filter = QSFilterState()
+    var kill = 0                  // samples left of a steal fade (0 = none)
+    var killLength = 1
+    var increment = 1.0
+    var cutoffHz = 20_000.0
+    var resonance = 0.0
+    var drive = 0.0
+    var volumeMod = 1.0
+    var panMod = 0.0
+    var fadeFrames = 0            // slice declick fade
+}
+
+/// The engine-side instrument: MIDI in, stereo out.
+final class QuickSamplerEngine: StockInstrument {
+    static let maxVoices = 32
+    private static let spareVoices = 8
+    private static let controlInterval = 16
+
+    // Main → audio hand-off.
+    private let lock = RealtimeLock()
+    private var pendingParams = QSParams()
+    private var pendingRuntime: QSRuntime? = nil
+    private var pendingVersion: UInt64 = 0
+    private var panicRequested = false
+
+    // Audio thread only.
+    private var params = QSParams()
+    private var runtime: QSRuntime? = nil
+    private var version: UInt64 = 0
+    private let voices: UnsafeMutablePointer<QSVoice>
+    private let voiceCount = QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices
+    private var sampleRate = 48_000.0
+    private var clock: HostClockBox?
+    private var ageCounter: UInt64 = 0
+    private var modWheel = 0.0
+    private var aftertouch = 0.0
+    private var bend = 0.0                // -1 … 1
+    private var sustainPedal = false
+    private var lastNotePitch: Double? = nil
+    private var monoPhase1 = 0.0, monoPhase2 = 0.0
+    private var monoHold1 = 0.0, monoHold2 = 0.0
+    private var monoTime = 0.0
+    private var rng: UInt64 = 0x9E37_79B9_7F4A_7C15
+
+    /// Read by the face (whole words, no lock): where the newest voice is in the playing
+    /// buffer (0 … 1), or -1 when nothing plays.
+    private(set) var playheadFraction: Double = -1
+    /// Notes sounding right now (bit per MIDI note, two words), for the face's keyboard.
+    private(set) var activeLow: UInt64 = 0
+    private(set) var activeHigh: UInt64 = 0
+
+    init() {
+        voices = .allocate(capacity: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
+        voices.initialize(repeating: QSVoice(), count: QuickSamplerEngine.maxVoices + QuickSamplerEngine.spareVoices)
+    }
+
+    deinit {
+        voices.deinitialize(count: voiceCount)
+        voices.deallocate()
+    }
+
+    /// Main thread. Hands a new patch (and, when it changed, sample / slices) to the audio thread.
+    func publish(_ params: QSParams, runtime: QSRuntime?) {
+        lock.withLock {
+            pendingParams = params
+            pendingRuntime = runtime
+            pendingVersion &+= 1
+        }
+    }
+
+    /// Main thread. Every voice stops at the next block.
+    func panic() { lock.withLock { panicRequested = true } }
+
+    /// Main thread: the instance re-decodes its sample when the engine's rate changes.
+    var onPrepare: ((Double) -> Void)?
+
+    /// The song's tempo as the engine last played it (Follow Tempo, synced LFOs).
+    var hostTempo: Double { clock?.tempo ?? 120 }
+
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
+        self.clock = clock
+        self.sampleRate = max(sampleRate, 8000)
+        onPrepare?(self.sampleRate)
+    }
+
+    func allNotesOff() {
+        for i in 0..<voiceCount where voices[i].active { voices[i].active = false }
+        sustainPedal = false
+        activeLow = 0; activeHigh = 0
+        playheadFraction = -1
+    }
+
+    // MARK: Render
+
+    func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
+        let n = block.frames
+        for i in 0..<n { block.left[i] = 0; block.right[i] = 0 }
+        if lock.tryLock() {
+            if pendingVersion != version {
+                params = pendingParams
+                runtime = pendingRuntime
+                version = pendingVersion
+            }
+            if panicRequested { panicRequested = false; allNotesOff() }
+            lock.unlock()
+        }
+        var done = 0
+        var e = 0
+        while done < n {
+            // Every event at or before this point happens first.
+            while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {
+                handle(midi[e]); e += 1
+            }
+            let next = e < midiCount ? min(n, max(done + 1, Int(midi[e].sampleOffset))) : n
+            renderVoices(block, from: done, to: next)
+            done = next
+        }
+        while e < midiCount { handle(midi[e]); e += 1 }
+        publishTelemetry()
+    }
+
+    private func publishTelemetry() {
+        var newest: UInt64 = 0
+        var fraction = -1.0
+        var low: UInt64 = 0, high: UInt64 = 0
+        let frames = runtime?.buffer?.frames ?? 0
+        for i in 0..<voiceCount where voices[i].active {
+            let v = voices[i]
+            if v.age >= newest, frames > 0 { newest = v.age; fraction = v.pos / Double(frames) }
+            if v.note < 64 { low |= (1 << UInt64(v.note)) } else if v.note < 128 { high |= (1 << UInt64(v.note - 64)) }
+        }
+        playheadFraction = fraction
+        activeLow = low; activeHigh = high
+    }
+
+    // MARK: MIDI
+
+    private func handle(_ ev: AUv3Unit.MIDIEventBytes) {
+        let status = ev.b0 & 0xF0
+        let d1 = Int(ev.b1 & 0x7F), d2 = Int(ev.b2 & 0x7F)
+        switch status {
+        case 0x90 where d2 > 0: noteOn(d1, velocity: Double(d2) / 127)
+        case 0x80, 0x90: noteOff(d1)
+        case 0xB0:
+            switch d1 {
+            case 1: modWheel = Double(d2) / 127
+            case 64:
+                sustainPedal = d2 >= 64
+                if !sustainPedal {
+                    for i in 0..<voiceCount where voices[i].active && voices[i].sustained { release(i) }
+                }
+            case 120, 123:
+                for i in 0..<voiceCount where voices[i].active && !voices[i].oneShot { release(i) }
+                if d1 == 120 { allNotesOff() }
+            default: break
+            }
+        case 0xD0: aftertouch = Double(d1) / 127
+        case 0xA0: aftertouch = max(aftertouch, Double(d2) / 127)
+        case 0xE0:
+            let v = (d2 << 7) | d1
+            bend = min(max(Double(v - 8192) / 8192, -1), 1)
+        default: break
+        }
+    }
+
+    @inline(__always) private func nextRandom() -> Double {
+        rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17
+        return Double(rng % 1_000_000) / 500_000 - 1
+    }
+
+    private func noteOn(_ note: Int, velocity: Double) {
+        guard let buffer = runtime?.buffer, buffer.frames > 1 else { return }
+        let p = params
+        var regionStart = p.startFrame, regionEnd = p.endFrame
+        var base = Double(note - p.rootKey)
+        var oneShot = p.mode == .oneShot
+        if p.mode == .slice {
+            guard let slices = runtime?.sliceFrames, !slices.isEmpty else { return }
+            let index = note - p.sliceStartKey
+            guard index >= 0, index < slices.count else { return }
+            regionStart = slices[index]
+            regionEnd = index + 1 < slices.count ? slices[index + 1] : p.endFrame
+            base = 0
+            oneShot = !p.sliceGate
+        }
+        regionEnd = min(regionEnd, buffer.frames)
+        guard regionEnd - regionStart > 1 else { return }
+
+        // Voice limit: the oldest sounding voices fade out quickly to make room.
+        var sounding = 0
+        for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 { sounding += 1 }
+        while sounding >= max(p.voices, 1) {
+            var oldest = -1
+            var oldestAge = UInt64.max
+            for i in 0..<voiceCount where voices[i].active && voices[i].kill == 0 && voices[i].age < oldestAge {
+                oldest = i; oldestAge = voices[i].age
+            }
+            guard oldest >= 0 else { break }
+            let fade = max(Int(sampleRate * 0.004), 1)
+            voices[oldest].kill = fade; voices[oldest].killLength = fade
+            sounding -= 1
+        }
+        // A free slot, or (all busy) the oldest one outright.
+        var slot = -1
+        for i in 0..<voiceCount where !voices[i].active { slot = i; break }
+        if slot < 0 {
+            var oldestAge = UInt64.max
+            for i in 0..<voiceCount where voices[i].age < oldestAge { slot = i; oldestAge = voices[i].age }
+        }
+        guard slot >= 0 else { return }
+
+        ageCounter &+= 1
+        var v = QSVoice()
+        v.active = true
+        v.note = note
+        v.velocity = velocity
+        v.age = ageCounter
+        v.gate = true
+        v.oneShot = oneShot
+        v.regionStart = regionStart
+        v.regionEnd = regionEnd
+        v.basePitch = p.keyTracking ? base : 0
+        v.random = nextRandom()
+        v.fadeFrames = p.mode == .slice ? p.sliceFadeFrames : 0
+        // Glide from the last note played.
+        let pitchNow = Double(note)
+        if p.glide > 0, let last = lastNotePitch, p.keyTracking, p.mode != .slice { v.glide = last - pitchNow }
+        lastNotePitch = pitchNow
+        // Sample Start modulation (velocity, random, key, mod wheel… at note-on only).
+        let startShift = noteOnStartShift(p, voice: v)
+        let length = Double(regionEnd - regionStart)
+        if p.reverse {
+            v.dir = -1
+            v.pos = Double(regionEnd - 1) - max(0, startShift) * length
+        } else {
+            v.dir = 1
+            v.pos = Double(regionStart) + max(0, startShift) * length
+        }
+        v.amp.gate(true)
+        v.fenv.gate(true)
+        // LFOs: key trigger restarts the phase.
+        v.phase1 = p.lfo1.keyTrigger ? p.lfo1.phase / 360 : monoPhase1
+        v.phase2 = p.lfo2.keyTrigger ? p.lfo2.phase / 360 : monoPhase2
+        v.hold1 = nextRandom(); v.hold2 = nextRandom()
+        if !p.lfo1.poly && p.lfo1.keyTrigger && !anyGate() { monoPhase1 = p.lfo1.phase / 360; monoTime = 0 }
+        if !p.lfo2.poly && p.lfo2.keyTrigger && !anyGate() { monoPhase2 = p.lfo2.phase / 360; monoTime = 0 }
+        voices[slot] = v
+    }
+
+    private func anyGate() -> Bool {
+        for i in 0..<voiceCount where voices[i].active && voices[i].gate { return true }
+        return false
+    }
+
+    private func noteOnStartShift(_ p: QSParams, voice v: QSVoice) -> Double {
+        var shift = 0.0
+        for mi in 0..<QSPatch.modSlots {
+            let m = p.mod(mi)
+            guard m.target == .sampleStart && m.source != .off else { continue }
+            var s = 0.0
+            switch m.source {
+            case .velocity: s = v.velocity
+            case .modWheel: s = modWheel
+            case .aftertouch: s = aftertouch
+            case .pitchBend: s = bend
+            case .keyPosition: s = Double(v.note - 60) / 60
+            case .random: s = v.random
+            default: s = 0
+            }
+            shift += s * m.amount * via(m.via, velocity: v.velocity)
+        }
+        return min(max(shift, 0), 0.99)
+    }
+
+    private func noteOff(_ note: Int) {
+        for i in 0..<voiceCount where voices[i].active && voices[i].note == note && voices[i].gate {
+            if voices[i].oneShot { voices[i].gate = false; continue }
+            if sustainPedal { voices[i].sustained = true } else { release(i) }
+        }
+    }
+
+    private func release(_ i: Int) {
+        voices[i].gate = false
+        voices[i].sustained = false
+        voices[i].amp.gate(false)
+        voices[i].fenv.gate(false)
+    }
+
+    @inline(__always) private func via(_ v: QSVia, velocity: Double) -> Double {
+        switch v {
+        case .none: return 1
+        case .modWheel: return modWheel
+        case .velocity: return velocity
+        case .aftertouch: return aftertouch
+        }
+    }
+
+    // MARK: Voices
+
+    @inline(__always) private func lfoValue(_ wave: QSWave, _ phase: Double, hold: Double) -> Double {
+        switch wave {
+        case .sine: return sin(2 * .pi * phase)
+        case .triangle: return phase < 0.25 ? phase * 4 : (phase < 0.75 ? 2 - phase * 4 : phase * 4 - 4)
+        case .sawUp: return phase * 2 - 1
+        case .sawDown: return 1 - phase * 2
+        case .square: return phase < 0.5 ? 1 : -1
+        case .sampleHold, .noise: return hold
+        }
+    }
+
+    @inline(__always) private func lfoRate(_ l: QSLFO) -> Double {
+        guard l.sync else { return l.rateHz }
+        let tempo = max(clock?.tempo ?? 120, 1)
+        return tempo / 60 / QSDivision.beats(l.division)
+    }
+
+    private func renderVoices(_ block: StereoBlock, from: Int, to: Int) {
+        guard to > from, let buffer = runtime?.buffer, buffer.frames > 1 else {
+            if runtime?.buffer == nil { for i in 0..<voiceCount { voices[i].active = false } }
+            return
+        }
+        let p = params
+        let dt = 1 / sampleRate
+        let L = buffer.left, R = buffer.right
+        let last = buffer.frames - 1
+        let interval = QuickSamplerEngine.controlInterval
+        let r1 = lfoRate(p.lfo1), r2 = lfoRate(p.lfo2)
+
+        // Mono (shared) LFOs advance once for the whole span.
+        let span = Double(to - from) * dt
+        let mono1Start = monoPhase1, mono2Start = monoPhase2
+
+        for vi in 0..<voiceCount where voices[vi].active {
+            var v = voices[vi]
+            var f = from
+            while f < to && v.active {
+                let chunkEnd = min(to, f + interval)
+                // --- control rate: modulation, pitch, filter ---
+                let t1 = p.lfo1.poly ? v.phase1 : (mono1Start + r1 * Double(f - from) * dt).truncatingRemainder(dividingBy: 1)
+                let t2 = p.lfo2.poly ? v.phase2 : (mono2Start + r2 * Double(f - from) * dt).truncatingRemainder(dividingBy: 1)
+                let time1 = p.lfo1.poly ? v.time : monoTime
+                let time2 = p.lfo2.poly ? v.time : monoTime
+                let fade1 = p.lfo1.fadeIn > 0 ? min(1, time1 / p.lfo1.fadeIn) : 1
+                let fade2 = p.lfo2.fadeIn > 0 ? min(1, time2 / p.lfo2.fadeIn) : 1
+                let lfo1 = p.lfo1.on ? lfoValue(p.lfo1.wave, t1, hold: p.lfo1.poly ? v.hold1 : monoHold1) * fade1 : 0
+                let lfo2 = p.lfo2.on ? lfoValue(p.lfo2.wave, t2, hold: p.lfo2.poly ? v.hold2 : monoHold2) * fade2 : 0
+
+                var sum = QSModSum()
+                if p.lfo1.on { sum.add(p.lfo1.target, lfo1 * p.lfo1.amount * via(p.lfo1.via, velocity: v.velocity)) }
+                if p.lfo2.on { sum.add(p.lfo2.target, lfo2 * p.lfo2.amount * via(p.lfo2.via, velocity: v.velocity)) }
+                for mi in 0..<QSPatch.modSlots {
+                    let m = p.mod(mi)
+                    guard m.source != .off && m.target != .none && m.target != .sampleStart else { continue }
+                    var s = 0.0
+                    switch m.source {
+                    case .off: s = 0
+                    case .lfo1: s = lfo1
+                    case .lfo2: s = lfo2
+                    case .filterEnv: s = v.fenv.level
+                    case .ampEnv: s = v.amp.level
+                    case .velocity: s = v.velocity
+                    case .modWheel: s = modWheel
+                    case .aftertouch: s = aftertouch
+                    case .pitchBend: s = bend
+                    case .keyPosition: s = Double(v.note - 60) / 60
+                    case .random: s = v.random
+                    }
+                    sum.add(m.target, s * m.amount * via(m.via, velocity: v.velocity))
+                }
+                let mPitch = sum.pitch, mCutoff = sum.cutoff, mRes = sum.resonance
+                let mVol = sum.volume, mPan = sum.pan, mDrive = sum.drive
+
+                // Pitch: key, tune, bend, pitch envelope, glide, modulation.
+                let envT = p.pitchEnvTime > 0 ? exp(-v.time / max(p.pitchEnvTime / 4.6, 0.0001)) : 0
+                let semis = v.basePitch + p.coarse + p.fine / 100 - p.rootCents / 100 + bend * p.bendRange
+                    + p.pitchEnvDepth * envT + v.glide + mPitch * 12
+                v.increment = pow(2, semis / 12)
+                if p.glide > 0, v.glide != 0 {
+                    let k = 1 - exp(-Double(chunkEnd - f) * dt / max(p.glide / 4.6, 0.0001))
+                    v.glide -= v.glide * k
+                    if abs(v.glide) < 0.001 { v.glide = 0 }
+                }
+                // Filter.
+                if p.filterOn {
+                    let key = p.filterKeyTracking * Double(v.note - 60) / 12
+                    let env = p.filterEnvDepth * 6 * v.fenv.level
+                    v.cutoffHz = min(max(p.cutoff * pow(2, key + env + mCutoff * 4), 20), sampleRate * 0.45)
+                    v.resonance = min(max(p.resonance + mRes, 0), 1)
+                    v.drive = min(max(p.drive + mDrive, 0), 1)
+                }
+                v.volumeMod = min(max(1 + mVol, 0), 2)
+                v.panMod = mPan
+
+                // --- audio rate ---
+                let k = 2 - 1.96 * v.resonance
+                let g = tan(Double.pi * v.cutoffHz / sampleRate)
+                let a1 = 1 / (1 + g * (g + k)), a2 = g * a1, a3 = g * a2
+                let k2 = 1.4142
+                let b1 = 1 / (1 + g * (g + k2)), b2 = g * b1, b3 = g * b2
+                let velGain = 1 - p.velocitySensitivity + p.velocitySensitivity * v.velocity * v.velocity
+                let panPos = min(max(p.pan + v.panMod, -1), 1)
+                let angle = (panPos + 1) * .pi / 4
+                let gl = Float(cos(angle) * 1.4142), gr = Float(sin(angle) * 1.4142)
+                let driveGain = 1 + v.drive * 8
+                let driveNorm = v.drive > 0 ? 1 / tanh(driveGain) : 1
+
+                var i = f
+                while i < chunkEnd {
+                    // Envelopes.
+                    let a = v.amp.next(p.ampEnv, dt)
+                    _ = v.fenv.next(p.filterEnv, dt)
+                    if v.amp.stage == 0 && !v.gate && !v.oneShot { v.active = false; break }
+
+                    // Read the sample (4-point Hermite).
+                    let pos = v.pos
+                    let i0 = Int(pos)
+                    let frac = Float(pos - Double(i0))
+                    let xm = clampIndex(i0 - 1, last), x0 = clampIndex(i0, last), x1 = clampIndex(i0 + 1, last), x2 = clampIndex(i0 + 2, last)
+                    var sl = hermite(L[xm], L[x0], L[x1], L[x2], frac)
+                    var sr = hermite(R[xm], R[x0], R[x1], R[x2], frac)
+
+                    // Forward-loop crossfade: blend in the audio one loop earlier near the loop end.
+                    if p.loop == .forward && p.loopCrossfadeFrames > 0 && v.dir > 0 {
+                        let xfStart = Double(p.loopEndFrame - p.loopCrossfadeFrames)
+                        if pos >= xfStart && pos < Double(p.loopEndFrame) {
+                            let t = Float((pos - xfStart) / Double(p.loopCrossfadeFrames))
+                            let back = pos - Double(p.loopEndFrame - p.loopStartFrame)
+                            let j = Int(back), jf = Float(back - Double(j))
+                            let j0 = clampIndex(j - 1, last), j1 = clampIndex(j, last), j2 = clampIndex(j + 1, last), j3 = clampIndex(j + 2, last)
+                            let bl = hermite(L[j0], L[j1], L[j2], L[j3], jf)
+                            let br = hermite(R[j0], R[j1], R[j2], R[j3], jf)
+                            sl = sl * (1 - t) + bl * t
+                            sr = sr * (1 - t) + br * t
+                        }
+                    }
+
+                    // Region fades (start / end markers), measured along the playing direction.
+                    var fade: Float = 1
+                    let fromStart = v.dir > 0 ? pos - Double(v.regionStart) : Double(v.regionEnd) - pos
+                    let toEnd = v.dir > 0 ? Double(v.regionEnd) - pos : pos - Double(v.regionStart)
+                    let fin = p.mode == .slice ? 0 : p.fadeInFrames
+                    let fout = p.mode == .slice ? v.fadeFrames : p.fadeOutFrames
+                    if fin > 0 && fromStart < Double(fin) { fade *= Float(max(0, fromStart) / Double(fin)) }
+                    if p.loop == .off || p.mode == .slice || p.mode == .oneShot {
+                        if fout > 0 && toEnd < Double(fout) { fade *= Float(max(0, toEnd) / Double(fout)) }
+                    }
+
+                    // Filter (TPT state-variable, 12 or 24 dB).
+                    if p.filterOn {
+                        if v.drive > 0 {
+                            sl = Float(tanh(Double(sl) * driveGain) * driveNorm)
+                            sr = Float(tanh(Double(sr) * driveGain) * driveNorm)
+                        } else if p.filterType == .lp12Lush {
+                            sl = Float(tanh(Double(sl))); sr = Float(tanh(Double(sr)))
+                        }
+                        sl = Float(svf(Double(sl), &v.filter.a1, &v.filter.a2, a1, a2, a3, k, p.filterType, first: true))
+                        sr = Float(svf(Double(sr), &v.filter.b1, &v.filter.b2, a1, a2, a3, k, p.filterType, first: true))
+                        if p.filterType == .lp24 || p.filterType == .hp24 {
+                            sl = Float(svf(Double(sl), &v.filter.c1, &v.filter.c2, b1, b2, b3, k2, p.filterType, first: false))
+                            sr = Float(svf(Double(sr), &v.filter.d1, &v.filter.d2, b1, b2, b3, k2, p.filterType, first: false))
+                        }
+                    }
+
+                    var gain = Float(a * velGain * v.volumeMod) * p.gain * fade
+                    if v.kill > 0 {
+                        gain *= Float(v.kill) / Float(max(v.killLength, 1))
+                        v.kill -= 1
+                        if v.kill == 0 { v.active = false }
+                    }
+                    block.left[i] += sl * gain * gl
+                    block.right[i] += sr * gain * gr
+
+                    // Advance and handle the region / loop ends.
+                    v.pos += v.increment * v.dir
+                    if !advanceBounds(&v, p) { v.active = false; break }
+                    v.time += dt
+                    i += 1
+                }
+                // Poly LFOs advance per voice.
+                let chunkSeconds = Double(chunkEnd - f) * dt
+                if p.lfo1.poly {
+                    let np = v.phase1 + r1 * chunkSeconds
+                    if np >= 1 { v.hold1 = nextRandom() }
+                    v.phase1 = np.truncatingRemainder(dividingBy: 1)
+                    if p.lfo1.wave == .noise { v.hold1 = nextRandom() }
+                }
+                if p.lfo2.poly {
+                    let np = v.phase2 + r2 * chunkSeconds
+                    if np >= 1 { v.hold2 = nextRandom() }
+                    v.phase2 = np.truncatingRemainder(dividingBy: 1)
+                    if p.lfo2.wave == .noise { v.hold2 = nextRandom() }
+                }
+                f = chunkEnd
+            }
+            voices[vi] = v
+        }
+
+        // Mono LFOs.
+        let np1 = monoPhase1 + r1 * span
+        if np1 >= 1 || p.lfo1.wave == .noise { monoHold1 = nextRandom() }
+        monoPhase1 = np1.truncatingRemainder(dividingBy: 1)
+        let np2 = monoPhase2 + r2 * span
+        if np2 >= 1 || p.lfo2.wave == .noise { monoHold2 = nextRandom() }
+        monoPhase2 = np2.truncatingRemainder(dividingBy: 1)
+        monoTime += span
+    }
+
+    /// Wraps a voice at its loop points, or reports that it ran off its region (false).
+    @inline(__always) private func advanceBounds(_ v: inout QSVoice, _ p: QSParams) -> Bool {
+        let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot
+        if looping {
+            let ls = Double(p.loopStartFrame), le = Double(p.loopEndFrame)
+            let len = le - ls
+            if v.dir > 0 && v.pos >= le {
+                // Forward loop: back to the loop start. Alternate: turn round.
+                if p.loop == .forward && !p.reverse { v.pos -= len } else { v.dir = -1; v.pos = 2 * le - v.pos }
+            } else if v.dir < 0 && v.pos < ls {
+                // Reverse playback's forward loop wraps to the loop end; Alternate turns round.
+                if p.loop == .forward && p.reverse { v.pos += len } else { v.dir = 1; v.pos = 2 * ls - v.pos }
+            }
+        }
+        if v.dir > 0 { return v.pos < Double(v.regionEnd - 1) }
+        return v.pos >= Double(v.regionStart)
+    }
+
+    @inline(__always) private func clampIndex(_ x: Int, _ last: Int) -> Int { min(max(x, 0), last) }
+
+    @inline(__always) private func hermite(_ xm: Float, _ x0: Float, _ x1: Float, _ x2: Float, _ t: Float) -> Float {
+        let c = (x1 - xm) * 0.5
+        let v = x0 - x1
+        let w = c + v
+        let a = w + v + (x2 - x0) * 0.5
+        let b = w + a
+        return ((a * t - b) * t + c) * t + x0
+    }
+
+    /// One TPT state-variable filter step; the first stage gives the filter type's output.
+    @inline(__always) private func svf(_ x: Double, _ s1: inout Double, _ s2: inout Double,
+                                       _ a1: Double, _ a2: Double, _ a3: Double, _ k: Double,
+                                       _ type: QSFilterType, first: Bool) -> Double {
+        let v3 = x - s2
+        let v1 = a1 * s1 + a2 * v3
+        let v2 = s2 + a2 * s1 + a3 * v3
+        s1 = 2 * v1 - s1
+        s2 = 2 * v2 - s2
+        if !s1.isFinite || !s2.isFinite { s1 = 0; s2 = 0; return 0 }
+        let low = v2, band = v1, high = x - k * v1 - v2
+        switch type {
+        case .lp12Lush, .lp24: return low
+        case .hp12, .hp24: return high
+        case .bp12: return band
+        case .notch: return low + high
+        }
+    }
+}
+
+// MARK: - Slicing (main thread / background)
+
+enum QSSlicer {
+    /// Slice starts (fractions of the file, first = `start`) for the patch's slice mode.
+    static func slices(_ p: QSPatch, buffer: ClipBuffer, sampleRate: Double) -> [Double] {
+        let frames = buffer.frames
+        guard frames > 1 else { return [p.start] }
+        let s = Int(p.start * Double(frames)), e = max(s + 1, Int(p.end * Double(frames)))
+        var out: [Double] = []
+        switch p.sliceMode {
+        case .equal:
+            let n = max(p.sliceCount, 2)
+            for i in 0..<n { out.append(p.start + (p.end - p.start) * Double(i) / Double(n)) }
+        case .beat:
+            let tempo = p.originalTempo > 0 ? p.originalTempo : 120
+            let step = QSDivision.beats(p.sliceDivision) * 60 / tempo * sampleRate
+            var f = Double(s)
+            while f < Double(e) && out.count < QSPatch.maxSlices { out.append(f / Double(frames)); f += max(step, 64) }
+        case .transient:
+            out = transients(buffer, from: s, to: e, sensitivity: p.sliceSensitivity, sampleRate: sampleRate).map { Double($0) / Double(frames) }
+            if out.first.map({ $0 > p.start + 1e-6 }) ?? true { out.insert(p.start, at: 0) }
+        }
+        return Array(out.prefix(QSPatch.maxSlices))
+    }
+
+    /// Onsets: a fast / slow energy-envelope ratio crossing a threshold the sensitivity sets,
+    /// at least 50 ms apart, each moved back to the quiet just before the hit.
+    static func transients(_ b: ClipBuffer, from s: Int, to e: Int, sensitivity: Double, sampleRate: Double) -> [Int] {
+        let hop = 256
+        guard e - s > hop * 4 else { return [s] }
+        var env: [Float] = []
+        env.reserveCapacity((e - s) / hop + 1)
+        var i = s
+        while i < e {
+            var sum: Float = 0
+            let end = min(i + hop, e)
+            for k in i..<end { let x = (b.left[k] + b.right[k]) * 0.5; sum += x * x }
+            env.append((sum / Float(max(end - i, 1))).squareRoot())
+            i = end
+        }
+        // Threshold: high sensitivity = small rises count.
+        let ratio = Float(4.0 - 3.2 * min(max(sensitivity, 0), 100) / 100)      // 4.0 … 0.8 (+1)
+        let floor: Float = (env.max() ?? 0) * Float(0.02 + 0.10 * (1 - sensitivity / 100))
+        let minGap = max(1, Int(0.05 * sampleRate) / hop)
+        var onsets: [Int] = [s]
+        var slow: Float = env.first ?? 0
+        var lastOnset = -minGap
+        for (j, x) in env.enumerated() {
+            if j > 0, x > floor, x > slow * (1 + ratio), j - lastOnset >= minGap {
+                // Back up to where the rise starts.
+                var k = j
+                while k > 0 && env[k - 1] < env[k] && env[k - 1] > floor * 0.5 && j - k < 4 { k -= 1 }
+                let frame = s + k * hop
+                if frame > onsets.last! + hop { onsets.append(frame) }
+                lastOnset = j
+            }
+            slow = slow * 0.85 + x * 0.15
+            if onsets.count >= QSPatch.maxSlices { break }
+        }
+        return onsets
+    }
+
+    /// The nearest zero crossing to `frame` (within 10 ms), for marker snapping.
+    static func zeroCrossing(near frame: Int, in b: ClipBuffer, sampleRate: Double) -> Int {
+        let reach = Int(sampleRate * 0.01)
+        let n = b.frames
+        guard n > 2 else { return frame }
+        @inline(__always) func mono(_ i: Int) -> Float { (b.left[i] + b.right[i]) * 0.5 }
+        for d in 0...reach {
+            for c in [frame - d, frame + d] where c > 0 && c < n {
+                let a = mono(c - 1), z = mono(c)
+                if (a <= 0 && z > 0) || (a >= 0 && z < 0) || z == 0 { return c }
+            }
+        }
+        return frame
+    }
+}

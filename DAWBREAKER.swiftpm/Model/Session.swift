@@ -409,6 +409,8 @@ final class Session: ObservableObject {
     @Published var stepSequencerTracks: Set<UUID> = []
     /// Set after a drum instrument lands on a track: the shell asks "Open Step Sequencer / Open BreakBoss".
     @Published var instrumentChoice: UUID? = nil
+    /// A sound dropped on the track headers: Sample to Keyboard / Add to BreakBoss / Cancel (Model/HeaderDrop.swift).
+    @Published var sampleDropChoice: SampleDropChoice? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
     @Published var pointsPerBeat: Double = 24
     /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow

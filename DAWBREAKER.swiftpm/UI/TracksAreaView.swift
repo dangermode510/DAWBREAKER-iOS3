@@ -231,8 +231,35 @@ struct TracksAreaView: View {
                 // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
             }
+            // Library drops on the headers (Model/HeaderDrop.swift): a sound asks Sample to
+            // Keyboard / Add to BreakBoss / Cancel at the drop point; an instrument makes a new track.
+            .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
+                let id = headerTrack(atY: location.y + CGFloat(session.scrollY))
+                return DragPayload.load(from: providers) { payload in
+                    session.headerDrop(payload, onTrack: id, at: location)
+                }
+            }
+            .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
+                     attachmentAnchor: .rect(.rect(CGRect(origin: session.sampleDropChoice?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
+                     arrowEdge: .leading) { choice in
+                SampleDropChoiceView(choice: choice, session: session)
+                    .paletteScene()
+            }
         }
         .background(Hardware.panel)
+    }
+
+    /// The track whose header is at `y` (points from the top of the first header, scrolling
+    /// included); nil below the last track.
+    private func headerTrack(atY y: CGFloat) -> UUID? {
+        var top: CGFloat = 0
+        for t in session.project.arrangeTracks {
+            let bottom = top + CGFloat(t.laneHeight)
+            if y >= top && y < bottom { return t.id }
+            top = bottom + 2
+            if session.automationView { top += CGFloat(automationLaneHeight) + 2 }
+        }
+        return nil
     }
 
     // MARK: Ruler and lanes

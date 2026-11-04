@@ -104,7 +104,14 @@ enum SelfTest {
         "Create Folder Stack: SUB n header with no RACK key; its fader / mute / solo change every subtrack; selecting it shows 'Select a track which can host plug-ins.' in the Plug-ins area",
         "Option-drag a region: the original stays, a dashed copy follows on the snap and lands there; Option-drag a note up / sideways: a copy lands on that pitch / beat",
         "Shift-tap regions and notes: each one goes in or out of the selection; Shift-drag on empty space adds to it; move / copy / delete act on all of them",
-        "Track menu › Show Patches: the Library opens on Your Patches; tap one to load it onto every selected track; Save Patch with several tracks saves one each"
+        "Track menu › Show Patches: the Library opens on Your Patches; tap one to load it onto every selected track; Save Patch with several tracks saves one each",
+        "Library › Sample Folders: drag a kick onto the track headers; a box opens at the finger with Sample to Keyboard / Add to BreakBoss / Cancel; Cancel and tapping outside do nothing",
+        "Sample to Keyboard: a new green track appears with QUICK SAMPLER in its Instrument slot; open the Play Surface, go down to C1: C1 plays the kick at its own pitch, C2 an octave up",
+        "Add to BreakBoss: the pad grid lights the pad the name suggests (kick → KICK); tap it: the sound loads on that pad of the BreakBoss track (a new BREAKBOSS track when the song has none)",
+        "Drag a sound onto the empty arrangement below the tracks: a new audio track appears with the clip starting on the bar under the finger",
+        "Drag an AUv3 instrument (Library › AUv3) onto the track headers: a new track appears with that instrument loaded",
+        "Quick Sampler window: Classic / One Shot / Slice / Recorder; drag S and E, the fade squares and (Loop on) the loop band; Snap Zero Crossing keeps clicks out; Slice mode marks the hits, double-tap adds a slice, touch-and-hold removes one; Recorder: Record, play into the mic, Stop: the take loads",
+        "Quick Sampler: Follow Tempo on a drum loop, change the song tempo: the loop keeps its pitch and follows; every knob turns like the others (vertical / circular, slow drag fine, double-tap default)"
     ]
 
     /// Debug builds run it once at launch (console output); every build can run it from
@@ -293,6 +300,7 @@ enum SelfTest {
         audioEditorRegressions(check)
         channelStripRegressions(check)
         trackStackRegressions(check)
+        quickSamplerRegressions(check)
         audioTakesChordsRegressions(check)
         prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)

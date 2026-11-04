@@ -25,6 +25,9 @@ final class DAWBREAKERCore {
         engine.start()                // negotiate the sample rate before any processor is prepared
         store = ProjectStore()
         session = Session(engine: engine, store: store)
+        // Quick Sampler's samples live with the project's audio; Recorder mode uses this engine's input.
+        QuickSamplerHost.engine = engine
+        QuickSamplerHost.audioFolder = store.audioFolder
         clock = DisplayClock(engine: engine)
         clock.tapeDeck = session.tapeDeck
         let displayClock = clock
