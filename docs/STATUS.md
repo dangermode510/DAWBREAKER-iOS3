@@ -5,6 +5,10 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Build fix: MIDI clock start position (2026-11-04)
+
+- Codemagic error (Tyrone): `Engine/MIDIClock.swift:115: cannot assign to value: 'startBeat' is a 'let' constant`. In `configure(…startBeat:…)` the parameter has the same name as the clock's `startBeat` property, so the assignment hit the parameter. It now writes `self.startBeat`, so the clock really starts from the requested beat. The rest of the file has no other assignment to a shadowed parameter. Not compiled here (no Xcode).
+
 ## AI Stem Separation: the HTDemucs 6-stem model is in (2026-11-04, Tyrone)
 
 - Tyrone allowed `dl.fbaipublicfiles.com`. Meta's htdemucs_6s weights (5c90dfd2, checksum prefix 34c22ccb as Demucs checks) were downloaded and converted with `tools/demucs/convert.py` to an FP16 Core ML program for iOS 16 (27.4 M parameters). They are now in `Resources/AIModels/` as `HTDemucs6.dmmodel` (620 KB) and `HTDemucs6.dmweights` (76 MB), with `HTDemucs6-LICENSE.txt` (MIT).

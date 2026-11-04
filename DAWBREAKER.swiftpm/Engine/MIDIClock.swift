@@ -112,7 +112,7 @@ final class MIDIClockOutput: ObservableObject {
         pdcHost = MIDIClockOutput.hostTicks(seconds: max(0, pdcSeconds))
         targetLock.unlock()
         songPositionMode = mode == .songPositionPointer
-        startBeat = max(0, startBeat)
+        self.startBeat = max(0, startBeat)
         let on = !list.isEmpty
         if on && timer == nil {
             let t = DispatchSource.makeTimerSource(queue: queue)
