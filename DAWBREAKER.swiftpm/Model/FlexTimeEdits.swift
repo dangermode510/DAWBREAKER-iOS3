@@ -96,8 +96,14 @@ extension Session {
         region.audioClipID.flatMap { engine.flex.autoModes[$0] }
     }
 
+    /// Asking a region to stretch is asking for Flex: with Flex Off in Settings › Project › Flex,
+    /// it turns on (Flex On, Smart Tempo Off), so the menu item always does what it says.
+    @discardableResult
     private func flexAllowed() -> Bool {
-        guard project.settings.flexMode.flexOn else { flash("FLEX IS OFF — TURN IT ON IN SETTINGS › PROJECT › FLEX"); return false }
+        if !project.settings.flexMode.flexOn {
+            updateSettings { $0.flexMode = .flexOnSmartTempoOff }
+            flash("FLEX TURNED ON (SETTINGS › PROJECT › FLEX)")
+        }
         return true
     }
 

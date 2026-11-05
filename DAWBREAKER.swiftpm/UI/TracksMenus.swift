@@ -5,8 +5,9 @@ import UniformTypeIdentifiers
 
 // MARK: - Context menus (Logic Pro for iPad's, with what DAWBREAKER can do today)
 
-/// A region's menu: Cut · Copy · Delete across the top, then Edit, Cycle, Name, Move, Trim,
-/// Split and Loop / Mute.
+/// A region's menu: Cut · Copy · Delete across the top; for audio, Fit to Tempo, Follow Tempo,
+/// Stretch Mode and Slicing next; then Loop, Split, Bounce, Name, Mute, Audio Analysis ›, Edit,
+/// Cycle, Move, Trim.
 struct RegionMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
@@ -24,6 +25,12 @@ struct RegionMenu: View {
                 if session.selectedRegionIDs.count > 1, session.selectedRegionIDs.contains(region.id) { session.deleteSelectedRegions() }
                 else { session.deleteRegion(region.id, trackID: track.id) }
             } label: { Label("Delete", systemImage: "trash") }
+        }
+        // Audio: FL Studio's clip items right under Cut / Copy, where a right-click on the
+        // waveform lands (Tyrone, 2026-11-05: they were buried mid-menu, below the fold).
+        if region.kind == .audio {
+            AudioFlexMenuItems(regionID: region.id, trackID: track.id)
+            Divider()
         }
         Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
             Label(region.looped ? "Loop Off" : "Loop", systemImage: "arrow.triangle.2.circlepath")
@@ -63,8 +70,9 @@ struct RegionMenu: View {
             Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
         }
         if region.kind == .audio {
-            Divider()
-            AudioAnalysisMenuItems(regionID: region.id, trackID: track.id)
+            Menu {
+                AudioDetectionMenuItems(regionID: region.id, trackID: track.id)
+            } label: { Label("Audio Analysis", systemImage: "waveform.badge.magnifyingglass") }
         }
         Divider()
         Menu("Edit") {

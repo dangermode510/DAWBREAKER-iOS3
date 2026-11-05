@@ -89,11 +89,12 @@ import Foundation
         check(region()?.lengthBeats == 16 && region()?.sourceTempo == 240 && region()?.followTempo == true,
               "R STRETCH TOOL: dragging an audio region to twice its length must play it at half speed, pitch kept (Follow Tempo)")
 
-        // Flex Off: the menu refuses, the engine plays clips at their own speed.
+        // Flex Off: picking Follow Tempo from the menu turns Flex on and follows (never a dead item).
         s.updateSettings { $0.flexMode = .flexOff }
         s.edit("reset") { p in p.update(t.id) { $0.update(region: r.id) { $0 = r } } }
         s.setFollowTempo(regionID: r.id, trackID: t.id, on: true)
-        check(region()?.followTempo == false, "R FOLLOW TEMPO: Flex Off must refuse Follow Tempo")
+        check(region()?.followTempo == true && s.project.settings.flexMode.flexOn,
+              "R FOLLOW TEMPO: with Flex Off, Follow Tempo from the menu must turn Flex on and follow")
         s.updateSettings { $0.flexMode = .flexOnSmartTempoOff }
 
         // Older projects open with Follow Tempo off and Auto.

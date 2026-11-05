@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Fit to Tempo and Follow Tempo now sit at the top of the arrangement's audio right-click menu (2026-11-05, Tyrone)
+
+- Tyrone: "right clicking audio still doesnt give you the fit to tempo or tempo sync option in the context menu when you right click in the arrangement".
+- **Why:** the items were in the region menu, but in its middle: under Cut / Copy, Loop, Split, Bounce, Name, Mute, then six analysis items. On a long menu that put them below the fold (the menu scrolls when it's taller than the screen), so the right-click didn't show them. With Flex Off in Settings they were also greyed out.
+- **Fix (`UI/TracksMenus.swift`, `UI/AudioAnalysisMenu.swift`):** for an audio region, the arrangement's right-click / two-finger tap / touch-and-hold menu is now Cut · Copy · Paste · Delete, then straight away **Fit to Tempo (current BPM)**, **Follow Tempo / Tempo Sync**, **Stretch Mode ›** and **Slicing ›**. Then Loop, Split, Bounce and Join, Name and Color, Mute, then **Audio Analysis ›**, which now holds Tempo Detect, Pitch Detection, Key Detect, Match Track Tempo, Track Match, Detect and Match, Stem Separation and MIDI Extraction, so the menu is short. The audio editor's menu also lists Fit to Tempo first. Same menu in Classic and Alternate (the region view and its menu are shared).
+- **Never greyed out:** with Flex Off in Settings › Project › Flex, picking Fit to Tempo, Follow Tempo, Quantize Slices or Match Track Tempo turns Flex on (Flex On, Smart Tempo Off) and does it, with a flash saying so.
+- Self-test R FOLLOW TEMPO updated: with Flex Off, Follow Tempo from the menu turns Flex on and follows. The SwiftUI menu was syntax-checked here, not compiled (no Xcode). `tools/flex/check.sh` still passes.
+- Manual check on the iPad: right-click (and two-finger tap, and touch-and-hold) an audio region in the arrangement, in both themes. Fit to Tempo and Follow Tempo / Tempo Sync should be the first rows under Cut / Copy. If they aren't, the build is older than this change.
+
 ## Flashback Capture Recording (Shift-R), like Logic (2026-11-05, Tyrone)
 
 - Tyrone: "flashback capture recording needs to be built". Shift-R said NOT BUILT YET (MILESTONE 4); it now works, like Logic's Capture Recording.

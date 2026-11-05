@@ -95,7 +95,9 @@ extension Session {
 
     func runClipAction(_ action: ClipAction, regionID: UUID, trackID: UUID) {
         if action == .matchTrackTempo && !project.settings.flexMode.flexOn {
-            flash("FLEX IS OFF — TURN IT ON IN SETTINGS › PROJECT › FLEX"); return
+            // Asking for a stretch turns Flex on (as Fit to Tempo / Follow Tempo do).
+            updateSettings { $0.flexMode = .flexOnSmartTempoOff }
+            flash("FLEX TURNED ON (SETTINGS › PROJECT › FLEX)")
         }
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else {
             flash("\(action.rawValue.uppercased()): PICK AN AUDIO REGION"); return

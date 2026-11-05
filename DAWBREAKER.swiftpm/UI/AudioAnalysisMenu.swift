@@ -6,7 +6,7 @@ import SwiftUI
 // The same items in the Tracks area's region menu and the audio editor's region menu
 // (right-click, two-finger click / tap, or touch-and-hold on an audio region):
 //
-//   Follow Tempo · Fit to Tempo · Stretch Mode ›        FL Studio's clip items: audio locked to the grid
+//   Fit to Tempo · Follow Tempo / Tempo Sync · Stretch Mode ›   FL Studio's clip items, always first
 //   Slicing › Detect Transients / Slice at Transients /  slice markers, chops, warp to the grid
 //             Slice to Grid / Quantize Slices to Grid / Clear …   (Model/FlexTimeEdits.swift)
 //   Tempo Detect · Pitch Detection · Key Detect          what the clip is (labelled on the region)
@@ -24,9 +24,23 @@ struct AudioAnalysisMenuItems: View {
     @EnvironmentObject var session: Session
 
     var body: some View {
-        // FL Studio's audio-clip items first: Follow Tempo, Fit to Tempo, Stretch Mode, Slicing.
+        // FL Studio's audio-clip items first: Fit to Tempo, Follow Tempo, Stretch Mode, Slicing.
         AudioFlexMenuItems(regionID: regionID, trackID: trackID)
         Divider()
+        AudioDetectionMenuItems(regionID: regionID, trackID: trackID)
+    }
+}
+
+/// Tempo / pitch / key detection, tempo matching, Stem Separation and MIDI Extraction. The audio
+/// editor shows them in its menu; the Tracks area's region menu keeps them in one Audio Analysis
+/// submenu so Fit to Tempo and Follow Tempo stay at the top where a right-click lands.
+struct AudioDetectionMenuItems: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let regionID: UUID
+    let trackID: UUID
+    @EnvironmentObject var session: Session
+
+    var body: some View {
         Button { session.runClipAction(.tempoDetect, regionID: regionID, trackID: trackID) } label: {
             Label("Tempo Detect", systemImage: "metronome")
         }
@@ -39,7 +53,6 @@ struct AudioAnalysisMenuItems: View {
         Button { session.runClipAction(.matchTrackTempo, regionID: regionID, trackID: trackID) } label: {
             Label("Match Track Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "arrow.left.and.right.square")
         }
-        .disabled(!session.project.settings.flexMode.flexOn)      // Settings › Project › Flex › Flex Off
         Button { session.runClipAction(.trackMatch, regionID: regionID, trackID: trackID) } label: {
             Label("Track Match (Project Tempo to Audio)", systemImage: "arrow.left.arrow.right")
         }
@@ -116,20 +129,18 @@ struct AudioFlexMenuItems: View {
         let region = session.project.track(trackID)?.region(regionID)
         let clip = region.flatMap { session.audioClip(for: $0) }
         let follows = region?.followsTempo == true
-        let flexOn = session.project.settings.flexMode.flexOn
         let mode = region?.stretchMode ?? .auto
-        Button { session.setFollowTempo(regionID: regionID, trackID: trackID, on: !follows) } label: {
-            if follows {
-                MenuCheckedLabel("Follow Tempo (\(Session.tempoText(region?.sourceTempo ?? 0)))")
-            } else {
-                Label("Follow Tempo", systemImage: "metronome.fill")
-            }
-        }
-        .disabled(!flexOn && !follows)
+        // Never greyed out: with Flex Off in Settings, picking one turns Flex on (Model/FlexTimeEdits.swift).
         Button { session.fitToTempo(regionID: regionID, trackID: trackID) } label: {
             Label("Fit to Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "arrow.left.and.right.square.fill")
         }
-        .disabled(!flexOn)
+        Button { session.setFollowTempo(regionID: regionID, trackID: trackID, on: !follows) } label: {
+            if follows {
+                MenuCheckedLabel("Follow Tempo / Tempo Sync (\(Session.tempoText(region?.sourceTempo ?? 0)))")
+            } else {
+                Label("Follow Tempo / Tempo Sync", systemImage: "metronome.fill")
+            }
+        }
         Menu {
             ForEach(StretchMode.allCases) { m in
                 Button { session.setStretchMode(regionID: regionID, trackID: trackID, m) } label: {
@@ -165,7 +176,6 @@ struct AudioFlexMenuItems: View {
                     Button(g.name) { session.quantizeSlices(regionID: regionID, trackID: trackID, grid: g.beats) }
                 }
             } label: { Label("Quantize Slices to Grid", systemImage: "squareshape.split.3x3") }
-            .disabled(!flexOn)
             Divider()
             Button { session.clearWarpMarkers(regionID: regionID, trackID: trackID) } label: {
                 Label("Clear Warp Markers", systemImage: "xmark.circle")
