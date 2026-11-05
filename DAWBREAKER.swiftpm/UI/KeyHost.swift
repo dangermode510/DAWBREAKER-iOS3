@@ -169,7 +169,8 @@ struct KeyHost: UIViewRepresentable {
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
                 guard let self else { return }
                 DispatchQueue.main.async { self.gate.gameControllerSeen = true }
-                // ⌘ / ⌥ held: the tool bubble and Option-drag copy (Session.setCmdHeld).
+                // ⌘ held: the picked tool (Session.setCmdHeld). ⌥: the tool pie, ⌥-drag copy,
+                // ⌥-scroll zoom (Session.setOptionHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
                     DispatchQueue.main.async { self.session?.setCmdHeld(held) }
@@ -177,12 +178,14 @@ struct KeyHost: UIViewRepresentable {
                 }
                 if keyCode == .leftAlt || keyCode == .rightAlt {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftAlt ? .rightAlt : .leftAlt)?.isPressed == true
-                    DispatchQueue.main.async { self.session?.optionHeld = held }
+                    DispatchQueue.main.async { self.session?.setOptionHeld(held) }
                     return
                 }
                 guard pressed else { return }
+                let modifierKey = [GCKeyCode.leftShift, .rightShift, .leftControl, .rightControl].contains(keyCode)
                 DispatchQueue.main.async {
-                    if self.session?.cmdHeld == true { self.session?.keyPressedWithCmd() }
+                    // Any other key: with ⌥ held it is an ⌥ shortcut, not a look for the pie.
+                    if !modifierKey { self.session?.keyPressedWithModifier() }
                     self.handleGameControllerKey(keyboard, keyCode)
                 }
             }
@@ -221,7 +224,10 @@ struct KeyHost: UIViewRepresentable {
             for press in presses {
                 guard let code = press.key?.keyCode else { continue }
                 if code == .keyboardLeftGUI || code == .keyboardRightGUI { session?.setCmdHeld(down) }
-                if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.optionHeld = down }
+                if code == .keyboardLeftAlt || code == .keyboardRightAlt { session?.setOptionHeld(down); continue }
+                let modifiers: [UIKeyboardHIDUsage] = [.keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
+                                                       .keyboardLeftControl, .keyboardRightControl]
+                if down && !modifiers.contains(code) { session?.keyPressedWithModifier() }
                 if code == .keyboardLeftShift || code == .keyboardRightShift { session?.shiftHeld = down }
             }
         }

@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: edit tools (the pie's pick is the pointer; ⌘ flips to the alternate; the tool pie)
+// MARK: - Session: edit tools (⌥ opens the tool pie; ⌘ held uses its pick)
 
 extension Session {
     // MARK: Tools
@@ -25,7 +25,7 @@ extension Session {
 
     /// A window's view reports that the pointer left it (another window may already own it).
     /// The tool pie covering the screen also ends the window's hover: that one is kept, so the
-    /// next ⌘ still opens the pie there without the pointer having to move first.
+    /// next ⌥ still opens the pie there without the pointer having to move first.
     func pointerLeft(_ w: ToolWindow) { if pointerWindow == w, toolBubble == nil { pointerWindow = nil } }
 
     func cmdTool(_ w: ToolWindow) -> EditTool {
@@ -73,44 +73,85 @@ extension Session {
         ToolCursor.refresh()
     }
 
-    /// KeyHost: ⌘ went down or up. Held on its own for a moment over the Tracks area, the
-    /// piano roll or the audio editor, the tool pie opens centred on the pointer; any other key
-    /// (⌘Z…) cancels it. Letting go of ⌘ picks the slice the pointer moved toward, if any, and
-    /// it becomes the pointer.
+    /// KeyHost: ⌘ went down or up. ⌘ no longer opens the pie (Tyrone, 2026-11-05: "hold option
+    /// for pie menu then select, and keep hold cmd as the tool you selected"): while ⌘ is held
+    /// the pointer IS the tool picked in the ⌥ pie; let go and the Pointer is back.
     func setCmdHeld(_ down: Bool) {
         guard down != cmdHeld else { return }
         cmdHeld = down
+    }
+
+    /// KeyHost: ⌥ went down or up. ⌥ opens the tool pie over the Tracks area, the piano roll or
+    /// the audio editor, centred on the pointer:
+    /// - held still for a moment: the pie opens; letting go of ⌥ picks the slice the pointer
+    ///   moved toward (the centre picks nothing and closes it);
+    /// - tapped (pressed and let go quickly): the pie opens and stays open; click a slice, or
+    ///   point at one and tap ⌥ again, to pick it.
+    /// ⌥ doing its other jobs never opens the pie: a click or touch while it is down (⌥-drag
+    /// copy), a trackpad scroll (⌥-scroll zoom), another key (⌥ shortcuts) or a moving pointer.
+    func setOptionHeld(_ down: Bool) {
+        guard down != optionHeld else { return }
+        optionHeld = down
         if down {
-            cmdUsedForShortcut = false
-            let downAt = pointerPoint
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
-                // ⌘ held still opens the pie; ⌘ held while the pointer moves is the ⌘ tool in use
-                // (Tyrone, 2026-11-04: "hold cmd, select tool, use tool").
-                guard let self, self.cmdHeld, !self.cmdUsedForShortcut, let w = self.pointerWindow,
-                      Session.pieWaits(from: downAt, to: self.pointerPoint) else { return }
-                self.toolBubble = ToolBubble(window: w, point: self.pointerPoint, touch: false)
+            optionUsedForOther = false
+            optionDownAt = ProcessInfo.processInfo.systemUptime
+            optionDownPoint = pointerPoint
+            // ⌥ pressed again while a tapped-open pie waits: this press is for the pie.
+            if toolBubble?.touch == false { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Session.pieHoldDelay) { [weak self] in
+                guard let self, self.optionHeld, self.toolBubble == nil else { return }
+                self.openOptionPie()
             }
         } else if let b = toolBubble, !b.touch {
-            // Letting go of ⌘ confirms the slice the pointer moved toward as the ⌘ tool.
+            // Letting go of ⌥ picks the slice the pointer moved toward as the ⌘ tool.
             if let t = toolPieHover, b.tools.contains(t) { setCmdTool(t, window: b.window); flashCmdTool(t) }
             toolBubble = nil
+        } else if ProcessInfo.processInfo.systemUptime - optionDownAt < Session.pieHoldDelay {
+            // A quick ⌥ tap with nothing else done: the pie opens and stays open for a click.
+            openOptionPie()
         }
     }
 
-    /// KeyHost: another key went down while ⌘ was held (a shortcut, not a tool change).
-    func keyPressedWithCmd() { cmdUsedForShortcut = true; if toolBubble?.touch == false { toolBubble = nil } }
+    /// Opens the ⌥ pie at the pointer if this ⌥ press did nothing else and the pointer is over
+    /// an editing window and stayed put.
+    private func openOptionPie() {
+        guard !optionUsedForOther, let w = pointerWindow,
+              Session.pieWaits(from: optionDownPoint, to: pointerPoint) else { return }
+        toolBubble = ToolBubble(window: w, point: pointerPoint, touch: false)
+    }
 
-    /// A trackpad scroll with ⌘ held is a Command-swipe (UI/Trackpad.swift), not a look for the
-    /// ⌘ tool pie: the pie stays shut, or closes, for the rest of this ⌘ hold.
-    func commandScrolled() {
-        guard cmdHeld else { return }
-        cmdUsedForShortcut = true
+    /// ⌥ is doing another job (a click / touch → ⌥-drag copy, a scroll → ⌥-scroll zoom, a key →
+    /// an ⌥ shortcut): the pie stays shut for the rest of this ⌥ press.
+    private func optionUsedElsewhere() {
+        guard optionHeld else { return }
+        optionUsedForOther = true
+    }
+
+    /// KeyHost: another key went down (not ⌘ / ⌥ / Shift / Control). With ⌥ held it is an ⌥
+    /// shortcut; a keyboard pie open on screen closes.
+    func keyPressedWithModifier() {
+        optionUsedElsewhere()
         if toolBubble?.touch == false { toolBubble = nil }
     }
 
+    /// A trackpad scroll with ⌥ held is ⌥-scroll zoom (UI/Trackpad.swift), not a look for the
+    /// pie: the pie stays shut, or closes, for the rest of this ⌥ press.
+    func optionScrolled() {
+        guard optionHeld else { return }
+        optionUsedForOther = true
+        if toolBubble?.touch == false { toolBubble = nil }
+    }
+
+    /// ToolCursor's press watcher: a click or touch went down anywhere. With ⌥ held it is an
+    /// ⌥-click / ⌥-drag (copy), so the pie stays shut for this press.
+    func pointerPressed() { optionUsedElsewhere() }
+
+    /// How long ⌥ must be held still before the pie opens; a shorter press is a tap.
+    static let pieHoldDelay: TimeInterval = 0.35
+
     func showTouchToolBubble(_ w: ToolWindow, at point: CGPoint) { toolBubble = ToolBubble(window: w, point: point, touch: true) }
 
-    /// A pick in the pie (a tap or click on a slice, ⌘ pie or touch pie): the tool becomes that
+    /// A pick in the pie (a tap or click on a slice, ⌥ pie or touch pie): the tool becomes that
     /// window's pointer until Pointer is picked again, and the pie closes.
     func pickTool(_ t: EditTool) {
         guard let b = toolBubble, b.tools.contains(t) else { return }
@@ -119,16 +160,16 @@ extension Session {
             setTool(t, window: b.window)
             flashTool(t)
         } else {
-            // The ⌘ pie (Tyrone, 2026-11-04): the pick is the ⌘ tool. While ⌘ stays down the
+            // The ⌥ pie (Tyrone, 2026-11-05): the pick is the ⌘ tool. While ⌘ is held the
             // pointer IS that tool; let go of ⌘ and the Pointer (select, trim, drag-select) is back.
             setCmdTool(t, window: b.window)
-            cmdUsedForShortcut = true            // the pie doesn't reopen during this hold
+            if optionHeld { optionUsedForOther = true }   // the pie doesn't reopen during this ⌥ press
             flashCmdTool(t)
         }
         toolBubble = nil
     }
 
-    /// The ⌘ pie's pick: the tool used while ⌘ is held; the window's main tool goes back to the Pointer.
+    /// The ⌥ pie's pick: the tool used while ⌘ is held; the window's main tool goes back to the Pointer.
     func setCmdTool(_ t: EditTool, window w: ToolWindow) {
         guard w.pieTools.contains(t) else { return }
         switch w {
@@ -145,8 +186,8 @@ extension Session {
         ToolCursor.refresh()
     }
 
-    /// The ⌘ pie waits for the pointer to stay put: moving more than this while ⌘ is held means
-    /// the ⌘ tool is being used, not looked for.
+    /// The ⌥ pie waits for the pointer to stay put: moving more than this while ⌥ is held means
+    /// ⌥ is doing something else (a drag), not looking for a tool.
     static let pieStillDistance: CGFloat = 6
 
     static func pieWaits(from a: CGPoint, to b: CGPoint) -> Bool {

@@ -384,7 +384,7 @@ struct AudioEditorView: View {
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
             }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
                onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner,
-               onCommandScroll: { session.commandScrolled() }))
+               onOptionScroll: { session.optionScrolled() }))
             // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
             // zoom out, around the pointer; ⇧ zooms time and the waveform together. The Tracks area's path.
             .simultaneousGesture(
@@ -402,7 +402,7 @@ struct AudioEditorView: View {
             .onContinuousHover { phase in
                 if case .active(let p) = phase { pointer = p } else { pointer = nil }
             }
-            // Where the pointer is (global): it takes the tool's shape here, and ⌘ held opens the pie on it.
+            // Where the pointer is (global): it takes the tool's shape here, and ⌥ opens the pie on it.
             .onContinuousHover(coordinateSpace: .global) { phase in
                 if case .active(let p) = phase { session.pointerWindow = .audioEditor; session.pointerPoint = p }
                 else { session.pointerLeft(.audioEditor) }

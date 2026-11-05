@@ -108,7 +108,7 @@ struct PianoRollView: View {
                                                                     visibleRows: visibleRows(geo))
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
                        onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner,
-                       onCommandScroll: { session.commandScrolled() }))
+                       onOptionScroll: { session.optionScrolled() }))
                     // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in,
                     // pinch to zoom out, around the pointer; ⇧ zooms time and rows together. The same path as
                     // the Tracks area; finger pinches stay with RollGestures.

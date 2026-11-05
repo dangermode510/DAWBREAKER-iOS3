@@ -28,7 +28,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/Session+Export.swift` | Bounce and Dubbing (render jobs). |
 | `Model/Session+Files.swift` | Projects menu: save, open, new, delete, recovery; importing audio. |
 | `Model/Session+Settings.swift` | Applying Settings to the engine and devices. |
-| `Model/Session+Tools.swift` | Edit tools: the tool pie, ⌘ alternate tool, play range. |
+| `Model/Session+Tools.swift` | Edit tools: the ⌥ tool pie (hold or tap ⌥; a click, scroll or key during the press keeps ⌥-drag copy / ⌥-scroll zoom / ⌥ shortcuts instead), ⌘ held = the picked tool, play range. `UI/ToolCursor.swift` also hosts `PressWatcher`, which tells the session a click or touch went down. |
 | `Model/Session+QuickTrack.swift` | Quick Track (B): recent plug-ins, quick add, Efx rack and mastering shortcuts. |
 | `Model/LiveBoxes.swift` | The small observable boxes views watch: `ChannelLive`, `ParameterLive`, `ReadoutLive`, `ArrangeScroll`. |
 | `Engine/AudioProcessor.swift` | What a rack effect looks like to the engine, and `SmoothedValue`. |

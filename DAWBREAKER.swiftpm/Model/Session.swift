@@ -275,7 +275,7 @@ final class Session: ObservableObject {
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.setCmdHeld(false); self?.optionHeld = false; self?.shiftHeld = false
+            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false
         }
     }
     private var modifierReset: NSObjectProtocol?
@@ -494,7 +494,7 @@ final class Session: ObservableObject {
 
     /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
     @Published var cmdHeld = false { didSet { if cmdHeld != oldValue { ToolCursor.refresh() } } }   // set only by Session (Model/Session*.swift)
-    @Published var optionHeld = false
+    @Published var optionHeld = false   // set only by Session.setOptionHeld
     /// Shift held (not published: read by the trackpad zoom, Shift-pinch = track height).
     var shiftHeld = false
     /// A finger pinch is zooming the Tracks area; the trackpad pinch path stands aside.
@@ -505,7 +505,7 @@ final class Session: ObservableObject {
     /// (Pencil in both to start; the Marquee is no longer a tool there, the Pointer drag-selects).
     @Published var tracksCmdTool: EditTool = .pencil
     @Published var rollCmdTool: EditTool = .pencil
-    /// Each window's pointer tool, picked in the tool pie (⌘ held or two-finger touch-and-hold)
+    /// Each window's pointer tool, picked in the tool pie (⌥ held or two-finger touch-and-hold)
     /// or the piano roll's tool keys. It stays on until Pointer is picked again.
     @Published var tracksTool: EditTool = .pointer { didSet { if tracksTool != oldValue { ToolCursor.refresh() } } }
     @Published var rollTool: EditTool = .pointer { didSet { if rollTool != oldValue { ToolCursor.refresh() } } }
@@ -518,13 +518,16 @@ final class Session: ObservableObject {
     @Published var toolBubble: ToolBubble? = nil {
         didSet { if toolBubble != oldValue { toolPieHover = nil; ToolCursor.refresh() } }
     }
-    /// The slice the pointer (or finger) is pointing at in the pie; letting go of ⌘ picks it.
+    /// The slice the pointer (or finger) is pointing at in the pie; letting go of ⌥ picks it.
     @Published var toolPieHover: EditTool? = nil
     /// Which editing window the pointer is over (nil = none of them); not published. The
-    /// pointer takes the tool's shape only over these, and the ⌘ pie opens only over them.
+    /// pointer takes the tool's shape only over these, and the ⌥ pie opens only over them.
     var pointerWindow: ToolWindow? = nil { didSet { if pointerWindow != oldValue { ToolCursor.refresh() } } }
     var pointerPoint: CGPoint = .zero
-    var cmdUsedForShortcut = false
+    /// This ⌥ press did something else (click / drag, scroll, a key), so it doesn't open the pie.
+    var optionUsedForOther = false
+    var optionDownAt: TimeInterval = 0
+    var optionDownPoint: CGPoint = .zero
 
     // Marquee selections.
     @Published var tracksMarquee: MarqueeRange? = nil

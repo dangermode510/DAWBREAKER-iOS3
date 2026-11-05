@@ -4,8 +4,8 @@ import UIKit
 
 // MARK: - The pointer takes the tool's shape (trackpad / mouse)
 //
-// A tool picked in the tool pie (⌘ held, or two fingers held) becomes the window's pointer
-// (Session.setTool). Over that window, the iPadOS pointer turns into the tool: crosshair for
+// The ⌥ pie's pick is the ⌘ tool: while ⌘ is held over that window the iPadOS pointer turns
+// into the tool (the two-finger touch pie's pick stays on as the pointer, Session.setTool): crosshair for
 // the Marquee, a pencil, scissors, a stacked chord for Stamp, a fade ramp, a loop arrow, a stretch arrow, a plus for Copy.
 // The Pointer tool keeps the system pointer.
 //
@@ -21,12 +21,18 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private weak var session: Session?
     private weak var interaction: UIPointerInteraction?
     private weak var window: UIWindow?
+    private weak var pressWatcher: PressWatcher?
 
     /// Put the interaction on `window` (once per window).
     func attach(to window: UIWindow, session: Session) {
         self.session = session
         guard self.window !== window else { return }
         if let old = interaction, let v = old.view { v.removeInteraction(old) }
+        if let old = pressWatcher, let v = old.view { v.removeGestureRecognizer(old) }
+        let watcher = PressWatcher(target: nil, action: nil)
+        watcher.onPress = { [weak self] in self?.session?.pointerPressed() }
+        window.addGestureRecognizer(watcher)
+        pressWatcher = watcher
         let i = UIPointerInteraction(delegate: self)
         window.addInteraction(i)
         interaction = i
@@ -39,9 +45,6 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         else { DispatchQueue.main.async { shared.interaction?.invalidate() } }
     }
 
-    /// A ⌘ trackpad scroll in a view that has no session of its own (the mixer's scroll view):
-    /// the ⌘ tool pie stays shut (Session.commandScrolled).
-    static func commandScrolled() { shared.session?.commandScrolled() }
 
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
@@ -62,6 +65,26 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         guard let t = shownTool, let path = ToolCursorShape.path(t) else { return nil }
         return UIPointerStyle(shape: .path(path), constrainedAxes: [])
     }
+}
+
+/// Sees every click and touch go down on the window without claiming any (it fails at once, so
+/// every view underneath keeps its gestures): with ⌥ held the press is an ⌥-click / ⌥-drag
+/// (copy), so the ⌥ tool pie stays shut (Session.pointerPressed).
+final class PressWatcher: UIGestureRecognizer {
+    var onPress: (() -> Void)?
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+    }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onPress?()
+        state = .failed
+    }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 /// Puts ToolCursor on the window this view lands in. A zero-size background view that takes no

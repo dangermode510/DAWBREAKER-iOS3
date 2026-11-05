@@ -176,7 +176,7 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
-        // The tool pie: centred on the pointer while ⌘ is held, or where two fingers were held.
+        // The tool pie: centred on the pointer when ⌥ is held or tapped, or where two fingers were held.
         // A transient popup: while it is open, a tap / click outside it closes it.
         .overlay {
             if let b = session.toolBubble {
@@ -687,7 +687,7 @@ private struct DAWShareSheet: UIViewControllerRepresentable {
 }
 
 
-// MARK: - Tool pie (⌘ held, or two-finger touch-and-hold)
+// MARK: - Tool pie (⌥ held or tapped, or two-finger touch-and-hold)
 
 /// The pie's geometry: slices clockwise from the top, a dead centre, a little slack outside the
 /// rim. Pure maths so the self-tests can check it.
@@ -743,7 +743,7 @@ struct ToolPieLayer: View {
                     .position(c)
             }
             // Pointer moves (trackpad / mouse): the slice it moves toward lights up; letting go of
-            // ⌘ picks it (Session.setCmdHeld).
+            // ⌥ (or tapping it again) picks it (Session.setOptionHeld).
             .onContinuousHover(coordinateSpace: .local) { phase in
                 guard case .active(let p) = phase else { return }
                 let i = ToolPieGeometry.slice(dx: p.x - c.x, dy: p.y - c.y, count: tools.count,
@@ -797,9 +797,9 @@ struct ToolPieView: View {
                 .accessibilityAddTraits(t == current ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { session.pickTool(t) }
             }
-            // The hub: ⌘ (or the touch pie's ✕), ringed like the rim.
+            // The hub: ⌥ (or the touch pie's ✕), ringed like the rim.
             Circle().fill(Hardware.popover).frame(width: ToolPieGeometry.innerRadius * 2 - 6, height: ToolPieGeometry.innerRadius * 2 - 6)
-            Image(systemName: bubble.touch ? "xmark" : "command")
+            Image(systemName: bubble.touch ? "xmark" : "option")
                 .font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 .accessibilityLabel("Close tools")
                 .accessibilityAddTraits(.isButton)

@@ -543,7 +543,7 @@ struct TracksAreaView: View {
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
                 touchPinch: { on in session.touchPinchActive = on },
                 touchScroll: { on in session.touchScrollActive = on },
-                commandScroll: { session.commandScrolled() })
+                optionScroll: { session.optionScrolled() })
         }
         .frame(width: size.width, height: size.height)
         .clipped()
@@ -564,7 +564,7 @@ struct TracksAreaView: View {
                     if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, false, anchor) }
                 }
                 .onEnded { _ in trackpadScale = nil })
-        // Where the pointer is, so the ⌘ tool pie opens centred on it.
+        // Where the pointer is, so the ⌥ tool pie opens centred on it.
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let p) = phase { session.pointerWindow = .tracks; session.pointerPoint = p }
             else { session.pointerLeft(.tracks) }

@@ -5,6 +5,20 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Option opens the tool pie, Command uses the picked tool (2026-11-05, Tyrone)
+
+- Tyrone: "remove the hold cmd for pie menu then select make it hold option for pie menu then select and keep hld cmd as the tool you selected".
+- **Now (`Model/Session+Tools.swift`):** ⌘ no longer opens the tool pie. ⌥ does, over the Tracks area, the piano roll and the audio editor:
+  - **Hold ⌥ still** for a moment: the pie opens at the pointer. Move toward a slice and let go of ⌥ to pick it (let go in the centre to close without picking).
+  - **Tap ⌥** (press and let go quickly): the pie opens and stays open. Click a slice, or point at one and tap ⌥ again, to pick it. A click outside or any other key closes it.
+  - The pick is the **⌘ tool**: while ⌘ is held the pointer is that tool (and takes its shape); let go of ⌘ and the Pointer is back. The pie's hub now shows ⌥.
+- **⌥'s other jobs are kept.** If anything else happens while ⌥ is down, the pie doesn't open for that press: a click or touch (⌥-drag copy of regions, notes, automation points and rack slots), a trackpad scroll (⌥-scroll zoom), another key (⌥ shortcuts), or the pointer moving more than 6 pt. Clicks are seen by a new `PressWatcher` on the app window (`UI/ToolCursor.swift`) that never takes a touch away from anything.
+- ⌘-scroll (Command-swipe, axes swapped) no longer has anything to do with the pie. The two-finger touch-and-hold pie is unchanged (its pick stays on as the pointer).
+- **Known conflict:** if you hold ⌥ still for longer than the hold delay (0.35 s) *before* you click, the pie opens first; click outside it to close it, then ⌥-drag. Pressing the click within the delay, or moving the pointer first, keeps ⌥-drag copy as before.
+- Settings › Keyboard Shortcuts footer updated to match.
+- Self-tests R OPTION PIE (`Tests/SelfTest.swift`): ⌘ doesn't open the pie; an ⌥ tap opens it and keeps it open; letting go of ⌥ picks the slice pointed at as the ⌘ tool; ⌘ held uses it and letting go brings the Pointer back; ⌥ with a click, a scroll, another key or a moving pointer doesn't open it; another key closes it; ⌥ away from the editing windows does nothing. R TOOLS updated for ⌥. Not compiled here (no Xcode); Codemagic builds from main.
+- Manual check on the iPad with a keyboard and trackpad: over the arrangement, tap ⌥ (pie stays open, click Scissors), then hold ⌘ and click a region (it splits); let go of ⌘ (Pointer). Hold ⌥ still, move toward Fade, let go of ⌥ (Fade picked). ⌥-drag a region (copies, no pie). ⌥ + two-finger scroll (zooms, no pie).
+
 ## Each floating window keeps its own two-finger scrolling (2026-11-05, Tyrone)
 
 - Tyrone (screen recording): "im 2 finger scrolling in the effects rack window but the arrangement window behind it is also moving, each window should have their own 2 finger scrolling without effecting the page or window or information behind it".

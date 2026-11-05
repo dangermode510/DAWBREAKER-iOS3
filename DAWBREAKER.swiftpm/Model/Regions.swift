@@ -12,8 +12,8 @@ import Foundation
 enum RegionKind: String, Codable { case midi, audio }
 
 /// The Tracks Area's tool matrix (local toolbar above the lanes).
-/// The editing tools (Logic-style). A tool picked in the tool pie (⌘ held, or the two-finger
-/// touch-and-hold) becomes that window's pointer: the trackpad / mouse pointer takes its shape
+/// The editing tools (Logic-style). A tool picked in the ⌥ tool pie (⌥ held or tapped) is the
+/// one used while ⌘ is held; one picked in the two-finger touch-and-hold pie becomes that window's pointer: the trackpad / mouse pointer takes its shape
 /// (UI/ToolCursor.swift) and every click or touch uses it until Pointer is picked again. Holding
 /// ⌘ flips to the alternate for one click: the last picked tool while the Pointer is on, the
 /// Pointer while another tool is on (Logic's ⌘-click tool).

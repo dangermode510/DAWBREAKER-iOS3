@@ -132,7 +132,6 @@ private struct AxisLockProbe: UIViewRepresentable {
             if g.state == .began {
                 inverted = g.numberOfTouches == 0 && g.modifierFlags.contains(.command)
                 invertedWant = nil
-                if inverted { ToolCursor.commandScrolled() }
             }
             if inverted {
                 switch g.state {

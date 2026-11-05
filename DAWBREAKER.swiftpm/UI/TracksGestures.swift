@@ -15,8 +15,8 @@ struct TracksGestures: UIViewRepresentable {
     var touchPinch: ((Bool) -> Void)? = nil
     /// A two-finger scroll started / ended (a one-finger drag-select stands aside meanwhile).
     var touchScroll: ((Bool) -> Void)? = nil
-    /// A trackpad scroll with ⌘ held (a Command-swipe): the ⌘ tool pie stays shut.
-    var commandScroll: (() -> Void)? = nil
+    /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
+    var optionScroll: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -167,7 +167,7 @@ struct TracksGestures: UIViewRepresentable {
             case .began: lastScroll = .zero; scrollLock.begin()
             case .changed:
                 let mods = g.modifierFlags
-                if mods.contains(.command) { parent.commandScroll?() }
+                if mods.contains(.alternate) { parent.optionScroll?() }
                 if Trackpad.scrollZooms(mods) {
                     let dy = p.y - lastScroll.y
                     lastScroll = p

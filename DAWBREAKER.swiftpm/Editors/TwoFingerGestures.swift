@@ -186,8 +186,8 @@ struct RollGestures: UIViewRepresentable {
     var onTwoFingers: ((Bool) -> Void)? = nil
     /// Shared with the view's trackpad MagnificationGesture so a pinch zooms once.
     var pinchOwner: PinchOwner? = nil
-    /// A trackpad scroll with ⌘ held (a Command-swipe): the ⌘ tool pie stays shut.
-    var onCommandScroll: (() -> Void)? = nil
+    /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
+    var onOptionScroll: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -363,7 +363,7 @@ struct RollGestures: UIViewRepresentable {
             if g.state == .began { lastScroll = .zero; scrollLock.begin() }
             guard g.state == .changed else { return }
             let mods = g.modifierFlags
-            if mods.contains(.command) { parent.onCommandScroll?() }
+            if mods.contains(.alternate) { parent.onOptionScroll?() }
             if Trackpad.scrollZooms(mods) {
                 let dy = t.y - lastScroll.y
                 lastScroll = t

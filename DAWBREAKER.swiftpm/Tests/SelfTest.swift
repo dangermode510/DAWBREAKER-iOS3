@@ -953,9 +953,10 @@ enum SelfTest {
         check(ViewBar.height <= 32 && ViewBar.iconSize >= 18 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
               "R GLYPH KEYS: the window buttons bar must be 32 pt or less with 18 pt glyphs and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
 
-        // Tools (Tyrone, 2026-11-04): the Pointer is the main tool (select, trim, drag-select). The
-        // ⌘ pie picks the ⌘ tool: while ⌘ is held the pointer is that tool; let go and the Pointer
-        // is back. The two-finger touch pie (no ⌘ on a touch screen) makes its pick the pointer.
+        // Tools (Tyrone, 2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
+        // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
+        // held the pointer is that tool; let go and the Pointer is back. The two-finger touch pie
+        // (no keyboard on a touch screen) makes its pick the pointer.
         check(s.activeTool(.tracks) == .pointer && s.activeTool(.pianoRoll) == .pointer && s.activeTool(.audioEditor) == .pointer,
               "R TOOLS: the Pointer must be the default tool")
         s.setCmdHeld(true)
@@ -971,7 +972,40 @@ enum SelfTest {
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: holding ⌘ again must give the picked tool straight away")
         s.setCmdHeld(false)
         check(Session.pieWaits(from: .zero, to: CGPoint(x: 3, y: 3)) && !Session.pieWaits(from: .zero, to: CGPoint(x: 20, y: 0)),
-              "R TOOLS: the ⌘ pie opens only while the pointer stays put (a moving pointer is using the ⌘ tool)")
+              "R TOOLS: the ⌥ pie opens only while the pointer stays put (a moving pointer is an ⌥-drag)")
+        // ⌥ opens the pie, ⌘ doesn't (Tyrone, 2026-11-05).
+        let pwBefore = s.pointerWindow
+        s.pointerWindow = .tracks; s.pointerPoint = CGPoint(x: 200, y: 200)
+        s.setCmdHeld(true); s.setCmdHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌘ must no longer open the tool pie")
+        s.setOptionHeld(true); s.setOptionHeld(false)
+        check(s.toolBubble?.window == .tracks && s.toolBubble?.touch == false,
+              "R OPTION PIE: a quick ⌥ tap over the Tracks area must open the pie and leave it open")
+        s.setOptionHeld(true)
+        check(s.toolBubble != nil, "R OPTION PIE: pressing ⌥ again must not close the open pie before it picks")
+        s.toolPieHover = .fade
+        s.setOptionHeld(false)
+        check(s.toolBubble == nil && s.tracksCmdTool == .fade && s.tracksTool == .pointer,
+              "R OPTION PIE: letting go of ⌥ must pick the slice pointed at as the ⌘ tool")
+        s.setCmdHeld(true)
+        check(s.activeTool(.tracks) == .fade, "R OPTION PIE: holding ⌘ must use the tool picked with ⌥")
+        s.setCmdHeld(false)
+        check(s.activeTool(.tracks) == .pointer, "R OPTION PIE: letting go of ⌘ must put the Pointer back")
+        s.setOptionHeld(true); s.pointerPressed(); s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌥ with a click or touch (⌥-drag copy) must not open the pie")
+        s.setOptionHeld(true); s.optionScrolled(); s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌥ with a trackpad scroll (⌥-scroll zoom) must not open the pie")
+        s.setOptionHeld(true); s.keyPressedWithModifier(); s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌥ with another key (an ⌥ shortcut) must not open the pie")
+        s.setOptionHeld(true); s.pointerPoint = CGPoint(x: 260, y: 200); s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌥ while the pointer moves must not open the pie")
+        s.setOptionHeld(true); s.setOptionHeld(false)
+        s.keyPressedWithModifier()
+        check(s.toolBubble == nil, "R OPTION PIE: another key must close a tapped-open pie")
+        s.pointerWindow = nil
+        s.setOptionHeld(true); s.setOptionHeld(false)
+        check(s.toolBubble == nil, "R OPTION PIE: ⌥ away from the editing windows must not open the pie")
+        s.pointerWindow = pwBefore; s.tracksCmdTool = .pencil
         s.setTool(.scissors, window: .tracks)
         check(s.activeTool(.tracks) == .scissors, "R TOOLS: a tool set as the pointer must be what a click does")
         s.setCmdHeld(true)
@@ -1013,7 +1047,7 @@ enum SelfTest {
         check(s.audioEditor.tool == .trim && s.activeTool(.audioEditor) == .pointer, "R TOOLS: Pointer must put the audio editor back on Trim")
         check(AudioEditorTool.allCases.allSatisfy { AudioEditorTool($0.editTool) == $0 }, "R TOOLS: every audio editor tool must have its pie slice")
 
-        // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌘ picks it.
+        // The tool pie: slices clockwise from the top; moving toward one and letting go of ⌥ picks it.
         check(ToolPieGeometry.slice(dx: 0, dy: -60, count: 4) == 0 && ToolPieGeometry.slice(dx: 60, dy: 0, count: 4) == 1
               && ToolPieGeometry.slice(dx: 0, dy: 60, count: 4) == 2 && ToolPieGeometry.slice(dx: -60, dy: 0, count: 4) == 3,
               "R TOOLS: the pie's slices must run clockwise from the top")
@@ -1054,16 +1088,16 @@ enum SelfTest {
         check(s.stampChord.name == "Dominant 7th" && s.rollTool == .stamp && s.activeTool(.pianoRoll) == .stamp,
               "R STAMP: picking a chord in the roll's menu must turn the Stamp tool on")
         s.rollTool = toolBefore; s.rollCmdTool = cmdBefore; s.stampChord = .major
-        s.setCmdHeld(true)
+        s.setOptionHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.toolPieHover = .scissors
-        s.setCmdHeld(false)
+        s.setOptionHeld(false)
         check(s.rollTool == .pointer && s.rollCmdTool == .scissors && s.toolBubble == nil && s.toolPieHover == nil,
-              "R TOOLS: letting go of ⌘ must pick the slice pointed at as the ⌘ tool and close the pie")
-        s.setCmdHeld(true)
+              "R TOOLS: letting go of ⌥ must pick the slice pointed at as the ⌘ tool and close the pie")
+        s.setOptionHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
-        s.setCmdHeld(false)
-        check(s.rollCmdTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌘ with the pointer in the centre must keep the ⌘ tool")
+        s.setOptionHeld(false)
+        check(s.rollCmdTool == .scissors && s.toolBubble == nil, "R TOOLS: letting go of ⌥ with the pointer in the centre must keep the ⌘ tool")
         s.setCmdHeld(true)
         s.toolBubble = Session.ToolBubble(window: .pianoRoll, point: .zero, touch: false)
         s.pickTool(.fade)
