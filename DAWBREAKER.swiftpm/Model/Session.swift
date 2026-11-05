@@ -133,6 +133,9 @@ final class Session: ObservableObject {
     @Published var followRoll = true
     let arrangeFollowPause = FollowPause()
     let rollFollowPause = FollowPause()
+    /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
+    /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
+    let trackReorder = TrackReorderBox()
 
     @Published var selectedRegionID: UUID? = nil {
         didSet {

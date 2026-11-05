@@ -718,6 +718,12 @@ func dawHostingRoot(of view: UIView) -> UIView? {
     return outermost?.viewIfLoaded
 }
 
+/// Touch-and-hold menus stand aside while something else owns the held finger (a track being
+/// dragged to a new place, UI/TrackReorderGesture.swift). Main thread only.
+enum DAWMenuHold {
+    static var suppressed = false
+}
+
 /// Finds the UIKit host of a menu label (to tell whether the nearest presenter can draw it).
 private struct DAWHostProbe: UIViewRepresentable {
     let box: DAWMenuAnchorBox
@@ -828,7 +834,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
         }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            guard g.view === attachedTo, let presenter, !presenter.isOpen, owns(g) else { return false }
+            guard g.view === attachedTo, !DAWMenuHold.suppressed, let presenter, !presenter.isOpen, owns(g) else { return false }
             return presenter.area(at: g.location(in: self)) != nil
         }
 

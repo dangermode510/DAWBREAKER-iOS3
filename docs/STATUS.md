@@ -5,6 +5,18 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Hold and drag a track to reorder it, in the Tracks area and the mixer (2026-11-05, Tyrone)
+
+- Tyrone: "holding down on a track in the track arrangement area or the mixer should let you reorder the track in the project. the second video shows how logic handles it" (two screen recordings: DAWBREAKER, where holding only opened the track menu, and Logic Pro for iPad).
+- **Tracks area:** touch and hold a track header for a moment (0.3 s), then drag up or down. The track lifts with a shadow and follows your finger along with its lane and automation lane. The tracks it passes slide over to make room, and when you let go it sits there. The mixer follows too, because it's the same track list.
+- **Mixer:** touch and hold a track's name plate at the top of its strip, or its foot under the fader (Logic's name tile is at the bottom), then drag sideways. The strips make room the same way. This works in both the Classic and Alternate mixers. The mixer's scrolling holds still while you drag, so the strip and the mixer never move together. Returns (aux strips) aren't tracks, so they don't move.
+- **Stacks, like Logic:** a stack main moves with all its subtracks as one block. A subtrack moves only inside its own stack (the drag stops at the stack's edges). A track can't be dropped between a stack's subtracks.
+- **One undo step** ("Move Track") per drop. A drop back where it started changes nothing and adds no undo step.
+- **The track menu still opens** if you touch and hold without moving (0.5 s), as before. Once a drag starts, the menu stays shut for that touch (`DAWMenuHold`). A quick tap still selects, and knobs and faders that start turning straight away don't start a move.
+- No overlay: the rows themselves move (`.trackReorderRow`). Only the rows redraw while you drag (`TrackReorderMotion`), so this stays smooth with many tracks.
+- Not built yet: auto-scroll when you drag to the top or bottom edge of a long track list. For now, scroll with two fingers first, then drag.
+- Self-tests (R TRACK MOVE, `Tests/SelfTest.swift`): passing a track makes room and lands after it, a stack makes room and moves as one block, a subtrack never leaves its stack, the project order follows the drop, a track can't go between a stack's subtracks, and one undo step. The drag maths (`TrackReorderPlan`) was compiled and run here with Swift 6.0.3 on Linux (pass), and the changed files pass `swiftc -parse`. Manual check on the iPad: hold track 1's header, drag it under track 3 and let go (it should become track 3, in the mixer too), then Undo. Hold a mixer strip's name and drag it two strips right. Hold still on a header and the track menu should open.
+
 ## Knob value tags clear the printed names on every 500-series face (2026-11-05, Tyrone)
 User: "please make sure all knobs line up properly and check the knob code to make sure it isnt reversing or doing anything weird when turning with touchpad our mouse"
 - **Value tags (UI/ApprovedFaces.swift, UI/FaceTagPlacement.swift):** a face knob's resting value tag used one fixed offset under every knob, which landed on the name printed there (FEEDBACK, TONE, MIX, PRESENCE, MASTER…). `tools/face_tags.py` now reads each face's art, finds the printed name under every knob (241 knobs, 50 faces) and writes where the tag goes: just below the name; just under the knob when there is no room below the name and that leaves it clear; on the knob's lower edge only where the rows are too tight for either (REEL SPEED/DRIVE/WOW, PRESS INPUT). Run the script again after a face's art or knob layout changes. Self-test: every face knob has a measured place.

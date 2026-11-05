@@ -34,6 +34,8 @@ struct AltMixerView: View {
                                 ForEach(channels) { t in
                                     AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
                                         .frame(height: max(AltStrip.minimumHeight(console: consoleOpen), viewport.size.height - 12))
+                                        // Hold a track's name plate, then drag sideways: it moves (Logic).
+                                        .trackReorderRow(t.id, axis: .horizontal, box: session.trackReorder)
                                 }
                                 if channels.isEmpty {
                                     Text(tab == "Returns" ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
@@ -46,6 +48,7 @@ struct AltMixerView: View {
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
                             .scrollLockedToOneAxis()
                         }
+                        .scrollHeldDuringTrackReorder(session.trackReorder)
                     }
                     ScrollView(.vertical, showsIndicators: true) {
                         AltMasterSection(channelID: session.project.master.id, live: session.live(session.project.master.id),
@@ -155,6 +158,10 @@ private struct AltStrip: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(height: 28)
                 .contentShape(Rectangle())
+                // The foot moves the track too (Logic's name tile is at the bottom).
+                .trackReorderHandle(channelID, axis: .horizontal) {
+                    session.mixerReorderRows(stripLength: Double(AltMixerView.stripWidth))
+                }
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
         }
         .padding(.horizontal, 10).padding(.vertical, 10)
@@ -236,6 +243,10 @@ private struct AltStrip: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? paletteWatch.control : paletteWatch.panelRaised))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
+        // Touch and hold, then drag sideways to move the track (returns aren't in the track list).
+        .trackReorderHandle(channelID, axis: .horizontal) {
+            session.mixerReorderRows(stripLength: Double(AltMixerView.stripWidth))
+        }
         .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(live.name)

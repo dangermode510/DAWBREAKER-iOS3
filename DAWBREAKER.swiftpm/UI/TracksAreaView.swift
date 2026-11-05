@@ -284,8 +284,12 @@ struct TracksAreaView: View {
                     ForEach(session.project.arrangeTracks) { track in
                         TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
                             .frame(height: track.laneHeight)
+                            // Touch and hold, then drag up / down: the track moves (Logic).
+                            .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
+                            .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                         if session.automationView {
                             AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
+                                .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                         }
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
@@ -427,9 +431,11 @@ struct TracksAreaView: View {
                                          showRename = true
                                      })
                                 .frame(height: track.laneHeight)
+                                .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             if session.automationView {
                                 AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
                                     .frame(height: automationLaneHeight)
+                                    .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             }
                         }
                         if session.showMasterTrack {

@@ -57,6 +57,12 @@ private struct ConsoleStripBody: View {
                 .frame(maxWidth: .infinity).frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
                 .contentShape(Rectangle())
+                // A track's name plate: touch and hold, then drag sideways to move the track
+                // (the mixer is drawn scaled, so the drag is converted back to strip widths).
+                // (Returns aren't in the track list, so holding theirs does nothing.)
+                .trackReorderHandle(channelID, axis: .horizontal, scale: ConsoleStripView.mixerScale) {
+                    session.mixerReorderRows(stripLength: Double(ConsoleStripView.naturalWidth + 3))
+                }
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             // Clip preview / aux routing tile
             if let kind = track?.stackKind {
@@ -187,6 +193,10 @@ private struct ConsoleStripBody: View {
             ValueWindow(text: live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels), width: 70)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
+                // The foot moves the track too (Logic's name tile is at the bottom).
+                .trackReorderHandle(channelID, axis: .horizontal, scale: ConsoleStripView.mixerScale) {
+                    session.mixerReorderRows(stripLength: Double(ConsoleStripView.naturalWidth + 3))
+                }
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
         }
         .padding(6)

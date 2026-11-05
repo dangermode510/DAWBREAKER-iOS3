@@ -1201,6 +1201,59 @@ enum SelfTest {
                   "R PLAYHEAD: a hand scroll must only pause Follow, then the view catches the playhead again")
         }
 
+        // Hold and drag a track to a new place (Tracks area / mixer), like Logic.
+        do {
+            let a = UUID(), b = UUID(), c = UUID(), d = UUID(), s1 = UUID(), s2 = UUID()
+            // Rows on screen: A, B, Stack S (with S1, S2 under it), D; each 50 tall.
+            let rows: [TrackReorderPlan.Row] = [
+                .init(id: a, parent: nil, length: 50), .init(id: b, parent: nil, length: 50),
+                .init(id: c, parent: nil, length: 50), .init(id: s1, parent: c, length: 50), .init(id: s2, parent: c, length: 50),
+                .init(id: d, parent: nil, length: 50)]
+            let pa = TrackReorderPlan(rows: rows, moving: a)!
+            // A dragged down past B: B slides up by A's size, A lands in front of the stack.
+            check(pa.before(60) == c && pa.offsets(60)[b] == -50 && pa.offsets(60)[a] == 60 && pa.offsets(60)[c] == nil
+                  && pa.before(10) == b && pa.isNoMove(10),
+                  "R TRACK MOVE: dragging a track past another must make room and land after it")
+            // A dragged past the whole stack: the stack (main and subtracks) slides up as one.
+            let past = pa.offsets(200)
+            check(pa.before(200) == d && past[c] == -50 && past[s1] == -50 && past[s2] == -50,
+                  "R TRACK MOVE: a stack must make room as one block")
+            // The stack moved up takes its subtracks; a subtrack stays inside its stack.
+            let pc = TrackReorderPlan(rows: rows, moving: c)!
+            let ps = TrackReorderPlan(rows: rows, moving: s2)!
+            check(pc.before(-100) == b && Set(pc.offsets(-100).filter { $0.value == -100 }.keys) == [c, s1, s2] && pc.offsets(-100)[b] == 150
+                  && ps.before(-300) == s1 && ps.clamped(-300) == -50 && ps.before(300) == nil && ps.clamped(300) == 0,
+                  "R TRACK MOVE: a stack moves with its subtracks; a subtrack never leaves its stack")
+            // The project: A after B, one undo step; a stack keeps its subtracks right under it.
+            var p = Project.new()
+            p.tracks = [Track(name: "A", kind: .midi), Track(name: "B", kind: .audio), Track(name: "C", kind: .midi)]
+            let ids = p.tracks.map(\.id)
+            check(p.moveTrack(ids[0], before: ids[2]) && p.tracks.map(\.id) == [ids[1], ids[0], ids[2]]
+                  && p.moveTrack(ids[2], before: nil) == false && p.moveTrack(ids[2], before: ids[1]) && p.tracks.map(\.id) == [ids[2], ids[1], ids[0]],
+                  "R TRACK MOVE: the project's track order must follow the drop")
+            var q = Project.new()
+            var main = Track(name: "S", kind: .bus); main.stackKind = .summing
+            var sub = Track(name: "S1", kind: .midi); sub.stackParentID = main.id
+            let top = Track(name: "T", kind: .midi)
+            q.tracks = [main, sub, top]
+            q.normalizeStacks()
+            check(q.moveTrack(top.id, before: main.id) && q.tracks.map(\.id) == [top.id, main.id, sub.id]
+                  && !q.moveTrack(top.id, before: sub.id),
+                  "R TRACK MOVE: a stack must move with its subtracks, and a track can't be dropped between them")
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MOVE-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let ss = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+            ss.addTrack(kind: .midi); ss.addTrack(kind: .midi)
+            let before = ss.project.tracks.map(\.id)
+            if before.count >= 2 {
+                ss.moveTrack(before[0], before: nil)
+                let moved = ss.project.tracks.map(\.id)
+                ss.undo()
+                check(moved.last == before[0] && ss.project.tracks.map(\.id) == before,
+                      "R TRACK MOVE: a move must be one undo step")
+            }
+        }
+
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()
         s.togglePlay()

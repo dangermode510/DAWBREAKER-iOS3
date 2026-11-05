@@ -67,6 +67,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/MixerView.swift` | The console: strips, master, add-track, track inspector. |
 | `UI/Trackpad.swift` | **Trackpad and mouse rules** (Logic Pro for iPad's): Command-swipe swaps the scroll axes, axis-locked scroll (`TrackpadScrollLock`), pinch / Shift-pinch axes, ⌥-scroll zoom, Control-click (`ControlClickRecognizer`). Every window's recognizers call these. |
 | `UI/KnobTurn.swift`, `UI/VirtualKnob.swift`, `UI/KnobScrollGuard.swift` | The one knob engine (drag read on the screen, so up is always up), the app's knob, and `.stillWhileKnobsTurn()`: a scroll view holding knobs keeps still while one turns. |
+| `Model/TrackReorder.swift`, `UI/TrackReorderGesture.swift` | Hold a track header or a mixer strip's name / foot, then drag: the track moves (stacks with their subtracks, subtracks inside their stack), the rows it passes make room, one undo step. `TrackReorderPlan` is pure; the rows watch `Session.trackReorder.motion`. |
 | `UI/AxisLockedScroll.swift` | `.scrollLockedToOneAxis()`: a two-way ScrollView (the mixer) scrolls up / down or sideways, never diagonally (`ScrollAxisLock`). |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |

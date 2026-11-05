@@ -49,6 +49,8 @@ struct MixerView: View {
                                 HStack(alignment: .bottom, spacing: 3) {
                                     ForEach(session.project.tracks) { track in
                                         ConsoleStripView(channelID: track.id)
+                                            // Hold a track's strip, then drag sideways: it moves (Logic).
+                                            .trackReorderRow(track.id, axis: .horizontal, box: session.trackReorder)
                                     }
                                     // SEND 1 / SEND 2 … aux returns, immediately left of the master.
                                     Rectangle().fill(Color.black).frame(width: 3)
@@ -64,6 +66,7 @@ struct MixerView: View {
                             // to the axis it starts on until it and its coast are over.
                             .scrollLockedToOneAxis()
                         }
+                        .scrollHeldDuringTrackReorder(session.trackReorder)
                     }
                     ScrollView(.vertical, showsIndicators: true) {
                         FixedScale(scale: ConsoleStripView.mixerScale) {
