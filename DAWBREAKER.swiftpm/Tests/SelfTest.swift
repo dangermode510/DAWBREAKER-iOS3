@@ -911,13 +911,29 @@ enum SelfTest {
         check(s.browserOpen && !s.inspectorOpen, "R LAYOUT: opening the Library must replace the Inspector")
         s.browserWidth = 2000
         for width in [1024.0, 1180, 1366] as [CGFloat] {
-            let w = s.leftWidths(total: width)
+            let w = s.leftWidths(total: width, sharedSlot: false)
             let used = w.browser + w.inspector + w.fader + 12
             check(used <= width * CGFloat(Session.leftSideMaxFraction) + 0.5,
                   "R LAYOUT: the left side must stay within 45 % of a \(Int(width)) pt screen (uses \(Int(used)))")
         }
         check(Session.clampSide(2000, minimum: 220, others: 64, total: 1366) <= 1366 * Session.leftSideMaxFraction - 64,
               "R LAYOUT: dragging the Library wider must stop at the 45 % limit")
+        // Alternate theme (Logic's way): Library and Inspector are two pages of one slot with one
+        // width, so switching pages never moves the Tracks area; dragging its border sets both.
+        s.browserWidth = 320; s.inspectorWidth = 200
+        s.browserOpen = true
+        let lib = s.leftWidths(total: 1366, sharedSlot: true)
+        s.inspectorOpen = true
+        let ins = s.leftWidths(total: 1366, sharedSlot: true)
+        check(lib.browser == 320 && ins.browser == lib.browser && ins.inspector == 0 && lib.inspector == 0,
+              "R LIBRARY SLOT: Library and Inspector must share one slot width (got \(lib.browser) / \(ins.browser))")
+        s.dragLibraryBorder(dx: 40, total: 1366, sharedSlot: true)
+        check(s.browserWidth == 360, "R LIBRARY SLOT: dragging the slot border must widen the one shared slot")
+        s.dragLibraryBorder(dx: -1000, total: 1366, sharedSlot: true)
+        check(s.browserWidth == Double(Session.leftSlotMinimum), "R LIBRARY SLOT: the slot must stop at its minimum width")
+        s.browserOpen = false; s.inspectorOpen = false
+        check(s.leftWidths(total: 1366, sharedSlot: true).browser == 0, "R LIBRARY SLOT: a closed slot takes no width")
+        s.browserWidth = 300; s.inspectorWidth = 260
         s.browserOpen = false; s.inspectorOpen = false; s.faderDockOpen = false
 
         // Lower docks: the border between two docks trades height; nothing goes under its minimum.

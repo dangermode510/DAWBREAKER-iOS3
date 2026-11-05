@@ -508,13 +508,20 @@ struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     static let height: CGFloat = 56
+    /// Library · Inspector · Fader keys sit shoulder to shoulder at the left, as in Logic.
+    static let pairKeyWidth: CGFloat = 56
+    static let pairGap: CGFloat = 2
 
     var body: some View {
         ZStack {
             HStack(spacing: 8) {
-                key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false) { session.faderDockOpen.toggle() }
-                key("folder", lit: session.browserVisible, name: "Browser", tile: false) { session.toggleBrowser() }
-                key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false) { session.toggleInspector() }
+                // Logic Pro for iPad's order: Library and Inspector first, side by side (they are
+                // the two pages of one slot), then the channel strip (Fader).
+                HStack(spacing: AltViewBar.pairGap) {
+                    key("folder", lit: session.browserVisible, name: "Library", tile: false, width: AltViewBar.pairKeyWidth) { session.toggleBrowser() }
+                    key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false, width: AltViewBar.pairKeyWidth) { session.toggleInspector() }
+                    key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false, width: AltViewBar.pairKeyWidth) { session.faderDockOpen.toggle() }
+                }
                 Spacer()
                 key("square.grid.2x2", lit: session.editorOpen, name: "Editors", tile: false) { session.toggleEditor() }
             }
@@ -531,11 +538,11 @@ struct AltViewBar: View {
     }
 
     /// Side keys are bare glyphs that get a tile when lit; the middle three always sit on tiles.
-    private func key(_ icon: String, lit: Bool, name: String, tile: Bool, action: @escaping () -> Void) -> some View {
+    private func key(_ icon: String, lit: Bool, name: String, tile: Bool, width: CGFloat? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 22, weight: .regular))
                 .foregroundStyle(lit ? paletteWatch.accent : paletteWatch.textPrimary)
-                .frame(width: tile ? 104 : 84, height: 46)
+                .frame(width: width ?? (tile ? 104 : 84), height: 46)
                 .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
                     .fill(tile || lit ? paletteWatch.control : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)

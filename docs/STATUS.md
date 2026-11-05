@@ -5,6 +5,20 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Library and Inspector share one slot, like Logic (Alternate theme) (2026-11-05, Tyrone)
+
+- Tyrone (screen recordings of Logic Pro for iPad and DAWBREAKER): "in logic pro the library window and the inspector window open to be the same size and fade back and forth and the icon at the bottom are right next to each other, nothing else moves but those 2 pages … make ours the same in alternate theme".
+- **What Logic does (from the recording):** Library and Inspector are two pages of one left slot, about 320 pt wide on a 13-inch iPad. Switching between them cross-fades inside the slot and nothing else on screen moves. Opening or closing the slot is instant (no slide); the Tracks area keeps its header width and zoom and just gets narrower. Its bottom-left keys are Library, Inspector, Channel Strip, shoulder to shoulder.
+- **What ours did:** the Library (300 pt) and the Inspector (260 pt, often squeezed to ~200) were two different panels with different widths that slid in from the left, so every switch between them pushed the Tracks area, the Fader strip and every dock sideways. The bottom-left keys were Fader, Browser, Inspector, 92 pt apart.
+- **Now, Alternate theme (`UI/RootView.swift`, `Session.leftWidths(total:sharedSlot:)` / `dragLibraryBorder` in `Model/Session+Layout.swift`):**
+  - One slot, one width (`browserWidth`, minimum 220 pt, still within the 45 % left-side limit). Library and Inspector both fill it, so switching pages never moves or resizes anything else.
+  - Switching cross-fades (0.2 s ease-in-out) inside the slot. During the fade both pages are drawn in the slot, one fading out and one fading in; that is the only time two things share the slot (listed here as an intentional, momentary overlay, clipped to the slot).
+  - Opening and closing are instant, with no slide, as in Logic. Dragging the slot's border resizes the one slot (both pages); double-tapping it closes the slot.
+- **Bottom bar (`AltViewBar` in `UI/AltShell.swift`):** Logic's order and spacing: Library (folder), Inspector (ⓘ), then Fader, 56 pt keys 2 pt apart at the far left. The key is now called "Library" for VoiceOver.
+- Classic theme is unchanged. Plug-in faces untouched.
+- Self-test R LIBRARY SLOT (`Tests/SelfTest.swift`): Library and Inspector report the same slot width; dragging the border widens the one slot and stops at 220 pt; a closed slot takes no width. R LAYOUT now checks the Classic widths explicitly. Not compiled here (no Xcode); Codemagic builds from main.
+- Manual check on the iPad (Alternate theme): open the Library, then tap Inspector and back: the pages fade and the Tracks area, Fader strip and docks stay still. Close and reopen: no slide.
+
 ## Option opens the tool pie, Command uses the picked tool (2026-11-05, Tyrone)
 
 - Tyrone: "remove the hold cmd for pie menu then select make it hold option for pie menu then select and keep hld cmd as the tool you selected".

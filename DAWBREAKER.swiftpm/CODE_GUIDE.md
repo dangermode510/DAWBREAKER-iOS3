@@ -14,7 +14,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/FXClipboard.swift` | Copy / Paste a plug-in slot (with its state) or a send onto another track; kinds never cross. |
 | `Model/ProjectStore.swift` | Files: save, open, autosave, recovery, chain presets. `UndoHistory`. |
 | `Model/Session.swift` | The edit funnel. Every change goes through here: undo, project value, engine hand-off, autosave, the session's state and `init`. Its methods are in the `Session+<Area>` files below. |
-| `Model/Session+Layout.swift` | Window layout: left side panels, docks and their Logic-style sizes, full screen, Tracks-area scrolling and header width. |
+| `Model/Session+Layout.swift` | Window layout: left side panels (in the Alternate theme Library and Inspector are two cross-fading pages of one fixed-width slot, `leftWidths(sharedSlot:)`), docks and their Logic-style sizes, full screen, Tracks-area scrolling and header width. |
 | `Model/Session+Transport.swift` | Play / stop / locate, the cycle, count-in, metronome, tempo (TAP) and key. |
 | `Model/Session+Record.swift` | Live notes, the MIDI input target, Record / takes, recorded notes and audio takes. |
 | `Model/Session+Notes.swift` | The piano roll's note edits, velocity lane, Quantize / Nudge / Velocity menu, roll split / isolate. |

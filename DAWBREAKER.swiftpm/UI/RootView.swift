@@ -39,23 +39,47 @@ struct RootView: View {
             // area too; they keep their state and come back when the grabber is tapped again.
             let full = session.fullScreenDock
             HStack(spacing: 0) {
-                if session.browserOpen && full == nil {
-                    BrowserPanel(registry: session.plugins)
+                if ShellTheme.isAlternate {
+                    // Alternate theme, Logic Pro for iPad's way: Library and Inspector are two
+                    // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
+                    // (for those 0.2 s both pages are drawn in it, fading, then only one is left),
+                    // so nothing else on screen moves or resizes. Opening or closing the slot is
+                    // instant, with no slide, like Logic.
+                    if (session.browserOpen || session.inspectorOpen) && full == nil {
+                        ZStack {
+                            if session.browserOpen {
+                                BrowserPanel(registry: session.plugins).transition(.opacity)
+                            }
+                            if session.inspectorOpen {
+                                TrackInspectorPanel().transition(.opacity)
+                            }
+                        }
                         .frame(width: side.browser)
+                        .animation(.easeInOut(duration: 0.2), value: session.leftPanel)
                         .clipped().contentShape(Rectangle()).dawMenuClip()
-                        .transition(.move(edge: .leading))
-                    Grabber(axis: .vertical,
-                            onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
-                            onDoubleTap: { session.browserOpen = false })
-                }
-                if session.inspectorOpen && full == nil {
-                    TrackInspectorPanel()
-                        .frame(width: side.inspector)
-                        .clipped().contentShape(Rectangle()).dawMenuClip()
-                        .transition(.move(edge: .leading))
-                    Grabber(axis: .vertical,
-                            onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
-                            onDoubleTap: { session.inspectorOpen = false })
+                        Grabber(axis: .vertical,
+                                onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
+                    }
+                } else {
+                    if session.browserOpen && full == nil {
+                        BrowserPanel(registry: session.plugins)
+                            .frame(width: side.browser)
+                            .clipped().contentShape(Rectangle()).dawMenuClip()
+                            .transition(.move(edge: .leading))
+                        Grabber(axis: .vertical,
+                                onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                onDoubleTap: { session.browserOpen = false })
+                    }
+                    if session.inspectorOpen && full == nil {
+                        TrackInspectorPanel()
+                            .frame(width: side.inspector)
+                            .clipped().contentShape(Rectangle()).dawMenuClip()
+                            .transition(.move(edge: .leading))
+                        Grabber(axis: .vertical,
+                                onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
+                                onDoubleTap: { session.inspectorOpen = false })
+                    }
                 }
                 if session.faderDockOpen && full == nil {
                     FaderDock().frame(width: side.fader).transition(.move(edge: .leading))

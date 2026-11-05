@@ -14,6 +14,9 @@ extension Session {
 
     enum LeftPanel { case browser, inspector }
 
+    /// The shared Library / Inspector slot (Alternate theme) is never narrower than this.
+    static let leftSlotMinimum: CGFloat = 220
+
     /// Older call sites: reading gives the leftmost open panel; nil closes both.
     var leftPanel: LeftPanel? {
         get { browserOpen ? .browser : (inspectorOpen ? .inspector : nil) }
@@ -35,8 +38,18 @@ extension Session {
 
     /// Widths for the open left-side panels. Each keeps its own width, but together they never
     /// exceed 45 % of the screen: if they would, all shrink in proportion (not below a minimum).
-    func leftWidths(total: CGFloat) -> (browser: CGFloat, inspector: CGFloat, fader: CGFloat) {
+    ///
+    /// `sharedSlot` (the Alternate theme, Logic Pro for iPad's way): Library and Inspector are
+    /// two pages of ONE slot with one width (`browserWidth`). The slot's width comes back as
+    /// `browser` whichever page shows and `inspector` is 0, so switching pages never moves or
+    /// resizes anything else on screen.
+    func leftWidths(total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) -> (browser: CGFloat, inspector: CGFloat, fader: CGFloat) {
         let fader: CGFloat = faderDockOpen ? 64 : 0
+        if sharedSlot {
+            guard browserOpen || inspectorOpen else { return (0, 0, fader) }
+            let room = max(0, total * CGFloat(Self.leftSideMaxFraction) - fader - 12)
+            return (max(Self.leftSlotMinimum, min(CGFloat(browserWidth), room)), 0, fader)
+        }
         var b: CGFloat = browserOpen ? CGFloat(browserWidth) : 0
         var i: CGFloat = inspectorOpen ? CGFloat(inspectorWidth) : 0
         let grabbers: CGFloat = (browserOpen ? 12 : 0) + (inspectorOpen ? 12 : 0)
@@ -58,9 +71,12 @@ extension Session {
 
     /// The border between Library and Inspector trades width between them; the border next to
     /// the Tracks area just sets that panel's width (the Tracks area takes the rest).
-    func dragLibraryBorder(dx: Double, total: CGFloat) {
-        let w = leftWidths(total: total)
-        if inspectorOpen {
+    func dragLibraryBorder(dx: Double, total: CGFloat, sharedSlot: Bool = ShellTheme.isAlternate) {
+        let w = leftWidths(total: total, sharedSlot: sharedSlot)
+        if sharedSlot {
+            // One slot: its border sets the one width both pages use.
+            browserWidth = Self.clampSide(Double(w.browser) + dx, minimum: Double(Self.leftSlotMinimum), others: w.fader, total: total)
+        } else if inspectorOpen {
             let move = min(max(dx, -(Double(w.browser) - 220)), Double(w.inspector) - 200)
             browserWidth = Double(w.browser) + move
             inspectorWidth = Double(w.inspector) - move
