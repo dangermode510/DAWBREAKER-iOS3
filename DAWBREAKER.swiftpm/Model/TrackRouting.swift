@@ -226,8 +226,12 @@ extension Project {
     /// Picks that point at something gone (a removed aux, a flattened sum) go back to the
     /// default route; a track that left its summing stack keeps a plain Stereo Output.
     mutating func normalizeOutputs() {
+        // The valid targets are worked out first: reading `self` inside `fix` while
+        // `tracks[i]` / `buses[i]` is being changed is an overlapping access (a compile error).
+        // Fixing an output never changes which channels are targets (IDs and stack kinds only).
+        let targets = Set(buses.map(\.id) + tracks.filter { $0.stackKind == .summing }.map(\.id))
         func fix(_ t: inout Track) {
-            if case .bus(let b) = t.output, b == t.id || !isBusTarget(b) { t.output = .automatic }
+            if case .bus(let b) = t.output, b == t.id || !targets.contains(b) { t.output = .automatic }
         }
         for i in tracks.indices { fix(&tracks[i]) }
         for i in buses.indices { fix(&buses[i]) }
