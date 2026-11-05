@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Bottom window bar: flush on the bottom edge, glyphs half the old tile size (2026-11-05, Tyrone)
+
+- Tyrone (2026-11-04): the bar "has a gap between the bar and the bottom of the screen ... that bar must be at the bottom of the screen and the height must be slim". The gap was the iPad's home-indicator safe area. The shell now ignores the bottom container safe area (`RootView`), so the bottom window bar sits flush on the screen's bottom edge (Play Surfaces reach the edge instead when open). The on-screen keyboard inset still applies. `.defersSystemGestures(on: .bottom)`: a tap on the bar is always a tap; going home from the bottom edge takes a second swipe. (Commit 64a798a; its changelog entry was missed then and is added here.)
+- Tyrone (2026-11-05): "now all the bottom row icons are waaaaaay too smalll, i want them half the size they were". The old square tiles were 36 pt tall, so the glyphs are now 18 pt (64a798a had taken them to 13). The Fader and Inspector drawings were redrawn at 18 pt to match.
+- The bar grew only as much as the glyphs need: 32 pt (28 in 64a798a; 46 and 70 before that). Each key's touch area is 48 pt wide and the full bar height, inside the bar.
+- Self-test R GLYPH KEYS checks a bar of 32 pt or less with 18 pt glyphs. Manual check: nothing shows under the bottom bar on an iPad with a home indicator; each window button opens its window on the first tap. Not compiled here (no Xcode).
+
 ## FX rack: resizing shows more rack, never stretches the faces (2026-11-04, Tyrone)
 
 - Tyrone: "Resizing should reveal more rack space or allow scrolling—never stretch the plug-in faces."
