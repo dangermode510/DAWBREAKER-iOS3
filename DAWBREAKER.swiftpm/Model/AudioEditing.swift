@@ -320,10 +320,11 @@ extension Session {
         growSong(to: copies.map(\.endBeats).max() ?? 0)
     }
 
-    /// The length of the region's audio file in song beats at the project tempo.
+    /// The length of the region's audio file in song beats (at the project tempo, or through
+    /// its Follow Tempo map).
     func audioContentBeats(_ r: Region) -> Double? {
-        guard let clipID = r.audioClipID, let b = engine.clips.buffer(for: clipID) else { return nil }
-        return Double(b.frames) / max(engine.sampleRate, 1) * project.tempo / 60
+        guard r.kind == .audio, let clipID = r.audioClipID, let b = engine.clips.buffer(for: clipID) else { return nil }
+        return r.flexMap(projectTempo: project.tempo).beat(atSeconds: Double(b.frames) / max(engine.sampleRate, 1))
     }
 
     /// Stretch tool: the region becomes `newLength` beats long and its audio is time-stretched
@@ -347,7 +348,8 @@ extension Session {
         analyzingClipIDs.insert(clipID)
         flash(String(format: "STRETCHING ×%.2f…", f))
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: 1 / total) }
+            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: 1 / total, mode: original.stretchMode,
+                                                         transients: source.transients) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.analyzingClipIDs.remove(clipID)
@@ -356,11 +358,13 @@ extension Session {
                     self.flash("TIME-STRETCH FAILED"); return
                 }
                 guard self.project.track(trackID)?.region(original.id) != nil else { try? FileManager.default.removeItem(at: destURL); return }
-                let clip = AudioClip(id: newID, name: source.name + String(format: " ×%.2f", total), fileName: fileName,
+                var clip = AudioClip(id: newID, name: source.name + String(format: " ×%.2f", total), fileName: fileName,
                                      sampleRate: info.sampleRate, frames: info.frames, channels: info.channels,
                                      detectedTempo: source.detectedTempo.map { $0 / total }, detectedKey: source.detectedKey,
                                      detectedPitch: source.detectedPitch,
                                      stretchedFrom: source.id)
+                clip.transients = source.transients.map { $0.map { $0 * total } }
+                clip.transientSensitivity = source.transientSensitivity
                 self.edit("Time-stretch region") { p in
                     p.audioClips.append(clip)
                     p.update(trackID) { t in
@@ -371,6 +375,8 @@ extension Session {
                             r.loopLengthBeats = original.loopLengthBeats * f
                             r.fadeInBeats = original.fadeInBeats * f
                             r.fadeOutBeats = original.fadeOutBeats * f
+                            // Follow Tempo: warp markers keep their moments (now `f` further into the new file).
+                            r.warpMarkers = original.warpMarkers.map { WarpMarker(sourceSeconds: $0.sourceSeconds * f, beat: $0.beat * f) }
                         }
                     }
                 }
@@ -538,7 +544,7 @@ extension Session {
 
     /// The loudest sample (0…1, either channel) a region plays, before its gain and fades.
     func audioPeak(of r: Region) -> Float? {
-        guard let clipID = r.audioClipID, let b = engine.clips.buffer(for: clipID), b.frames > 0 else { return nil }
+        guard r.kind == .audio, let b = engine.playBuffer(for: r), b.frames > 0 else { return nil }
         let fpb = engine.sampleRate * 60 / max(project.tempo, 1)
         let start = Int(r.offsetBeats * fpb)
         let count = Int(r.lengthBeats * fpb)

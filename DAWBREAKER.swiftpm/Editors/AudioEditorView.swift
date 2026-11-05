@@ -576,9 +576,10 @@ private struct AELane: View {
         let x0 = max(x(r.startBeats), -4), x1 = min(x(r.endBeats), width + 4)
         return AERegionView(region: r, trackColor: track.color, selected: selected, progress: session.regionProgress(for: r),
                             visibleStart: beat(x0), visibleEnd: beat(x1), pointsPerBeat: ppb, waveZoom: model.waveZoom,
-                            buffer: r.audioClipID.flatMap { session.engine.clips.buffer(for: $0) },
+                            buffer: session.engine.playBuffer(for: r),
                             stereo: (session.project.audioClips.first { $0.id == r.audioClipID }?.channels ?? 2) > 1,
-                            tempo: session.project.tempo, sampleRate: session.engine.sampleRate)
+                            tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
+                            markers: session.sliceMarkerBeats(for: r))
             .frame(width: max(2, x1 - x0), height: height)
             // Right-click / touch-and-hold on the region: Tempo Detect, Pitch Detection, Key
             // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
@@ -853,6 +854,8 @@ private struct AERegionView: View {
     let stereo: Bool
     let tempo: Double
     let sampleRate: Double
+    /// Slice markers (song beats); warped ones are pinned to the grid (Model/FlexTimeEdits.swift).
+    var markers: [(beat: Double, warped: Bool)] = []
 
     private var tint: Color { (region.color ?? trackColor).color }
 
@@ -871,6 +874,11 @@ private struct AERegionView: View {
                 if region.isTakeFolder {
                     Text("⧉ \(region.activeTake + 1)/\(region.takes.count)").font(.system(size: 10, weight: .bold, design: .monospaced))
                         .foregroundStyle(Color.black.opacity(0.75))
+                }
+                if region.followsTempo {
+                    Text("FOLLOW \(Session.tempoText(region.sourceTempo)) \(region.stretchMode.short)")
+                        .font(.system(size: 10, weight: .bold, design: .monospaced)).foregroundStyle(Color.black.opacity(0.75))
+                        .lineLimit(1)
                 }
                 if region.muted { Image(systemName: "speaker.slash.fill").font(.system(size: 9)).foregroundStyle(Color.black.opacity(0.7)) }
             }
@@ -903,6 +911,13 @@ private struct AERegionView: View {
         for c in 0..<channels {
             let mid = chH * (CGFloat(c) + 0.5)
             ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 1)), with: .color(Color.white.opacity(0.18)))
+        }
+        // Slice markers: thin lines, amber where Quantize Slices pinned the hit to the grid.
+        for m in markers {
+            let x = CGFloat((m.beat - visibleStart) * pointsPerBeat)
+            guard x >= 0, x <= size.width else { continue }
+            ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
+                     with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
         }
         var paths = [Path](repeating: Path(), count: channels)
         for col in 0..<columns {

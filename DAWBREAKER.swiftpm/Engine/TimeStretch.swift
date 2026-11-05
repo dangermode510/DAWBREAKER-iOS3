@@ -2,46 +2,51 @@
 import AVFoundation
 import Foundation
 
-// MARK: - Offline time-stretch (Match Track Tempo)
+// MARK: - Offline time-stretch into a new file (Match Track Tempo, the Stretch tool, Quick Sampler)
 //
-// Renders a file through Apple's time-pitch unit (tempo changes, pitch stays) in a private
-// AVAudioEngine in offline manual-rendering mode, into a new WAV. It never touches the live
-// engine or its audio thread: call it on a background queue. The unit's own latency is
-// trimmed off the front so the stretched audio starts where the original did.
+// Reads the file, stretches it with DAWBREAKER's own engine (Engine/StretchEngine.swift: Slice,
+// Monophonic, Polyphonic or Speed, Auto picking from the audio) and writes a 32-bit float WAV
+// at the file's own rate and channel count. It never touches the live engine or its audio
+// thread: call it on a background queue.
 
 enum TimeStretch {
     enum Failure: Error { case unreadable, renderFailed(String) }
 
-    /// `rate` > 1 plays faster (shorter file), < 1 slower. Returns the new file's length.
-    static func render(_ source: URL, to destination: URL, rate: Double,
+    /// `rate` > 1 plays faster (shorter file), < 1 slower. `transients` are the clip's slice
+    /// markers in seconds (nil = found here). Returns the new file's length.
+    static func render(_ source: URL, to destination: URL, rate: Double, mode: StretchMode = .auto, transients: [Double]? = nil,
                        progress: ((Double) -> Void)? = nil) throws -> (frames: Int64, sampleRate: Double, channels: Int) {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: source) } catch { throw Failure.unreadable }
         let format = file.processingFormat
         let sampleRate = format.sampleRate
         let channels = Int(format.channelCount)
-        guard channels > 0, file.length > 0, rate > 0 else { throw Failure.unreadable }
+        guard channels > 0, file.length > 0, rate > 0,
+              let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(file.length)) else { throw Failure.unreadable }
+        do { try file.read(into: input) } catch { throw Failure.unreadable }
+        guard let data = input.floatChannelData else { throw Failure.unreadable }
+        let frames = Int(input.frameLength)
+        let left = UnsafePointer(data[0])
+        let right = UnsafePointer(channels > 1 ? data[1] : data[0])
+        progress?(0.05)
 
-        let engine = AVAudioEngine()
-        let player = AVAudioPlayerNode()
-        let timePitch = AVAudioUnitTimePitch()
-        timePitch.rate = Float(min(max(rate, 1.0 / 32), 32))
-        timePitch.pitch = 0
-        timePitch.overlap = 16          // 3 … 32; higher is smoother on sustained material
-        engine.attach(player)
-        engine.attach(timePitch)
-        engine.connect(player, to: timePitch, format: format)
-        engine.connect(timePitch, to: engine.mainMixerNode, format: format)
-
-        let maxFrames: AVAudioFrameCount = 4096
-        do {
-            try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: maxFrames)
-            try engine.start()
-        } catch { throw Failure.renderFailed(error.localizedDescription) }
-        defer { player.stop(); engine.stop() }
-
-        player.scheduleFile(file, at: nil)
-        player.play()
+        let factor = 1 / min(max(rate, 1.0 / 32), 32)
+        let timeline = StretchTimeline.uniform(sourceLength: frames, factor: factor)
+        var marks = (transients ?? []).map { Int($0 * sampleRate) }
+        if transients == nil {
+            marks = TransientDetector.detect(left: left, right: right, frames: frames, sampleRate: sampleRate)
+        }
+        var algorithm = mode
+        if algorithm == .auto {
+            algorithm = StretchEngine.classify(left: left, right: right, frames: frames, sampleRate: sampleRate, transients: marks)
+        }
+        let n = timeline.targetLength
+        let outL = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        let outR = UnsafeMutablePointer<Float>.allocate(capacity: n)
+        defer { outL.deallocate(); outR.deallocate() }
+        StretchEngine.render(left: left, right: right, frames: frames, sampleRate: sampleRate, timeline: timeline,
+                             mode: algorithm, transients: marks, outLeft: outL, outRight: outR,
+                             progress: { progress?(0.05 + 0.85 * $0) })
 
         let output: AVAudioFile
         do {
@@ -50,45 +55,21 @@ enum TimeStretch {
                 AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false
             ], commonFormat: .pcmFormatFloat32, interleaved: false)
         } catch { throw Failure.renderFailed(error.localizedDescription) }
-
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: engine.manualRenderingFormat, frameCapacity: maxFrames) else {
-            throw Failure.renderFailed("no buffer")
-        }
-        let wanted = Int64((Double(file.length) / rate).rounded())
-        var skip = Int64(((timePitch.latency + player.latency) * sampleRate).rounded())
-        var written: Int64 = 0
-        var stalls = 0
-        while written < wanted {
-            let ask = AVAudioFrameCount(min(Int64(maxFrames), wanted - written + skip))
-            let status: AVAudioEngineManualRenderingStatus
-            do { status = try engine.renderOffline(ask, to: buffer) } catch { throw Failure.renderFailed(error.localizedDescription) }
-            switch status {
-            case .success:
-                stalls = 0
-                var frames = Int64(buffer.frameLength)
-                var start = 0
-                if skip > 0 {
-                    let drop = min(skip, frames)
-                    skip -= drop; frames -= drop; start = Int(drop)
-                }
-                frames = min(frames, wanted - written)
-                guard frames > 0 else { continue }
-                if start > 0, let data = buffer.floatChannelData {
-                    for c in 0..<channels { data[c].update(from: data[c] + start, count: Int(frames)) }
-                }
-                buffer.frameLength = AVAudioFrameCount(frames)
-                do { try output.write(from: buffer) } catch { throw Failure.renderFailed(error.localizedDescription) }
-                written += frames
-                progress?(Double(written) / Double(max(wanted, 1)))
-            case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
-                stalls += 1
-                if stalls > 1000 { throw Failure.renderFailed("render stalled") }
-            case .error:
-                throw Failure.renderFailed("render error")
-            @unknown default:
-                throw Failure.renderFailed("render status \(status.rawValue)")
+        let chunk = 32768
+        guard let block = AVAudioPCMBuffer(pcmFormat: output.processingFormat, frameCapacity: AVAudioFrameCount(chunk)),
+              let out = block.floatChannelData else { throw Failure.renderFailed("no buffer") }
+        var written = 0
+        while written < n {
+            let count = min(chunk, n - written)
+            for c in 0..<channels {
+                // Channels past the second carry the right channel's stretch (the engine works in stereo).
+                out[c].update(from: (c == 0 ? outL : outR) + written, count: count)
             }
+            block.frameLength = AVAudioFrameCount(count)
+            do { try output.write(from: block) } catch { throw Failure.renderFailed(error.localizedDescription) }
+            written += count
+            progress?(0.9 + 0.1 * Double(written) / Double(n))
         }
-        return (written, sampleRate, channels)
+        return (Int64(n), sampleRate, channels)
     }
 }

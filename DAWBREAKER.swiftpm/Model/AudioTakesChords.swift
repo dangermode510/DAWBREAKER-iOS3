@@ -196,7 +196,7 @@ extension Session {
         let fpb = rate * 60 / max(project.tempo, 1)
         var jobs: [(id: UUID, clipID: UUID, offset: Double, samples: [Float])] = []
         for r in parts {
-            guard let clipID = r.audioClipID, let b = engine.clips.buffer(for: clipID), b.frames > 0 else { continue }
+            guard let clipID = r.audioClipID, let b = engine.playBuffer(for: r), b.frames > 0 else { continue }
             // The audio the region plays, as mono, from its content start (loops unrolled).
             let start = Int(r.offsetBeats * fpb), count = Int(r.lengthBeats * fpb)
             var x = [Float](repeating: 0, count: max(0, count))

@@ -6,6 +6,9 @@ import SwiftUI
 // The same items in the Tracks area's region menu and the audio editor's region menu
 // (right-click, two-finger click / tap, or touch-and-hold on an audio region):
 //
+//   Follow Tempo · Fit to Tempo · Stretch Mode ›        FL Studio's clip items: audio locked to the grid
+//   Slicing › Detect Transients / Slice at Transients /  slice markers, chops, warp to the grid
+//             Slice to Grid / Quantize Slices to Grid / Clear …   (Model/FlexTimeEdits.swift)
 //   Tempo Detect · Pitch Detection · Key Detect          what the clip is (labelled on the region)
 //   Match Track Tempo · Track Match · Detect and Match   fit the clip to the project, or the project to it
 //   Stem Separation › All Stems / Vocals + Instrumental / Vocals / Drums / Bass / Guitar /
@@ -21,6 +24,9 @@ struct AudioAnalysisMenuItems: View {
     @EnvironmentObject var session: Session
 
     var body: some View {
+        // FL Studio's audio-clip items first: Follow Tempo, Fit to Tempo, Stretch Mode, Slicing.
+        AudioFlexMenuItems(regionID: regionID, trackID: trackID)
+        Divider()
         Button { session.runClipAction(.tempoDetect, regionID: regionID, trackID: trackID) } label: {
             Label("Tempo Detect", systemImage: "metronome")
         }
@@ -90,5 +96,91 @@ struct StemSeparationMenuItems: View {
         Button { session.separateStems(regionID: regionID, trackID: trackID, choice: .single(.other)) } label: {
             Label("Other Instruments Only", systemImage: "pianokeys")
         }
+    }
+}
+
+/// Follow Tempo, Fit to Tempo, Stretch Mode and Slicing (Model/FlexTimeEdits.swift): the waveform's
+/// right-click menu, FL Studio style, in the Tracks area and the audio editor.
+struct AudioFlexMenuItems: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let regionID: UUID
+    let trackID: UUID
+    @EnvironmentObject var session: Session
+
+    private struct Grid: Hashable { let name: String; let beats: Double }       // beats < 0: one bar
+    private static let sliceGrids = [Grid(name: "1 Bar", beats: -1), Grid(name: "1 Beat", beats: 1),
+                                     Grid(name: "1/8 Note", beats: 0.5), Grid(name: "1/16 Note", beats: 0.25)]
+    private static let quantizeGrids = [Grid(name: "1 Beat", beats: 1), Grid(name: "1/8 Note", beats: 0.5), Grid(name: "1/16 Note", beats: 0.25)]
+
+    var body: some View {
+        let region = session.project.track(trackID)?.region(regionID)
+        let clip = region.flatMap { session.audioClip(for: $0) }
+        let follows = region?.followsTempo == true
+        let flexOn = session.project.settings.flexMode.flexOn
+        let mode = region?.stretchMode ?? .auto
+        Button { session.setFollowTempo(regionID: regionID, trackID: trackID, on: !follows) } label: {
+            if follows {
+                MenuCheckedLabel("Follow Tempo (\(Session.tempoText(region?.sourceTempo ?? 0)))")
+            } else {
+                Label("Follow Tempo", systemImage: "metronome.fill")
+            }
+        }
+        .disabled(!flexOn && !follows)
+        Button { session.fitToTempo(regionID: regionID, trackID: trackID) } label: {
+            Label("Fit to Tempo (\(Session.tempoText(session.project.tempo)))", systemImage: "arrow.left.and.right.square.fill")
+        }
+        .disabled(!flexOn)
+        Menu {
+            ForEach(StretchMode.allCases) { m in
+                Button { session.setStretchMode(regionID: regionID, trackID: trackID, m) } label: {
+                    let title = m == .auto ? autoTitle(region) : m.label
+                    if m == mode { MenuCheckedLabel(title) } else { Label(title, systemImage: m.symbol) }
+                }
+            }
+        } label: { Label("Stretch Mode: \(mode == .auto ? autoTitle(region) : mode.label)", systemImage: mode.symbol) }
+        Menu {
+            Menu {
+                ForEach(TransientDetector.Preset.allCases, id: \.self) { p in
+                    Button { session.detectTransients(regionID: regionID, trackID: trackID, sensitivity: p.sensitivity) } label: {
+                        if let s = clip?.transientSensitivity, abs(s - p.sensitivity) < 1e-6, clip?.transients != nil {
+                            MenuCheckedLabel("\(p.rawValue) Sensitivity")
+                        } else { Text("\(p.rawValue) Sensitivity") }
+                    }
+                }
+            } label: { Label(clip?.transients.map { "Detect Transients (\($0.count))" } ?? "Detect Transients", systemImage: "waveform.badge.magnifyingglass") }
+            Button { session.sliceAtTransients(regionID: regionID, trackID: trackID) } label: {
+                Label("Slice at Transients", systemImage: "scissors")
+            }
+            .disabled(region?.looped == true)
+            Menu {
+                ForEach(Self.sliceGrids, id: \.self) { g in
+                    Button(g.name) {
+                        session.sliceToGrid(regionID: regionID, trackID: trackID, grid: g.beats < 0 ? session.beatsPerBar : g.beats)
+                    }
+                }
+            } label: { Label("Slice to Grid", systemImage: "square.split.1x2") }
+            .disabled(region?.looped == true)
+            Menu {
+                ForEach(Self.quantizeGrids, id: \.self) { g in
+                    Button(g.name) { session.quantizeSlices(regionID: regionID, trackID: trackID, grid: g.beats) }
+                }
+            } label: { Label("Quantize Slices to Grid", systemImage: "squareshape.split.3x3") }
+            .disabled(!flexOn)
+            Divider()
+            Button { session.clearWarpMarkers(regionID: regionID, trackID: trackID) } label: {
+                Label("Clear Warp Markers", systemImage: "xmark.circle")
+            }
+            .disabled(region?.warpMarkers.isEmpty != false)
+            Button { session.clearSliceMarkers(regionID: regionID, trackID: trackID) } label: {
+                Label("Clear Slice Markers", systemImage: "xmark")
+            }
+            .disabled(clip?.transients == nil)
+        } label: { Label("Slicing", systemImage: "square.split.diagonal.2x2") }
+    }
+
+    /// "Auto (Slice)" once Auto has chosen for this clip.
+    private func autoTitle(_ region: Region?) -> String {
+        guard let region, let chosen = session.autoStretchChoice(for: region) else { return StretchMode.auto.label }
+        return "Auto (\(chosen.label))"
     }
 }

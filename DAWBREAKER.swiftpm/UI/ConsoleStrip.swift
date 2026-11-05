@@ -315,7 +315,7 @@ struct ClipTile: View {
                             }
                         } else {
                             // Audio: a waveform silhouette from the clip buffer when loaded.
-                            if let id = r.audioClipID, let buf = session.engine.clips.buffer(for: id), buf.frames > 0 {
+                            if r.kind == .audio, let buf = session.engine.playBuffer(for: r), buf.frames > 0 {
                                 let cols = Int(size.width)
                                 let step = max(1, buf.frames / max(cols, 1))
                                 var path = Path()

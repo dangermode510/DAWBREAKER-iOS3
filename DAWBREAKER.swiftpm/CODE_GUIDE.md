@@ -23,7 +23,11 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block; ports switched off in Settings, articulation remote keys, clock messages to the follower. |
 | `Engine/AudioAnalysis.swift` | Pitch (YIN, plus a clip's main note for Pitch Detection), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
 | `Engine/LiveInputAnalyzer.swift` | Live note / cents / tempo of the incoming audio: input-callback tap → background queue → Inspector readout. |
-| `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file, for Match Track Tempo. |
+| `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file with the stretch engine, for Match Track Tempo, the audio editor's Stretch tool and Quick Sampler. |
+| `Engine/TransientDetector.swift` | Transient detection (spectral flux, adaptive median threshold, attack-exact markers): the slice markers. Pure Swift. |
+| `Engine/StretchEngine.swift` | The time-stretch engine over a `StretchTimeline` (output ↔ source frames): Slice (Rhythmic), Monophonic (TD-PSOLA), Polyphonic (phase vocoder, identity phase locking, transient phase reset), Speed (varispeed), Auto (`classify`). Pure Swift; `tools/flex/check.sh` runs it on Linux. |
+| `Engine/FlexCache.swift` | Follow Tempo's render cache: each following region's stretch rendered once on a background queue into a ClipBuffer the audio thread plays like any clip; stale renders cancelled. |
+| `Model/FlexTime.swift`, `Model/FlexTimeEdits.swift` | Follow Tempo: a region's beats ↔ its file's seconds (`FlexTimeMap`, warp markers, Quantize); the region menu's Follow Tempo, Fit to Tempo, Stretch Mode, Detect Transients, Slice at Transients / to Grid, Quantize Slices, Clear items. |
 | `Engine/NeuralNotes.swift`, `Resources/AIModels/` | AI note detection: Spotify's Basic Pitch model (Core ML, Neural Engine), compiled on first use; Extract Notes and Pitch Detection use it, with the DSP versions as fallback. Settings › App › AI Models. |
 | `Engine/AIModels.swift` | On-device AI models: rebuilds a bundled model's .mlpackage, compiles it once, loads it (`AIModelLoader`). |
 | `Engine/StemSeparatorAI.swift`, `tools/demucs/` | AI Stem Separation: Meta's HTDemucs 6-stem in Core ML; STFT / iSTFT / segmenting in Swift (checked against Demucs in `tools/demucs/mirror.py`); falls back to `StemSeparator`. |
@@ -31,7 +35,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/StemSeparator.swift` | Vocals / drums / bass / guitar / other split, streamed to one WAV per chosen output (a stem, or a sum such as Instrumental). |
 | `Model/AudioExtraction.swift` | Region menu › Audio: runs those in the background, places the new tracks, shows progress. |
 | `Model/ClipAnalysis.swift` | Region menu: Tempo Detect, Pitch Detection, Key Detect, Match Track Tempo, Track Match, Detect and Match; the progress state the clip's bar shows (`regionProgress`). |
-| `UI/AudioAnalysisMenu.swift` | The audio region menu items (Tracks area and audio editor): the detectors, tempo matching, Stem Separation's choices, MIDI Extraction. |
+| `UI/AudioAnalysisMenu.swift` | The audio region menu items (Tracks area and audio editor, right-click / two-finger tap / touch-and-hold on the waveform): Follow Tempo, Fit to Tempo, Stretch Mode, Slicing (`AudioFlexMenuItems`), the detectors, tempo matching, Stem Separation's choices, MIDI Extraction. |
 | `UI/ClipProgressBar.swift` | The progress bar drawn inside a region while one of those jobs runs. |
 | `Model/RegionSelection.swift` | Tracks area drag-select (the Pointer's rubber band) and the multi-region edits it enables: group move / ⌥-copy / trim, Cut / Copy / Paste / Delete of the selection. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
@@ -75,6 +79,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/TrackRouting.swift`, `UI/TrackRoutingMenu.swift` | The Fader window's routing menu (Logic's channel strip Options): Output (Stereo Output / Bus n / none), Pan Options (Balance / Stereo Pan), Sub Master Fader; the engine's routing table over tracks and auxes (`Project.signalRouting()`), loops broken. |
 | `Model/SelectionLinks.swift` | Select Regions on Track Selection, Select Track on Region Selection, the editor's track. |
 | `Tests/SettingsSelfTest.swift` | One self-test per setting that changes behaviour. |
+| `Tests/FlexSelfTest.swift`, `Tests/FlexSessionSelfTest.swift` | Transients, the four stretch algorithms (pitch, level, hit places, stereo), the Follow Tempo map (also on Linux), and the region-menu flex edits through a Session. |
 | `Tests/PerformanceSelfTest.swift` | The 100-track performance pass: every shortcut (region runs, fader / pan block, silent channels, ID lookups, cached MIDI plans, once-per-tick meters, the clock's boxes) checked against the long way it replaced. |
 
 ## The rules that keep it fast and honest

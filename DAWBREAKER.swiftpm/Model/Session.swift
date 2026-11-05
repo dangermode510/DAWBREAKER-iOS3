@@ -483,6 +483,8 @@ final class Session: ObservableObject {
     /// Region menu analysis running on a clip (Tempo Detect, Pitch Detection, Key Detect,
     /// Match Track Tempo…): its name and how far it is (UI/ClipProgressBar.swift).
     @Published var clipJobs: [UUID: ClipJob] = [:]
+    /// Follow Tempo stretches rendering, by clip: how far (0 … 1). Model/FlexTimeEdits.swift.
+    @Published var flexProgress: [UUID: Double] = [:]
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     /// The Tracks toolbar's mode. Loop / Split / Text hand the pointer back from a pie tool, so
@@ -619,6 +621,16 @@ final class Session: ObservableObject {
         }
         engine.pluginParameterReadout = { [weak self] instance, name, value in
             self?.readoutForPluginFace(instance: instance, name: name, value: value)
+        }
+        // Follow Tempo: a stretch finished rendering; play it (no undo step) and redraw its waveform.
+        engine.flex.onReady = { [weak self] in
+            guard let self, !self.engine.offlineRenderActive else { return }
+            self.engine.apply(self.project)
+            self.structureVersion += 1
+        }
+        engine.flex.onProgress = { [weak self] clipID, fraction in
+            guard let self else { return }
+            if let fraction { self.flexProgress[clipID] = fraction } else { self.flexProgress[clipID] = nil }
         }
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
@@ -2807,7 +2819,22 @@ final class Session: ObservableObject {
         var start = original.startBeats, end = original.endBeats
         if let l = leftEdgeTo { start = min(snapBeat(l), end - Region.minimumLengthBeats) }
         if let r = rightEdgeTo { end = max(snapBeat(r), start + Region.minimumLengthBeats) }
-        let new = original.stretched(toStart: max(0, start), end: end)
+        var new = original.stretched(toStart: max(0, start), end: end)
+        if original.kind == .audio {
+            // Flex Time: the audio fills the new length, pitch kept. Done through Follow Tempo
+            // (Model/FlexTimeEdits.swift): its own tempo scales with the length, no new file.
+            guard project.settings.flexMode.flexOn else {
+                if commit { flash("FLEX IS OFF — TURN IT ON IN SETTINGS › PROJECT › FLEX") }
+                return
+            }
+            let f = (end - max(0, start)) / max(original.lengthBeats, 1e-9)
+            new = original
+            new.rescaleContent(by: f)
+            new.startBeats = max(0, start)
+            new.lengthBeats = end - max(0, start)
+            new.sourceTempo = (original.followsTempo ? original.sourceTempo : project.tempo) * f
+            new.followTempo = true
+        }
         if commit { edit("Stretch region") { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
         else { liveEdit { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
         growSong(to: new.endBeats)

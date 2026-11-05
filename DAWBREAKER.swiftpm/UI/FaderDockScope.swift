@@ -72,7 +72,7 @@ struct DockScopeView: View {
         let sources = DockScope.sources(in: session.project, selectedRegionID: session.selectedRegionID, channelID: channelID)
         let items: [Item] = sources.map { s in
             let tint = AppSettings.shared.regionColor == .asTrackColor ? s.track.color.color : (s.region.color ?? s.track.color).color
-            let buffer = s.region.kind == .audio ? s.region.audioClipID.flatMap { session.engine.clips.buffer(for: $0) } : nil
+            let buffer = s.region.kind == .audio ? session.engine.playBuffer(for: s.region) : nil
             return Item(region: s.region, buffer: buffer, color: tint.lighter(0.45))
         }
         let beat = max(0, clock.transport.positionBeats)

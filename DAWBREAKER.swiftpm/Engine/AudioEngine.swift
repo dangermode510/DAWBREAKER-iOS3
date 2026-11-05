@@ -107,6 +107,34 @@ final class AudioEngine {
     let hostClock = HostClockBox()
     /// Imported audio, decoded at the engine's rate (main thread loads; snapshots hold buffers).
     let clips = AudioClipStore()
+    /// Follow Tempo's stretched clips (Engine/FlexCache.swift).
+    let flex = FlexCache()
+    /// Main thread: the buffer each audio region played in the last snapshot (stretched when it
+    /// follows the tempo), so its waveform is drawn from what is heard.
+    private(set) var regionPlayBuffers: [UUID: ClipBuffer] = [:]
+    private var nextRegionPlayBuffers: [UUID: ClipBuffer] = [:]
+
+    /// The samples a region plays: its stretch when ready, else its clip.
+    func playBuffer(for region: Region) -> ClipBuffer? {
+        if let b = regionPlayBuffers[region.id] { return b }
+        return region.audioClipID.flatMap { clips.buffer(for: $0) }
+    }
+
+    /// Main thread, while a snapshot is built: the buffer an audio region plays. A region that
+    /// follows the tempo gets its stretch from the cache (rendering it if needed; the clip
+    /// itself plays meanwhile).
+    private func regionBuffer(_ region: Region, project: Project) -> ClipBuffer? {
+        guard let clipID = region.audioClipID, let raw = clips.buffer(for: clipID) else { return nil }
+        guard region.kind == .audio, region.followTempo, region.sourceTempo > 0, project.settings.flexMode.flexOn,
+              let clip = project.audioClips.first(where: { $0.id == clipID }) else { return raw }
+        let map = FlexTimeMap(sourceTempo: region.sourceTempo, markers: region.warpMarkers)
+        let timeline = map.timeline(sourceFrames: raw.frames, sampleRate: sampleRate, projectTempo: project.tempo)
+        if timeline.isIdentity && region.stretchMode != .varispeed { return raw }
+        let key = FlexKey(clipID: clipID, mode: region.stretchMode, sampleRate: sampleRate, projectTempo: project.tempo,
+                          sourceTempo: map.sourceTempo, markers: map.markers, transients: clip.transients)
+        let marks = (clip.transients ?? []).map { Int($0 * sampleRate) }
+        return flex.buffer(for: key, source: raw, timeline: timeline, transientFrames: marks) ?? raw
+    }
     var audioFolder: URL?
     /// One MIDI player per MIDI track (keyed by track ID), made on the main thread by `apply`
     /// and carried from snapshot to snapshot.
@@ -613,8 +641,18 @@ final class AudioEngine {
     /// Main thread: each MIDI track's last plan and the regions it was built from.
     private var midiPlanCache: [UUID: (regions: [Region], plan: MidiPlan)] = [:]
 
+    /// The project the last snapshot was built from (Follow Tempo re-applies it when a stretch lands mid-render).
+    private(set) var lastAppliedProject: Project?
+
     private func applyInternal(_ project: Project, rebuildingAll: Bool) {
+        lastAppliedProject = project
         if let audioFolder { clips.load(project.audioClips, folder: audioFolder, sampleRate: sampleRate) }
+        flex.beginApply()
+        nextRegionPlayBuffers.removeAll(keepingCapacity: true)
+        defer {
+            flex.endApply()
+            regionPlayBuffers = nextRegionPlayBuffers
+        }
         let old = rebuildingAll ? nil : uiSnapshot
         let maxFrames = AudioEngine.maximumFrames
         var liveInstances = Set<UUID>()
@@ -810,8 +848,9 @@ final class AudioEngine {
                                         startBeats: 0, offsetBeats: 0, lengthBeats: lengthBeats, fadeInFrames: 0, fadeOutFrames: 0)
             }
             for region in track.regions.sorted(by: { $0.startBeats < $1.startBeats }) where !region.muted {
-                let buffer = region.audioClipID.flatMap { clips.buffer(for: $0) }
+                let buffer = region.kind == .audio ? regionBuffer(region, project: project) : nil
                 if region.kind == .audio && buffer == nil { continue }
+                if let buffer { nextRegionPlayBuffers[region.id] = buffer }
                 plays.append(RegionPlay(
                     startFrames: Int64(region.startBeats * framesPerBeat),
                     endFrames: Int64(region.endBeats * framesPerBeat),
@@ -822,6 +861,11 @@ final class AudioEngine {
                     contentFrames: Int64(buffer?.frames ?? 0),
                     startBeats: region.startBeats, offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats,
                     fadeInFrames: Int64(region.fadeInBeats * framesPerBeat), fadeOutFrames: Int64(region.fadeOutBeats * framesPerBeat)))
+            }
+
+            // Muted audio regions keep their stretch ready (and drawn) for when they come back.
+            for region in track.regions where region.muted && region.kind == .audio {
+                if let buffer = regionBuffer(region, project: project) { nextRegionPlayBuffers[region.id] = buffer }
             }
 
             var player: MidiTrackPlayer? = nil
@@ -1237,6 +1281,30 @@ final class AudioEngine {
         offlineRenderActive = true
         avEngine.pause()
         if let renderProject { apply(renderProject) }
+        // Follow Tempo stretches still rendering: wait for them, so the render hears the audio
+        // on the grid, not the unstretched clip (Engine/FlexCache.swift).
+        waitForFlex { [weak self] in
+            self?.runOfflineBody(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
+                                 restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
+                                 progress: progress, completion: completion)
+        }
+    }
+
+    /// Main thread: runs `body` once no Follow Tempo stretch is rendering, after re-applying the
+    /// project so the snapshot holds the finished stretches.
+    private func waitForFlex(_ body: @escaping () -> Void) {
+        guard flex.isRendering else { body(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            if self.flex.isRendering { self.waitForFlex(body); return }
+            if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
+            body()
+        }
+    }
+
+    private func runOfflineBody(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+                                restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
+                                progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         enqueue(.stop); enqueue(.locate(beats: fromBeat)); enqueue(.play)
 
         let finish: (Bool) -> Void = { [weak self] ok in

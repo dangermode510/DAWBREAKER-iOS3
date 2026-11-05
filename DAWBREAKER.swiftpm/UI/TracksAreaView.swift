@@ -116,7 +116,7 @@ struct TracksAreaView: View {
                 }.buttonStyle(.plain)
                 iconKey("arrow.triangle.2.circlepath", lit: session.trackTool == .loop) { session.trackTool = .loop }
                 iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
-                iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.flash("STRETCH (FLEX TIME) — NOT BUILT YET (MILESTONE 4)") }
+                iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
             }
             iconKey("textformat", lit: session.trackTool == .text) { session.trackTool = .text }
             Menu {
@@ -207,7 +207,7 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, name: "Trim") { session.trackTool = .pointer }
                 AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, name: "Loop") { session.trackTool = .loop }
                 AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, name: "Scissors") { session.trackTool = .split }
-                AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, name: "Stretch") { session.flash("STRETCH (FLEX TIME) — NOT BUILT YET (MILESTONE 4)") }
+                AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, name: "Stretch") { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
                 AltIconKey(icon: "textformat", lit: session.trackTool == .text, width: k, height: 40, name: "Text") { session.trackTool = .text }
             }
             AltRule()
@@ -1477,8 +1477,9 @@ private struct RegionView: View {
     }
 
     @ViewBuilder private func content(height: CGFloat) -> some View {
-        if region.kind == .audio, let clipID = region.audioClipID, let buffer = session.engine.clips.buffer(for: clipID) {
-            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45))
+        if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
+            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
+                               markers: session.sliceMarkerBeats(for: region))
         } else if region.kind == .midi {
             MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55))
         }
@@ -1542,8 +1543,9 @@ private struct RegionView: View {
                         case .loop:
                             dragMode = .loop
                         default:
-                            // Start / end grabbers: resize; with ⌥ a MIDI clip's notes stretch to fit.
-                            let stretch = session.optionHeld && region.kind == .midi
+                            // Start / end grabbers: resize; with ⌥ (or the Stretch tool) a MIDI clip's notes
+                            // stretch to fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
+                            let stretch = session.optionHeld || session.trackTool == .stretch
                             switch RegionEdge.hit(x: Double(start.x), width: Double(w)) {
                             case .start: dragMode = stretch ? .stretchLeft : .trimLeft
                             case .end: dragMode = stretch ? .stretchRight : .trimRight
@@ -1661,9 +1663,20 @@ private struct RegionWaveformView: View {
     let tempo: Double
     let sampleRate: Double
     let color: Color
+    /// Slice markers (song beats); warped ones are pinned to the grid (Model/FlexTimeEdits.swift).
+    var markers: [(beat: Double, warped: Bool)] = []
 
     var body: some View {
         Canvas { context, size in
+            // Slice markers under the waveform: thin lines, amber where Quantize pinned a hit to the grid.
+            if region.lengthBeats > 0 {
+                for m in markers {
+                    let x = CGFloat((m.beat - region.startBeats) / region.lengthBeats) * size.width
+                    guard x > 0, x < size.width else { continue }
+                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
+                                 with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
+                }
+            }
             let peaks = buffer.peaks
             guard !peaks.isEmpty, size.width > 0 else { return }
             // The clip's length in beats at the song tempo (the buffer is at the engine's rate).

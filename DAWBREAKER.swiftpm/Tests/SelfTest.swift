@@ -27,6 +27,10 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Follow Tempo (right-click / two-finger tap an audio waveform, Tracks area and audio editor): turn Follow Tempo on for a drum loop, change the BPM while playing; after the FOLLOW TEMPO bar fills, the hits stay on the grid lines and the pitch is unchanged; Fit to Tempo on a loop at another tempo stretches it to the project and the region tag reads FOLLOW <tempo> <mode>",
+        "Stretch Mode: the same loop in Slice, Monophonic, Polyphonic and Speed at 70 % and 140 % of its tempo; Slice keeps every hit crisp, Monophonic suits a bass / vocal, Polyphonic a pad or full mix without phasiness, Speed changes the pitch like tape; Auto names its choice (Auto (Slice))",
+        "Slicing: Detect Transients (Low / Medium / High) draws white lines at the hits; Slice at Transients and Slice to Grid cut the region into pieces that play exactly as before; Quantize Slices to Grid turns the lines amber and the hits land on the grid; Clear Warp / Slice Markers remove them; every step undoes",
+        "Stretch tool (Tracks toolbar) or ⌥-drag of an audio region's edge: the audio fills the new length, pitch kept; a Bounce / Freeze right after a tempo change waits for the stretch and renders it on the grid",
         "Settings window: tap the wrench; the window opens over the workspace with App Settings / Project Settings at the top and ✕ at the right; every sidebar page opens, scrolls and lines up (no clipped or overlapping rows); tapping outside, ✕, Esc and ⌘W close it; every menu in it opens over the window",
         "Settings › Project › Metronome: switch Division on (16ths click), turn Bar off (downbeat clicks as a beat), change a Note (pitch) and Velocity (level), Tone and Volume while playing; with an interface of 4+ outputs pick Output 3-4 and the click moves there while the mix stays on 1-2",
         "Settings › Project › Tuning: Tune +50 ct while a MIDI track plays the preview voice, MS26 and an AUv3 synth; all go sharp together; Just Intonation changes the preview voice's thirds only",
@@ -366,6 +370,7 @@ enum SelfTest {
         redClipPanelRegressions(check)
         sessionRegressions(check)
         analysisRegressions(check)
+        flexRegressions(check)
         prismEQRegressions(check)
         effectHardwareRegressions(check)
         audioEditorRegressions(check)

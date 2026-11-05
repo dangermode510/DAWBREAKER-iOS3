@@ -19,7 +19,7 @@ import Foundation
 // Settings › Project › Flex decides what happens to audio as it is imported or dropped in:
 //   Flex Off                      no time-stretching (Match Track Tempo is unavailable).
 //   Flex On, Smart Tempo Off      audio stays as it is; Match Track Tempo on request.
-//   Flex On, Smart Tempo On       new audio is analysed and matched to the project tempo.
+//   Flex On, Smart Tempo On       new audio is analysed and follows the project tempo (Follow Tempo).
 //   … + Align Bars                then its start is put on the nearest bar.
 //   … + Align Bars and Beats      its start is first trimmed to the first downbeat (first strong
 //                                 onset), so that downbeat lands on the bar.
@@ -54,6 +54,7 @@ extension Session {
         guard region.kind == .audio, let id = region.audioClipID else { return nil }
         if let job = clipJobs[id] { return RegionProgress(title: job.title, fraction: job.fraction) }
         if analyzingClipIDs.contains(id) { return RegionProgress(title: "ANALYSING", fraction: nil) }
+        if region.followTempo, let f = flexProgress[id] { return RegionProgress(title: "FOLLOW TEMPO", fraction: f) }
         return nil
     }
 
@@ -84,6 +85,11 @@ extension Session {
         if let k = clip.detectedKey { parts.append(k.label) }
         if let t = clip.detectedTempo { parts.append(Session.tempoText(t)) }
         if let p = clip.detectedPitch { parts.append(p.label) }
+        // Follow Tempo: the audio's own tempo and how it is stretched ("FOLLOW 98 BPM SLICE").
+        if region.followsTempo {
+            let mode = region.stretchMode == .auto ? (autoStretchChoice(for: region) ?? .auto) : region.stretchMode
+            parts.append("FOLLOW \(Session.tempoText(region.sourceTempo)) \(mode.short)" + (region.warpMarkers.isEmpty ? "" : " · \(region.warpMarkers.count) WARPS"))
+        }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -124,7 +130,7 @@ extension Session {
 
     /// Uses what the clip already knows; analyses the rest on a background queue. `done` runs
     /// on the main thread.
-    private func detect(_ clip: AudioClip, title: String = "ANALYSING", tempo: Bool, key: Bool, pitch: Bool = false,
+    func detect(_ clip: AudioClip, title: String = "ANALYSING", tempo: Bool, key: Bool, pitch: Bool = false,
                         done: @escaping (Double?, MusicalKey?, DetectedPitch?) -> Void) {
         let needTempo = tempo && clip.detectedTempo == nil
         let needKey = key && clip.detectedKey == nil
@@ -244,6 +250,8 @@ extension Session {
             let f = t / max(old, 1)
             p.update(trackID) { track in
                 track.update(region: regionID) { r in
+                    // A region that follows the tempo is measured in its own beats: it stays as it is.
+                    guard !r.followsTempo else { return }
                     r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
                     r.offsetBeats *= f
                     r.fadeInBeats *= f
@@ -277,6 +285,8 @@ extension Session {
             return
         }
         let rate = target / src
+        let mode = project.track(trackID)?.region(regionID)?.stretchMode ?? .auto
+        let transients = original.transients
         let newID = UUID()
         let fileName = "\(newID.uuidString).wav"
         let sourceURL = store.audioFolder.appendingPathComponent(original.fileName)
@@ -292,7 +302,7 @@ extension Session {
             DispatchQueue.main.async { self?.setClipJob(clipID, fraction: fraction) }
         }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: rate, progress: report) }
+            let result = Result { try TimeStretch.render(sourceURL, to: destURL, rate: rate, mode: mode, transients: transients, progress: report) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.analyzingClipIDs.remove(clipID)
@@ -304,11 +314,14 @@ extension Session {
                 guard self.project.track(trackID)?.region(regionID) != nil else {
                     try? FileManager.default.removeItem(at: destURL); return       // region gone meanwhile
                 }
-                let stretched = AudioClip(id: newID, name: "\(original.name) @\(Self.tempoText(target))", fileName: fileName,
+                var stretched = AudioClip(id: newID, name: "\(original.name) @\(Self.tempoText(target))", fileName: fileName,
                                           sampleRate: info.sampleRate, frames: info.frames, channels: info.channels,
                                           detectedTempo: target, detectedKey: original.detectedKey ?? current.detectedKey,
                                           detectedPitch: original.detectedPitch ?? current.detectedPitch,
                                           stretchedFrom: original.id)
+                // The slice markers move with the audio.
+                stretched.transients = original.transients.map { $0.map { $0 / rate } }
+                stretched.transientSensitivity = original.transientSensitivity
                 // The region keeps its place and covers the same music: scale it by new length / old length.
                 let f = stretched.seconds / max(current.seconds, 1e-6)
                 self.edit(ClipAction.matchTrackTempo.rawValue) { p in
@@ -317,10 +330,17 @@ extension Session {
                     p.update(trackID) { track in
                         track.update(region: regionID) { r in
                             r.audioClipID = newID
-                            r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
-                            r.offsetBeats *= f
-                            r.fadeInBeats *= f
-                            r.fadeOutBeats *= f
+                            if r.followsTempo {
+                                // Follow Tempo: its beats become beats of the new file's tempo.
+                                r.rescaleContent(by: f * target / r.sourceTempo)
+                                r.sourceTempo = target
+                                r.warpMarkers = r.warpMarkers.map { WarpMarker(sourceSeconds: $0.sourceSeconds * f, beat: $0.beat) }
+                            } else {
+                                r.lengthBeats = max(Region.minimumLengthBeats, r.lengthBeats * f)
+                                r.offsetBeats *= f
+                                r.fadeInBeats *= f
+                                r.fadeOutBeats *= f
+                            }
                         }
                     }
                 }
@@ -351,17 +371,17 @@ extension Session {
         }
     }
 
-    /// Smart Tempo: detect the clip's tempo and stretch it to the project's; then (Align Bars)
-    /// put the region's start on the nearest bar.
+    /// Smart Tempo: detect the clip's tempo and make the region follow the project tempo from it
+    /// (stretched now and at every later BPM); then (Align Bars) put its start on the nearest bar.
     private func smartTempo(regionID: UUID, trackID: UUID, alignBars: Bool) {
         guard let region = project.track(trackID)?.region(regionID), let clip = audioClip(for: region) else { return }
         detect(clip, tempo: true, key: false) { [weak self] tempo, _, _ in
             guard let self else { return }
             guard let tempo else { self.flash("SMART TEMPO: NO CLEAR TEMPO IN \(clip.name.uppercased())"); return }
-            self.matchTrackTempo(sourceTempo: tempo, clipID: clip.id, regionID: regionID, trackID: trackID) { [weak self] in
-                guard alignBars else { return }
-                self?.alignToBar(regionID: regionID, trackID: trackID)
-            }
+            // Follow Tempo from the detected tempo: stretched to the project now, and locked to
+            // the grid through later tempo changes (Model/FlexTimeEdits.swift).
+            self.fit(regionID: regionID, trackID: trackID, clipID: clip.id, detected: tempo)
+            if alignBars { self.alignToBar(regionID: regionID, trackID: trackID) }
         }
     }
 

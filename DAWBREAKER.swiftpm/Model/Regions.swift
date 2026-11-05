@@ -109,6 +109,15 @@ struct Region: Codable, Equatable, Identifiable {
     /// Step Sequencer SWING, 0 … 1 = BreakBoss's 50 … 72 %: how late the odd steps' notes sit
     /// (Model/StepSequencer.swift). The notes themselves carry it; this is the knob's position.
     var stepSwing: Double = 0
+    /// Follow Tempo (audio, Model/FlexTime.swift): the region's beats are beats of the audio's own
+    /// tempo `sourceTempo`, and the engine stretches it so they stay on the grid at any BPM.
+    var followTempo = false
+    /// The audio's own tempo while Follow Tempo is on (0 = not set).
+    var sourceTempo: Double = 0
+    /// How the audio is stretched (pitch kept unless Speed): Auto, Slice, Monophonic, Polyphonic, Speed.
+    var stretchMode: StretchMode = .auto
+    /// Quantize Slices to Grid: moments of the file pinned to content beats (Follow Tempo only).
+    var warpMarkers: [WarpMarker] = []
 
     var endBeats: Double { startBeats + lengthBeats }
 
@@ -218,6 +227,10 @@ struct AudioClip: Codable, Equatable, Identifiable {
     var detectedPitch: DetectedPitch? = nil
     /// Match Track Tempo: the clip this one was time-stretched from.
     var stretchedFrom: UUID? = nil
+    /// Detect Transients: the slice markers, in seconds of the file (nil until detected).
+    var transients: [Double]? = nil
+    /// The Sensitivity they were found with (0 … 1).
+    var transientSensitivity: Double? = nil
 
     var seconds: Double { Double(frames) / max(sampleRate, 1) }
     func lengthBeats(tempo: Double) -> Double { seconds * tempo / 60 }
@@ -277,5 +290,9 @@ extension Region {
         activeTake = try c.decodeIfPresent(Int.self, forKey: .activeTake) ?? 0
         chords = try c.decodeIfPresent([ChordMark].self, forKey: .chords) ?? []
         stepSwing = try c.decodeIfPresent(Double.self, forKey: .stepSwing) ?? 0
+        followTempo = try c.decodeIfPresent(Bool.self, forKey: .followTempo) ?? false
+        sourceTempo = try c.decodeIfPresent(Double.self, forKey: .sourceTempo) ?? 0
+        stretchMode = try c.decodeIfPresent(StretchMode.self, forKey: .stretchMode) ?? .auto
+        warpMarkers = try c.decodeIfPresent([WarpMarker].self, forKey: .warpMarkers) ?? []
     }
 }
