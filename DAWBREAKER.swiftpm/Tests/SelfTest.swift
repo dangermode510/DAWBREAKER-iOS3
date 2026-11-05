@@ -1049,6 +1049,33 @@ enum SelfTest {
               "R DRAG-SELECT: Delete must remove every selected region and nothing else")
         s.edit("Self-test drag-select cleanup") { p in p.tracks.removeAll { $0.id == ga.id || $0.id == gb.id } }
 
+        // X (and every window key): one press is one toggle, however many paths it arrives by and
+        // however long the main thread was busy opening the mixer in between.
+        do {
+            var g = KeyPressGate()
+            // First press ever: the key command wins, the GameController copy 0.4 s later (mixer
+            // still building) is the same press… but the GameController is the truth from now on.
+            let first = g.allow("Mixer", source: .keyCommand, now: 10, gameControllerCanSee: true, repeats: false)
+            let lateCopy = g.allow("Mixer", source: .gameController, now: 10.4, gameControllerCanSee: true, repeats: false)
+            // From then on: the GameController fires, a key command for the same press (even 0.6 s
+            // late) and UIKit's key repeat while X is held do nothing.
+            let second = g.allow("Mixer", source: .gameController, now: 12, gameControllerCanSee: true, repeats: false)
+            let dup = g.allow("Mixer", source: .keyCommand, now: 12.6, gameControllerCanSee: true, repeats: false)
+            let held = g.allow("Mixer", source: .keyCommand, now: 13.1, gameControllerCanSee: true, repeats: false)
+            // Arrows still repeat through UIKit while held, but not as a copy of the press itself.
+            let arrow = g.allow("Forward 1 bar", source: .gameController, now: 20, gameControllerCanSee: true, repeats: true)
+            let arrowCopy = g.allow("Forward 1 bar", source: .keyCommand, now: 20.05, gameControllerCanSee: true, repeats: true)
+            let arrowRepeat = g.allow("Forward 1 bar", source: .keyCommand, now: 20.5, gameControllerCanSee: true, repeats: true)
+            check(first && !lateCopy && second && !dup && !held && arrow && !arrowCopy && arrowRepeat,
+                  "R KEYS: X must toggle the mixer once per press, never open-then-close")
+            var u = KeyPressGate()      // no GameController keyboard: the time rule
+            check(u.allow("Mixer", source: .keyCommand, now: 1, gameControllerCanSee: true, repeats: false)
+                  && !u.allow("Mixer", source: .press, now: 1.3, gameControllerCanSee: true, repeats: false)
+                  && !u.allow("Mixer", source: .keyCommand, now: 1.2, gameControllerCanSee: true, repeats: false)
+                  && u.allow("Mixer", source: .keyCommand, now: 2, gameControllerCanSee: true, repeats: false),
+                  "R KEYS: without the GameController keyboard, one press must still toggle once")
+        }
+
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()
         s.togglePlay()

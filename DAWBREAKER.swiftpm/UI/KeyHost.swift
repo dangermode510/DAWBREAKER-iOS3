@@ -136,15 +136,13 @@ struct KeyHost: UIViewRepresentable {
         }
 
         /// One key press can arrive up to three ways (UIKit key command, the raw press, and the
-        /// GameController keyboard). The first one wins; the same shortcut from a different
-        /// path within 150 ms is the same press and is dropped, so X never opens-then-closes.
-        /// Repeats from the same path (holding an arrow key) still go through.
+        /// GameController keyboard); `KeyPressGate` lets exactly one of them through.
         enum Source { case keyCommand, press, gameController }
-        private var last: (name: String, source: Source, time: TimeInterval)?
+        private var gate = KeyPressGate()
         private func fireOnce(_ s: Shortcut, source: Source) {
-            let now = ProcessInfo.processInfo.systemUptime
-            if let last, last.name == s.name, last.source != source, now - last.time < 0.15 { return }
-            last = (s.name, source, now)
+            let mappable = KeyHost.input(for: s.key).map { KeyHost.gcInputs.contains($0.lowercased()) } ?? false
+            guard gate.allow(s.name, source: source, now: ProcessInfo.processInfo.systemUptime,
+                             gameControllerCanSee: mappable, repeats: KeyHost.repeatable(s)) else { return }
             perform?(s)
         }
 
@@ -170,6 +168,7 @@ struct KeyHost: UIViewRepresentable {
             guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
             input.keyChangedHandler = { [weak self] keyboard, _, keyCode, pressed in
                 guard let self else { return }
+                DispatchQueue.main.async { self.gate.gameControllerSeen = true }
                 // ⌘ / ⌥ held: the tool bubble and Option-drag copy (Session.setCmdHeld).
                 if keyCode == .leftGUI || keyCode == .rightGUI {
                     let held = pressed || keyboard.button(forKeyCode: keyCode == .leftGUI ? .rightGUI : .leftGUI)?.isPressed == true
@@ -308,6 +307,17 @@ struct KeyHost: UIViewRepresentable {
         return m
     }()
 
+    /// Every input string the GameController keyboard can produce.
+    static let gcInputs: Set<String> = Set(gcInput.values)
+
+    /// Shortcuts that repeat while the key is held (UIKit's key repeat): the arrows and Undo / Redo.
+    /// Window keys (X, E, B…) never repeat, so holding X can't open and close the mixer.
+    static func repeatable(_ s: Shortcut) -> Bool {
+        guard let i = input(for: s.key) else { return false }
+        return [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow, UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow].contains(i)
+            || s.name == "Undo" || s.name == "Redo"
+    }
+
     static func input(for key: KeyEquivalent) -> String? {
         let c = key.character
         if c == KeyEquivalent.space.character { return " " }
@@ -329,5 +339,47 @@ private extension UIWindow {
         if view.isFirstResponder { return view }
         for sub in view.subviews { if let f = find(in: sub) { return f } }
         return nil
+    }
+}
+
+/// One key press, one action. A press can reach the app as a UIKit key command, a raw press and
+/// a GameController key, and the old 150 ms window between them wasn't enough: X opened the
+/// mixer through one path, building the mixer kept the main thread busy for longer than that,
+/// and the late copy from the other path closed it again (the mixer "glitch"). Now:
+///   • once the GameController keyboard has delivered a key, it is the only path for every key
+///     it can see (it never misses one while the app is in front, and it has no key repeat);
+///   • the UIKit paths still carry key repeat for the arrows and Undo / Redo, but never within
+///     0.35 s of the GameController firing the same shortcut (that is the same press);
+///   • before the GameController has spoken (or for a key it can't see), the first path wins and
+///     another path's copy within 0.5 s is dropped, and a window key doesn't repeat (a second
+///     press from the same path counts after 0.3 s, so a quick Space-Space still pauses).
+/// Pure: checked by the self-test (R KEYS).
+struct KeyPressGate {
+    var gameControllerSeen = false
+    private var last: (name: String, source: KeyHost.HostView.Source, time: TimeInterval)?
+    private var lastGameController: [String: TimeInterval] = [:]
+
+    mutating func allow(_ name: String, source: KeyHost.HostView.Source, now: TimeInterval,
+                        gameControllerCanSee: Bool, repeats: Bool) -> Bool {
+        if source == .gameController {
+            gameControllerSeen = true
+            lastGameController[name] = now
+            // The very first press can reach UIKit first: its GameController copy is the same press.
+            if let l = last, l.name == name, l.source != .gameController, now - l.time < 0.5 { return false }
+            last = (name, source, now)
+            return true
+        }
+        if gameControllerSeen && gameControllerCanSee {
+            // UIKit only adds key repeat here, for keys that repeat, after the press itself.
+            guard repeats, let g = lastGameController[name], now - g >= 0.35 else { return false }
+            last = (name, source, now)
+            return true
+        }
+        if let l = last, l.name == name {
+            if l.source != source, now - l.time < 0.5 { return false }
+            if l.source == source, !repeats, now - l.time < 0.3 { return false }
+        }
+        last = (name, source, now)
+        return true
     }
 }

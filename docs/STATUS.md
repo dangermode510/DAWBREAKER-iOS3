@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## X no longer makes the mixer glitch: one key press, one toggle (2026-11-05, Tyrone)
+
+- Tyrone: "pressing x still is making the mixer glitch".
+- **Cause:** one press of X reaches the app up to three ways: a UIKit key command, the raw press and the GameController keyboard. The old guard (`fireOnce`, `UI/KeyHost.swift`) dropped a copy only if it came within 150 ms of the first, measured when each copy was *handled*. Opening the mixer builds every strip on the main thread, which takes longer than 150 ms. So the second path's copy of the same press ran after the window had passed and closed the mixer again: open, close, sometimes open. Holding X did the same thing through UIKit's key repeat, because window keys were allowed to repeat.
+- **Fix:** a new `KeyPressGate` (`UI/KeyHost.swift`) replaces the time window.
+  - Once the GameController keyboard has delivered any key, it is the only path for every key it can see. It never misses a key while the app is in front, and it has no key repeat. The UIKit paths then add nothing, however late they arrive.
+  - The arrows and Undo / Redo still repeat while held, through UIKit, but never within 0.35 s of the GameController press itself.
+  - Before the GameController has spoken (the first press after launch, or no hardware keyboard), the first path wins, a copy from another path within 0.5 s is dropped, and window keys don't auto-repeat. A quick Space-Space still pauses.
+- This covers every window key the same way (X mixer, E editor, B plug-ins, V fader, P play surface, Y browser, I inspector), not only X.
+- Self-test (R KEYS): the first press plus a late copy toggles once. After that, a key command 0.6 s late or a held key does nothing. Arrows repeat, but not as a copy. Without the GameController keyboard, one press still toggles once. Compiled and run here with Swift 6.0.3 on Linux (pass); the app itself needs the iPad build. Manual check: press X ten times slowly, and the mixer should open and close in turn with no flicker. Hold X, and it should stay put. Hold → in the arrangement, and the playhead should keep stepping.
+
 ## Regression check: mixer scroll, piano roll two-finger scroll, note retrigger (2026-11-05, Tyrone)
 
 - Tyrone: "please regression test and make sure everything i asked for is worked on... list everything that you havent added". Each ask from the 2026-11-04 / 05 thread was checked against main as it is now, including the trackpad changes made since (fe2d6e7):
