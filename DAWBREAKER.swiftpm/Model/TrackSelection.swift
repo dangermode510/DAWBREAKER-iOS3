@@ -33,9 +33,19 @@ extension Session {
 
     // MARK: Header taps
 
+    /// A click on a mixer strip: like a track header (Shift-click adds a range or takes a selected
+    /// track out, a plain click selects that track alone); buses and the master select alone.
+    func clickStrip(_ id: UUID) {
+        if project.tracks.contains(where: { $0.id == id }) { tapTrackHeader(id); return }
+        selectedTrackIDs = []
+        select(id)
+    }
+
     /// A tap on a track header: Shift adds a range or takes a selected track out; a plain tap
     /// selects that track alone.
     func tapTrackHeader(_ id: UUID) {
+        // Picking tracks ends an automation point selection (Delete then acts on the track).
+        if !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
         if shiftHeld { shiftTapTrackHeader(id); return }
         selectedTrackIDs = []
         trackSelectionAnchor = id

@@ -46,7 +46,7 @@ private struct ConsoleStripBody: View {
     @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
     private var track: Track? { session.project.track(channelID) }
-    private var isSelected: Bool { session.selectedChannelID == channelID }
+    private var isSelected: Bool { session.isTrackSelected(channelID) }
     private var isBus: Bool { live.kind == .bus }
     private var busIndex: Int? { session.project.buses.firstIndex { $0.id == channelID } }
 
@@ -194,7 +194,7 @@ private struct ConsoleStripBody: View {
         .background(DAWPlatinumPlate(corner: 2))
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Hardware.accent : .clear, lineWidth: 2))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onTapGesture { session.select(channelID) }
+        .onTapGesture { session.clickStrip(channelID) }   // Shift-click: several tracks
         .mixerStripPrompts($stripPrompt, channelID: channelID)
         .sheet(isPresented: $showDynamics) {
             VStack(spacing: 10) {

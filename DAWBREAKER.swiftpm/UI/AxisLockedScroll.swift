@@ -7,7 +7,8 @@ import UIKit
 // The mixer scrolls both ways (sideways through the strips, up and down when the dock is shorter
 // than a strip). A drag there scrolls up / down OR left / right, never diagonally: the axis the
 // finger (or trackpad) starts moving along is the only one that moves until the scroll, and its
-// coast, are over. UIKit's own isDirectionalLockEnabled is switched on too, but it lets a drag
+// coast, are over. With ⌘ held a trackpad scroll swaps its axes (Command-swipe, UI/Trackpad.swift).
+// UIKit's own isDirectionalLockEnabled is switched on too, but it lets a drag
 // that starts diagonally go diagonal, so the other axis is also held where the drag found it.
 // Nothing is drawn: the probe is a zero-size, touch-free view inside the content that finds the
 // UIScrollView SwiftUI made and watches its offset.
@@ -23,6 +24,27 @@ enum ScrollAxisLock {
     static func axis(for travel: CGPoint) -> Axis? {
         guard hypot(travel.x, travel.y) >= decideAfter else { return nil }
         return abs(travel.y) >= abs(travel.x) ? .vertical : .horizontal
+    }
+
+    /// ⌘ held (Command-swipe): the offset for a scroll whose fingers travelled `travel` along
+    /// `axis`, moved along the OTHER axis instead, kept inside the content.
+    static func swapped(start: CGPoint, travel: CGPoint, axis: Axis?, minOffset: CGPoint, maxOffset: CGPoint) -> CGPoint {
+        var o = start
+        switch axis {
+        case .vertical: o.x = start.x - travel.y
+        case .horizontal: o.y = start.y - travel.x
+        case nil: break
+        }
+        o.x = min(max(o.x, minOffset.x), max(minOffset.x, maxOffset.x))
+        o.y = min(max(o.y, minOffset.y), max(minOffset.y, maxOffset.y))
+        return o
+    }
+
+    static func inverted(start: CGPoint, travel: CGPoint, axis: Axis?, in s: UIScrollView) -> CGPoint {
+        let inset = s.adjustedContentInset
+        let minO = CGPoint(x: -inset.left, y: -inset.top)
+        let maxO = CGPoint(x: s.contentSize.width - s.bounds.width + inset.right, y: s.contentSize.height - s.bounds.height + inset.bottom)
+        return swapped(start: start, travel: travel, axis: axis, minOffset: minO, maxOffset: maxO)
     }
 
     /// The offset the scroll view may have: the locked axis moves, the other stays at `start`;
@@ -98,8 +120,34 @@ private struct AxisLockProbe: UIViewRepresentable {
             tracking = false; axis = nil
         }
 
+        /// A trackpad scroll with ⌘ held (Command-swipe, UI/Trackpad.swift): the axes swap, so an
+        /// up / down swipe moves the strips sideways and a sideways swipe moves them up / down.
+        private var inverted = false
+        private var invertedWant: CGPoint? = nil
+
         @objc private func panned(_ g: UIPanGestureRecognizer) {
             guard let s = scroll else { return }
+            if g.state == .began {
+                inverted = g.numberOfTouches == 0 && g.modifierFlags.contains(.command)
+                invertedWant = nil
+                if inverted { ToolCursor.commandScrolled() }
+            }
+            if inverted {
+                switch g.state {
+                case .began, .changed:
+                    if g.state == .began { tracking = true; axis = nil; start = s.contentOffset }
+                    let t = g.translation(in: s)
+                    if axis == nil { axis = ScrollAxisLock.axis(for: t) }
+                    invertedWant = ScrollAxisLock.inverted(start: start, travel: t, axis: axis, in: s)
+                    hold(s)
+                default:
+                    // No coast for a swapped scroll: it stops where the fingers lifted.
+                    if let want = invertedWant { clamping = true; s.setContentOffset(want, animated: false); clamping = false }
+                    inverted = false; invertedWant = nil
+                    tracking = false; axis = nil
+                }
+                return
+            }
             switch g.state {
             case .began:
                 // A new drag: start from where the content is now, axis open. The pan has already
@@ -133,7 +181,7 @@ private struct AxisLockProbe: UIViewRepresentable {
 
         /// Puts the other axis back where the drag found it.
         private func hold(_ s: UIScrollView) {
-            let want = ScrollAxisLock.locked(s.contentOffset, start: start, axis: axis)
+            let want = invertedWant ?? ScrollAxisLock.locked(s.contentOffset, start: start, axis: axis)
             guard want != s.contentOffset else { return }
             clamping = true
             s.contentOffset = want

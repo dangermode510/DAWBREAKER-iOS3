@@ -478,7 +478,6 @@ struct TracksAreaView: View {
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
-                headerWidth: session.headerWidth + 12,
                 pan: { dx, dy in
                     if abs(dx) > 2, session.followArrange, clock.transport.playing { session.followArrange = false }   // Logic: scrolling releases Catch
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
@@ -489,13 +488,14 @@ struct TracksAreaView: View {
                 pinch: zoom,
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
                 touchPinch: { on in session.touchPinchActive = on },
-                touchScroll: { on in session.touchScrollActive = on })
+                touchScroll: { on in session.touchScrollActive = on },
+                commandScroll: { session.commandScrolled() })
         }
         .frame(width: size.width, height: size.height)
         .clipped()
         .contentShape(Rectangle())
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
-        // (Shift: track height). Touch-screen pinches stay with TracksGestures, which reads the
+        // (Shift: track height too). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.
         .simultaneousGesture(
             MagnificationGesture()
@@ -505,7 +505,9 @@ struct TracksAreaView: View {
                     trackpadScale = value
                     let step = value / max(last, 0.0001)
                     let anchor = min(max(session.lanePointerX ?? size.width / 2, 0), size.width)
-                    zoom(step, !session.shiftHeld, anchor)
+                    // Pinch zooms time; Shift + pinch zooms time and track height together.
+                    zoom(step, true, anchor)
+                    if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, false, anchor) }
                 }
                 .onEnded { _ in trackpadScale = nil })
         // Where the pointer is, so the ⌘ tool pie opens centred on it.
@@ -1340,6 +1342,10 @@ private struct RegionView: View {
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
             .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
+            // Right-click / Control-click on a region that isn't picked selects it first (Logic).
+            .onDAWContextMenuOpen { _ in
+                if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }
+            }
             // ⌥-drag copy: an outline of the copy where it will land, the original stays put
             // (a drag preview, takes no touches).
             .overlay(alignment: .topLeading) {
@@ -1447,6 +1453,8 @@ private struct RegionView: View {
     private func regionDrag(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { g in
+                // Two fingers on the screen are a scroll, not a region drag.
+                if dragMode == .none, session.touchScrollActive || session.touchPinchActive { return }
                 let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
                 if dragMode == .none {
                     session.selectTrackForRegion(track.id)
@@ -1652,8 +1660,8 @@ private struct MiniNotesView: View {
 // MARK: - Two-finger scroll and pinch (UIKit recognizers; single touches pass through)
 
 private struct TracksGestures: UIViewRepresentable {
-    let headerWidth: Double
     let pan: (CGFloat, CGFloat) -> Void
+    /// Zoom by `scale`: time (true) or track height (false), around `anchorX` (points from the lanes' left).
     let pinch: (CGFloat, Bool, CGFloat) -> Void
     /// Two fingers held still: the touch tool bubble (global point).
     var touchHold: ((CGPoint) -> Void)? = nil
@@ -1661,6 +1669,8 @@ private struct TracksGestures: UIViewRepresentable {
     var touchPinch: ((Bool) -> Void)? = nil
     /// A two-finger scroll started / ended (a one-finger drag-select stands aside meanwhile).
     var touchScroll: ((Bool) -> Void)? = nil
+    /// A trackpad scroll with ⌘ held (a Command-swipe): the ⌘ tool pie stays shut.
+    var commandScroll: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -1681,18 +1691,39 @@ private struct TracksGestures: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            attach()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if attachedTo !== window { attach() }
+        }
+
+        /// On the WINDOW, as the piano roll's (Editors/PianoRollView.swift, RollGestures):
+        /// SwiftUI delivers touches to its hosting view, never to the small wrapper around this
+        /// view, so recognizers on the superview could miss them on the iPad. The delegate keeps
+        /// them to touches and trackpad scrolls over the lanes (`RollGestures.covers`).
+        private func attach() {
             guard let co = coordinator else { return }
+            if attachedTo === window, window != nil, !recognizers.isEmpty { return }
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
-            recognizers.removeAll()
-            guard window != nil, let host = superview else { return }
+            recognizers.removeAll(); attachedTo = nil
+            guard let host = window else { return }
+            co.area = self
             let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.panned(_:)))
             pan.minimumNumberOfTouches = 2
             pan.maximumNumberOfTouches = 2
+            pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+            pan.cancelsTouchesInView = false
+            pan.delaysTouchesBegan = false
+            pan.delaysTouchesEnded = false
             pan.delegate = co
             let pinch = UIPinchGestureRecognizer(target: co, action: #selector(Coordinator.pinched(_:)))
+            pinch.cancelsTouchesInView = false
+            pinch.delaysTouchesEnded = false
             pinch.delegate = co
-            // Trackpad / mouse: two-finger scroll moves the view; with ⌘ or ⌥ held it zooms
-            // (Shift with the modifier zooms track height). Trackpad pinch arrives as `pinch`.
+            // Trackpad / mouse (UI/Trackpad.swift): two-finger scroll moves the view on one axis,
+            // ⌘ swaps the axes, ⌥ zooms (Shift: time and track height). Pinch arrives as `pinch`.
             let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scrolled(_:)))
             scroll.allowedScrollTypesMask = .all
             scroll.allowedTouchTypes = []
@@ -1701,6 +1732,7 @@ private struct TracksGestures: UIViewRepresentable {
             hold.numberOfTouchesRequired = 2
             hold.minimumPressDuration = 0.45
             hold.allowableMovement = 12
+            hold.cancelsTouchesInView = false
             hold.delegate = co
             host.addGestureRecognizer(pan)
             host.addGestureRecognizer(pinch)
@@ -1708,56 +1740,78 @@ private struct TracksGestures: UIViewRepresentable {
             host.addGestureRecognizer(hold)
             recognizers = [pan, pinch, scroll, hold]
             attachedTo = host
-            co.area = self
         }
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: TracksGestures
         weak var area: UIView?
-        private var lastPan: CGPoint = .zero
         private var lastScale: CGFloat = 1
         private var horizontal = true
         private var touching = false
+        private var fingerLock = TrackpadScrollLock()
         var touchPinchActive: ((Bool) -> Void)? { parent.touchPinch }
 
         init(_ parent: TracksGestures) { self.parent = parent }
 
         func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer) -> Bool { true }
 
+        /// On the window these see every touch: only fingers that land on the lanes count.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let area, area.window != nil else { return false }
+            return RollGestures.covers(area, touch.location(in: area))
+        }
+
+        /// A trackpad scroll or pinch (no touches) counts only with the pointer over the lanes.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let area, area.window != nil else { return false }
+            return RollGestures.covers(area, g.location(in: area))
+        }
+
         @objc func held(_ g: UILongPressGestureRecognizer) {
             guard g.state == .began, let area, area.bounds.contains(g.location(in: area)) else { return }
             parent.touchHold?(g.location(in: nil))
         }
 
+        /// Two fingers on the screen: up / down or sideways, never diagonal (like the piano roll).
         @objc func panned(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
-            let p = g.translation(in: area)
             switch g.state {
-            case .began: lastPan = p; parent.touchScroll?(true)
+            case .began:
+                fingerLock.begin()
+                parent.touchScroll?(true)
+                let d = fingerLock.step(translation: g.translation(in: area), command: false)
+                if d != .zero { parent.pan(d.x, d.y) }
             case .changed:
-                parent.pan(p.x - lastPan.x, p.y - lastPan.y)
-                lastPan = p
+                let d = fingerLock.step(translation: g.translation(in: area), command: false)
+                if d != .zero { parent.pan(d.x, d.y) }
             case .ended, .cancelled, .failed: parent.touchScroll?(false)
             default: break
             }
         }
 
         private var lastScroll: CGPoint = .zero
+        private var scrollLock = TrackpadScrollLock()
         @objc func scrolled(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
             let p = g.translation(in: area)
             switch g.state {
-            case .began: lastScroll = p
+            case .began: lastScroll = .zero; scrollLock.begin()
             case .changed:
-                let dx = p.x - lastScroll.x, dy = p.y - lastScroll.y
-                lastScroll = p
                 let mods = g.modifierFlags
-                if mods.contains(.command) || mods.contains(.alternate) {
-                    let factor = CGFloat(exp(Double(-dy) / 200))
-                    parent.pinch(factor, !mods.contains(.shift), g.location(in: area).x - CGFloat(parent.headerWidth))
+                if mods.contains(.command) { parent.commandScroll?() }
+                if Trackpad.scrollZooms(mods) {
+                    let dy = p.y - lastScroll.y
+                    lastScroll = p
+                    let f = CGFloat(Trackpad.scrollZoomFactor(dy: dy))
+                    let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
+                    let x = g.location(in: area).x
+                    if axes.horizontal { parent.pinch(f, true, x) }
+                    if axes.vertical { parent.pinch(f, false, x) }
                 } else {
-                    parent.pan(dx, dy)
+                    lastScroll = p
+                    let d = scrollLock.step(translation: p, command: mods.contains(.command))
+                    if d != .zero { parent.pan(d.x, d.y) }
                 }
             default: break
             }
@@ -1769,21 +1823,18 @@ private struct TracksGestures: UIViewRepresentable {
             case .began:
                 lastScale = 1
                 // A trackpad pinch has no touches: the SwiftUI MagnificationGesture on the lanes
-                // takes it (around the pointer). Only finger pinches are handled here.
+                // takes it (around the pointer; Shift adds track height). Only finger pinches
+                // are handled here: fingers side by side zoom time, one above the other height.
                 touching = g.numberOfTouches >= 2
                 guard touching else { return }
                 touchPinchActive?(true)
-                if g.numberOfTouches >= 2 {
-                    let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
-                    horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
-                } else {
-                    horizontal = !g.modifierFlags.contains(.shift)   // trackpad pinch: grid; Shift-pinch: track height
-                }
+                let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
+                horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
             case .changed:
                 guard touching else { return }
                 let step = g.scale / max(lastScale, 0.0001)
                 lastScale = g.scale
-                parent.pinch(step, horizontal, g.location(in: area).x - CGFloat(parent.headerWidth))
+                parent.pinch(step, horizontal, g.location(in: area).x)
             default:
                 if touching { touchPinchActive?(false) }
                 touching = false

@@ -365,7 +365,7 @@ struct RackDrawerView: View {
         .disabled(!session.canPaste(kind))
     }
 
-    /// While reordering: drag a card over another slot and let go to move it there.
+    /// While reordering: drag a card over another slot and let go to move it there (⌥: copy it there).
     private func reorderDrag(from: Int) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .named("slotRow"))
             .onChanged { g in
@@ -377,7 +377,7 @@ struct RackDrawerView: View {
                 dragTo = max(0, min(Rack.slotCount - 1, Int((g.location.x - 12) / cardW)))
             }
             .onEnded { _ in
-                if let f = dragFrom, let t = dragTo, f != t { move(from: f, to: t) }
+                if let f = dragFrom, let t = dragTo, f != t { if session.optionHeld { copy(from: f, to: t) } else { move(from: f, to: t) } }
                 withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
             }
     }
@@ -399,7 +399,7 @@ struct RackDrawerView: View {
                 dragTo = target
             }
             .onEnded { _ in
-                if let f = dragFrom, let t = dragTo, f != t { move(from: f, to: t) }
+                if let f = dragFrom, let t = dragTo, f != t { if session.optionHeld { copy(from: f, to: t) } else { move(from: f, to: t) } }
                 withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
             }
     }
@@ -409,6 +409,14 @@ struct RackDrawerView: View {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
         if isMidi { session.moveMidiEffect(channelID: channelID, from: f, to: t) }
         else { session.moveEffect(channelID: channelID, from: f, to: t) }
+        selectedSlot = t
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
+    /// ⌥-drag: a copy of the plug-in (its settings and state) lands on slot `t`; the original stays.
+    private func copy(from f: Int, to t: Int) {
+        guard f != t, (0..<Rack.slotCount).contains(t) else { return }
+        session.copyEffectSlot(channelID: channelID, from: f, to: t, midi: isMidi)
         selectedSlot = t
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }

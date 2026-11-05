@@ -5,8 +5,10 @@ import SwiftUI
 //
 // Under each track: a header cell with the lane's target (VOLUME, PAN, SEND A, any module
 // knob…) and the track's mode (OFF / READ / LATCH), and a lane drawing the curve over the
-// timeline. Tap empty space to add a point, drag a point to move it, double-tap to delete.
-// LATCH writes whatever you touch on the mixer or a module while the transport plays.
+// timeline. Click empty space to add a point (or deselect), drag on empty space to draw, click /
+// Shift-click points to select, drag to move (⌥-drag copies), double-click to delete, right-click
+// for the lane's menu (Model/Automation.swift, UI/Trackpad.swift). LATCH writes whatever you
+// touch on the mixer or a module while the transport plays.
 
 let automationLaneHeight: Double = 64
 
@@ -61,8 +63,24 @@ struct AutomationLaneView: View {
     let startBeat: Double
     let pointsPerBeat: Double
     @EnvironmentObject var session: Session
-    @State private var dragging: UUID? = nil
+
+    /// What the one pointer / finger is doing in the lane (UI/Trackpad.swift has the rules).
+    private enum LaneDrag {
+        case none
+        /// Down on a point: `originals` are the points it carries (the lane's selection when the
+        /// point is in it); `copy` = ⌥ was held; `wasSelected` = the point was already picked.
+        case point(grab: AutomationPoint, originals: [AutomationPoint], copy: Bool, wasSelected: Bool)
+        /// Down on empty lane: a click adds a point, a drag draws.
+        case empty
+        /// Drawing: the last beat written.
+        case draw(last: Double)
+        /// Taken over by a two-finger scroll / zoom: nothing more until the touch ends.
+        case done
+    }
+    @State private var drag: LaneDrag = .none
     @State private var lastTap: (UUID, TimeInterval)? = nil
+    /// ⌥-drag: where the copies will land (beats, value), drawn as outlines until release.
+    @State private var copyOffset: (beat: Double, value: Double)? = nil
 
     private var target: AutomationTarget { session.shownAutomationTarget(track.id) }
     private var range: ClosedRange<Double> { target.range(in: track) }
@@ -78,6 +96,7 @@ struct AutomationLaneView: View {
         let t = Double((h - pad - yy) / max(h - 2 * pad, 1))
         return min(range.upperBound, max(range.lowerBound, range.lowerBound + t * (range.upperBound - range.lowerBound)))
     }
+    private func beat(forX xx: CGFloat) -> Double { startBeat + Double(xx) / pointsPerBeat }
     /// The current (un-automated) value, for the flat line when there are no points.
     private var baseValue: Double {
         switch target {
@@ -93,10 +112,20 @@ struct AutomationLaneView: View {
         }
     }
 
+    private func point(at p: CGPoint, _ pts: [AutomationPoint], _ h: CGFloat) -> AutomationPoint? {
+        pts.last { abs(x($0.beat) - p.x) < 10 && abs(y($0.value, h) - p.y) < 10 }
+    }
+
+    /// Two fingers are on the screen (a scroll or zoom), so the pointer edit stands aside.
+    private var twoFingers: Bool {
+        session.touchScrollActive || session.touchPinchActive || session.audioEditor.twoFingers
+    }
+
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height
             let pts = lane?.sorted ?? []
+            let picked = session.selectedAutomationPoints
             Canvas { ctx, size in
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color.black.opacity(0.25)))
                 let color = track.automationMode == .off ? Hardware.textSecondary : track.color.color
@@ -115,8 +144,16 @@ struct AutomationLaneView: View {
                     ctx.stroke(path, with: .color(color), lineWidth: 1.5)
                     for p in pts {
                         let r = CGRect(x: x(p.beat) - 5, y: y(p.value, h) - 5, width: 10, height: 10)
-                        ctx.fill(Path(ellipseIn: r), with: .color(dragging == p.id ? Hardware.capAmber : Hardware.textPrimary))
-                        ctx.stroke(Path(ellipseIn: r), with: .color(.black.opacity(0.6)), lineWidth: 1)
+                        let on = picked.contains(p.id)
+                        ctx.fill(Path(ellipseIn: r), with: .color(on ? Hardware.capAmber : Hardware.textPrimary))
+                        ctx.stroke(Path(ellipseIn: r), with: .color(on ? Hardware.textPrimary : .black.opacity(0.6)), lineWidth: on ? 1.5 : 1)
+                    }
+                }
+                // ⌥-drag: outlines where the copies will land (the originals stay put).
+                if let off = copyOffset, case let .point(_, originals, _, _) = drag {
+                    for p in AutomationEdit.moved(originals, dBeat: off.beat, dValue: off.value, range: range) {
+                        let r = CGRect(x: x(p.beat) - 5, y: y(p.value, h) - 5, width: 10, height: 10)
+                        ctx.stroke(Path(ellipseIn: r), with: .color(Hardware.textPrimary), style: StrokeStyle(lineWidth: 1.5, dash: [3, 2]))
                     }
                 }
                 ctx.draw(Text(target.shortLabel).font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundColor(Hardware.textSecondary),
@@ -124,38 +161,132 @@ struct AutomationLaneView: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if dragging == nil {
-                        if let hit = pts.first(where: { abs(x($0.beat) - g.startLocation.x) < 10 && abs(y($0.value, h) - g.startLocation.y) < 10 }) {
-                            dragging = hit.id
-                        } else { return }
-                    }
-                    guard let id = dragging else { return }
-                    session.moveAutomationPoint(trackID: track.id, target: target, pointID: id,
-                                                beat: session.snapBeat(startBeat + Double(g.location.x) / pointsPerBeat), value: value(forY: g.location.y, h), commit: false)
+                .onChanged { g in changed(g, pts, h) }
+                .onEnded { g in ended(g, pts, h) })
+            // Right-click / Control-click / two-finger click: the lane's menu; the point under
+            // the pointer is selected first when it isn't already.
+            .dawContextMenu { AutomationLaneMenu(track: track, target: target) }
+            .onDAWContextMenuOpen { p in
+                if let hit = point(at: p, pts, h), !session.selectedAutomationPoints.contains(hit.id) {
+                    session.selectAutomationPoint(hit.id, extend: false)
                 }
-                .onEnded { g in
-                    let moved = abs(g.translation.width) > 3 || abs(g.translation.height) > 3
-                    if let id = dragging {
-                        if moved {
-                            session.moveAutomationPoint(trackID: track.id, target: target, pointID: id,
-                                                        beat: session.snapBeat(startBeat + Double(g.location.x) / pointsPerBeat), value: value(forY: g.location.y, h), commit: true)
-                        } else {
-                            // Tap on a point: a second tap within 0.35 s deletes it.
-                            let now = Date().timeIntervalSinceReferenceDate
-                            if let (lastID, t) = lastTap, lastID == id, now - t < 0.35 {
-                                session.deleteAutomationPoint(trackID: track.id, target: target, pointID: id); lastTap = nil
-                            } else { lastTap = (id, now) }
-                        }
-                        dragging = nil
-                    } else if !moved {
-                        session.select(track.id)
-                        session.addAutomationPoint(trackID: track.id, target: target,
-                                                   beat: session.snapBeat(startBeat + Double(g.startLocation.x) / pointsPerBeat), value: value(forY: g.startLocation.y, h))
-                    }
-                })
+            }
         }
         .frame(width: width)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private func changed(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {
+        let moved = abs(g.translation.width) > 3 || abs(g.translation.height) > 3
+        if twoFingers {
+            // A scroll or zoom took over: put back whatever the pointer had started.
+            if case .draw = drag { session.cancelLiveEdit() }
+            if case .point(_, _, let copy, _) = drag, !copy { session.cancelLiveEdit() }
+            copyOffset = nil
+            drag = .done
+            return
+        }
+        switch drag {
+        case .none:
+            if let hit = point(at: g.startLocation, pts, h) {
+                let wasSelected = session.selectedAutomationPoints.contains(hit.id)
+                // Shift: the point joins the selection; a plain press on an unpicked point picks it alone.
+                if !wasSelected { session.selectAutomationPoint(hit.id, extend: session.shiftHeld) }
+                let sel = session.selectedAutomationPoints
+                let group = pts.filter { sel.contains($0.id) }
+                drag = .point(grab: hit, originals: group.isEmpty ? [hit] : group, copy: session.optionHeld, wasSelected: wasSelected)
+            } else {
+                drag = .empty
+            }
+        case let .point(grab, originals, copy, _):
+            guard moved else { return }
+            // The grabbed point lands on the snap; the others move by the same amount.
+            let dBeat = session.snapBeat(grab.beat + Double(g.translation.width) / pointsPerBeat) - grab.beat
+            let dValue = value(forY: y(grab.value, h) + g.translation.height, h) - grab.value
+            if copy { copyOffset = (dBeat, dValue) }
+            else { session.moveAutomationPoints(trackID: track.id, target: target, originals: originals, dBeat: dBeat, dValue: dValue, commit: false) }
+        case .empty:
+            guard moved else { return }
+            // Drag on empty lane: draw. The first point goes where the drag began.
+            session.select(track.id)
+            if !session.selectedAutomationPoints.isEmpty { session.selectedAutomationPoints = [] }
+            let a = session.snapBeat(beat(forX: g.startLocation.x))
+            session.drawAutomation(trackID: track.id, target: target, from: a, to: a, value: value(forY: g.startLocation.y, h), commit: false)
+            let b = session.snapBeat(beat(forX: g.location.x))
+            session.drawAutomation(trackID: track.id, target: target, from: a, to: b, value: value(forY: g.location.y, h), commit: false)
+            drag = .draw(last: b)
+        case let .draw(last):
+            let b = session.snapBeat(beat(forX: g.location.x))
+            session.drawAutomation(trackID: track.id, target: target, from: last, to: b, value: value(forY: g.location.y, h), commit: false)
+            drag = .draw(last: b)
+        case .done:
+            break
+        }
+    }
+
+    private func ended(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {
+        defer { drag = .none; copyOffset = nil }
+        let moved = abs(g.translation.width) > 3 || abs(g.translation.height) > 3
+        switch drag {
+        case let .point(grab, originals, copy, wasSelected):
+            if moved {
+                let dBeat = session.snapBeat(grab.beat + Double(g.translation.width) / pointsPerBeat) - grab.beat
+                let dValue = value(forY: y(grab.value, h) + g.translation.height, h) - grab.value
+                if copy { session.copyAutomationPoints(trackID: track.id, target: target, originals: originals, dBeat: dBeat, dValue: dValue) }
+                else { session.moveAutomationPoints(trackID: track.id, target: target, originals: originals, dBeat: dBeat, dValue: dValue, commit: true) }
+                return
+            }
+            // A click. Shift-click on a point that was already picked takes it out; a plain click
+            // picks it alone; a second click within 0.35 s deletes it.
+            if session.shiftHeld {
+                if wasSelected { session.selectAutomationPoint(grab.id, extend: true) }
+                return
+            }
+            session.selectAutomationPoint(grab.id, extend: false)
+            let now = Date().timeIntervalSinceReferenceDate
+            if let (lastID, t) = lastTap, lastID == grab.id, now - t < 0.35 {
+                session.deleteAutomationPoint(trackID: track.id, target: target, pointID: grab.id)
+                session.selectedAutomationPoints.remove(grab.id)
+                lastTap = nil
+            } else { lastTap = (grab.id, now) }
+        case .empty:
+            // A click on empty lane: with points picked it deselects them; otherwise it adds a point.
+            if !session.selectedAutomationPoints.isEmpty, !session.shiftHeld { session.selectedAutomationPoints = []; return }
+            session.select(track.id)
+            session.addAutomationPoint(trackID: track.id, target: target,
+                                       beat: session.snapBeat(beat(forX: g.startLocation.x)), value: value(forY: g.startLocation.y, h))
+        case let .draw(last):
+            let b = session.snapBeat(beat(forX: g.location.x))
+            session.drawAutomation(trackID: track.id, target: target, from: last, to: b, value: value(forY: g.location.y, h), commit: true)
+        case .none, .done:
+            break
+        }
+    }
+}
+
+/// The automation lane's menu (right-click, Control-click, two-finger click, touch-and-hold).
+struct AutomationLaneMenu: View {
+    let track: Track
+    let target: AutomationTarget
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let lanePoints = Set(track.lane(for: target)?.points.map(\.id) ?? [])
+        let picked = session.selectedAutomationPoints
+        Button(role: .destructive) { session.deleteSelectedAutomationPoints() } label: {
+            Label(picked.count > 1 ? "Delete \(picked.count) Points" : "Delete Point", systemImage: "trash")
+        }
+        .disabled(picked.isEmpty)
+        Button { session.selectAllAutomationPoints(trackID: track.id, target: target) } label: {
+            Label("Select All Points", systemImage: "checkmark.circle")
+        }
+        .disabled(lanePoints.isEmpty)
+        Button { session.selectedAutomationPoints = [] } label: { Label("Deselect All", systemImage: "circle") }
+            .disabled(picked.isEmpty)
+        Divider()
+        Button(role: .destructive) { session.clearAutomation(trackID: track.id, target: target) } label: {
+            Label("Clear this lane", systemImage: "xmark.circle")
+        }
+        .disabled(lanePoints.isEmpty)
     }
 }

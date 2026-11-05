@@ -22,8 +22,8 @@ import UIKit.UIGestureRecognizerSubclass
 //                         keyboard scrolls with the grid); each scroll locks to one axis, never diagonal
 //   pinch                 zoom time (fingers side by side) / rows (fingers one above the other),
 //                         around the fingers; the grid and Line / Cell snap follow the zoom
-//   trackpad              two-finger scroll moves the roll; ⌘/⌥-scroll or pinch zooms around
-//                         the pointer (⇧: rows)
+//   trackpad              two-finger scroll moves the roll on one axis (⌘ swaps the axes);
+//                         ⌥-scroll or pinch zooms time around the pointer (⇧: time and rows)
 
 struct PianoRollView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -102,9 +102,10 @@ struct PianoRollView: View {
                         scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
                                                                     visibleRows: visibleRows(geo))
                     }, onTouchHold: { p in session.showTouchToolBubble(.pianoRoll, at: p) },
-                       onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner))
+                       onTwoFingers: { on in twoFingers = on }, pinchOwner: pinchOwner,
+                       onCommandScroll: { session.commandScrolled() }))
                     // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in,
-                    // pinch to zoom out, around the pointer; ⇧ zooms the rows. The same path as
+                    // pinch to zoom out, around the pointer; ⇧ zooms time and rows together. The same path as
                     // the Tracks area; finger pinches stay with RollGestures.
                     .simultaneousGesture(
                         MagnificationGesture()
@@ -113,7 +114,9 @@ struct PianoRollView: View {
                                 trackpadScale = value
                                 guard !twoFingers, pinchOwner.claim(.swiftUI) else { return }
                                 let anchor = pointer ?? CGPoint(x: keyWidth + sideWidth + (geo.size.width - keyWidth - sideWidth) / 2, y: geo.size.height / 2)
-                                zoom(Double(value / max(last, 0.0001)), horizontal: !session.shiftHeld, at: anchor, geo)
+                                let step = Double(value / max(last, 0.0001))
+                                zoom(step, horizontal: true, at: anchor, geo)
+                                if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, horizontal: false, at: anchor, geo) }
                             }
                             .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
                     .onContinuousHover { phase in
@@ -881,6 +884,11 @@ private struct NoteGrid: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Rectangle())
             .gesture(mainGesture)
+            // Right-click / Control-click on a note that isn't selected selects it first, so the
+            // menu works on that note (Logic).
+            .onDAWContextMenuOpen { p in
+                if let n = note(at: p), !session.selectedNoteIDs.contains(n.id) { session.selectedNoteIDs = [n.id] }
+            }
             // Stamp Chord with a trackpad / mouse: the chord follows the pointer before the click.
             .onContinuousHover(coordinateSpace: .local) { phase in
                 guard case .none = drag else { return }
@@ -1312,6 +1320,8 @@ struct RollGestures: UIViewRepresentable {
     var onTwoFingers: ((Bool) -> Void)? = nil
     /// Shared with the view's trackpad MagnificationGesture so a pinch zooms once.
     var pinchOwner: PinchOwner? = nil
+    /// A trackpad scroll with ⌘ held (a Command-swipe): the ⌘ tool pie stays shut.
+    var onCommandScroll: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -1374,7 +1384,7 @@ struct RollGestures: UIViewRepresentable {
             pinch.cancelsTouchesInView = false
             pinch.delaysTouchesEnded = false
             pinch.delegate = co
-            // Trackpad / mouse: scroll moves the roll; ⌘/⌥-scroll zooms time, ⇧ with it zooms keys.
+            // Trackpad / mouse: scroll moves the roll (⌘ swaps the axes); ⌥-scroll zooms time, ⇧ with it time and keys.
             let scroll = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.scroll(_:)))
             scroll.allowedScrollTypesMask = .all
             scroll.allowedTouchTypes = []
@@ -1504,46 +1514,49 @@ struct RollGestures: UIViewRepresentable {
         // MARK: Trackpad
 
         private var lastScale: CGFloat = 1
-        private var trackpadHorizontal = true
+        private var trackpadShift = false
         /// The trackpad's pinch, which puts no finger on the screen.
         private func trackpadPinch(_ g: UIPinchGestureRecognizer) {
             guard !twoDown else { return }
             switch g.state {
             case .began:
                 lastScale = g.scale
-                trackpadHorizontal = !g.modifierFlags.contains(.shift)
+                trackpadShift = g.modifierFlags.contains(.shift)
             case .changed:
                 let step = Double(g.scale / max(lastScale, 0.0001))
                 lastScale = g.scale
                 guard parent.pinchOwner?.claim(.uikit) ?? true, let area else { return }
-                parent.onPinch(step, trackpadHorizontal, g.location(in: area))
+                // Pinch zooms time; Shift + pinch zooms time and rows / height together.
+                let axes = Trackpad.pinchAxes(shift: trackpadShift || g.modifierFlags.contains(.shift))
+                if axes.horizontal { parent.onPinch(step, true, g.location(in: area)) }
+                if axes.vertical { parent.onPinch(step, false, g.location(in: area)) }
             default: parent.pinchOwner?.release(.uikit)
             }
         }
 
         private var lastScroll: CGPoint = .zero
-        private var scrollAxis: TwoFingerIntent.Axis? = nil
+        private var scrollLock = TrackpadScrollLock()
+        /// Trackpad / mouse scroll (UI/Trackpad.swift): up / down or sideways, never diagonal;
+        /// ⌘ swaps the axes (Command-swipe); ⌥ zooms time (Shift: time and rows / height).
         @objc func scroll(_ g: UIPanGestureRecognizer) {
             guard let v = g.view else { return }
             let t = g.translation(in: v)
-            if g.state == .began { lastScroll = .zero; scrollAxis = nil }
+            if g.state == .began { lastScroll = .zero; scrollLock.begin() }
             guard g.state == .changed else { return }
             let mods = g.modifierFlags
-            if mods.contains(.command) || mods.contains(.alternate) {
+            if mods.contains(.command) { parent.onCommandScroll?() }
+            if Trackpad.scrollZooms(mods) {
                 let dy = t.y - lastScroll.y
                 lastScroll = t
-                parent.onPinch(exp(Double(-dy) / 200), !mods.contains(.shift), area.map { g.location(in: $0) } ?? t)
+                let at = area.map { g.location(in: $0) } ?? t
+                let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
+                let f = Trackpad.scrollZoomFactor(dy: dy)
+                if axes.horizontal { parent.onPinch(f, true, at) }
+                if axes.vertical { parent.onPinch(f, false, at) }
                 return
             }
-            // Lock to an axis once the scroll has gone a few points (up / down or sideways,
-            // never diagonal), then catch up with everything so far.
-            if scrollAxis == nil {
-                guard hypot(t.x, t.y) >= 6 else { return }
-                scrollAxis = TwoFingerIntent.axis(for: t)
-            }
-            guard let axis = scrollAxis else { return }
-            let d = TwoFingerIntent.filtered(CGPoint(x: t.x - lastScroll.x, y: t.y - lastScroll.y), axis)
             lastScroll = t
+            let d = scrollLock.step(translation: t, command: mods.contains(.command))
             if d != .zero { parent.onPan(d.x, d.y) }
         }
 

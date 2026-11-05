@@ -1649,6 +1649,96 @@ enum SelfTest {
         s.closePluginWindow(win)
         check(s.openPluginWindows.isEmpty && !s.pluginWindowFullScreen, "R DOCKS: ‹ PLUG-INS must close the plug-in window, full screen too")
 
+        // Trackpad and mouse (UI/Trackpad.swift, Logic Pro for iPad's rules).
+        do {
+            check(Trackpad.scrollDelta(CGPoint(x: 0, y: 30), command: true) == CGPoint(x: 30, y: 0)
+                  && Trackpad.scrollDelta(CGPoint(x: 12, y: 0), command: true) == CGPoint(x: 0, y: 12)
+                  && Trackpad.scrollDelta(CGPoint(x: 5, y: 0), command: false) == CGPoint(x: 5, y: 0),
+                  "R TRACKPAD: Command-swipe must swap the scroll axes, a plain scroll must not")
+            var lock = TrackpadScrollLock()
+            lock.begin()
+            let tiny = lock.step(translation: CGPoint(x: 1, y: 2), command: false)
+            let first = lock.step(translation: CGPoint(x: 3, y: 20), command: false)
+            let next = lock.step(translation: CGPoint(x: 9, y: 30), command: false)
+            check(tiny == .zero && first == CGPoint(x: 0, y: 20) && next == CGPoint(x: 0, y: 10),
+                  "R TRACKPAD: a two-finger scroll must lock to the axis it starts along (never diagonal)")
+            lock.begin()
+            _ = lock.step(translation: CGPoint(x: 0, y: 10), command: true)
+            let swapped = lock.step(translation: CGPoint(x: 0, y: 25), command: true)
+            check(swapped == CGPoint(x: 15, y: 0), "R TRACKPAD: ⌘ + an up / down swipe must scroll sideways")
+            let plain = Trackpad.pinchAxes(shift: false), shifted = Trackpad.pinchAxes(shift: true)
+            check(plain.horizontal && !plain.vertical && shifted.horizontal && shifted.vertical,
+                  "R TRACKPAD: pinch must zoom time only; Shift + pinch time and height")
+            check(Trackpad.scrollZooms(.alternate) && !Trackpad.scrollZooms(.command) && !Trackpad.scrollZooms([]),
+                  "R TRACKPAD: ⌥-scroll zooms; ⌘-scroll is the axis swap, not a zoom")
+            check(Trackpad.opensMenu(buttons: .secondary, modifiers: []) && Trackpad.opensMenu(buttons: .primary, modifiers: .control)
+                  && !Trackpad.opensMenu(buttons: .primary, modifiers: []) && !Trackpad.opensMenu(buttons: .primary, modifiers: .shift),
+                  "R TRACKPAD: secondary click and Control-click must open menus, a plain click must not")
+            let sw = ScrollAxisLock.swapped(start: CGPoint(x: 100, y: 50), travel: CGPoint(x: 0, y: -40), axis: .vertical,
+                                            minOffset: .zero, maxOffset: CGPoint(x: 1000, y: 200))
+            let edge = ScrollAxisLock.swapped(start: CGPoint(x: 10, y: 50), travel: CGPoint(x: 0, y: 40), axis: .vertical,
+                                              minOffset: .zero, maxOffset: CGPoint(x: 1000, y: 200))
+            check(sw == CGPoint(x: 140, y: 50) && edge == CGPoint(x: 0, y: 50),
+                  "R TRACKPAD: the mixer's Command-swipe must move the strips sideways, inside the content")
+            // Automation points: group move keeps its shape inside the range, draw replaces what it crosses.
+            let p1 = AutomationPoint(beat: 1, value: 0.2), p2 = AutomationPoint(beat: 3, value: 0.9)
+            let mv = AutomationEdit.moved([p1, p2], dBeat: -5, dValue: 0.5, range: 0...1)
+            check(mv.count == 2 && abs(mv[0].beat - 0) < 1e-9 && abs(mv[1].beat - 2) < 1e-9 && abs(mv[1].value - 1) < 1e-9 && abs(mv[0].value - 0.3) < 1e-9
+                  && mv[0].id == p1.id, "R TRACKPAD: a group of automation points must move as one, kept in range")
+            let drawn = AutomationEdit.draw([p1, p2, AutomationPoint(beat: 6, value: 0.5)], from: 0.5, to: 4, value: 0.4)
+            check(drawn.count == 2 && drawn.contains { $0.beat == 6 } && drawn.contains { abs($0.beat - 4) < 1e-9 && abs($0.value - 0.4) < 1e-9 },
+                  "R TRACKPAD: drawing automation must replace the points it crosses")
+            // Click / Shift-click / ⌥-drag copy / Delete on a real lane.
+            s.addTrack(kind: .midi)
+            let at = s.project.tracks[s.project.tracks.count - 1].id
+            s.addAutomationPoint(trackID: at, target: .volume, beat: 1, value: -6)
+            s.addAutomationPoint(trackID: at, target: .volume, beat: 2, value: -3)
+            let lanePts = s.project.track(at)?.lane(for: .volume)?.sorted ?? []
+            if lanePts.count == 2 {
+                s.selectAutomationPoint(lanePts[0].id, extend: false)
+                s.selectAutomationPoint(lanePts[1].id, extend: true)
+                check(s.selectedAutomationPoints == Set(lanePts.map(\.id)), "R TRACKPAD: Shift-click must add an automation point to the selection")
+                s.selectAutomationPoint(lanePts[1].id, extend: true)
+                check(s.selectedAutomationPoints == [lanePts[0].id], "R TRACKPAD: Shift-click on a selected point must take it out")
+                s.copyAutomationPoints(trackID: at, target: .volume, originals: lanePts, dBeat: 4, dValue: 0)
+                let after = s.project.track(at)?.lane(for: .volume)?.points ?? []
+                check(after.count == 4 && s.selectedAutomationPoints.count == 2 && !s.selectedAutomationPoints.contains(lanePts[0].id),
+                      "R TRACKPAD: ⌥-drag must copy automation points (originals stay) and select the copies")
+                s.selectedNoteIDs = []
+                s.deleteSelection(atBeat: 0)
+                check((s.project.track(at)?.lane(for: .volume)?.points.count ?? 0) == 2 && s.selectedAutomationPoints.isEmpty,
+                      "R TRACKPAD: Delete must remove the selected automation points")
+                s.selectedRegionID = UUID()
+                s.selectAutomationPoint(lanePts[0].id, extend: false)
+                check(s.selectedRegionID == nil, "R TRACKPAD: picking an automation point must end the region selection")
+                s.selectedAutomationPoints = []
+            } else {
+                check(false, "R TRACKPAD: two automation points must be added")
+            }
+            // Shift-click mixer strips: a range of tracks.
+            s.addTrack(kind: .audio)
+            let ids = s.project.tracks.suffix(2).map(\.id)
+            s.shiftHeld = false
+            s.clickStrip(ids[0])
+            s.shiftHeld = true
+            s.clickStrip(ids[1])
+            s.shiftHeld = false
+            check(s.isTrackSelected(ids[0]) && s.isTrackSelected(ids[1]), "R TRACKPAD: Shift-click on mixer strips must select several tracks")
+            s.clickStrip(ids[0])
+            check(s.selectedTrackIDs.isEmpty && s.selectedChannelID == ids[0], "R TRACKPAD: a plain strip click must select that track alone")
+            // ⌥-drag in the rack: a copy with its settings on another slot, the original kept.
+            s.loadEffect(typeID: "danger.trim", channelID: at, into: 0)
+            if let orig = s.project.track(at)?.rack.slots[0] {
+                s.setParameter(instance: orig.instanceID, TrimProcessor.P.input, value: 4)
+                s.copyEffectSlot(channelID: at, from: 0, to: 2, midi: false)
+                let c = s.project.track(at)?.rack.slots[2], o = s.project.track(at)?.rack.slots[0]
+                check(c != nil && o?.instanceID == orig.instanceID && c?.instanceID != orig.instanceID
+                      && c?.parameters[TrimProcessor.P.input] == 4, "R TRACKPAD: ⌥-drag in the rack must copy the plug-in with its settings")
+            } else {
+                check(false, "R TRACKPAD: TRIM must load for the rack copy check")
+            }
+        }
+
         // Copy / Paste a plug-in or a send onto another track (Logic's Quick Track Copy · Paste).
         do {
             s.addTrack(kind: .midi); s.addTrack(kind: .midi)

@@ -5,6 +5,31 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Trackpad and mouse work like Logic Pro for iPad in every window (2026-11-05, Tyrone)
+
+- Tyrone pasted Logic Pro for iPad's trackpad list: click selects / deselects or plays keys and pads; Control-click or two-finger click / tap opens menus; drag and drop moves regions, draws automation and turns knobs and faders; two-finger scroll moves across the tracks area and timelines; pinch zooms horizontally, and Shift zooms both ways; Option-drag copies; Shift-click selects several; Command-swipe inverts the scroll axis. The rules are in one place now (`UI/Trackpad.swift`), and every window's recognizers use them: the Tracks area, automation lanes, piano roll, audio editor, mixer and rack.
+- **Command-swipe (new):** hold ⌘ and two-finger scroll, and the axes swap. An up / down swipe scrolls sideways and a sideways swipe scrolls up / down. This works in the Tracks area, piano roll, audio editor (up / down there scrolls through time) and mixer. A ⌘-scroll no longer opens the ⌘ tool pie. **Change:** ⌘-scroll used to zoom; ⌥-scroll still zooms.
+- **Two-finger scroll** locks to the axis it starts along, never diagonal, in every window. The Tracks area's trackpad scroll and its two-finger scroll on the screen weren't locked before; both are now.
+- **Pinch:** zooms time only. **Shift + pinch** zooms time and height together (track height, piano roll rows, audio editor waveform). Before, Shift-pinch zoomed height only. ⌥-scroll follows the same rule.
+- **Tracks area recognizers moved to the window**, the same fix the piano roll got (4a005c0). They were on the wrapper SwiftUI puts around an invisible view, which may never get touches on the iPad. They are kept to the lanes (`RollGestures.covers`). A finger pinch / ⌥-scroll zoom now anchors where the fingers or pointer actually are; it was off by the track-header width. A one-finger region drag doesn't start while two fingers are scrolling or pinching.
+- **Control-click** opens the same app-drawn menu as a right-click (`ControlClickRecognizer` in `UI/DAWMenu.swift`'s gesture bridge, on the window). It fires as the button goes down, so the item's own click never runs. Two-finger click / tap is the secondary click iPadOS already sends. **Right-click selects first:** a region (Tracks area or audio editor), a note or an automation point under the pointer that isn't selected gets selected before its menu opens, so the menu acts on it (`.onDAWContextMenuOpen`).
+- **Automation lanes** (Tracks area and audio editor) were rebuilt for the pointer (`UI/AutomationLaneView.swift`, `Model/Automation.swift`):
+  - Click a point to select it (amber). Shift-click adds a point or takes it out. Click on empty lane deselects, or adds a point when nothing is selected. Double-click deletes.
+  - Drag a point to move it; with more than one selected, they all move together, keeping their shape, inside the range and the snap. ⌥-drag copies them (dashed outlines show where the copies land, the originals stay, the copies become the selection).
+  - **Drag on empty lane draws automation:** a point at each snap step, replacing the points it crosses. A drag is one undo step.
+  - Right-click / Control-click / two-finger click / touch-and-hold: Delete Point(s), Select All Points, Deselect All, Clear this lane. **Delete** removes the selected points. Picking a region or a track header ends the point selection.
+- **Audio editor:** Shift-click adds a region to the selection or takes it out (outside Select mode too), Shift-drag on an unselected region carries it with the selection, and ⌥-drag with the Pointer copies (the ghosts and copy were already there for the Copy tool).
+- **Mixer:** Shift-click on strips selects a range of tracks, the same as track headers (Classic, Console E and Alternate strips), and every selected strip shows its outline. ⌘-scroll swaps the mixer's axes; a swapped scroll stops where the fingers lift (no coast).
+- **Rack:** ⌥-drag a plug-in card (or a bay, while reordering) onto another slot copies it there with its settings and state, as a new instance. A plain drag still moves it. Never across Efx Rack / Quick Track Audio FX.
+- Already in place and unchanged: click / Shift-click / ⌥-drag on regions and notes, Shift-click on track headers, dragging knobs and faders, clicking Play Surface keys and pads.
+- Self-test R TRACKPAD covers: Command-swipe swap, axis lock, pinch / Shift-pinch axes, ⌥-scroll zoom, Control-click, the mixer's swapped offset staying inside the content, automation group move / draw / Shift-click / ⌥-copy / Delete, Shift-click mixer strips, and the rack ⌥-copy. It was not compiled here (no Xcode).
+- Manual checks on the iPad with a trackpad and keyboard:
+  - In the Tracks area, two-finger scroll should move up / down or sideways only. Hold ⌘ and swipe up / down: the bars should move. Pinch should zoom time; Shift-pinch should zoom time and track height.
+  - Control-click and two-finger click a region: it should get selected and its menu should open.
+  - With automation on, click, Shift-click, drag, ⌥-drag and draw on a lane, then press Delete.
+  - Repeat the scroll and pinch checks in the piano roll and audio editor.
+  - In the mixer, ⌘-swipe and Shift-click strips.
+
 ## Piano roll two-finger scrolling really works now: recognizers on the window (2026-11-05, Tyrone)
 
 - Tyrone: "the piano roll needs 2 finger vertical scrolling [up and down, left] and right, no diagonal scroll". The 2026-11-04 rebuild still didn't scroll on the iPad.

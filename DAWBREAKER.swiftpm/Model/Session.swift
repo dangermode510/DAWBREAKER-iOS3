@@ -442,6 +442,8 @@ final class Session: ObservableObject {
             // Picking one region (or none) ends a Select All; Select All keeps its set.
             if let id = selectedRegionID { if !selectedRegionIDs.contains(id) { selectedRegionIDs = [] } }
             else if !selectedRegionIDs.isEmpty { selectedRegionIDs = [] }
+            // A region picked: the automation points' selection ends (Delete acts on the region).
+            if selectedRegionID != nil, !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
         }
     }
     /// The beat under the pointer in the Tracks area, for the right-click menu's Create … Region.
@@ -1326,6 +1328,7 @@ final class Session: ObservableObject {
         if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
             deleteSelectedNotes(regionID: r.id, trackID: id); return
         }
+        if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
         if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
@@ -1598,6 +1601,9 @@ final class Session: ObservableObject {
     @Published var automationTarget: [UUID: AutomationTarget] = [:]
 
     func shownAutomationTarget(_ trackID: UUID) -> AutomationTarget { automationTarget[trackID] ?? .volume }
+    /// Automation points picked with a click / Shift-click (Model/Automation.swift). Delete
+    /// removes them; picking a region clears them.
+    @Published var selectedAutomationPoints: Set<UUID> = []
 
     func setAutomationMode(_ trackID: UUID, _ mode: AutomationMode) {
         edit("Automation \(mode.rawValue)") { $0.update(trackID) { $0.automationMode = mode } }
@@ -2566,6 +2572,13 @@ final class Session: ObservableObject {
     }
     /// KeyHost: another key went down while ⌘ was held (a shortcut, not a tool change).
     func keyPressedWithCmd() { cmdUsedForShortcut = true; if toolBubble?.touch == false { toolBubble = nil } }
+    /// A trackpad scroll with ⌘ held is a Command-swipe (UI/Trackpad.swift), not a look for the
+    /// ⌘ tool pie: the pie stays shut, or closes, for the rest of this ⌘ hold.
+    func commandScrolled() {
+        guard cmdHeld else { return }
+        cmdUsedForShortcut = true
+        if toolBubble?.touch == false { toolBubble = nil }
+    }
 
     func showTouchToolBubble(_ w: ToolWindow, at point: CGPoint) { toolBubble = ToolBubble(window: w, point: point, touch: true) }
 

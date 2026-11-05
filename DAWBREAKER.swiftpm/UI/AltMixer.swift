@@ -103,7 +103,7 @@ private struct AltStrip: View {
     /// With the Console E section open the strip is taller and the mixer scrolls up / down.
     static func minimumHeight(console: Bool) -> CGFloat { console ? 1560 : 710 }
     private var track: Track? { session.project.track(channelID) }
-    private var isSelected: Bool { session.selectedChannelID == channelID }
+    private var isSelected: Bool { session.isTrackSelected(channelID) }
 
     var body: some View {
         VStack(spacing: 10) {
@@ -161,7 +161,7 @@ private struct AltStrip: View {
         .overlay(alignment: .trailing) { Rectangle().fill(paletteWatch.divider).frame(width: 1) }
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(isSelected ? paletteWatch.accent : Color.clear, lineWidth: 2).padding(1).allowsHitTesting(false))
         .contentShape(Rectangle())
-        .onTapGesture { session.select(channelID) }
+        .onTapGesture { session.clickStrip(channelID) }   // Shift-click: several tracks
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .mixerStripPrompts($stripPrompt, channelID: channelID)
         .sheet(isPresented: $showDesk) {

@@ -106,7 +106,7 @@ private struct StripBody: View {
     @Binding var showInspector: Bool
     @EnvironmentObject var session: Session
 
-    private var isSelected: Bool { session.selectedChannelID == channelID }
+    private var isSelected: Bool { session.isTrackSelected(channelID) }
     private var rackOpen: Bool { session.openRackChannelID == channelID }
 
     private static let panSpec = ParameterSpec(id: "track.pan", label: "PAN", minimum: -1, maximum: 1, defaultValue: 0, unit: .pan)
@@ -210,7 +210,7 @@ private struct StripBody: View {
                 )
         )
         .contentShape(Rectangle())
-        .onTapGesture { session.select(channelID) }
+        .onTapGesture { session.clickStrip(channelID) }   // Shift-click: several tracks
     }
 }
 

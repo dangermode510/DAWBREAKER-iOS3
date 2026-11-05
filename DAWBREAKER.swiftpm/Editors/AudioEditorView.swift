@@ -380,9 +380,10 @@ struct AudioEditorView: View {
                 if abs(dx) > 2, model.follow, session.engine.publishedTransport.playing { model.follow = false }
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
             }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
-               onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner))
+               onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner,
+               onCommandScroll: { session.commandScrolled() }))
             // Trackpad / touchpad pinch (no fingers on the screen): spread to zoom in, pinch to
-            // zoom out, around the pointer; ⇧ zooms the waveform. The Tracks area's path.
+            // zoom out, around the pointer; ⇧ zooms time and the waveform together. The Tracks area's path.
             .simultaneousGesture(
                 MagnificationGesture()
                     .onChanged { value in
@@ -390,7 +391,9 @@ struct AudioEditorView: View {
                         trackpadScale = value
                         guard !model.twoFingers, pinchOwner.claim(.swiftUI) else { return }
                         let anchor = pointer ?? CGPoint(x: Self.scaleWidth + w / 2, y: geo.size.height / 2)
-                        zoom(Double(value / max(last, 0.0001)), horizontal: !session.shiftHeld, at: anchor, laneWidth: w)
+                        let step = Double(value / max(last, 0.0001))
+                        zoom(step, horizontal: true, at: anchor, laneWidth: w)
+                        if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, horizontal: false, at: anchor, laneWidth: w) }
                     }
                     .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
             .onContinuousHover { phase in
@@ -578,6 +581,8 @@ private struct AELane: View {
             // Detect, tempo matching, Stem Separation, MIDI Extraction (UI/AudioAnalysisMenu.swift).
             // Before the offset, so the menu's area is where the region is drawn.
             .dawContextMenu { AudioAnalysisMenuItems(regionID: r.id, trackID: track.id) }
+            // Right-click / Control-click on a region that isn't selected selects it first (Logic).
+            .onDAWContextMenuOpen { _ in if !model.selection.contains(r.id) { pick(r) } }
             .offset(x: x0)
     }
 
@@ -703,7 +708,12 @@ private struct AELane: View {
             switch RegionEdge.hit(x: local, width: r.lengthBeats * ppb) {
             case .start: mode = .trimLeft; originals = [r]
             case .end: mode = .trimRight; originals = [r]
-            case .middle: mode = .move; originals = carried(r)
+            case .middle:
+                // Shift-drag on a region that isn't selected: it joins the selection and they
+                // all go together. ⌥-drag copies (the originals stay put).
+                if session.shiftHeld, !model.selection.contains(r.id) { toggle(r) }
+                mode = session.optionHeld ? .copy : .move
+                originals = carried(r)
             }
             if !model.selection.contains(r.id) { pick(r) }
         case .loop:
@@ -780,8 +790,21 @@ private struct AELane: View {
             session.audioSplit(track.id, at: beat(p.x))
             return
         }
+        // Shift-click adds the region to the selection or takes it out (Logic).
+        if session.shiftHeld, let r = hit { toggle(r); return }
         pick(hit)
         if hit == nil { session.locate(beats: beat(p.x)) }
+    }
+
+    /// Shift-click: the region joins the selection, or leaves it if it was in.
+    private func toggle(_ r: Region) {
+        session.select(track.id)
+        var sel = model.selection
+        if sel.isEmpty, let cur = session.selectedRegionID, track.regions.contains(where: { $0.id == cur }) { sel = [cur] }
+        if sel.contains(r.id) { sel.remove(r.id) } else { sel.insert(r.id) }
+        model.selection = sel
+        session.selectedRegionID = sel.contains(r.id) ? r.id : sel.first
+        model.range = nil
     }
 }
 

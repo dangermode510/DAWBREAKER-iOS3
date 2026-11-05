@@ -117,3 +117,121 @@ extension Track {
         return out
     }
 }
+
+// MARK: - Point editing with the pointer (Logic Pro for iPad's trackpad rules, UI/Trackpad.swift)
+//
+//   Click a point             selects it (only it). Click empty lane: adds a point there.
+//   Shift-click a point       adds it to the selection or takes it out.
+//   Drag a point              moves it; a selected point carries every selected point in the lane.
+//   ⌥-drag a point            copies (the selection, or the point) to where the drag ends.
+//   Drag on empty lane        draws: a point at each snap step the drag passes, replacing the
+//                             points it crosses.
+//   Double-click a point      deletes it. Delete deletes the selected points.
+//   Right-click / Control-click / two-finger click: the lane's menu (the point under the
+//   pointer is selected first).
+
+/// The pure maths of point edits, checked by the self-test.
+enum AutomationEdit {
+    /// Points moved by `dBeat` / `dValue` from where they started, kept inside the lane's range
+    /// and never before beat 0. The group keeps its shape: the move is clamped as one.
+    static func moved(_ originals: [AutomationPoint], dBeat: Double, dValue: Double, range: ClosedRange<Double>) -> [AutomationPoint] {
+        guard !originals.isEmpty else { return [] }
+        let minBeat = originals.map(\.beat).min() ?? 0
+        let lo = originals.map(\.value).min() ?? 0, hi = originals.map(\.value).max() ?? 0
+        let db = max(dBeat, -minBeat)
+        let dv = min(max(dValue, range.lowerBound - lo), range.upperBound - hi)
+        return originals.map { var p = $0; p.beat = p.beat + db; p.value = p.value + dv; return p }
+    }
+
+    /// Freehand draw from `a` to `b` (beats): the points strictly between them go, and one point
+    /// at `b` with `value` replaces any already within a 64th of it.
+    static func draw(_ points: [AutomationPoint], from a: Double, to b: Double, value: Double) -> [AutomationPoint] {
+        let lo = min(a, b), hi = max(a, b)
+        var out = points.filter { !($0.beat > lo + 1e-9 && $0.beat < hi - 1e-9) && abs($0.beat - b) >= 1.0 / 16 }
+        out.append(AutomationPoint(beat: max(0, b), value: value))
+        return out
+    }
+}
+
+extension Session {
+    /// Click (or Shift-click with `extend`) on a point.
+    func selectAutomationPoint(_ id: UUID, extend: Bool) {
+        if selectedRegionID != nil { selectedRegionID = nil }
+        if extend {
+            if selectedAutomationPoints.contains(id) { selectedAutomationPoints.remove(id) } else { selectedAutomationPoints.insert(id) }
+        } else {
+            selectedAutomationPoints = [id]
+        }
+    }
+
+    /// Every point of the lane shown on `trackID` selected.
+    func selectAllAutomationPoints(trackID: UUID, target: AutomationTarget) {
+        if selectedRegionID != nil { selectedRegionID = nil }
+        selectedAutomationPoints = Set(project.track(trackID)?.lane(for: target)?.points.map(\.id) ?? [])
+    }
+
+    /// A group move of points that started at `originals` (live while dragging, one undo step at the end).
+    func moveAutomationPoints(trackID: UUID, target: AutomationTarget, originals: [AutomationPoint],
+                              dBeat: Double, dValue: Double, commit: Bool) {
+        guard let track = project.track(trackID) else { return }
+        let moved = AutomationEdit.moved(originals, dBeat: dBeat, dValue: dValue, range: target.range(in: track))
+        let byID = Dictionary(uniqueKeysWithValues: moved.map { ($0.id, $0) })
+        let change: (inout Project) -> Void = { p in
+            p.update(trackID) { t in
+                guard let i = t.automation.firstIndex(where: { $0.target == target }) else { return }
+                for k in t.automation[i].points.indices {
+                    if let m = byID[t.automation[i].points[k].id] { t.automation[i].points[k] = m }
+                }
+            }
+        }
+        if commit { edit(originals.count == 1 ? "Move automation" : "Move automation points", change) } else { liveEdit(change) }
+    }
+
+    /// ⌥-drag: copies of `originals` moved by `dBeat` / `dValue`; the copies become the selection.
+    func copyAutomationPoints(trackID: UUID, target: AutomationTarget, originals: [AutomationPoint], dBeat: Double, dValue: Double) {
+        guard let track = project.track(trackID) else { return }
+        let copies = AutomationEdit.moved(originals, dBeat: dBeat, dValue: dValue, range: target.range(in: track))
+            .map { p -> AutomationPoint in var c = p; c.id = UUID(); return c }
+        guard !copies.isEmpty else { return }
+        edit(copies.count == 1 ? "Copy automation point" : "Copy automation points") { p in
+            p.update(trackID) { t in
+                if let i = t.automation.firstIndex(where: { $0.target == target }) { t.automation[i].points.append(contentsOf: copies) }
+                else { t.automation.append(AutomationLane(target: target, points: copies)) }
+            }
+        }
+        if selectedRegionID != nil { selectedRegionID = nil }
+        selectedAutomationPoints = Set(copies.map(\.id))
+    }
+
+    /// Freehand draw step from beat `a` to `b` (live; `commit` on the last step makes one undo step).
+    func drawAutomation(trackID: UUID, target: AutomationTarget, from a: Double, to b: Double, value: Double, commit: Bool) {
+        let change: (inout Project) -> Void = { p in
+            p.update(trackID) { t in
+                if let i = t.automation.firstIndex(where: { $0.target == target }) {
+                    t.automation[i].points = AutomationEdit.draw(t.automation[i].points, from: a, to: b, value: value)
+                } else {
+                    t.automation.append(AutomationLane(target: target, points: AutomationEdit.draw([], from: a, to: b, value: value)))
+                }
+            }
+        }
+        if commit { edit("Draw automation", change) } else { liveEdit(change) }
+    }
+
+    /// Delete: every selected automation point, on every track and lane.
+    func deleteSelectedAutomationPoints() {
+        let ids = selectedAutomationPoints
+        guard !ids.isEmpty else { return }
+        edit(ids.count == 1 ? "Delete automation point" : "Delete automation points") { p in
+            for t in p.allChannels.map(\.id) {
+                p.update(t) { track in
+                    for i in track.automation.indices.reversed() {
+                        track.automation[i].points.removeAll { ids.contains($0.id) }
+                        if track.automation[i].points.isEmpty { track.automation.remove(at: i) }
+                    }
+                }
+            }
+        }
+        selectedAutomationPoints = []
+        flash(ids.count == 1 ? "AUTOMATION POINT DELETED" : "\(ids.count) AUTOMATION POINTS DELETED")
+    }
+}

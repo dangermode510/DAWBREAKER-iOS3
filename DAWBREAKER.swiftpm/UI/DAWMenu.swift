@@ -120,6 +120,27 @@ final class DAWMenuPresenter: ObservableObject {
 
     func unregister(_ id: UUID) { areas[id] = nil }
 
+    /// Views that act when a context menu opens over them (`.onDAWContextMenuOpen`): Logic
+    /// selects the region, note or point under a right-click before its menu shows.
+    struct OpenHook {
+        var frame: CGRect
+        var clip: DAWMenuClipBox?
+        var action: (CGPoint) -> Void
+    }
+    private(set) var openHooks: [UUID: OpenHook] = [:]
+    func registerOpenHook(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox?, action: @escaping (CGPoint) -> Void) {
+        openHooks[id] = OpenHook(frame: frame, clip: clip, action: action)
+    }
+    func updateOpenHook(_ id: UUID, _ action: @escaping (CGPoint) -> Void) { openHooks[id]?.action = action }
+    func unregisterOpenHook(_ id: UUID) { openHooks[id] = nil }
+
+    /// Runs every hook under `p` with the point in that view's own space.
+    func runOpenHooks(at p: CGPoint) {
+        for h in openHooks.values where h.frame.width > 0 && h.frame.height > 0 && h.frame.contains(p) && (h.clip?.contains(p) ?? true) {
+            h.action(CGPoint(x: p.x - h.frame.minX, y: p.y - h.frame.minY))
+        }
+    }
+
     /// The innermost area under the point: the smallest frame that contains it (a region
     /// inside its lane, a lane inside the arrangement).
     func area(at p: CGPoint) -> Area? {
@@ -131,6 +152,7 @@ final class DAWMenuPresenter: ObservableObject {
     @discardableResult
     func openContextMenu(at p: CGPoint) -> Bool {
         guard let a = area(at: p) else { return false }
+        runOpenHooks(at: p)
         open(anchor: CGRect(x: p.x, y: p.y, width: 1, height: 1), content: a.build())
         return true
     }
@@ -586,9 +608,39 @@ struct DAWMenuHost: ViewModifier {
 // MARK: - Context menus
 
 extension View {
-    /// The app-drawn context menu: touch-and-hold or secondary click opens it at the finger.
+    /// The app-drawn context menu: touch-and-hold, a secondary click (right-click, two-finger
+    /// click / tap) or a Control-click opens it at the pointer.
     func dawContextMenu<Items: View>(@ViewBuilder _ items: @escaping () -> Items) -> some View {
         modifier(DAWContextMenu(items: items))
+    }
+
+    /// Runs `action` (with the point in this view's space) just before a context menu opens over
+    /// this view, so the item under the pointer can be selected first, as in Logic.
+    func onDAWContextMenuOpen(_ action: @escaping (CGPoint) -> Void) -> some View {
+        modifier(DAWContextMenuOpenHook(action: action))
+    }
+}
+
+struct DAWContextMenuOpenHook: ViewModifier {
+    let action: (CGPoint) -> Void
+    @Environment(\.dawMenuClip) private var clip
+    @Environment(\.dawMenuPresenter) private var presenter
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        if let presenter {
+            let _ = presenter.updateOpenHook(id, action)
+            content
+                .background(GeometryReader { g in
+                    let f = g.frame(in: .named(DAWMenuPresenter.space))
+                    Color.clear
+                        .onAppear { presenter.registerOpenHook(id, frame: f, clip: clip, action: action) }
+                        .onChange(of: f) { presenter.registerOpenHook(id, frame: $0, clip: clip, action: action) }
+                })
+                .onDisappear { presenter.unregisterOpenHook(id) }
+        } else {
+            content
+        }
     }
 }
 
@@ -740,9 +792,13 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             click.buttonMaskRequired = .secondary
             click.cancelsTouchesInView = true
             click.delegate = self
+            // Control-click with the trackpad / mouse: the same menu as a secondary click.
+            let ctrlClick = ControlClickRecognizer(target: self, action: #selector(clicked(_:)))
+            ctrlClick.delegate = self
             root.addGestureRecognizer(hold)
             root.addGestureRecognizer(click)
-            recognizers = [hold, click]
+            root.addGestureRecognizer(ctrlClick)
+            recognizers = [hold, click, ctrlClick]
             attachedTo = root
         }
 
@@ -765,8 +821,9 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             }
         }
 
-        @objc func clicked(_ g: UITapGestureRecognizer) {
-            guard g.state == .ended else { return }
+        @objc func clicked(_ g: UIGestureRecognizer) {
+            // A secondary click opens on release (a tap); a Control-click as the button goes down.
+            guard g is ControlClickRecognizer ? g.state == .began : g.state == .ended else { return }
             presenter?.openContextMenu(at: g.location(in: self))
         }
 

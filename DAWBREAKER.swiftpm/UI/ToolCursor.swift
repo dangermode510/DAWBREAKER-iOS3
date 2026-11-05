@@ -39,6 +39,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         else { DispatchQueue.main.async { shared.interaction?.invalidate() } }
     }
 
+    /// A ⌘ trackpad scroll in a view that has no session of its own (the mixer's scroll view):
+    /// the ⌘ tool pie stays shut (Session.commandScrolled).
+    static func commandScrolled() { shared.session?.commandScrolled() }
+
     /// The tool the pointer shows now (nil = the system pointer): only over an editing window,
     /// never while the pie is open (picking in the pie uses the normal pointer).
     var shownTool: EditTool? {

@@ -70,6 +70,28 @@ extension Session {
         flash("COPIED SEND → \(project.buses.indices.contains(bus) ? project.buses[bus].name : "BUS \(bus + 1)")")
     }
 
+    // MARK: ⌥-drag in the rack (Logic: Option-drag copies a plug-in)
+
+    /// A copy of slot `from` (with its running state, a fresh instance) onto slot `to` of the
+    /// same rack, replacing what is there. Never across zones (Efx Rack / Quick Track Audio FX).
+    func copyEffectSlot(channelID: UUID, from: Int, to: Int, midi: Bool) {
+        guard from != to, let live = projectWithLiveStates().track(channelID) else { return }
+        if midi {
+            guard live.midiRack.slots.indices.contains(from), live.midiRack.slots.indices.contains(to),
+                  var slot = live.midiRack.slots[from] else { return }
+            slot.instanceID = UUID()
+            edit("Copy \(slot.displayName)") { p in p.update(channelID) { $0.midiRack.slots[to] = slot } }
+            flash("COPIED \(slot.displayName.uppercased()) TO SLOT \(to + 1)")
+        } else {
+            guard live.rack.slots.indices.contains(from), live.rack.slots.indices.contains(to),
+                  var slot = live.rack.slots[from] else { return }
+            guard Rack.zone(ofIndex: from) == Rack.zone(ofIndex: to) else { flash("A PLUG-IN STAYS IN ITS OWN RACK"); return }
+            slot.instanceID = UUID()
+            edit("Copy \(slot.displayName)") { p in p.update(channelID) { $0.rack.slots[to] = slot } }
+            flash("COPIED \(slot.displayName.uppercased()) TO SLOT \(to + 1)")
+        }
+    }
+
     // MARK: Paste
 
     /// Paste the copied Audio FX onto `index` (replacing what is there), or into the first
