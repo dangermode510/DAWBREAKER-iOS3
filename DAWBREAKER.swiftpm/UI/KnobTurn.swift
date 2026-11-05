@@ -10,7 +10,8 @@ import UIKit
 // engine, whatever it looks like:
 //
 //   • Vertical drag (Settings › Knobs › Knob Drag: VERTICAL, the default): up or right turns it
-//     up, down or left turns it down. `travel` points of drag cover the whole range.
+//     up, down or left turns it down. Each turn locks to the axis it starts along (up / down or
+//     sideways), so wobble on a trackpad or mouse never reverses it. `travel` points of drag cover the whole range.
 //   • Circular drag (Knob Drag: CIRCULAR): the knob follows the finger round its centre. Move
 //     further out from the knob for finer control (the same angle takes a longer path).
 //   • Fine adjust: drag slowly and the knob moves at a quarter of the rate, so a value can be
@@ -54,6 +55,10 @@ struct KnobTurn {
     static let fastSpeed = 160.0
     /// How much a horizontal move counts in vertical mode (right = up).
     static let horizontalShare = 0.6
+    /// Vertical mode: travel (pt) after the dead zone before the turn picks its axis. From then on
+    /// only that axis counts, so sideways wobble (a trackpad or mouse never moves dead straight)
+    /// can never pull an upward drag down.
+    static let axisDecideAfter = 4.0
     /// Inside this radius round the centre a circular drag waits (the angle is unreliable there).
     static let circularDeadRadius: CGFloat = 6
     /// Two taps within this window are a double-tap.
@@ -75,6 +80,10 @@ struct KnobTurn {
     private var last: CGPoint
     private var lastTime: Date
     private var speed: Double
+    /// Vertical mode: where the turn began (past the dead zone) and the axis it locked to
+    /// (nil until `axisDecideAfter` of travel; up / down counts until then).
+    private var turnStart: CGPoint = .zero
+    private var horizontal: Bool?
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
          sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, time: Date = Date()) {
@@ -115,6 +124,7 @@ struct KnobTurn {
         if !turning {
             guard hypot(Double(p.x - origin.x), Double(p.y - origin.y)) > Double(KnobTurn.slack) else { return nil }
             turning = true
+            turnStart = p
             // Start counting from here, so leaving the dead zone isn't a jump.
             last = p
             lastTime = time
@@ -135,7 +145,11 @@ struct KnobTurn {
             speed = speed * 0.6 + (hypot(dx, dy) / dt) * 0.4
             let g = KnobTurn.gain(forSpeed: speed)
             fine = g < 0.5
-            let step = (-dy + dx * KnobTurn.horizontalShare) / travel
+            if horizontal == nil {
+                let tx = Double(p.x - turnStart.x), ty = Double(p.y - turnStart.y)
+                if hypot(tx, ty) >= KnobTurn.axisDecideAfter { horizontal = abs(tx) > abs(ty) }
+            }
+            let step = (horizontal == true ? dx * KnobTurn.horizontalShare : -dy) / travel
             value = min(max(value + step * g, 0), 1)
         }
         return value
@@ -145,6 +159,7 @@ struct KnobTurn {
     /// where it landed, where it is now and the knob's centre, in the new units. The value and
     /// the turn so far are kept, so nothing jumps.
     mutating func rebase(origin o: CGPoint, last l: CGPoint, center c: CGPoint) {
+        turnStart = CGPoint(x: turnStart.x - origin.x + o.x, y: turnStart.y - origin.y + o.y)
         origin = o
         last = l
         center = c
@@ -224,6 +239,8 @@ struct KnobTurnModifier: ViewModifier {
     @State private var touchStart: CGPoint?
     @State private var map = KnobScreenMap()
     @State private var lastTouch: CGPoint?
+    /// This touch is holding the scroll views still (from the moment it lands on the knob).
+    @State private var holding = false
     @State private var size: CGSize = .zero
     @State private var screenFrame: CGRect = .zero
     /// Set when a touch lands: the view's place on screen is read once, then (no per-scroll cost).
@@ -235,7 +252,8 @@ struct KnobTurnModifier: ViewModifier {
         turn = nil
         touchStart = nil
         lastTouch = nil
-        if wasTurning { KnobTurnActivity.end(); onEnd() }
+        if holding { holding = false; KnobTurnActivity.end() }
+        if wasTurning { onEnd() }
     }
 
     private var localCenter: CGPoint { center ?? CGPoint(x: size.width / 2, y: size.height / 2) }
@@ -264,12 +282,16 @@ struct KnobTurnModifier: ViewModifier {
                     map = KnobScreenMap(localSize: size, screenFrame: screenFrame)
                     touchStart = g.startLocation
                     measureNow = true
+                    // A drag that lands on a knob turns the knob, never the page: the scroll views
+                    // keep still from touch-down (a trackpad click-drag could otherwise start the
+                    // scroll before the knob's 3 pt dead zone was crossed).
+                    if !holding { holding = true; KnobTurnActivity.begin() }
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter, travel: travel, sweep: sweep, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
                 guard let v = turn?.move(to: map.local(g.location), time: g.time) else { return }
-                if !wasTurning { KnobTurnActivity.begin(); onBegin() }
+                if !wasTurning { onBegin() }
                 onChange(v)
             }
             .onEnded { g in
@@ -303,7 +325,10 @@ struct KnobTurnModifier: ViewModifier {
             .allowsHitTesting(false)
         )
         // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
-        .onDisappear { if turn?.turning ?? false { KnobTurnActivity.end() }; turn = nil; touchStart = nil; lastTouch = nil }
+        .onDisappear {
+            if holding { holding = false; KnobTurnActivity.end() }
+            turn = nil; touchStart = nil; lastTouch = nil
+        }
         if highPriority {
             sized.highPriorityGesture(drag)
         } else {

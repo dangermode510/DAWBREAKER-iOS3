@@ -62,6 +62,14 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
   - **Run here:** `tools/flex/check.sh` (new) compiles the app's detector, stretch engine, Follow Tempo map, render cache and FlexSelfTest with Swift 6.0.3 on Linux: 23 passed, 0 failed. A 30 s stereo clip stretched in 0.55 s (Polyphonic), 0.17 s (Monophonic), 0.10 s (Slice) on this machine with the plain Swift FFT; the iPad uses Accelerate's. The session tests, the engine hookup and the SwiftUI menu were not compiled here (no Xcode); the modified files were syntax-checked.
 - Manual checks on the iPad (also in Settings' manual list): Follow Tempo on a drum loop, change the BPM while playing (after the FOLLOW TEMPO bar fills, hits stay on the grid, pitch unchanged); each Stretch Mode at 70 % and 140 %; Detect Transients / Slice at Transients / Slice to Grid / Quantize / Clear and undo; the Stretch key or ⌥-drag of an audio edge; a bounce right after a tempo change; the menu lines up with no overlap in both shells.
 
+## Knobs on the trackpad and mouse: no reversing (2026-11-05, Tyrone)
+
+- Tyrone: "make sure the knob tracking works with the touchpad too, make sure using touchpad doesnt have any reversing".
+- **Found a second way a knob could reverse:** in VERTICAL Knob Drag, sideways movement also counted (right = up, left = down) on every move. A trackpad or mouse never moves dead straight, so a slow upward click-drag drifting left could count as down for a moment. Each turn now **locks to the axis it starts along** (`KnobTurn.axisDecideAfter`, 4 pt after the dead zone): an up / down turn counts only up / down, a sideways turn only sideways. Dragging right still turns a knob up when that is the way you start.
+- **Scroll held from the click, not after 3 pt:** a trackpad click-drag could start the mixer scrolling before the knob's dead zone was crossed. Scroll views holding knobs now keep still from the moment a click or touch lands on a knob until it lifts (`KnobTurnModifier`, `KnobTurnActivity`).
+- Self-test R KNOB: a trackpad-style click-drag (uneven, coalesced jumps with sideways wobble) up only turns up, then down only turns down.
+- Not checked on an iPad yet (no Xcode here).
+
 ## Mixer: real gain-reduction meters in dB, and knobs that always turn the way you drag (2026-11-05, Tyrone)
 
 - Tyrone: "when compressing the gain reduction isnt showing in the graphic we need proper gain reduction visuals showing how many db is being reduced, next, the console e style knobs are faulty pulling down goes up and pulling up goes down and then it switches it doesnt really know up or down on the trackpad".

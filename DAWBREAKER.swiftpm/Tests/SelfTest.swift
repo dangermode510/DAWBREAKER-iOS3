@@ -1321,6 +1321,24 @@ enum SelfTest {
             carried.rebase(origin: CGPoint(x: 500, y: 500), last: CGPoint(x: 500, y: 496), center: CGPoint(x: 500, y: 500))
             check(carried.move(to: CGPoint(x: 500, y: 496), time: at(0.02)) == before,
                   "R KNOB: measuring the knob again mid-turn must not move it")
+            // Trackpad / mouse click-drag: the pointer arrives in uneven, coalesced jumps with sideways
+            // wobble (pointer acceleration). Up must still only ever turn up, down only down.
+            var pad = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            var y: CGFloat = 0, padUps: [Double] = [], clock = 0.0
+            let jumps: [CGFloat] = [1, 6, 0.5, 14, 2, 9, 0.2, 22, 3, 1, 11, 0.8]
+            let wobble: [CGFloat] = [0.4, -1.2, 0.8, -2.5, 1.0, -0.6]
+            for (i, j) in jumps.enumerated() {
+                y -= j; clock += i % 3 == 0 ? 0.004 : 0.03
+                if let v = pad.move(to: CGPoint(x: wobble[i % wobble.count], y: y), time: at(clock)) { padUps.append(v) }
+            }
+            var padDowns: [Double] = []
+            for (i, j) in jumps.enumerated() {
+                y += j; clock += i % 2 == 0 ? 0.003 : 0.05
+                if let v = pad.move(to: CGPoint(x: -wobble[i % wobble.count], y: y), time: at(clock)) { padDowns.append(v) }
+            }
+            check(padUps.count > 8 && zip(padUps, padUps.dropFirst()).allSatisfy { $1 >= $0 } && (padUps.last ?? 0) > 0.5
+                  && zip(padDowns, padDowns.dropFirst()).allSatisfy { $1 <= $0 } && (padDowns.last ?? 1) < (padUps.last ?? 0),
+                  "R KNOB: a trackpad click-drag (uneven jumps, sideways wobble) must never reverse")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
