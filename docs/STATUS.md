@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Catch Playhead (→| key) now follows when stopped too, and catches at once when turned on (2026-11-05, Tyrone)
+
+- The →| key in the Tracks toolbar, the piano roll toolbar and the audio editor is Catch Playhead (Follow): while it is lit the view keeps the playhead in sight.
+- Why it looked broken: it only acted during playback. With the transport stopped and the playhead off screen (Tyrone's screenshot: playhead at 1.1.4, Tracks area scrolled to bar 1.6, piano roll at bar 4), lighting the key or moving the playhead did nothing.
+- Now, like Logic: turning the key on brings the playhead into view at once; while stopped, moving the playhead (Go to Start, rewind, a ruler tap) brings it into view; a hand scroll while stopped is never pulled back; during playback it pages as before, and a hand scroll still pauses it for 1.2 s.
+- One shared rule (PlayheadCatch in Model/Snap.swift) for all three followers. Self-test: R CATCH. Manual check: scroll the Tracks area away from the playhead while stopped, then tap →| off and on: the view jumps to the playhead. Press Go to Start: the view follows. Same in the piano roll.
+
 ## PRISM EQ is back, as a regular Audio FX plug-in (2026-11-05, Tyrone)
 
 - Tyrone picked "Bring it back as Audio FX" after PRISM EQ was removed ("PRISM EQ removed" below) while the 500-series rule was being built ("Only plug-ins with a 500-series face are 500-series plug-ins" below).

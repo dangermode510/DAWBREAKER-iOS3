@@ -1361,6 +1361,26 @@ enum SelfTest {
                   "R PLAYHEAD: a hand scroll must only pause Follow, then the view catches the playhead again")
         }
 
+        // Catch Playhead (→| key): follows while playing; stopped, only when the playhead is moved.
+        do {
+            check(PlayheadCatch.shouldFollow(on: true, playing: true, moved: false, paused: false)
+                  && PlayheadCatch.shouldFollow(on: true, playing: false, moved: true, paused: false),
+                  "R CATCH: Catch must follow while playing, and when the playhead is moved while stopped")
+            check(!PlayheadCatch.shouldFollow(on: true, playing: false, moved: false, paused: false)
+                  && !PlayheadCatch.shouldFollow(on: false, playing: true, moved: true, paused: false)
+                  && !PlayheadCatch.shouldFollow(on: true, playing: true, moved: true, paused: true),
+                  "R CATCH: Catch must leave a hand scroll alone while stopped, when off, and while a hand scroll pauses it")
+            let c = PlayheadCatch()
+            var t = TransportTelemetry(); t.sampleRate = 48000; t.tempo = 120; t.playing = false
+            t.positionFrames = 0
+            let first = c.scroll(for: t, on: true, paused: false, scroll: 20, visible: 16)
+            t.positionFrames = 48000            // Go to bar 1 beat 3 while stopped, view at beats 20…36
+            let located = c.scroll(for: t, on: true, paused: false, scroll: 20, visible: 16)
+            let again = c.scroll(for: t, on: true, paused: false, scroll: 20, visible: 16)
+            check(first == nil && located != nil && abs((located ?? -1) - 1.2) < 1e-9 && again == nil,
+                  "R CATCH: moving the playhead while stopped must bring it into view, once")
+        }
+
         // Hold and drag a track to a new place (Tracks area / mixer), like Logic.
         do {
             let a = UUID(), b = UUID(), c = UUID(), d = UUID(), s1 = UUID(), s2 = UUID()

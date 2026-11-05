@@ -72,6 +72,28 @@ final class FollowPause {
     func following(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool { now >= until }
 }
 
+/// Catch Playhead (the →| key in the Tracks toolbar, the piano roll and the audio editor), like
+/// Logic: while playing the view keeps the playhead in sight; stopped, it brings the playhead into
+/// view whenever the playhead is moved (Go to Start, rewind, a tap on the ruler), but a hand
+/// scroll while stopped is never pulled back; turning the key on catches the playhead at once.
+/// Each follower keeps one of these (not observed: a position tick must not redraw anything).
+final class PlayheadCatch {
+    private var lastFrames: Int64? = nil
+
+    /// Pure rule, checked by the self-test (R CATCH).
+    static func shouldFollow(on: Bool, playing: Bool, moved: Bool, paused: Bool) -> Bool {
+        on && !paused && (playing || moved)
+    }
+
+    /// A position update arrived: where the view should scroll to (nil: leave it).
+    func scroll(for t: TransportTelemetry, on: Bool, paused: Bool, scroll: Double, visible: Double) -> Double? {
+        let moved = lastFrames.map { $0 != t.positionFrames } ?? false
+        lastFrames = t.positionFrames
+        guard Self.shouldFollow(on: on, playing: t.playing, moved: moved, paused: paused) else { return nil }
+        return Session.followScroll(scroll: scroll, visible: visible, playhead: t.positionBeats)
+    }
+}
+
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
     case main, line, cell, none
     case sixthStep, quarterStep, thirdStep, halfStep, step

@@ -642,15 +642,22 @@ private struct RollFollower: View {
     let visibleBeats: Double
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
+    @State private var catcher = PlayheadCatch()
 
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in
-                guard session.followRoll, t.playing, session.rollFollowPause.following() else { return }
-                if let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
+                if let to = catcher.scroll(for: t, on: session.followRoll, paused: !session.rollFollowPause.following(),
+                                           scroll: scrollBeats, visible: visibleBeats) {
                     scrollBeats = to
                 }
+            }
+            // Turning Follow on brings the playhead into view straight away, playing or not.
+            .onChange(of: session.followRoll) { on in
+                guard on, let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats,
+                                                        playhead: clock.transport.positionBeats) else { return }
+                scrollBeats = to
             }
     }
 }

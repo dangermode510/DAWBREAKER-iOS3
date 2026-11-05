@@ -1021,15 +1021,21 @@ private struct AEFollower: View {
     @ObservedObject var model: AudioEditorModel
     let visibleBeats: Double
     @EnvironmentObject var clock: DisplayClock
+    @State private var catcher = PlayheadCatch()
 
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in
-                guard model.follow, t.playing, model.followPause.following() else { return }
-                if let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
+                if let to = catcher.scroll(for: t, on: model.follow, paused: !model.followPause.following(),
+                                           scroll: model.scrollBeats, visible: visibleBeats) {
                     model.scrollBeats = to
                 }
+            }
+            .onChange(of: model.follow) { on in
+                guard on, let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats,
+                                                        playhead: clock.transport.positionBeats) else { return }
+                model.scrollBeats = to
             }
     }
 }
