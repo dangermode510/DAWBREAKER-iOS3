@@ -1,0 +1,143 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+// MARK: - Keyboard column (scale highlighting; plays the track)
+
+struct KeyboardColumn: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let width: CGFloat
+    let rowHeight: Double
+    let scrollRows: Double
+    let mask: UInt16
+    let root: Int
+    let height: CGFloat
+    /// Two fingers are down (a scroll or zoom): the keys stop playing until every finger lifts.
+    let twoFingers: Bool
+    @EnvironmentObject var session: Session
+    @State private var held: Int? = nil
+
+    var body: some View {
+        Canvas { ctx, size in
+            let rows = Int(size.height / rowHeight) + 2
+            let top = Int(scrollRows.rounded(.down))
+            for i in 0..<rows {
+                let pitch = top - i
+                guard pitch >= 0 && pitch <= 127 else { continue }
+                let y = CGFloat(i) * rowHeight + (scrollRows - Double(top)) * rowHeight
+                let rect = CGRect(x: 0, y: y, width: size.width - 2, height: rowHeight - 1)
+                let black = [1, 3, 6, 8, 10].contains(pitch % 12)
+                let inScale = MusicScale.inScale(pitch, mask: mask)
+                let isRoot = pitch % 12 == root
+                var fill: Color = black ? Hardware.capBlack : Hardware.ivory
+                if inScale { fill = isRoot ? Hardware.capAmber : (black ? Color(red: 0.30, green: 0.26, blue: 0.14) : Color(red: 0.98, green: 0.90, blue: 0.70)) }
+                if held == pitch { fill = Hardware.ledGreen }
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(fill))
+                if pitch % 12 == 0 && rowHeight >= 9 {
+                    ctx.draw(Text("C\(pitch / 12 - 1)").font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundColor(.black.opacity(0.6)),
+                             at: CGPoint(x: size.width - 16, y: y + rowHeight / 2))
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .background(Hardware.rail)
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                guard !twoFingers else { return }
+                let pitch = RollGeometry.pitch(forY: Double(g.location.y), scrollRows: scrollRows, rowHeight: rowHeight)
+                guard pitch >= 0 && pitch <= 127 else { return }
+                if held != pitch { if let h = held { session.liveNoteOff(h) }; held = pitch; session.liveNoteOn(pitch) }
+            }
+            .onEnded { _ in if let h = held { session.liveNoteOff(h) }; held = nil })
+        // A second finger turns the touch into a scroll: the key the first finger was playing stops.
+        .onChange(of: twoFingers) { on in if on, let h = held { session.liveNoteOff(h); held = nil } }
+    }
+}
+
+// MARK: - Hearing a move (Logic: notes dragged to a new pitch play again there)
+
+/// The notes a piano-roll move is sounding. Each new pitch stops what is playing and starts the
+/// moved notes (one note, several, a chord) at their new pitches, each at its own velocity; the
+/// finger lifting stops them. Out-of-range pitches are skipped, a pitch is played once (at the
+/// louder velocity) even if two moved notes land on it, and at most `limit` notes sound at a time. Checked by the self-test.
+final class NoteAudition {
+    static let limit = 16
+    /// Pitches sounding now.
+    private(set) var held: [Int] = []
+
+    func play(_ notes: [(pitch: Int, velocity: Int)], on: (Int, Int) -> Void, off: (Int) -> Void) {
+        stop(off)
+        // One voice per pitch (the loudest of the notes on it), lowest first.
+        var loudest: [Int: Int] = [:]
+        for n in notes where (0...127).contains(n.pitch) { loudest[n.pitch] = max(loudest[n.pitch] ?? 0, n.velocity) }
+        for p in loudest.keys.sorted().prefix(Self.limit) {
+            held.append(p)
+            on(p, max(1, min(127, loudest[p] ?? 100)))
+        }
+    }
+
+    func stop(_ off: (Int) -> Void) {
+        for p in held { off(p) }
+        held.removeAll()
+    }
+}
+
+// MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
+
+enum RollGeometry {
+    /// Vertical scroll limits: the top row can go up to the highest MIDI note (127) and down
+    /// until the lowest note (0) sits on the bottom row — the whole range, nothing past it.
+    static func clampedScrollRows(_ rows: Double, visibleRows: Double) -> Double {
+        let lowest = min(127, max(0, visibleRows - 1))
+        return min(127, max(lowest, rows))
+    }
+    /// Scissors: the cut lands on the NEAREST snap line (not the one to the left), or exactly
+    /// under the finger when the snap is off (its step is one tick).
+    static func scissorsBeat(_ beat: Double, step: Double) -> Double {
+        guard step > 0 else { return beat }
+        return max(0, (beat / step).rounded() * step)
+    }
+    /// Top of pitch `p`'s row, measured down from the top of the rows (below the ruler).
+    static func rowTop(_ p: Int, scrollRows: Double, rowHeight: Double) -> Double { (scrollRows - Double(p)) * rowHeight }
+    /// The pitch whose row contains `y` (same measure). Row p spans [rowTop(p), rowTop(p) + rowHeight).
+    /// (It used to round down, which landed every touch one row low: grabbing a note missed it
+    /// and started a selection box, and a tap added its note a row below the finger.)
+    static func pitch(forY y: Double, scrollRows: Double, rowHeight: Double) -> Int {
+        Int((scrollRows - y / rowHeight).rounded(.up))
+    }
+    /// The Pointer trims a note when it grabs within this many points of either end: 10 pt, or a
+    /// third of a short note, so the middle third of every note still moves it.
+    static func trimZone(width: Double) -> Double { min(10, max(0, width) / 3) }
+
+    /// A trimmed note's length: its end rounded to the nearest grid line, at least one step.
+    static func trimmedLength(start: Double, end: Double, grid: Double) -> Double {
+        guard grid > 0 else { return max(1.0 / 960, end - start) }
+        let snappedEnd = (end / grid).rounded() * grid
+        return max(grid, snappedEnd - start)
+    }
+    /// A start-trimmed note's new start: rounded to the nearest grid line (song beats in, song
+    /// beats out), never past one step before the note's end and never before beat 0.
+    static func trimmedStart(start: Double, end: Double, grid: Double) -> Double {
+        let g = grid > 0 ? grid : 1.0 / 960
+        let snapped = grid > 0 ? (start / grid).rounded() * grid : start
+        return max(0, min(snapped, end - g))
+    }
+    /// Logic's group length edit: every selected note gets longer or shorter by the same amount
+    /// as the note being dragged (`delta` beats). A note already shorter than `minLength` is
+    /// never lengthened by a shrink; no note goes below that floor otherwise.
+    static func groupLength(_ length: Double, delta: Double, minLength: Double) -> Double {
+        max(min(length, minLength), length + delta)
+    }
+    /// Logic's group start trim: every selected note's start moves by the same `delta` beats with
+    /// its end kept where it was; a start never passes `minLength` before the end or goes below 0.
+    static func groupStart(start: Double, length: Double, delta: Double, minLength: Double) -> (start: Double, length: Double) {
+        let end = start + length
+        let floor = min(length, minLength)
+        let s = max(0, min(start + delta, end - floor))
+        return (s, end - s)
+    }
+    /// Logic's group velocity edit: every note keeps its distance from the others; each moves by
+    /// `delta` from where it was when the edit started, held inside 1…127.
+    static func offsetVelocity(_ v: Int, by delta: Int) -> Int { max(1, min(127, v + delta)) }
+}

@@ -1,0 +1,579 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVKit
+import CoreAudioKit
+import SwiftUI
+import UIKit
+
+// MARK: - App Settings › General
+
+struct AppGeneralPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    @State private var selfTest: SelfTest.Report? = nil
+    @State private var selfTestRunning = false
+    @State private var showShortcuts = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(footer: "Keeps audio running while DAWBREAKER is in the background, so playback and recording carry on when you switch apps. Off: the audio stops when you leave (a take that is recording finishes first).") {
+                SettingsRow(title: "Run in Background", last: true) { SettingsSwitch(isOn: session.appBinding(\.runInBackground)) }
+            }
+            SettingsSection {
+                SettingsRow(title: "Select Regions on Track Selection") { SettingsSwitch(isOn: session.appBinding(\.selectRegionsOnTrackSelection)) }
+                SettingsRow(title: "Select Track on Region Selection", last: true) { SettingsSwitch(isOn: session.appBinding(\.selectTrackOnRegionSelection)) }
+            }
+            SettingsSection(header: "Self-Test", footer: "Every automatic check (rack rules, save and restore, engine levels, settings, one regression check per bug fixed), plus the list of things to check by hand on the iPad.") {
+                SettingsRow(title: selfTestRunning ? "Running…" : (selfTest?.summary ?? "Not run yet"), last: selfTest == nil) {
+                    HardwareKey(title: "RUN SELF-TEST", icon: "checkmark.seal", height: 30) {
+                        selfTestRunning = true
+                        DispatchQueue.main.async {
+                            selfTest = MainActor.assumeIsolated { SelfTest.runReport() }
+                            selfTestRunning = false
+                        }
+                    }
+                }
+                if let r = selfTest {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(r.failures, id: \.self) { f in
+                            Text("✕ " + f).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.ledRed)
+                        }
+                        Text("CHECK BY HAND ON THE iPAD:").font(Hardware.label(9)).foregroundStyle(Hardware.textSecondary).padding(.top, 4)
+                        ForEach(SelfTest.manualChecks, id: \.self) { m in
+                            Text("☐ " + m).font(.system(size: 11)).foregroundStyle(Hardware.textPrimary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            SettingsSection(header: "Keyboard Shortcuts") {
+                Button { showShortcuts.toggle() } label: {
+                    SettingsRow(title: showShortcuts ? "Hide the List" : "Show the List", last: !showShortcuts) {
+                        Image(systemName: showShortcuts ? "chevron.up" : "chevron.down").foregroundStyle(Hardware.textSecondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                if showShortcuts { ShortcutListView().padding(14) }
+            }
+        }
+    }
+}
+
+// MARK: - App Settings › Audio
+
+struct AppAudioPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @ObservedObject private var app = AppSettings.shared
+    @State private var tab = "Devices"
+    @State private var bufferChoice = AudioEngine.defaultBufferFrames
+
+    var body: some View {
+        let _ = session.settingsVersion
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSegments(options: ["Devices", "General"], selected: tab) { tab = $0 }
+            if tab == "Devices" { devices } else { general }
+        }
+        .onAppear { bufferChoice = session.engine.preferredBufferFrames }
+    }
+
+    @ViewBuilder private var devices: some View {
+        SettingsSection(footer: "When on, DAWBREAKER selects the last connected audio devices.") {
+            SettingsRow(title: "Autoselect Audio Devices", last: true) { SettingsSwitch(isOn: session.appBinding(\.autoselectAudioDevices, devices: true)) }
+        }
+        SettingsSection(footer: session.engine.inputEnabled ? nil : "The input is off. Turn it on to list the inputs and the microphone choices (iOS asks for microphone access once).") {
+            SettingsRow(title: "Input") {
+                if !session.engine.inputEnabled {
+                    HardwareKey(title: "TURN ON INPUT", icon: "mic", height: 30) {
+                        session.engine.enableInput { _ in session.appSettingsChanged(devices: true) }
+                    }
+                } else if app.autoselectAudioDevices {
+                    Text(AudioDevices.currentInputName).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
+                } else {
+                    let ports = AudioDevices.inputs()
+                    let current = ports.first { $0.id == app.preferredInputUID } ?? ports.first { $0.name == AudioDevices.currentInputName }
+                    SettingsChoice(options: ports.map(\.id), selected: current?.id ?? "", label: { id in ports.first { $0.id == id }?.name ?? AudioDevices.currentInputName }) { id in
+                        app.preferredInputUID = id
+                        session.appSettingsChanged(devices: true)
+                    }
+                }
+            }
+            SettingsRow(title: "Output", last: true) {
+                HStack(spacing: 8) {
+                    Text(AudioDevices.currentOutputName).font(.system(size: 15)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                    // The system route picker (AirPlay, Bluetooth, wired): iOS owns the output route.
+                    RoutePickerButton().frame(width: 44, height: 44)
+                }
+            }
+        }
+        SettingsSection(header: "iPad Microphone", footer: "Set the desired microphone orientation.") {
+            let options = AudioDevices.microphoneOptions()
+            SettingsRow(title: "iPad Microphone", last: true) {
+                if options.isEmpty {
+                    Text(session.engine.inputEnabled ? "Not with this input" : "Input off").font(.system(size: 15)).foregroundStyle(Hardware.textSecondary)
+                } else {
+                    let current = app.microphoneOrientation.isEmpty ? (AudioDevices.currentMicrophoneID() ?? options[0].id) : app.microphoneOrientation
+                    SettingsChoice(options: options.map(\.id), selected: current, label: { id in options.first { $0.id == id }?.label ?? "Default" }) { id in
+                        app.microphoneOrientation = id
+                        session.appSettingsChanged(devices: true)
+                    }
+                }
+            }
+        }
+        SettingsSection(footer: "A smaller buffer lowers the delay you hear while playing; a larger one gives plug-ins more time (fewer clicks).") {
+            SettingsRow(title: "I/O Buffer Size", last: true) {
+                SettingsChoice(options: AudioEngine.bufferFrameChoices, selected: bufferChoice, label: { "\($0) Samples" }) { n in
+                    bufferChoice = n
+                    session.engine.preferredBufferFrames = n
+                }
+            }
+        }
+        SettingsSection(header: "Input Gain", footer: AVAudioSession.sharedInstance().isInputGainSettable
+                        ? "Sets the input's own gain."
+                        : "This input has no gain control of its own: DAWBREAKER scales the input before monitoring and recording.") {
+            HStack(spacing: 12) {
+                Image(systemName: "mic").foregroundStyle(Hardware.textSecondary)
+                Slider(value: Binding(get: { app.inputGain }, set: { app.inputGain = $0; session.applyInputGain() }), in: 0...1).tint(Hardware.accent)
+                Text("\(Int((app.inputGain * 100).rounded())) %").font(Hardware.readout(13)).foregroundStyle(Hardware.textPrimary).frame(width: 52, alignment: .trailing)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 50)
+        }
+    }
+
+    /// Watches the clock's health box alone, so the numbers stay live while the window is open.
+    private var general: some View { HealthReader(clock.engineHealth) { _ in generalRows } }
+
+    @ViewBuilder private var generalRows: some View {
+        let h = clock.health
+        SettingsSection(footer: "Armed audio tracks play their input through the track's plug-ins. Turn it off when you listen through the interface's own direct monitoring.") {
+            SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
+        }
+        SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay.") {
+            statusRow("Status", h.statusText)
+            statusRow("Sample Rate", String(format: "%.0f Hz", h.sampleRate))
+            statusRow("Buffer (Actual)", "\(h.bufferFrames) samples · \(String(format: "%.2f", h.bufferMilliseconds)) ms")
+            statusRow("Buffer (Requested)", "\(h.requestedBufferFrames) samples")
+            statusRow("Render Overruns", "\(h.renderOverruns)")
+            statusRow("DSP Load", String(format: "%.1f %% (peak %.1f %%)", h.dspLoad * 100, h.dspPeak * 100))
+            statusRow("Missed Buffers", "\(h.dspOverloads)\(h.dspOverloads > 0 ? " · heard as clicks" : "")")
+            statusRow("Display Drops", "\(clock.renderDrops)\(clock.reducedRate ? " · 30 Hz" : "")")
+            statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
+        }
+        StressTestSection()
+    }
+
+    private func statusRow(_ title: String, _ value: String, last: Bool = false) -> some View {
+        SettingsRow(title: title, last: last) {
+            Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Settings › General › Stress Test (Engine/StressTest.swift): renders a made-up 100-track mix
+/// on a background thread and shows how much of one CPU core it needed on this iPad.
+struct StressTestSection: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @State private var running: String? = nil
+    @State private var results: [EngineStressTest.Result] = []
+
+    var body: some View {
+        SettingsSection(header: "Stress Test",
+                        footer: "Renders a test mix (its own tracks; your project is not touched) for 10 seconds and times it. The target is 100 tracks under \(Int(EngineStressTest.targetLoad * 100)) % of one core. While a project plays, DSP Load above is the live figure.") {
+            row("100 Tracks", tracks: 100, plugins: false)
+            row("100 Tracks + Plug-ins", subtitle: "SCULPT and PRESS on every track, SPACE on a return", tracks: 100, plugins: true)
+            row("200 Tracks", tracks: 200, plugins: false, last: results.isEmpty)
+            ForEach(Array(results.enumerated()), id: \.offset) { i, r in
+                SettingsRow(title: r.load <= EngineStressTest.targetLoad ? "Under target" : "Over target", last: i == results.count - 1) {
+                    Text(r.summary).font(Hardware.readout(12))
+                        .foregroundStyle(r.load <= EngineStressTest.targetLoad ? Hardware.textSecondary : Hardware.amber)
+                        .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.trailing)
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, subtitle: String? = nil, tracks: Int, plugins: Bool, last: Bool = false) -> some View {
+        SettingsRow(title: title, subtitle: subtitle, last: last) {
+            Button {
+                guard running == nil else { return }
+                running = title
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins)
+                    DispatchQueue.main.async {
+                        results.insert(r, at: 0)
+                        if results.count > 4 { results.removeLast() }
+                        running = nil
+                    }
+                }
+            } label: {
+                Text(running == title ? "Running…" : "Run")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(running == nil ? Hardware.accent : Hardware.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(running != nil)
+        }
+    }
+}
+
+/// AVRoutePickerView: the system's output picker (AirPlay / Bluetooth / wired).
+struct RoutePickerButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.prioritizesVideoDevices = false
+        return v
+    }
+    func updateUIView(_ v: AVRoutePickerView, context: Context) {
+        v.tintColor = UIColor(Hardware.textPrimary)
+        v.activeTintColor = UIColor(Hardware.accent)
+    }
+}
+
+// MARK: - App Settings › Recording
+
+struct AppRecordingPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "Audio Recording", footer: "New audio takes are written in this format. 32-bit Float is not available with AIFF.") {
+                SettingsRow(title: "File Type") {
+                    SettingsChoice(options: RecordingFileType.allCases, selected: app.recordingFileType, label: \.rawValue) { t in
+                        app.recordingFileType = t
+                        if !app.recordingBitDepth.available(for: t) { app.recordingBitDepth = .b24 }
+                        session.appSettingsChanged()
+                    }
+                }
+                SettingsRow(title: "Bit Depth", last: true) {
+                    SettingsChoice(options: RecordingBitDepth.allCases, selected: app.recordingBitDepth, label: \.label,
+                                   disabled: RecordingBitDepth.allCases.filter { !$0.available(for: app.recordingFileType) }) { d in
+                        app.recordingBitDepth = d
+                        session.appSettingsChanged()
+                    }
+                }
+            }
+            SettingsSection(header: "Overlapping MIDI Recordings",
+                            footer: "Define what happens when you record MIDI over existing MIDI regions, with Cycle on and with Cycle off. Merge: \(MIDIOverlapMode.merge.summary.lowercased()) Replace: \(MIDIOverlapMode.replace.summary.lowercased()) New Region: \(MIDIOverlapMode.newRegion.summary.lowercased())") {
+                SettingsRow(title: "Cycle On") {
+                    SettingsChoice(options: MIDIOverlapMode.allCases, selected: app.overlapCycleOn, label: \.rawValue) { app.overlapCycleOn = $0; session.appSettingsChanged() }
+                }
+                SettingsRow(title: "Cycle Off", last: true) {
+                    SettingsChoice(options: MIDIOverlapMode.allCases, selected: app.overlapCycleOff, label: \.rawValue) { app.overlapCycleOff = $0; session.appSettingsChanged() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - App Settings › MIDI
+
+struct AppMIDIPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    @State private var tab = "In/Out"
+    @State private var showBluetooth = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSegments(options: ["In/Out", "Articulation Switches"], selected: tab) { tab = $0 }
+            if tab == "In/Out" { MIDIInOut(midi: session.engine.midiInput, registry: session.plugins, showBluetooth: $showBluetooth) } else { articulation }
+        }
+        .sheet(isPresented: $showBluetooth) {
+            BluetoothMIDIView().ignoresSafeArea()
+        }
+    }
+
+    private var track: Track? { session.selectedChannelID.flatMap { session.project.track($0) } }
+
+    @ViewBuilder private var articulation: some View {
+        let _ = session.settingsVersion
+        let own = track?.articulation ?? TrackArticulation()
+        SettingsSection(footer: footer) {
+            TableHeader(columns: [("Name", nil), ("Parameter", 170), ("Set", 120)])
+            articulationRow("MIDI Remote", scope: \.articulationRemoteScope) { perTrack in
+                SettingsSwitch(isOn: Binding(
+                    get: { perTrack ? own.midiRemote : app.articulationRemote },
+                    set: { v in perTrack ? setOwn { $0.midiRemote = v } : setGlobal { app.articulationRemote = v } }))
+            }
+            articulationRow("MIDI Channel", scope: \.articulationChannelScope) { perTrack in
+                let value = perTrack ? own.channel : app.articulationChannel
+                SettingsChoice(options: Array(0...16), selected: value, label: { $0 == 0 ? "All" : "\($0)" }) { v in
+                    perTrack ? setOwn { $0.channel = v } : setGlobal { app.articulationChannel = v }
+                }
+            }
+            articulationRow("Octave Offset", scope: \.articulationOctaveScope, last: true) { perTrack in
+                let value = perTrack ? own.octaveOffset : app.articulationOctave
+                SettingsNumber(value: value, range: 0...9, width: 40) { v in
+                    perTrack ? setOwn { $0.octaveOffset = v } : setGlobal { app.articulationOctave = v }
+                }
+            }
+        }
+        if let track {
+            SettingsSection(header: "\(track.name) · Articulation") {
+                SettingsRow(title: "Current Articulation Key", last: true) {
+                    HStack(spacing: 10) {
+                        Text(own.currentKey.map { AudioAnalysis.noteName($0) } ?? "None").font(Hardware.readout(13)).foregroundStyle(Hardware.textSecondary)
+                        if own.currentKey != nil {
+                            HardwareKey(title: "CLEAR", height: 28) { session.updateArticulation(track.id) { $0.currentKey = nil } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var footer: String {
+        let r = AppSettings.shared.remote(for: track)
+        let keys = "\(AudioAnalysis.noteName(r.lowestNote))–\(AudioAnalysis.noteName(r.lowestNote + 11))"
+        return "With MIDI Remote on, the 12 keys \(keys) (on the chosen channel) pick the articulation of the track the MIDI goes to instead of playing: the key is sent to its instrument now and again each time playback starts, and never recorded. Global settings apply to every track; Per Track settings are kept with each track (shown here for the selected track\(track.map { ", \($0.name)" } ?? "")."
+    }
+
+    private func setGlobal(_ change: () -> Void) { change(); session.appSettingsChanged() }
+    private func setOwn(_ change: @escaping (inout TrackArticulation) -> Void) {
+        guard let id = track?.id else { session.flash("SELECT A TRACK FOR ITS OWN ARTICULATION SETTINGS"); return }
+        session.updateArticulation(id, change)
+    }
+
+    private func articulationRow<V: View>(_ name: String, scope: ReferenceWritableKeyPath<AppSettings, ArticulationScope>, last: Bool = false,
+                                          @ViewBuilder value: (Bool) -> V) -> some View {
+        let perTrack = app[keyPath: scope] == .perTrack
+        return VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(name).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity, alignment: .leading)
+                value(perTrack).frame(width: 170)
+                SettingsChoice(options: ArticulationScope.allCases, selected: app[keyPath: scope], label: \.rawValue) { s in
+                    app[keyPath: scope] = s
+                    session.appSettingsChanged()
+                }
+                .frame(width: 120)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 46)
+            if !last { Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+        }
+    }
+}
+
+struct MIDIInOut: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject var midi: MIDIInput
+    @ObservedObject var registry: PluginRegistry
+    @ObservedObject private var app = AppSettings.shared
+    @Binding var showBluetooth: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(footer: "Find and connect Bluetooth MIDI keyboards and controllers. Once connected they appear in the list below.") {
+                Button { showBluetooth = true } label: {
+                    SettingsRow(title: "Bluetooth MIDI Devices", last: true) {
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            SettingsSection(footer: "Turn MIDI devices and ports on or off for MIDI recording. Keyboards play the armed track's instrument, or the selected track's when none is armed.") {
+                TableHeader(columns: [("MIDI Input Devices and Ports", nil), ("Use", 70)])
+                if midi.sourceNames.isEmpty {
+                    SettingsRow(title: "No MIDI inputs connected", last: true) { EmptyView() }
+                }
+                ForEach(Array(midi.sourceNames.enumerated()), id: \.offset) { i, name in
+                    SettingsRow(title: name, last: i == midi.sourceNames.count - 1) {
+                        SettingsSwitch(isOn: Binding(get: { !app.disabledMIDIInputs.contains(name) }, set: { on in
+                            if on { app.disabledMIDIInputs.remove(name) } else { app.disabledMIDIInputs.insert(name) }
+                            session.appSettingsChanged()
+                        }))
+                        .frame(width: 70)
+                    }
+                }
+            }
+            SettingsSection(header: "Status") {
+                SettingsRow(title: "MIDI Input") { Text(midi.statusText).font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary) }
+                SettingsRow(title: "MIDI Clock Out") {
+                    Text("Virtual port “\(MIDIClockOutput.virtualName)”").font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                SettingsRow(title: "AUv3 on this iPad", last: true) {
+                    Text("\(registry.totalCount) extensions").font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+/// iOS's Bluetooth MIDI pairing screen (CoreAudioKit), in a navigation bar with Done.
+struct BluetoothMIDIView: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    func makeUIViewController(context: Context) -> UINavigationController {
+        let central = CABTMIDICentralViewController()
+        central.navigationItem.title = "Bluetooth MIDI Devices"
+        central.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { _ in context.coordinator.done() })
+        let nav = UINavigationController(rootViewController: central)
+        nav.overrideUserInterfaceStyle = .dark
+        nav.view.tintColor = UIColor(Hardware.accent)
+        return nav
+    }
+    func updateUIViewController(_ vc: UINavigationController, context: Context) { context.coordinator.dismiss = { dismiss() } }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator {
+        var dismiss: () -> Void = {}
+        func done() { dismiss() }
+    }
+}
+
+// MARK: - App Settings › Automation
+
+struct AppAutomationPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    var body: some View {
+        SettingsSection(header: "Move Track Automation with Regions",
+                        footer: "When you move regions, the track automation under them can move with them. Always: it moves (points already where they land are replaced). Never: it stays where it is. Ask: you are asked after each move.") {
+            SettingsCheckList(options: AutomationFollow.allCases, selected: app.moveAutomationWithRegions, label: \.rawValue) { v in
+                app.moveAutomationWithRegions = v
+                session.appSettingsChanged()
+            }
+        }
+    }
+}
+
+// MARK: - App Settings › View
+
+/// Settings › App › AI Models: the on-device models, their switch, status and licences.
+struct AppAIModelsPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @AppStorage(NeuralNotes.enabledKey) private var useAI = true
+    @State private var status = NeuralNotes.statusText
+    @State private var demucsStatus = DemucsStems.loader.statusText
+    @State private var showLicense = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "Stem Separation", footer: "HTDemucs by Meta (6 stems: vocals, drums, bass, guitar, piano, other), on the Neural Engine. Stem Separation uses it when it is in this build and Use AI Models is on; otherwise the signal-processing splitter runs (no piano stem). MIT licence, Copyright Meta Platforms, Inc.") {
+                SettingsRow(title: "HTDemucs 6-Stem", subtitle: DemucsStems.loader.isBundled ? demucsStatus : "Model not in this build yet", last: true) {
+                    Button("Load Now") {
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            _ = DemucsStems.loader.model()
+                            DispatchQueue.main.async { demucsStatus = DemucsStems.loader.statusText }
+                        }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                    .disabled(!DemucsStems.loader.isBundled)
+                }
+            }
+            SettingsSection(header: "Note Detection", footer: "Basic Pitch by Spotify, a neural network that runs on this iPad's Neural Engine, offline. It powers MIDI Extraction › Extract Notes (melody and chords) and Pitch Detection on audio regions. Off, or if the model can't load, DAWBREAKER's signal-processing detectors are used instead.") {
+                SettingsRow(title: "Use AI Models") { SettingsSwitch(isOn: $useAI) }
+                SettingsRow(title: "Basic Pitch", subtitle: NeuralNotes.isBundled ? status : "Model files missing from this build") {
+                    Button("Load Now") {
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            _ = NeuralNotes.model()
+                            DispatchQueue.main.async { status = NeuralNotes.statusText }
+                        }
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                }
+                SettingsRow(title: "Licence", subtitle: "Apache License 2.0 · Copyright 2022 Spotify AB", last: true) {
+                    Button(showLicense ? "Hide" : "Show") { showLicense.toggle() }.buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                }
+            }
+            if showLicense {
+                Text(Self.licenseText).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    .textSelection(.enabled)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+            }
+        }
+        .onAppear { status = NeuralNotes.statusText; demucsStatus = DemucsStems.loader.statusText }
+    }
+
+    static var licenseText: String {
+        guard let url = NeuralNotes.bundledFile("BasicPitch-LICENSE", "txt"), let s = try? String(contentsOf: url) else {
+            return "Basic Pitch, Copyright 2022 Spotify AB. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0"
+        }
+        return s
+    }
+}
+
+struct AppViewPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    @AppStorage(KnobValueTag.alwaysKey) private var knobValuesAlways = true
+    @AppStorage(KnobTurn.modeKey) private var knobDrag = KnobTurn.Mode.vertical.rawValue
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "Track Appearance", footer: "Individual: each region shows its own colour (or its track's until you give it one). As Track Color: every region shows its track's colour, and colouring a region colours its track.") {
+                SettingsRow(title: "Region Color", last: true) {
+                    SettingsChoice(options: RegionColorMode.allCases, selected: app.regionColor, label: \.rawValue) { app.regionColor = $0; session.appSettingsChanged() }
+                }
+            }
+            SettingsSection(header: "Grid Lines", footer: "Background: the grid is behind the regions. Foreground: it is drawn over them, so it shows through every region.") {
+                SettingsRow(title: "Placement", last: true) {
+                    SettingsChoice(options: GridPlacement.allCases, selected: app.gridPlacement, label: \.rawValue) { app.gridPlacement = $0; session.appSettingsChanged() }
+                }
+            }
+            SettingsSection(header: "MIDI Data", footer: "MIDI 2.0 devices provide higher resolution. Choose how values such as velocity read: whole MIDI 1.0 steps (0–127), with a decimal (0.0–127.9), or as a percentage.") {
+                SettingsRow(title: "Display as", last: true) {
+                    SettingsChoice(options: MIDIValueDisplay.allCases, selected: app.midiValueDisplay, label: \.rawValue) { app.midiValueDisplay = $0; session.appSettingsChanged() }
+                }
+            }
+            SettingsSection(header: "Knobs", footer: "Every knob is a virtual knob: its values sit on an arc round it. Vertical: drag up or right to turn it up. Circular: the knob follows your finger round it; move further out for finer control. Either way, drag slowly for fine adjustment and double-tap for the default.") {
+                SettingsRow(title: "Knob Drag") {
+                    SettingsChoice(options: KnobTurn.Mode.allCases, selected: KnobTurn.Mode(rawValue: knobDrag) ?? .vertical, label: \.title) { knobDrag = $0.rawValue }
+                }
+                SettingsRow(title: "Show Knob Values", last: true) {
+                    SettingsChoice(options: [true, false], selected: knobValuesAlways, label: { $0 ? "Always" : "While Turning" }) { knobValuesAlways = $0 }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - App Settings › Appearance (Tyrone, 2026-11-04: "add an 'alternate theme' setting")
+//
+// The shell theme (Classic or Alternate) and the colour palette. The theme changes the shape of
+// the shell (top bar, view bar, mixer, tracks toolbar, piano roll header, browser); the palette
+// changes its colours. The two are independent: every palette works with either theme.
+
+struct AppAppearancePane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("THEME").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary).padding(.leading, 14)
+                ShellThemePicker()
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+                Text("Classic is the original DAWBREAKER shell. Alternate is the flat studio layout: a single top bar with the transport in the middle, big tiles for Editors, Plug-ins and Mixer, and wide mixer strips with segment meters. Plug-in faces and the 500-series modules look the same in both.")
+                    .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("COLOR PALETTE").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textSecondary).padding(.leading, 14)
+                ColorPalettePicker()
+                    .padding(14)
+                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+            }
+        }
+    }
+}
+
+// MARK: - App Settings › Shortcuts
+
+struct AppShortcutsPane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var body: some View {
+        SettingsSection(header: "Keyboard Shortcuts", footer: "With a hardware keyboard attached. Hold ⌘ to use the tool picked on the ⌘ pie; let go to return to the Pointer.") {
+            ShortcutListView().padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}

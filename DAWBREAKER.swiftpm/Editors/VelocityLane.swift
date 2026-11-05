@@ -1,0 +1,158 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+
+// MARK: - Velocity lane (CPTP's look: a Velocity tab, Draw / Ramp, 127 · 64 · 0, one red stem
+// with a dot per note, white when selected)
+
+struct VelocityLane: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let region: Region
+    let scrollBeats: Double
+    let labelWidth: CGFloat
+    @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
+    @State private var ramp = false
+    @State private var rampStart: CGPoint? = nil
+    @State private var rampNow: CGPoint? = nil
+    /// Draw on a SELECTED note's stem with more than one note selected: Logic's group edit. The
+    /// selected notes' velocities when the finger went down, and the grabbed note's.
+    @State private var groupOrigin: [UUID: Int]? = nil
+    @State private var groupGrab = 0
+    @State private var drawStarted = false
+
+    static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
+    static let redMuted = Color(red: 0.93, green: 0.16, blue: 0.20).opacity(0.35)
+    private let pad: CGFloat = 8
+
+    private var ppb: Double { session.editorPointsPerBeat }
+    private func x(forSongBeat b: Double) -> CGFloat { CGFloat((b - scrollBeats) * ppb) }
+    private func contentBeat(forX x: CGFloat) -> Double { scrollBeats + Double(x) / ppb - region.startBeats + region.offsetBeats }
+    static func value(forY y: CGFloat, height h: CGFloat, pad: CGFloat) -> Int { Int((max(0, min(1, 1 - (y - pad) / (h - 2 * pad))) * 127).rounded()) }
+    private func y(forValue v: Int, height h: CGFloat) -> CGFloat { pad + CGFloat(1 - Double(v) / 127) * (h - 2 * pad) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 2) {
+                Text("Velocity").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                    .padding(.horizontal, 14).frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
+                Spacer()
+                laneTool("Draw", icon: "pencil", on: !ramp) { ramp = false }
+                laneTool("Ramp", icon: "line.diagonal", on: ramp) { ramp = true }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Hardware.surround)
+            HStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Text("127").frame(maxHeight: .infinity, alignment: .top)
+                    Text("64").frame(maxHeight: .infinity, alignment: .center)
+                    Text("0").frame(maxHeight: .infinity, alignment: .bottom)
+                }
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                .padding(.vertical, pad - 6)
+                .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
+                GeometryReader { g in lane(size: g.size) }
+            }
+        }
+        .background(Hardware.surround)
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+    }
+
+    private func laneTool(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+                Text(title).font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(on ? Self.red : Hardware.textPrimary)
+            .padding(.horizontal, 12).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Self.red.opacity(0.18) : Color.white.opacity(0.05)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func lane(size: CGSize) -> some View {
+        let h = size.height
+        return Canvas { ctx, sz in
+            // Beat / bar lines and the 64 line, like CPTP.
+            let bpb = session.beatsPerBar
+            var b = scrollBeats.rounded(.down)
+            while b <= scrollBeats + Double(sz.width) / ppb {
+                let xx = x(forSongBeat: b)
+                let bar = abs(b / bpb - (b / bpb).rounded()) < 1e-6
+                ctx.fill(Path(CGRect(x: xx, y: 0, width: 1, height: sz.height)), with: .color(Color.white.opacity(bar ? 0.14 : 0.06)))
+                b += 1
+            }
+            ctx.fill(Path(CGRect(x: 0, y: y(forValue: 64, height: h), width: sz.width, height: 1)), with: .color(Color.white.opacity(0.08)))
+            ctx.fill(Path(CGRect(x: 0, y: sz.height - 1, width: sz.width, height: 1)), with: .color(Color.white.opacity(0.14)))
+            // One stem per note.
+            for n in region.notes {
+                let s = region.startBeats + n.startBeats - region.offsetBeats
+                guard s >= region.startBeats, s < region.endBeats else { continue }
+                let xx = x(forSongBeat: s)
+                guard xx >= -6, xx <= sz.width + 6 else { continue }
+                let top = y(forValue: n.velocity, height: h)
+                let color = session.selectedNoteIDs.contains(n.id) ? Color.white : Self.red
+                ctx.fill(Path(CGRect(x: xx - 1, y: top, width: 2, height: sz.height - 1 - top)), with: .color(color))
+                ctx.fill(Path(ellipseIn: CGRect(x: xx - 5, y: top - 5, width: 10, height: 10)), with: .color(color))
+            }
+            if let a = rampStart, let c = rampNow {
+                var p = Path(); p.move(to: a); p.addLine(to: c)
+                ctx.stroke(p, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+            }
+        }
+        // The playhead: its own view, so the lane isn't redrawn every frame to move it.
+        .overlay(TimelinePlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 2, xShift: -1,
+                              clampAtZero: true, color: Hardware.textPrimary.opacity(0.6)))
+        .clipShape(Rectangle())
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                if ramp {
+                    if rampStart == nil { rampStart = g.startLocation }
+                    rampNow = g.location
+                } else {
+                    if !drawStarted {
+                        drawStarted = true
+                        // A selected note's stem under the finger, with others selected too: every
+                        // selected note moves by the same amount, keeping their differences (Logic).
+                        let at = contentBeat(forX: g.startLocation.x)
+                        let sel = session.selectedNoteIDs
+                        if sel.count > 1,
+                           let hit = region.notes.filter({ sel.contains($0.id) && abs($0.startBeats - at) <= 8 / ppb })
+                                                  .min(by: { abs($0.startBeats - at) < abs($1.startBeats - at) }) {
+                            groupGrab = hit.velocity
+                            groupOrigin = Dictionary(uniqueKeysWithValues: region.notes.filter { sel.contains($0.id) }.map { ($0.id, $0.velocity) })
+                        }
+                    }
+                    if let origin = groupOrigin {
+                        let delta = Self.value(forY: g.location.y, height: h, pad: pad) - groupGrab
+                        session.offsetVelocities(regionID: region.id, trackID: track.id, from: origin, by: delta, commit: false)
+                        return
+                    }
+                    // Draw: the note(s) under the finger take the height of the finger.
+                    session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
+                                          tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: false)
+                }
+            }
+            .onEnded { g in
+                if ramp, let a = rampStart {
+                    session.rampVelocities(regionID: region.id, trackID: track.id,
+                                           from: contentBeat(forX: a.x), Self.value(forY: a.y, height: h, pad: pad),
+                                           to: contentBeat(forX: g.location.x), Self.value(forY: g.location.y, height: h, pad: pad))
+                } else if let origin = groupOrigin {
+                    let delta = Self.value(forY: g.location.y, height: h, pad: pad) - groupGrab
+                    session.offsetVelocities(regionID: region.id, trackID: track.id, from: origin, by: delta, commit: true)
+                } else {
+                    session.setVelocities(regionID: region.id, trackID: track.id, nearContentBeat: contentBeat(forX: g.location.x),
+                                          tolerance: 8 / ppb, value: Self.value(forY: g.location.y, height: h, pad: pad), commit: true)
+                }
+                rampStart = nil; rampNow = nil
+                groupOrigin = nil; drawStarted = false
+            })
+    }
+}
