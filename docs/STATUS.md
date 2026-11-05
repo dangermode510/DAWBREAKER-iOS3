@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Bottom bar: piano key opens Play Surfaces, 4-square opens the Editors (2026-11-05, Tyrone)
+
+- Tyrone: "these 2 icons are in the wrong area, the play surface should be the piano icon and the eidor windows should be the 4 square icon" (screenshot of the Alternate bottom bar).
+- **Alternate theme (UI/AltShell.swift, `AltViewBar`):** the centre piano-key tile now opens and closes **Play Surfaces**; the 4-square glyph at the far right now opens and closes the **Editors**. Before, it was the other way round.
+- **Classic theme (UI/ShellBars.swift, `ViewBar`):** same arrangement so both themes agree. The centre key is now the piano key (Play Surfaces) and the far-right key is the 4-square (Editors); the centre pencil glyph is gone from this bar.
+- Positions, key sizes, tiles and spacing are unchanged; only which window each key opens (and its lit state) moved. Keyboard shortcuts unchanged and still match: **E** = Editors, **P** = Play Surfaces.
+- Manual check on the iPad, in both themes: tap the centre piano key and the keyboard Play Surface opens with the key lit; tap the far-right 4-square and the editor (Piano Roll / Step Sequencer / Audio) opens with that key lit. Not compiled here (no Swift toolchain in this environment); Codemagic builds from main.
+
 ## Every knob turns with Console E's and Red Clip's weight (2026-11-05, Tyrone)
 
 - Tyrone: "i want the knobs to behave the same way they do in console e and redclip.. the knob behavior in those apps are great and they have a nice drag to them, i want every single knob on this app to have a little more drag to them".

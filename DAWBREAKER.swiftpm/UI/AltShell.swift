@@ -516,10 +516,10 @@ struct AltViewBar: View {
                 key("folder", lit: session.browserVisible, name: "Browser", tile: false) { session.toggleBrowser() }
                 key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false) { session.toggleInspector() }
                 Spacer()
-                key("square.grid.2x2", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false) { session.togglePlaySurface() }
+                key("square.grid.2x2", lit: session.editorOpen, name: "Editors", tile: false) { session.toggleEditor() }
             }
             HStack(spacing: 10) {
-                key("pianokeys", lit: session.editorOpen, name: "Editors", tile: true) { session.toggleEditor() }
+                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: true) { session.togglePlaySurface() }
                 key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true) { session.togglePluginArea() }
                 key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true) { session.toggleMixerPane() }
             }
