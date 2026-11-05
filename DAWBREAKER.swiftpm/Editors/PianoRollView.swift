@@ -1254,6 +1254,84 @@ enum TwoFingerIntent: Equatable {
     }
 }
 
+/// One two-finger touch on the roll, as three recognizers report it (the finger tracker, a
+/// two-finger pan, the pinch). Each report says how many fingers that recognizer holds and, with
+/// two or more, where the first two are. The touch is decided once (scroll on one axis, or zoom);
+/// a report with the same positions as the last moves nothing, so several recognizers seeing
+/// the same fingers never scroll twice. Pure: the self-test drives it with made-up fingers.
+struct TwoFingerSession {
+    enum Source: Hashable { case tracker, pan, pinch }
+    enum Event: Equatable {
+        /// Two or more fingers came down (true) / every finger is up (false).
+        case fingers(Bool)
+        /// Scroll by this much (already locked to the touch's axis).
+        case pan(CGPoint)
+        /// Zoom by `scale`: time (true) or rows (false), around `at`.
+        case zoom(Double, Bool, CGPoint)
+        case zoomEnded
+    }
+
+    private var counts: [Source: Int] = [:]
+    private(set) var twoDown = false
+    private var active = false
+    private(set) var intent: TwoFingerIntent = .undecided
+    private var startMid: CGPoint = .zero, lastMid: CGPoint = .zero
+    private var startSpread: CGFloat = 0, lastSpread: CGFloat = 0
+    /// Fingers side by side zoom time; one above the other zoom the rows.
+    private var horizontalSpread = true
+
+    func holds(_ source: Source) -> Bool { counts[source, default: 0] >= 2 }
+
+    /// `travelSoFar`: how far the fingers had moved before this recognizer began (the pan's
+    /// translation); `spreadScale`: how much the spread had changed (the pinch's scale).
+    mutating func report(_ source: Source, count: Int, points: [CGPoint],
+                         travelSoFar: CGPoint = .zero, spreadScale: CGFloat = 1) -> [Event] {
+        counts[source] = count
+        var out: [Event] = []
+        let most = counts.values.max() ?? 0
+        if points.count >= 2 {
+            let pa = points[0], pb = points[1]
+            let mid = CGPoint(x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2)
+            let spread = hypot(pa.x - pb.x, pa.y - pb.y)
+            if !twoDown { twoDown = true; out.append(.fingers(true)) }
+            if !active {
+                // A new pair: start over from where the fingers came down.
+                active = true
+                intent = .undecided
+                startMid = CGPoint(x: mid.x - travelSoFar.x, y: mid.y - travelSoFar.y)
+                startSpread = spread / max(spreadScale, 0.0001)
+                lastMid = startMid; lastSpread = startSpread
+                horizontalSpread = abs(pa.x - pb.x) >= abs(pa.y - pb.y)
+            }
+            if intent == .undecided {
+                intent = TwoFingerIntent.decide(travel: CGPoint(x: mid.x - startMid.x, y: mid.y - startMid.y),
+                                                spreadChange: spread - startSpread)
+                if intent == .undecided { return out }
+            }
+            switch intent {
+            case .undecided: break
+            case .scroll(let axis):
+                let d = TwoFingerIntent.filtered(CGPoint(x: mid.x - lastMid.x, y: mid.y - lastMid.y), axis)
+                if d != .zero { out.append(.pan(d)) }
+            case .zoom:
+                if lastSpread > 1, spread > 1, spread != lastSpread { out.append(.zoom(Double(spread / lastSpread), horizontalSpread, mid)) }
+            }
+            lastMid = mid; lastSpread = spread
+            return out
+        }
+        guard most < 2 else { return out }
+        // Down to one finger (or none) everywhere: the scroll / zoom is over. One-finger edits
+        // stay off until every finger is up, so the finger left behind never edits.
+        if active {
+            if intent == .zoom { out.append(.zoomEnded) }
+            active = false
+            intent = .undecided
+        }
+        if most == 0, twoDown { twoDown = false; out.append(.fingers(false)) }
+        return out
+    }
+}
+
 /// Reads every finger on the roll without ever claiming a touch: SwiftUI's one-finger drags
 /// keep working underneath, and two fingers become a scroll or a zoom.
 final class TwoFingerTracker: UIGestureRecognizer {
@@ -1420,95 +1498,48 @@ struct RollGestures: UIViewRepresentable {
         // roll never scrolls twice for one finger move, and the scroll still works when only the
         // pan sees the fingers.
 
-        private enum Source: Hashable { case tracker, pan, pinch }
-        /// Fingers each recognizer currently holds on the area.
-        private var counts: [Source: Int] = [:]
-        private var twoDown = false
-        private var active = false
-        private var intent: TwoFingerIntent = .undecided
-        private var startMid: CGPoint = .zero, lastMid: CGPoint = .zero
-        private var startSpread: CGFloat = 0, lastSpread: CGFloat = 0
-        /// Fingers side by side zoom time; one above the other zoom the rows.
-        private var horizontalSpread = true
+        private var session = TwoFingerSession()
+        private var twoDown: Bool { session.twoDown }
 
         func fingersChanged(_ g: TwoFingerTracker) {
             guard let area else { return }
             let f = g.fingers
-            counts[.tracker] = f.count
             let points = f.count >= 2 ? [f[0].location(in: area), f[1].location(in: area)] : []
-            report(points, travelSoFar: .zero, spreadScale: 1)
+            perform(session.report(.tracker, count: f.count, points: points))
         }
 
         @objc func fingersPanned(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
             let live = g.state == .began || g.state == .changed
-            counts[.pan] = live ? g.numberOfTouches : 0
             let points = live && g.numberOfTouches >= 2 ? [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] : []
             // The pan begins after the fingers have already travelled: start from where they came down.
-            report(points, travelSoFar: g.state == .began ? g.translation(in: area) : .zero, spreadScale: 1)
+            perform(session.report(.pan, count: live ? g.numberOfTouches : 0, points: points,
+                                   travelSoFar: g.state == .began ? g.translation(in: area) : .zero))
         }
 
         @objc func pinch(_ g: UIPinchGestureRecognizer) {
-            if g.numberOfTouches >= 2 || counts[.pinch, default: 0] >= 2 {
+            if g.numberOfTouches >= 2 || session.holds(.pinch) {
                 // A finger pinch: one more view of the same fingers.
                 guard let area else { return }
                 let live = g.state == .began || g.state == .changed
-                counts[.pinch] = live ? g.numberOfTouches : 0
                 let points = live && g.numberOfTouches >= 2 ? [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] : []
-                report(points, travelSoFar: .zero, spreadScale: g.state == .began ? max(g.scale, 0.0001) : 1)
+                perform(session.report(.pinch, count: live ? g.numberOfTouches : 0, points: points,
+                                       spreadScale: g.state == .began ? max(g.scale, 0.0001) : 1))
                 return
             }
             trackpadPinch(g)
         }
 
-        /// The two fingers' positions from one recognizer (empty: that recognizer has fewer than two).
-        private func report(_ points: [CGPoint], travelSoFar: CGPoint, spreadScale: CGFloat) {
-            let most = counts.values.max() ?? 0
-            if points.count >= 2 {
-                let pa = points[0], pb = points[1]
-                let mid = CGPoint(x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2)
-                let spread = hypot(pa.x - pb.x, pa.y - pb.y)
-                if !twoDown { twoDown = true; parent.onTwoFingers?(true) }
-                if !active {
-                    // A new pair: start over from where the fingers came down.
-                    active = true
-                    intent = .undecided
-                    startMid = CGPoint(x: mid.x - travelSoFar.x, y: mid.y - travelSoFar.y)
-                    startSpread = spread / spreadScale
-                    lastMid = startMid; lastSpread = startSpread
-                    horizontalSpread = abs(pa.x - pb.x) >= abs(pa.y - pb.y)
-                }
-                step(mid: mid, spread: spread)
-                return
-            }
-            guard most < 2 else { return }
-            // Down to one finger (or none) everywhere: the scroll / zoom is over. One-finger edits
-            // stay off until every finger is up, so the finger left behind never edits.
-            if active {
-                if intent == .zoom { parent.pinchOwner?.release(.uikit) }
-                active = false
-                intent = .undecided
-            }
-            if most == 0, twoDown { twoDown = false; parent.onTwoFingers?(false) }
-        }
-
-        private func step(mid: CGPoint, spread: CGFloat) {
-            if intent == .undecided {
-                intent = TwoFingerIntent.decide(travel: CGPoint(x: mid.x - startMid.x, y: mid.y - startMid.y),
-                                                spreadChange: spread - startSpread)
-                if intent == .undecided { return }
-            }
-            switch intent {
-            case .undecided: break
-            case .scroll(let axis):
-                let d = TwoFingerIntent.filtered(CGPoint(x: mid.x - lastMid.x, y: mid.y - lastMid.y), axis)
-                if d != .zero { parent.onPan(d.x, d.y) }
-            case .zoom:
-                if lastSpread > 1, spread > 1, spread != lastSpread, parent.pinchOwner?.claim(.uikit) ?? true {
-                    parent.onPinch(Double(spread / lastSpread), horizontalSpread, mid)
+        private func perform(_ events: [TwoFingerSession.Event]) {
+            for e in events {
+                switch e {
+                case .fingers(let on): parent.onTwoFingers?(on)
+                case .pan(let d): parent.onPan(d.x, d.y)
+                case .zoom(let scale, let horizontal, let at):
+                    if parent.pinchOwner?.claim(.uikit) ?? true { parent.onPinch(scale, horizontal, at) }
+                case .zoomEnded: parent.pinchOwner?.release(.uikit)
                 }
             }
-            lastMid = mid; lastSpread = spread
         }
 
         // MARK: Trackpad

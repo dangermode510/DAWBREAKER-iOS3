@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Regression check: mixer scroll, piano roll two-finger scroll, note retrigger (2026-11-05, Tyrone)
+
+- Tyrone: "please regression test and make sure everything i asked for is worked on... list everything that you havent added". Each ask from the 2026-11-04 / 05 thread was checked against main as it is now, including the trackpad changes made since (fe2d6e7):
+  - **Mixer, no diagonal scroll:** built. It's on both mixers (Classic and Alternate) and the FX rack. ⌘ + trackpad scroll swaps the axes, as asked in the trackpad change.
+  - **Piano roll two-finger scroll, up / down and left / right, never diagonal:** built. The recognizers are on the window (the 2026-11-05 fix). The audio editor shares them.
+  - **Selected notes / chords retrigger at each new pitch while dragged:** built. The arrow-key transpose plays the whole chord too.
+  - Nothing from these asks is left unbuilt.
+- **Simplified:** the two-finger state machine moved out of the UIKit coordinator into a pure `TwoFingerSession` (`Editors/PianoRollView.swift`). The coordinator now only passes it what each recognizer sees and acts on what comes back. Behaviour is unchanged.
+- **Tested here:** a Swift 6.0.3 toolchain was downloaded for Linux, and the pure parts were compiled and run: `TwoFingerIntent`, `TwoFingerSession`, `NoteAudition` and the pure part of `ScrollAxisLock`, with the self-test lines for them. All pass. New self-tests (R ROLL TWO-FINGER) check three things. Three recognizers seeing the same fingers scroll once and only up / down, and lifting ends the touch. The two-finger pan alone scrolls from where the fingers came down. Spreading the fingers zooms time and never scrolls. The UIKit / SwiftUI parts still need the iPad build (no Xcode here).
+
 ## Fader window routing menu, like Logic Pro for iPad's channel strip Options (2026-11-05, Tyrone)
 
 - Tyrone circled the sliders button at the top of the Fader window and sent Logic's Options › Output pages. The button now opens that menu for the selected channel (`UI/TrackRoutingMenu.swift`). The rules and edits are in `Model/TrackRouting.swift`. Every change is one undo step and is saved with the song.

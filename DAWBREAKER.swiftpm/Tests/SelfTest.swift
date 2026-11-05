@@ -1208,6 +1208,34 @@ enum SelfTest {
                   && !RollGestures.covers(roll, CGPoint(x: 1200, y: 100)),
                   "R ROLL TWO-FINGER: the roll's window-level recognizers must take touches on the visible roll only")
         }
+        // Piano roll two-finger touch as the recognizers report it: one scroll per finger move even
+        // when several recognizers see the same fingers, locked to one axis, a pinch zooms, the pan
+        // alone is enough, and lifting every finger ends it.
+        do {
+            func pts(_ y: CGFloat, _ x: CGFloat = 0, spread: CGFloat = 100) -> [CGPoint] { [CGPoint(x: 100 + x, y: 100 + y), CGPoint(x: 100 + spread + x, y: 100 + y)] }
+            func pans(_ e: [TwoFingerSession.Event]) -> [CGPoint] { e.compactMap { if case .pan(let d) = $0 { return d }; return nil } }
+            var s = TwoFingerSession(); var moved: [CGPoint] = []
+            var first = s.report(.tracker, count: 2, points: pts(0))
+            for y in stride(from: CGFloat(6), through: 30, by: 6) {
+                moved += pans(s.report(.tracker, count: 2, points: pts(y, y * 0.6)))
+                moved += pans(s.report(.pan, count: 2, points: pts(y, y * 0.6), travelSoFar: CGPoint(x: y * 0.6, y: y)))
+            }
+            let lift = s.report(.pan, count: 0, points: []) + s.report(.tracker, count: 1, points: []) + s.report(.tracker, count: 0, points: [])
+            check(first == [.fingers(true)] && moved.allSatisfy { $0.x == 0 } && moved.reduce(0) { $0 + $1.y } == 30
+                  && lift == [.fingers(false)] && !s.twoDown,
+                  "R ROLL TWO-FINGER: three recognizers on the same fingers must scroll once, up / down only, and end on lift")
+            var p = TwoFingerSession(); moved = []
+            first = p.report(.pan, count: 2, points: pts(0, 20), travelSoFar: CGPoint(x: 20, y: 0))
+            moved += pans(p.report(.pan, count: 2, points: pts(3, 40)))
+            check(first.first == .fingers(true) && pans(first) == [CGPoint(x: 20, y: 0)] && moved == [CGPoint(x: 20, y: 0)],
+                  "R ROLL TWO-FINGER: the two-finger pan alone must scroll sideways from where the fingers came down")
+            var z = TwoFingerSession()
+            _ = z.report(.tracker, count: 2, points: pts(0))
+            let zoomed = z.report(.tracker, count: 2, points: [CGPoint(x: 80, y: 100), CGPoint(x: 220, y: 100)])
+            check(zoomed.contains { if case .zoom(_, true, _) = $0 { return true }; return false } && pans(zoomed).isEmpty
+                  && z.report(.tracker, count: 0, points: []) == [.zoomEnded, .fingers(false)],
+                  "R ROLL TWO-FINGER: spreading two fingers side by side must zoom time and never scroll")
+        }
         // Mixer: a two-way scroll keeps to one axis (no diagonal scrolling).
         check(ScrollAxisLock.axis(for: CGPoint(x: 1, y: 1)) == nil
               && ScrollAxisLock.axis(for: CGPoint(x: 30, y: 25)) == .horizontal
