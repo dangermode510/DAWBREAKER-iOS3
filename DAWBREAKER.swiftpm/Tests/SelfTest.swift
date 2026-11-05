@@ -27,6 +27,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
         "Follow Tempo (right-click / two-finger tap an audio waveform, Tracks area and audio editor): turn Follow Tempo on for a drum loop, change the BPM while playing; after the FOLLOW TEMPO bar fills, the hits stay on the grid lines and the pitch is unchanged; Fit to Tempo on a loop at another tempo stretches it to the project and the region tag reads FOLLOW <tempo> <mode>",

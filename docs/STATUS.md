@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Inspector key always sits between Library and Fader, both themes (2026-11-05, Tyrone)
+
+- Tyrone: "inspector window icon needs to be in the middle between the library icon and the fader icon sits to the right of it ALWAYS, it should be like this in both themes".
+- The Classic theme's bottom bar had Library · Fader · Inspector. It is now **Library · Inspector · Fader** (`UI/ShellBars.swift`, `ViewBar`), the same order the Alternate theme's bar (`AltViewBar`) already used. The panels themselves already opened in that order on screen.
+- Manual check added to the list in `Tests/SelfTest.swift`. Not compiled here (no Xcode); Codemagic builds from main.
+
 ## Build fix: Export Mix render compiles again (2026-11-05, Tyrone)
 
 - Codemagic build 56 failed with one compile error, twice on the same line: `AudioEngine.swift` "cannot find 'floatFile' in scope". The Export Mix change (3611305) added a `floatFile` choice (32-bit float for the mix, 24-bit for Freeze / Bounce in Place / Join) to `runOffline`, but the file is opened in `runOfflineBody`, which never received it.

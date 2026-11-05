@@ -7,7 +7,7 @@ import SwiftUI
 // Import, Undo/Redo) · one transport (rewind, go to beginning, stop, play, record,
 // fast-forward, cycle) · navy LCD glass (position, BPM, signature, key) · metronome · COUNT IN
 // with its lamp · Settings gear.
-// BOTTOM: exactly seven icon-only metal wells in three groups — Browser / Fader / Inspector,
+// BOTTOM: exactly seven icon-only metal wells in three groups — Browser / Inspector / Fader,
 // Editors / Plug-ins / Mixer, Play Surfaces. No labels, no Tracks button, no eighth icon.
 
 struct TopBar: View {
@@ -308,8 +308,9 @@ struct ViewBar: View {
         ZStack {
             HStack(spacing: 4) {
                 well("folder", lit: session.browserVisible, name: "Browser") { session.toggleBrowser() }
-                well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
+                // Library · Inspector · Fader: Inspector always in the middle, as in the Alternate theme.
                 well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph())) { session.toggleInspector() }
+                well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
                 Spacer()
                 well("square.grid.2x2", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
             }
