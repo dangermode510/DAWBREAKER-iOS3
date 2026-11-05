@@ -5,6 +5,11 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Build fix: Export Mix render compiles again (2026-11-05, Tyrone)
+
+- Codemagic build 56 failed with one compile error, twice on the same line: `AudioEngine.swift` "cannot find 'floatFile' in scope". The Export Mix change (3611305) added a `floatFile` choice (32-bit float for the mix, 24-bit for Freeze / Bounce in Place / Join) to `runOffline`, but the file is opened in `runOfflineBody`, which never received it.
+- Fix (`Engine/AudioEngine.swift`): `runOffline` now passes `floatFile` on to `runOfflineBody`. Nothing else changes: the mix still renders 32-bit float, track renders 24-bit.
+
 ## Tap to Tempo pop-up: tempo slider added (2026-11-05, Tyrone)
 
 - The Tap to Tempo pop-up (tap the BPM in the top display) now has all three ways to set the tempo together: the **TAP TO TEMPO** pad, a **tempo slider**, and the **typed value** with SET. The nudges (−1 / −0.1 / +0.1 / +1, ½× / 2×) stay.

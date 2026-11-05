@@ -1327,7 +1327,7 @@ final class AudioEngine {
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
             self?.runOfflineBody(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
-                                 restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
+                                 floatFile: floatFile, restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
                                  progress: progress, completion: completion)
         }
     }
@@ -1345,7 +1345,7 @@ final class AudioEngine {
     }
 
     private func runOfflineBody(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
-                                restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
+                                floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         enqueue(.stop); enqueue(.locate(beats: fromBeat)); enqueue(.play)
 
