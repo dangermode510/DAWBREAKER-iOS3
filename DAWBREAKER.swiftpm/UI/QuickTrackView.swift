@@ -9,8 +9,8 @@ import SwiftUI
 //   Sends   Send 1 → Aux n cards (level knob, bus picker) … + Send n; tap a send's name to
 //           show that aux (its send on the left, its Audio FX on the right) with ‹ back
 //   Output  the Stereo Out channel: its Audio FX … + Audio FX, and Mastering
-// Quick Track Audio FX are AUv3 effects; Danger Audio's 500-series modules (Console E and
-// Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
+// Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
+// only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
 
 struct QuickTrackArea: View {
@@ -359,8 +359,9 @@ struct QuickPluginMenu: View {
     private struct Item { let name: String; let detail: String?; let source: PluginSource }
 
     /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
-    /// Audio FX: the built-in plug-ins with their own window (none at the moment); picking one loads it
-    /// into the track's Efx Rack and opens it. The 500-series modules stay in the Efx Rack.
+    /// Audio FX: stock plug-ins that are not 500-series (none at the moment; PRISM EQ was
+    /// removed); picking one loads it into this track's Audio FX and opens it. The 500-series
+    /// modules stay in the Efx Rack.
     private var dangerItems: [Item] {
         switch kind {
         case .midiEffect:
@@ -368,8 +369,8 @@ struct QuickPluginMenu: View {
         case .instrument:
             return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
         case .audioEffect:
-            return StockCatalog.stock(of: .audioEffect).filter { Session.opensWindowOnLoad(.internalModule(typeID: $0.typeID)) }
-                .map { Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID)) }
+            return StockCatalog.stock(of: .audioEffect).filter { Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
+                .map { Item(name: $0.displayName, detail: "Stock", source: .internalModule(typeID: $0.typeID)) }
         }
     }
 

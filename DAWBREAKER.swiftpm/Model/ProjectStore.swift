@@ -219,6 +219,9 @@ final class ProjectStore {
                 while slots.count < Rack.totalSlots { slots.append(nil) }
                 t.rack.slots = slots
             }
+            // Only 500-series faces sit in the Efx Rack: anything else saved in a bay moves to
+            // Quick Track Audio FX with its settings.
+            t.rack.slots = Rack.rehomed(t.rack.slots)
             // Drop internal modules whose effect no longer exists rather than loading a
             // pass-through. AUv3 slots stay: a missing plug-in is shown as MISSING.
             for i in t.rack.slots.indices {

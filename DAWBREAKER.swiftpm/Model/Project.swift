@@ -181,8 +181,10 @@ struct TestSignal: Codable, Equatable {
 struct Rack: Codable, Equatable {
     // Two zones in one array, so every lookup by instance (parameters, presets, automation,
     // plug-in state) finds a module wherever it sits:
-    //   0..<8   the Efx Rack: Danger Audio 500-series modules (incl. Console E, Red Clip)
-    //   8..<16  Quick Track Audio FX: AUv3 effects, picked from the Quick Track area
+    //   0..<8   the Efx Rack: plug-ins with a 500-series face only (the Danger Audio modules,
+    //           Console E's and Red Clip's 500-series panels)
+    //   8..<16  Quick Track Audio FX: regular audio plug-ins (AUv3 effects, any stock plug-in
+    //           without a 500-series face), picked from the Quick Track area
     // The SOUND runs Quick Track Audio FX first, then the Efx Rack (engine: `processingOrder`).
     static let slotCount = 8                       // Efx Rack bays (what RACK n/8 counts)
     static let quickCount = 8
@@ -195,8 +197,21 @@ struct Rack: Codable, Equatable {
     enum Zone { case quick, efx
         var range: Range<Int> { self == .quick ? Rack.quickRange : Rack.efxRange }
     }
-    /// Where a plug-in lives: AUv3 effects in Quick Track, Danger Audio modules in the Efx Rack.
-    static func zone(for source: PluginSource) -> Zone { source.isExternal ? .quick : .efx }
+    /// Where a plug-in lives: 500-series faces in the Efx Rack, every other audio plug-in in
+    /// Quick Track Audio FX.
+    static func zone(for source: PluginSource) -> Zone { isSeries500(source) ? .efx : .quick }
+
+    /// Stock plug-ins that are drawn as a 500-series panel in the rack.
+    static let series500StockTypeIDs: Set<String> = [ConsoleEStock.descriptor.typeID, RedClipStock.descriptor.typeID]
+
+    /// The rule (Tyrone, 2026-11-05): a plug-in is a 500-series plug-in only if it has a
+    /// 500-series style face. The Danger Audio modules (every `EffectCatalog` entry, drawn by
+    /// `ModuleFace500`) and Console E / Red Clip's panels are; AUv3s and any stock plug-in
+    /// drawn in its own window are regular audio plug-ins for Quick Track Audio FX.
+    static func isSeries500(_ source: PluginSource) -> Bool {
+        guard let id = source.internalTypeID else { return false }
+        return EffectCatalog.descriptor(for: id) != nil || series500StockTypeIDs.contains(id)
+    }
     static func zone(ofIndex i: Int) -> Zone { i >= slotCount ? .quick : .efx }
 
     /// Exactly sixteen positions, nil = empty. Never resized.
@@ -215,15 +230,30 @@ struct Rack: Codable, Equatable {
     var quickIsFull: Bool { quickLoaded.count >= Rack.quickCount }
     func firstEmptyIndex(in zone: Zone) -> Int? { zone.range.first { slots.indices.contains($0) && slots[$0] == nil } }
 
-    /// An older eight-slot rack (everything in one row): Danger Audio modules keep their bay,
-    /// AUv3 effects move to Quick Track Audio FX in the same order.
+    /// An older eight-slot rack (everything in one row): 500-series modules keep their bay,
+    /// AUv3 effects (anything without a 500-series face) move to Quick Track Audio FX in order.
     static func migrated(fromOldSlots old: [RackSlot?]) -> [RackSlot?] {
         var out: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
         var q = Rack.slotCount
         for (i, s) in old.prefix(Rack.slotCount).enumerated() {
             guard let s else { continue }
-            if s.source.isExternal { if q < Rack.totalSlots { out[q] = s; q += 1 } }
+            if zone(for: s.source) == .quick { if q < Rack.totalSlots { out[q] = s; q += 1 } }
             else { out[i] = s }
+        }
+        return out
+    }
+
+    /// A slot saved in the other zone (a plug-in without a 500-series face in a bay) moves to
+    /// the first empty position of its own zone, keeping its state. With no room it stays put
+    /// (it still plays) rather than being thrown away.
+    static func rehomed(_ slots: [RackSlot?]) -> [RackSlot?] {
+        var out = slots
+        for i in out.indices {
+            guard let s = out[i], zone(ofIndex: i) != zone(for: s.source) else { continue }
+            if let j = zone(for: s.source).range.first(where: { out.indices.contains($0) && out[$0] == nil }) {
+                out[j] = s
+                out[i] = nil
+            }
         }
         return out
     }
@@ -240,7 +270,7 @@ struct Rack: Codable, Equatable {
     @discardableResult
     mutating func load(_ source: PluginSource, into index: Int) throws -> RackSlot {
         guard slots.indices.contains(index) else { throw RackError.badIndex }
-        // 500-series modules only in the Efx Rack; AUv3 effects only in Quick Track.
+        // 500-series faces only in the Efx Rack; everything else only in Quick Track.
         guard Rack.zone(ofIndex: index) == Rack.zone(for: source) else { throw RackError.wrongZone }
         var parameters = ParameterValues()
         if case .internalModule(let typeID) = source {
@@ -379,7 +409,7 @@ struct ChainPreset: Codable, Equatable {
         var rack = Rack()
         rack.chainPresetName = name
         for (i, s) in slots.prefix(Rack.slotCount).enumerated() {
-            guard var s, !s.source.isExternal else { continue }   // AUv3 effects belong in Quick Track
+            guard var s, Rack.zone(for: s.source) == .efx else { continue }   // non-500-series plug-ins belong in Quick Track
             s.instanceID = UUID()
             rack.slots[i] = s
         }

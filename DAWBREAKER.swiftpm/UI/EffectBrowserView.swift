@@ -11,10 +11,16 @@ import SwiftUI
 // Every list has two sections. INTERNAL: Danger Audio's own modules (only ones with real
 // DSP can be tapped; the rest show greyed as NOT YET BUILT, under the user's categories).
 // EXTERNAL: the AUv3s installed on this iPad, arranged by company name.
+// Audio FX split INTERNAL in two (Rack.isSeries500): STOCK AUDIO FX are regular plug-ins
+// (no 500-series face) that go in the track's Audio FX like an AUv3; 500 SERIES are the plug-ins with
+// a 500-series face, for the Efx Rack. The Efx Rack's own browser (`series500Only`) lists
+// only those.
 
 struct EffectBrowserView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
+    /// The Efx Rack's browser: only plug-ins with a 500-series face.
+    var series500Only = false
     let onPick: (PluginSource) -> Void
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var session: Session
@@ -30,7 +36,7 @@ struct EffectBrowserView: View {
             .padding(16)
             SearchField(query: $query)
                 .padding(.horizontal, 16)
-            PluginListView(kind: kind, query: query, registry: session.plugins, onPick: onPick)
+            PluginListView(kind: kind, query: query, registry: session.plugins, series500Only: series500Only, onPick: onPick)
         }
         .background(Hardware.popover.ignoresSafeArea())
     }
@@ -63,6 +69,8 @@ struct PluginListView: View {
     let kind: PluginKind
     let query: String
     @ObservedObject var registry: PluginRegistry
+    /// Audio FX for the Efx Rack: only the 500-series list (no stock audio FX, no AUv3s).
+    var series500Only = false
     let onPick: (PluginSource) -> Void
     @State private var audioCategory: EffectCategory? = nil
     @State private var midiCategory: MidiEffectCategory? = nil
@@ -84,7 +92,7 @@ struct PluginListView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     internalSection
-                    externalSection
+                    if !(series500Only && kind == .audioEffect) { externalSection }
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)
@@ -124,28 +132,41 @@ struct PluginListView: View {
                "GRAND", "TINES", "ROTARY", "CHAMBER", "POCKET", "VOXFORM"].filter { matches($0) }
             : []
 
-        sectionHeader("INTERNAL — DANGER AUDIO", color: Hardware.amber)
         // Built in: Danger Audio's apps compiled into DAWBREAKER.
         let builtIn = StockCatalog.stock(of: kind).filter { d in
             (kind != .audioEffect || audioCategory == nil || d.category == audioCategory) && (matches(d.displayName) || d.searchTags.contains { matches($0) })
         }
-        ForEach(builtIn, id: \.typeID) { d in
+        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
+        let builtInNames = Set(builtIn.map { $0.displayName.lowercased() })
+        let stockAU = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
+        // Audio FX: regular stock plug-ins (no 500-series face; Danger Audio AUv3s) under their own header,
+        // for the track's Audio FX; the 500-series panels (Console E, Red Clip) join the
+        // 500-series modules below. The Efx Rack's browser shows only the 500-series list.
+        let isAudio = kind == .audioEffect
+        let stockRegular = isAudio ? builtIn.filter { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : []
+        let builtInListed = isAudio ? builtIn.filter { Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : builtIn
+        let showsStock = isAudio && !series500Only && !(stockRegular.isEmpty && stockAU.isEmpty)
+        if showsStock {
+            sectionHeader("STOCK AUDIO FX — DANGER AUDIO", color: Hardware.amber)
+            ForEach(stockRegular, id: \.typeID) { d in
+                Button { onPick(.internalModule(typeID: d.typeID)) } label: {
+                    row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · AUDIO FX", enabled: true)
+                }
+                .buttonStyle(.plain)
+                .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+            }
+            stockAURows(stockAU)
+        }
+        sectionHeader(isAudio ? "500 SERIES — EFX RACK" : "INTERNAL — DANGER AUDIO", color: Hardware.amber)
+            .padding(.top, showsStock ? 10 : 0)
+        ForEach(builtInListed, id: \.typeID) { d in
             Button { onPick(.internalModule(typeID: d.typeID)) } label: {
-                row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · BUILT IN", enabled: true)
+                row(name: d.displayName, subtitle: d.subtitle, tag: isAudio ? "500 SERIES · BUILT IN" : "STOCK · BUILT IN", enabled: true)
             }
             .buttonStyle(.plain)
             .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
         }
-        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
-        let builtInNames = Set(builtIn.map { $0.displayName.lowercased() })
-        let stock = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
-        ForEach(stock) { plugin in
-            Button { onPick(.auv3(plugin.component)) } label: {
-                row(name: plugin.component.name, subtitle: "Danger Audio · installed as AUv3", tag: "STOCK", enabled: true)
-            }
-            .buttonStyle(.plain)
-            .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
-        }
+        if !isAudio { stockAURows(stockAU) }
         if !ready.isEmpty {
             ForEach(ready, id: \.typeID) { d in
                 Button { onPick(.internalModule(typeID: d.typeID)) } label: {
@@ -171,8 +192,19 @@ struct PluginListView: View {
         ForEach(plannedInstruments, id: \.self) { name in
             row(name: name, subtitle: "Not yet built · Milestone 3", tag: "INSTRUMENT", enabled: false)
         }
-        if ready.isEmpty && readyMidi.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
+        if builtInListed.isEmpty && ready.isEmpty && readyMidi.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
             Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
+        }
+    }
+
+    /// Danger Audio apps installed as AUv3s: regular plug-ins, never 500-series.
+    @ViewBuilder private func stockAURows(_ plugins: [InstalledPlugin]) -> some View {
+        ForEach(plugins) { plugin in
+            Button { onPick(.auv3(plugin.component)) } label: {
+                row(name: plugin.component.name, subtitle: "Danger Audio · installed as AUv3", tag: "STOCK", enabled: true)
+            }
+            .buttonStyle(.plain)
+            .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
         }
     }
 

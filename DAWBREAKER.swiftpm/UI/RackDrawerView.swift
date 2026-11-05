@@ -62,7 +62,7 @@ struct RackDrawerView: View {
         .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
-            EffectBrowserView(kind: browserKind) { source in
+            EffectBrowserView(kind: browserKind, series500Only: browserKind == .audioEffect) { source in
                 load(source)
                 showBrowser = false
             }
@@ -92,7 +92,7 @@ struct RackDrawerView: View {
         if error == .full {
             fullMessage = "\(browserKind.rawValue) FULL — REPLACE OR REMOVE A MODULE"
         } else if error == .wrongZone {
-            fullMessage = "AUV3 EFFECTS GO IN QUICK TRACK › AUDIO FX (B) — THE EFX RACK HOLDS 500-SERIES MODULES"
+            fullMessage = "AUV3 EFFECTS GO IN QUICK TRACK › AUDIO FX (B) — THE EFX RACK HOLDS 500-SERIES FACES ONLY"
         } else if error == .unknownEffect {
             fullMessage = "\(source.displayName.uppercased()) IS NOT A \(browserKind.rawValue)"
         } else {

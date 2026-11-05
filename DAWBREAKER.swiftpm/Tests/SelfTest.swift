@@ -193,6 +193,33 @@ enum SelfTest {
             let mig = Rack.migrated(fromOldSlots: old)
             check(mig.count == Rack.totalSlots && mig[2]?.instanceID == m?.instanceID && mig[Rack.slotCount]?.instanceID == a?.instanceID && mig[5] == nil,
                   "R QUICK FX: older projects must move AUv3 effects to Quick Track and keep 500-series bays")
+
+            // Only plug-ins with a 500-series face are 500-series (Tyrone, 2026-11-05): every
+            // 500-series module, Console E and Red Clip; AUv3s and stock plug-ins drawn in their
+            // own window are regular Audio FX for Quick Track, never an Efx Rack bay.
+            check(!Rack.isSeries500(au) && Rack.zone(for: au) == .quick,
+                  "R 500 SERIES: an AUv3 must not be a 500-series plug-in")
+            check(EffectCatalog.all.allSatisfy { Rack.isSeries500(.internalModule(typeID: $0.typeID)) }
+                  && Rack.isSeries500(.internalModule(typeID: ConsoleEStock.descriptor.typeID))
+                  && Rack.isSeries500(.internalModule(typeID: RedClipStock.descriptor.typeID)),
+                  "R 500 SERIES: every 500-series module, Console E and Red Clip must stay in the Efx Rack")
+            check(StockCatalog.stock(of: .audioEffect).allSatisfy { d in
+                      let src = PluginSource.internalModule(typeID: d.typeID)
+                      return Rack.isSeries500(src) == !Session.opensWindowOnLoad(src) },
+                  "R 500 SERIES: a stock audio plug-in is 500-series exactly when its face sits in the rack bay")
+            // A project saved with a non-500-series plug-in in a bay: it moves to Quick Track
+            // with its state; the 500-series module keeps its bay.
+            var saved: [RackSlot?] = Array(repeating: nil, count: Rack.totalSlots)
+            var stray = RackSlot(source: au, parameters: ParameterValues())
+            stray.auState = Data([1, 2, 3])
+            saved[1] = stray; saved[0] = z.slots[0]
+            let fixed = Rack.rehomed(saved)
+            check(fixed[1] == nil && fixed[Rack.slotCount]?.instanceID == stray.instanceID && fixed[Rack.slotCount]?.auState == Data([1, 2, 3])
+                  && fixed[0]?.instanceID == m?.instanceID,
+                  "R 500 SERIES: older projects must move a non-500-series plug-in out of the Efx Rack, keeping its settings")
+            var oldRack = Rack(); oldRack.slots = saved
+            check(ChainPreset(name: "X", rack: oldRack).makeRack().efxLoaded.allSatisfy { Rack.isSeries500($0.source) },
+                  "R 500 SERIES: an Efx Rack chain preset must only recall 500-series modules")
         }
 
         // Green slots are separate from blue ones and never count toward AUDIO FX n/8.
