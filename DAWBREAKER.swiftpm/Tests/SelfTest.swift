@@ -89,7 +89,7 @@ enum SelfTest {
         "Scissors: hold on a clip, the cut line follows the snap; let go to cut (snap off = exactly there)",
         "Every clip (MIDI and audio): drag its start / end grabber to resize; ⌥-drag a MIDI clip's edge to stretch its notes",
         "Editor / Mixer bar: tap the ≡ grabber for full screen, tap again to get every window back",
-        "BPM in the top bar: drag left / right changes the tempo; a plain tap opens the Tap to Tempo pop-up (tap the pad in time → tempo follows, count shows; −1 / −0.1 / +0.1 / +1, ½× / 2×, type a value + SET); the display keeps its size and the whole position still shows",
+        "BPM in the top bar: drag left / right changes the tempo; a plain tap opens the Tap to Tempo pop-up (tap the pad in time → tempo follows, count shows; drag the slider → number and typed field follow, one undo on let-go; −1 / −0.1 / +0.1 / +1, ½× / 2×, type a value + SET); the display keeps its size and the whole position still shows",
         "B strip › Sends: each SEND knob turns and moves the send; the strip's ✕ closes it (never adds an aux)",
         "Pan knobs (track headers, mixer, fader strip) show L / C / R values; COUNT IN: tap on/off, hold for 1 · 2 · 4 bars; R records with the Play Surface open",
         "P opens and closes the Play Surface every time, even while it's open and typing is on",
@@ -2070,6 +2070,14 @@ enum SelfTest {
               "R TAP TO TEMPO: typed tempos must read as numbers (comma decimals, BPM suffix)")
         check(Session.parseTempo("abc") == nil && Session.parseTempo("") == nil, "R TAP TO TEMPO: a typed non-number must be refused")
         check(Session.parseTempo("5") == 20 && Session.parseTempo("999") == 400, "R TAP TO TEMPO: typed tempos must clamp to 20…400")
+        check(TapTempoPanel.sliderTempo(127.6) == 128 && TapTempoPanel.sliderTempo(5) == 20 && TapTempoPanel.sliderTempo(900) == 400,
+              "R TAP TO TEMPO: the pop-up's slider must move in whole BPM inside 20…400")
+        s.setTempo(125, announce: false)
+        s.setTempoLive(131, commit: false, announce: false); s.setTempoLive(132, commit: false, announce: false)
+        s.setTempoLive(s.project.tempo, commit: true, announce: false)
+        check(s.project.tempo == 132, "R TAP TO TEMPO: the slider must set the tempo it is let go at")
+        s.undo()
+        check(s.project.tempo == 125, "R TAP TO TEMPO: one slider move must be one undo step (got \(s.project.tempo))")
         s.setTempo(1000)
         check(s.project.tempo == 400, "R TEMPO: tempo must stop at 400 BPM")
         s.setTempoLive(97.3, commit: false); s.setTempoLive(97.3, commit: true)

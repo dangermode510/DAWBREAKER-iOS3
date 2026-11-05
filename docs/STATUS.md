@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Tap to Tempo pop-up: tempo slider added (2026-11-05, Tyrone)
+
+- The Tap to Tempo pop-up (tap the BPM in the top display) now has all three ways to set the tempo together: the **TAP TO TEMPO** pad, a **tempo slider**, and the **typed value** with SET. The nudges (−1 / −0.1 / +0.1 / +1, ½× / 2×) stay.
+- The slider sits right under the pad, runs 20…400 BPM in whole BPM, and has 20 / 400 labels at its ends. The engine follows while you drag, and letting go is one undo step (not one per notch). The display does not blank to the "Tempo" readout while it moves.
+- All three stay in step. Tapping or sliding moves the big number, the slider and the typed field together. A typed value moves the slider. The field also follows undo, nudges and the display's own drag, except while you are typing in it.
+- Self-test: the slider's whole-BPM steps and clamping, the tempo it is let go at, and one undo step per slider move.
+
 ## Export Mix: WAV first, MP3 built with DAWBREAKER's own encoder (2026-11-05, Tyrone)
 
 - Tyrone: "export needs to be primarily wav but mp3 encoder can be built as well".

@@ -451,7 +451,7 @@ struct TempoSlider: View {
 
 /// Logic Pro for iPad's tempo pop-up: the tempo large, a big Tap to Tempo pad (tap in time;
 /// the average of the last eight gaps becomes the tempo, a 2 s pause starts a new count),
-/// −1 / −0.1 / +0.1 / +1 nudges, ½× / 2×, and a field to type a tempo. Every change is one
+/// a 20…400 slider, −1 / −0.1 / +0.1 / +1 nudges, ½× / 2×, and a field to type a tempo. Every change is one
 /// undo step and the engine follows at once. Flat palette surfaces, no glow.
 struct TapTempoPanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -463,6 +463,11 @@ struct TapTempoPanel: View {
     @FocusState private var entryFocused: Bool
 
     static let width: CGFloat = 340
+
+    /// The tempo a slider position gives: whole BPM, clamped to 20…400.
+    static func sliderTempo(_ v: Double) -> Double {
+        min(max(v.rounded(), Session.tempoRange.lowerBound), Session.tempoRange.upperBound)
+    }
 
     var body: some View {
         let t = session.project.tempo
@@ -498,6 +503,25 @@ struct TapTempoPanel: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { tap(); padLit = false }
 
+            // The slider: 20…400 in whole BPM. The engine follows while it moves (no undo step
+            // per notch); letting go is one undo step. Tap, slider and the typed value stay in step.
+            HStack(spacing: 8) {
+                Text("20").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    .frame(width: 26, alignment: .leading)
+                Slider(value: Binding(get: { t },
+                                      set: { session.setTempoLive(TapTempoPanel.sliderTempo($0), commit: false, announce: false) }),
+                       in: Session.tempoRange, step: 1,
+                       onEditingChanged: { editing in
+                           if !editing { session.setTempoLive(session.project.tempo, commit: true, announce: false) }
+                       })
+                    .tint(Hardware.accent)
+                    .accessibilityLabel("Tempo slider")
+                    .accessibilityValue(Session.tempoText(t))
+                Text("400").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    .frame(width: 30, alignment: .trailing)
+            }
+            .frame(height: 44)
+
             // Nudges.
             HStack(spacing: 6) {
                 step("−1") { set(t - 1) }
@@ -530,6 +554,11 @@ struct TapTempoPanel: View {
         .padding(16)
         .frame(width: TapTempoPanel.width)
         .background(Hardware.popover.ignoresSafeArea())
+        // Whatever moved the tempo (tap, slider, nudge, the display's drag, undo), the typed field
+        // follows, unless you are typing in it right now.
+        .onChange(of: session.project.tempo) { newTempo in
+            if !entryFocused { entry = Self.entryText(newTempo) }
+        }
         .onAppear { entry = Self.entryText(session.project.tempo); session.resetTapTempo() }
         .onDisappear { session.resetTapTempo() }
     }
