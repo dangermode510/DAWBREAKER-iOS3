@@ -40,12 +40,25 @@ struct FaderDock: View {
         @ObservedObject var live: ChannelLive
         @ObservedObject var meter: ChannelMeter
         @EnvironmentObject var session: Session
+        @State private var showRouting = false
 
         var body: some View {
             VStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary).frame(width: 40, height: 30)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.4)))
-                    .padding(.top, 14)
+                // Options: the channel's routing (Output, Bus, Pan Options, Sub Master Fader,
+                // Remove Output Assignment), Logic Pro for iPad's channel strip menu.
+                Button { showRouting = true } label: {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(showRouting ? Hardware.capBlue : Hardware.textPrimary).frame(width: 40, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(showRouting ? Hardware.panelLight : Color.black.opacity(0.4)))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Routing options for \(live.name)")
+                .popover(isPresented: $showRouting, arrowEdge: .leading) {
+                    TrackRoutingMenu(channelID: channelID) { showRouting = false }
+                        .environmentObject(session)
+                        .paletteScene()
+                }
+                .padding(.top, 14)
                 Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Analog.cream).lineLimit(1).frame(width: 56)
                 Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
@@ -56,6 +69,15 @@ struct FaderDock: View {
                     // Logic's pan ring: the knob's own value arc, green, from the top (centre) to
                     // the pan position (it used to be a ring laid over the knob).
                 PanValueText(pan: live.pan, size: 8)
+                if live.panMode == .stereoPan {
+                    // Pan Options › Stereo Pan: the spread of the stereo image, in its own box.
+                    ColorKnob(value: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(channelID, $0) }),
+                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 26, bipolar: false,
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Spread") },
+                              defaultValue: 1, name: "Spread", arc: PanArc.green,
+                              format: { "\(Int(($0 * 100).rounded()))%" })
+                    Text("SPREAD").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving)
+                }
                 if live.kind == .audio || live.kind == .midi {
                     Button { session.select(channelID); session.toggleRecord() } label: {
                         IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 40, height: 28)

@@ -1,0 +1,106 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: the Fader window's routing menu (Model/TrackRouting.swift)
+//
+// On a throw-away session: the default outputs (Stereo Output, a summing subtrack into its
+// sum), the Bus numbers (auxes, then Summing Stack mains), Output to a bus / Stereo Output /
+// Remove Output Assignment and what the engine's table does with each, a loop refused, a
+// removed aux handing its channels back, Create New Bus, Sub Master Fader in and out, Pan
+// Options and the Stereo Pan law.
+
+@MainActor extension SelfTest {
+    static func trackRoutingRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-RT-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        let tracks = (1...4).map { Track(name: "R\($0)", kind: .audio) }
+        s.edit("RT tracks") { p in
+            p.tracks.append(contentsOf: tracks)
+            p.buses = [Track(name: "AUX 1", kind: .bus), Track(name: "AUX 2", kind: .bus)]
+        }
+        let ids = tracks.map(\.id)
+        let aux1 = s.project.buses[0].id
+        s.createTrackStack(.summing, from: [ids[1]])
+        guard let sum = s.project.tracks.first(where: { $0.stackKind == .summing })?.id else { check(false, "R ROUTING: a Summing Stack is needed for the test"); return }
+
+        // Defaults.
+        check(s.project.outputDestination(of: ids[0]) == .stereo, "R ROUTING: a new track must play to the Stereo Output")
+        check(s.project.outputDestination(of: ids[1]) == .channel(sum), "R ROUTING: a summing subtrack must play into its sum by default")
+        let buses = s.project.routingBuses
+        check(buses.map(\.number) == [1, 2, 3] && buses[0].channelID == aux1 && buses[2].channelID == sum,
+              "R ROUTING: Bus 1, 2 must be the auxes and Bus 3 the Summing Stack main")
+
+        // Output › Bus 1.
+        s.setOutputBus(ids[0], to: aux1)
+        check(s.project.outputDestination(of: ids[0]) == .channel(aux1), "R ROUTING: Bus 1 must route the track into Aux 1")
+        var r = s.project.signalRouting()
+        let nt = s.project.tracks.count
+        let t0 = s.project.tracks.firstIndex { $0.id == ids[0] }!
+        check(r.targets[t0] == nt, "R ROUTING: the engine must send the track into Aux 1")
+        check((r.order.firstIndex(of: t0) ?? 99) < (r.order.firstIndex(of: nt) ?? -1), "R ROUTING: a track must render before the aux it plays into")
+        s.undo()
+        check(s.project.outputDestination(of: ids[0]) == .stereo, "R ROUTING: undo must put the output back")
+        s.redo()
+
+        // Output › Stereo Output takes a subtrack out of its sum; Remove Output Assignment.
+        s.setOutputStereo(ids[1])
+        check(s.project.outputDestination(of: ids[1]) == .stereo, "R ROUTING: Stereo Output must take a summing subtrack past its sum")
+        s.removeOutputAssignment(ids[2])
+        r = s.project.signalRouting()
+        let t2 = s.project.tracks.firstIndex { $0.id == ids[2] }!
+        check(r.targets[t2] == -2, "R ROUTING: Remove Output Assignment must leave the track playing nowhere")
+
+        // A loop is refused: the sum sends into Aux 1, so Aux 1 can't play into the sum.
+        s.edit("RT send") { $0.update(sum) { t in t.sendLevels = [0.5, 0, 0]; t.sendSlots = [0] } }
+        check(!s.project.availableBuses(for: aux1).contains { $0.channelID == sum }, "R ROUTING: a bus that would feed itself must not be offered")
+        s.setOutputBus(aux1, to: sum)
+        check(s.project.outputDestination(of: aux1) == .stereo, "R ROUTING: a loop must never be made")
+        var p = s.project
+        p.update(aux1) { $0.output = .bus(sum) }           // forced in (an old file): the engine breaks it
+        r = p.signalRouting()
+        check(r.targets[p.tracks.count] == -1 && Set(r.order) == Set(0..<(p.tracks.count + p.buses.count)),
+              "R ROUTING: a loop in a saved file must fall back to the Stereo Output")
+
+        // Create New Bus, and removing an aux hands its channels back.
+        let before = s.project.buses.count
+        s.setOutputNewAux(ids[3])
+        check(s.project.buses.count == before + 1, "R ROUTING: Create New Bus must add an aux")
+        let newAux = s.project.buses.last!.id
+        check(s.project.outputDestination(of: ids[3]) == .channel(newAux), "R ROUTING: the track must play into the new aux")
+        s.removeSendBus(newAux)
+        check(s.project.track(ids[3])?.output == .automatic && s.project.outputDestination(of: ids[3]) == .stereo,
+              "R ROUTING: removing an aux must send its channels back to the Stereo Output")
+
+        // Sub Master Fader in and out.
+        s.createTrackStack(.folder, from: [ids[2]])
+        guard let sub = s.project.tracks.first(where: { $0.stackKind == .folder })?.id else { check(false, "R ROUTING: a Folder Stack is needed for the test"); return }
+        check(s.project.subMasterFaders.first?.channelID == sub, "R ROUTING: a Folder Stack main must be Sub 1")
+        s.setSubMaster(ids[0], to: sub)
+        check(s.project.subMaster(of: ids[0]) == sub && s.project.track(ids[0])?.stackParentID == sub, "R ROUTING: Sub 1 must put the track under the folder")
+        s.setSubMaster(ids[0], to: nil)
+        check(s.project.subMaster(of: ids[0]) == nil, "R ROUTING: No Sub Master Fader must take it out")
+
+        // Pan Options and the Stereo Pan law.
+        s.setPanMode(ids[0], .stereoPan)
+        check(s.project.track(ids[0])?.panMode == .stereoPan && s.live(ids[0]).panMode == .stereoPan, "R ROUTING: Pan Options must switch to Stereo Pan")
+        s.beginGesture(); s.setStereoWidth(ids[0], 0.25); s.endGesture(label: "Spread")
+        check(abs((s.project.track(ids[0])?.stereoWidth ?? 0) - 0.25) < 1e-9, "R ROUTING: the spread must be kept")
+        let node = ChannelNode(id: UUID(), kind: .audio, maximumFrames: 8)
+        node.stereoPan = true
+        node.stereoWidth.set(0)
+        node.left.pointer[0] = 1; node.right.pointer[0] = 0
+        node.renderFaderAndPan(frames: 1, soloActive: false)
+        check(abs(node.left.pointer[0] - node.right.pointer[0]) < 1e-4 && abs(node.left.pointer[0] - 0.7071) < 1e-3,
+              "R ROUTING: Stereo Pan at zero spread must put the left input in the middle")
+        node.stereoWidth.set(1)
+        node.left.pointer[0] = 1; node.right.pointer[0] = 0
+        node.renderFaderAndPan(frames: 1, soloActive: false)
+        check(abs(node.left.pointer[0] - 1) < 1e-4 && abs(node.right.pointer[0]) < 1e-4, "R ROUTING: Stereo Pan at full spread must leave the image alone")
+
+        // Saved and opened again.
+        if let data = try? JSONEncoder().encode(s.project), let back = try? JSONDecoder().decode(Project.self, from: data) {
+            check(back.track(ids[2])?.output == TrackOutput.none && back.track(ids[0])?.panMode == .stereoPan, "R ROUTING: routing must be saved with the song")
+        } else { check(false, "R ROUTING: the project must save and open") }
+    }
+}

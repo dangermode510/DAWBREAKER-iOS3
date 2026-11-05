@@ -641,6 +641,8 @@ final class AudioEngine {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
                 n.pan.set(track.pan)
+                n.stereoPan = track.panMode == .stereoPan
+                n.stereoWidth.set(track.stereoWidth)
                 for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendPre[i] = pres[i] }
                 n.mute = muteSolo.mute
                 n.solo = muteSolo.solo
@@ -654,6 +656,9 @@ final class AudioEngine {
                 if a.trimDecibels != track.inputTrimDecibels { post(.channelTrim(n, decibels: track.inputTrimDecibels)) }
                 if a.faderDecibels != track.faderDecibels { post(.channelFader(n, decibels: track.faderDecibels)) }
                 if a.pan != track.pan { post(.channelPan(n, value: track.pan)) }
+                if a.stereoPan != (track.panMode == .stereoPan) || a.stereoWidth != track.stereoWidth {
+                    post(.channelPanMode(n, stereo: track.panMode == .stereoPan, width: track.stereoWidth))
+                }
                 for i in 0..<ChannelNode.maxSends where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
                 for i in 0..<ChannelNode.maxSends where a.sendPre[i] != pres[i] { post(.channelSendPre(n, index: i, pre: pres[i])) }
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
@@ -684,7 +689,7 @@ final class AudioEngine {
             n.appliedChannelEActive = channelEActive
             n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
-                                            pan: track.pan, sends: sends, sendPre: pres, mute: muteSolo.mute, solo: muteSolo.solo,
+                                            pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendPre: pres, mute: muteSolo.mute, solo: muteSolo.solo,
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
@@ -882,7 +887,7 @@ final class AudioEngine {
         let buses = project.buses.map(node(for:))
         let master = node(for: project.master)
         generation += 1
-        let routing = project.stackRouting()
+        let routing = project.signalRouting()
         let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames,
                                  trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains)
 
@@ -961,6 +966,8 @@ final class AudioEngine {
         case channelTrim(ChannelNode, decibels: Double)
         case channelFader(ChannelNode, decibels: Double)
         case channelPan(ChannelNode, value: Double)
+        /// Pan Options: Stereo Pan (true) or Balance, and Stereo Pan's spread.
+        case channelPanMode(ChannelNode, stereo: Bool, width: Double)
         case channelSend(ChannelNode, index: Int, level: Double)
         case channelSendPre(ChannelNode, index: Int, pre: Bool)
         case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
@@ -1041,6 +1048,9 @@ final class AudioEngine {
             c.fader.set(Gain.linear(fromDecibels: dB))
         case let .channelPan(c, v):
             c.pan.set(v)
+        case let .channelPanMode(c, stereo, width):
+            c.stereoPan = stereo
+            c.stereoWidth.set(width)
         case let .channelSend(c, index, level):
             if index >= 0 && index < ChannelNode.maxSends { c.sends[index].set(level) }
         case let .console(c, id, value, active):

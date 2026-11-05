@@ -148,6 +148,13 @@ struct Track: Codable, Equatable, Identifiable {
     var stackParentID: UUID? = nil
     /// On a stack's main track: its subtracks are hidden in the Tracks area.
     var stackCollapsed = false
+    /// Routing (Model/TrackRouting.swift): the Fader window's Options menu.
+    /// Output: Stereo Output (default / by hand), Bus n, or none.
+    var output: TrackOutput = .automatic
+    /// Pan Options: Balance (the original pan law) or Stereo Pan.
+    var panMode: PanMode = .balance
+    /// Stereo Pan's spread, 0 (mono at the pan position) … 1 (full width).
+    var stereoWidth: Double = 1
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -416,6 +423,9 @@ extension Track {
         stackKind = try? c.decodeIfPresent(TrackStackKind.self, forKey: .stackKind)
         stackParentID = try? c.decodeIfPresent(UUID.self, forKey: .stackParentID)
         stackCollapsed = (try? c.decodeIfPresent(Bool.self, forKey: .stackCollapsed)) ?? false
+        output = (try? c.decodeIfPresent(TrackOutput.self, forKey: .output)) ?? .automatic
+        panMode = (try? c.decodeIfPresent(PanMode.self, forKey: .panMode)) ?? .balance
+        stereoWidth = (try? c.decodeIfPresent(Double.self, forKey: .stereoWidth)) ?? 1
     }
 }
 

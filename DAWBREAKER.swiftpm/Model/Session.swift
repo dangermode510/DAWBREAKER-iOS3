@@ -1755,6 +1755,8 @@ final class Session: ObservableObject {
                 for i in t.automation.indices { if case .send(let k) = t.automation[i].target, k > index { t.automation[i].target = .send(k - 1) } }
             }
             for i in p.tracks.indices { shift(&p.tracks[i]) }
+            // Channels that played into this aux go back to their default output.
+            p.normalizeOutputs()
         }
         if selectedChannelID == busID { select(project.tracks.first?.id) }
     }
@@ -3732,6 +3734,8 @@ final class ChannelLive: ObservableObject {
     @Published var instrumentName: String?
     @Published var chainBypassed: Bool
     @Published var testSignalOn: Bool
+    @Published var panMode: PanMode
+    @Published var stereoWidth: Double
     let kind: TrackKind
 
     init(track: Track) {
@@ -3749,6 +3753,8 @@ final class ChannelLive: ObservableObject {
         instrumentName = track.instrument?.displayName
         chainBypassed = track.rack.chainBypassed
         testSignalOn = track.testSignal != nil
+        panMode = track.panMode
+        stereoWidth = track.stereoWidth
         kind = track.kind
     }
 
@@ -3769,6 +3775,8 @@ final class ChannelLive: ObservableObject {
         if chainBypassed != track.rack.chainBypassed { chainBypassed = track.rack.chainBypassed }
         let tone = track.testSignal != nil
         if testSignalOn != tone { testSignalOn = tone }
+        if panMode != track.panMode { panMode = track.panMode }
+        if stereoWidth != track.stereoWidth { stereoWidth = track.stereoWidth }
     }
 }
 

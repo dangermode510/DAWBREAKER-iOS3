@@ -16,7 +16,7 @@ import Foundation
 //
 //   Both: the chevron on the main's header collapses / expands the subtracks; muting the main
 //   mutes every subtrack; soloing the main solos them; soloing a subtrack keeps its main
-//   sounding. The engine reads `Project.stackRouting()` and `stackMuteSolo(_:)`.
+//   sounding. The engine reads `Project.signalRouting()` (Model/TrackRouting.swift) and `stackMuteSolo(_:)`.
 //   Flatten Stack takes the subtracks out again and removes the main.
 
 enum TrackStackKind: String, Codable, CaseIterable {
@@ -97,23 +97,18 @@ extension Project {
         }
         for r in roots { walk(r) }
         if ordered.count == tracks.count { tracks = ordered }
+        normalizeOutputs()
     }
 
-    /// For the engine: where each track's output goes (the index of its stack main in
-    /// `tracks`, or -1 for the Stereo Out), the order to render them in (subtracks before their
-    /// main, deepest mains first), and which tracks are mains (they have no source of their
-    /// own: their input is the sum of their subtracks).
+    /// The tracks' part of `signalRouting()` (Model/TrackRouting.swift): where each track's
+    /// output goes (the index of a track in `tracks`, −1 the Stereo Out, −2 nowhere, or
+    /// −3 − k for aux k), the order to render them in (everything before what it feeds), and
+    /// which tracks are mains (no source of their own: their input is the sum of their subtracks).
     func stackRouting() -> (targets: [Int], order: [Int], mains: [Bool]) {
-        var index: [UUID: Int] = [:]
-        for (i, t) in tracks.enumerated() { index[t.id] = i }
-        let targets = tracks.map { t -> Int in t.stackParentID.flatMap { index[$0] } ?? -1 }
-        let mains = tracks.map { $0.isStackMain }
-        let plain = tracks.indices.filter { !mains[$0] }
-        let stacked = tracks.indices.filter { mains[$0] }
-            .map { ($0, stackDepth(of: tracks[$0].id)) }
-            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
-            .map { $0.0 }
-        return (targets, plain + stacked, mains)
+        let r = signalRouting()
+        let n = tracks.count
+        let targets = r.targets.prefix(n).map { $0 >= n ? -3 - ($0 - n) : $0 }
+        return (Array(targets), r.order.filter { $0 < n }, Array(r.mains.prefix(n)))
     }
 
     /// The mute and solo the engine uses for a channel: a muted main mutes everything inside

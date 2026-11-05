@@ -123,6 +123,8 @@ final class ChannelNode {
         var trimDecibels = 0.0
         var faderDecibels = 0.0
         var pan = 0.0
+        var stereoPan = false
+        var stereoWidth = 1.0
         var sends = [Double](repeating: 0, count: ChannelNode.maxSends)
         var sendPre = [Bool](repeating: false, count: ChannelNode.maxSends)
         var mute = false
@@ -134,6 +136,10 @@ final class ChannelNode {
     var trim = SmoothedValue(1)
     var fader = SmoothedValue(1)
     var pan = SmoothedValue(0)
+    /// Pan Options (Model/TrackRouting.swift): false = Balance (the original law), true = Stereo
+    /// Pan, which places the left input at pan − width and the right at pan + width.
+    var stereoPan = false
+    var stereoWidth = SmoothedValue(1)
     /// Aux sends, one per send bus (fixed capacity so the audio thread never resizes).
     static let maxSends = 8
     var sends = [SmoothedValue](repeating: SmoothedValue(0), count: ChannelNode.maxSends)
@@ -262,6 +268,7 @@ final class ChannelNode {
         trim.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
+        stereoWidth.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
         for i in 0..<ChannelNode.maxSends { sends[i].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }
         audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         testToneLevel.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)
@@ -479,7 +486,23 @@ final class ChannelNode {
         let l = left.pointer, r = right.pointer
         let shouldSound = !mute && (!soloActive || solo || kind == .master)
         audible.set(shouldSound ? 1 : 0)
-        if pan.isSettled {
+        if stereoPan {
+            // Stereo Pan: each input side is panned on its own (constant power) and the two
+            // are summed, so the image keeps its width and moves as a whole.
+            for i in 0..<frames {
+                telemetry.accumulatePre(l[i], r[i])
+                let g = fader.step() * audible.step()
+                let p = pan.step(), w = stereoWidth.step()
+                let pl = min(max(p - w, -1), 1), pr = min(max(p + w, -1), 1)
+                let al = (pl + 1) * 0.25 * Float.pi, ar = (pr + 1) * 0.25 * Float.pi
+                let x = l[i] * g, y = r[i] * g
+                let a = x * cosf(al) + y * cosf(ar)
+                let b = x * sinf(al) + y * sinf(ar)
+                l[i] = a
+                r[i] = b
+                telemetry.accumulate(a, b)
+            }
+        } else if pan.isSettled {
             // Pan at rest (almost always): the pan law once per block, not cos/sin per sample.
             let angle = (pan.current + 1) * 0.25 * Float.pi
             let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
@@ -622,13 +645,16 @@ final class GraphSnapshot {
     let buses: [ChannelEntry]       // exactly three in Milestone 1: sends A, B, C
     let master: ChannelEntry
     let maximumFrames: Int
-    /// Track stacks (Model/TrackStacks.swift), one entry per track: where its output goes (the
-    /// index of its stack's main in `tracks`, -1 = the master), the order tracks render in
-    /// (subtracks before their main), and which tracks are mains (no source: their input is
-    /// the sum of their subtracks).
+    /// Routing (Model/TrackRouting.swift, Model/TrackStacks.swift), one entry per channel over
+    /// tracks then buses (index i < tracks.count is a track, else bus i − tracks.count): where
+    /// its output goes (a channel index, -1 = the master, -2 = nowhere), the render order
+    /// (everything before what it feeds), and which channels are stack mains (no source: their
+    /// input is the sum of what plays into them). `position[i]` is i's place in the order; a
+    /// send only reaches a bus that renders later.
     let trackTargets: [Int]
     let renderOrder: [Int]
     let stackMains: [Bool]
+    let position: [Int]
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = []) {
@@ -637,15 +663,24 @@ final class GraphSnapshot {
         self.buses = buses
         self.master = master
         self.maximumFrames = maximumFrames
-        // Anything that doesn't match the track list falls back to "every track to the master,
-        // in order", so a bad table can never index out of range on the audio thread.
-        let n = tracks.count
-        let valid = trackTargets.count == n && stackMains.count == n && renderOrder.count == n
-            && Set(renderOrder) == Set(0..<n) && trackTargets.allSatisfy { $0 >= -1 && $0 < n }
-            && trackTargets.indices.allSatisfy { trackTargets[$0] < 0 || stackMains[trackTargets[$0]] }
+        // Anything that doesn't match the channel list (or would play into something already
+        // rendered) falls back to "every track, then every bus, to the master", so a bad table
+        // can never index out of range or loop on the audio thread.
+        let nt = tracks.count
+        let n = nt + buses.count
+        var valid = trackTargets.count == n && stackMains.count == n && renderOrder.count == n
+            && Set(renderOrder) == Set(0..<n) && trackTargets.allSatisfy { $0 >= -2 && $0 < n }
+            && trackTargets.indices.allSatisfy { trackTargets[$0] < 0 || trackTargets[$0] >= nt || stackMains[trackTargets[$0]] }
+            && stackMains.indices.allSatisfy { $0 < nt || !stackMains[$0] }
+        var pos = Array(0..<n)
+        if valid {
+            for (k, i) in renderOrder.enumerated() { pos[i] = k }
+            valid = trackTargets.indices.allSatisfy { trackTargets[$0] < 0 || pos[trackTargets[$0]] > pos[$0] }
+        }
         self.trackTargets = valid ? trackTargets : Array(repeating: -1, count: n)
         self.renderOrder = valid ? renderOrder : Array(0..<n)
-        self.stackMains = valid ? stackMains : Array(repeating: false, count: n)
+        self.stackMains = valid ? stackMains : (0..<n).map { _ in false }
+        self.position = valid ? pos : Array(0..<n)
     }
 
     var allEntries: [ChannelEntry] { tracks + buses + [master] }
@@ -691,7 +726,18 @@ final class GraphSnapshot {
             tracks[i].node.right.clear(frames)
         }
 
-        for ti in renderOrder {
+        let nt = tracks.count
+        for ci in renderOrder {
+            let target = trackTargets[ci]
+            if ci >= nt {
+                // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
+                let b = buses[ci - nt]
+                b.node.renderRack(slots: b.slots, frames: frames)
+                b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
+                if target != -2 { b.node.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames) }
+                continue
+            }
+            let ti = ci
             let t = tracks[ti]
             let n = t.node
             if playing, let auto = t.automation { auto.apply(node: n, beat: host.beat) }
@@ -708,18 +754,12 @@ final class GraphSnapshot {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
             }
             let sendCount = min(buses.count, ChannelNode.maxSends)
+            let here = position[ci]
             // Pre-fader sends: after the rack, before fader and pan.
-            for k in 0..<sendCount where n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
+            for k in 0..<sendCount where n.sendPre[k] && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
-            let target = trackTargets[ti]
-            n.mix(into: target >= 0 ? tracks[target].node : m, frames: frames)
-            for k in 0..<sendCount where !n.sendPre[k] { n.send(into: buses[k].node, index: k, frames: frames) }
-        }
-
-        for b in buses {
-            b.node.renderRack(slots: b.slots, frames: frames)
-            b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
-            b.node.mix(into: m, frames: frames)
+            if target != -2 { n.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames) }
+            for k in 0..<sendCount where !n.sendPre[k] && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
         }
 
         m.renderRack(slots: master.slots, frames: frames)

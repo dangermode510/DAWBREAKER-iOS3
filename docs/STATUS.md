@@ -5,6 +5,25 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Fader window routing menu, like Logic Pro for iPad's channel strip Options (2026-11-05, Tyrone)
+
+- Tyrone circled the sliders button at the top of the Fader window and sent Logic's Options › Output pages. The button now opens that menu for the selected channel (`UI/TrackRoutingMenu.swift`). The rules and edits are in `Model/TrackRouting.swift`. Every change is one undo step and is saved with the song.
+- **Search** at the top lists every matching item from every page in one list.
+- **Output › Stereo Output:** checked when the channel plays to the Stereo Out, directly or through a sub master fader. Picking it on a Summing Stack subtrack takes that track past the sum.
+- **Bus:** Bus 1, 2 … are the auxes in order (the same numbers as the Sends menu). After them come the Summing Stack mains in track order (Bus 3 Sum 3 …). Each row shows the bus number over the aux or sum it feeds. A bus that would feed back into the channel is greyed out ("Would feed itself"). **Create New Bus** makes a new aux and routes the channel into it, up to eight auxes. A Summing Stack subtrack shows its sum checked by default.
+- **Pan Options:** Balance (the pan law the app always had, still the default) or **Stereo Pan** (new). Stereo Pan pans each side of a stereo signal on its own, so the image moves as a whole. A **SPREAD** knob shows under the Fader window's pan readout in Stereo Pan mode. It sits in its own row; nothing is laid over the fader.
+- **Sub Master Fader:** No Sub Master Fader, or Sub 1, Sub 2 … (the Folder Stack mains, shown as "Sub 1 (Sub 1)"). Picking one moves the track under that folder. No Sub Master Fader takes it out and places it after the folder.
+- **Remove Output Assignment** (red): the channel plays nowhere. Its sends still feed their auxes, like Logic.
+- **Engine:** tracks and auxes now share one routing table (`Project.signalRouting()`), so a track can play into an aux and an aux can play into a Summing Stack main. Render order is worked out so everything plays before what it feeds. A send only reaches an aux that renders later. A route that would make a loop falls back to the default route, and a bad table falls back to "everything to the master". Removing an aux or flattening a sum sends its channels back to their default output.
+- No overlays: the menu is a popover anchored to the button. The SPREAD knob only appears in Stereo Pan mode, and the fader shrinks to make room for it.
+- Self-test R ROUTING covers: default outputs, bus numbers, Output to a bus / Stereo Output / Remove Output Assignment in the engine table and render order, undo, a refused loop and a looped saved file, Create New Bus, removing an aux, Sub Master in and out, Pan Options, the Stereo Pan law, and save / open. It was not compiled here (no Xcode).
+- Manual checks on the iPad:
+  - Select a track and tap the sliders button at the top of the Fader window. Pick Bus › Bus 1: the track should play through Aux 1 (turn Aux 1's fader down to hear it).
+  - Make a Summing Stack. Its subtrack's Bus page should show Sum checked. Pick Output › Stereo Output and the track should skip the sum.
+  - Set Pan Options to Stereo Pan, then turn SPREAD down on a wide stereo sound: it should narrow to the middle.
+  - Tap Remove Output Assignment: the meter still moves but nothing is heard.
+  - Type "sub" in Search: only the Sub Master Fader items should show.
+
 ## Trackpad and mouse work like Logic Pro for iPad in every window (2026-11-05, Tyrone)
 
 - Tyrone pasted Logic Pro for iPad's trackpad list: click selects / deselects or plays keys and pads; Control-click or two-finger click / tap opens menus; drag and drop moves regions, draws automation and turns knobs and faders; two-finger scroll moves across the tracks area and timelines; pinch zooms horizontally, and Shift zooms both ways; Option-drag copies; Shift-click selects several; Command-swipe inverts the scroll axis. The rules are in one place now (`UI/Trackpad.swift`), and every window's recognizers use them: the Tracks area, automation lanes, piano roll, audio editor, mixer and rack.
