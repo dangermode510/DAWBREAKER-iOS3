@@ -67,17 +67,10 @@ extension Track {
 }
 
 extension Session {
-    /// The project with each running plug-in's current state written in (AUv3 full state).
-    private func stripProjectWithLiveStates() -> Project {
-        var p = project
-        engine.collectPluginStates(into: &p)
-        return p
-    }
-
     // MARK: Copy / paste / patches
 
     func copyChannelStrip(_ channelID: UUID) {
-        guard let t = stripProjectWithLiveStates().track(channelID) else { return }
+        guard let t = projectWithLiveStates().track(channelID) else { return }
         stripClipboard = ChannelStripSetting(name: t.name, track: t)
         flash("COPIED \(t.name) CHANNEL STRIP")
     }
@@ -92,7 +85,7 @@ extension Session {
 
     func saveChannelPatch(_ channelID: UUID, name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty, let t = stripProjectWithLiveStates().track(channelID) else { return }
+        guard !n.isEmpty, let t = projectWithLiveStates().track(channelID) else { return }
         do {
             try store.savePatch(ChannelStripSetting(name: n, track: t))
             patchListVersion += 1

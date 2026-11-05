@@ -152,9 +152,7 @@ extension Session {
         let frames = freezeFrames(for: t)
         guard frames > 0 else { flash("NOTHING TO FREEZE ON \(t.name)"); return }
         guard beginRender("FREEZING \(t.name)") else { return }
-        var withStates = project
-        engine.collectPluginStates(into: &withStates)       // plug-ins come back as they were
-        project = withStates
+        let withStates = storeLivePluginStates()       // plug-ins come back as they were
         var straight = withStates
         straight.transport.loopEnabled = false            // the render runs straight through, Cycle or not
         let clipID = UUID()

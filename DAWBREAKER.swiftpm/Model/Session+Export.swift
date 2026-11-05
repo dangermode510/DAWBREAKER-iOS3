@@ -10,6 +10,13 @@ import UIKit
 extension Session {
     // MARK: Bounce
 
+    /// Writes every running plug-in's current state into the project and returns it: what a
+    /// render (Bounce in Place, Join, Freeze) restores when it is done.
+    func storeLivePluginStates() -> Project {
+        engine.collectPluginStates(into: &project)
+        return project
+    }
+
     /// The render running in the background (Bounce, Dub, Freeze, Bounce in Place, Join): its
     /// title and 0…1 progress, for the progress card. Nil when nothing renders. While it runs the
     /// card covers the screen (an edit mid-render would change what is being rendered).

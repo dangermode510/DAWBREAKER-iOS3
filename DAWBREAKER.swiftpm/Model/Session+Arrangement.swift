@@ -18,9 +18,7 @@ extension Session {
         let frames = Int64(r.lengthBeats * 60 / max(project.tempo, 1) * engine.sampleRate)
         guard frames > 0 else { return }
         guard beginRender("BOUNCING \(r.name.uppercased())") else { return }
-        var live = project
-        engine.collectPluginStates(into: &live)
-        project = live
+        let live = storeLivePluginStates()
         var solo = live
         solo.transport.loopEnabled = false
         solo.update(trackID) { tt in for i in tt.regions.indices where tt.regions[i].id != regionID { tt.regions[i].muted = true } }
@@ -68,9 +66,7 @@ extension Session {
         }
         let frames = Int64((end - start) * 60 / max(project.tempo, 1) * engine.sampleRate)
         guard beginRender("JOINING \(parts.count) REGIONS") else { return }
-        var live = project
-        engine.collectPluginStates(into: &live)
-        project = live
+        let live = storeLivePluginStates()
         var only = live
         only.transport.loopEnabled = false
         only.update(trackID) { tt in for i in tt.regions.indices where !ids.contains(tt.regions[i].id) { tt.regions[i].muted = true } }

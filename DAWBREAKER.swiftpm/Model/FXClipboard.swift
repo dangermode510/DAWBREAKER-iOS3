@@ -38,8 +38,9 @@ extension Session {
     func canPaste(_ kind: PluginKind) -> Bool { fxClipboard?.kind == kind }
     var canPasteSend: Bool { if case .send = fxClipboard { return true }; return false }
 
-    /// The project with every running plug-in's current state written in (what Copy reads).
-    private func projectWithLiveStates() -> Project {
+    /// The project with every running plug-in's current state written in (what Copy reads;
+    /// also Copy Channel Strip and Save Patch, Model/ChannelStripActions.swift).
+    func projectWithLiveStates() -> Project {
         var p = project
         engine.collectPluginStates(into: &p)
         return p
