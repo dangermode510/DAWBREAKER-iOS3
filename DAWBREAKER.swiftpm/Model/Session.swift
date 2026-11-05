@@ -108,14 +108,9 @@ final class Session: ObservableObject {
     }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
-    /// Tracks whose editor (E) shows the Step Sequencer instead of the Piano Roll. The step
-    /// sequencer is BreakBoss's own — it is an instrument's editor, not a page of the DAW.
+    /// BreakBoss tracks whose editor (E) shows the Step Sequencer (BreakBoss's Face 2) instead
+    /// of the Piano Roll. It is that instrument's editor, not a page of the DAW.
     @Published var stepSequencerTracks: Set<UUID> = []
-    /// The Step Sequencer's view choices (rows, step size, lane, tool), per track; its notes live
-    /// in the regions (Model/StepSequencer.swift, Model/StepSequencerSession.swift).
-    let stepSeq = StepSequencerUIState()
-    /// Set after a drum instrument lands on a track: the shell asks "Open Step Sequencer / Open BreakBoss".
-    @Published var instrumentChoice: UUID? = nil
     /// A sound dropped on the track headers: Sample to Keyboard / Add to BreakBoss / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).

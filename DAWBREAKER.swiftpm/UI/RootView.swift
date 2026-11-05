@@ -209,14 +209,6 @@ struct RootView: View {
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
         }
-        .confirmationDialog("BreakBoss is on this track", isPresented: Binding(get: { session.instrumentChoice != nil }, set: { if !$0 { session.instrumentChoice = nil } }), titleVisibility: .visible) {
-            Button("Open Step Sequencer") { if let id = session.instrumentChoice { session.openStepSequencer(id) }; session.instrumentChoice = nil }
-            Button("Open BreakBoss") {
-                if let id = session.instrumentChoice, let inst = session.project.track(id)?.instrument { session.openPluginWindow(inst.instanceID) }
-                session.instrumentChoice = nil
-            }
-            Button("Later", role: .cancel) { session.instrumentChoice = nil }
-        } message: { Text("Program the kit in the Step Sequencer (E on this track) or open BreakBoss's own face.") }
         // ⤢ in a plug-in window: the same window, full screen; ⤡ (or closing it) returns.
         .background(Color.clear.fullScreenCover(isPresented: Binding(
             get: { session.pluginWindowFullScreen && !session.openPluginWindows.isEmpty },

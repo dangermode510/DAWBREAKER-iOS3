@@ -3,6 +3,26 @@
 Source: ../breakboss/BreakBoss.swiftpm
 Excluded: BreakBossApp.swift, AppAudioHost.swift
 
+## Face 2 only (Tyrone, Nov 5 2026)
+
+Inside DAWBREAKER, BreakBoss is only its Face 2 sequencer, with its modes. Face 1 and the
+standalone app's extras are deleted here, so a re-port must leave them out:
+
+    --exclude BreakBossApp.swift AppAudioHost.swift FaceplateView.swift FaceplateLayout.swift Tutorial.swift \
+        PerformanceView.swift MaterialLight.swift MaterialParts.swift BugCatcher.swift BugLog.swift \
+        ScopeAndPads.swift KnobTurn.swift
+
+and must not bring back `Resources/KnockLayout.json` or the Face 1 images (`Plate_<face>`, `rec_blank_`,
+`play_on_`, `oneshot_on_`, `loop_off_`, `led_off_`, `clipper_off_`, `Mat*`). What Face 2 still needed from
+those files (dropping files on a channel, `place`, `FaceLight`, `PressableArea`, `KnobFeel`, the
+resource finder, each mode's light colour) is in `BBFace2Support.swift`, which exists only here: `tools/port_app.py` wipes this folder (and this file), so copy
+`BBFace2Support.swift` and this section out first and put them back after. Hand
+edits in the kept files: the Face 1 slider and the tutorial overlay are off Face 2; the PATTERN and KIT
+panels have INIT, Save As and delete; the gear menu and the control panel's GENERAL page pick the
+mode (MODERN / VINTAGE / TEXTURE) and the pads (ONE-SHOT / LOOP); the control panel lost the tutorial,
+performance pads, bug report and material test; `BBEditorViews.swift` lost the loop editor and export
+sheet (Face 1's); the self-test lost its Face 1 scope check.
+
 ## Renamed top-level names (collided with the DAW or another stock plug-in)
 
 - `Biquad` → `BBBiquad`

@@ -438,11 +438,11 @@ enum BBFolderMemory {
 /// its sounds only (the pattern keeps playing) and the browser stays open so you can try the next.
 struct KitBrowserPanel: View {
     @ObservedObject var controller: KnockController
-    /// Face 1 plays the kick of a kit you pick, as its KITS browser always has.
+    /// Plays the kick of a kit you pick.
     var audition = false
-    /// Face 1's "Save Kit As…" (nil: not on this face).
+    /// "Save Kit As…" (nil: no row).
     var saveAs: (() -> Void)? = nil
-    /// Face 1 deletes your own kits from here.
+    /// Deletes your own kits from here.
     var allowDelete = false
     @State private var query = ""
     @State private var openFolders = BBFolderMemory.kits
@@ -556,10 +556,12 @@ struct KitBrowserPanel: View {
 /// and FOLLOW DAW keep their meaning.
 struct PatternBrowserPanel: View {
     @ObservedObject var controller: KnockController
-    /// Face 1 keeps INIT at the top, as its PRESETS browser had.
+    /// INIT (an empty pattern) at the top.
     var showInit = false
-    /// Face 1 deletes your own presets from here.
+    /// Deletes your own presets from here.
     var allowDelete = false
+    /// "Save Preset As…" (nil: no row).
+    var saveAs: (() -> Void)? = nil
     /// After a preset loads (Face 2 goes back to its first pattern and drops its selection).
     var loaded: () -> Void = {}
     @State private var query = ""
@@ -629,6 +631,10 @@ struct PatternBrowserPanel: View {
                             }
                         }
                         if entries.isEmpty { BBEmptyNote(text: "No patterns match \u{201C}\(query)\u{201D}") }
+                        if let saveAs, query.isEmpty {
+                            BBSectionHeading(title: "Your presets")
+                            BBActionRow(icon: { Image(systemName: "square.and.arrow.down") }, title: "Save Preset As…", accent: accent, action: saveAs)
+                        }
                     }
                     .padding(.horizontal, 1).padding(.bottom, 2)
                 }
@@ -656,32 +662,6 @@ struct PatternBrowserPanel: View {
         else if let p = PatternBank.preset(named: id) { controller.loadPatternPreset(p) }
         else { return }
         loaded()
-    }
-}
-
-// MARK: Faces
-
-/// Holding Face 1's MODERN button (Tyrone, Oct 24): Modern's two faces, so the face is right there
-/// instead of deep in MENU. Picking one also switches to Modern, like MENU's Modern faceplate rows.
-struct FacePickerPanel: View {
-    @ObservedObject var controller: KnockController
-    @Environment(\.bbMenuCenter) private var center
-    @Environment(\.seqFinish) private var finish
-
-    var body: some View {
-        let accent = SamplerSkin.of(finish).glow
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach([false, true], id: \.self) { plat in
-                BBBrowserRow(title: plat ? "PLATINUM" : "DEFAULT", detail: plat ? "Brushed silver" : "Modern black",
-                             selected: controller.mode == .modern && controller.platinumFace == plat, accent: accent) {
-                    center?.close()
-                    controller.setPlatinumFace(plat)
-                    if controller.mode != .modern { controller.selectMode(.modern) }
-                }
-                .accessibilityIdentifier(plat ? "facePicker.platinum" : "facePicker.default")
-            }
-        }
-        .padding(.horizontal, 1).padding(.bottom, 2)
     }
 }
 

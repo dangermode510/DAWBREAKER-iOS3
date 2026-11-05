@@ -57,8 +57,9 @@ extension Session {
         select(id)
     }
 
-    /// Create Pattern Region: a one-bar looping region for step programming, opened in the
-    /// Step Sequencer (DAWBREAKER's own, for any instrument).
+    /// Create Pattern Region: a one-bar looping region for step programming. It opens in the
+    /// Step Sequencer (BreakBoss's Face 2) when BreakBoss is the track's instrument, and in the
+    /// piano roll otherwise.
     func createPatternRegion(trackID: UUID?, atBeat beat: Double) {
         guard let id = midiTrackForCreate(trackID) else { return }
         let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
@@ -67,7 +68,7 @@ extension Session {
         select(id)
         selectedRegionID = r.id
         growSong(to: r.endBeats)
-        openStepSequencer(id)     // a pattern region is for step programming, on any instrument (Logic)
+        if breakBoss(on: id) != nil { openStepSequencer(id) } else { stepSequencerTracks.remove(id); editorOpen = true }
     }
 
     enum SessionPlayerStyle: String, CaseIterable { case drummer = "Drummer", bass = "Bass", keys = "Keys" }

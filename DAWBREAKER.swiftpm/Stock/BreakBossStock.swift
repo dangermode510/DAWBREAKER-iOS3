@@ -7,8 +7,9 @@ import SwiftUI
 //
 // The same KnockEngine and KnockController (plug-in mode) the BreakBoss app and its AUv3 use,
 // with the whole stock sample library bundled. The DAW feeds it MIDI with sample offsets and
-// its clock (tempo, beat, playing) exactly as a host does; the full BreakBoss face opens in
-// the plug-in window.
+// its clock (tempo, beat, playing) exactly as a host does. Its only face is Face 2, the step
+// sequencer (Tyrone: BreakBoss inside DAWBREAKER is Face 2 with its modes, nothing else); it
+// opens in the plug-in window and in the Editor pane's STEP SEQUENCER tab.
 
 final class BreakBossInstance: StockInstance {
     let engine: KnockEngine
@@ -34,7 +35,7 @@ final class BreakBossInstance: StockInstance {
     func restore(_ data: Data) { controller.restore(data) }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(BBFaceplateView(controller: controller).preferredColorScheme(.dark))
+        AnyView(SequencerView(controller: controller, loop: controller.screenPattern).preferredColorScheme(.dark))
     }
 }
 
@@ -79,10 +80,10 @@ enum BreakBossStock {
     static let descriptor = StockDescriptor(
         typeID: "danger.breakboss",
         displayName: "BREAKBOSS",
-        subtitle: "Drum machine · pads, sequencer, stock kits",
+        subtitle: "Step sequencer (Face 2) · Modern / Vintage / Texture, kits, patterns",
         kind: .instrument,
         category: nil,
-        searchTags: ["drums", "drum machine", "pads", "beats", "kit", "sampler", "sequencer", "knock"],
+        searchTags: ["drums", "step sequencer", "step", "sequencer", "pattern", "beats", "kit", "sampler", "face 2", "knock"],
         make: { BreakBossInstance() }
     )
 }

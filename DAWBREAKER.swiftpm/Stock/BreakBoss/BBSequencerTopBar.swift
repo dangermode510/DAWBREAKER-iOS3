@@ -157,6 +157,14 @@ extension SequencerView {
     func settingsItems() -> [BBMenuItem] {
         [
             .item("BreaKing menu…", icon: "line.3.horizontal") { showMenu = true },
+            // the modes (Face 1's mode and ONE-SHOT / LOOP buttons live here now Face 2 is all of BreakBoss)
+            .submenu("Mode: \(controller.mode.title)", icon: "circle.lefthalf.filled", SoundMode.allCases.map { m in
+                BBMenuItem.item(m.title, checked: controller.mode == m) { controller.selectMode(m) }
+            }),
+            .submenu("Pads: \(controller.playMode == .loop ? "LOOP" : "ONE-SHOT")", icon: "square.grid.3x3", PlayMode.allCases.map { m in
+                BBMenuItem.item(m == .loop ? "LOOP" : "ONE-SHOT", detail: m == .loop ? "pads and MIDI notes 36–47 start the loops" : "pads and MIDI notes play single drums",
+                                checked: controller.playMode == m) { controller.selectPlayMode(m) }
+            }),
             .item("Follow playhead", icon: "arrow.right.to.line", checked: follow) { follow.toggle() },
             .submenu("Loop on screen: \(loop + 1)", icon: "repeat", controller.loops.indices.map { i in
                 BBMenuItem.item("\(i + 1)  \(controller.loops[i].name)", checked: i == loop) { loop = i }

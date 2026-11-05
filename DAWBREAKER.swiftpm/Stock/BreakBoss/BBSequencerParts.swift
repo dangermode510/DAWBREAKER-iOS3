@@ -57,7 +57,7 @@ struct ArtKnob: View {
 
     var body: some View {
         MetalKnob().aspectRatio(1, contentMode: .fit)
-            .rotationEffect(.degrees(BBKnobControl.angle(value)))
+            .rotationEffect(.degrees(KnobFeel.angle(value)))
             // follows the finger exactly while it turns (an ease on every move made it lag and step);
             // a double tap's reset still swings there
             .animation(turning ? nil : .easeOut(duration: 0.15), value: value)
@@ -115,7 +115,7 @@ struct DrumRollKnob: View {
             MetalKnob(pointer: false)
             Capsule().fill(Color(white: 0.12)).frame(width: 2.5, height: size * 0.22)
                 .offset(y: -size * 0.2)
-                .rotationEffect(.degrees(BBKnobControl.angle(value)))
+                .rotationEffect(.degrees(KnobFeel.angle(value)))
         }
         .frame(width: size, height: size)
         .contentShape(Circle())

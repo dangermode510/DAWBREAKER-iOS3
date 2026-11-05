@@ -4,7 +4,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-// MARK: - BreakBoss DRUM SEQUENCER (the piano-keys button on the faceplate)
+// MARK: - BreakBoss DRUM SEQUENCER (Face 2): in DAWBREAKER, the whole of BreakBoss and the Step Sequencer
 //
 // Tyrone's rebuilt sequencer (Oct 16): the only sequencer / piano roll screen in the app.
 //   Left:   the SOUND LIBRARY (every factory and imported sound by type, with search), plus
@@ -17,7 +17,7 @@ import UIKit
 //   Right:  the STEP GRID (16 steps a bar), the track's piano roll when expanded, and the graph
 //           a track's arrow drops down under its steps (VELOCITY / PITCH). DRAW / SELECT /
 //           ERASE, undo / redo, TEMPO SYNC / FOLLOW DAW, SNAP, SNAP TO SCALE, SWING and HUMANIZE, pinch to zoom (SNAP follows), 2 / 4 / 8 / 16 bars.
-//   Bottom: the slider back to Face 1, the POWER button (sequencer and pads all on or off),
+//   Bottom: the POWER button (sequencer and pads all on or off),
 //           PATTERN and KIT pickers with arrows.
 // All note changes go through KnockController.setLoop, so the engine, presets, MIDI out and
 // MIDI export all see the same pattern. The rack's channels sit on the faceplate's 12 pads.
@@ -90,7 +90,7 @@ struct SequencerView: View {
         _loop = State(initialValue: loop)
         self.selectPad = selectPad
     }
-    /// The pad held on Face 1 in LOOP mode: its track opens selected.
+    /// A pad to open with its track selected.
     let selectPad: Int?
 
     enum Tool { case draw, select, erase }
@@ -171,6 +171,10 @@ struct SequencerView: View {
     enum Panel { case sounds, generate }
 
     @State var tool: Tool = .draw
+    /// SAVE AS from the PATTERN or KIT panel: the name being typed.
+    enum NamePrompt { case preset, kit }
+    @State var namePrompt: NamePrompt?
+    @State var nameText = ""
     @State var snap: Int32 = PatternData.stepTicks   // grid in ticks (0 = none)
     @State var selectedID: UUID?                      // the track picked (dice, lane, strip)
     @State var expandedID: UUID?                      // the track opened into its piano roll
@@ -359,7 +363,7 @@ struct SequencerView: View {
     }
     var placeTicks: Int32 { snapTicks > 0 ? snapTicks : 6 }
     var theme: DrumRollTheme { DrumRollTheme.forFace(controller.faceKey) }
-    var noteColor: Color { PadView.lightColor(controller.mode) }
+    var noteColor: Color { controller.mode.lightColor }
     /// Face 2 wears the same finish as Face 1: platinum / black (MODERN), cream (VINTAGE), blue (TEXTURE).
     var finish: String { controller.faceKey }
     var plateSprite: String { "SeqPlate_\(finish)" }
@@ -510,7 +514,7 @@ struct SequencerView: View {
         /// The track headers (silver tab + dark body), the steps, and the per-track buttons' column.
         static let rackX0: Double = 347, rackX1: Double = 607, gridX0: Double = 626, gridX1: Double = 1576, panelX1: Double = 1622
         static let rowsY0: Double = 266, rowsY1: Double = 690, rowH: Double = 62.5, labelsY: Double = 247
-        static let slider: [Double] = [67, 728, 184, 790], power: [Double] = [197, 726, 263, 792]
+        static let power: [Double] = [197, 726, 263, 792]
         // PATTERN and KIT moved left (Tyrone, Oct 17); their labels and dividers are printed on the plate
         static let patternBack: [Double] = [312, 741, 361, 785], patternForward: [Double] = [361, 741, 410, 785], patternChip: [Double] = [411, 740, 641, 785]
         static let kitBack: [Double] = [690, 741, 738, 785], kitForward: [Double] = [738, 741, 787, 785], kitChip: [Double] = [789, 740, 1004, 785]
@@ -533,8 +537,6 @@ struct SequencerView: View {
                 ZStack(alignment: .topLeading) { leftPanel(s) }.erased()
                 ZStack(alignment: .topLeading) { editor(s) }.erased()
                 ZStack(alignment: .topLeading) { footer(s) }.erased()
-                // the tutorial's Face 2 steps (Tyrone, Oct 20)
-                TutorialOverlay(surface: .face2, art: CGSize(width: Self.artW, height: Self.artH), scale: s, finish: finish) { $0.face2 }
             }
             .frame(width: Self.artW * s, height: Self.artH * s)
             // the value of the knob being turned, in a lit readout over it (Tyrone, Oct 19)
@@ -596,6 +598,18 @@ struct SequencerView: View {
         .onDisappear { if controller.recording { controller.setRecording(false) } }
         .task(id: stored) { exportURL = writeMIDI() }
         .sheet(isPresented: $shareMIDI) { if let url = exportURL { ShareSheet(items: [url]) } }
+        .alert(namePrompt == .kit ? "Save Kit" : "Save Preset", isPresented: Binding(
+            get: { namePrompt != nil }, set: { if !$0 { namePrompt = nil } })) {
+            TextField("Name", text: $nameText)
+            Button("Save") {
+                if namePrompt == .kit { controller.saveKit(as: nameText) } else { controller.savePreset(as: nameText) }
+                namePrompt = nil
+            }
+            Button("Cancel", role: .cancel) { namePrompt = nil }
+        } message: {
+            Text(namePrompt == .kit ? "Saves the 12 channels (your samples and their settings) as a kit."
+                                    : "Saves everything: mode, knobs, kit and patterns.")
+        }
         .sheet(item: Binding(get: { trackSettingsID.flatMap { id in channels.first { $0.id == id } } }, set: { trackSettingsID = $0?.id })) { ch in
             VStack(spacing: 0) {
                 Text("TRACK SETTINGS").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundColor(S.dim).padding(.top, 16)

@@ -41,7 +41,7 @@ struct MenuView: View {
         }
     }
 
-    private enum Subpage { case engine, transfer, report, materials }
+    private enum Subpage { case engine, transfer }
     private enum ImportKind { case sample(Int), preset }
     private struct PadID: Identifiable { let id: Int }
     private struct SharedFile: Identifiable { let id = UUID(); let url: URL }
@@ -53,7 +53,6 @@ struct MenuView: View {
     @State private var showingImporter = false
     @State private var editPad: Int?
     @State private var kitName = ""
-    @State private var performance = false
     @State private var sharing: SharedFile?
     @State private var expandedGuide: String?
     @State private var learningPad: Int?
@@ -64,10 +63,6 @@ struct MenuView: View {
     @State private var presetWorking = false
     @State private var presetURL: URL?
     @State private var presetError: String?
-    // BUG REPORT
-    @State private var what = ""
-    @State private var preview = ""
-    @State private var copied = false
     private let learnTicker = Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()
 
     private var finish: String { controller.faceKey }
@@ -94,7 +89,6 @@ struct MenuView: View {
         .accessibilityAction(.escape) { dismiss() }
         .accessibilityIdentifier("bkControlPanel")
         .onReceive(learnTicker) { _ in pollLearn() }
-        .fullScreenCover(isPresented: $performance) { PerformanceView(controller: controller) }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: importTypes, allowsMultipleSelection: false) { result in
             imported(result)
         }
@@ -203,21 +197,12 @@ struct MenuView: View {
         switch subpage {
         case .some(.engine): return "ENGINE CONTROLS"
         case .some(.transfer): return "COMPLETE PRESET"
-        case .some(.report): return "BUG REPORT"
-        case .some(.materials): return "MATERIAL TEST"
         case .none: return section.title
         }
     }
 
-    @ViewBuilder
     private func detail(compact: Bool) -> some View {
-        // MATERIAL TEST sits outside the scroll view: a scroll view holds touches back to see if they
-        // scroll, and the pad there has to play the instant a finger lands, like Face 1's
-        if subpage == .materials {
-            detailContent(compact: compact).frame(maxHeight: .infinity, alignment: .top)
-        } else {
-            ScrollView { detailContent(compact: compact) }
-        }
+        ScrollView { detailContent(compact: compact) }
     }
 
     private func detailContent(compact: Bool) -> some View {
@@ -247,8 +232,6 @@ struct MenuView: View {
             switch subpage {
             case .engine: return enginePage.erased()
             case .transfer: return transferPage.erased()
-            case .report: return reportPage.erased()
-            case .materials: return MaterialTestView(controller: controller, palette: palette).erased()
             }
         }
         switch section {
@@ -299,12 +282,23 @@ struct MenuView: View {
                 }
                 caption("Platinum is Modern's alternate face: same sound and controls, brushed-silver plate. Free while we test.")
             }
-            group("TUTORIAL") {
-                action("PLAY THE TUTORIAL", subtitle: "Every feature, step by step: the modes, the pads, recording live into your DAW, the sequencer, the dice and the FX. SKIP ends it at any step.",
-                       symbol: "graduationcap", id: "menuTutorial", perform: playTutorial)
+            group("MODE") {
+                LazyVGrid(columns: optionColumns, spacing: 8) {
+                    ForEach(SoundMode.allCases, id: \.rawValue) { m in
+                        option(m.title, selected: controller.mode == m) { controller.selectMode(m) }
+                    }
+                }
+                caption("Each mode is its own sound and its own FX on the bottom rail.")
+            }
+            group("PADS") {
+                LazyVGrid(columns: optionColumns, spacing: 8) {
+                    ForEach(PlayMode.allCases, id: \.rawValue) { m in
+                        option(m == .loop ? "LOOP" : "ONE-SHOT", selected: controller.playMode == m) { controller.selectPlayMode(m) }
+                    }
+                }
+                caption("ONE-SHOT: the ▶ buttons and MIDI notes 36–47 play single drums. LOOP: they start the loops.")
             }
             group("QUICK ACCESS") {
-                action("12 PERFORMANCE PADS", symbol: "square.grid.3x3") { performance = true }
                 action("ENGINE CONTROLS", symbol: "slider.horizontal.3") { subpage = .engine }
             }
         }
@@ -560,7 +554,6 @@ struct MenuView: View {
     private var performancePage: some View {
         VStack(alignment: .leading, spacing: 16) {
             group("PERFORMANCE") {
-                action("OPEN THE 12 PERFORMANCE PADS", symbol: "square.grid.3x3") { performance = true }
                 action("ENGINE CONTROLS", symbol: "slider.horizontal.3") { subpage = .engine }
                 action("SHARE / IMPORT A COMPLETE PRESET", symbol: "arrow.up.arrow.down") { subpage = .transfer }
                 action("ALL NOTES AND LOOPS OFF", symbol: "stop.fill") { controller.panic() }
@@ -702,16 +695,8 @@ struct MenuView: View {
 
     private var helpPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            action("PLAY THE TUTORIAL", symbol: "graduationcap", perform: playTutorial)
             group("HOW IT WORKS") {
                 ForEach(guides) { g in guideRow(g.title, g.text) }
-            }
-            group("TESTING") {
-                action("BUG REPORT", subtitle: "BreakBoss keeps a log while you play. If something goes wrong, open this, write what happened, and Copy or Share the report.",
-                       symbol: "ladybug") { subpage = .report }
-                // realistic materials, stage 1 (Tyrone, Oct 27): one knob and one pad to try before Face 1 gets them
-                action("MATERIAL TEST", subtitle: "The new realistic knob and pad: turn, drum, tilt the iPad, and read how smoothly the screen runs.",
-                       symbol: "cube.transparent") { subpage = .materials }
             }
             group("VERSION") {
                 HStack {
@@ -738,67 +723,6 @@ struct MenuView: View {
             .accessibilityValue(open ? "Expanded" : "Collapsed")
             if open { caption(text).padding(.horizontal, 4) }
         }
-    }
-
-    // MARK: BUG REPORT (inside the window)
-
-    private var reportPage: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let crash = BugLog.shared.lastCrash {
-                group("BREAKING CRASHED LAST TIME") {
-                    Text(crash.split(separator: "\n").prefix(4).joined(separator: "\n"))
-                        .font(.system(size: 12, design: .monospaced)).foregroundColor(BKMenuPalette.wellText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12).background(BKMenuWell())
-                    caption("The whole crash report is in the report below. Write what you were doing, then Copy or Share.")
-                }
-            } else if BugLog.shared.lastRunEndedOnScreen {
-                group("LAST RUN") {
-                    caption("BreaKing closed while it was on screen without a crash report: a freeze, running out of memory, or Stop in Swift Playgrounds.")
-                }
-            }
-            group("WHAT HAPPENED?") {
-                TextEditor(text: $what)
-                    .font(.body)
-                    .foregroundColor(BKMenuPalette.wellText)
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .frame(minHeight: 120)
-                    .background(BKMenuWell())
-                    .accessibilityLabel("What happened")
-                caption("What you tapped, what you expected, and what you heard or saw. It goes at the top of the report.")
-            }
-            action(copied ? "COPIED: PASTE IT IN THE PROJECT CHAT" : "COPY REPORT", symbol: copied ? "checkmark" : "doc.on.doc") {
-                UIPasteboard.general.string = BugLog.shared.report(whatHappened: what)
-                copied = true
-            }
-            action("SHARE REPORT AS A FILE…", symbol: "square.and.arrow.up") {
-                if let url = BugLog.shared.reportFile(whatHappened: what) { sharing = SharedFile(url: url) }
-            }
-            action("REFRESH", symbol: "arrow.clockwise") { refreshReport() }
-            action("CLEAR OLD REPORTS", symbol: "trash") {
-                BugLog.shared.clearOldReports()
-                refreshReport()
-            }
-            caption("The log keeps running while you play. Reports are also saved in Files › BreaKing › Bug Reports.")
-            group("REPORT") {
-                Text(preview)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundColor(BKMenuPalette.wellText)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12).background(BKMenuWell())
-            }
-        }
-        .onAppear(perform: refreshReport)
-        .onChange(of: what) { _ in copied = false }
-    }
-
-    /// The on-screen copy shows the last 300 lines; Copy and Share send everything.
-    private func refreshReport() {
-        let lines = BugLog.shared.report(whatHappened: what).split(separator: "\n", omittingEmptySubsequences: false)
-        let shown: [Substring] = lines.count > 300 ? ["…"] + lines.suffix(300) : Array(lines)
-        preview = shown.joined(separator: "\n")
     }
 
     // MARK: Parts
@@ -885,12 +809,6 @@ struct MenuView: View {
     private func caption(_ text: String) -> some View {
         Text(text).font(.callout).foregroundColor(palette.secondary)
             .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func playTutorial() {
-        dismiss()
-        // after the menu has gone, so the tour starts on the faceplate
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { TutorialGuide.shared.start() }
     }
 
     /// Closing stops a MIDI learn that's still listening.

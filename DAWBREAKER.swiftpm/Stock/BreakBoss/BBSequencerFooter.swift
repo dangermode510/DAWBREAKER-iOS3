@@ -11,8 +11,6 @@ extension SequencerView {
     var orderedKits: [KitDefinition] { KitLibrary.browserOrder(for: controller.mode) }
 
     @ViewBuilder func footer(_ s: CGFloat) -> some View {
-        // the way back to Face 1: slide the knob (the pads' squares) to the right
-        BBFaceSlider(scale: s, color: accent) { dismiss() }.place(A.slider, s)
         // power: the sequencer and pads all the way on or off
         BBPowerButton(on: controller.powerOn, scale: s, color: accent) { controller.togglePower() }.place(A.power, s)
         // PATTERN (moved left, Oct 17; the label and dividers are printed on the plate)
@@ -20,13 +18,20 @@ extension SequencerView {
         SeqButton("SeqArrowFwd", corner: 7, scale: s) { cycleLoop(1) }.place(A.patternForward, s)
         SeqChip(sprite: "SeqChipPattern", text: controller.state.presetName, size: 17, leading: 16, trailing: 44, scale: s)
             .bbHardwarePlaced(A.patternChip, s, title: "Patterns", finish: finish, id: "patternChip") {
-                PatternBrowserPanel(controller: controller) { loop = 0; selection = [] }
+                // Face 1's PRESETS and KITS browsers live here now: INIT, SAVE AS and deleting your own
+                PatternBrowserPanel(controller: controller, showInit: true, allowDelete: true, saveAs: {
+                    nameText = controller.state.presetName == "INIT" ? "" : controller.state.presetName.capitalized
+                    namePrompt = .preset
+                }) { loop = 0; selection = [] }
             }
         // KIT
         SeqButton("SeqArrowBack", corner: 7, scale: s) { cycleKit(-1) }.place(A.kitBack, s)
         SeqButton("SeqArrowFwd", corner: 7, scale: s) { cycleKit(1) }.place(A.kitForward, s)
         SeqChip(sprite: "SeqChipKit", text: controller.state.kitName, size: 17, leading: 16, trailing: 44, scale: s)
-            .bbHardwarePlaced(A.kitChip, s, title: "Kits", finish: finish, id: "kitChip") { KitBrowserPanel(controller: controller) }
+            .bbHardwarePlaced(A.kitChip, s, title: "Kits", finish: finish, id: "kitChip") {
+                KitBrowserPanel(controller: controller, audition: true,
+                                saveAs: { nameText = controller.state.userKit ?? ""; namePrompt = .kit }, allowDelete: true)
+            }
         fxKnobs(s)
     }
 

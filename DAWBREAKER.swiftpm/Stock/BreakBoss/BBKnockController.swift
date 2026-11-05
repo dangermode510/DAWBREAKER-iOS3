@@ -88,8 +88,7 @@ final class KnockController: ObservableObject {
         if !UserDefaults.standard.bool(forKey: restoreKey) {
             let stock = stockLibrary.allSounds.map(\.url)
             kitQueue.async {
-                let n = SampleLoader.restoreStockCopies(stock)
-                if n > 0 { BugLog.shared.note("Reset \(n) saved copies of stock sounds to the originals") }
+                _ = SampleLoader.restoreStockCopies(stock)
                 UserDefaults.standard.set(true, forKey: restoreKey)
             }
         }

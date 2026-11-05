@@ -19,7 +19,7 @@ extension Session {
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
         select(t.id)
-        if case .internalModule(let typeID) = source, typeID == "danger.breakboss" { instrumentChoice = t.id }
+        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { openStepSequencer(t.id) }
         return t.id
     }
 
@@ -27,6 +27,16 @@ extension Session {
     func breakBoss(on trackID: UUID) -> BreakBossInstance? {
         guard let inst = project.track(trackID)?.instrument else { return nil }
         return engine.stockInstance(for: inst.instanceID) as? BreakBossInstance
+    }
+
+    /// The STEP SEQUENCER tab: BreakBoss's Face 2 on this track. A track without BreakBoss gets it
+    /// as its instrument first (in place of the one it had; Undo brings that back).
+    func showStepSequencer(_ trackID: UUID) {
+        guard let t = project.track(trackID), t.supportsInstrument else { return }
+        if breakBoss(on: trackID) != nil { stepSequencerTracks.insert(trackID); return }
+        let replaced = t.instrument?.source.displayName
+        setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: trackID)
+        flash(replaced.map { "STEP SEQUENCER REPLACES \($0.uppercased()) · UNDO TO GET IT BACK" } ?? "STEP SEQUENCER LOADED")
     }
 
     func openStepSequencer(_ trackID: UUID) {
