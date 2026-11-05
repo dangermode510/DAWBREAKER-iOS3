@@ -139,7 +139,7 @@ extension Session {
                 } catch let e as Rack.RackError { error = e } catch {}
             }
         }
-        // A built-in plug-in whose face lives in its own window opens straight away,
+        // A built-in plug-in whose face lives in its own window (PRISM EQ) opens straight away,
         // as a newly inserted plug-in does in Logic; Console E and Red Clip show in the bay.
         if error == nil, let added, Session.opensWindowOnLoad(source) { openPluginWindow(added) }
         return error

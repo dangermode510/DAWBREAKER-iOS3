@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - Built-in stock plug-ins
 //
 // Danger Audio's own apps compiled into DAWBREAKER: Red Clip, Console E, MS26 and BreakBoss,
-// plus the stock Quick Sampler written for the DAW itself.
+// plus the stock PRISM EQ and Quick Sampler written for the DAW itself.
 // Each keeps its own code under Stock/<Name>/ (ported by tools/port_app.py, which renames the
 // few top-level names that collide) and its own parameter map, presets and faceplate. The DAW
 // sees each one through `StockPlugin`: a factory for the DSP, the face to show in the
@@ -115,7 +115,7 @@ struct StockDescriptor {
 }
 
 /// A stock plug-in's automatable parameters. The list can depend on the plug-in's saved state
-/// (a stock plug-in can offer only the controls in use).
+/// (PRISM EQ offers only the bands in use).
 struct StockAutomation {
     /// The parameters to offer, given the slot's state.
     let specs: (Data?) -> [ParameterSpec]
@@ -166,6 +166,7 @@ enum StockCatalog {
     static let all: [StockDescriptor] = [
         RedClipStock.descriptor,
         ConsoleEStock.descriptor,
+        PrismEQStock.descriptor,
         MS26Stock.descriptor,
         BreakBossStock.descriptor,
         QuickSamplerStock.descriptor

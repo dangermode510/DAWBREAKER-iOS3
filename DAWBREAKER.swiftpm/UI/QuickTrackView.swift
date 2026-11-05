@@ -359,9 +359,8 @@ struct QuickPluginMenu: View {
     private struct Item { let name: String; let detail: String?; let source: PluginSource }
 
     /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
-    /// Audio FX: stock plug-ins that are not 500-series (none at the moment; PRISM EQ was
-    /// removed); picking one loads it into this track's Audio FX and opens it. The 500-series
-    /// modules stay in the Efx Rack.
+    /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
+    /// this track's Audio FX and opens it. The 500-series modules stay in the Efx Rack.
     private var dangerItems: [Item] {
         switch kind {
         case .midiEffect:

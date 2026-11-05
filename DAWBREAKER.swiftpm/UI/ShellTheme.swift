@@ -16,7 +16,7 @@ import SwiftUI
 // Both themes use the same colour palette roles (UI/Palette.swift), so Studio Black /
 // Graphite / Midnight Blue recolour either one. The theme never touches the project or the
 // engine: switching it is not an undo step and every window keeps its state. The plug-in
-// faces (500-series, the stock plug-ins, the gear faces) are the same in both.
+// faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) are the same in both.
 //
 // How a view follows it: every app-owned view already carries `@PaletteWatch()`, which now
 // re-evaluates on a theme change too; a view that has an alternate look branches on

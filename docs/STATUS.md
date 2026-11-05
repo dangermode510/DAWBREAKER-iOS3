@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## PRISM EQ is back, as a regular Audio FX plug-in (2026-11-05, Tyrone)
+
+- Tyrone picked "Bring it back as Audio FX" after PRISM EQ was removed ("PRISM EQ removed" below) while the 500-series rule was being built ("Only plug-ins with a 500-series face are 500-series plug-ins" below).
+- PRISM EQ is restored exactly as it was (DSP Engine/PrismEQDSP.swift, face UI/PrismEQFace.swift, stock entry Stock/PrismEQStock.swift, self-tests Tests/PrismEQSelfTest.swift). Its face is unchanged.
+- **Where it shows up:** it has no 500-series face, so `Rack.isSeries500` says no and it is a regular stock audio plug-in. Quick Track (B) › + Audio FX lists it as "Stock"; the Browser (Y) › Audio Effects lists it under **STOCK AUDIO FX — DANGER AUDIO**, above the **500 SERIES — EFX RACK** list. Picking it puts a card in the track's Audio FX row and opens its window. It never takes an Efx Rack bay, never counts toward EFX RACK n/8, and the Efx Rack's + SLOT browser doesn't list it.
+- Projects saved while PRISM EQ was in an Efx Rack bay (before today) open with it moved to the track's Audio FX, bands and settings kept (`Rack.rehomed`). Projects saved while it was removed open with it working again.
+- Self-tests: R 500 SERIES (PRISM EQ is not 500-series, lands in Audio FX, a bay refuses it), R PRISM EQ (loading it opens its window and finds it in Audio FX), plus PRISM EQ's own DSP tests. Not compiled here (no Swift toolchain in this environment); Codemagic builds from main.
+
 ## Library and Inspector share one slot, like Logic (Alternate theme) (2026-11-05, Tyrone)
 
 - Tyrone (screen recordings of Logic Pro for iPad and DAWBREAKER): "in logic pro the library window and the inspector window open to be the same size and fade back and forth and the icon at the bottom are right next to each other, nothing else moves but those 2 pages … make ours the same in alternate theme".

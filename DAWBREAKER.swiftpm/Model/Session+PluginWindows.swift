@@ -24,7 +24,7 @@ extension Session {
     func openPluginWindow(_ instanceID: UUID) {
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
-        // built-in plug-in would open on "NOT LOADED".
+        // built-in like PRISM EQ would open on "NOT LOADED".
         if let owner = project.allChannels.first(where: { c in
             c.rack.slot(withInstance: instanceID) != nil || c.instrument?.instanceID == instanceID
         })?.id, engine.deferredPluginTracks.contains(owner) {
