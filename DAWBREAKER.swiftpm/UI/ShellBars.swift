@@ -288,12 +288,12 @@ struct TransportCap: View {
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Slim (was 70, then 46, then 34 pt) and flush on the screen's bottom edge, so the windows
-    /// above get the room. The keys are bare glyphs (no tiles); each touch area is the full bar
-    /// height and 44 pt wide.
-    static let height: CGFloat = 28
-    static let keyWidth: CGFloat = 44
-    static let iconSize: CGFloat = 13
+    /// Flush on the screen's bottom edge. The keys are bare glyphs (no tiles), each half the
+    /// height of the old 36 pt tiles (Tyrone, 2026-11-05); each touch area is the full bar
+    /// height and 48 pt wide.
+    static let height: CGFloat = 32
+    static let keyWidth: CGFloat = 48
+    static let iconSize: CGFloat = 18
 
     var body: some View {
         ZStack {
@@ -336,8 +336,8 @@ private struct SingleSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
         ZStack {
-            Rectangle().frame(width: 1.5, height: 13)
-            RoundedRectangle(cornerRadius: 1).frame(width: 7, height: 4).offset(y: 1)
+            Rectangle().frame(width: 2, height: 18)
+            RoundedRectangle(cornerRadius: 1.5).frame(width: 9, height: 5).offset(y: 1)
         }
     }
 }
@@ -346,9 +346,9 @@ private struct SingleSliderGlyph: View {
 private struct TwoSliderGlyph: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
-        VStack(spacing: 3) {
-            ZStack { Rectangle().frame(width: 15, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4, height: 6).offset(x: 3.5) }
-            ZStack { Rectangle().frame(width: 15, height: 1.5); RoundedRectangle(cornerRadius: 1).frame(width: 4, height: 6).offset(x: -3.5) }
+        VStack(spacing: 5) {
+            ZStack { Rectangle().frame(width: 20, height: 2); RoundedRectangle(cornerRadius: 1.5).frame(width: 5, height: 8).offset(x: 4.5) }
+            ZStack { Rectangle().frame(width: 20, height: 2); RoundedRectangle(cornerRadius: 1.5).frame(width: 5, height: 8).offset(x: -4.5) }
         }
     }
 }

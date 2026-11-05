@@ -744,8 +744,8 @@ enum SelfTest {
         check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
 
         // Glyph keys (Tyrone, 2026-11-04): slim bars, but every key still fills its bar's height to touch.
-        check(ViewBar.height <= 28 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
-              "R GLYPH KEYS: the window buttons bar must be 28 pt or less and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
+        check(ViewBar.height <= 32 && ViewBar.iconSize >= 18 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
+              "R GLYPH KEYS: the window buttons bar must be 32 pt or less with 18 pt glyphs and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
 
         // Tools (Tyrone, 2026-11-04): the Pointer is the main tool (select, trim, drag-select). The
         // ⌘ pie picks the ⌘ tool: while ⌘ is held the pointer is that tool; let go and the Pointer
