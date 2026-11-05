@@ -432,9 +432,13 @@ final class Session: ObservableObject {
         set { if newValue != arrangeScroll.beats { arrangeScroll.beats = newValue } }
     }
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
-    /// so the playhead stays in view. Scrolling by hand while playing turns it off.
+    /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
+    /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the
+    /// playhead never runs off and stays gone (Tyrone). The FOLLOW keys still switch it off.
     @Published var followArrange = true
     @Published var followRoll = true
+    let arrangeFollowPause = FollowPause()
+    let rollFollowPause = FollowPause()
 
     /// Where a following view should scroll to (nil = leave it): when the playhead runs past
     /// the right edge (or is left of the view), the page turns so it sits near the left.

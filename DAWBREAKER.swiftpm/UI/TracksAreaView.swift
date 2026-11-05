@@ -43,6 +43,18 @@ struct TracksAreaView: View {
                 HStack(spacing: 0) {
                     headers
                         .frame(width: headerWidth)
+                        // Two fingers over the track headers scroll the tracks up / down too (Logic),
+                        // and a pinch one above the other sets the track height; one-finger taps
+                        // and drags on the headers are untouched.
+                        .overlay(TracksGestures(
+                            pan: { _, dy in scrollTracks(dy: dy, areaHeight: geo.size.height) },
+                            pinch: { scale, horizontal, _ in
+                                guard !horizontal else { return }
+                                let h = session.project.tracks.first?.laneHeight ?? 64
+                                session.setLaneHeight(h * Double(scale))
+                            },
+                            touchPinch: { on in session.touchPinchActive = on },
+                            touchScroll: { on in session.touchScrollActive = on }))
                     HeaderWidthToggle()
                     lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
                 }
@@ -364,6 +376,13 @@ struct TracksAreaView: View {
         return nil
     }
 
+    /// Up / down through the tracks (lanes and headers scroll together), never past the last one.
+    private func scrollTracks(dy: CGFloat, areaHeight: CGFloat) {
+        let extra = session.automationView ? automationLaneHeight + 2 : 0
+        let maxY = max(0, session.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(areaHeight - rulerHeight) + 40)
+        session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
+    }
+
     // MARK: Ruler and lanes
 
     private func lanes(size: CGSize) -> some View {
@@ -374,9 +393,14 @@ struct TracksAreaView: View {
         // where it is; vertical changes every lane's height.
         let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in
             if horizontal {
+                let beforeScroll = session.scrollBeats, beforeVisible = Double(size.width) / session.pointsPerBeat
                 let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
                 session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 2000)
-                session.scrollBeats = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
+                let anchored = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
+                // The playhead stays on screen through the zoom (Tyrone: it must never vanish).
+                session.scrollBeats = PlayheadKeep.scroll(anchored, visibleBeats: Double(size.width) / session.pointsPerBeat,
+                                                          playhead: clock.transport.positionBeats,
+                                                          beforeScroll: beforeScroll, beforeVisibleBeats: beforeVisible)
             } else {
                 let h = session.project.tracks.first?.laneHeight ?? 64
                 session.setLaneHeight(h * Double(scale))
@@ -483,11 +507,9 @@ struct TracksAreaView: View {
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
                 pan: { dx, dy in
-                    if abs(dx) > 2, session.followArrange, clock.transport.playing { session.followArrange = false }   // Logic: scrolling releases Catch
+                    if abs(dx) > 2, clock.transport.playing { session.arrangeFollowPause.scrolled() }   // scrolling pauses Catch for a moment
                     session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
-                    let extra = session.automationView ? automationLaneHeight + 2 : 0
-                    let maxY = max(0, session.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(size.height - rulerHeight) + 40)
-                    session.scrollY = min(max(0, session.scrollY - Double(dy)), maxY)
+                    scrollTracks(dy: dy, areaHeight: size.height)
                 },
                 pinch: zoom,
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
@@ -1262,6 +1284,11 @@ private struct RegionView: View {
     @EnvironmentObject var session: Session
     @State private var dragStartBeat: Double? = nil
     @State private var dragMode: Mode = .none
+    /// The drag the first finger started was taken back when a second finger landed (a scroll).
+    @State private var takenBack = false
+    /// Where that drag began: a drag from anywhere else is a new touch (if a cancelled touch never
+    /// sent its end, the take-back doesn't block the next drag).
+    @State private var takenBackStart: CGPoint = .zero
     @State private var dragDY: CGFloat = 0
 
     private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
@@ -1457,11 +1484,35 @@ private struct RegionView: View {
         }
     }
 
+    /// Puts the region (and a dragged group) back where the drag found it and clears the drag.
+    private func takeBackDrag(from start: CGPoint) {
+        session.cancelLiveEdit()
+        if case .marquee = dragMode { session.tracksMarquee = nil }
+        dragMode = .none
+        dragStartBeat = nil
+        stretchOriginal = nil
+        if group != nil { session.regionGroupDrag = nil }
+        group = nil
+        cutPreviewBeat = nil
+        dragDY = 0
+        dragDX = 0
+        takenBack = true
+        takenBackStart = start
+    }
+
     private func regionDrag(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4)
             .onChanged { g in
-                // Two fingers on the screen are a scroll, not a region drag.
-                if dragMode == .none, session.touchScrollActive || session.touchPinchActive { return }
+                // Two fingers on the screen are a scroll, not a region drag. A drag the first finger
+                // already started is taken back (no undo step) the moment the second lands.
+                if takenBack {
+                    if g.startLocation == takenBackStart { return }
+                    takenBack = false
+                }
+                if session.touchScrollActive || session.touchPinchActive {
+                    if dragMode != .none { takeBackDrag(from: g.startLocation) }
+                    return
+                }
                 let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
                 if dragMode == .none {
                     session.selectTrackForRegion(track.id)
@@ -1549,6 +1600,11 @@ private struct RegionView: View {
                 }
             }
             .onEnded { g in
+                if takenBack || session.touchScrollActive || session.touchPinchActive {
+                    if dragMode != .none { takeBackDrag(from: g.startLocation) }
+                    takenBack = false
+                    return
+                }
                 let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
                 switch dragMode {
                 case .move:
@@ -1717,6 +1773,13 @@ private struct TracksGestures: UIViewRepresentable {
             recognizers.removeAll(); attachedTo = nil
             guard let host = window else { return }
             co.area = self
+            // Every finger on the lanes, from the first contact, never claimed and never stopped
+            // by a region's or note's own drag (the piano roll's tracker): this is what lets two
+            // fingers scroll from anywhere, over regions too. The pan and the pinch below report
+            // the same fingers; TwoFingerSession counts each finger move once.
+            let fingers = TwoFingerTracker(target: nil, action: nil)
+            fingers.delegate = co
+            fingers.onChange = { [weak co, weak fingers] in if let co, let fingers { co.fingersChanged(fingers) } }
             let pan = UIPanGestureRecognizer(target: co, action: #selector(Coordinator.panned(_:)))
             pan.minimumNumberOfTouches = 2
             pan.maximumNumberOfTouches = 2
@@ -1741,11 +1804,12 @@ private struct TracksGestures: UIViewRepresentable {
             hold.allowableMovement = 12
             hold.cancelsTouchesInView = false
             hold.delegate = co
+            host.addGestureRecognizer(fingers)
             host.addGestureRecognizer(pan)
             host.addGestureRecognizer(pinch)
             host.addGestureRecognizer(scroll)
             host.addGestureRecognizer(hold)
-            recognizers = [pan, pinch, scroll, hold]
+            recognizers = [fingers, pan, pinch, scroll, hold]
             attachedTo = host
         }
     }
@@ -1753,10 +1817,6 @@ private struct TracksGestures: UIViewRepresentable {
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var parent: TracksGestures
         weak var area: UIView?
-        private var lastScale: CGFloat = 1
-        private var horizontal = true
-        private var touching = false
-        private var fingerLock = TrackpadScrollLock()
         var touchPinchActive: ((Bool) -> Void)? { parent.touchPinch }
 
         init(_ parent: TracksGestures) { self.parent = parent }
@@ -1780,20 +1840,38 @@ private struct TracksGestures: UIViewRepresentable {
             parent.touchHold?(g.location(in: nil))
         }
 
-        /// Two fingers on the screen: up / down or sideways, never diagonal (like the piano roll).
+        // MARK: Fingers on the screen (the piano roll's TwoFingerSession: scroll on one axis,
+        // never diagonal, or zoom, decided once per touch; one finger move scrolls once however
+        // many recognizers see it)
+
+        private var session = TwoFingerSession()
+
+        func fingersChanged(_ g: TwoFingerTracker) {
+            guard let area else { return }
+            let f = g.fingers
+            let points = f.count >= 2 ? [f[0].location(in: area), f[1].location(in: area)] : []
+            perform(session.report(.tracker, count: f.count, points: points))
+        }
+
         @objc func panned(_ g: UIPanGestureRecognizer) {
             guard let area else { return }
-            switch g.state {
-            case .began:
-                fingerLock.begin()
-                parent.touchScroll?(true)
-                let d = fingerLock.step(translation: g.translation(in: area), command: false)
-                if d != .zero { parent.pan(d.x, d.y) }
-            case .changed:
-                let d = fingerLock.step(translation: g.translation(in: area), command: false)
-                if d != .zero { parent.pan(d.x, d.y) }
-            case .ended, .cancelled, .failed: parent.touchScroll?(false)
-            default: break
+            let live = g.state == .began || g.state == .changed
+            let points = live && g.numberOfTouches >= 2 ? [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] : []
+            perform(session.report(.pan, count: live ? g.numberOfTouches : 0, points: points,
+                                   travelSoFar: g.state == .began ? g.translation(in: area) : .zero))
+        }
+
+        private func perform(_ events: [TwoFingerSession.Event]) {
+            for e in events {
+                switch e {
+                case .fingers(let on):
+                    // One-finger region drags, drag-select and the trackpad zoom stand aside.
+                    parent.touchScroll?(on)
+                    touchPinchActive?(on)
+                case .pan(let d): parent.pan(d.x, d.y)
+                case .zoom(let scale, let horizontal, let at): parent.pinch(CGFloat(scale), horizontal, at.x)
+                case .zoomEnded: break
+                }
             }
         }
 
@@ -1825,27 +1903,14 @@ private struct TracksGestures: UIViewRepresentable {
         }
 
         @objc func pinched(_ g: UIPinchGestureRecognizer) {
-            guard let area else { return }
-            switch g.state {
-            case .began:
-                lastScale = 1
-                // A trackpad pinch has no touches: the SwiftUI MagnificationGesture on the lanes
-                // takes it (around the pointer; Shift adds track height). Only finger pinches
-                // are handled here: fingers side by side zoom time, one above the other height.
-                touching = g.numberOfTouches >= 2
-                guard touching else { return }
-                touchPinchActive?(true)
-                let a = g.location(ofTouch: 0, in: area), b = g.location(ofTouch: 1, in: area)
-                horizontal = abs(a.x - b.x) >= abs(a.y - b.y)
-            case .changed:
-                guard touching else { return }
-                let step = g.scale / max(lastScale, 0.0001)
-                lastScale = g.scale
-                parent.pinch(step, horizontal, g.location(in: area).x)
-            default:
-                if touching { touchPinchActive?(false) }
-                touching = false
-            }
+            // A trackpad pinch has no touches: the SwiftUI MagnificationGesture on the lanes takes
+            // it (around the pointer; Shift adds track height). A finger pinch is one more view of
+            // the fingers: fingers side by side zoom time, one above the other track height.
+            guard let area, g.numberOfTouches >= 2 || session.holds(.pinch) else { return }
+            let live = g.state == .began || g.state == .changed
+            let points = live && g.numberOfTouches >= 2 ? [g.location(ofTouch: 0, in: area), g.location(ofTouch: 1, in: area)] : []
+            perform(session.report(.pinch, count: live ? g.numberOfTouches : 0, points: points,
+                                   spreadScale: g.state == .began ? max(g.scale, 0.0001) : 1))
         }
     }
 }
@@ -2064,7 +2129,7 @@ private struct ArrangeFollower: View {
         Color.clear.frame(width: 0, height: 0)
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in
-                guard session.followArrange, t.playing else { return }
+                guard session.followArrange, t.playing, session.arrangeFollowPause.following() else { return }
                 if let to = Session.followScroll(scroll: session.scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     session.scrollBeats = to
                 }

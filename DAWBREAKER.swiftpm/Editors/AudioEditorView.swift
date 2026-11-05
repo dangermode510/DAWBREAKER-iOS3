@@ -325,7 +325,10 @@ struct AudioEditorView: View {
     /// Pinch zoom: time around the point under the fingers / pointer (`p`, in the editor body's
     /// points, scale column included), or the waveform's height.
     private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, laneWidth w: CGFloat) {
-        if horizontal { model.zoom(by: scale, anchorX: Double(min(max(p.x - Self.scaleWidth, 0), w))) }
+        if horizontal {
+            model.zoom(by: scale, anchorX: Double(min(max(p.x - Self.scaleWidth, 0), w)),
+                       playhead: session.playheadBeats, laneWidth: Double(w))
+        }
         else { model.waveZoom = min(max(model.waveZoom * scale, 1), 32) }
     }
 
@@ -377,7 +380,7 @@ struct AudioEditorView: View {
             .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
                 zoom(scale, horizontal: horizontal, at: anchor, laneWidth: w)
             }, onPan: { dx, _ in
-                if abs(dx) > 2, model.follow, session.engine.publishedTransport.playing { model.follow = false }
+                if abs(dx) > 2, session.engine.publishedTransport.playing { model.followPause.scrolled() }   // pauses Follow for a moment
                 model.scrollBeats = max(0, model.scrollBeats - Double(dx) / model.pointsPerBeat)
             }, onTouchHold: { p in session.showTouchToolBubble(.audioEditor, at: p) },
                onTwoFingers: { on in model.twoFingers = on }, pinchOwner: pinchOwner,
@@ -1008,7 +1011,7 @@ private struct AEFollower: View {
         Color.clear
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in
-                guard model.follow, t.playing else { return }
+                guard model.follow, t.playing, model.followPause.following() else { return }
                 if let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     model.scrollBeats = to
                 }

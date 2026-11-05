@@ -1144,6 +1144,23 @@ enum SelfTest {
                   "R KEYS: without the GameController keyboard, one press must still toggle once")
         }
 
+        // The playhead never disappears: a zoom keeps it on screen, a hand scroll only pauses Follow.
+        do {
+            // Visible at beat 10 in 0…16; zooming in around beat 2 (now 1…5) would lose it: it lands 5 % in.
+            let kept = PlayheadKeep.scroll(1, visibleBeats: 4, playhead: 10, beforeScroll: 0, beforeVisibleBeats: 16)
+            // Still visible after the zoom: untouched. Already off screen before: untouched.
+            let inView = PlayheadKeep.scroll(8, visibleBeats: 4, playhead: 10, beforeScroll: 0, beforeVisibleBeats: 16)
+            let away = PlayheadKeep.scroll(1, visibleBeats: 4, playhead: 40, beforeScroll: 0, beforeVisibleBeats: 16)
+            let left = PlayheadKeep.scroll(6, visibleBeats: 4, playhead: 5, beforeScroll: 0, beforeVisibleBeats: 16)
+            check(abs(kept - 6.2) < 1e-9 && PlayheadKeep.visible(10, scroll: kept, visibleBeats: 4) && inView == 8 && away == 1
+                  && abs(left - 4.8) < 1e-9,
+                  "R PLAYHEAD: zooming in close must keep a visible playhead on screen")
+            let pause = FollowPause()
+            pause.scrolled(now: 100)
+            check(!pause.following(now: 100.5) && pause.following(now: 100 + FollowPause.hold),
+                  "R PLAYHEAD: a hand scroll must only pause Follow, then the view catches the playhead again")
+        }
+
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()
         s.togglePlay()

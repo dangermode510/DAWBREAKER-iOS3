@@ -83,6 +83,8 @@ final class AudioEditorModel: ObservableObject {
     /// Vertical waveform zoom (1 = full scale fits the lane).
     @Published var waveZoom: Double = 1
     @Published var follow = true
+    /// A hand scroll while playing holds Follow off for a moment, then it catches the playhead again.
+    let followPause = FollowPause()
     /// Two or more fingers are on the editor: a scroll or pinch zoom, so one-finger edits stand aside.
     @Published var twoFingers = false
     @Published var snap: SnapValue = .line
@@ -106,10 +108,17 @@ final class AudioEditorModel: ObservableObject {
 
     /// Zoom time by `factor`, keeping the beat under `anchorX` (points from the lane's left
     /// edge) where it is.
-    func zoom(by factor: Double, anchorX: Double = 0) {
+    /// `playhead` / `laneWidth`: keep the playhead on screen through the zoom (`PlayheadKeep`).
+    func zoom(by factor: Double, anchorX: Double = 0, playhead: Double? = nil, laneWidth: Double = 0) {
         let old = pointsPerBeat
         pointsPerBeat = min(max(old * factor, Self.minPointsPerBeat), Self.maxPointsPerBeat)
-        scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: anchorX, oldScale: old, newScale: pointsPerBeat)
+        let anchored = ZoomAnchor.scroll(scroll: scrollBeats, anchor: anchorX, oldScale: old, newScale: pointsPerBeat)
+        if let playhead, laneWidth > 0 {
+            scrollBeats = PlayheadKeep.scroll(anchored, visibleBeats: laneWidth / pointsPerBeat, playhead: playhead,
+                                              beforeScroll: scrollBeats, beforeVisibleBeats: laneWidth / old)
+        } else {
+            scrollBeats = anchored
+        }
     }
 
     func focus(on trackID: UUID) {

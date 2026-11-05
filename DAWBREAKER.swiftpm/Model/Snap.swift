@@ -43,6 +43,35 @@ enum ZoomAnchor {
     }
 }
 
+/// Zooming never loses the playhead: if it was on screen before a zoom and the zoom (around the
+/// fingers or pointer) would push it off, the view slides just enough to keep it inside, 5 % in
+/// from the edge it left by. A playhead that was already off screen is left alone (you scrolled
+/// away on purpose). Pure; checked by the self-test (R PLAYHEAD).
+enum PlayheadKeep {
+    static func visible(_ playhead: Double, scroll: Double, visibleBeats: Double) -> Bool {
+        playhead >= scroll && playhead <= scroll + visibleBeats
+    }
+
+    /// The scroll after a zoom. `before*` are the scroll and visible beats before the zoom.
+    static func scroll(_ scroll: Double, visibleBeats: Double, playhead: Double,
+                       beforeScroll: Double, beforeVisibleBeats: Double) -> Double {
+        guard visibleBeats > 0, visible(playhead, scroll: beforeScroll, visibleBeats: beforeVisibleBeats) else { return scroll }
+        let inset = visibleBeats * 0.05
+        if playhead < scroll { return max(0, playhead - inset) }
+        if playhead > scroll + visibleBeats { return max(0, playhead - visibleBeats + inset) }
+        return scroll
+    }
+}
+
+/// A hand scroll during playback holds Follow off for `hold` seconds after the last scroll step;
+/// then the view catches the playhead again. Not observed (a scroll step must not redraw anything).
+final class FollowPause {
+    static let hold: TimeInterval = 1.2
+    private(set) var until: TimeInterval = 0
+    func scrolled(now: TimeInterval = ProcessInfo.processInfo.systemUptime) { until = now + Self.hold }
+    func following(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool { now >= until }
+}
+
 enum SnapValue: String, CaseIterable, Codable, Identifiable {
     case main, line, cell, none
     case sixthStep, quarterStep, thirdStep, halfStep, step

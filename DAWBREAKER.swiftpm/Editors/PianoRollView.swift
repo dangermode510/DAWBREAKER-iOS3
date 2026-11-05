@@ -102,7 +102,7 @@ struct PianoRollView: View {
                     .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
                         zoom(scale, horizontal: horizontal, at: anchor, geo)
                     }, onPan: { dx, dy in
-                        if abs(dx) > 2, session.followRoll, clock.transport.playing { session.followRoll = false }   // scrolling releases Follow
+                        if abs(dx) > 2, clock.transport.playing { session.rollFollowPause.scrolled() }   // scrolling pauses Follow for a moment
                         scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
                         scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
                                                                     visibleRows: visibleRows(geo))
@@ -179,7 +179,11 @@ struct PianoRollView: View {
             let old = session.editorPointsPerBeat
             let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
             session.editorPointsPerBeat = new
-            scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new)
+            let laneWidth = Double(max(1, geo.size.width - keyWidth - sideWidth))
+            // Around the fingers, but the playhead stays on screen through the zoom.
+            scrollBeats = PlayheadKeep.scroll(ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new),
+                                              visibleBeats: laneWidth / new, playhead: clock.transport.positionBeats,
+                                              beforeScroll: scrollBeats, beforeVisibleBeats: laneWidth / old)
         } else {
             let gy = Double(min(max(p.y - rulerHeight, 0), max(0, geo.size.height - rulerHeight)))
             let old = session.editorRowHeight
@@ -1840,7 +1844,7 @@ private struct RollFollower: View {
         Color.clear
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in
-                guard session.followRoll, t.playing else { return }
+                guard session.followRoll, t.playing, session.rollFollowPause.following() else { return }
                 if let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     scrollBeats = to
                 }
