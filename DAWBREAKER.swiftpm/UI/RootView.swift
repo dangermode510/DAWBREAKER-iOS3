@@ -540,6 +540,7 @@ private struct TransportCluster: View {
                         .shadow(color: session.isArmed && clock.transport.playing ? Hardware.ledRed : .clear, radius: 6)
                 }
             }.buttonStyle(.plain)
+            .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
             key("stop.circle", lit: false, tint: Hardware.textPrimary) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }

@@ -177,6 +177,14 @@ final class AudioEngine {
     let inputRing = InputRing(capacity: 1 << 15)
     /// Recorded input while the transport records (the session drains this to a file).
     let recordRing = InputRing(capacity: 1 << 19)
+    /// Flashback Capture: the last minute or so of input, kept while no take records it
+    /// (storage made when the input is first switched on; Engine/Flashback.swift).
+    let flashbackAudio = FlashbackAudioRing()
+    static let flashbackAudioSeconds = 64.0
+    /// Audio thread: frames rendered since launch (runs while stopped) and the transport run
+    /// (bumped on play / stop / locate). Flashback Capture times live input with them.
+    private var clockFrames: Int64 = 0
+    private var transportRun: UInt32 = 0
     /// Live pitch / tempo detection: the input callback copies here while it is on (LiveInputAnalyzer).
     let analysisTap = InputAnalysisTap()
     /// Quick Sampler's Recorder mode: the input callback copies here while it records.
@@ -253,6 +261,9 @@ final class AudioEngine {
 
     /// Main thread. The recording ring of a MIDI track (the session drains it at display rate).
     func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
+
+    /// Main thread. Flashback Capture: every MIDI track's live-note history.
+    var flashbackMIDI: [(trackID: UUID, ring: FlashbackMIDIRing)] { players.map { ($0.key, $0.value.flashback) } }
 
     /// Main thread. Players for tracks that no longer exist are dropped (the retired
     /// snapshot keeps them alive until the audio thread lets go).
@@ -472,8 +483,10 @@ final class AudioEngine {
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard granted else { done(false); return }
-                self.inputEnabled = true
                 self.avEngine.stop()
+                // Flashback history, made while the device is stopped (the audio thread is not running).
+                self.flashbackAudio.prepare(frames: Int(AudioEngine.flashbackAudioSeconds * max(self.sampleRate, 44100)))
+                self.inputEnabled = true
                 self.configureSession()
                 self.installSinkNode()
                 do { try self.avEngine.start(); self.health.running = true } catch { self.health.statusText = "Input failed: \(error.localizedDescription)" }
@@ -1153,17 +1166,22 @@ final class AudioEngine {
             recordFromFrames = AudioEngine.frame(atBeat: beats, framesPerBeat: fpb)
             countInBeats = max(0, count)
             recording = true
+            transportRun &+= 1
             positionFrames = AudioEngine.takeStartFrame(recordFrom: recordFromFrames, countInBeats: countInBeats, framesPerBeat: fpb,
                                                         preRollFrames: Int64(AudioEngine.countInPreRollSeconds * sampleRate))
             playing = true
         case .play:
+            if !playing { transportRun &+= 1 }
             playing = true
         case .stop:
+            if playing { transportRun &+= 1 }
             playing = false
         case .returnToStart:
             positionFrames = 0          // always the song start (user: Return = 0:0, cycle or not)
+            if playing { transportRun &+= 1 }
         case let .locate(beats):
             positionFrames = Int64(beats * 60 / tempo * sampleRate)
+            if playing { transportRun &+= 1 }
         case let .transportSettings(t, bpb, loop, start, end):
             tempo = max(20, min(400, t))
             beatsPerBar = max(1, bpb)
@@ -1217,10 +1235,18 @@ final class AudioEngine {
         if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
         if !shouldRecord { recordingAudio = false }
         if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
+        // Flashback: input while no take runs (count-in included) goes to the rolling history (per sub-block, so
+        // a cycle wrap starts a new stretch on its exact frame).
+        let flashbackInput = inputEnabled && !recording && !recordingAudio
+        if !flashbackInput { flashbackAudio.markBreak() }
         var offset = 0
         while offset < frameCount {
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
             let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
+            if flashbackInput && offset < inFrames {
+                flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
+                                    songFrame: positionFrames, playing: playing, clock: clockFrames)
+            }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
@@ -1229,6 +1255,7 @@ final class AudioEngine {
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
             advanceTransport(frames: n)
+            clockFrames += Int64(n)
             offset += n
         }
 
@@ -1441,7 +1468,7 @@ final class AudioEngine {
         hostClock.sampleRate = sampleRate
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
-                          frame: positionFrames)
+                          frame: positionFrames, clock: clockFrames, run: transportRun)
     }
 
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from

@@ -44,7 +44,7 @@ enum ShortcutTable {
     static let all: [Shortcut] = [
         Shortcut(.transport, "Play / Stop", .space, label: "Space"),
         Shortcut(.transport, "Record", "r", label: "R"),
-        Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R", notBuiltUntil: "Milestone 4"),
+        Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R"),
         Shortcut(.transport, "Go to Beginning", .return, label: "Return"),
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
@@ -134,6 +134,7 @@ struct ShortcutLayer: View {
         switch s.name {
         case "Play / Stop": session.togglePlay()
         case "Record": session.recordButton()
+        case "Flashback Capture Recording": session.captureRecording()
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
         case "Metronome On / Off": session.toggleMetronome()

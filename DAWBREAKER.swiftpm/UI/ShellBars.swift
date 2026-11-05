@@ -79,6 +79,7 @@ struct TopBar: View {
                             .overlay(Circle().stroke(Color.black.opacity(0.35)))
                     }
                 }.buttonStyle(.plain).accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
+                .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
                 key("forward.fill") { session.nudge(bars: 1) }
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
             }

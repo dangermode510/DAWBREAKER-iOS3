@@ -27,6 +27,8 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
+        "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
         "Follow Tempo (right-click / two-finger tap an audio waveform, Tracks area and audio editor): turn Follow Tempo on for a drum loop, change the BPM while playing; after the FOLLOW TEMPO bar fills, the hits stay on the grid lines and the pitch is unchanged; Fit to Tempo on a loop at another tempo stretches it to the project and the region tag reads FOLLOW <tempo> <mode>",
         "Stretch Mode: the same loop in Slice, Monophonic, Polyphonic and Speed at 70 % and 140 % of its tempo; Slice keeps every hit crisp, Monophonic suits a bass / vocal, Polyphonic a pad or full mix without phasiness, Speed changes the pitch like tape; Auto names its choice (Auto (Slice))",
         "Slicing: Detect Transients (Low / Medium / High) draws white lines at the hits; Slice at Transients and Slice to Grid cut the region into pieces that play exactly as before; Quantize Slices to Grid turns the lines amber and the hits land on the grid; Clear Warp / Slice Markers remove them; every step undoes",
@@ -405,6 +407,7 @@ enum SelfTest {
     static func regressions(_ check: (Bool, String) -> Void) {
         midiPlayerRegressions(check)
         scaleLockRegressions(check)
+        FlashbackSelfTest.run(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)
         consoleEMeteringRegressions(check)

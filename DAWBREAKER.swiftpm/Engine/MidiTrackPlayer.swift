@@ -23,6 +23,10 @@ struct HostTiming {
     /// The block's first sample frame on the song timeline. Exact (an integer), so the player
     /// can tell a seek or loop wrap from ordinary playback without comparing fractional beats.
     var frame: Int64 = 0
+    /// The engine's running frame clock at the block's first frame (counts while stopped too)
+    /// and the transport run (changes on play / stop / locate): Flashback Capture's timing.
+    var clock: Int64 = 0
+    var run: UInt32 = 0
 }
 
 /// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
@@ -116,6 +120,8 @@ final class MidiTrackPlayer {
     var mapToWhites = false
     var rejectOut = false
     let recordRing = BeatEventRing()
+    /// Flashback Capture: live notes played while no take records them (Engine/Flashback.swift).
+    let flashback = FlashbackMIDIRing()
 
     private var cursor = 0
     private var lastPlan: ObjectIdentifier? = nil
@@ -179,6 +185,9 @@ final class MidiTrackPlayer {
                 let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
                 if host.recording && host.playing && at >= host.recordFromBeat - 1 {
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: UInt8(sounded), data2: e.b2)
+                } else if !host.recording {      // a take's count-in is neither recorded nor kept
+                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
+                                   status: 0x90, pitch: UInt8(sounded), velocity: e.b2)
                 }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
@@ -186,15 +195,20 @@ final class MidiTrackPlayer {
                 let sounded = liveMap[pressed] >= 0 ? Int(liveMap[pressed]) : pressed
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
+                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
                 if host.recording && host.playing {
-                    let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
                 }
+                // Flashback gets every note-off (one it never saw the note-on of is ignored there).
+                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
+                               status: 0x80, pitch: UInt8(sounded), velocity: 0)
             case 0xA0:                           // key pressure follows the key's note; none for a rejected key
                 let held = liveMap[Int(e.b1)]
                 if held == MidiTrackPlayer.rejected { continue }
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, held >= 0 ? UInt8(held) : e.b1, e.b2)
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
+                flashback.push(beat: b0, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
+                               status: 0xB0, pitch: 0, velocity: 0)
                 releaseLive(out, &n, capacity: capacity, frame: frame)
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:

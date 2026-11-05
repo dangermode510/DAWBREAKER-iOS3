@@ -17,6 +17,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/Session+Layout.swift` | Window layout: left side panels (in the Alternate theme Library and Inspector are two cross-fading pages of one fixed-width slot, `leftWidths(sharedSlot:)`), docks and their Logic-style sizes, full screen, Tracks-area scrolling and header width. |
 | `Model/Session+Transport.swift` | Play / stop / locate, the cycle, count-in, metronome, tempo (TAP) and key. |
 | `Model/Session+Record.swift` | Live notes, the MIDI input target, Record / takes, recorded notes and audio takes. |
+| `Model/Session+Flashback.swift`, `Engine/Flashback.swift` | Flashback Capture (Shift-R, Record button menu › Capture as Recording): the rolling MIDI (per player) and input histories the audio thread fills without allocating, the pure rules that pick the last performance, and turning it into regions. Checks: `Tests/FlashbackSelfTest.swift`, `tools/flashback/check.sh` on Linux. |
 | `Model/Session+Notes.swift` | The piano roll's note edits, velocity lane, Quantize / Nudge / Velocity menu, roll split / isolate. |
 | `Model/Session+Regions.swift` | Region edits in the Tracks area: snap, create, move / trim / loop, tools (split, fade, rename, mute, delete), region clipboard. |
 | `Model/Session+Arrangement.swift` | Whole-arrangement edits: Bounce in Place, Join, Insert Silence, Delete Section, song length. |
