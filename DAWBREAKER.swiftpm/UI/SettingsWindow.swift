@@ -95,6 +95,8 @@ struct SettingsWindow: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.seam, lineWidth: 1).allowsHitTesting(false))
             }
             .frame(width: g.size.width, height: g.size.height)
+            // Its scrim and window keep every scroll: nothing behind moves (UI/GestureShield.swift).
+            .shieldsGestures()
         }
         .ignoresSafeArea()
     }

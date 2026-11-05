@@ -394,7 +394,8 @@ struct RollGestures: UIViewRepresentable {
         }
     }
 
-    /// The point is on the roll and the roll is on screen there (not clipped away by its window).
+    /// The point is on the roll and the roll is on screen there (not clipped away by its window,
+    /// and no window drawn or presented over it there: UI/GestureShield.swift).
     static func covers(_ area: UIView, _ p: CGPoint) -> Bool {
         guard !area.isHidden, area.alpha > 0.01, area.bounds.contains(p), let window = area.window else { return false }
         let inWindow = area.convert(p, to: window)
@@ -403,6 +404,6 @@ struct RollGestures: UIViewRepresentable {
             if s.clipsToBounds, !s.bounds.contains(s.convert(inWindow, from: window)) { return false }
             v = s.superview
         }
-        return window.bounds.contains(inWindow)
+        return window.bounds.contains(inWindow) && !GestureShields.blocks(inWindow, in: window)
     }
 }

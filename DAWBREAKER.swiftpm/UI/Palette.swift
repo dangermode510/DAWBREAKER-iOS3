@@ -385,6 +385,8 @@ struct PaletteModalCard<Content: View>: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.highlight))
                 .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
         }
+        // A card that takes the touches takes the scrolls too (UI/GestureShield.swift).
+        .shieldsGestures(blocksTouches)
     }
 }
 

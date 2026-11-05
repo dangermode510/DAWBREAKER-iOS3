@@ -70,6 +70,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/KnobTurn.swift`, `UI/VirtualKnob.swift`, `UI/KnobScrollGuard.swift` | The one knob engine (drag read on the screen, so up is always up), the app's knob, and `.stillWhileKnobsTurn()`: a scroll view holding knobs keeps still while one turns. |
 | `Model/TrackReorder.swift`, `UI/TrackReorderGesture.swift` | Hold a track header or a mixer strip's name / foot, then drag: the track moves (stacks with their subtracks, subtracks inside their stack), the rows it passes make room, one undo step. `TrackReorderPlan` is pure; the rows watch `Session.trackReorder.motion`. |
 | `UI/AxisLockedScroll.swift` | `.scrollLockedToOneAxis()`: a two-way ScrollView (the mixer) scrolls up / down or sideways, never diagonally (`ScrollAxisLock`). |
+| `UI/GestureShield.swift` | `.shieldsGestures()`: a window drawn over the workspace (floating FX rack, Settings, menus, modal cards) keeps its own scrolls; the window-level Tracks / piano roll recognizers skip points it covers, and points under a UIKit presentation (`RollGestures.covers`). Any new floating window or overlay panel must use it. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
 | `UI/PluginWindowView.swift` | An AUv3's own view, in a sheet. |

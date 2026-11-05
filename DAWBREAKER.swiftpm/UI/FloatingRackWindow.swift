@@ -116,6 +116,9 @@ private struct FloatingRackWindow: View {
         .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
         .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: FloatingRackGeometry.edge).padding(.horizontal, 30) }
         .overlay(alignment: .bottomTrailing) { cornerGrip }
+        // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here: the
+        // arrangement behind never moves with them (UI/GestureShield.swift).
+        .shieldsGestures()
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)
         .position(x: f.midX, y: f.midY)
         .onChange(of: bounds) { _ in

@@ -5,6 +5,17 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Each floating window keeps its own two-finger scrolling (2026-11-05, Tyrone)
+
+- Tyrone (screen recording): "im 2 finger scrolling in the effects rack window but the arrangement window behind it is also moving, each window should have their own 2 finger scrolling without effecting the page or window or information behind it".
+- **The bug:** the Tracks area's and the piano roll's two-finger scroll / pinch recognizers sit on the app's window (so a region's drag can't steal the fingers). They kept only touches and trackpad scrolls over their own lanes, but didn't know what was drawn on top of the lanes. So a two-finger scroll in the floating FX rack (or the Settings window, an open menu, a popover, a sheet) scrolled the rack AND the arrangement behind it. The same went for mouse-wheel scrolls and ⌥-scroll / pinch zoom.
+- **Now (`UI/GestureShield.swift`, `RollGestures.covers` in `Editors/TwoFingerGestures.swift`):** a point counts for the lanes only if nothing sits over it.
+  - Windows drawn over the workspace mark their own frame with `.shieldsGestures()`: the floating FX rack, the Settings window, the DAW menus (while open) and the modal cards (render progress). The frame goes in a plain table that is never published, so moving or resizing the rack redraws nothing else. Nothing is drawn: no overlay.
+  - Anything iOS presents over the app (popovers, sheets, the full-screen plug-in window, the Projects page) is found by asking the window what is under the point; if it isn't the app's own screen, the touch belongs to that window.
+  - The windows' own scrolling (the rack bay, Settings pages, menu lists) is unchanged, and the arrangement keeps every scroll that starts outside them. Touch, trackpad and mouse wheel all follow the same rule. The docked windows (Editor, Plug-ins, Mixer, Play Surfaces) sit beside the arrangement, never over it, so each already scrolls on its own.
+- Self-test R WINDOW SCROLL (`Tests/SelfTest.swift`): with a window marked over part of the piano roll, the roll's recognizers take nothing under it and still take touches beside it, and take everything again once the window closes. Not compiled here (no Xcode); Codemagic builds from main.
+- Manual check on the iPad: open a track's FX rack floating over the arrangement and two-finger scroll inside it (fingers, trackpad, mouse wheel, ⌥-scroll): only the rack moves. Scroll the arrangement beside the rack: it scrolls as before. Same with Settings open and with a popover open.
+
 ## Count-in plays a full, evenly timed 1-2-3-4 before the take (2026-11-05, Tyrone)
 
 - Tyrone: "make sure the count in does a FUll 1 2 3 4 before it starts, it sounds like its starts a little late".

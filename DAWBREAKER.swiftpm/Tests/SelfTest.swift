@@ -1581,6 +1581,21 @@ enum SelfTest {
             check(RollGestures.covers(roll, CGPoint(x: 200, y: 100)) && !RollGestures.covers(roll, CGPoint(x: 200, y: 350))
                   && !RollGestures.covers(roll, CGPoint(x: 1200, y: 100)),
                   "R ROLL TWO-FINGER: the roll's window-level recognizers must take touches on the visible roll only")
+            // A window over the lanes (the floating FX rack, Settings, an open menu) keeps its
+            // scrolls: the lanes behind it take nothing there, and everything again once it goes.
+            let liveShields = GestureShields.frames          // a rack restored at launch must not count here
+            GestureShields.frames = [:]
+            let rack = UUID()
+            GestureShields.set(rack, CGRect(x: 100, y: 420, width: 300, height: 200))
+            let shielded = !RollGestures.covers(roll, CGPoint(x: 200, y: 100)) && RollGestures.covers(roll, CGPoint(x: 600, y: 100))
+            GestureShields.set(rack, nil)
+            let clearAgain = RollGestures.covers(roll, CGPoint(x: 200, y: 100))
+            GestureShields.frames = liveShields
+            check(shielded && clearAgain
+                  && GestureShieldRule.blocks(CGPoint(x: 150, y: 450), shields: [CGRect(x: 100, y: 420, width: 300, height: 200)])
+                  && !GestureShieldRule.blocks(CGPoint(x: 450, y: 450), shields: [CGRect(x: 100, y: 420, width: 300, height: 200)])
+                  && !GestureShieldRule.blocks(CGPoint(x: 150, y: 450), shields: []),
+                  "R WINDOW SCROLL: a two-finger / trackpad scroll in a floating window must never scroll the arrangement or piano roll behind it")
         }
         // Piano roll two-finger touch as the recognizers report it: one scroll per finger move even
         // when several recognizers see the same fingers, locked to one axis, a pinch zooms, the pan

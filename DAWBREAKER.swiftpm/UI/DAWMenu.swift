@@ -560,6 +560,8 @@ struct DAWMenuOverlay: View {
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: presenter.isOpen)
         .allowsHitTesting(presenter.isOpen)
+        // While a menu is open its catch layer takes the touches, scrolls too (UI/GestureShield.swift).
+        .shieldsGestures(presenter.isOpen)
     }
 
     /// Where each submenu panel goes when they cascade: to the right of its parent (or to the
