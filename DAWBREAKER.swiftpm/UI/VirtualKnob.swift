@@ -11,7 +11,7 @@ import UIKit
 // slow drag for fine, double-tap for the default). While it turns its value shows in amber in
 // the label row; a knob without a label row shows a value tag above it instead.
 //
-// Plug-in faces (the 500-series, the stock plug-ins, PRISM EQ, the gear faces) keep their own
+// Plug-in faces (the 500-series, the stock plug-ins, the gear faces) keep their own
 // art and use only `KnobTurn`, so every knob in the app turns the same way.
 
 /// A fragment of the knob's 270° circle, between two 0…1 positions.

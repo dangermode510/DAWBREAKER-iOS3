@@ -39,7 +39,7 @@ extension Session {
         }
     }
 
-    /// A stock plug-in's face changed its state (PRISM EQ). The instance already plays it; the
+    /// A stock plug-in's face changed its state. The instance already plays it; the
     /// project keeps a copy in the slot so undo / redo / save carry it. A drag is one undo step
     /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
     func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {

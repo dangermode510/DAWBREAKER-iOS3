@@ -124,30 +124,10 @@ import Foundation
               && CEPanelScale.soloBand(for: .hfGain) == nil,
               "R CONSOLE E: EQ SOLO must audition the band whose FREQ / Q was touched")
 
-        // PRISM EQ opens: loading it opens its window, with a running instance, even on a
-        // track whose plug-ins were left unloaded.
-        do {
-            check(Session.opensWindowOnLoad(.internalModule(typeID: PrismEQStock.descriptor.typeID))
-                  && !Session.opensWindowOnLoad(.internalModule(typeID: RedClipStock.descriptor.typeID))
-                  && !Session.opensWindowOnLoad(.internalModule(typeID: "danger.press")),
-                  "R PRISM EQ: it must open its window when loaded (Console E / Red Clip show in the bay)")
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-FX-\(UUID().uuidString)", isDirectory: true)
-            defer { try? FileManager.default.removeItem(at: folder) }
-            let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
-            if let tid = s.project.tracks.first?.id {
-                s.loadEffect(typeID: PrismEQStock.descriptor.typeID, channelID: tid, into: nil)
-                let slot = s.project.track(tid)?.rack.efxLoaded.first { $0.source.internalTypeID == PrismEQStock.descriptor.typeID }
-                check(slot != nil && s.openPluginWindows.last == slot?.instanceID && s.pluginDockContent == .window(slot!.instanceID),
-                      "R PRISM EQ: adding it must open its window in the Plug-ins dock")
-                if let slot {
-                    check(s.engine.stockInstance(for: slot.instanceID) is PrismEQInstance, "R PRISM EQ: its window must have a running instance")
-                    s.closePluginWindow(slot.instanceID)
-                    s.engine.deferredPluginTracks.insert(tid)
-                    s.engine.apply(s.project)
-                    s.openPluginWindow(slot.instanceID)
-                    check(!s.engine.deferredPluginTracks.contains(tid), "R PRISM EQ: opening it must load a deferred track's plug-ins")
-                }
-            }
-        }
+        // Red Clip and Console E show in the rack bay; no stock audio effect opens a window on load.
+        check(!Session.opensWindowOnLoad(.internalModule(typeID: RedClipStock.descriptor.typeID))
+              && !Session.opensWindowOnLoad(.internalModule(typeID: ConsoleEStock.descriptor.typeID))
+              && !Session.opensWindowOnLoad(.internalModule(typeID: "danger.press")),
+              "R STOCK FX: Console E and Red Clip show in the bay")
     }
 }

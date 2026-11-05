@@ -97,7 +97,6 @@ enum SelfTest {
         "Adding an AUv3 instrument or effect: no crash, it loads and makes sound",
         "Red Clip panel: knobs, keys, readouts, meters and the screen sit on the art and move with the sound",
         "Hold the bar above a rack face: faces wiggle; drag one by its bar to a new place; DONE ends it",
-        "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen",
         "Mixer: track 1 sits at the left edge; meters and the signal trail move inside each fader; COLLAPSE hides trim → READ and the faders run long",
         "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
         "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
@@ -371,7 +370,6 @@ enum SelfTest {
         sessionRegressions(check)
         analysisRegressions(check)
         flexRegressions(check)
-        prismEQRegressions(check)
         effectHardwareRegressions(check)
         audioEditorRegressions(check)
         channelStripRegressions(check)
@@ -379,7 +377,6 @@ enum SelfTest {
         trackRoutingRegressions(check)
         quickSamplerRegressions(check)
         audioTakesChordsRegressions(check)
-        prismEQSessionRegressions(check)
         libraryDragAndTempoRegressions(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)

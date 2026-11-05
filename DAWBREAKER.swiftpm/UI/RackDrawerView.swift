@@ -292,7 +292,7 @@ struct RackDrawerView: View {
             if reordering { return }
             if let slot {
                 selectedSlot = i
-                // A plug-in with its own window (an AUv3, PRISM EQ, Red Clip, Console E) opens
+                // A plug-in with its own window (an AUv3, Red Clip, Console E) opens
                 // it, as tapping a plug-in does in Logic.
                 if slot.isExternal || slot.isStock { session.openPluginWindow(slot.instanceID) }
             } else {
