@@ -7,7 +7,7 @@ import Foundation
 //
 // Selecting a project on the PROJECTS page threads it onto the deck: the whole song is rendered
 // through every track, rack, bus and the master (the same offline render as Bounce / Dub) into a
-// 24-bit WAV, the "tape". PREVIEW then plays that WAV file:
+// 32-bit float WAV, the "tape". PREVIEW then plays that WAV file:
 //   • Play / Space plays and pauses it, Stop pauses, Rewind (and Return) goes back to the top,
 //     RESET stops and rewinds.
 //   • The L and R VU needles read the WAV's own samples at the position being heard

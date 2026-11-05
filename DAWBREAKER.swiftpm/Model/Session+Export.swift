@@ -5,7 +5,7 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: Bounce and Dubbing (rendering the project's audio)
+// MARK: - Session: Export Mix and Dubbing (rendering the project's audio)
 
 extension Session {
     // MARK: Bounce
@@ -36,52 +36,57 @@ extension Session {
 
     func endRender() { renderJob = nil; bounceProgress = nil }
 
-    /// Bounce the whole song (to the end of the last region plus a tail) to a WAV in Documents/Bounces.
+    // MARK: Export Mix (WAV first, MP3, and the other formats)
+
+    /// The project menu's Export Mix… and the top bar's share key: opens the export window.
     func bounceMix() {
-        let lastEnd = project.tracks.flatMap { $0.regions }.map(\.endBeats).max() ?? 0
-        guard lastEnd > 0 else { flash("NOTHING TO BOUNCE — THE SONG IS EMPTY"); return }
-        let seconds = lastEnd * 60 / project.tempo + 2.0
+        guard songRenderSeconds() != nil else { flash("NOTHING TO EXPORT — THE SONG IS EMPTY"); return }
+        exportWindowOpen = true
+    }
+
+    /// Renders the whole song (to the end of the last region plus a tail) through every track,
+    /// rack, bus and the master to a 32-bit float WAV, then writes it with `options` (format, bit
+    /// depth, sample rate, dither, MP3 bit rate) into Documents/Bounces and opens the share sheet.
+    /// Completion (main thread) gets the file, or nil with the reason flashed.
+    func exportMix(_ options: ExportOptions, completion: @escaping (URL?) -> Void = { _ in }) {
+        guard let seconds = songRenderSeconds() else { flash("NOTHING TO EXPORT — THE SONG IS EMPTY"); completion(nil); return }
+        let format = options.format
         let frames = Int64(seconds * engine.sampleRate)
         let folder = store.audioFolder.deletingLastPathComponent().appendingPathComponent("Bounces", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let url = folder.appendingPathComponent("\(project.name) \(stamp).wav")
-        guard beginRender("BOUNCING MIX") else { return }
-        bounceProgress = 0
-        engine.bounce(to: url, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
-            guard let self else { return }
-            self.endRender()
-            if ok { self.exportURL = url; self.flash("BOUNCE DONE — \(url.lastPathComponent.uppercased())") } else { self.flash("BOUNCE FAILED") }
-        }
-    }
-
-    // MARK: Dubbing (export the project's audio)
-
-    /// Renders the whole song through every track, rack, bus and the master, then encodes it in
-    /// `format`. Completion (main thread) gets the file, or nil with the reason flashed.
-    func dub(_ format: DubFormat, completion: @escaping (URL?) -> Void) {
-        guard format.isSupported else { flash("\(format.label) — \(format.unsupportedReason ?? "NOT AVAILABLE")"); completion(nil); return }
-        guard let seconds = songRenderSeconds() else { flash("NOTHING TO DUB — THE SONG IS EMPTY"); completion(nil); return }
-        let frames = Int64(seconds * engine.sampleRate)
-        let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let base = "\(project.name) \(stamp)"
+        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(format.fileSuffix)")
         let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
-        let out = folder.appendingPathComponent("\(base)\(format.fileSuffix)")
-        guard beginRender("DUBBING \(format.label)") else { completion(nil); return }
+        let title = project.name
+        guard beginRender("EXPORTING \(format.label) — RENDERING") else { completion(nil); return }
         bounceProgress = 0
         engine.bounce(to: wav, frames: frames, progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
             guard let self else { return }
-            self.endRender()
-            guard ok else { self.flash("DUB FAILED"); completion(nil); return }
+            guard ok else { self.endRender(); self.flash("EXPORT FAILED — THE MIX DID NOT RENDER"); completion(nil); return }
+            // Keep the card up while the file is written (MP3 encoding takes a few seconds).
+            self.renderJob = RenderJob(title: "EXPORTING \(format.label) — WRITING", progress: 0)
             DispatchQueue.global(qos: .userInitiated).async {
-                let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format) }
+                var lastPercent = -1
+                let result: Result<URL, Error> = Result {
+                    try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) { p in
+                        let percent = Int(p * 100)
+                        guard percent != lastPercent else { return }
+                        lastPercent = percent
+                        DispatchQueue.main.async { [weak self] in self?.renderJob?.progress = p }
+                    }
+                }
                 try? FileManager.default.removeItem(at: wav)
                 DispatchQueue.main.async {
+                    self.endRender()
                     switch result {
-                    case .success(let url): self.flash("DUB DONE — \(url.lastPathComponent.uppercased())"); completion(url)
-                    case .failure(let e): self.flash("DUB FAILED — \(e.localizedDescription)"); completion(nil)
+                    case .success(let url):
+                        self.exportURL = url
+                        self.flash("EXPORT DONE — \(url.lastPathComponent.uppercased())")
+                        completion(url)
+                    case .failure(let e):
+                        try? FileManager.default.removeItem(at: out)
+                        self.flash("EXPORT FAILED — \(e.localizedDescription.uppercased())")
+                        completion(nil)
                     }
                 }
             }
@@ -96,7 +101,7 @@ extension Session {
         return lastEnd * 60 / project.tempo + 2.0
     }
 
-    /// The Projects deck's tape: the whole song rendered to a 24-bit WAV at `url` (the same
+    /// The Projects deck's tape: the whole song rendered to a 32-bit float WAV at `url` (the same
     /// render as Bounce). Returns false (and calls nothing) when another render is running.
     @discardableResult
     func renderTape(to url: URL, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) -> Bool {
@@ -113,16 +118,18 @@ extension Session {
         return true
     }
 
-    /// DUB from the deck: encodes an already rendered tape in `format` (no second render).
+    /// DUB from the deck: encodes an already rendered tape in `format` with the saved export
+    /// options (bit depth, sample rate, dither, MP3 bit rate; no second render).
     /// Completion (main thread) gets the file, or nil, and a line for the deck.
     func dub(_ format: DubFormat, fromTape wav: URL, completion: @escaping (URL?, String) -> Void) {
-        guard format.isSupported else { completion(nil, "\(format.label) — \(format.unsupportedReason ?? "NOT AVAILABLE")"); return }
+        let options = AppSettings.shared.exportOptions
+        let title = project.name
         let folder = store.documents.appendingPathComponent("Dubs", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
         let out = folder.appendingPathComponent("\(project.name) \(stamp)\(format.fileSuffix)")
         DispatchQueue.global(qos: .userInitiated).async {
-            let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format) }
+            let result: Result<URL, Error> = Result { try DubEncoder.encode(wav: wav, to: out, format: format, options: options, title: title) }
             DispatchQueue.main.async {
                 switch result {
                 case .success(let url): completion(url, "DUB DONE — \(url.lastPathComponent.uppercased())")

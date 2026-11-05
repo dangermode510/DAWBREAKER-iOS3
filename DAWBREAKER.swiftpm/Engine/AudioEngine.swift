@@ -1288,12 +1288,13 @@ final class AudioEngine {
     private let renderQueue = DispatchQueue(label: "DAWBREAKER.offline-render", qos: .userInitiated)
 
     /// Main thread. Bounce: pauses the device, renders the song from the start through every
-    /// track, rack, bus and the master rack (effects included) into a 24-bit WAV OFF the main
+    /// track, rack, bus and the master rack (effects included) into a 32-bit float WAV (so an
+    /// export keeps every bit and any level over 0 dBFS until its own bit depth) OFF the main
     /// thread (the screen keeps moving), then puts the transport back and restarts the device.
     /// `progress` and `completion` arrive on the main thread; completion gets false if the file
     /// could not be written or another render is running.
     func bounce(to url: URL, frames totalFrames: Int64, progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
-        runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: url,
+        runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: url, floatFile: true,
                    using: nil, restore: nil, progress: progress, completion: completion)
     }
 
@@ -1305,7 +1306,7 @@ final class AudioEngine {
     func renderTrack(_ trackID: UUID, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                      using renderProject: Project? = nil, restore liveProject: Project? = nil,
                      progress: @escaping (Double) -> Void = { _ in }, completion: @escaping (Bool) -> Void) {
-        runOffline(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
+        runOffline(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url, floatFile: false,
                    using: renderProject, restore: liveProject, progress: progress, completion: completion)
     }
 
@@ -1314,7 +1315,7 @@ final class AudioEngine {
     /// snapshot adoption, mailbox, transport). Everything that touches the session or AVAudioEngine
     /// happens back on the main thread.
     private func runOffline(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
-                            using renderProject: Project?, restore liveProject: Project?,
+                            floatFile: Bool, using renderProject: Project?, restore liveProject: Project?,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         guard !offlineRenderActive else { completion(false); return }
         let wasPlaying = playing
@@ -1365,7 +1366,7 @@ final class AudioEngine {
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)),
               let opened = try? AVAudioFile(forWriting: url, settings: [
                   AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-                  AVLinearPCMBitDepthKey: 24, AVLinearPCMIsFloatKey: false, AVLinearPCMIsNonInterleaved: false]),
+                  AVLinearPCMBitDepthKey: floatFile ? 32 : 24, AVLinearPCMIsFloatKey: floatFile, AVLinearPCMIsNonInterleaved: false]),
               let data = buffer.floatChannelData else {
             finish(false); return
         }

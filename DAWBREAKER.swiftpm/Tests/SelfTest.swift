@@ -104,7 +104,8 @@ enum SelfTest {
         "PRISM EQ (Audio FX › EQ): double-tap the display adds a band; drag nodes, pinch for Q; spectrum moves with the music; HOLD SOLO; DYNAMIC band's bar moves on loud notes; settings come back after save / reopen",
         "Mixer: track 1 sits at the left edge; meters and the signal trail move inside each fader; COLLAPSE hides trim → READ and the faders run long",
         "Open and close the Mixer / Editor with more tracks than fit: every clip stays on its own track header",
-        "Freeze a long track, Bounce in Place, Join two audio regions, Bounce Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
+        "Freeze a long track, Bounce in Place, Join two audio regions, Export Mix: the progress card counts up, the screen keeps moving, the result plays; Space waits until it's done",
+        "Project menu › Export Mix…: WAV is picked, 24-bit, project rate; switch to MP3 (bit rate row appears, rates stop at 48 kHz), 16-bit WAV (Dither row appears); EXPORT renders, writes, opens the share sheet; the file plays in Files",
         "MASTER › MONO lights and the mix folds to mono in the speakers; tap again for stereo",
         "Tracks area with a trackpad: spread two fingers to zoom in, pinch to zoom out, around the pointer; Shift-pinch changes track height; a finger pinch on the screen still zooms",
         "Track header divider: tap it, or flick right / left: the headers snap between wide and narrow; the name and buttons stay at the left edge",
@@ -407,6 +408,7 @@ enum SelfTest {
 @MainActor extension SelfTest {
     static func regressions(_ check: (Bool, String) -> Void) {
         midiPlayerRegressions(check)
+        exportRegressions(check)
         scaleLockRegressions(check)
         FlashbackSelfTest.run(check)
         heldKeysRegressions(check)

@@ -38,7 +38,7 @@ struct TopBar: View {
                     Button("New Project") { session.newProject() }
                     Button("All Projects…") { session.save(); showOpen = true }
                     Divider()
-                    Button("Bounce Mix (WAV)") { session.bounceMix() }
+                    Button("Export Mix…") { session.bounceMix() }
                     Divider()
                     Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
                     Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)

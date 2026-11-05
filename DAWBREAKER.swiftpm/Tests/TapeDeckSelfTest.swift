@@ -88,7 +88,7 @@ import Foundation
               "R TAPE: deleting the last project must leave one new Untitled project")
 
         // DUB formats.
-        check(DubFormat.allCases.contains(.flac) && DubFormat.flac.isSupported && DubFormat.flac.fileSuffix == ".flac",
+        check(DubFormat.more.contains(.flac) && DubFormat.flac.isLossless && DubFormat.flac.fileSuffix == ".flac",
               "R TAPE: DUB must offer FLAC")
         let wav = folder.appendingPathComponent("tone.wav"), flac = folder.appendingPathComponent("tone.flac")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

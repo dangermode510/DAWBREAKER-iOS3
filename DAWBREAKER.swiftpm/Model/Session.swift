@@ -333,6 +333,8 @@ final class Session: ObservableObject {
 
     /// The last bounce, for the share sheet.
     @Published var exportURL: URL? = nil
+    /// The Export Mix window (project menu › Export Mix…, the top bar's share key).
+    @Published var exportWindowOpen = false
     @Published var bounceProgress: Double? = nil
     @Published var renderJob: RenderJob? = nil
 

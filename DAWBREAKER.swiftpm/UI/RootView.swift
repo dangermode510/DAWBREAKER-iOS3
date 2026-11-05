@@ -184,7 +184,7 @@ struct RootView: View {
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)
         .background(Hardware.surround.ignoresSafeArea())
-        // Freeze / Bounce / Join / Bounce Mix render in the background: the screen keeps moving
+        // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.
         .overlay {
@@ -213,6 +213,15 @@ struct RootView: View {
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
         .background(ToolCursorHost(session: session))
+        // Export Mix (UI/ExportMixWindow.swift): WAV first, MP3, the other formats; its card has
+        // the same scrim as every modal card.
+        .overlay {
+            if session.exportWindowOpen {
+                ExportMixWindow(isPresented: $session.exportWindowOpen)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: session.exportWindowOpen)
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {
@@ -704,7 +713,7 @@ private struct BottomToolbar: View {
 
 private struct ShareItem: Identifiable { let url: URL; var id: URL { url } }
 
-/// The system share sheet (Files, AirDrop, Mail…) for a bounced mix.
+/// The system share sheet (Files, AirDrop, Mail…) for an exported mix.
 private struct DAWShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }

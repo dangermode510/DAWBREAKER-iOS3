@@ -10,8 +10,9 @@ import UniformTypeIdentifiers
 // (swipe all the way to ask straight away); deleting always asks first. Right: the deck. Tapping a tape loads
 // that project onto the reels: the song is rendered to a WAV tape (Model/TapeDeck.swift). PREVIEW
 // (and Space / Return) plays, stops and rewinds that WAV; the L / R VU needles read its samples,
-// the counter is its position, the reels turn while it plays. DUB exports the tape (WAV, AIFF,
-// CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B). OPEN PROJECT goes to the arrangement.
+// the counter is its position, the reels turn while it plays. DUB exports the tape (WAV and MP3
+// first; AIFF, CAF, FLAC, ALAC, AAC, M4A, MP4A, M4R, M4B under More Formats) with the Export Mix
+// window's saved bit depth, sample rate and MP3 bit rate. OPEN PROJECT goes to the arrangement.
 
 struct ProjectSummary: Identifiable, Equatable {
     var id: URL { url }
@@ -630,17 +631,25 @@ struct ProjectsView: View {
 
     // MARK: Dubbing
 
+    /// WAV and MP3 first, the rest under More Formats; each with what the saved export options
+    /// write (bit depth, rate, MP3 bit rate: set in the Export Mix window).
     @ViewBuilder private func dubMenu(for target: ProjectSummary?) -> some View {
-        ForEach(DubFormat.allCases) { f in
-            Button {
-                if let target { loadedURL = target.url }
-                deck.dub(f, target: target?.url) { url in
-                    if let url { dubbedFile = DubbedFile(url: url) }
-                }
-            } label: {
-                Text("\(f.label) — \(f.detail)")
+        let options = AppSettings.shared.exportOptions
+        let rate = session.engine.sampleRate
+        ForEach(DubFormat.main) { f in dubButton(f, options: options, rate: rate, target: target) }
+        Menu("More Formats") {
+            ForEach(DubFormat.more) { f in dubButton(f, options: options, rate: rate, target: target) }
+        }
+    }
+
+    private func dubButton(_ f: DubFormat, options: ExportOptions, rate: Double, target: ProjectSummary?) -> some View {
+        Button {
+            if let target { loadedURL = target.url }
+            deck.dub(f, target: target?.url) { url in
+                if let url { dubbedFile = DubbedFile(url: url) }
             }
-            .disabled(!f.isSupported)
+        } label: {
+            Text("\(f.label) — \(f.detail(options, projectRate: rate))")
         }
     }
 

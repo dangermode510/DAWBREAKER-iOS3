@@ -1,0 +1,131 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Export Mix window (project menu › Export Mix…, the top bar's share key)
+//
+// WAV first and selected by default, MP3 next to it, every other format under More Formats.
+// Below: the settings the chosen format takes (bit depth, sample rate, 16-bit dither, MP3 bit
+// rate); a choice a format can't hold isn't shown. The choices are kept on this iPad
+// (AppSettings.exportOptions) and the Projects deck's DUB uses them too. EXPORT renders the
+// whole song, writes the file into Documents/Bounces and opens the share sheet.
+
+struct ExportMixWindow: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+    @Binding var isPresented: Bool
+
+    private var options: ExportOptions { app.exportOptions }
+    private var format: DubFormat { options.format }
+    private var projectRate: Double { session.engine.sampleRate }
+
+    var body: some View {
+        PaletteModalCard {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("EXPORT MIX").font(Hardware.label(13)).kerning(2).foregroundStyle(Hardware.textPrimary)
+                    Spacer()
+                    Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                }
+
+                SettingsSection(header: "Format") {
+                    SettingsRow(title: "Format", last: true) {
+                        HStack(spacing: 8) {
+                            SettingsSegments(options: DubFormat.main.map(\.label),
+                                             selected: DubFormat.main.contains(format) ? format.label : "",
+                                             width: 170) { label in
+                                if let f = DubFormat.main.first(where: { $0.label == label }) { set(\.format, f) }
+                            }
+                            SettingsChoice(options: DubFormat.more, selected: format,
+                                           label: { DubFormat.more.contains($0) ? $0.label : "More Formats" }) { set(\.format, $0) }
+                        }
+                    }
+                }
+
+                SettingsSection(header: "Settings", footer: footer) {
+                    if format.hasBitDepth {
+                        SettingsRow(title: "Bit Depth") {
+                            SettingsSegments(options: format.bitDepths.map(\.label), selected: options.bitDepth(for: format).label,
+                                             width: CGFloat(format.bitDepths.count * 110)) { label in
+                                if let d = ExportBitDepth.allCases.first(where: { $0.label == label }) { set(\.bitDepth, d) }
+                            }
+                        }
+                    }
+                    if format == .mp3 {
+                        SettingsRow(title: "Bit Rate") {
+                            SettingsSegments(options: MP3Encoder.bitrates.map { "\($0) kbps" }, selected: "\(options.mp3Bitrate) kbps",
+                                             width: 360) { label in
+                                if let b = Int(label.split(separator: " ").first ?? "") { set(\.mp3Bitrate, b) }
+                            }
+                        }
+                    }
+                    SettingsRow(title: "Sample Rate", last: !showsDither) {
+                        SettingsChoice(options: format.sampleRates, selected: options.sampleRate,
+                                       label: { rateLabel($0) }) { set(\.sampleRate, $0) }
+                    }
+                    if showsDither {
+                        SettingsRow(title: "Dither", subtitle: "Triangular noise at 16-bit level, so quiet tails fade out smoothly", last: true) {
+                            SettingsSwitch(isOn: Binding(get: { options.dither }, set: { set(\.dither, $0) }))
+                        }
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Text(options.summary(projectRate: projectRate)).font(.system(size: 12, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+                    Spacer()
+                    Button("Cancel") { isPresented = false }
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 96, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.control))
+                        .buttonStyle(.plain)
+                    Button {
+                        isPresented = false
+                        session.exportMix(options)
+                    } label: {
+                        Text("EXPORT").font(Hardware.label(13)).kerning(1.5).foregroundStyle(Hardware.accentInk)
+                            .frame(width: 120, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.accent))
+                    }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .frame(width: 560)
+        }
+    }
+
+    private var footer: String {
+        switch format {
+        case .wav, .aiff, .caf:
+            return "Uncompressed, the master copy. The mix renders at 32-bit float, so 32-bit float keeps every level, even above 0 dBFS."
+        case .mp3:
+            return "DAWBREAKER's own MP3 encoder: constant bit rate, joint stereo. MP3 holds 44.1 or 48 kHz; higher rates are halved."
+        case .flac, .alac:
+            return "Lossless and about half the size of WAV."
+        case .m4r:
+            return "AAC ringtone: the first 40 seconds. AAC holds 44.1 or 48 kHz."
+        case .aac, .m4a, .mp4a, .m4b:
+            return "AAC at 256 kbps. AAC holds 44.1 or 48 kHz; higher rates are halved."
+        }
+    }
+
+    /// The Dither switch shows for 16-bit PCM / lossless.
+    private var showsDither: Bool { format.hasBitDepth && options.bitDepth(for: format) == .b16 }
+
+    /// "48 kHz", "Project (96 kHz) → 48 kHz" when the format folds the rate.
+    private func rateLabel(_ r: ExportSampleRate) -> String {
+        var o = options
+        o.sampleRate = r
+        let nominal = r == .project ? projectRate : Double(r.rawValue)
+        let real = o.outputRate(for: format, projectRate: projectRate)
+        let base = r.label(projectRate: projectRate)
+        return real == nominal ? base : "\(base) → \(SampleRateChoice.label(hz: real))"
+    }
+
+    private func set<T>(_ key: WritableKeyPath<ExportOptions, T>, _ value: T) {
+        var o = app.exportOptions
+        o[keyPath: key] = value
+        app.exportOptions = o
+    }
+}

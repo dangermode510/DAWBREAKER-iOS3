@@ -10,7 +10,7 @@ import Foundation
 //                     tuning, "only load plug-ins needed for playback".
 //   AppSettings       saved on this iPad (UserDefaults), the same for every project — background
 //                     audio, selection links, audio devices, recording format, MIDI ports,
-//                     articulation switches, automation and view preferences.
+//                     articulation switches, automation and view preferences, export options.
 //
 // Project settings are changed with `Session.updateSettings` (no undo step, like Logic; undo of
 // other edits keeps them). App settings change through `Session.appSettingsChanged()` after the
@@ -379,6 +379,10 @@ final class AppSettings: ObservableObject {
     @Published var regionColor: RegionColorMode { didSet { save("regionColor", regionColor.rawValue) } }
     @Published var gridPlacement: GridPlacement { didSet { save("gridPlacement", gridPlacement.rawValue) } }
     @Published var midiValueDisplay: MIDIValueDisplay { didSet { save("midiValueDisplay", midiValueDisplay.rawValue) } }
+    // Export (Export Mix window, the Projects deck's DUB): WAV 24-bit at the project rate by default.
+    @Published var exportOptions: ExportOptions {
+        didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
+    }
 
     private init() {
         let d = UserDefaults.standard
@@ -409,6 +413,7 @@ final class AppSettings: ObservableObject {
         regionColor = RegionColorMode(rawValue: string("regionColor", "")) ?? .asTrackColor
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
+        exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
     }
 
     private func save(_ key: String, _ value: Any) { d.set(value, forKey: AppSettings.prefix + key) }
