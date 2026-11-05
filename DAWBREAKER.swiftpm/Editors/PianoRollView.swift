@@ -1332,10 +1332,28 @@ struct RollGestures: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            attach()
+        }
+
+        // SwiftUI can put this view in the window before its hierarchy is complete; attaching
+        // again on layout means the recognizers are never left out (as the app's menus do).
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if attachedTo !== window { attach() }
+        }
+
+        /// The recognizers go on the WINDOW, not on this view's superview. SwiftUI hit-tests its
+        /// own content, so a touch on the roll is delivered to the hosting view, never to the
+        /// small UIKit wrapper SwiftUI puts around this view: recognizers there never saw a
+        /// finger, which is why two-finger scrolling did nothing on the iPad. Every touch passes
+        /// the window; the delegate keeps these to touches (and trackpad scrolls) on the roll.
+        private func attach() {
             guard let co = coordinator else { return }
+            if attachedTo === window, window != nil, !recognizers.isEmpty { return }
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
-            recognizers.removeAll()
-            guard window != nil, let host = superview else { return }
+            recognizers.removeAll(); attachedTo = nil
+            guard let host = window else { return }
+            co.area = self
             // Fingers on the screen: scroll and zoom both come from the fingers themselves.
             let fingers = TwoFingerTracker(target: nil, action: nil)
             fingers.delegate = co
@@ -1370,7 +1388,6 @@ struct RollGestures: UIViewRepresentable {
             host.addGestureRecognizer(scroll); host.addGestureRecognizer(hold)
             recognizers = [fingers, pan, pinch, scroll, hold]
             attachedTo = host
-            co.area = self
         }
     }
 
@@ -1531,6 +1548,30 @@ struct RollGestures: UIViewRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }
+
+        /// On the window these see every touch: only fingers that land on the roll count.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard let area, area.window != nil else { return false }
+            return RollGestures.covers(area, touch.location(in: area))
+        }
+
+        /// A trackpad scroll or pinch (no touches) counts only with the pointer over the roll.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let area, area.window != nil else { return false }
+            return RollGestures.covers(area, g.location(in: area))
+        }
+    }
+
+    /// The point is on the roll and the roll is on screen there (not clipped away by its window).
+    static func covers(_ area: UIView, _ p: CGPoint) -> Bool {
+        guard !area.isHidden, area.alpha > 0.01, area.bounds.contains(p), let window = area.window else { return false }
+        let inWindow = area.convert(p, to: window)
+        var v: UIView? = area.superview
+        while let s = v, s !== window {
+            if s.clipsToBounds, !s.bounds.contains(s.convert(inWindow, from: window)) { return false }
+            v = s.superview
+        }
+        return window.bounds.contains(inWindow)
     }
 }
 

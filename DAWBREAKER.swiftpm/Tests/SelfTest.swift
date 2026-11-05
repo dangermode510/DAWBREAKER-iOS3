@@ -2,6 +2,7 @@
 import Foundation
 import CoreGraphics
 import SwiftUI
+import UIKit
 
 // MARK: - Self-test (debug builds)
 //
@@ -1195,6 +1196,17 @@ enum SelfTest {
               && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .vertical) == CGPoint(x: 0, y: -12)
               && TwoFingerIntent.filtered(CGPoint(x: 3, y: -12), .horizontal) == CGPoint(x: 3, y: 0),
               "R ROLL TWO-FINGER: two fingers must scroll up / down through the pitches without zooming, and pinch must zoom without scrolling")
+        // Piano roll two-finger recognizers live on the window and only take touches on the
+        // roll where it is actually on screen (not where its dock clips it away).
+        do {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1000, height: 800))
+            let dock = UIView(frame: CGRect(x: 0, y: 400, width: 1000, height: 300)); dock.clipsToBounds = true
+            let roll = UIView(frame: CGRect(x: 0, y: 0, width: 1000, height: 500))
+            window.addSubview(dock); dock.addSubview(roll)
+            check(RollGestures.covers(roll, CGPoint(x: 200, y: 100)) && !RollGestures.covers(roll, CGPoint(x: 200, y: 350))
+                  && !RollGestures.covers(roll, CGPoint(x: 1200, y: 100)),
+                  "R ROLL TWO-FINGER: the roll's window-level recognizers must take touches on the visible roll only")
+        }
         // Mixer: a two-way scroll keeps to one axis (no diagonal scrolling).
         check(ScrollAxisLock.axis(for: CGPoint(x: 1, y: 1)) == nil
               && ScrollAxisLock.axis(for: CGPoint(x: 30, y: 25)) == .horizontal
