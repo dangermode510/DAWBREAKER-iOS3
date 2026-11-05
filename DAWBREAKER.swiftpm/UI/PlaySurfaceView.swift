@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Play Surfaces (P): an on-screen keyboard for the selected MIDI track. Notes go into the
-/// MIDI input ring like a hardware keyboard's, so Scale Lock, recording and the MIDI FX chain
-/// all apply — and the track's instrument is what sounds. While it is open, the hardware
+/// MIDI input ring like a hardware keyboard's, so Scale Lock (with its key / scale menu and the
+/// Map to Whites and Reject Out options), recording and the MIDI FX chain all apply — and the track's instrument is what sounds. While it is open, the hardware
 /// keyboard is a piano too (KeyHost) and every shortcut stands aside.
 struct PlaySurfaceView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -19,8 +19,11 @@ struct PlaySurfaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            Rectangle().fill(Hardware.seam).frame(height: 1)
+            scaleLockBar
             if midiTrackID != nil {
-                PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity)
+                PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity,
+                             key: session.project.key)
                     .padding(8)
             } else {
                 VStack(spacing: 8) {
@@ -57,12 +60,6 @@ struct PlaySurfaceView: View {
                 stepKey("plus") { octaves = min(4, octaves + 1) }
             }
             .padding(3).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
-            Button { session.setKey(scaleLock: !session.project.key.scaleLock) } label: {
-                Text("SCALE LOCK · \(session.project.key.rootName) \(session.project.key.scale.name.uppercased())").font(Hardware.label(9)).kerning(1)
-                    .foregroundStyle(session.project.key.scaleLock ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                    .padding(.horizontal, 8).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(session.project.key.scaleLock ? Hardware.accent : Hardware.rail))
-            }.buttonStyle(.plain)
             HStack(spacing: 6) {
                 EngravedLabel(text: "VEL", size: 9, color: Hardware.textSecondary)
                 Slider(value: Binding(get: { Double(session.noteVelocity) }, set: { session.noteVelocity = Int($0) }), in: 1...127)
@@ -73,6 +70,89 @@ struct PlaySurfaceView: View {
         .padding(.horizontal, 10)
         .frame(height: 36)
         .background(Hardware.surround)
+    }
+
+    /// Scale Lock's own row (Tyrone, 2026-11-05): the lock, the key / scale drop-down, and the
+    /// two option boxes. Its own row so the header never runs out of width on a narrow iPad.
+    private var scaleLockBar: some View {
+        let key = session.project.key
+        return HStack(spacing: 10) {
+            Button { session.setKey(scaleLock: !key.scaleLock) } label: {
+                Text("SCALE LOCK").font(Hardware.label(9)).kerning(1)
+                    .foregroundStyle(key.scaleLock ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                    .padding(.horizontal, 8).frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(key.scaleLock ? Hardware.accent : Hardware.rail))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(key.scaleLock ? "On" : "Off")
+            keyScaleMenu(key)
+            optionBox("MAP TO WHITES", on: key.mapToWhites) { session.setKey(mapToWhites: !key.mapToWhites) }
+            optionBox("REJECT OUT", on: key.rejectOut) { session.setKey(rejectOut: !key.rejectOut) }
+            Spacer(minLength: 0)
+            Text(scaleLockHint(key)).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                .lineLimit(1).truncationMode(.tail)
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 34)
+        .background(Hardware.surround)
+    }
+
+    /// The key and scale drop-down: Key › and Scale › pages, then the lock and its options.
+    private func keyScaleMenu(_ key: MusicalKey) -> some View {
+        Menu {
+            Menu("Key · \(key.rootName)") {
+                ForEach(0..<12, id: \.self) { root in
+                    Button { session.setKey(root: root) } label: {
+                        if key.root == root { MenuCheckedLabel(MusicalKey.noteNames[root]) } else { Text(MusicalKey.noteNames[root]) }
+                    }
+                }
+            }
+            Menu("Scale · \(key.scale.name)") {
+                ForEach(MusicScale.all) { sc in
+                    Button { session.setKey(scaleID: sc.id) } label: {
+                        if key.scale.id == sc.id { MenuCheckedLabel(sc.name) } else { Text(sc.name) }
+                    }
+                }
+            }
+            Divider()
+            Toggle("Scale Lock", isOn: Binding(get: { session.project.key.scaleLock }, set: { session.setKey(scaleLock: $0) }))
+            Toggle("Map to Whites", isOn: Binding(get: { session.project.key.mapToWhites }, set: { session.setKey(mapToWhites: $0) }))
+            Toggle("Reject Out", isOn: Binding(get: { session.project.key.rejectOut }, set: { session.setKey(rejectOut: $0) }))
+        } label: {
+            HStack(spacing: 6) {
+                Text("\(key.rootName) \(key.scale.name.uppercased())").font(Hardware.label(9)).kerning(1)
+                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+            }
+            .padding(.horizontal, 8).frame(width: 170, height: 26, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Key and scale")
+    }
+
+    /// A tick box: square outline, filled with a tick when on.
+    private func optionBox(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: on ? "checkmark.square.fill" : "square").font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(on ? Hardware.accent : Hardware.textSecondary)
+                Text(title).font(Hardware.label(9)).kerning(1).foregroundStyle(Hardware.textPrimary).lineLimit(1).fixedSize()
+            }
+            .padding(.horizontal, 6).frame(height: 26)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    /// One line on what the keys do right now.
+    private func scaleLockHint(_ key: MusicalKey) -> String {
+        guard key.scaleLock else { return "Scale Lock off: every key plays its own note." }
+        if key.mapToWhites { return "White keys play \(key.rootName) \(key.scale.name) in order; black keys are silent." }
+        if key.rejectOut { return "Notes outside \(key.rootName) \(key.scale.name) are not played or recorded." }
+        return "Notes outside \(key.rootName) \(key.scale.name) snap to the nearest note in the key."
     }
 
     private func stepKey(_ icon: String, action: @escaping () -> Void) -> some View {
@@ -91,6 +171,7 @@ private struct PlayKeyboard: UIViewRepresentable {
     let lowestPitch: Int
     let octaves: Int
     let velocity: Int
+    let key: MusicalKey
 
     func makeUIView(context: Context) -> KeyboardUIView {
         let v = KeyboardUIView()
@@ -104,6 +185,7 @@ private struct PlayKeyboard: UIViewRepresentable {
         v.lowestPitch = lowestPitch
         v.octaves = octaves
         v.velocity = velocity
+        v.key = key
         v.setNeedsDisplay()
     }
 
@@ -112,6 +194,9 @@ private struct PlayKeyboard: UIViewRepresentable {
         var lowestPitch = 48
         var octaves = 2
         var velocity = 100
+        /// Scale Lock as the keys show it: silent keys are dimmed, and under Map to Whites
+        /// each white key is labelled with the note it plays.
+        var key = MusicalKey()
         private var held: [UITouch: Int] = [:]
         private var downCount: [Int: Int] = [:]
         private var scaleMaskCache: UInt16 = 0
@@ -149,28 +234,46 @@ private struct PlayKeyboard: UIViewRepresentable {
             return CGFloat(octave * 7 + whitesBefore) * w - w * 0.31
         }
 
+        /// The note a key plays under Scale Lock, nil = silent.
+        private func sounding(_ p: Int) -> Int? {
+            guard key.scaleLock else { return p }
+            return MusicScale.liveNote(p, mask: key.mask, root: key.root, mapToWhites: key.mapToWhites, rejectOut: key.rejectOut)
+        }
+
+        private static func noteName(_ p: Int) -> String { "\(MusicalKey.noteNames[p % 12])\(p / 12 - 1)" }
+
         override func draw(_ rect: CGRect) {
             guard let ctx = UIGraphicsGetCurrentContext() else { return }
             let w = bounds.width / CGFloat(whiteCount)
             let whiteSemis = [0, 2, 4, 5, 7, 9, 11]
+            let mapped = key.scaleLock && key.mapToWhites
+            let font = UIFont.monospacedSystemFont(ofSize: 10, weight: .medium)
             for i in 0..<whiteCount {
                 let p = lowestPitch + (i / 7) * 12 + whiteSemis[i % 7]
                 let r = CGRect(x: CGFloat(i) * w, y: 0, width: w, height: bounds.height).insetBy(dx: 1, dy: 1)
                 let down = (downCount[p] ?? 0) > 0
-                ctx.setFillColor(down ? UIColor(Hardware.capAmber).cgColor : UIColor(Hardware.ivory).cgColor)
+                let plays = sounding(p)
+                let fill = down ? UIColor(Hardware.capAmber) : UIColor(Hardware.ivory).withAlphaComponent(plays == nil ? 0.3 : 1)
+                ctx.setFillColor(fill.cgColor)
                 ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: 4).cgPath); ctx.fillPath()
-                if p % 12 == 0 {
-                    let label = "C\(p / 12 - 1)" as NSString
-                    label.draw(at: CGPoint(x: r.minX + 5, y: r.maxY - 18),
-                               withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: 10, weight: .medium),
-                                                .foregroundColor: UIColor.black.withAlphaComponent(0.55)])
+                // Map to Whites: every white key names the note it plays (the root in the accent).
+                // Otherwise the Cs carry their octave, as before.
+                let label: String? = mapped ? plays.map(Self.noteName) : (p % 12 == 0 ? Self.noteName(p) : nil)
+                if let label {
+                    let isRoot = mapped && plays.map { $0 % 12 == key.root } == true
+                    let colour = isRoot ? UIColor(Hardware.accent) : UIColor.black.withAlphaComponent(0.55)
+                    let text = label as NSString
+                    let size = text.size(withAttributes: [.font: font])
+                    let x = mapped ? r.midX - size.width / 2 : r.minX + 5
+                    text.draw(at: CGPoint(x: x, y: r.maxY - 18), withAttributes: [.font: font, .foregroundColor: colour])
                 }
             }
             let blackH = bounds.height * 0.6
             for p in lowestPitch..<(lowestPitch + octaves * 12) where Self.blackOffsets.contains(p % 12) {
                 let r = CGRect(x: blackX(for: p, whiteWidth: w), y: 0, width: w * 0.62, height: blackH)
                 let down = (downCount[p] ?? 0) > 0
-                ctx.setFillColor(down ? UIColor(Hardware.capAmber).cgColor : UIColor(Hardware.capBlack).cgColor)
+                let fill = down ? UIColor(Hardware.capAmber) : UIColor(Hardware.capBlack).withAlphaComponent(sounding(p) == nil ? 0.3 : 1)
+                ctx.setFillColor(fill.cgColor)
                 ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: 3).cgPath); ctx.fillPath()
             }
         }

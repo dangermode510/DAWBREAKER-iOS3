@@ -876,13 +876,20 @@ final class Session: ObservableObject {
     func liveAllNotesOff() { engine.midiInput.push(status: 0xB0, data1: 123, data2: 0) }
 
     /// The whole-app key: root, scale and Scale Lock (LCD, piano roll, Play Surface).
-    func setKey(root: Int? = nil, scaleID: String? = nil, scaleLock: Bool? = nil) {
+    /// Map to Whites / Reject Out are Scale Lock's options: switching one on switches Scale
+    /// Lock on too, so the box never shows an option ticked that is doing nothing.
+    func setKey(root: Int? = nil, scaleID: String? = nil, scaleLock: Bool? = nil,
+                mapToWhites: Bool? = nil, rejectOut: Bool? = nil) {
         edit("Key") { p in
             if let root { p.key.root = max(0, min(11, root)) }
             if let scaleID { p.key.scaleID = scaleID; p.key.minor = scaleID.contains("minor") }
             if let scaleLock { p.key.scaleLock = scaleLock }
+            if let mapToWhites { p.key.mapToWhites = mapToWhites; if mapToWhites { p.key.scaleLock = true } }
+            if let rejectOut { p.key.rejectOut = rejectOut; if rejectOut { p.key.scaleLock = true } }
         }
-        if let scaleLock, root == nil, scaleID == nil { showReadout(nil, "Scale Lock", scaleLock ? "ON" : "OFF") }
+        if let mapToWhites { showReadout(nil, "Map to Whites", mapToWhites ? "ON" : "OFF") }
+        else if let rejectOut { showReadout(nil, "Reject Out", rejectOut ? "ON" : "OFF") }
+        else if let scaleLock, root == nil, scaleID == nil { showReadout(nil, "Scale Lock", scaleLock ? "ON" : "OFF") }
         else { showReadout(nil, "Key", project.key.label) }
     }
 
@@ -1902,7 +1909,8 @@ final class Session: ObservableObject {
     }
 
     func setKey(root: Int, minor: Bool) {
-        edit("Key") { $0.key = MusicalKey(root: root, minor: minor) }
+        // Root and Major / Minor only: Scale Lock and its options stay as they were.
+        edit("Key") { p in p.key.root = max(0, min(11, root)); p.key.minor = minor; p.key.scaleID = nil }
         showReadout(nil, "Key", project.key.label)
     }
 

@@ -77,6 +77,11 @@ struct MusicalKey: Codable, Equatable {
     /// Scale Lock: live notes from MIDI keyboards, the typing keyboard and the Play Surface snap
     /// to the key. Notes already in regions are never changed.
     var scaleLock: Bool = false
+    /// Scale Lock › Map to Whites: the white keys play the scale in order, black keys are silent.
+    var mapToWhites: Bool = false
+    /// Scale Lock › Reject Out: live notes outside the scale are dropped (not played, not
+    /// recorded) instead of snapped into the key.
+    var rejectOut: Bool = false
     var label: String { "\(MusicalKey.noteNames[max(0, min(11, root))]) \(scaleID == nil ? (minor ? "MIN" : "MAJ") : String(scale.name.prefix(3)).uppercased())" }
 }
 
@@ -436,6 +441,8 @@ extension MusicalKey {
         minor = try c.decodeIfPresent(Bool.self, forKey: .minor) ?? true
         scaleID = try c.decodeIfPresent(String.self, forKey: .scaleID)
         scaleLock = try c.decodeIfPresent(Bool.self, forKey: .scaleLock) ?? false
+        mapToWhites = try c.decodeIfPresent(Bool.self, forKey: .mapToWhites) ?? false
+        rejectOut = try c.decodeIfPresent(Bool.self, forKey: .rejectOut) ?? false
     }
 }
 

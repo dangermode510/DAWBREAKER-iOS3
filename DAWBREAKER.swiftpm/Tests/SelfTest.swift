@@ -59,6 +59,7 @@ enum SelfTest {
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
+        "Play Surface › Scale Lock row: the key / scale drop-down picks key (Key ›) and scale (Scale ›) and shows them; MAP TO WHITES and REJECT OUT tick boxes switch Scale Lock on; with Map to Whites each white key shows the note it plays and black keys are dimmed and silent; with Reject Out out-of-key keys are dimmed, silent and not recorded (also from a MIDI keyboard); nothing overlaps the header or the keys",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
@@ -323,6 +324,7 @@ enum SelfTest {
 @MainActor extension SelfTest {
     static func regressions(_ check: (Bool, String) -> Void) {
         midiPlayerRegressions(check)
+        scaleLockRegressions(check)
         consoleEPanelRegressions(check)
         consoleEMeteringRegressions(check)
         redClipPanelRegressions(check)
@@ -545,6 +547,71 @@ enum SelfTest {
         var earlyBeats: [Double] = []
         early.recordRing.drain { earlyBeats.append($0.beat) }
         check(earlyBeats.isEmpty, "R RECORD: count-in playing must not be recorded")
+    }
+
+    /// Play Surface › Scale Lock (Tyrone, 2026-11-05): the key / scale menu, Map to Whites and
+    /// Reject Out, on the one path every live note takes (MIDI keyboards, typing keyboard, Play
+    /// Surface): MidiTrackPlayer.
+    static func scaleLockRegressions(_ check: (Bool, String) -> Void) {
+        let cMaj = MusicScale.named("major").mask(root: 0)
+        let dMin = MusicScale.named("minor").mask(root: 2)
+        let cBlues = MusicScale.named("blues").mask(root: 0)
+        // Snap (no options): unchanged behaviour.
+        check(MusicScale.liveNote(61, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false) == 60,
+              "R SCALE LOCK: without options a C# in C major must still snap to C")
+        check(MusicScale.liveNote(61, mask: 0, root: 0, mapToWhites: true, rejectOut: true) == 61,
+              "R SCALE LOCK: with Scale Lock off every note must pass")
+        // Reject Out.
+        check(MusicScale.liveNote(61, mask: cMaj, root: 0, mapToWhites: false, rejectOut: true) == nil,
+              "R REJECT OUT: a C# in C major must be rejected")
+        check(MusicScale.liveNote(64, mask: cMaj, root: 0, mapToWhites: false, rejectOut: true) == 64,
+              "R REJECT OUT: an E in C major must play as it is")
+        // Map to Whites: the white keys walk the scale from C4 = the root nearest middle C.
+        let dMinWhites = [60, 62, 64, 65, 67, 69, 71, 72].map { MusicScale.liveNote($0, mask: dMin, root: 2, mapToWhites: true, rejectOut: false) }
+        check(dMinWhites == [62, 64, 65, 67, 69, 70, 72, 74], "R MAP TO WHITES: C4…C5 in D minor must play D4 E F G A Bb C D5 (got \(dMinWhites))")
+        check(MusicScale.liveNote(61, mask: dMin, root: 2, mapToWhites: true, rejectOut: false) == nil,
+              "R MAP TO WHITES: black keys must be silent")
+        let bluesWhites = [60, 62, 64, 65, 67, 69, 71, 72, 59].map { MusicScale.liveNote($0, mask: cBlues, root: 0, mapToWhites: true, rejectOut: false) }
+        check(bluesWhites == [60, 63, 65, 66, 67, 70, 72, 75, 58],
+              "R MAP TO WHITES: C blues (6 notes) must step C Eb F F# G Bb then wrap up an octave, and B3 must play Bb3 (got \(bluesWhites))")
+        let bMaj = MusicScale.named("major").mask(root: 11)
+        check(MusicScale.liveNote(60, mask: bMaj, root: 11, mapToWhites: true, rejectOut: false) == 59,
+              "R MAP TO WHITES: C4 must play the root nearest middle C (B3 in B major)")
+        var everyWhiteInKey = true
+        for p in 0...127 { if let n = MusicScale.liveNote(p, mask: dMin, root: 2, mapToWhites: true, rejectOut: false), !MusicScale.inScale(n, mask: dMin) || !(0...127).contains(n) { everyWhiteInKey = false } }
+        check(everyWhiteInKey, "R MAP TO WHITES: every note a white key plays must be in the key and in MIDI range")
+
+        // The player: rejected notes are not played, not recorded, and their note-offs vanish too.
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 4)
+        defer { out.deallocate(); inbox.deallocate() }
+        let host = HostTiming(tempo: 120, beat: 4, playing: true, recording: true, sampleRate: 48000, valid: true, recordFromBeat: 4, frame: 96000)
+        let reject = MidiTrackPlayer()
+        reject.scaleMask = cMaj; reject.scaleRoot = 0; reject.rejectOut = true
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 61, b2: 100)   // C#: out
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 1, length: 3, b0: 0x90, b1: 64, b2: 100)   // E: in
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 2, length: 3, b0: 0x80, b1: 61, b2: 0)
+        let n = reject.process(frames: 480, host: host, plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 64)
+        let sent = (0..<n).map { (out[$0].b0 & 0xF0, out[$0].b1) }
+        check(sent.count == 1 && sent[0].0 == 0x90 && sent[0].1 == 64,
+              "R REJECT OUT: only the in-key note may reach the instrument (got \(sent))")
+        var recorded: [UInt8] = []
+        reject.recordRing.drain { recorded.append($0.data1) }
+        check(recorded == [64], "R REJECT OUT: a rejected note must not be recorded (got \(recorded))")
+
+        let whites = MidiTrackPlayer()
+        whites.scaleMask = dMin; whites.scaleRoot = 2; whites.mapToWhites = true
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100)   // C4 → D4
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 1, length: 3, b0: 0x90, b1: 63, b2: 100)   // black: silent
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 2, length: 3, b0: 0x80, b1: 60, b2: 0)
+        inbox[3] = AUv3Unit.MIDIEventBytes(sampleOffset: 3, length: 3, b0: 0x80, b1: 63, b2: 0)
+        let m = whites.process(frames: 480, host: host, plan: .empty, incoming: inbox, incomingCount: 4, out: out, capacity: 64)
+        let played = (0..<m).map { (out[$0].b0 & 0xF0, out[$0].b1) }
+        check(played.count == 2 && played[0] == (0x90, 62) && played[1] == (0x80, 62),
+              "R MAP TO WHITES: C4 must play and release D4 in D minor, the black key nothing (got \(played))")
+        var whiteRec: [UInt8] = []
+        whites.recordRing.drain { whiteRec.append($0.data1) }
+        check(whiteRec == [62, 62], "R MAP TO WHITES: the recorded note must be the mapped one (got \(whiteRec))")
     }
 
     /// Console E panel: every knob's printed scale maps values to angles and back.

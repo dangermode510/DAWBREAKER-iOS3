@@ -110,6 +110,11 @@ final class MidiTrackPlayer {
     /// Swapped with the snapshot (main thread writes before the snapshot is handed over).
     var plan: MidiPlan = .empty
     var scaleMask: UInt16 = 0           // 0 = Scale Lock off
+    /// Scale Lock's root and options (Play Surface › Scale Lock box). Each is a whole-word
+    /// write read the next block; together with the mask they drive `MusicScale.liveNote`.
+    var scaleRoot = 0
+    var mapToWhites = false
+    var rejectOut = false
     let recordRing = BeatEventRing()
 
     private var cursor = 0
@@ -122,7 +127,9 @@ final class MidiTrackPlayer {
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
     /// Live notes sounding, keyed by the pitch the player pressed → pitch after Scale Lock.
+    /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
     private var liveMap = [Int16](repeating: -1, count: 128)
+    private static let rejected: Int16 = -2
 
     @inline(__always) private func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
                                         frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
@@ -146,7 +153,9 @@ final class MidiTrackPlayer {
         let b0 = host.beat
         let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
 
-        // Live input (through Scale Lock; recorded while the transport records).
+        // Live input (through Scale Lock; recorded while the transport records). A note Scale
+        // Lock rejects (Reject Out, or a black key under Map to Whites) is neither played nor
+        // recorded, and nor is its note-off.
         for i in 0..<incomingCount {
             let e = incoming[i]
             let kind = e.b0 & 0xF0
@@ -157,7 +166,11 @@ final class MidiTrackPlayer {
                 if liveMap[pressed] >= 0 {       // retrigger: release the old one first
                     emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[pressed]), 0)
                 }
-                let sounded = scaleMask != 0 ? MusicScale.snap(pressed, mask: scaleMask) : pressed
+                guard let sounded = MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
+                                                        mapToWhites: mapToWhites, rejectOut: rejectOut) else {
+                    liveMap[pressed] = MidiTrackPlayer.rejected
+                    continue
+                }
                 liveMap[pressed] = Int16(sounded)
                 emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(sounded), e.b2)
                 // Notes played up to one beat early (a hair before the downbeat at the end of the
@@ -169,6 +182,7 @@ final class MidiTrackPlayer {
                 }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
+                if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
                 let sounded = liveMap[pressed] >= 0 ? Int(liveMap[pressed]) : pressed
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
@@ -176,6 +190,10 @@ final class MidiTrackPlayer {
                     let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
                 }
+            case 0xA0:                           // key pressure follows the key's note; none for a rejected key
+                let held = liveMap[Int(e.b1)]
+                if held == MidiTrackPlayer.rejected { continue }
+                emit(out, &n, capacity: capacity, frame: frame, e.b0, held >= 0 ? UInt8(held) : e.b1, e.b2)
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
                 releaseLive(out, &n, capacity: capacity, frame: frame)
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
@@ -285,8 +303,8 @@ final class MidiTrackPlayer {
     }
 
     @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
-        for p in 0..<128 where liveMap[p] >= 0 {
-            emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[p]), 0)
+        for p in 0..<128 where liveMap[p] != -1 {
+            if liveMap[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[p]), 0) }
             liveMap[p] = -1
         }
     }

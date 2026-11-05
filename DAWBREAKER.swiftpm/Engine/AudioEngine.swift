@@ -829,6 +829,9 @@ final class AudioEngine {
             if track.kind == .midi {
                 let p = self.player(for: track.id)
                 p.scaleMask = project.key.scaleLock ? project.key.mask : 0      // whole-word write, read next block
+                p.scaleRoot = project.key.root
+                p.mapToWhites = project.key.mapToWhites
+                p.rejectOut = project.key.rejectOut
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
                 if let cached = midiPlanCache[track.id], cached.regions == track.regions {
