@@ -65,6 +65,8 @@ struct MixerView: View {
                             // Up / down or left / right, never diagonal (Tyrone): each drag keeps
                             // to the axis it starts on until it and its coast are over.
                             .scrollLockedToOneAxis()
+                            // Dragging a strip to the mixer's left / right edge scrolls it.
+                            .mixerReorderScrollHost(session.trackReorder, scale: ConsoleStripView.mixerScale)
                         }
                         .scrollHeldDuringTrackReorder(session.trackReorder)
                     }

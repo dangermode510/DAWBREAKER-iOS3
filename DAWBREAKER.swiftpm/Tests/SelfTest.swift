@@ -1251,6 +1251,23 @@ enum SelfTest {
             }
         }
 
+        // Edge auto-scroll while a track is dragged (UI/TrackReorderGesture.swift).
+        do {
+            let z = ReorderAutoScroll.zone, top = ReorderAutoScroll.maxSpeed
+            check(ReorderAutoScroll.speed(finger: 400, lo: 0, hi: 800) == 0,
+                  "R TRACK MOVE: no auto-scroll away from the edges")
+            let nearTop = ReorderAutoScroll.speed(finger: z / 2, lo: 0, hi: 800)
+            check(nearTop < 0 && nearTop > -top,
+                  "R TRACK MOVE: near the top edge the list must scroll up, slower than full speed")
+            check(ReorderAutoScroll.speed(finger: 800 - z / 2, lo: 0, hi: 800) == -nearTop,
+                  "R TRACK MOVE: near the bottom edge the list must scroll down as fast as the top does")
+            check(ReorderAutoScroll.speed(finger: -50, lo: 0, hi: 800) == -top
+                  && ReorderAutoScroll.speed(finger: 900, lo: 0, hi: 800) == top,
+                  "R TRACK MOVE: past an edge the list must scroll at full speed, no faster")
+            check(ReorderAutoScroll.speed(finger: 5, lo: 0, hi: z * 2) == 0,
+                  "R TRACK MOVE: a view too small for two edge zones must not auto-scroll")
+        }
+
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()
         s.togglePlay()

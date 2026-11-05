@@ -326,6 +326,12 @@ struct TracksAreaView: View {
                 // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
             }
+            // Dragging a track to the top / bottom edge scrolls the tracks (edge auto-scroll).
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight) }
+                    .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
+            })
             // Library drops on the headers (Model/HeaderDrop.swift): a sound asks Sample to
             // Keyboard / Add to BreakBoss / Cancel at the drop point; an instrument makes a new track.
             .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
@@ -378,6 +384,22 @@ struct TracksAreaView: View {
             if session.automationView { top += CGFloat(automationLaneHeight) + 2 }
         }
         return nil
+    }
+
+    /// The Tracks area as a place to drag a track in: where it is on screen and how to scroll it.
+    private func registerReorderHost(_ frame: CGRect, height: CGFloat) {
+        let box = session.trackReorder
+        if let h = box.verticalHost, h.frame() == frame { return }
+        let s = session, ruler = rulerHeight
+        box.verticalHost = ReorderScrollHost(frame: { frame }, scrollBy: { [weak s] d in
+            guard let s else { return 0 }
+            // The same limits as a two-finger scroll (scrollTracks).
+            let extra = s.automationView ? automationLaneHeight + 2 : 0
+            let maxY = max(0, s.project.arrangeTracks.reduce(0) { $0 + $1.laneHeight + 2 + extra } - Double(height - ruler) + 40)
+            let old = s.scrollY
+            s.scrollY = min(max(0, old + d), maxY)
+            return s.scrollY - old
+        })
     }
 
     /// Up / down through the tracks (lanes and headers scroll together), never past the last one.

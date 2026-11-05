@@ -47,6 +47,8 @@ struct AltMixerView: View {
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
                             .scrollLockedToOneAxis()
+                            // Dragging a strip to the mixer's left / right edge scrolls it.
+                            .mixerReorderScrollHost(session.trackReorder)
                         }
                         .scrollHeldDuringTrackReorder(session.trackReorder)
                     }

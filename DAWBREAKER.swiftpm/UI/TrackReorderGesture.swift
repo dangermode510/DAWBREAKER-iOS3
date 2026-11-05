@@ -11,25 +11,83 @@ import UIKit
 
 enum ReorderAxis { case vertical, horizontal }
 
+/// Edge auto-scroll while a track is dragged: how fast the list scrolls (screen points a second,
+/// signed: negative = towards the top / left) when the finger is near or past an edge of the
+/// viewport `lo…hi`. Zero away from the edges. Pure; checked by the self-test (R TRACK MOVE).
+enum ReorderAutoScroll {
+    /// How close to an edge (pt) the scroll starts, and its top speed (pt / s) at the edge.
+    static let zone: Double = 64
+    static let maxSpeed: Double = 1100
+
+    static func speed(finger: Double, lo: Double, hi: Double) -> Double {
+        guard hi - lo > zone * 2 else { return 0 }
+        if finger < lo + zone { return -maxSpeed * min(1, (lo + zone - finger) / zone) }
+        if finger > hi - zone { return maxSpeed * min(1, (finger - (hi - zone)) / zone) }
+        return 0
+    }
+}
+
+/// A scrolling view a track can be dragged in: where it is on screen (window points) and how to
+/// scroll its content by `d` content units (returns how far it really went, stopped at the ends).
+final class ReorderScrollHost {
+    var frame: () -> CGRect
+    var scrollBy: (Double) -> Double
+    init(frame: @escaping () -> CGRect, scrollBy: @escaping (Double) -> Double) {
+        self.frame = frame; self.scrollBy = scrollBy
+    }
+}
+
 /// The drag in progress. `active` changes only when a drag starts or ends (the mixer watches it
 /// to hold its scrolling still); the rows watch `motion`, which changes as the finger moves, so a
-/// drag redraws only them.
+/// drag redraws only them. Near the top / bottom of the Tracks area (or the mixer's left / right
+/// edge) the list scrolls by itself and the dragged track stays under the finger.
 final class TrackReorderBox: ObservableObject {
     @Published private(set) var active = false
     let motion = TrackReorderMotion()
+    /// The Tracks area (vertical drags) and the mixer (horizontal drags) register themselves.
+    var verticalHost: ReorderScrollHost? = nil
+    var horizontalHost: ReorderScrollHost? = nil
     private var plan: TrackReorderPlan? = nil
-    private var delta: Double = 0
+    /// Finger travel (content units), and how far the list has auto-scrolled since the drag began.
+    private var travel: Double = 0
+    private var scrolled: Double = 0
+    private var finger: CGPoint = .zero
+    private var scale: CGFloat = 1
+    private var link: CADisplayLink? = nil
+    private var lastTick: CFTimeInterval = 0
+    private var delta: Double { travel + scrolled }
 
-    func begin(_ plan: TrackReorderPlan, axis: ReorderAxis) {
+    func begin(_ plan: TrackReorderPlan, axis: ReorderAxis, scale: CGFloat = 1) {
         self.plan = plan
-        delta = 0
+        travel = 0; scrolled = 0; self.scale = scale
         motion.set(plan.offsets(0), moving: Set(plan.units[plan.movingIndex].ids), axis: axis)
         active = true
+        let l = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick(_:)))
+        l.add(to: .main, forMode: .common)
+        link = l
+        lastTick = 0
     }
 
-    func move(_ delta: Double) {
+    /// The finger moved: `travel` in content units, `finger` in window points.
+    func move(travel: Double, finger: CGPoint) {
         guard let plan else { return }
-        self.delta = delta
+        self.travel = travel
+        self.finger = finger
+        motion.set(plan.offsets(delta), moving: motion.moving, axis: motion.axis)
+    }
+
+    fileprivate func tick(_ l: CADisplayLink) {
+        guard let plan, let host = motion.axis == .vertical ? verticalHost : horizontalHost else { return }
+        let dt = lastTick == 0 ? 0 : min(0.05, l.timestamp - lastTick)
+        lastTick = l.timestamp
+        let f = host.frame()
+        let v = motion.axis == .vertical
+            ? ReorderAutoScroll.speed(finger: Double(finger.y), lo: Double(f.minY), hi: Double(f.maxY))
+            : ReorderAutoScroll.speed(finger: Double(finger.x), lo: Double(f.minX), hi: Double(f.maxX))
+        guard v != 0, dt > 0 else { return }
+        let went = host.scrollBy(v * dt / Double(max(scale, 0.0001)))
+        guard went != 0 else { return }
+        scrolled += went
         motion.set(plan.offsets(delta), moving: motion.moving, axis: motion.axis)
     }
 
@@ -42,9 +100,17 @@ final class TrackReorderBox: ObservableObject {
     }
 
     func cancel() {
-        plan = nil; delta = 0
+        link?.invalidate(); link = nil
+        plan = nil; travel = 0; scrolled = 0
         motion.set([:], moving: [], axis: motion.axis)
         if active { active = false }
+    }
+
+    /// CADisplayLink keeps its target strongly; this keeps the box out of that cycle.
+    private final class LinkTarget: NSObject {
+        weak var box: TrackReorderBox?
+        init(_ box: TrackReorderBox) { self.box = box }
+        @objc func tick(_ l: CADisplayLink) { if let box { box.tick(l) } else { l.invalidate() } }
     }
 }
 
@@ -104,10 +170,10 @@ private struct TrackReorderHandle: ViewModifier {
                         guard let plan = TrackReorderPlan(rows: rows(), moving: trackID) else { return }
                         started = true
                         DAWMenuHold.suppressed = true          // no track menu while dragging
-                        session.trackReorder.begin(plan, axis: axis)
+                        session.trackReorder.begin(plan, axis: axis, scale: scale)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
-                    session.trackReorder.move(Double(t / max(scale, 0.0001)))
+                    session.trackReorder.move(travel: Double(t / max(scale, 0.0001)), finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
             // A touch taken away (a sheet, a second finger's scroll) never sends its end.
@@ -132,7 +198,59 @@ private struct HoldScrollDuringReorder: ViewModifier {
     func body(content: Content) -> some View { content.scrollDisabled(box.active) }
 }
 
+/// Finds the mixer's UIScrollView (SwiftUI's) and offers it for edge auto-scroll. Zero size,
+/// takes no touches, draws nothing.
+private struct MixerReorderScrollProbe: UIViewRepresentable {
+    let box: TrackReorderBox
+    /// Content units per screen point inverse: the mixer's drawing scale.
+    let scale: CGFloat
+
+    func makeUIView(context: Context) -> Probe {
+        let p = Probe(); p.isUserInteractionEnabled = false; p.box = box; p.scale = scale; return p
+    }
+    func updateUIView(_ p: Probe, context: Context) { p.box = box; p.scale = scale }
+
+    final class Probe: UIView {
+        weak var box: TrackReorderBox?
+        var scale: CGFloat = 1
+        private var owned: ReorderScrollHost?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard let box else { return }
+            guard window != nil else {
+                if let owned, box.horizontalHost === owned { box.horizontalHost = nil }
+                owned = nil
+                return
+            }
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let scroll = v as? UIScrollView else { return }
+            let h = ReorderScrollHost(frame: { [weak scroll] in
+                guard let scroll else { return .zero }
+                return scroll.convert(scroll.bounds, to: nil)
+            }, scrollBy: { [weak scroll, weak self] d in
+                guard let scroll, let self else { return 0 }
+                let inset = scroll.adjustedContentInset
+                let lo = -inset.left, hi = max(lo, scroll.contentSize.width - scroll.bounds.width + inset.right)
+                let old = scroll.contentOffset.x
+                let new = min(max(old + CGFloat(d) * self.scale, lo), hi)
+                guard new != old else { return 0 }
+                scroll.contentOffset.x = new
+                return Double((new - old) / max(self.scale, 0.0001))
+            })
+            owned = h
+            box.horizontalHost = h
+        }
+    }
+}
+
 extension View {
+    /// Put inside the mixer's scroll content: dragging a strip to the left / right edge scrolls.
+    func mixerReorderScrollHost(_ box: TrackReorderBox, scale: CGFloat = 1) -> some View {
+        background(MixerReorderScrollProbe(box: box, scale: scale).frame(width: 0, height: 0).allowsHitTesting(false))
+    }
+
     func scrollHeldDuringTrackReorder(_ box: TrackReorderBox) -> some View { modifier(HoldScrollDuringReorder(box: box)) }
 
     /// This view slides with a track drag (all of a track's rows use the same id).
