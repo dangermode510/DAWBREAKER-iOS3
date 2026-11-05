@@ -17,7 +17,9 @@ import UIKit
 //   • Fine adjust: drag slowly and the knob moves at a quarter of the rate, so a value can be
 //     set exactly; speed up again and it goes back to full rate.
 //   • Double-tap: the default value (or the knob's own double-tap action).
-//   • A 3 pt dead zone, so a tap never nudges the value.
+//   • Weight (`weighted`): every knob has Console E's / Red Clip's heavy, damped drag: a 6 pt
+//     break-away before it moves, at least 450 pt of drag for a full sweep, a fifth of the rate
+//     when the finger creeps.
 //   • The finger is read on the SCREEN, not in the knob's own space, so a knob whose art turns
 //     with its value, or a mixer strip that scrolls under the finger, can never flip the
 //     direction (Tyrone, 2026-11-05: "pulling down goes up and pulling up goes down and then
@@ -44,12 +46,23 @@ struct KnobTurn {
     /// Pointer angle (degrees clockwise from straight up) for a 0…1 value.
     static func angle(_ normalized: Double) -> Double { startDegrees + min(max(normalized, 0), 1) * sweepDegrees }
 
-    /// Points of vertical drag for the whole range at full rate.
+    /// Points of vertical drag for the whole range at full rate (before `weighted`).
     static let standardTravel = 200.0
-    /// Movement before a touch counts as a turn (so taps never move the knob).
-    static let slack: CGFloat = 3
-    /// Fine adjust: the rate when the finger moves slowly.
-    static let fineGain = 0.25
+    /// Movement before a touch counts as a turn: a real pot's static friction, so a resting or
+    /// tapping finger never nudges it (Console E's break-away, 6 pt).
+    static let slack: CGFloat = 6
+    /// Fine adjust: the rate when the finger moves slowly (Console E: 0.12 of 0.6 °/pt).
+    static let fineGain = 0.2
+
+    /// The weight every knob turns with (Tyrone, 2026-11-05: "i want the knobs to behave the same
+    /// way they do in console e and redclip ... i want every single knob on this app to have a
+    /// little more drag"). A full sweep takes at least `heavyTravel` points at full rate, Console
+    /// E's own knobs' rate (0.6 °/pt over 270°), and never less than 1.5 × the knob's own travel;
+    /// knobs already that heavy (Red Clip's 900) keep theirs.
+    static let heavyTravel = 450.0
+    static func weighted(_ travel: Double) -> Double {
+        travel >= heavyTravel ? travel : max(travel * 1.5, min(travel * 2.25, heavyTravel))
+    }
     /// Finger speeds (points per second) between which the rate goes from fine to full.
     static let slowSpeed = 40.0
     static let fastSpeed = 160.0
@@ -286,7 +299,8 @@ struct KnobTurnModifier: ViewModifier {
                     // keep still from touch-down (a trackpad click-drag could otherwise start the
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
-                    turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter, travel: travel, sweep: sweep, time: g.time)
+                    turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
+                                    travel: KnobTurn.weighted(travel), sweep: sweep, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false

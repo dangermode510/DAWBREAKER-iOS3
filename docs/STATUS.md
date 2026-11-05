@@ -94,6 +94,18 @@ User: "please make sure all knobs line up properly and check the knob code to ma
   - **Run here:** `tools/flex/check.sh` (new) compiles the app's detector, stretch engine, Follow Tempo map, render cache and FlexSelfTest with Swift 6.0.3 on Linux: 23 passed, 0 failed. A 30 s stereo clip stretched in 0.55 s (Polyphonic), 0.17 s (Monophonic), 0.10 s (Slice) on this machine with the plain Swift FFT; the iPad uses Accelerate's. The session tests, the engine hookup and the SwiftUI menu were not compiled here (no Xcode); the modified files were syntax-checked.
 - Manual checks on the iPad (also in Settings' manual list): Follow Tempo on a drum loop, change the BPM while playing (after the FOLLOW TEMPO bar fills, hits stay on the grid, pitch unchanged); each Stretch Mode at 70 % and 140 %; Detect Transients / Slice at Transients / Slice to Grid / Quantize / Clear and undo; the Stretch key or ⌥-drag of an audio edge; a bounce right after a tempo change; the menu lines up with no overlap in both shells.
 
+## Every knob turns with Console E's and Red Clip's weight (2026-11-05, Tyrone)
+
+- Tyrone: "i want the knobs to behave the same way they do in console e and redclip.. the knob behavior in those apps are great and they have a nice drag to them, i want every single knob on this app to have a little more drag to them".
+- What those apps do: Console E's own knobs need about 6 pt of movement to break free (like a real pot's static friction), then turn 0.6 °/pt when moving and 0.12 °/pt when creeping (a full sweep in ~450 pt). Red Clip's knobs take 900 pt for a full sweep.
+- **The shared knob engine now has that weight (`UI/KnobTurn.swift`), so every knob in the app gets it** (mixers, Fader window, inspector, 500-series faces, stock plug-in faces, PRISM EQ, gear):
+  - **6 pt break-away** (was 3): a resting or tapping finger never nudges a knob.
+  - **Heavier travel** (`KnobTurn.weighted`): a full sweep takes at least 450 pt of drag at full speed (Console E's rate; the app's knobs were 200 pt) and never less than 1.5 × a knob's own travel (BreakBoss's 400 pt knobs are now 600, stepped selectors 1.5 to 2.25 × heavier). Red Clip's 900 pt stays as it is.
+  - **Finer when creeping:** a slow drag moves at a fifth of the rate (was a quarter), like Console E's 0.12 of 0.6 °/pt, so exact values are easy.
+- Circular Knob Drag still follows the finger round the knob (only the break-away changed there). Console E's own plug-in window face keeps its own knob code, which this matches.
+- Self-tests R KNOB updated for the 6 pt break-away and fine rate, plus the weights.
+- Not checked on an iPad yet (no Xcode here).
+
 ## Knobs on the trackpad and mouse: no reversing (2026-11-05, Tyrone)
 
 - Tyrone: "make sure the knob tracking works with the touchpad too, make sure using touchpad doesnt have any reversing".

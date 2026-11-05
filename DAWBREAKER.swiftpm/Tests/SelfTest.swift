@@ -1357,23 +1357,23 @@ enum SelfTest {
             check(tap.move(to: CGPoint(x: 1, y: -2), time: at(0.05)) == nil && !tap.turning && tap.value == 0.3,
                   "R KNOB: a touch inside the 3 pt dead zone is a tap and never moves the knob")
             var fast = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
-            _ = fast.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
-            for i in 1...10 { _ = fast.move(to: CGPoint(x: 0, y: -4 - 10 * CGFloat(i)), time: at(0.01 + 0.02 * Double(i))) }
+            _ = fast.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
+            for i in 1...10 { _ = fast.move(to: CGPoint(x: 0, y: -7 - 10 * CGFloat(i)), time: at(0.01 + 0.02 * Double(i))) }
             check(fast.turning && abs(fast.value - 0.5) < 1e-6 && !fast.fine,
                   "R KNOB: a normal vertical drag of half the travel must turn the knob half way")
             var slow = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
-            _ = slow.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
-            for i in 1...100 { _ = slow.move(to: CGPoint(x: 0, y: -4 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
-            check(slow.fine && slow.value > 0.1 && slow.value < 0.15,
-                  "R KNOB: a slow drag must be fine adjustment (about a quarter of the rate)")
+            _ = slow.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
+            for i in 1...100 { _ = slow.move(to: CGPoint(x: 0, y: -7 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
+            check(slow.fine && slow.value > 0.08 && slow.value < 0.13,
+                  "R KNOB: a slow drag must be fine adjustment (about a fifth of the rate)")
             var right = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
-            _ = right.move(to: CGPoint(x: 4, y: 0), time: at(0.01))
-            _ = right.move(to: CGPoint(x: 54, y: 0), time: at(0.06))
+            _ = right.move(to: CGPoint(x: 7, y: 0), time: at(0.01))
+            _ = right.move(to: CGPoint(x: 57, y: 0), time: at(0.06))
             check(right.value > 0.5, "R KNOB: dragging right must turn the knob up")
             func circle(_ deg: Double) -> CGPoint { CGPoint(x: 50 * sin(deg * .pi / 180), y: -50 * cos(deg * .pi / 180)) }
             var turnRound = KnobTurn(value: 0.5, at: circle(0), center: .zero, mode: .circular, time: t0)
             for i in 1...18 { _ = turnRound.move(to: circle(Double(i) * 5), time: at(0.01 * Double(i))) }
-            check(abs(turnRound.value - (0.5 + 85.0 / 270)) < 1e-6,
+            check(abs(turnRound.value - (0.5 + 80.0 / 270)) < 1e-6,
                   "R KNOB: a circular drag must follow the finger's angle round the knob")
             var clamp = KnobTurn(value: 0.9, at: circle(0), center: .zero, mode: .circular, time: t0)
             for i in 1...36 { _ = clamp.move(to: circle(Double(i) * 5), time: at(0.01 * Double(i))) }
@@ -1409,11 +1409,11 @@ enum SelfTest {
             check(zip(downs, downs.dropFirst()).allSatisfy { $1 <= $0 } && (downs.last ?? 1) < (ups.last ?? 0),
                   "R KNOB: dragging down must only ever turn the knob down")
             var carried = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
-            _ = carried.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
+            _ = carried.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
             let before = carried.value
             // The view is measured again mid-touch at a new place: the touch is carried over, no jump.
-            carried.rebase(origin: CGPoint(x: 500, y: 500), last: CGPoint(x: 500, y: 496), center: CGPoint(x: 500, y: 500))
-            check(carried.move(to: CGPoint(x: 500, y: 496), time: at(0.02)) == before,
+            carried.rebase(origin: CGPoint(x: 500, y: 500), last: CGPoint(x: 500, y: 493), center: CGPoint(x: 500, y: 500))
+            check(carried.turning && carried.move(to: CGPoint(x: 500, y: 493), time: at(0.02)) == before,
                   "R KNOB: measuring the knob again mid-turn must not move it")
             // Trackpad / mouse click-drag: the pointer arrives in uneven, coalesced jumps with sideways
             // wobble (pointer acceleration). Up must still only ever turn up, down only down.
@@ -1436,6 +1436,12 @@ enum SelfTest {
             let faceKnobs = (Array(ApprovedFaces.all.values) + Array(ApprovedFaces.series500.values)).flatMap { $0.knobs }
             check(faceKnobs.allSatisfy { FaceTagPlacement.top[$0.id.rawValue] != nil },
                   "R KNOB: every face knob's value tag has a measured place below its printed name (run tools/face_tags.py)")
+            check(KnobTurn.weighted(200) == 450 && KnobTurn.weighted(220) == 450 && KnobTurn.weighted(400) == 600
+                  && KnobTurn.weighted(900) == 900 && KnobTurn.weighted(96) == 216 && KnobTurn.slack == 6,
+                  "R KNOB: every knob turns with Console E's / Red Clip's weight (450 pt sweep at least, 1.5x more drag, 6 pt break-away)")
+            var tiny = KnobTurn(value: 0.4, at: .zero, center: .zero, mode: .vertical, time: t0)
+            check(tiny.move(to: CGPoint(x: 0, y: -5), time: at(0.05)) == nil && tiny.value == 0.4,
+                  "R KNOB: a 5 pt nudge stays inside the break-away and never moves the knob")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
