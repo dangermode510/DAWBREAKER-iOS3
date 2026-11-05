@@ -605,6 +605,22 @@ struct MixerStripMenu: View {
                     }
                 }
             }
+            // Whole stacks (Model/TrackStackPatches.swift) come in as a new stack below this strip.
+            let stacks = session.savedStackPatches
+            if !stacks.isEmpty {
+                Divider()
+                Menu("Track Stacks") {
+                    ForEach(stacks, id: \.name) { patch in
+                        Button(patch.name) { session.loadStackPatch(patch, below: channelID) }
+                    }
+                    Divider()
+                    Menu("Delete Track Stack Patch") {
+                        ForEach(stacks, id: \.name) { patch in
+                            Button(patch.name, role: .destructive) { session.deleteStackPatch(patch) }
+                        }
+                    }
+                }
+            }
         }
         Divider()
         if t?.hasActiveEffectPlugins == false && (t?.effectPluginCount ?? 0) > 0 {
@@ -642,9 +658,13 @@ private struct MixerStripPrompts: ViewModifier {
             }
             .alert("Save patch", isPresented: Binding(get: { prompt == .savePatch }, set: { if !$0 { prompt = nil } })) {
                 TextField("Patch name", text: $text)
-                Button("Save") { session.saveChannelPatch(channelID, name: text); prompt = nil }
+                Button("Save") { session.savePatch(channelID, name: text); prompt = nil }
                 Button("Cancel", role: .cancel) { prompt = nil }
-            } message: { Text("Saves this strip's instrument, MIDI FX, Audio FX and console settings.") }
+            } message: {
+                Text(session.project.track(channelID)?.isStackMain == true
+                     ? "Saves the whole stack as one track stack patch: the main and every subtrack with their instruments, MIDI FX, Audio FX, Efx Rack, console, sends, auxes and routing."
+                     : "Saves this strip's instrument, MIDI FX, Audio FX and console settings.")
+            }
             .alert("Delete \(name)?", isPresented: Binding(get: { prompt == .delete }, set: { if !$0 { prompt = nil } })) {
                 Button("Delete", role: .destructive) { session.deleteChannel(channelID); prompt = nil }
                 Button("Cancel", role: .cancel) { prompt = nil }

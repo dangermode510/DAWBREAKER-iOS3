@@ -79,9 +79,7 @@ struct TracksAreaView: View {
             Button("Save") { if let ids = session.savePatchTracksRequest { session.saveTrackPatches(ids, name: patchNameText) }; session.savePatchTracksRequest = nil }
             Button("Cancel", role: .cancel) { session.savePatchTracksRequest = nil }
         } message: {
-            Text((session.savePatchTracksRequest?.count ?? 0) > 1
-                 ? "Saves one patch for each selected track (name – track): instrument, MIDI FX, Audio FX and console settings."
-                 : "Saves this track's instrument, MIDI FX, Audio FX and console settings.")
+            Text(savePatchMessage(session.savePatchTracksRequest ?? []))
         }
         .onChange(of: session.savePatchTracksRequest) { ids in patchNameText = ids?.first.flatMap { session.project.track($0)?.name } ?? "" }
         .alert("Region name", isPresented: $showRename) {
@@ -638,5 +636,20 @@ private struct HeaderWidthToggle: View {
         .accessibilityLabel(session.headerExpanded ? "Narrow the track headers" : "Widen the track headers")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { withAnimation(.easeOut(duration: 0.18)) { session.toggleHeaderWidth() } }
+    }
+}
+
+extension TracksAreaView {
+    /// The Save Patch box's line: a stack main saves its whole stack (Model/TrackStackPatches.swift).
+    func savePatchMessage(_ ids: [UUID]) -> String {
+        let stacks = ids.filter { session.project.track($0)?.isStackMain == true }.count
+        if ids.count > 1 {
+            return stacks > 0
+                ? "Saves one patch for each selected track (name – track). A stack saves as one track stack patch: main, subtracks, instruments, plug-ins, sends, auxes and routing."
+                : "Saves one patch for each selected track (name – track): instrument, MIDI FX, Audio FX and console settings."
+        }
+        return stacks > 0
+            ? "Saves the whole stack as one track stack patch: the main and every subtrack with their instruments, MIDI FX, Audio FX, Efx Rack, console, sends, auxes and routing."
+            : "Saves this track's instrument, MIDI FX, Audio FX and console settings."
     }
 }

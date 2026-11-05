@@ -134,7 +134,7 @@ struct TrackMenu: View {
         Divider()
         Button { session.showPatches(for: track.id) } label: { Label("Show Patches", systemImage: "square.grid.2x2") }
         Button { session.savePatchTracksRequest = ids } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
-            .disabled(!ids.contains { session.project.track($0)?.canHostPlugins == true })
+            .disabled(!ids.contains { session.project.track($0).map { $0.canHostPlugins || $0.isStackMain } == true })
         Divider()
         // DAWBREAKER's own track items (kept from the earlier menu).
         Menu {

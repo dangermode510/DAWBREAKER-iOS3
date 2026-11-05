@@ -115,6 +115,7 @@ enum SelfTest {
         "Option-drag a region: the original stays, a dashed copy follows on the snap and lands there; Option-drag a note up / sideways: a copy lands on that pitch / beat",
         "Shift-tap regions and notes: each one goes in or out of the selection; Shift-drag on empty space adds to it; move / copy / delete act on all of them",
         "Track menu › Show Patches: the Library opens on Your Patches; tap one to load it onto every selected track; Save Patch with several tracks saves one each",
+        "Make a Summing Stack of two instrument tracks with plug-ins and a send to SEND 1; Track menu on SUM n › Save Patch: Library › Track Stack Patches lists it; tap it: a new SUM stack appears below the selection with the same instruments, plug-ins (same settings), send levels and sound; Undo removes it in one step",
         "Library › Sample Folders: drag a kick onto the track headers; a box opens at the finger with Sample to Keyboard / Add to BreakBoss / Cancel; Cancel and tapping outside do nothing",
         "Sample to Keyboard: a new green track appears with QUICK SAMPLER in its Instrument slot; open the Play Surface, go down to C1: C1 plays the kick at its own pitch, C2 an octave up",
         "Add to BreakBoss: the pad grid lights the pad the name suggests (kick → KICK); tap it: the sound loads on that pad of the BreakBoss track (a new BREAKBOSS track when the song has none)",
@@ -420,6 +421,7 @@ enum SelfTest {
         audioEditorRegressions(check)
         channelStripRegressions(check)
         trackStackRegressions(check)
+        stackPatchRegressions(check)
         trackRoutingRegressions(check)
         quickSamplerRegressions(check)
         audioTakesChordsRegressions(check)

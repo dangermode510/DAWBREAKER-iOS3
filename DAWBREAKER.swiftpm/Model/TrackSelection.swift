@@ -177,25 +177,33 @@ extension Session {
         if gone.count > 1 { flash("DELETED \(gone.count) TRACKS") }
     }
 
-    /// Save Patch from the track menu: one track saves its channel strip under the name; several
-    /// save one patch each, NAME – TRACK.
+    /// Save Patch from the track menu: one track saves its channel strip under the name, a stack
+    /// main saves the whole stack as one track stack patch (Model/TrackStackPatches.swift);
+    /// several save one patch each, NAME – TRACK (a subtrack inside a picked stack goes with
+    /// its stack, not on its own).
     func saveTrackPatches(_ ids: [UUID], name: String) {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, !ids.isEmpty else { return }
-        if ids.count == 1 { saveChannelPatch(ids[0], name: n); return }
+        if ids.count == 1 { savePatch(ids[0], name: n); return }
+        let picked = Set(ids)
+        var saved = 0
         for id in ids {
-            guard let t = project.track(id), t.canHostPlugins else { continue }
-            saveChannelPatch(id, name: "\(n) – \(t.name)")
+            guard let t = project.track(id) else { continue }
+            if project.stackAncestorIDs(of: id).contains(where: { picked.contains($0) && project.track($0)?.isStackMain == true }) { continue }
+            if t.isStackMain { saveStackPatch(id, name: "\(n) – \(t.name)"); saved += 1 }
+            else if t.canHostPlugins { saveChannelPatch(id, name: "\(n) – \(t.name)"); saved += 1 }
         }
-        flash("SAVED \(ids.count) PATCHES")
+        flash("SAVED \(saved) PATCHES")
     }
 
-    /// Show Patches: the Library opens on your saved patches for the track's kind (instrument
-    /// patches for a software instrument track, audio patches otherwise); tapping one there
-    /// loads it onto every selected track.
+    /// Show Patches: the Library opens on your saved patches for the track's kind (track stack
+    /// patches for a stack main, instrument patches for a software instrument track, audio
+    /// patches otherwise); tapping one there loads it onto every selected track (a track stack
+    /// patch comes in as a new stack below the selection).
     func showPatches(for id: UUID) {
-        let instrument = project.track(id)?.kind == .midi
-        browserRequestedPage = instrument ? "Your Instrument Patches" : "Your Audio Patches"
+        let t = project.track(id)
+        browserRequestedPage = t?.isStackMain == true ? "Your Track Stack Patches"
+            : t?.kind == .midi ? "Your Instrument Patches" : "Your Audio Patches"
         browserOpen = true
     }
 

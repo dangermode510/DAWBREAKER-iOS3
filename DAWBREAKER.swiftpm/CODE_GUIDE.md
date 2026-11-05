@@ -99,6 +99,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/AutomationFollow.swift` | Move Track Automation with Regions (Never / Always / Ask). |
 | `Model/TrackSelection.swift` | Several tracks at once: Shift-tap ranges / removal on track headers, and the track menu's items acting on every selected track (rename, colour, icon, duplicate, delete, Save Patch, Show Patches). |
 | `Model/TrackStacks.swift` | Folder Stacks and Summing Stacks: the stack fields' rules (`normalizeStacks`), what the Tracks area shows (`arrangeTracks`), the engine's routing table and mute / solo through stacks, create / flatten / collapse. |
+| `Model/TrackStackPatches.swift` | Track stack patches: a whole Folder / Summing Stack (main, subtracks, instruments, MIDI FX, Audio FX, console, sends, the auxes it uses, routing inside it) saved as one `.dbstack` and loaded back from the Library as a new stack with fresh IDs; Save Patch on a stack main uses it. `SavedStackPatchesView` (UI/EffectBrowserView.swift) is its Library page. |
 | `Model/TrackRouting.swift`, `UI/TrackRoutingMenu.swift` | The Fader window's routing menu (Logic's channel strip Options): Output (Stereo Output / Bus n / none), Pan Options (Balance / Stereo Pan), Sub Master Fader; the engine's routing table over tracks and auxes (`Project.signalRouting()`), loops broken. |
 | `Model/SelectionLinks.swift` | Select Regions on Track Selection, Select Track on Region Selection, the editor's track. |
 | `Tests/SettingsSelfTest.swift` | One self-test per setting that changes behaviour. |

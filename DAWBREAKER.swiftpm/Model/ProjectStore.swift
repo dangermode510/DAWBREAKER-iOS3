@@ -12,7 +12,7 @@ final class ProjectStore {
     let documents: URL
     let autosaveFolder: URL
     let chainsFolder: URL
-    /// Mixer strip menu › Save Patch: channel strip settings (.dbpatch).
+    /// Mixer strip menu › Save Patch: channel strip settings (.dbpatch) and whole track stacks (.dbstack).
     let patchesFolder: URL
     /// Imported audio lives here, one file per AudioClip (copied in on import).
     let audioFolder: URL
@@ -182,6 +182,28 @@ final class ProjectStore {
 
     func deletePatch(named name: String) {
         try? FileManager.default.removeItem(at: patchURL(name))
+    }
+
+    // MARK: Track stack patches (a whole Folder / Summing Stack, .dbstack)
+
+    private func stackPatchURL(_ name: String) -> URL {
+        patchURL(name).deletingPathExtension().appendingPathExtension("dbstack")
+    }
+
+    func saveStackPatch(_ patch: TrackStackPatch) throws {
+        try write(patch, to: stackPatchURL(patch.name))
+    }
+
+    func listStackPatches() -> [TrackStackPatch] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: patchesFolder, includingPropertiesForKeys: nil)) ?? []
+        return items.filter { $0.pathExtension == "dbstack" }.compactMap { url in
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return try? ProjectStore.decoder.decode(TrackStackPatch.self, from: data)
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    func deleteStackPatch(named name: String) {
+        try? FileManager.default.removeItem(at: stackPatchURL(name))
     }
 
     // MARK: Helpers

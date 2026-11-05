@@ -289,12 +289,13 @@ struct BrowserPanel: View {
         case pluginPresets = "Plug-in Presets", patterns = "Patterns"
         case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
         case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
-        case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", favorites = "Favorites"
+        case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", yourStackPatches = "Your Track Stack Patches", favorites = "Favorites"
         var id: String { rawValue }
         var icon: String {
             switch self {
             case .instrumentPatches, .yourInstrumentPatches: return "pianokeys"
             case .audioPatches, .yourAudioPatches: return "waveform"
+            case .yourStackPatches: return "square.stack.3d.up"
             case .loops: return "repeat"
             case .samples, .sampleFolders: return "folder"
             case .pluginPresets: return "slider.horizontal.3"
@@ -386,6 +387,7 @@ struct BrowserPanel: View {
                             altRow("Loops", icon: "repeat", page: .loops)
                             altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
                             altRow("Audio Patches", icon: "waveform", page: .yourAudioPatches)
+                            altRow("Track Stack Patches", icon: "square.stack.3d.up", page: .yourStackPatches)
                             altRow("Favorites", icon: "star", page: .favorites, last: true)
                         }
                         altSection("INTERNAL", open: $internalOpen)
@@ -545,7 +547,7 @@ struct BrowserPanel: View {
                 sectionHeader("AUDIO UNITS ON THIS IPAD")
                 row(.auInstruments); row(.auMidiEffects); row(.auAudioEffects)
                 sectionHeader("YOUR SOUNDS")
-                row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.favorites)
+                row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.yourStackPatches); row(.favorites)
                 Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
             }
         }
@@ -577,6 +579,8 @@ struct BrowserPanel: View {
             SampleFoldersView()
         } else if p == .yourInstrumentPatches || p == .yourAudioPatches {
             SavedPatchesView(instrument: p == .yourInstrumentPatches)
+        } else if p == .yourStackPatches {
+            SavedStackPatchesView()
         } else if p == .auInstruments || p == .auMidiEffects || p == .auAudioEffects, let kind = p.kind {
             AUv3FolderView(kind: kind, registry: registry)
         } else if let kind = p.kind {
@@ -667,5 +671,62 @@ struct SavedPatchesView: View {
         if fx > 0 { parts.append("\(fx) Audio FX") }
         if midi > 0 { parts.append("\(midi) MIDI FX") }
         return parts.isEmpty ? "Channel settings" : parts.joined(separator: " · ")
+    }
+}
+
+// MARK: - Your track stack patches (Model/TrackStackPatches.swift)
+
+/// Whole Folder / Summing Stacks saved with Save Patch on a stack's main. Tap one to bring the
+/// stack in (main, subtracks, instruments, plug-ins, sends, auxes, routing) below the selected
+/// track; hold for Load / Delete.
+struct SavedStackPatchesView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let patches = session.savedStackPatches
+        let below = session.selectedTrackList.last.flatMap { session.project.track($0) }
+        VStack(alignment: .leading, spacing: 0) {
+            Text(below.map { "Tap to add the stack below \($0.name)" } ?? "Tap to add the stack at the bottom")
+                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
+            if patches.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "square.stack.3d.up").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
+                    Text("No saved track stack patches yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                    Text("Select a Folder or Summing Stack's main, then Track menu › Save Patch (or its mixer strip's menu › Save Patch)")
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(patches, id: \.name) { patch in
+                            Button { session.loadStackPatch(patch) } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: patch.kind == .folder ? "folder" : "sum").font(.system(size: 13)).foregroundStyle(Hardware.amber).frame(width: 22)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                                        Text(patch.summary).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 14).frame(height: 48)
+                                .background(Hardware.panel)
+                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHint(patch.summary)
+                            .dawContextMenu {
+                                Button { session.loadStackPatch(patch) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+                                Button(role: .destructive) { session.deleteStackPatch(patch) } label: { Label("Delete Patch", systemImage: "trash") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
