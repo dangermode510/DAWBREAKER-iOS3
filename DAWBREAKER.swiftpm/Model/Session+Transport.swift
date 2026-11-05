@@ -1,0 +1,220 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+// MARK: - Session: transport, tempo, key, count-in, metronome and the cycle
+
+extension Session {
+    // MARK: Transport
+
+    /// Cycle range (the yellow bar on the ruler).
+    func setLoopRange(start: Double, end: Double, commit: Bool) {
+        let s = max(0, snapBeat(start)), e = max(s + beatsPerBar, snapBeat(end))
+        if commit {
+            edit("Cycle range") { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+        } else {
+            liveEdit { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+        }
+    }
+
+    func setCycle(toRegion id: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        edit("Cycle to region") { $0.transport.loopStartBeats = r.startBeats; $0.transport.loopEndBeats = r.endBeats; $0.transport.loopEnabled = true }
+        flash("CYCLE \(Int(r.startBeats / beatsPerBar) + 1) – \(Int(r.endBeats / beatsPerBar) + 1)")
+    }
+
+    var playheadBeats: Double { max(0, engine.publishedTransport.positionBeats) }
+
+    /// Play (Space). With Cycle on, playback always restarts from the cycle's first bar; with
+    /// Cycle off it resumes where it paused. A take's count-in position is left alone.
+    func play() {
+        engine.ensureRunning()
+        let tr = project.transport
+        let pos = engine.publishedTransport.positionBeats
+        _ = pos
+        // Cycle on: every restart begins at the first bar of the cycle. Cycle off: playback
+        // continues from wherever it was paused.
+        if tr.loopEnabled && !takeInProgress {
+            engine.post(.locate(beats: tr.loopStartBeats))
+        }
+        engine.post(.play)
+        noteTransport(true)
+    }
+
+    func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
+
+    func stop() {
+        engine.post(.stop)
+        noteTransport(false)
+        if takeInProgress { finishTake() }
+    }
+
+    /// Return / Enter (and the to-start keys), from any window: Cycle on = the playhead goes to
+    /// the first beat of the cycle, wherever the cycle sits in the arrangement; Cycle off = the
+    /// song start (1 1 1 1). Playing keeps playing from there.
+    func returnToStart() {
+        let beats = Session.returnTarget(project.transport)
+        if beats > 0 {
+            engine.post(.locate(beats: beats))
+        } else {
+            engine.post(.returnToStart)
+        }
+    }
+
+    /// Where Return puts the playhead, in beats.
+    static func returnTarget(_ t: TransportState) -> Double {
+        guard t.loopEnabled, t.loopEndBeats > t.loopStartBeats else { return 0 }
+        return max(0, t.loopStartBeats)
+    }
+
+    /// Space / the Play key: play, or pause if playing. Decided from what this session last
+    /// told the engine (for half a second), then from the engine itself — never from the
+    /// screen's display clock, which updates only 10× a second when idle and made quick
+    /// presses start playback again instead of pausing.
+    func togglePlay() {
+        // A stopped audio device (interruption, another app) restarts first; until it does,
+        // the last thing it reported can say "playing", and Space would only ever send Stop.
+        if !engine.isDeviceRunning {
+            engine.ensureRunning()
+            if !takeInProgress { play(); return }
+        }
+        if isTransportPlaying || takeInProgress { stop(); return }
+        play()
+    }
+
+    func togglePlay(isPlaying _: Bool) { togglePlay() }
+
+    var isTransportPlaying: Bool {
+        if let i = transportIntent, ProcessInfo.processInfo.systemUptime - i.at < 0.5 { return i.playing }
+        return engine.publishedTransport.playing
+    }
+
+    private func noteTransport(_ playing: Bool) { transportIntent = (playing, ProcessInfo.processInfo.systemUptime) }
+
+    func toggleLoop() {
+        edit(project.transport.loopEnabled ? "Cycle off" : "Cycle on") { $0.transport.loopEnabled.toggle() }
+        flash(project.transport.loopEnabled ? "CYCLE ON" : "CYCLE OFF")
+    }
+
+    /// Move the playhead by whole bars from where it is now (the last published position).
+    func nudge(bars: Int) {
+        let t = engine.publishedTransport
+        let beatsPerBar = Double(max(project.timeSignature.beatsPerBar, 1))
+        let currentBar = floor(t.positionBeats / beatsPerBar)
+        let target = max(0, (currentBar + Double(bars)) * beatsPerBar)
+        engine.post(.locate(beats: target))
+    }
+
+    // MARK: Count-in and metronome
+
+    /// COUNT IN: clicks before the take's first beat. Saved with the project
+    /// (Settings › Project › Recording › Count-in: None, 1–4 bars or 1/4 … 16/4); the COUNT IN
+    /// key turns it off and back on to the last length used.
+    var countIn: CountIn { project.settings.countIn }
+
+    var countInOn: Bool {
+        get { !countIn.isNone }
+        set { setCountIn(newValue ? lastCountIn : .none) }
+    }
+
+    func setCountIn(_ c: CountIn) {
+        if !c.isNone { lastCountIn = c }
+        updateSettings { $0.countIn = c }
+    }
+
+    func toggleMetronome() {
+        metronomeOn.toggle()
+        engine.setMetronome(metronomeOn)
+        flash(metronomeOn ? "METRONOME ON" : "METRONOME OFF")
+    }
+
+    // MARK: Tempo (TAP) and key
+
+    /// The whole-app key: root, scale and Scale Lock (LCD, piano roll, Play Surface).
+    /// Map to Whites / Reject Out are Scale Lock's options: switching one on switches Scale
+    /// Lock on too, so the box never shows an option ticked that is doing nothing.
+    func setKey(root: Int? = nil, scaleID: String? = nil, scaleLock: Bool? = nil,
+                mapToWhites: Bool? = nil, rejectOut: Bool? = nil) {
+        edit("Key") { p in
+            if let root { p.key.root = max(0, min(11, root)) }
+            if let scaleID { p.key.scaleID = scaleID; p.key.minor = scaleID.contains("minor") }
+            if let scaleLock { p.key.scaleLock = scaleLock }
+            if let mapToWhites { p.key.mapToWhites = mapToWhites; if mapToWhites { p.key.scaleLock = true } }
+            if let rejectOut { p.key.rejectOut = rejectOut; if rejectOut { p.key.scaleLock = true } }
+        }
+        if let mapToWhites { showReadout(nil, "Map to Whites", mapToWhites ? "ON" : "OFF") }
+        else if let rejectOut { showReadout(nil, "Reject Out", rejectOut ? "ON" : "OFF") }
+        else if let scaleLock, root == nil, scaleID == nil { showReadout(nil, "Scale Lock", scaleLock ? "ON" : "OFF") }
+        else { showReadout(nil, "Key", project.key.label) }
+    }
+
+    static let tempoRange: ClosedRange<Double> = 20...400
+
+    /// `announce: false` keeps the control bar's display as it is (the Tap to Tempo pop-up shows
+    /// the number itself and hangs from the display, so the display must not blank under it).
+    func setTempo(_ tempo: Double, announce: Bool = true) {
+        let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+        edit("Tempo") { $0.tempo = t }
+        if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
+    }
+
+    /// "97.3 BPM", or "120 BPM" when there is no decimal (as the top bar shows it).
+    static func tempoText(_ t: Double) -> String {
+        (t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t)) + " BPM"
+    }
+
+    /// The tempo slider while it moves: the engine follows at once (clicks, MIDI timing), one
+    /// undo step when it lets go (`commit`). Audio regions re-place on commit.
+    /// `announce: false` keeps the control bar's display as it is: the top bar's tempo slider
+    /// lives in that display and shows the number itself, so it must not be hidden mid-drag.
+    func setTempoLive(_ tempo: Double, commit: Bool, announce: Bool = true) {
+        let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
+        if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
+        if commit { edit("Tempo") { $0.tempo = t }; return }
+        liveEdit { $0.tempo = t }
+        let tr = project.transport
+        engine.post(.transportSettings(tempo: t, beatsPerBar: project.timeSignature.beatsPerBar, loopEnabled: tr.loopEnabled,
+                                       loopStartBeats: tr.loopStartBeats, loopEndBeats: tr.loopEndBeats))
+    }
+
+    @discardableResult
+    func tapTempo(at time: TimeInterval = ProcessInfo.processInfo.systemUptime, announce: Bool = true) -> Double? {
+        if let last = tapTimes.last, time - last > Self.tapResetGap { tapTimes.removeAll() }
+        tapTimes.append(time)
+        if tapTimes.count > 9 { tapTimes.removeFirst(tapTimes.count - 9) }
+        guard tapTimes.count >= 2 else { if announce { flash("TAP AGAIN…") }; return nil }
+        let intervals = zip(tapTimes.dropFirst(), tapTimes).map { $0 - $1 }
+        let bpm = 60 / (intervals.reduce(0, +) / Double(intervals.count))
+        setTempo(bpm, announce: announce)
+        return project.tempo
+    }
+
+    /// A pause longer than this (seconds) starts a new tap count.
+    static let tapResetGap: TimeInterval = 2
+
+    /// How many taps the current count holds (0 once a pause has started a new count).
+    func tapCount(at time: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Int {
+        guard let last = tapTimes.last, time - last <= Self.tapResetGap else { return 0 }
+        return tapTimes.count
+    }
+
+    /// Forget the taps (the pop-up closing), so the next visit starts a fresh count.
+    func resetTapTempo() { tapTimes.removeAll() }
+
+    /// A typed tempo: "128", "97.3" or "97,3"; nil when it isn't a number. Clamped to 20…400.
+    static func parseTempo(_ text: String) -> Double? {
+        let cleaned = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: "BPM", with: "", options: .caseInsensitive).trimmingCharacters(in: .whitespaces)
+        guard let v = Double(cleaned), v.isFinite else { return nil }
+        return min(max(v, tempoRange.lowerBound), tempoRange.upperBound)
+    }
+
+    func setKey(root: Int, minor: Bool) {
+        // Root and Major / Minor only: Scale Lock and its options stay as they were.
+        edit("Key") { p in p.key.root = max(0, min(11, root)); p.key.minor = minor; p.key.scaleID = nil }
+        showReadout(nil, "Key", project.key.label)
+    }
+}

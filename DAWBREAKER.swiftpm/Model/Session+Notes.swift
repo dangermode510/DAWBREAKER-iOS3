@@ -1,0 +1,278 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+// MARK: - Session: the piano roll's note edits (all through the edit funnel)
+
+extension Session {
+    // MARK: Notes in regions
+
+    /// The region the piano roll edits: the selected one on the selected track, else the one
+    /// under the playhead, else the track's first.
+    func editingRegion(for trackID: UUID, atBeat: Double) -> Region? {
+        guard let t = project.track(trackID) else { return nil }
+        if let id = selectedRegionID, let r = t.region(id), r.kind == .midi { return r }
+        if let r = t.regions.first(where: { $0.kind == .midi && atBeat >= $0.startBeats && atBeat < $0.endBeats }) { return r }
+        return t.sortedRegions.first { $0.kind == .midi }
+    }
+
+    func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
+        var note = note
+        if project.key.scaleLock { note.pitch = MusicScale.snap(note.pitch, mask: project.key.mask) }   // drawn notes land in key
+        edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
+        selectedNoteIDs = [note.id]
+    }
+
+    /// Continuous note edits (drag): the project updates live, the undo entry lands on commit.
+    func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, _ change: (inout [MidiNote]) -> Void) {
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project
+            copy.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            if copy != before {
+                history.push(before, label: "Edit notes")
+                self.commit(copy)
+            } else {
+                project = copy
+                structureVersion += 1
+            }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
+            structureVersion += 1
+        }
+    }
+
+    /// Continuous region edits (the Step Sequencer's SWING knob moves notes and the knob together):
+    /// live while dragging, one undo step on commit, like `updateNotes`.
+    func updateRegion(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit region", _ change: (inout Region) -> Void) {
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project
+            copy.update(trackID) { $0.update(region: regionID) { change(&$0) } }
+            if copy != before {
+                history.push(before, label: label)
+                self.commit(copy)
+            } else {
+                project = copy
+                structureVersion += 1
+            }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID) { $0.update(region: regionID) { change(&$0) } }
+            structureVersion += 1
+        }
+    }
+
+    /// Arrow keys in the piano roll: ±1 semitone, Shift = ±1 octave. With Scale Lock on, a
+    /// semitone step moves to the next note IN the key instead, so notes never leave the scale.
+    func transposeSelectedNotes(regionID: UUID, trackID: UUID, by semitones: Int) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { flash("SELECT NOTES TO TRANSPOSE"); return }
+        let lock = project.key.scaleLock, mask = project.key.mask
+        edit(abs(semitones) >= 12 ? "Transpose octave" : "Transpose") { p in
+            p.update(trackID) { t in
+                t.update(region: regionID) { r in
+                    for i in r.notes.indices where ids.contains(r.notes[i].id) {
+                        var pitch = r.notes[i].pitch + semitones
+                        if lock && abs(semitones) < 12 {
+                            // Walk to the next in-scale pitch in the arrow's direction.
+                            let dir = semitones > 0 ? 1 : -1
+                            pitch = r.notes[i].pitch + dir
+                            while !MusicScale.inScale(pitch, mask: mask) && pitch > 0 && pitch < 127 { pitch += dir }
+                        }
+                        r.notes[i].pitch = max(0, min(127, pitch))
+                    }
+                }
+            }
+        }
+        // Every transposed note plays at its new pitch (a chord is heard as a chord), as in Logic.
+        let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
+        let audition = NoteAudition()
+        audition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) }, on: { liveNoteOn($0, velocity: $1) }, off: { liveNoteOff($0) })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in audition.stop { self?.liveNoteOff($0) } }
+    }
+
+    func selectAllNotes(regionID: UUID, trackID: UUID) {
+        selectedNoteIDs = Set(project.track(trackID)?.region(regionID)?.notes.map(\.id) ?? [])
+    }
+
+    func deleteSelectedNotes(regionID: UUID, trackID: UUID) {
+        let ids = selectedNoteIDs
+        guard !ids.isEmpty else { return }
+        edit("Delete notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.removeAll { ids.contains($0.id) } } } }
+        selectedNoteIDs = []
+    }
+
+    func copySelectedNotes(regionID: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let picked = r.notes.filter { selectedNoteIDs.contains($0.id) }
+        guard let first = picked.map(\.startBeats).min() else { return }
+        noteClipboard = picked.map { var n = $0; n.startBeats -= first; return n }
+        flash("\(picked.count) NOTES COPIED")
+    }
+
+    func pasteNotes(regionID: UUID, trackID: UUID, atBeat: Double) {
+        guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
+        let lock = project.key.scaleLock, mask = project.key.mask
+        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; if lock { n.pitch = MusicScale.snap(n.pitch, mask: mask) }; return n }
+        edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(contentsOf: pasted) } } }
+        selectedNoteIDs = Set(pasted.map(\.id))
+    }
+
+    /// Delete: whatever is selected — notes in the open editor, else the selected region, else the track.
+    func deleteSelection(atBeat: Double) {
+        if editorOpen, let id = selectedChannelID, !selectedNoteIDs.isEmpty, let r = editingRegion(for: id, atBeat: atBeat) {
+            deleteSelectedNotes(regionID: r.id, trackID: id); return
+        }
+        if !selectedAutomationPoints.isEmpty { deleteSelectedAutomationPoints(); return }
+        if !selectedRegionIDs.isEmpty { deleteSelectedRegions(); return }
+        if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
+            deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
+        }
+        if let id = selectedChannelID, project.track(id) != nil, project.track(id)?.kind != .master, project.track(id)?.kind != .bus {
+            let name = project.track(id)?.name ?? ""
+            removeTrack(id); flash("\(name) DELETED")
+        }
+    }
+
+    // MARK: Velocity lane
+
+    /// The velocity lane: notes whose start is within `tolerance` beats of `atContentBeat` (region
+    /// content beats) get `value`. Only the selected notes if any are selected and one is there.
+    func setVelocities(regionID: UUID, trackID: UUID, nearContentBeat b: Double, tolerance: Double, value: Int, commit: Bool) {
+        let v = max(1, min(127, value))
+        let sel = selectedNoteIDs
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            let near = notes.indices.filter { abs(notes[$0].startBeats - b) <= tolerance }
+            let pick = near.contains { sel.contains(notes[$0].id) } ? near.filter { sel.contains(notes[$0].id) } : near
+            for i in pick { notes[i].velocity = v }
+        }
+    }
+
+    /// Logic's group velocity edit (the lane, Velocity…): every note in `origin` (id → its velocity
+    /// when the edit started) moves by `delta`, held inside 1…127, so the notes keep their
+    /// differences. Live while dragging; one undo step on commit.
+    func offsetVelocities(regionID: UUID, trackID: UUID, from origin: [UUID: Int], by delta: Int, commit: Bool) {
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            for i in notes.indices { if let v = origin[notes[i].id] { notes[i].velocity = RollGeometry.offsetVelocity(v, by: delta) } }
+        }
+        showReadout(trackID, "Velocity", delta >= 0 ? "+\(delta)" : "\(delta)")
+    }
+
+    /// Ramp: every note starting between `a` and `b` (content beats) gets a velocity on the
+    /// straight line from `va` to `vb` (only the selected ones if a selection is in that span).
+    func rampVelocities(regionID: UUID, trackID: UUID, from a: Double, _ va: Int, to b: Double, _ vb: Int) {
+        let lo = min(a, b), hi = max(a, b)
+        let sel = selectedNoteIDs
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            var span = notes.indices.filter { notes[$0].startBeats >= lo - 1e-9 && notes[$0].startBeats <= hi + 1e-9 }
+            if span.contains(where: { sel.contains(notes[$0].id) }) { span = span.filter { sel.contains(notes[$0].id) } }
+            for i in span {
+                let t = hi > lo ? (notes[i].startBeats - a) / (b - a) : 0
+                notes[i].velocity = max(1, min(127, Int((Double(va) + (Double(vb) - Double(va)) * t).rounded())))
+            }
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+    }
+
+    // MARK: Piano roll menu: Quantize, Velocity, Nudge
+
+    /// The notes a roll command works on: the selection, or every note when none is selected.
+    private func rollTargets(_ r: Region) -> Set<UUID> {
+        selectedNoteIDs.isEmpty ? Set(r.notes.map(\.id)) : selectedNoteIDs
+    }
+
+    /// Quantize: note starts to the nearest `step` (song beats, the roll's snap).
+    func quantizeNotes(regionID: UUID, trackID: UUID, step: Double) {
+        guard step > 0, let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r)
+        edit("Quantize") { p in
+            p.update(trackID) { $0.update(region: regionID) { r in
+                for i in r.notes.indices where ids.contains(r.notes[i].id) {
+                    let song = r.startBeats + r.notes[i].startBeats - r.offsetBeats
+                    let q = (song / step).rounded() * step
+                    r.notes[i].startBeats = max(0, q - r.startBeats + r.offsetBeats)
+                }
+            } }
+        }
+    }
+
+    /// Nudge: the notes move by `beats` (one grid step left or right).
+    func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r)
+        edit(beats < 0 ? "Nudge left" : "Nudge right") { p in
+            p.update(trackID) { $0.update(region: regionID) { r in
+                for i in r.notes.indices where ids.contains(r.notes[i].id) { r.notes[i].startBeats = max(0, r.notes[i].startBeats + beats) }
+            } }
+        }
+    }
+
+    /// Velocity: every target note to `value` (1…127); live while the slider moves, one undo
+    /// step when it lets go.
+    func setNoteVelocity(regionID: UUID, trackID: UUID, value: Int, commit: Bool) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let ids = rollTargets(r), v = max(1, min(127, value))
+        updateNotes(regionID: regionID, trackID: trackID, commit: commit) { notes in
+            for i in notes.indices where ids.contains(notes[i].id) { notes[i].velocity = v }
+        }
+        showReadout(trackID, "Velocity", "\(v)")
+    }
+
+    // MARK: Roll tools: split, isolate
+
+    /// Scissors in the piano roll: cut one note in two at `atContentBeat` (region-content beats).
+    func splitNote(_ noteID: UUID, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
+        splitNotes([noteID], regionID: regionID, trackID: trackID, atContentBeat: b)
+    }
+
+    /// Scissors on a selection: every one of `noteIDs` that crosses beat `b` is cut there, in
+    /// one undo step. Each cut makes a new note (same pitch and velocity) that plays its own
+    /// note-on, so a note cut twice sounds three times. Notes the cut misses are left alone.
+    func splitNotes(_ noteIDs: Set<UUID>, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            var pieces: [MidiNote] = []
+            for i in notes.indices where noteIDs.contains(notes[i].id) {
+                let n = notes[i]
+                guard b > n.startBeats + 1e-6, b < n.endBeats - 1e-6 else { continue }
+                var right = n
+                right.id = UUID()
+                right.startBeats = b
+                right.lengthBeats = n.endBeats - b
+                notes[i].lengthBeats = b - n.startBeats
+                pieces.append(right)
+            }
+            notes.append(contentsOf: pieces)
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+    }
+
+    /// Double-click in a piano-roll Marquee: cut every note crossing its edges, so the section's
+    /// notes stand on their own, and select them.
+    func isolateRollMarquee(_ m: MarqueeRange, regionID: UUID, trackID: UUID, contentOffset: Double) {
+        let a = m.start - contentOffset, b = m.end - contentOffset
+        updateNotes(regionID: regionID, trackID: trackID, commit: false) { notes in
+            for edge in [a, b] {
+                for i in notes.indices where notes[i].startBeats < edge - 1e-6 && notes[i].endBeats > edge + 1e-6 {
+                    var right = notes[i]
+                    right.id = UUID()
+                    right.startBeats = edge
+                    right.lengthBeats = notes[i].endBeats - edge
+                    notes[i].lengthBeats = edge - notes[i].startBeats
+                    notes.append(right)
+                }
+            }
+        }
+        updateNotes(regionID: regionID, trackID: trackID, commit: true) { _ in }
+        if let r = project.track(trackID)?.region(regionID) {
+            selectedNoteIDs = Set(r.notes.filter { $0.startBeats >= a - 1e-6 && $0.endBeats <= b + 1e-6 }.map(\.id))
+        }
+        rollMarquee = nil
+    }
+}

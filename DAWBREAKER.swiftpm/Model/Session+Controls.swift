@@ -1,0 +1,353 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+// MARK: - Session: knobs and faders, automation, module parameters and the control bar readout
+
+extension Session {
+    // MARK: Continuous controls (knobs, faders)
+
+    //
+    // A gesture is one undo step: `beginGesture` remembers the project, every move updates
+    // the value and posts it to the engine, `endGesture` records the undo entry.
+    func beginGesture() {
+        if gestureBefore == nil { gestureBefore = project }
+    }
+
+    func endGesture(label: String) {
+        commitLatchedAutomation()
+        guard let before = gestureBefore else { return }
+        gestureBefore = nil
+        if before != project {
+            history.push(before, label: label)
+            store.scheduleAutosave(project)
+        }
+    }
+
+    /// A one-finger edit that turned into a two-finger scroll or zoom (the piano roll): put the
+    /// project back as it was when the edit began. No undo step, nothing autosaved. The edit's
+    /// uncommitted changes never reached the engine, so it has nothing to undo either.
+    func cancelGesture() {
+        guard let before = gestureBefore else { return }
+        gestureBefore = nil
+        if before != project {
+            project = before
+            structureVersion += 1
+        }
+    }
+
+    /// A stock plug-in's face changed its state (PRISM EQ). The instance already plays it; the
+    /// project keeps a copy in the slot so undo / redo / save carry it. A drag is one undo step
+    /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
+    func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {
+        if phase == .began { beginGesture() }
+        let before = project
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+           let index = c.rack.slot(withInstance: instance)?.index {
+            if c.rack.slots[index]?.auState != data {
+                project.update(c.id) { $0.rack.slots[index]?.auState = data }
+            }
+            for (id, v) in changes { latch(c.id, .parameter(instance: instance, id: id), v) }
+        } else if let t = project.tracks.first(where: { $0.instrument?.instanceID == instance }) {
+            // A built-in instrument (Quick Sampler): its state lives in the instrument slot.
+            if t.instrument?.auState != data {
+                project.update(t.id) { $0.instrument?.auState = data }
+            }
+            for (id, v) in changes { latch(t.id, .parameter(instance: instance, id: id), v) }
+        } else { return }
+        switch phase {
+        case .ended:
+            endGesture(label: label)
+        case .discrete:
+            if gestureBefore == nil && before != project {
+                history.push(before, label: label)
+                store.scheduleAutosave(project)
+            }
+        case .began, .changed:
+            break
+        }
+    }
+
+    func setFader(_ channelID: UUID, decibels: Double) {
+        let v = min(max(decibels, -120), 6)
+        project.update(channelID) { $0.faderDecibels = v }
+        live(channelID).faderDecibels = v
+        showReadout(channelID, "Volume", PanReadout.decibels(v))
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelFader(node, decibels: v)) }
+        latch(channelID, .volume, v)
+    }
+
+    func setPan(_ channelID: UUID, _ pan: Double) {
+        let v = min(max(pan, -1), 1)
+        project.update(channelID) { $0.pan = v }
+        live(channelID).pan = v
+        showReadout(channelID, "Pan", PanReadout.signed(v))
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelPan(node, value: v)) }
+        latch(channelID, .pan, v)
+    }
+
+    func setTrim(_ channelID: UUID, decibels: Double) {
+        let v = min(max(decibels, -24), 24)
+        project.update(channelID) { $0.inputTrimDecibels = v }
+        live(channelID).trimDecibels = v
+        showReadout(channelID, "Trim", PanReadout.decibels(v))
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelTrim(node, decibels: v)) }
+    }
+
+    func setSend(_ channelID: UUID, index: Int, level: Double) {
+        guard index >= 0 && index < ChannelNode.maxSends, project.track(channelID)?.canHostPlugins != false else { return }
+        let v = min(max(level, 0), 1)
+        project.update(channelID) { t in
+            while t.sendLevels.count <= index { t.sendLevels.append(0) }
+            t.sendLevels[index] = v
+        }
+        let l = live(channelID)
+        while l.sends.count <= index { l.sends.append(0) }
+        l.sends[index] = v
+        showReadout(channelID, "Send \(index + 1)" + (project.buses.indices.contains(index) ? " → \(project.buses[index].name)" : ""),
+                    PanReadout.decibels(v <= 0.0001 ? -120 : 20 * log10(v)))
+        latch(channelID, .send(index), v)
+        if let node = engine.uiSnapshot?.channel(channelID) { engine.post(.channelSend(node, index: index, level: v)) }
+    }
+
+    // MARK: Automation
+
+    func shownAutomationTarget(_ trackID: UUID) -> AutomationTarget { automationTarget[trackID] ?? .volume }
+
+    func setAutomationMode(_ trackID: UUID, _ mode: AutomationMode) {
+        edit("Automation \(mode.rawValue)") { $0.update(trackID) { $0.automationMode = mode } }
+        showReadout(trackID, "Automation", mode.rawValue.uppercased())
+    }
+
+    /// LATCH: a control moved while the transport plays writes a point at the playhead.
+    private func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
+        guard let t = project.track(channelID), t.automationMode == .latch, engine.publishedTransport.playing else { return }
+        let beat = engine.publishedTransport.positionBeats
+        project.update(channelID) { track in
+            if let i = track.automation.firstIndex(where: { $0.target == target }) {
+                track.automation[i].write(beat: beat, value: value)
+            } else {
+                var lane = AutomationLane(target: target)
+                lane.write(beat: beat, value: value)
+                track.automation.append(lane)
+            }
+        }
+        structureVersion += 1
+        automationDirty = true
+    }
+
+    /// After a LATCH pass (gesture ends), the lanes reach the engine as one edit.
+    func commitLatchedAutomation() {
+        guard automationDirty else { return }
+        automationDirty = false
+        engine.apply(project)
+        store.scheduleAutosave(project)
+    }
+
+    func addAutomationPoint(trackID: UUID, target: AutomationTarget, beat: Double, value: Double) {
+        edit("Automation point") { p in
+            p.update(trackID) { t in
+                if let i = t.automation.firstIndex(where: { $0.target == target }) {
+                    t.automation[i].points.append(AutomationPoint(beat: max(0, beat), value: value))
+                } else {
+                    t.automation.append(AutomationLane(target: target, points: [AutomationPoint(beat: max(0, beat), value: value)]))
+                }
+            }
+        }
+    }
+
+    func moveAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID, beat: Double, value: Double, commit: Bool) {
+        func apply(_ t: inout Track) {
+            guard let i = t.automation.firstIndex(where: { $0.target == target }),
+                  let k = t.automation[i].points.firstIndex(where: { $0.id == pointID }) else { return }
+            t.automation[i].points[k].beat = max(0, beat)
+            t.automation[i].points[k].value = value
+        }
+        if commit {
+            let before = gestureBefore ?? project
+            gestureBefore = nil
+            var copy = project; copy.update(trackID, apply)
+            if copy != before { history.push(before, label: "Move automation"); self.commit(copy) } else { project = copy; structureVersion += 1 }
+        } else {
+            if gestureBefore == nil { gestureBefore = project }
+            project.update(trackID, apply)
+            structureVersion += 1
+        }
+    }
+
+    func deleteAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID) {
+        edit("Delete automation point") { p in
+            p.update(trackID) { t in
+                guard let i = t.automation.firstIndex(where: { $0.target == target }) else { return }
+                t.automation[i].points.removeAll { $0.id == pointID }
+                if t.automation[i].points.isEmpty { t.automation.remove(at: i) }
+            }
+        }
+    }
+
+    func clearAutomation(trackID: UUID, target: AutomationTarget) {
+        edit("Clear automation") { $0.update(trackID) { $0.automation.removeAll { $0.target == target } } }
+    }
+
+    // MARK: Module parameters
+
+    func setParameter(instance: UUID, _ id: ParameterID, value: Double) {
+        var stored = value
+        var isMidi = false
+        for c in project.allChannels {
+            if let found = c.rack.slot(withInstance: instance) {
+                let index = found.index, slot = found.slot
+                if let spec = slot.descriptor?.spec(id) { stored = spec.clamped(value) }
+                project.update(c.id) { $0.rack.slots[index]?.parameters[id] = stored }
+                break
+            }
+            if let found = c.midiRack.slot(withInstance: instance) {
+                let index = found.index, slot = found.slot
+                if let spec = slot.midiDescriptor?.spec(id) { stored = spec.clamped(value) }
+                project.update(c.id) { $0.midiRack.slots[index]?.parameters[id] = stored }
+                isMidi = true
+                break
+            }
+        }
+        // The built-in console: the "instance" is the channel itself.
+        var isConsole = false
+        if !isMidi, project.allChannels.contains(where: { $0.id == instance }), project.allChannels.allSatisfy({ $0.rack.slot(withInstance: instance) == nil }) {
+            if let spec = DeskModule.descriptor.spec(id) ?? ConsoleEStock.channelSpec(id) { stored = spec.clamped(value) }
+            if let p = ConsoleEStock.stripParameter(id) {
+                stored = Double(p.spec.clamp(Float(stored)))     // discrete switches land on 0 / 1
+            }
+            project.update(instance) { $0.console[id] = stored }
+            isConsole = true
+        }
+        live(instance: instance, parameter: id).value = stored
+        readoutForParameter(instance: instance, id: id, value: stored)
+        if isConsole {
+            if let node = engine.uiSnapshot?.channel(instance), let t = project.track(instance) {
+                if ConsoleEStock.isChannelID(id) {
+                    node.channelE.setParameter(id, value: stored)
+                    let active = ConsoleEStock.channelIsActive(t.console)
+                    if node.appliedChannelEActive != active { node.appliedChannelEActive = active; engine.post(.channelE(node, active: active)) }
+                    node.appliedConsole[id] = stored
+                } else {
+                    engine.post(.console(node, id: id, value: stored, active: AudioEngine.consoleIsActive(t.console)))
+                }
+            }
+            return
+        }
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil || $0.midiRack.slot(withInstance: instance) != nil }) {
+            latch(c.id, .parameter(instance: instance, id: id), stored)
+        }
+        if isMidi {
+            if let proc = engine.midiProcessor(for: instance) { engine.post(.midiParameter(proc, id: id, value: stored)) }
+        } else if let node = engine.uiSnapshot?.slot(instance) {
+            engine.post(.parameter(slot: node, id: id, value: stored))
+        }
+    }
+
+    func setDryWet(instance: UUID, _ value: Double) {
+        let v = min(max(value, 0), 1)
+        for c in project.allChannels {
+            guard let found = c.rack.slot(withInstance: instance) else { continue }
+            let index = found.index
+            project.update(c.id) { $0.rack.slots[index]?.dryWet = v }
+            break
+        }
+        live(instance: instance, parameter: ParameterLive.dryWetID).value = v
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+           let f = c.rack.slot(withInstance: instance) {
+            readout.show(title: "\(c.name) · \(f.slot.displayName) · Dry/Wet", value: String(format: "%.0f%% wet", v * 100))
+        }
+        if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }) { latch(c.id, .dryWet(instance: instance), v) }
+        if let node = engine.uiSnapshot?.slot(instance) { engine.post(.dryWet(slot: node, value: v)) }
+    }
+
+    func resetModule(instance: UUID) {
+        edit("Reset module") { p in
+            for c in p.allChannels {
+                guard let found = c.rack.slot(withInstance: instance), let d = found.slot.descriptor else { continue }
+                let index = found.index
+                p.update(c.id) {
+                    $0.rack.slots[index]?.parameters = d.defaults
+                    $0.rack.slots[index]?.dryWet = 1
+                }
+            }
+        }
+    }
+
+    /// A/B: swap the live settings with the stored alternate. First press copies A to B.
+    func toggleAB(instance: UUID) {
+        edit("A/B") { p in
+            for c in p.allChannels {
+                guard let found = c.rack.slot(withInstance: instance) else { continue }
+                let index = found.index, slot = found.slot
+                p.update(c.id) { t in
+                    var s = slot
+                    if let alt = s.alternateParameters {
+                        s.alternateParameters = s.parameters
+                        s.parameters = alt
+                    } else {
+                        s.alternateParameters = s.parameters
+                    }
+                    t.rack.slots[index] = s
+                }
+            }
+        }
+    }
+
+    // MARK: Control bar readout (Logic): the value being changed shows in the top display
+
+    func flash(_ message: String) {
+        transientMessage = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            if self?.transientMessage == message { self?.transientMessage = nil }
+        }
+    }
+
+    /// "VOCALS · Pan" / "R12": shown in the top-bar display while it changes, then the
+    /// playhead position comes back.
+    /// A plug-in knob: "MIDI 1 · ECHO · TIME" / "250.0 ms".
+    private func readoutForParameter(instance: UUID, id: ParameterID, value: Double) {
+        for c in project.allChannels {
+            if let f = c.rack.slot(withInstance: instance), let spec = f.slot.automationSpec(id) {
+                readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if let f = c.midiRack.slot(withInstance: instance), let spec = f.slot.midiDescriptor?.spec(id) {
+                readout.show(title: "\(c.name) · \(f.slot.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if let inst = c.instrument, inst.instanceID == instance, let spec = inst.automationSpec(id) {
+                readout.show(title: "\(c.name) · \(inst.displayName) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if c.id == instance, let spec = DeskModule.descriptor.spec(id) {
+                readout.show(title: "\(c.name) · \(spec.label)", value: spec.formatted(value)); return
+            }
+            if c.id == instance, let p = ConsoleEStock.stripParameter(id) {
+                readout.show(title: "\(c.name) · CONSOLE E · \(p.spec.name.uppercased())", value: ConsoleEStock.text(p, Float(value))); return
+            }
+        }
+    }
+
+    /// A control on a plug-in's own face (Red Clip, Console E, MS26, BreakBoss, any AUv3):
+    /// "BASS · MS26 · CUTOFF" / "6.20". An AUv3 only while its window is open, so a unit that
+    /// moves its own parameters (LFOs, macros) never takes over the display.
+    func readoutForPluginFace(instance: UUID, name: String, value: String) {
+        for c in project.allChannels {
+            var slotName: String?
+            var external = false
+            if let f = c.rack.slot(withInstance: instance) { slotName = f.slot.displayName; external = f.slot.source.isExternal }
+            else if let f = c.midiRack.slot(withInstance: instance) { slotName = f.slot.displayName; external = f.slot.source.isExternal }
+            else if let i = c.instrument, i.instanceID == instance { slotName = i.displayName; external = i.source.isExternal }
+            guard let slotName else { continue }
+            if external && !openPluginWindows.contains(instance) { return }
+            readout.show(title: "\(c.name) · \(slotName) · \(name)", value: value)
+            return
+        }
+    }
+
+    func showReadout(_ channelID: UUID?, _ what: String, _ value: String) {
+        let name = channelID.flatMap { project.track($0)?.name }
+        readout.show(title: name.map { "\($0) · \(what)" } ?? what, value: value)
+    }
+}

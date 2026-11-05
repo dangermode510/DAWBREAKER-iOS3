@@ -1,0 +1,105 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Combine
+import Foundation
+
+// MARK: - Small observable boxes
+
+struct ParameterKey: Hashable {
+    let instance: UUID
+    let parameter: ParameterID
+}
+
+/// One channel strip's values. The strip watches this, not the project.
+final class ChannelLive: ObservableObject {
+    @Published var name: String
+    @Published var faderDecibels: Double
+    @Published var pan: Double
+    @Published var trimDecibels: Double
+    @Published var sends: [Double]
+    @Published var mute: Bool
+    @Published var solo: Bool
+    @Published var armed: Bool
+    @Published var monitor: MonitorMode
+    @Published var rackCount: Int
+    @Published var midiCount: Int
+    @Published var instrumentName: String?
+    @Published var chainBypassed: Bool
+    @Published var testSignalOn: Bool
+    @Published var panMode: PanMode
+    @Published var stereoWidth: Double
+    let kind: TrackKind
+
+    init(track: Track) {
+        name = track.name
+        faderDecibels = track.faderDecibels
+        pan = track.pan
+        trimDecibels = track.inputTrimDecibels
+        sends = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
+        mute = track.mute
+        solo = track.solo
+        armed = track.recordArmed
+        monitor = track.monitor
+        rackCount = track.rack.loadedCount
+        midiCount = track.midiRack.loadedCount
+        instrumentName = track.instrument?.displayName
+        chainBypassed = track.rack.chainBypassed
+        testSignalOn = track.testSignal != nil
+        panMode = track.panMode
+        stereoWidth = track.stereoWidth
+        kind = track.kind
+    }
+
+    func update(from track: Track) {
+        if name != track.name { name = track.name }
+        if faderDecibels != track.faderDecibels { faderDecibels = track.faderDecibels }
+        if pan != track.pan { pan = track.pan }
+        if trimDecibels != track.inputTrimDecibels { trimDecibels = track.inputTrimDecibels }
+        let s = track.sendLevels + Array(repeating: 0, count: max(0, ChannelNode.maxSends - track.sendLevels.count))
+        if sends != s { sends = s }
+        if mute != track.mute { mute = track.mute }
+        if solo != track.solo { solo = track.solo }
+        if armed != track.recordArmed { armed = track.recordArmed }
+        if monitor != track.monitor { monitor = track.monitor }
+        if rackCount != track.rack.loadedCount { rackCount = track.rack.loadedCount }
+        if midiCount != track.midiRack.loadedCount { midiCount = track.midiRack.loadedCount }
+        if instrumentName != track.instrument?.displayName { instrumentName = track.instrument?.displayName }
+        if chainBypassed != track.rack.chainBypassed { chainBypassed = track.rack.chainBypassed }
+        let tone = track.testSignal != nil
+        if testSignalOn != tone { testSignalOn = tone }
+        if panMode != track.panMode { panMode = track.panMode }
+        if stereoWidth != track.stereoWidth { stereoWidth = track.stereoWidth }
+    }
+}
+
+/// One module parameter's value. A knob watches only its own.
+final class ParameterLive: ObservableObject {
+    static let dryWetID: ParameterID = "module.dryWet"
+    @Published var value: Double
+    init(value: Double) { self.value = value }
+}
+
+/// The control-bar display's "what just changed" line (Logic): title + value, cleared about
+/// 1.5 s after the last change. Main thread.
+final class ReadoutLive: ObservableObject {
+    @Published private(set) var title: String? = nil
+    @Published private(set) var value: String = ""
+    private var serial = 0
+    static let holdSeconds = 1.5
+
+    func show(title: String, value: String) {
+        if self.title != title { self.title = title }
+        if self.value != value { self.value = value }
+        serial += 1
+        let mine = serial
+        DispatchQueue.main.asyncAfter(deadline: .now() + ReadoutLive.holdSeconds) { [weak self] in
+            guard let self, self.serial == mine else { return }
+            self.title = nil
+        }
+    }
+}
+
+/// The Tracks area's scroll position (see `Session.arrangeScroll`).
+final class ArrangeScroll: ObservableObject {
+    @Published var beats: Double = 0
+    @Published var y: Double = 0
+}

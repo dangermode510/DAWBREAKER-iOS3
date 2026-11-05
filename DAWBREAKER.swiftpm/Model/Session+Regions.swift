@@ -1,0 +1,409 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+// MARK: - Session: region edits in the Tracks area (create, move, trim, loop, split, clipboard)
+
+extension Session {
+    // MARK: Snap and grid
+
+    var beatsPerBar: Double { Double(max(project.timeSignature.beatsPerBar, 1)) }
+
+    /// The grid line the arrangement draws at the current zoom (bar / beat / quarter-beat).
+    var arrangementLineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: pointsPerBeat, beatsPerBar: beatsPerBar) }
+
+    /// Arrangement snap size in beats (Main is not offered there, so it acts like Line).
+    var arrangementSnapBeats: Double { arrangeSnap.beats(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
+
+    /// The arrangement's Snap readout: Line / Cell show what the zoom has made them (Logic-style).
+    var arrangementSnapReadout: String { arrangeSnap.readout(beatsPerBar: beatsPerBar, lineBeats: arrangementLineBeats) }
+
+    /// Snap a beat to the arrangement's snap setting.
+    func snapBeat(_ beat: Double) -> Double {
+        let grid = arrangementSnapBeats
+        return max(0, (beat / grid).rounded() * grid)
+    }
+
+    // MARK: Creating regions (Logic's empty-area menu)
+
+    func addMidiRegion(trackID: UUID, atBeat: Double, bars: Int = 4) {
+        guard let t = project.track(trackID), t.kind == .midi else { return }
+        let start = snapBeat(atBeat)
+        let region = Region(kind: .midi, name: t.name, startBeats: start, lengthBeats: Double(bars) * beatsPerBar, looped: true)
+        edit("Add MIDI region") { $0.update(trackID) { $0.regions.append(region) } }
+        selectedRegionID = region.id
+        growSong(to: region.endBeats)
+    }
+
+    /// The MIDI track a Create … Region lands on: `trackID` if it is a MIDI track; from the
+    /// empty space under the tracks (nil), a new Software Instrument track.
+    private func midiTrackForCreate(_ trackID: UUID?) -> UUID? {
+        if let trackID {
+            guard project.track(trackID)?.kind == .midi else { flash("MIDI REGIONS GO ON SOFTWARE INSTRUMENT TRACKS"); return nil }
+            return trackID
+        }
+        addTrack(kind: .midi)
+        return project.tracks.last?.id
+    }
+
+    /// Create MIDI Region: an empty one-bar region at the bar that was clicked.
+    func createMidiRegion(trackID: UUID?, atBeat beat: Double) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        addEmptyRegion(trackID: id, startBeat: start, lengthBeats: beatsPerBar)
+        select(id)
+    }
+
+    /// Create Pattern Region: a one-bar looping region for step programming, opened in the
+    /// Step Sequencer (DAWBREAKER's own, for any instrument).
+    func createPatternRegion(trackID: UUID?, atBeat beat: Double) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        let r = Region(kind: .midi, name: "Pattern", startBeats: start, lengthBeats: beatsPerBar, looped: true)
+        edit("Create Pattern Region") { $0.update(id) { $0.regions.append(r) } }
+        select(id)
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+        openStepSequencer(id)     // a pattern region is for step programming, on any instrument (Logic)
+    }
+
+    enum SessionPlayerStyle: String, CaseIterable { case drummer = "Drummer", bass = "Bass", keys = "Keys" }
+
+    /// Create Session Player Region: four bars played for you in the project key and tempo:
+    /// a drum groove (General MIDI drums), a bass line on the progression, or keys chords.
+    func createSessionPlayerRegion(trackID: UUID?, atBeat beat: Double, style: SessionPlayerStyle) {
+        guard let id = midiTrackForCreate(trackID) else { return }
+        let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        let bars = 4
+        var r = Region(kind: .midi, name: "\(style.rawValue) Player", startBeats: start, lengthBeats: Double(bars) * beatsPerBar, looped: true)
+        r.notes = Session.sessionPlayerNotes(style, key: project.key, bars: bars, beatsPerBar: beatsPerBar)
+        edit("Create Session Player Region") { $0.update(id) { $0.regions.append(r) } }
+        select(id)
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+        flash("\(style.rawValue.uppercased()) PLAYER · \(bars) BARS IN \(project.key.label)")
+    }
+
+    /// The Session Player's part. Progression i–VI–III–VII in minor-type scales, I–V–vi–IV
+    /// otherwise, one chord per bar; velocities vary so it doesn't sound like a machine gun.
+    static func sessionPlayerNotes(_ style: SessionPlayerStyle, key: MusicalKey, bars: Int, beatsPerBar: Double) -> [MidiNote] {
+        let degrees = key.scale.degrees.isEmpty ? [0, 2, 4, 5, 7, 9, 11] : key.scale.degrees
+        let minorish = degrees.count > 2 && degrees[2] == 3
+        let progression = minorish ? [0, 5, 2, 6] : [0, 4, 5, 3]
+        func pitch(_ step: Int, octaveBase: Int) -> Int {
+            let n = degrees.count
+            return octaveBase + key.root + degrees[((step % n) + n) % n] + 12 * (step >= 0 ? step / n : (step - n + 1) / n)
+        }
+        var notes: [MidiNote] = []
+        let beats = Int(beatsPerBar.rounded())
+        for bar in 0..<max(bars, 0) {
+            let b0 = Double(bar) * beatsPerBar
+            let chord = progression[bar % progression.count]
+            switch style {
+            case .drummer:
+                if bar == 0 { notes.append(MidiNote(pitch: 49, startBeats: 0, lengthBeats: 0.5, velocity: 100)) }   // crash
+                for e in 0..<(beats * 2) {                                                                          // hats, eighths
+                    let open = bar == bars - 1 && e == beats * 2 - 1
+                    notes.append(MidiNote(pitch: open ? 46 : 42, startBeats: b0 + Double(e) * 0.5, lengthBeats: 0.25, velocity: e % 2 == 0 ? 92 : 64))
+                }
+                for k in [0.0, 2.0, 2.5] where k < beatsPerBar { notes.append(MidiNote(pitch: 36, startBeats: b0 + k, lengthBeats: 0.25, velocity: k == 0 ? 112 : 96)) }
+                for sn in stride(from: 1.0, to: beatsPerBar, by: 2.0) { notes.append(MidiNote(pitch: 38, startBeats: b0 + sn, lengthBeats: 0.25, velocity: 108)) }
+                if bar == bars - 1, beatsPerBar >= 4 {                                                              // fill
+                    for (i, t) in [3.0, 3.25, 3.5, 3.75].enumerated() { notes.append(MidiNote(pitch: [45, 45, 43, 43][i], startBeats: b0 + t, lengthBeats: 0.25, velocity: 90 + i * 6)) }
+                }
+            case .bass:
+                let root = pitch(chord, octaveBase: 36), fifth = pitch(chord + 4, octaveBase: 36)
+                let line: [(Double, Int, Double, Int)] = [(0, root, 1.25, 110), (1.5, root, 0.5, 88), (2, fifth, 1, 100), (3.5, root + 12, 0.5, 92)]
+                for (t, p, len, v) in line where t < beatsPerBar {
+                    notes.append(MidiNote(pitch: p, startBeats: b0 + t, lengthBeats: min(len, beatsPerBar - t), velocity: v))
+                }
+            case .keys:
+                let voicing = [pitch(chord, octaveBase: 60), pitch(chord + 2, octaveBase: 60), pitch(chord + 4, octaveBase: 60)]
+                for (i, p) in voicing.enumerated() {
+                    notes.append(MidiNote(pitch: p, startBeats: b0, lengthBeats: beatsPerBar * 0.5 - 0.05, velocity: 84 - i * 4))
+                    if beatsPerBar >= 4 { notes.append(MidiNote(pitch: p, startBeats: b0 + beatsPerBar * 0.5 + 0.5, lengthBeats: beatsPerBar * 0.5 - 0.6, velocity: 72 - i * 4)) }
+                }
+            }
+        }
+        return notes.sorted { $0.startBeats < $1.startBeats }
+    }
+
+    /// Pencil in the Tracks area: a new empty region (MIDI on a MIDI track, audio on an audio
+    /// track — an empty audio region is a placeholder to record or paste into).
+    func addEmptyRegion(trackID: UUID, startBeat: Double, lengthBeats: Double) {
+        guard let t = project.track(trackID), t.kind == .midi || t.kind == .audio else { return }
+        let start = snapBeat(startBeat)
+        let length = max(Region.minimumLengthBeats, lengthBeats)
+        let r = Region(kind: t.kind == .midi ? .midi : .audio, name: t.name, startBeats: start, lengthBeats: length)
+        edit("Pencil region") { $0.update(trackID) { $0.regions.append(r) } }
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+    }
+
+    // MARK: Moving, trimming, looping
+
+    /// Select All / Select All Inside Cycle: every region (or every region touching the cycle).
+    func selectAllRegions(insideCycle: Bool) {
+        let tr = project.transport
+        let ids = project.tracks.flatMap { $0.regions }.filter { r in
+            !insideCycle || (r.endBeats > tr.loopStartBeats && r.startBeats < tr.loopEndBeats)
+        }.map(\.id)
+        tracksMarquee = nil
+        selectedRegionIDs = Set(ids)
+        selectedRegionID = ids.first
+        flash(ids.isEmpty ? (insideCycle ? "NO REGIONS INSIDE THE CYCLE" : "NO REGIONS") : "\(ids.count) REGION\(ids.count == 1 ? "" : "S") SELECTED")
+    }
+
+    func moveRegion(_ id: UUID, trackID: UUID, toBeat: Double, commit: Bool) {
+        let start = snapBeat(toBeat)
+        if commit {
+            edit("Move region") { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
+        } else {
+            liveEdit { $0.update(trackID) { $0.update(region: id) { $0.startBeats = start } } }
+        }
+    }
+
+    /// Drag a region onto another track of the same kind (MIDI clip → MIDI track, audio → audio).
+    /// `rows` is how many tracks up (negative) or down (positive) the finger travelled.
+    func moveRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
+        // Rows count the tracks on screen (a collapsed stack hides its subtracks).
+        let shown = project.arrangeTracks
+        guard rows != 0, let from = shown.firstIndex(where: { $0.id == trackID }),
+              let region = shown[from].regions.first(where: { $0.id == id }) else {
+            moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
+        }
+        let to = from + rows
+        guard shown.indices.contains(to), shown[to].kind == shown[from].kind else {
+            moveRegion(id, trackID: trackID, toBeat: toBeat, commit: true); return
+        }
+        let target = shown[to].id
+        var moved = region
+        moved.startBeats = snapBeat(toBeat)
+        edit("Move region") { p in
+            p.update(trackID) { $0.regions.removeAll { $0.id == id } }
+            p.update(target) { $0.regions.append(moved) }
+        }
+        select(target)
+        selectedRegionID = id
+    }
+
+    /// Trim: drag the start (left) or end (right) edge. The content stays where it was.
+    func trimRegion(_ id: UUID, trackID: UUID, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        // Snap first: snapBeat reads `project`, which must not happen inside project.update.
+        let left = leftEdgeTo.map { snapBeat($0) }, right = rightEdgeTo.map { snapBeat($0) }
+        func apply(_ r: inout Region) {
+            if let x = left {
+                let newStart = min(x, r.endBeats - Region.minimumLengthBeats)
+                let delta = newStart - r.startBeats
+                r.startBeats = newStart
+                r.lengthBeats -= delta
+                r.offsetBeats = max(0, r.offsetBeats + delta)
+            }
+            if let x = right {
+                r.lengthBeats = max(Region.minimumLengthBeats, x - r.startBeats)
+            }
+        }
+        if commit {
+            edit("Trim region") { $0.update(trackID) { $0.update(region: id, apply) } }
+        } else {
+            liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
+        }
+        if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+    }
+
+    /// Loop tool: drag the upper-right handle; the content repeats to fill the length.
+    func loopRegion(_ id: UUID, trackID: UUID, rightEdgeTo: Double, commit: Bool) {
+        let end = snapBeat(rightEdgeTo)      // before the update (exclusivity)
+        func apply(_ r: inout Region) {
+            if !r.looped { r.loopLengthBeats = r.lengthBeats }   // one repeat = the length before looping
+            r.looped = true
+            r.lengthBeats = max(Region.minimumLengthBeats, end - r.startBeats)
+        }
+        if commit {
+            edit("Loop region") { $0.update(trackID) { $0.update(region: id, apply) } }
+        } else {
+            liveEdit { $0.update(trackID) { $0.update(region: id, apply) } }
+        }
+        if let r = project.track(trackID)?.region(id) { growSong(to: r.endBeats) }
+    }
+
+    /// ⌥-drag on a clip's start or end grabber: stretch the clip and its notes. `original` is
+    /// the clip as it was when the drag began, so the stretch never compounds.
+    func stretchRegion(_ id: UUID, trackID: UUID, original: Region, leftEdgeTo: Double? = nil, rightEdgeTo: Double? = nil, commit: Bool) {
+        var start = original.startBeats, end = original.endBeats
+        if let l = leftEdgeTo { start = min(snapBeat(l), end - Region.minimumLengthBeats) }
+        if let r = rightEdgeTo { end = max(snapBeat(r), start + Region.minimumLengthBeats) }
+        var new = original.stretched(toStart: max(0, start), end: end)
+        if original.kind == .audio {
+            // Flex Time: the audio fills the new length, pitch kept. Done through Follow Tempo
+            // (Model/FlexTimeEdits.swift): its own tempo scales with the length, no new file.
+            guard project.settings.flexMode.flexOn else {
+                if commit { flash("FLEX IS OFF — TURN IT ON IN SETTINGS › PROJECT › FLEX") }
+                return
+            }
+            let f = (end - max(0, start)) / max(original.lengthBeats, 1e-9)
+            new = original
+            new.rescaleContent(by: f)
+            new.startBeats = max(0, start)
+            new.lengthBeats = end - max(0, start)
+            new.sourceTempo = (original.followsTempo ? original.sourceTempo : project.tempo) * f
+            new.followTempo = true
+        }
+        if commit { edit("Stretch region") { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
+        else { liveEdit { $0.update(trackID) { $0.update(region: id) { $0 = new } } } }
+        growSong(to: new.endBeats)
+    }
+
+    func nudgeRegion(_ id: UUID, trackID: UUID, bars: Double) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        moveRegion(id, trackID: trackID, toBeat: max(0, r.startBeats + bars * beatsPerBar), commit: true)
+    }
+
+    // MARK: Region tools: copy, split, fade, rename, mute, delete
+
+    /// Double-click in a Marquee selection (Tracks area): cut the regions under it at both
+    /// edges, so the section becomes its own region(s), and select the section's region.
+    func isolateMarquee(_ m: MarqueeRange) {
+        guard m.end > m.start else { return }
+        edit("Split at selection") { p in
+            for id in m.tracks { p.update(id) { t in t.split(at: m.start); t.split(at: m.end) } }
+        }
+        if let first = m.tracks.first, let r = project.track(first)?.regions.first(where: { abs($0.startBeats - m.start) < 1e-6 }) {
+            selectedRegionID = r.id
+        }
+        tracksMarquee = nil
+    }
+
+    /// Option-drag (Pointer): a copy of the region lands where it was dropped; the original stays.
+    func copyRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
+        let shown = project.arrangeTracks
+        guard let from = shown.firstIndex(where: { $0.id == trackID }),
+              var copy = shown[from].regions.first(where: { $0.id == id }) else { return }
+        let to = from + rows
+        guard shown.indices.contains(to), shown[to].kind == shown[from].kind else {
+            flash("A COPY CAN ONLY GO ON A TRACK OF THE SAME KIND"); return
+        }
+        let start = snapBeat(toBeat)
+        guard start != copy.startBeats || rows != 0 else { return }   // dropped where it started: nothing to copy
+        copy.id = UUID()
+        copy.startBeats = start
+        for i in copy.notes.indices { copy.notes[i].id = UUID() }
+        let target = shown[to].id
+        edit("Copy region") { $0.update(target) { $0.regions.append(copy) } }
+        selectedRegionID = copy.id
+        growSong(to: copy.endBeats)
+    }
+
+    /// Fade tool: drag in from a region's edge. Lengths are clamped so the fades never overlap.
+    func setFade(_ id: UUID, trackID: UUID, fadeIn: Double? = nil, fadeOut: Double? = nil, commit: Bool) {
+        func apply(_ r: inout Region) {
+            if let f = fadeIn { r.fadeInBeats = min(max(0, f), r.lengthBeats - r.fadeOutBeats) }
+            if let f = fadeOut { r.fadeOutBeats = min(max(0, f), r.lengthBeats - r.fadeInBeats) }
+        }
+        if commit { edit("Fade") { $0.update(trackID) { $0.update(region: id, apply) } } }
+        else { liveEdit { $0.update(trackID) { $0.update(region: id, apply) } } }
+        if let r = project.track(trackID)?.region(id) {
+            if fadeIn != nil { showReadout(trackID, "Fade In", String(format: "%.2f beats", r.fadeInBeats)) }
+            if fadeOut != nil { showReadout(trackID, "Fade Out", String(format: "%.2f beats", r.fadeOutBeats)) }
+        }
+    }
+
+    /// Where a scissors cut lands: the nearest snap line, or exactly under the finger when the
+    /// snap is off ("(none)").
+    func scissorsBeat(_ beat: Double) -> Double { snapBeat(beat) }
+
+    func splitRegion(trackID: UUID, atBeat: Double) {
+        let cut = scissorsBeat(atBeat)          // snap first: never read `project` inside an edit
+        edit("Split region") { $0.update(trackID) { $0.split(at: cut) } }
+    }
+
+    func renameRegion(_ id: UUID, trackID: UUID, _ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        edit("Rename region") { $0.update(trackID) { $0.update(region: id) { $0.name = trimmed } } }
+    }
+
+    func deleteRegion(_ id: UUID, trackID: UUID) {
+        edit("Delete region") { $0.update(trackID) { $0.regions.removeAll { $0.id == id } } }
+        if selectedRegionID == id { selectedRegionID = nil }
+    }
+
+    func setRegionMuted(_ id: UUID, trackID: UUID, _ muted: Bool) {
+        edit(muted ? "Mute region" : "Unmute region") { $0.update(trackID) { $0.update(region: id) { $0.muted = muted } } }
+    }
+
+    func setRegionColor(_ regionID: UUID, trackID: UUID, _ color: TrackColor?) {
+        edit("Region color") { $0.update(trackID) { $0.update(region: regionID) { $0.color = color } } }
+    }
+
+    // MARK: Clipboard (Cut / Copy / Paste / Duplicate)
+
+    /// Cut / Copy keep one region here; Paste puts a copy back (new IDs) on a track of its kind.
+    struct ClipboardRegion {
+        var region: Region; var kind: TrackKind
+        /// The rest of a multi-region Copy / Cut: each with its track offset (rows) from `region`'s.
+        var others: [(region: Region, kind: TrackKind, rows: Int)] = []
+    }
+
+    func copyRegionToClipboard(_ id: UUID, trackID: UUID) {
+        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(id) { copySelectedRegions(); return }
+        guard let t = project.track(trackID), let r = t.region(id) else { return }
+        regionClipboard = ClipboardRegion(region: r, kind: t.kind)
+        flash("COPIED \(r.name.uppercased())")
+    }
+
+    func cutRegion(_ id: UUID, trackID: UUID) {
+        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(id) { copySelectedRegions(); deleteSelectedRegions(); return }
+        copyRegionToClipboard(id, trackID: trackID)
+        deleteRegion(id, trackID: trackID)
+    }
+
+    /// Paste onto `trackID` if it is the right kind, else the selected track, else the first
+    /// track of that kind; at `atBeat` (snapped).
+    func pasteRegion(onTrack trackID: UUID?, atBeat: Double) {
+        guard let clip = regionClipboard else { flash("NOTHING TO PASTE"); return }
+        let candidates = [trackID, selectedChannelID].compactMap { $0 }
+        guard let target = candidates.first(where: { project.track($0)?.kind == clip.kind })
+                ?? project.tracks.first(where: { $0.kind == clip.kind })?.id else {
+            flash("NO \(clip.kind == .midi ? "MIDI" : "AUDIO") TRACK TO PASTE ONTO"); return
+        }
+        var r = clip.region
+        r.id = UUID()
+        r.startBeats = snapBeat(atBeat)
+        for i in r.notes.indices { r.notes[i].id = UUID() }
+        guard !clip.others.isEmpty else {
+            edit("Paste region") { $0.update(target) { $0.regions.append(r) } }
+            selectedRegionID = r.id
+            growSong(to: r.endBeats)
+            return
+        }
+        // A multi-region paste keeps the regions' spacing in time and across tracks; one that
+        // would land past the last track, or on a track of the other kind, is left out.
+        let row0 = project.tracks.firstIndex { $0.id == target } ?? 0
+        var placed: [(UUID, Region)] = [(target, r)]
+        for o in clip.others {
+            let row = row0 + o.rows
+            guard project.tracks.indices.contains(row), project.tracks[row].kind == o.kind else { continue }
+            var c = o.region
+            c.id = UUID()
+            c.startBeats = max(0, r.startBeats + (o.region.startBeats - clip.region.startBeats))
+            for i in c.notes.indices { c.notes[i].id = UUID() }
+            placed.append((project.tracks[row].id, c))
+        }
+        edit("Paste regions") { p in for (tid, reg) in placed { p.update(tid) { $0.regions.append(reg) } } }
+        selectedRegionIDs = Set(placed.map { $0.1.id })
+        selectedRegionID = r.id
+        growSong(to: placed.map { $0.1.endBeats }.max() ?? r.endBeats)
+        let skipped = 1 + clip.others.count - placed.count
+        flash("PASTED \(placed.count) REGIONS" + (skipped > 0 ? " (\(skipped) HAD NO TRACK)" : ""))
+    }
+
+    /// A copy placed straight after the region.
+    func duplicateRegion(_ id: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(id) else { return }
+        copyRegion(id, fromTrack: trackID, rows: 0, toBeat: r.endBeats)
+    }
+}

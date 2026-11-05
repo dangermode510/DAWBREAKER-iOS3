@@ -1,0 +1,66 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import AVFoundation
+import Combine
+import CoreGraphics
+import Foundation
+import UIKit
+
+// MARK: - Session: Quick Track (B): recent plug-ins, quick add, the Efx rack and mastering shortcuts
+
+extension Session {
+    // MARK: Quick Track (B)
+
+    static let recentLimit = 5
+
+    private static let recentsKey = "quicktrack.recents"
+
+    func noteRecent(_ source: PluginSource, kind: PluginKind) {
+        var list = recentPlugins[kind] ?? []
+        list.removeAll { $0 == source }
+        list.insert(source, at: 0)
+        recentPlugins[kind] = Array(list.prefix(Self.recentLimit))
+        var store: [String: [PluginSource]] = [:]
+        for (k, v) in recentPlugins { store[k.rawValue] = v }
+        if let data = try? JSONEncoder().encode(store) { UserDefaults.standard.set(data, forKey: Self.recentsKey) }
+    }
+
+    static func loadRecents() -> [PluginKind: [PluginSource]] {
+        guard let data = UserDefaults.standard.data(forKey: recentsKey),
+              let store = try? JSONDecoder().decode([String: [PluginSource]].self, from: data) else { return [:] }
+        var out: [PluginKind: [PluginSource]] = [:]
+        for (k, v) in store { if let kind = PluginKind(rawValue: k) { out[kind] = v } }
+        return out
+    }
+
+    /// A pick from a Quick Track + menu (or Replace…): instrument, MIDI FX or Audio FX.
+    func quickAdd(_ source: PluginSource, kind: PluginKind, channelID: UUID) {
+        switch kind {
+        case .instrument:
+            setInstrument(source, channelID: channelID)
+        case .midiEffect:
+            if loadMidiEffect(source, channelID: channelID, into: nil) == .full { flash("MIDI FX IS FULL (8/8)"); return }
+        case .audioEffect:
+            if loadEffect(source, channelID: channelID, into: nil) == .full { flash("AUDIO FX IS FULL (8/8)"); return }
+        }
+        noteRecent(source, kind: kind)
+    }
+
+    /// The Efx Rack (500 series) for a channel: docks in the Plug-ins window at the bottom
+    /// (no floating window), in Quick Track's place; ✕ brings Quick Track back.
+    func openEfxRack(_ channelID: UUID) {
+        openRack(channelID, section: .audioEffect)
+    }
+
+    /// Output › Mastering: the master's MASTER module (glue, width, air, limiter) in its Efx
+    /// Rack; added the first time, then opened.
+    func openMastering() {
+        let masterID = project.master.id
+        if let existing = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
+            openPluginWindow(existing.instanceID); return
+        }
+        if loadEffect(typeID: "danger.master", channelID: masterID, into: nil) == .full { flash("STEREO OUT EFX RACK IS FULL (8/8)"); return }
+        if let added = project.master.rack.efxLoaded.first(where: { $0.source.internalTypeID == "danger.master" }) {
+            openPluginWindow(added.instanceID)
+        }
+    }
+}

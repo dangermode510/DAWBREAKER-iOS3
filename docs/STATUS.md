@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Code refactor: smaller files, same behaviour (2026-11-05, Tyrone)
+
+- Tyrone asked for the code to be refactored. Nothing the app does changes: the same code moves into smaller files that each do one job, so it is easier to find and change. The 500-series plug-ins and the `Stock/<Name>/` ports are untouched.
+- **Session (Model/Session.swift, was 3,864 lines, now ~580):** the session's state, `init` and the edit funnel (`edit`, `liveEdit`, `commit`, undo / redo) stay there. Its methods moved, unchanged, into 16 `extension Session` files by job: `Session+Layout`, `+Transport`, `+Record`, `+Notes`, `+Regions`, `+Arrangement`, `+Tracks`, `+Sends`, `+Controls`, `+Rack`, `+PluginWindows`, `+Export`, `+Files`, `+Settings`, `+Tools`, `+QuickTrack`. The small observable boxes (`ChannelLive`, `ParameterLive`, `ReadoutLive`, `ArrangeScroll`) moved to `Model/LiveBoxes.swift`. CODE_GUIDE's file table lists every file.
+  - Swift's `private` only reaches one file, so the helpers and state those files share (`commit`, `pushMIDITarget`, the recording state…) are now internal, and `project`, `structureVersion` and the other read-only values are marked "set only by Session (Model/Session*.swift)": views still change them only through the session's methods.
+- **Checks:** every original line is accounted for (a script compares the old file against the new ones line by line), every file parses with the Swift 6 compiler, a script confirms nothing private is used from another file, and the Linux checks pass (tools/perf: all; tools/flex: 23 pass). The iPad build itself is Codemagic's **DAWBREAKER build check**; run it on main to confirm.
+
 ## Audio time-stretch, Follow Tempo and FL-style slicing on the waveform's right-click menu (2026-11-05, Tyrone)
 
 - Tyrone asked for three things: transient detection with slice markers, time-stretch algorithms that keep the pitch (Rhythmic / Slicing, Monophonic, Polyphonic phase vocoder), and per-region **Follow Tempo** so audio stays locked to the grid when the BPM changes. Then: right-click (or two-finger tap) the audio waveform for a menu like FL Studio's. All of it is built; audio stretch was listed as not built before this.

@@ -13,7 +13,24 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/Plugins.swift` | `PluginSource` (internal module or AUv3), `AUv3Component`, the instrument slot and the green MIDI FX chain. |
 | `Model/FXClipboard.swift` | Copy / Paste a plug-in slot (with its state) or a send onto another track; kinds never cross. |
 | `Model/ProjectStore.swift` | Files: save, open, autosave, recovery, chain presets. `UndoHistory`. |
-| `Model/Session.swift` | The edit funnel. Every change goes through here: undo, project value, engine hand-off, autosave, the small observable boxes views watch (`ChannelLive`, `ParameterLive`). |
+| `Model/Session.swift` | The edit funnel. Every change goes through here: undo, project value, engine hand-off, autosave, the session's state and `init`. Its methods are in the `Session+<Area>` files below. |
+| `Model/Session+Layout.swift` | Window layout: left side panels, docks and their Logic-style sizes, full screen, Tracks-area scrolling and header width. |
+| `Model/Session+Transport.swift` | Play / stop / locate, the cycle, count-in, metronome, tempo (TAP) and key. |
+| `Model/Session+Record.swift` | Live notes, the MIDI input target, Record / takes, recorded notes and audio takes. |
+| `Model/Session+Notes.swift` | The piano roll's note edits, velocity lane, Quantize / Nudge / Velocity menu, roll split / isolate. |
+| `Model/Session+Regions.swift` | Region edits in the Tracks area: snap, create, move / trim / loop, tools (split, fade, rename, mute, delete), region clipboard. |
+| `Model/Session+Arrangement.swift` | Whole-arrangement edits: Bounce in Place, Join, Insert Silence, Delete Section, song length. |
+| `Model/Session+Tracks.swift` | Add / duplicate / remove tracks, header buttons and icons, Freeze, mute / solo / arm / monitor / colour / name. |
+| `Model/Session+Sends.swift` | Sends and aux returns, test signal, MONO check, monitor level. |
+| `Model/Session+Controls.swift` | Knob / fader gestures, automation edits, module parameters, the control bar readout and `flash`. |
+| `Model/Session+Rack.swift` | Rack drawer, floating FX rack, audio FX and MIDI FX slots, the instrument, chain presets. |
+| `Model/Session+PluginWindows.swift` | Opening, closing and full-screening plug-in windows. |
+| `Model/Session+Export.swift` | Bounce and Dubbing (render jobs). |
+| `Model/Session+Files.swift` | Projects menu: save, open, new, delete, recovery; importing audio. |
+| `Model/Session+Settings.swift` | Applying Settings to the engine and devices. |
+| `Model/Session+Tools.swift` | Edit tools: the tool pie, ⌘ alternate tool, play range. |
+| `Model/Session+QuickTrack.swift` | Quick Track (B): recent plug-ins, quick add, Efx rack and mastering shortcuts. |
+| `Model/LiveBoxes.swift` | The small observable boxes views watch: `ChannelLive`, `ParameterLive`, `ReadoutLive`, `ArrangeScroll`. |
 | `Engine/AudioProcessor.swift` | What a rack effect looks like to the engine, and `SmoothedValue`. |
 | `Engine/AudioGraph.swift` | The realtime graph: `ChannelNode`, `SlotNode`, `GraphSnapshot` and its `render`. |
 | `Engine/AudioEngine.swift` | iOS audio, the snapshot hand-over, the parameter mailbox, the transport, telemetry publishing. |
