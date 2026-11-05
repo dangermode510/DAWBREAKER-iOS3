@@ -41,6 +41,9 @@ final class MIDIInput: ObservableObject {
     private var remote = ArticulationRemote()
     /// Main thread: a remote key was pressed (its note number).
     var onArticulationKey: ((Int) -> Void)?
+    /// Keys held right now from every source that pushes here (typing keyboard, MIDI keyboards,
+    /// Play Surface): the Play Surface lights them.
+    let heldKeys = HeldKeys()
     /// External MIDI Clock (set once by the engine).
     weak var clockFollower: MIDIClockFollower?
 
@@ -195,6 +198,7 @@ final class MIDIInput: ObservableObject {
     func push(status: UInt8, data1: UInt8, data2: UInt8) {
         let command = status & 0xF0
         let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
+        if command == 0x80 || command == 0x90 || command == 0xB0 { heldKeys.note(status: status, data1: data1, data2: data2) }
         ringLock.withLock {
             guard ringCount < ringCapacity else { return }
             var e = AUv3Unit.MIDIEventBytes()

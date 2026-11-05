@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Play Surface lights the keys you play on the typing keyboard and MIDI keyboards (2026-11-05, Tyrone)
+
+- Tyrone: "the keyboard hits on the typing keyboard need to also show on the playsurface".
+- With the Play Surface open, a key held on the **typing keyboard** or on an **external MIDI keyboard** now lights the matching Play Surface key (amber), exactly as a touch on the screen does, and goes dark when you let go. Chords, the same key from two sources, All Notes Off and a keyboard being unplugged are all handled. Note previews from the piano roll light their keys briefly too, because they're played the same way.
+- **Map to Whites / Reject Out:** the key that lights is the key you pressed. Under Map to Whites that's the white key (labelled with the note it plays). A key Scale Lock silences (a black key under Map to Whites, an out-of-key note under Reject Out) lights faintly, so you see the press but can tell it didn't sound.
+- How: every live note already goes through `MIDIInput.push` (typing keyboard, MIDI keyboards, Play Surface). It now also tells a small new box, `HeldKeys` (`Engine/HeldKeys.swift`), which counts the keys down. Changes are coalesced into one main-thread notification and only the Play Surface's keyboard view redraws; nothing else in the app re-renders, and the audio thread never touches it.
+- Self-test R HELD KEYS (`Tests/SelfTest.swift`, `heldKeysRegressions`): keys pressed on any channel show held; a key held from two sources stays lit until both let go; note-on velocity 0 counts as a note-off; a stray note-off can't underflow; All Notes Off clears everything; a plain CC doesn't redraw. Compiled and run on Linux Swift 6.0.3 here with the R SCALE LOCK tests (0 failures). The keyboard view change wasn't compiled here (no Xcode).
+- Manual check on the iPad: open the Play Surface (P) on a MIDI track, play the typing keyboard and a MIDI keyboard; the matching keys light and go dark on release. Turn on Map to Whites and try a black key (faint) and white keys (bright).
+
 ## Bottom bar: piano key opens Play Surfaces, 4-square opens the Editors (2026-11-05, Tyrone)
 
 - Tyrone: "these 2 icons are in the wrong area, the play surface should be the piano icon and the eidor windows should be the 4 square icon" (screenshot of the Alternate bottom bar).

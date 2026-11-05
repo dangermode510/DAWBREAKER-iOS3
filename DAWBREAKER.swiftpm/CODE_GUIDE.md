@@ -38,6 +38,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/AUv3Host.swift` | Loads an AUv3 and drives its render block from our graph; `AUv3EffectProcessor` for rack slots. |
 | `Engine/PluginRegistry.swift` | Scans the AUv3s installed on the iPad, grouped by company. |
 | `Engine/MIDIInput.swift` | CoreMIDI keyboards → a ring the audio thread drains every block; ports switched off in Settings, articulation remote keys, clock messages to the follower. |
+| `Engine/HeldKeys.swift` | Keys held right now from every live source (typing keyboard, MIDI keyboards, Play Surface), kept by `MIDIInput.push`; the Play Surface lights them. |
 | `Engine/AudioAnalysis.swift` | Pitch (YIN, plus a clip's main note for Pitch Detection), tempo (onset autocorrelation) and key (chroma) detection. Pure functions, never on the audio thread. |
 | `Engine/LiveInputAnalyzer.swift` | Live note / cents / tempo of the incoming audio: input-callback tap → background queue → Inspector readout. |
 | `Engine/TimeStretch.swift` | Offline time-stretch (pitch kept) into a new file with the stretch engine, for Match Track Tempo, the audio editor's Stretch tool and Quick Sampler. |

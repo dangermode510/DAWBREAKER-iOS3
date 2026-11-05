@@ -64,6 +64,7 @@ enum SelfTest {
         "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
         "Play Surface › Scale Lock row: the key / scale drop-down picks key (Key ›) and scale (Scale ›) and shows them; MAP TO WHITES and REJECT OUT tick boxes switch Scale Lock on; with Map to Whites each white key shows the note it plays and black keys are dimmed and silent; with Reject Out out-of-key keys are dimmed, silent and not recorded (also from a MIDI keyboard); nothing overlaps the header or the keys",
+        "Play Surface open: keys held on the typing keyboard and on a MIDI keyboard light the matching Play Surface keys (Map to Whites: the white key pressed lights; a key Scale Lock silences lights faintly) and go dark on release",
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
@@ -391,6 +392,7 @@ enum SelfTest {
     static func regressions(_ check: (Bool, String) -> Void) {
         midiPlayerRegressions(check)
         scaleLockRegressions(check)
+        heldKeysRegressions(check)
         consoleEPanelRegressions(check)
         consoleEMeteringRegressions(check)
         redClipPanelRegressions(check)
@@ -676,6 +678,34 @@ enum SelfTest {
         var whiteRec: [UInt8] = []
         whites.recordRing.drain { whiteRec.append($0.data1) }
         check(whiteRec == [62, 62], "R MAP TO WHITES: the recorded note must be the mapped one (got \(whiteRec))")
+    }
+
+    /// The Play Surface lights keys held on the typing keyboard and MIDI keyboards (Tyrone,
+    /// 2026-11-05): every live note passes `MIDIInput.push`, which keeps `HeldKeys`.
+    static func heldKeysRegressions(_ check: (Bool, String) -> Void) {
+        let keys = HeldKeys()
+        var posts = 0
+        keys.deliver = { $0() }
+        let token = NotificationCenter.default.addObserver(forName: HeldKeys.changed, object: nil, queue: nil) { note in
+            if (note.object as AnyObject?) === keys { posts += 1 }
+        }
+        defer { NotificationCenter.default.removeObserver(token) }
+        keys.note(status: 0x90, data1: 60, data2: 100)
+        keys.note(status: 0x91, data1: 64, data2: 90)          // another channel counts too
+        check(keys.held() == [60, 64] && posts == 2, "R HELD KEYS: keys pressed must show as held (got \(keys.held()), \(posts) posts)")
+        keys.note(status: 0x90, data1: 60, data2: 100)          // the same key from a second source
+        keys.note(status: 0x80, data1: 60, data2: 0)
+        check(keys.isHeld(60), "R HELD KEYS: a key held from two sources must stay lit until both let go")
+        keys.note(status: 0x90, data1: 60, data2: 0)            // note-on velocity 0 = note-off
+        check(!keys.isHeld(60) && keys.isHeld(64), "R HELD KEYS: a key must go dark when its last press ends")
+        keys.note(status: 0x80, data1: 70, data2: 0)            // stray note-off: no underflow
+        keys.note(status: 0x90, data1: 70, data2: 100)
+        check(keys.isHeld(70), "R HELD KEYS: a stray note-off must not stop the next press from lighting")
+        keys.note(status: 0xB0, data1: 123, data2: 0)
+        check(keys.held().isEmpty, "R HELD KEYS: All Notes Off must clear every key")
+        let before = posts
+        keys.note(status: 0xB0, data1: 7, data2: 100)           // volume CC: nothing to redraw
+        check(posts == before, "R HELD KEYS: a CC that is not All Notes Off must not redraw the keys")
     }
 
     /// Console E panel: every knob's printed scale maps values to angles and back.

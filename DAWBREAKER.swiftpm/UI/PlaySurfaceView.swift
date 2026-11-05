@@ -190,7 +190,9 @@ private struct PlayKeyboard: UIViewRepresentable {
     }
 
     final class KeyboardUIView: UIView {
-        weak var session: Session?
+        weak var session: Session? {
+            didSet { if session !== oldValue { listenToHeldKeys() } }
+        }
         var lowestPitch = 48
         var octaves = 2
         var velocity = 100
@@ -234,6 +236,21 @@ private struct PlayKeyboard: UIViewRepresentable {
             return CGFloat(octave * 7 + whitesBefore) * w - w * 0.31
         }
 
+        private var heldObserver: NSObjectProtocol?
+        deinit { if let heldObserver { NotificationCenter.default.removeObserver(heldObserver) } }
+
+        /// Keys pressed anywhere else (typing keyboard, MIDI keyboards) light here too: the
+        /// MIDI input's held-keys box posts when a key goes down or up.
+        private func listenToHeldKeys() {
+            if let heldObserver { NotificationCenter.default.removeObserver(heldObserver) }
+            heldObserver = nil
+            guard let box = session?.engine.midiInput.heldKeys else { return }
+            heldObserver = NotificationCenter.default.addObserver(forName: HeldKeys.changed, object: nil, queue: .main) { [weak self, weak box] note in
+                guard let box, (note.object as AnyObject?) === box else { return }
+                self?.setNeedsDisplay()
+            }
+        }
+
         /// The note a key plays under Scale Lock, nil = silent.
         private func sounding(_ p: Int) -> Int? {
             guard key.scaleLock else { return p }
@@ -248,12 +265,18 @@ private struct PlayKeyboard: UIViewRepresentable {
             let whiteSemis = [0, 2, 4, 5, 7, 9, 11]
             let mapped = key.scaleLock && key.mapToWhites
             let font = UIFont.monospacedSystemFont(ofSize: 10, weight: .medium)
+            // Down = touched here, or held on the typing keyboard / a MIDI keyboard. A key down
+            // that Scale Lock silences lights faintly, so the press shows but reads as silent.
+            let elsewhere = Set(session?.engine.midiInput.heldKeys.held() ?? [])
+            func lit(_ p: Int, plays: Int?) -> UIColor? {
+                guard (downCount[p] ?? 0) > 0 || elsewhere.contains(p) else { return nil }
+                return UIColor(Hardware.capAmber).withAlphaComponent(plays == nil ? 0.45 : 1)
+            }
             for i in 0..<whiteCount {
                 let p = lowestPitch + (i / 7) * 12 + whiteSemis[i % 7]
                 let r = CGRect(x: CGFloat(i) * w, y: 0, width: w, height: bounds.height).insetBy(dx: 1, dy: 1)
-                let down = (downCount[p] ?? 0) > 0
                 let plays = sounding(p)
-                let fill = down ? UIColor(Hardware.capAmber) : UIColor(Hardware.ivory).withAlphaComponent(plays == nil ? 0.3 : 1)
+                let fill = lit(p, plays: plays) ?? UIColor(Hardware.ivory).withAlphaComponent(plays == nil ? 0.3 : 1)
                 ctx.setFillColor(fill.cgColor)
                 ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: 4).cgPath); ctx.fillPath()
                 // Map to Whites: every white key names the note it plays (the root in the accent).
@@ -271,8 +294,8 @@ private struct PlayKeyboard: UIViewRepresentable {
             let blackH = bounds.height * 0.6
             for p in lowestPitch..<(lowestPitch + octaves * 12) where Self.blackOffsets.contains(p % 12) {
                 let r = CGRect(x: blackX(for: p, whiteWidth: w), y: 0, width: w * 0.62, height: blackH)
-                let down = (downCount[p] ?? 0) > 0
-                let fill = down ? UIColor(Hardware.capAmber) : UIColor(Hardware.capBlack).withAlphaComponent(sounding(p) == nil ? 0.3 : 1)
+                let plays = sounding(p)
+                let fill = lit(p, plays: plays) ?? UIColor(Hardware.capBlack).withAlphaComponent(plays == nil ? 0.3 : 1)
                 ctx.setFillColor(fill.cgColor)
                 ctx.addPath(UIBezierPath(roundedRect: r, cornerRadius: 3).cgPath); ctx.fillPath()
             }
