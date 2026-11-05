@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Count-in plays a full, evenly timed 1-2-3-4 before the take (2026-11-05, Tyrone)
+
+- Tyrone: "make sure the count in does a FUll 1 2 3 4 before it starts, it sounds like its starts a little late".
+- **The bug:** a take with a count-in jumped the playhead to (take start − count length), and that position was turned into a frame by truncating toward zero. Before bar 1 the position is negative, so truncating moved it *later* by a fraction of a frame, just past the "1". At tempos that don't divide the sample rate evenly (93, 97, 71.3 BPM…, i.e. most real tempos) the first click was skipped and you heard only "2 3 4". At 120 BPM it happened to work. The metronome's own step maths had the same fraction-of-a-frame weakness at block edges.
+- **Now (`Engine/AudioEngine.swift`):** Record sends one message, `startTake`, that sets the take's first frame, the count-in length, record and play in the same audio block (before, four separate messages could straddle a block). The count-in clicks are placed backwards from the take's first frame: click *k* of *N* sits exactly `round((N − k) × frames per beat)` frames before it, so the count is always full (1 bar in 4/4 = 1-2-3-4, 3/4 = 1-2-3, 2 bars = 8 clicks, x/4 settings = x clicks), evenly spaced to the frame, and the take begins exactly one beat after the last click, wherever the playhead sits (mid-bar too). The "1" uses the Bar sound when Bar is on; the count clicks even with the metronome off.
+- A 40 ms silent pre-roll comes before the first click so the "1" is never the very first frame the transport plays (where an audio device that has just started may still be fading in), so it's heard whole.
+- With the metronome on, its regular clicks wait until the take starts, so the count-in isn't doubled by a second grid. Regular metronome clicks are now placed on exact frames from the song start, each in exactly one block.
+- Self-tests R COUNT IN (`Tests/SelfTest.swift`): 4/6/8-beat counts at 93, 97, 120, 71.3 and 133 BPM, 44.1 and 48 kHz, take starts on bar 1 and mid-bar, block sizes 64 to 512: exactly N clicks, in order, evenly spaced (±1 frame), the last one a beat before the take, the first one after the pre-roll; Count-in None starts on the take's first frame; metronome steps click once each with none missing. Compiled and run on Linux Swift 6.0.3 here (7 passed, 0 failures); the same 93 BPM case with the old maths gives only 3 clicks. The engine and Session changes weren't compiled here (no Xcode).
+- Manual check on the iPad: Settings › Project › Recording › Count-in 1 Bar, tempo 93, metronome off, press Record at bar 1: a full 1-2-3-4 and recording starts on the next beat. Repeat with the playhead mid-bar and with the metronome on.
+
 ## Play Surface lights the keys you play on the typing keyboard and MIDI keyboards (2026-11-05, Tyrone)
 
 - Tyrone: "the keyboard hits on the typing keyboard need to also show on the playsurface".

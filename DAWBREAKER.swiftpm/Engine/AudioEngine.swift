@@ -168,6 +168,9 @@ final class AudioEngine {
     private var recording = false
     /// First frame a take may keep (start of the cycle / clip / playhead; never the count-in).
     private var recordFromFrames: Int64 = 0
+    /// Count-in clicks before `recordFromFrames` for the take in progress (0 = none). Set with
+    /// the take's start in one message (`startTake`), so the clicks and the take line up exactly.
+    private var countInBeats = 0
     // Device input: the sink node fills `inputRing`; render pops one block into inputL/R.
     private var sinkNode: AVAudioSinkNode?
     private(set) var inputEnabled = false
@@ -1043,6 +1046,9 @@ final class AudioEngine {
         case record(Bool)
         /// Recording only keeps what lands at or after this beat (the count-in bar is never kept).
         case recordFrom(beats: Double)
+        /// Starts a take in one step: keep from `beats`, click `countInBeats` beats before it
+        /// (a full, even 1-2-3-4 ending exactly on the take's first frame), record, play.
+        case startTake(beats: Double, countInBeats: Int)
         case play, stop, returnToStart
         case locate(beats: Double)
         case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
@@ -1052,7 +1058,7 @@ final class AudioEngine {
         /// Messages that move the song position or start / stop it.
         var isTransport: Bool {
             switch self {
-            case .play, .stop, .returnToStart, .locate, .record, .recordFrom: return true
+            case .play, .stop, .returnToStart, .locate, .record, .recordFrom, .startTake: return true
             default: return false
             }
         }
@@ -1141,7 +1147,15 @@ final class AudioEngine {
         case let .record(on):
             recording = on
         case let .recordFrom(beats):
-            recordFromFrames = Int64(beats * 60 / tempo * sampleRate)
+            recordFromFrames = AudioEngine.frame(atBeat: beats, framesPerBeat: sampleRate * 60 / tempo)
+        case let .startTake(beats, count):
+            let fpb = sampleRate * 60 / tempo
+            recordFromFrames = AudioEngine.frame(atBeat: beats, framesPerBeat: fpb)
+            countInBeats = max(0, count)
+            recording = true
+            positionFrames = AudioEngine.takeStartFrame(recordFrom: recordFromFrames, countInBeats: countInBeats, framesPerBeat: fpb,
+                                                        preRollFrames: Int64(AudioEngine.countInPreRollSeconds * sampleRate))
+            playing = true
         case .play:
             playing = true
         case .stop:
@@ -1431,29 +1445,36 @@ final class AudioEngine {
     }
 
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
-    /// Settings › Project › Metronome), added after the master on the chosen output pair.
+    /// Settings › Project › Metronome), added after the master on the chosen output pair; and the
+    /// take's count-in (Settings › Project › Recording), which clicks even with the metronome off.
+    /// Every click sits on an exact frame worked out from the song start (count-in: from the
+    /// take's first frame), so each lands in exactly one block, never early, late or twice.
     @inline(__always) private func renderMetronome(frames: Int, buffers: UnsafeMutableAudioBufferListPointer, offset: Int) {
-        // The metronome, or the count-in (before the take's first frame, or before zero) even with it off.
-        let inCountIn = positionFrames < 0 || (recording && positionFrames < recordFromFrames)
         let config = metronomeConfig
-        if (metronomeOn || inCountIn) && playing && tempo > 0 {
-            let div = max(config.divisionsPerBeat, 1)
-            let framesPerStep = sampleRate * 60 / tempo / Double(div)
-            let startStep = Double(positionFrames) / framesPerStep
-            let endStep = Double(positionFrames + Int64(frames)) / framesPerStep
-            var step = startStep.rounded(.up)
-            while step < endStep {
-                let index = Int64(step)
-                // The count-in always clicks the beats, even with every event switched off.
-                var kind = config.event(atStep: index, beatsPerBar: beatsPerBar)
-                if kind == nil && inCountIn && index % Int64(div) == 0 { kind = .beat }
-                if let kind {
-                    var sound = config.sound(kind)
-                    if inCountIn && !config.beatOn && kind == .beat { sound = (config.beatHz, max(sound.level, 0.8)) }
-                    let frame = Int(((step - startStep) * framesPerStep).rounded())
-                    metronome.schedule(frame: max(0, min(frames - 1, frame)), hz: sound.hz, level: sound.level)
+        let countingIn = recording && countInBeats > 0 && positionFrames < recordFromFrames
+        if playing && tempo > 0 {
+            let fpb = sampleRate * 60 / tempo
+            if countingIn {
+                // A full, evenly spaced count: beat 0 is the "1" (Bar sound when Bar is on), and the
+                // beat after the last click is the take's first frame. Clicks even with every event off.
+                let bpb = max(beatsPerBar, 1)
+                AudioEngine.forEachCountInClick(position: positionFrames, frames: frames, recordFrom: recordFromFrames,
+                                                beats: countInBeats, framesPerBeat: fpb) { at, beat in
+                    let accent = beat % bpb == 0 && config.barOn
+                    var sound = config.sound(accent ? .bar : .beat)
+                    if !accent && !config.beatOn { sound = (config.beatHz, max(sound.level, 0.8)) }
+                    metronome.schedule(frame: at, hz: sound.hz, level: sound.level)
                 }
-                step += 1
+            }
+            if metronomeOn {
+                let div = max(config.divisionsPerBeat, 1)
+                let firstAllowed = countingIn ? recordFromFrames : Int64.min   // the count-in owns the beats before the take
+                AudioEngine.forEachMetronomeStep(position: positionFrames, frames: frames, framesPerStep: fpb / Double(div)) { at, step in
+                    guard positionFrames + Int64(at) >= firstAllowed,
+                          let kind = config.event(atStep: step, beatsPerBar: beatsPerBar) else { return }
+                    let sound = config.sound(kind)
+                    metronome.schedule(frame: at, hz: sound.hz, level: sound.level)
+                }
             }
         }
         guard metronome.isBusy else { return }
@@ -1481,6 +1502,55 @@ final class AudioEngine {
     @inline(__always) private func framesToCycleEnd(_ frames: Int) -> Int {
         AudioEngine.framesToCycleEnd(frames, position: positionFrames, playing: playing, cycleOn: loopEnabled,
                                      cycleStart: loopStartFrames, cycleEnd: loopEndFrames)
+    }
+
+    /// Silence before the count-in's first click, so the "1" is never the very first frame the
+    /// transport plays (where a device just started may still be fading in) and is heard whole.
+    static let countInPreRollSeconds = 0.04
+
+    /// The frame a beat falls on, rounded to the nearest frame (truncating moved negative beats,
+    /// the count-in before bar 1, later by up to a frame and lost its first click).
+    @inline(__always) static func frame(atBeat beat: Double, framesPerBeat: Double) -> Int64 {
+        Int64((beat * framesPerBeat).rounded())
+    }
+
+    /// Where a take starts playing: the pre-roll, then `countInBeats` clicks, then `recordFrom`.
+    static func takeStartFrame(recordFrom: Int64, countInBeats: Int, framesPerBeat: Double, preRollFrames: Int64) -> Int64 {
+        guard countInBeats > 0 else { return recordFrom }
+        return recordFrom - frame(atBeat: Double(countInBeats), framesPerBeat: framesPerBeat) - max(0, preRollFrames)
+    }
+
+    /// The count-in clicks inside [position, position + frames): beat k (0 = the "1") of `beats`
+    /// sits at recordFrom − round((beats − k) × framesPerBeat). `body` gets the frame inside the
+    /// block and k. Pure (the self-test checks it).
+    @inline(__always) static func forEachCountInClick(position: Int64, frames: Int, recordFrom: Int64, beats: Int, framesPerBeat: Double,
+                                                      _ body: (Int, Int) -> Void) {
+        guard beats > 0, frames > 0, framesPerBeat > 0 else { return }
+        let end = position + Int64(frames)
+        // Beats before recordFrom, from the furthest that could fall in the block to the nearest.
+        let farthest = min(beats, Int(Double(recordFrom - position) / framesPerBeat) + 1)
+        let nearest = max(1, Int(Double(recordFrom - end) / framesPerBeat) - 1)
+        guard farthest >= nearest else { return }
+        var back = farthest
+        while back >= nearest {
+            let at = recordFrom - frame(atBeat: Double(back), framesPerBeat: framesPerBeat)
+            if at >= position && at < end { body(Int(at - position), beats - back) }
+            back -= 1
+        }
+    }
+
+    /// The metronome steps inside [position, position + frames): step s sits at round(s × framesPerStep)
+    /// from the song start. `body` gets the frame inside the block and s. Pure (the self-test checks it).
+    @inline(__always) static func forEachMetronomeStep(position: Int64, frames: Int, framesPerStep: Double, _ body: (Int, Int64) -> Void) {
+        guard frames > 0, framesPerStep > 0 else { return }
+        let end = position + Int64(frames)
+        var step = Int64((Double(position) / framesPerStep).rounded(.down)) - 1
+        while true {
+            let at = Int64((Double(step) * framesPerStep).rounded())
+            if at >= end { break }
+            if at >= position { body(Int(at - position), step) }
+            step += 1
+        }
     }
 
     /// Pure form of the split (the self-test checks it).

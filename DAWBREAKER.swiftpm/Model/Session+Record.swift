@@ -126,7 +126,7 @@ extension Session {
 
     /// Record button / R key. Starts a take on the selected track: from the start of the cycle
     /// when Cycle is on, else from the start of the selected clip on that track, else from the
-    /// playhead; one bar of count-in clicks first when COUNT IN is lit (nothing is kept from the
+    /// playhead; the count-in's clicks first when COUNT IN is lit (nothing is kept from the
     /// count-in). Pressing it again (or Stop / Space) ends the take.
     func recordButton() {
         if takeInProgress { stop(); return }
@@ -162,16 +162,17 @@ extension Session {
         } else {
             start = max(0, engine.publishedTransport.positionBeats)
         }
-        engine.post(.recordFrom(beats: start))
-        engine.setRecording(true)
         takeStartBeat = start
         lastRecordedBeat = -Double.infinity
         passNoteIDs.removeAll()
         startRecordLoop()
-        // Count-in (Settings › Project › Recording): early by its length (may run before bar 1);
-        // the engine clicks it and keeps nothing.
-        let countBeats = countIn.lengthBeats(beatsPerBar: project.timeSignature.beatsPerBar)
-        engine.post(.locate(beats: start - countBeats))
+        // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
+        // 1-2-3-4) that ends exactly on the take's first frame, wherever the playhead sits (may
+        // run before bar 1). One engine message sets the take start, the count, record and play
+        // in the same block, so nothing can land between them and clip the first click.
+        let countBeats = Int(countIn.lengthBeats(beatsPerBar: project.timeSignature.beatsPerBar))
+        engine.ensureRunning()
+        engine.post(.startTake(beats: start, countInBeats: countBeats))
         takeInProgress = true
         play()
         flash(countInOn ? "COUNT IN \(countIn.label.uppercased())… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")

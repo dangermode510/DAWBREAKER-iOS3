@@ -32,6 +32,7 @@ enum SelfTest {
         "Slicing: Detect Transients (Low / Medium / High) draws white lines at the hits; Slice at Transients and Slice to Grid cut the region into pieces that play exactly as before; Quantize Slices to Grid turns the lines amber and the hits land on the grid; Clear Warp / Slice Markers remove them; every step undoes",
         "Stretch tool (Tracks toolbar) or ⌥-drag of an audio region's edge: the audio fills the new length, pitch kept; a Bounce / Freeze right after a tempo change waits for the stretch and renders it on the grid",
         "Settings window: tap the wrench; the window opens over the workspace with App Settings / Project Settings at the top and ✕ at the right; every sidebar page opens, scrolls and lines up (no clipped or overlapping rows); tapping outside, ✕, Esc and ⌘W close it; every menu in it opens over the window",
+        "Count-in: Settings › Project › Recording › Count-in 1 Bar, Metronome off, press Record at bar 1 at 93 BPM: a full 1-2-3-4 (accent on 1, evenly spaced) and the take starts on the next beat; repeat with the playhead mid-bar and with the metronome on (no extra clicks during the count)",
         "Settings › Project › Metronome: switch Division on (16ths click), turn Bar off (downbeat clicks as a beat), change a Note (pitch) and Velocity (level), Tone and Volume while playing; with an interface of 4+ outputs pick Output 3-4 and the click moves there while the mix stays on 1-2",
         "Settings › Project › Tuning: Tune +50 ct while a MIDI track plays the preview voice, MS26 and an AUv3 synth; all go sharp together; Just Intonation changes the preview voice's thirds only",
         "Settings › Project › Synchronization: turn Clock on for a hardware drum machine or the DAWBREAKER Virtual Out port in another app; Play starts it in time, a locate jumps it (Song Position), Delay and PDC shift it; External MIDI Clock follows a drum machine's Start / Stop / tempo",
@@ -550,6 +551,47 @@ enum SelfTest {
               && AudioEngine.framesToCycleEnd(256, position: 95_900, playing: true, cycleOn: false, cycleStart: 0, cycleEnd: 96_000) == 256
               && AudioEngine.framesToCycleEnd(256, position: 96_100, playing: true, cycleOn: true, cycleStart: 0, cycleEnd: 96_000) == 256,
               "R CYCLE: the render must split the buffer exactly at the cycle end")
+        // Count-in: a full, even count that ends exactly on the take's first frame. The take used to
+        // locate to (start − count) with the frame truncated toward zero, so before bar 1 at tempos
+        // like 93 BPM the start fell a frame after the "1" and the first click was lost.
+        for (sr, bpm, startBeat, beats, block) in [(44100.0, 93.0, 0.0, 4, 256), (48000.0, 97.0, 0.0, 4, 237),
+                                                   (48000.0, 120.0, 6.37, 4, 512), (44100.0, 71.3, 8.0, 6, 128),
+                                                   (48000.0, 133.0, 0.0, 8, 64)] {
+            let fpb = sr * 60 / bpm
+            let rf = AudioEngine.frame(atBeat: startBeat, framesPerBeat: fpb)
+            let preRoll = Int64(AudioEngine.countInPreRollSeconds * sr)
+            var pos = AudioEngine.takeStartFrame(recordFrom: rf, countInBeats: beats, framesPerBeat: fpb, preRollFrames: preRoll)
+            let playedFrom = pos
+            var clicks: [(Int64, Int)] = []
+            while pos < rf + Int64(fpb * 2) {
+                let p0 = pos
+                AudioEngine.forEachCountInClick(position: pos, frames: block, recordFrom: rf, beats: beats, framesPerBeat: fpb) { at, k in
+                    clicks.append((p0 + Int64(at), k))
+                }
+                pos += Int64(block)
+            }
+            let even = clicks.count == beats && zip(clicks, clicks.dropFirst()).allSatisfy { abs(Double($1.0 - $0.0) - fpb) <= 1 }
+            let order = clicks.enumerated().allSatisfy { $0.offset == $0.element.1 }
+            let lands = clicks.last.map { abs(Double(rf - $0.0) - fpb) <= 1 } ?? false
+            let whole = clicks.first.map { $0.0 - playedFrom == preRoll } ?? false
+            check(even && order && lands && whole,
+                  "R COUNT IN: \(beats) beats at \(bpm) BPM / \(Int(sr)) Hz from beat \(startBeat) must click a full even count into the take (\(clicks.map { $0.0 - rf }))")
+        }
+        check(AudioEngine.takeStartFrame(recordFrom: 96_000, countInBeats: 0, framesPerBeat: 24_000, preRollFrames: 1_920) == 96_000,
+              "R COUNT IN: with Count-in None the take starts right on its first frame")
+        do {
+            // The metronome clicks every step exactly once, whatever the block size and tempo (the
+            // old rounding could drop a beat that fell a fraction of a frame before a block).
+            let fps = 44100.0 * 60 / 93 / 4
+            var pos: Int64 = -50_000, steps: [Int64] = []
+            while pos < 400_000 {
+                AudioEngine.forEachMetronomeStep(position: pos, frames: 199, framesPerStep: fps) { _, s in steps.append(s) }
+                pos += 199
+            }
+            let first = steps.first ?? 0
+            check(!steps.isEmpty && steps.enumerated().allSatisfy { $0.element == first + Int64($0.offset) },
+                  "R COUNT IN: metronome steps must each click once, none missing")
+        }
         do {
             // A cycle 4…8 at 120 BPM / 48 kHz played in 256-frame buffers split at the end, as the engine does.
             let sr = 48000.0, bpm = 120.0, fpb = sr * 60 / bpm
