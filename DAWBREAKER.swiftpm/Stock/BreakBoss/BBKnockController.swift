@@ -156,9 +156,23 @@ final class KnockController: ObservableObject {
         scheduleSave()
     }
 
+    /// The mode picked on its own (gear menu, GENERAL page). Kits decide the mode (Tyrone, Nov 5), so a kit
+    /// from another mode's bank gives way to that mode's kit under the same genre tab
+    /// (KitLibrary.kit(for:from:)); the pattern and its edits keep playing.
     func selectMode(_ m: SoundMode) {
-        set(.soundMode, Float(m.rawValue), show: false)
+        let current = kitDefinition
+        if KitLibrary.mode(of: current) != m {
+            selectKit(KitLibrary.kit(for: m, from: current))
+        } else {
+            set(.soundMode, Float(m.rawValue), show: false)
+        }
         readout = Readout(title: "MODE", value: m.title, time: Date())
+    }
+
+    /// Puts Face 2 in the mode a kit belongs to (no readout: the kit's own readout says it).
+    private func followKitMode(_ def: KitDefinition) {
+        let m = KitLibrary.mode(of: def)
+        if mode != m { set(.soundMode, Float(m.rawValue), show: false) }
     }
 
     func selectPlayMode(_ m: PlayMode) {
@@ -622,10 +636,11 @@ final class KnockController: ObservableObject {
 
     func selectKit(_ def: KitDefinition) {
         state = state.selectingKit(def)
+        followKitMode(def)
         engine.setTempo(state.bpm)
         rebuildKit()
         rebuildLoops()
-        readout = Readout(title: "KIT", value: def.name, time: Date())
+        readout = Readout(title: "KIT", value: "\(def.name) · \(KitLibrary.mode(of: def).title)", time: Date())
         scheduleSave()
     }
 
@@ -640,9 +655,10 @@ final class KnockController: ObservableObject {
         state.pads = KnockState.normalizedPads(kit.pads)
         state.stockPicks = nil                 // a saved kit plays its own sounds, not the last dice roll's (an 808 in another key)
         state.workspaceChannels = nil          // the rack shows the kit's sounds, the same as the pads
+        followKitMode(def)                     // your kit plays in the mode of the kit it was made from
         rebuildKit()
         rebuildLoops()
-        readout = Readout(title: "KIT", value: state.kitName, time: Date())
+        readout = Readout(title: "KIT", value: "\(state.kitName) · \(KitLibrary.mode(of: def).title)", time: Date())
         scheduleSave()
     }
 

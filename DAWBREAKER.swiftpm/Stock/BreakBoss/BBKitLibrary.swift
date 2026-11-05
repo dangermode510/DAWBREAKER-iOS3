@@ -114,7 +114,7 @@ struct KitDefinition: Identifiable {
     /// 808 tuning in Hz (note 60 plays this).
     let bassHz: Float
     let pads: [DrumRecipe]
-    /// The mode bank it lives in. Browser home only: every kit and imported sample works through all three modes.
+    /// The mode bank it lives in. Picking the kit puts Face 2 in its mode (KitLibrary.mode(of:)).
     let preferredMode: SoundMode
     /// The genre tab it sits under in the KITS browser (KitLibrary.families), or "FX".
     let family: String
@@ -174,14 +174,25 @@ enum KitLibrary {
     }
 
     /// Mode lists first, the way the browsers show them (the ◀ ▶ kit arrows step through this).
-    static var browserOrder: [KitDefinition] { SoundMode.allCases.flatMap { kits(for: $0) } + machineEraKits }
+    static let browserOrder: [KitDefinition] = SoundMode.allCases.flatMap { kits(for: $0) } + machineEraKits
 
-    /// The modes whose kits the KITS menu and kit arrows show while playing in `mode`: Vintage shows only its
-    /// own acoustic kits (Tyrone, Oct 29), the other modes every bank as before.
-    static func browsedModes(_ mode: SoundMode) -> [SoundMode] { mode == .vintage ? [.vintage] : SoundMode.allCases }
+    /// The kits decide the mode (Tyrone, Nov 5): picking a kit puts Face 2 in the mode its bank belongs to,
+    /// so the KITS menu and the kit arrows always show every bank, in every mode.
+    static func browserOrder(for mode: SoundMode) -> [KitDefinition] { browserOrder }
 
-    static func browserOrder(for mode: SoundMode) -> [KitDefinition] {
-        browsedModes(mode).flatMap { kits(for: $0) } + (mode == .vintage ? [] : machineEraKits)
+    /// The mode a kit plays in. Its own bank's mode; the DRUM MACHINE ERA kits (drum machines, out of the
+    /// acoustic Vintage bank since Oct 29) and the hidden Vintage trap / West Coast kits play in Modern.
+    static func mode(of kit: KitDefinition) -> SoundMode {
+        machineEra(kit) || hidden(kit) ? .modern : kit.preferredMode
+    }
+
+    /// The kit a mode picked on its own (gear menu, GENERAL page) loads: the first kit of that mode's bank
+    /// under the same genre tab as `current`, else the bank's first kit. A kit already in that mode stays.
+    static func kit(for mode: SoundMode, from current: KitDefinition) -> KitDefinition {
+        if Self.mode(of: current) == mode { return current }
+        let bank = kits(for: mode)
+        if mode == .modern, machineEra(current), let k = bank.first { return k }
+        return bank.first { $0.family == current.family } ?? bank.first ?? current
     }
 
     private static func groups(_ kits: [KitDefinition], by key: KeyPath<KitDefinition, String>) -> [(genre: String, kits: [KitDefinition])] {

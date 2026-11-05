@@ -21,7 +21,10 @@ edits in the kept files: the Face 1 slider and the tutorial overlay are off Face
 panels have INIT, Save As and delete; the gear menu and the control panel's GENERAL page pick the
 mode (MODERN / VINTAGE / TEXTURE) and the pads (ONE-SHOT / LOOP); the control panel lost the tutorial,
 performance pads, bug report and material test; `BBEditorViews.swift` lost the loop editor and export
-sheet (Face 1's); the self-test lost its Face 1 scope check.
+sheet (Face 1's); the self-test lost its Face 1 scope check. Nov 5 (Tyrone): the kit decides the mode (`KitLibrary.mode(of:)`; `selectKit` /
+`selectUserKit` switch the mode, `selectMode` loads a kit of that mode's bank, the pattern stays); every
+mode browses every kit bank and every pattern style (Vintage's kit / pattern filters are gone); Face 1's
+bottom-row knob map (`TrackFX.face1`) is deleted. Saved as `patches/breakboss-kit-decides-mode.patch`.
 
 ## Renamed top-level names (collided with the DAW or another stock plug-in)
 

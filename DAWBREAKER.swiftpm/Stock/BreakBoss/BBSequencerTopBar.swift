@@ -157,7 +157,7 @@ extension SequencerView {
     func settingsItems() -> [BBMenuItem] {
         [
             .item("BreaKing menu…", icon: "line.3.horizontal") { showMenu = true },
-            // the modes (Face 1's mode and ONE-SHOT / LOOP buttons live here now Face 2 is all of BreakBoss)
+            // the modes and ONE-SHOT / LOOP (Face 2 is all of BreakBoss); a mode loads a kit of its own bank
             .submenu("Mode: \(controller.mode.title)", icon: "circle.lefthalf.filled", SoundMode.allCases.map { m in
                 BBMenuItem.item(m.title, checked: controller.mode == m) { controller.selectMode(m) }
             }),

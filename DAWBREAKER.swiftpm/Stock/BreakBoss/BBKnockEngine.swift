@@ -139,15 +139,6 @@ enum TrackFX {
         }
     }
 
-    /// The knob a Face 1 bottom-row place turns in a mode. The places are named by Modern's art
-    /// (BOOST, PUNCH, ANALOG EQ, GRIT, SHINE, TIGHTEN, NOISE); Vintage and Texture print their own
-    /// section there, in order.
-    static func face1(_ place: KParam, _ mode: SoundMode) -> KParam {
-        guard mode != .modern, let i = face1Places.firstIndex(of: place) else { return place }
-        return params(mode)[i]
-    }
-    static let face1Places: [KParam] = [.boost, .punch, .analogEQ, .grit, .shine, .tighten, .noise]
-
     static func key(_ p: KParam, _ mode: SoundMode) -> String { "\(mode.assetSuffix).\(p.id)" }
 
     /// Where a track's knob starts: nothing added. DECAY sits in the middle (it only shapes the

@@ -271,7 +271,7 @@ struct MenuView: View {
 
     private var generalPage: some View {
         VStack(alignment: .leading, spacing: 16) {
-            group("MODERN FACEPLATE") {
+            group("MODERN FINISH") {
                 LazyVGrid(columns: optionColumns, spacing: 8) {
                     ForEach([false, true], id: \.self) { plat in
                         option(plat ? "PLATINUM" : "MODERN (BLACK)", selected: controller.platinumFace == plat) {
@@ -280,7 +280,7 @@ struct MenuView: View {
                         }
                     }
                 }
-                caption("Platinum is Modern's alternate face: same sound and controls, brushed-silver plate. Free while we test.")
+                caption("Platinum is Modern's alternate finish: same sound and controls, brushed-silver plate. Free while we test.")
             }
             group("MODE") {
                 LazyVGrid(columns: optionColumns, spacing: 8) {
@@ -288,7 +288,7 @@ struct MenuView: View {
                         option(m.title, selected: controller.mode == m) { controller.selectMode(m) }
                     }
                 }
-                caption("Each mode is its own sound and its own FX on the bottom rail.")
+                caption("Each mode is its own sound and its own FX on the bottom rail. The kit decides the mode: picking a mode here loads a kit from its bank (the pattern keeps playing).")
             }
             group("PADS") {
                 LazyVGrid(columns: optionColumns, spacing: 8) {

@@ -5,6 +5,18 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## BreakBoss Face 2 is the one step sequencer: the kit decides the mode, patterns move between modes (2026-11-05, Tyrone)
+
+- Tyrone: "breakking step sequencer should be the ONLY step sequencer in the DAW, completely remove FACE1, FACE2 of Breaking needs to be the STOCK SEQUENCER, keep the kits and the patterns, because those will determine the mode that Face 2 gets, please make relative kits to relative modes, patterns can be changed back and forth between modes".
+- **Already so, checked again:** the Editor pane's STEP SEQUENCER tab is BreakBoss's Face 2 on every MIDI track, and no other step sequencer is left in the DAW (the homemade grid and its MIDI FX were deleted earlier today). MS26's 12-step analog sequencer stays: it is part of that synth's own face, not a DAW sequencer, and the stock plug-in faces are not touched.
+- **Face 1 removed completely:** its last piece, the map from Face 1's printed bottom-row knobs to each mode's knobs (`TrackFX.face1`, `face1Places`) and its self-test, is deleted. Face 1 wording is gone from the GENERAL page ("MODERN FINISH", the Platinum plate is Face 2's) and the self-tests.
+- **The kit decides the mode (`Stock/BreakBoss/BBKitLibrary.swift`, `BBKnockController.swift`):** every kit belongs to one mode's bank, and picking it (KITS menu, ◀ ▶ kit arrows, or one of your own kits) puts Face 2 in that mode: a Vintage kit gives VINTAGE, a Texture kit TEXTURE, a Modern kit MODERN. The DRUM MACHINE ERA kits play in Modern (they are drum machines; they left the acoustic Vintage bank on Oct 29). Your own kit plays in the mode of the kit it was made from. The KIT readout shows the kit and its mode ("NEO SOUL A · VINTAGE").
+- **Picking a mode on its own** (gear menu › Mode, the menu's GENERAL and ENGINE pages) loads a kit from that mode's bank under the same genre tab as the kit you had (Soul & R&B stays Soul & R&B), so the kit and the mode always match. Picking the mode you are already in changes nothing.
+- **Kits:** the KITS menu and the kit arrows show every bank in every mode, under "GENRE · MODE" headings, so you can reach any mode from its kits. Vintage's bank still holds only acoustic kits (no Vintage trap or West Coast).
+- **Patterns go back and forth between modes:** every mode's PATTERNS menu, pattern arrows and GENERATE genre list now hold every style (Vintage used to hide trap, drill, West Coast, Bay Area and 80s Pop patterns). Changing the kit or the mode never changes the pattern or its edits.
+- Self-tests (BreakBoss self-test): every mode browses every kit bank and every pattern style; every kit in a bank plays in that bank's mode; DRUM MACHINE ERA kits play in Modern; a mode picked on its own lands on a kit of its bank and keeps the genre tab; on a live controller a Vintage kit gives VINTAGE and a Texture kit TEXTURE with the pattern unchanged, picking MODERN loads a Modern kit and keeps the pattern, and a saved kit plays in its base kit's mode. Checked here with Swift 6.0.3 on Linux: every changed file parses. Not compiled with Xcode here; Codemagic builds from main.
+- Hand edit in `Stock/BreakBoss/` (see PORT_NOTES.md), also saved as `patches/breakboss-kit-decides-mode.patch` in the project files for the BreakBoss repo.
+
 ## Inspector key always sits between Library and Fader, both themes (2026-11-05, Tyrone)
 
 - Tyrone: "inspector window icon needs to be in the middle between the library icon and the fader icon sits to the right of it ALWAYS, it should be like this in both themes".

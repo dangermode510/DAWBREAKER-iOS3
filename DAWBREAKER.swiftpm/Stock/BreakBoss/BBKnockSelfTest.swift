@@ -2939,7 +2939,7 @@ enum KnockSelfTest {
                 check(rc.rackOrder == Pad.rackOrder && rc.state.rackOrder == nil, "rack: UNDO puts the rack order back")
                 rc.toggleMute(Pad.kick.rawValue)
             }
-            // Face 1 and Face 2 stay in step: every pad is in the rack, a kit fills rack and pads.
+            // The pads and the rack stay in step: every pad is in the rack, a kit fills rack and pads.
             if let preset = PatternBank.all.first(where: { $0.pattern.events.contains { Int($0.pad) == Pad.kick.rawValue } }) {
                 rc.removeRackChannel(rc.rackChannels.first { $0.pad == Pad.kick.rawValue }!.id)
                 check(!rc.loops.contains { $0.events.contains { Int($0.pad) == Pad.kick.rawValue } },
@@ -2950,8 +2950,36 @@ enum KnockSelfTest {
                 rc.selectKit(KitLibrary.factory[2])
                 check(rc.rackChannels.allSatisfy { $0.soundID == "kit" }, "rack: a kit loads into the rack as well as the pads")
             }
+            // KIT MODE (Tyrone, Nov 5): the kit decides Face 2's mode, and the pattern goes with you between modes.
+            if let preset = PatternBank.all.first(where: { $0.style == "Boom Bap" }) ?? PatternBank.all.first,
+               let modernKit = KitLibrary.kits(for: .modern).first, let vintageKit = KitLibrary.kits(for: .vintage).first,
+               let textureKit = KitLibrary.kits(for: .texture).first {
+                rc.selectKit(modernKit)
+                rc.loadPatternPreset(preset)
+                let loopsBefore = rc.loops, nameBefore = rc.state.presetName
+                rc.selectKit(vintageKit)
+                check(rc.mode == .vintage && rc.state.mode == .vintage, "KIT MODE: a Vintage kit puts Face 2 in VINTAGE")
+                check(rc.loops == loopsBefore && rc.state.presetName == nameBefore, "KIT MODE: the pattern keeps playing into Vintage")
+                rc.selectKit(textureKit)
+                check(rc.mode == .texture && rc.loops == loopsBefore, "KIT MODE: a Texture kit puts Face 2 in TEXTURE, pattern kept")
+                rc.selectMode(.modern)
+                check(rc.mode == .modern && KitLibrary.mode(of: rc.kitDefinition) == .modern && rc.loops == loopsBefore,
+                      "KIT MODE: picking MODERN loads a Modern kit and keeps the pattern")
+                rc.selectMode(.modern)
+                check(rc.kitDefinition.id == KitLibrary.kit(for: .modern, from: textureKit).id, "KIT MODE: picking the mode it's already in keeps the kit")
+                if let machine = KitLibrary.machineEraKits.first {
+                    rc.selectKit(machine)
+                    check(rc.mode == .modern, "KIT MODE: a DRUM MACHINE ERA kit plays in MODERN")
+                }
+                rc.selectKit(vintageKit)
+                rc.saveKit(as: "KIT MODE TEST")
+                rc.selectKit(modernKit)
+                rc.selectUserKit("KIT MODE TEST")
+                check(rc.mode == .vintage, "KIT MODE: your own kit plays in the mode of the kit it was made from")
+                rc.deleteUserKit("KIT MODE TEST")
+            }
             rc.setLoop(3, rc.loops[3])
-            check(rc.screenPattern == 3, "PLAY on the faceplate plays the pattern the sequencer shows")
+            check(rc.screenPattern == 3, "PLAY plays the pattern the sequencer shows")
             if let preset = PatternBank.all.last {
                 rc.loadPatternPreset(preset)
                 check(rc.screenPattern == 0, "a new pattern opens on its MAIN A, not the part of the last one on screen")
@@ -3462,27 +3490,26 @@ enum KnockSelfTest {
                 check(n >= least, "\(mode.title) kits: \(n) under \(family) (at least \(least))")
             }
         }
-        // Vintage is acoustic only (Tyrone, Oct 29): no Vintage trap or West Coast kits in any menu or arrow,
-        // and in Vintage mode the KITS menu and arrows hold only the Vintage bank.
-        let vintageKits: [KitDefinition] = KitLibrary.browserOrder(for: .vintage)
+        // Vintage's bank is acoustic only (Tyrone, Oct 29): no Vintage trap or West Coast kits in any menu or arrow.
+        // The kit decides the mode (Tyrone, Nov 5), so every mode browses every bank, and every mode lists every
+        // pattern style (patterns go back and forth between modes).
         let noVintageTrapOrWest: Bool = KitLibrary.browserOrder.allSatisfy { !($0.preferredMode == .vintage && ["TRAP", "WEST COAST"].contains($0.family)) }
-        let vintageOwnBank: Bool = vintageKits.allSatisfy { $0.preferredMode == .vintage } && vintageKits.count == KitLibrary.kits(for: .vintage).count
-        let othersEveryBank: Bool = KitLibrary.browserOrder(for: .modern).count == KitLibrary.browserOrder.count &&
-            KitLibrary.browserOrder(for: .texture).count == KitLibrary.browserOrder.count
+        let everyBankEverywhere: Bool = SoundMode.allCases.allSatisfy { KitLibrary.browserOrder(for: $0).map(\.id) == KitLibrary.browserOrder.map(\.id) }
         let machineEra: [KitDefinition] = KitLibrary.machineEraKits
-        let machineEraOut: Bool = machineEra.count == 8 && !vintageKits.contains { KitLibrary.machineEraGenres.contains($0.genre) } &&
-            machineEra.allSatisfy { k in KitLibrary.browserOrder(for: .modern).contains { $0.id == k.id } && KitLibrary.browserOrder(for: .texture).contains { $0.id == k.id } }
-        check(machineEraOut, "New Jack Swing, Digital Dancehall, Kwaito, 2000s R&B and 80s Pop kits: out of Vintage, in their own DRUM MACHINE ERA folder in the other modes")
-        check(noVintageTrapOrWest && vintageOwnBank && othersEveryBank,
-              "Vintage hides its trap and West Coast kits and browses only its acoustic bank; Modern and Texture browse every bank")
-        let vintageStyles: [String] = PatternBank.styles(for: .vintage)
-        let vintageWalk: [PatternPreset] = PatternBank.browserOrder(for: .vintage)
-        let onlyLive: Bool = Set(vintageStyles) == PatternBank.vintageStyles && vintageWalk.allSatisfy { PatternBank.vintageStyles.contains($0.style) } &&
-            vintageWalk.count == 50 * PatternBank.vintageStyles.count
-        let noElectronic: Bool = !vintageStyles.contains { $0.contains("Trap") || $0.contains("Drill") || $0 == "West Coast" || $0 == "Bay Area" || $0 == "Phonk" || $0 == "80s Pop" }
-        let othersEveryStyle: Bool = PatternBank.browserOrder(for: .modern).count == PatternBank.browserOrder.count && PatternBank.styles(for: .texture) == PatternBank.styles
-        check(onlyLive && noElectronic && othersEveryStyle,
-              "Vintage PATTERNS: only the 13 live-drummer styles (no trap, drill, West Coast or Bay Area); Modern and Texture keep every style")
+        let machineEraOut: Bool = machineEra.count == 8 && !KitLibrary.kits(for: .vintage).contains { KitLibrary.machineEraGenres.contains($0.genre) } &&
+            machineEra.allSatisfy { KitLibrary.mode(of: $0) == .modern }
+        check(machineEraOut, "New Jack Swing, Digital Dancehall, Kwaito, 2000s R&B and 80s Pop kits: out of the Vintage bank, in their own DRUM MACHINE ERA folder, played in Modern")
+        check(noVintageTrapOrWest && everyBankEverywhere, "Vintage hides its trap and West Coast kits; every mode browses every kit bank")
+        let everyStyleEverywhere: Bool = SoundMode.allCases.allSatisfy { PatternBank.styles(for: $0) == PatternBank.styles &&
+            PatternBank.browserOrder(for: $0).count == PatternBank.browserOrder.count }
+        check(everyStyleEverywhere, "PATTERNS: every mode lists every style, so a pattern goes back and forth between modes")
+        check(SoundMode.allCases.allSatisfy { m in KitLibrary.kits(for: m).allSatisfy { KitLibrary.mode(of: $0) == m } },
+              "KIT MODE: every kit in a mode's bank plays in that mode")
+        check(SoundMode.allCases.allSatisfy { m in KitLibrary.browserOrder.allSatisfy { KitLibrary.mode(of: KitLibrary.kit(for: m, from: $0)) == m } },
+              "KIT MODE: picking a mode on its own lands on a kit of that mode's bank")
+        let neo = KitLibrary.kit(id: "neo-soul-a")
+        check(KitLibrary.kit(for: .vintage, from: neo).id == neo.id && KitLibrary.kit(for: .modern, from: neo).family == neo.family,
+              "KIT MODE: a kit already in the mode stays; another mode keeps the kit's genre tab")
         check(KitLibrary.kit(id: "trap-a").preferredMode == .modern && KitLibrary.kit(id: "neo-soul-a").preferredMode == .vintage &&
               KitLibrary.kit(id: "amapiano-a").preferredMode == .texture, "the A/B kits stay in their mode banks")
         check(Set(KitLibrary.factory.map { $0.id }).count == KitLibrary.factory.count, "factory kit identifiers unique")
@@ -3904,8 +3931,6 @@ enum KnockSelfTest {
               && TrackFX.params(.texture) == [.drive, .resample, .instability, .textureDelay, .shine, .gatedReverb, .noise]
               && TrackFX.params(.modern) == [.boost, .punch, .analogEQ, .tighten, .grit, .shine, .noise],
               "FX sections: Vintage DRIVE PUNCH ANALOG EQ GRIT SHINE TIGHTEN NOISE; Texture DRIVE RESAMPLE INSTABILITY DELAY SHINE REVERB NOISE; Modern unchanged")
-        check(SoundMode.allCases.allSatisfy { m in TrackFX.face1Places.map { TrackFX.face1($0, m) } == (m == .modern ? TrackFX.face1Places : TrackFX.params(m)) },
-              "FX sections: Face 1's bottom row turns the knobs its plate prints, in order")
         let kit = kitBuffers(KitLibrary.modernTrap)
         func moved(_ mode: SoundMode, _ p: KParam, from v0: Float = 0, to v1: Float = 1) -> Double {
             let base: (KnockEngine) -> Void = { $0.setParam(.textureDelay, 0); $0.setParam(.gatedReverb, 0); $0.setParam(.clipper, 0) }

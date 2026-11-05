@@ -449,9 +449,9 @@ struct KitBrowserPanel: View {
     @Environment(\.bbPanelBody) private var bodyH
     @Environment(\.seqFinish) private var finish
 
-    /// Every factory kit, in browser order, under "GENRE · MODE" (built once a mode: the catalog is fixed).
-    /// Vintage lists only its own acoustic kits (KitLibrary.browsedModes).
-    static let factoryEntries: [SoundMode: [BBBrowserEntry]] = Dictionary(uniqueKeysWithValues: SoundMode.allCases.map { ($0, KitBrowserPanel.build(KitLibrary.browsedModes($0))) })
+    /// Every factory kit, in browser order, under "GENRE · MODE" (built once: the catalog is fixed). Every
+    /// bank shows in every mode, because the kit you pick decides the mode (KitLibrary.mode(of:)).
+    static let factoryEntries: [BBBrowserEntry] = KitBrowserPanel.build(SoundMode.allCases)
 
     private static func build(_ modes: [SoundMode]) -> [BBBrowserEntry] {
         var out: [BBBrowserEntry] = []
@@ -465,9 +465,9 @@ struct KitBrowserPanel: View {
                 }
             }
         }
-        // the drum-machine-era kits that left Vintage: their own folder, outside Vintage
+        // the drum-machine-era kits that left Vintage: their own folder; they play in Modern
         if modes != [.vintage] {
-            let heading = KitLibrary.machineEraSection
+            let heading = "\(KitLibrary.machineEraSection) · \(SoundMode.modern.title)"
             out.append(BBBrowserEntry(id: "h:" + heading, kind: .heading, title: heading))
             for def in KitLibrary.machineEraKits {
                 out.append(BBBrowserEntry(id: def.id, kind: .row, title: def.name, detail: "\(Int(def.tempo)) BPM",
@@ -478,7 +478,7 @@ struct KitBrowserPanel: View {
     }
 
     private var entries: [BBBrowserEntry] {
-        var all = Self.factoryEntries[controller.mode] ?? []
+        var all = Self.factoryEntries
         if !controller.userKits.isEmpty {
             all.append(BBBrowserEntry(id: "h:my", kind: .heading, title: "My kits"))
             all += controller.userKits.map { BBBrowserEntry(id: "user:" + $0, kind: .row, title: $0.uppercased(), detail: "YOUR KIT", keywords: "MY KITS", folder: "h:my") }
@@ -569,8 +569,8 @@ struct PatternBrowserPanel: View {
     @Environment(\.bbPanelBody) private var bodyH
     @Environment(\.seqFinish) private var finish
 
-    /// Built once a mode: Vintage lists only the acoustic styles (PatternBank.vintageStyles).
-    static let factoryEntries: [SoundMode: [BBBrowserEntry]] = Dictionary(uniqueKeysWithValues: SoundMode.allCases.map { ($0, PatternBrowserPanel.build(PatternBank.styles(for: $0))) })
+    /// Built once: every style in every mode, so a pattern goes back and forth between modes.
+    static let factoryEntries: [BBBrowserEntry] = PatternBrowserPanel.build(PatternBank.styles)
 
     private static func build(_ styles: [String]) -> [BBBrowserEntry] {
         var out: [BBBrowserEntry] = []
@@ -587,7 +587,7 @@ struct PatternBrowserPanel: View {
     private var entries: [BBBrowserEntry] {
         var all: [BBBrowserEntry] = []
         if showInit { all.append(BBBrowserEntry(id: "init:", kind: .row, title: "INIT", detail: "EMPTY PATTERN", keywords: "INIT")) }
-        all += Self.factoryEntries[controller.mode] ?? []
+        all += Self.factoryEntries
         if !controller.userPresets.isEmpty {
             all.append(BBBrowserEntry(id: "h:my", kind: .heading, title: "My presets"))
             all += controller.userPresets.map { BBBrowserEntry(id: "user:" + $0, kind: .row, title: $0.uppercased(), detail: "YOUR PRESET", keywords: "MY PRESETS", folder: "h:my") }
