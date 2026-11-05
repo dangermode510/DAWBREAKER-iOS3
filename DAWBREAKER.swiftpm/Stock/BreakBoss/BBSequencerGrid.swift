@@ -244,18 +244,7 @@ extension SequencerView {
             })
         .simultaneousGesture(pinch)
         .background(GridScrollHook(
-            began: { trackpad in
-                panStart = origin
-                if trackpad { return }
-                switch drag {
-                case .paint, .erase, .clear, .graph: _ = undoStack.popLast()
-                default: break
-                }
-                drag = .none; work = nil; laneOrigin = nil
-                twoFinger = true
-            },
-            sideways: { dx in scroll(to: (panStart ?? origin) - Double(dx / max(1, w)) * Double(windowTicks)) },
-            ended: { panStart = nil },
+            began: { firstFingerOff() },
             twoFingerTap: { points in
                 // a two-finger tap or a right-click: the grid's menu (select all, copy, paste, octave up / down)
                 // the tap is over: the next touch on the grid draws again even if no drag ended
@@ -263,7 +252,28 @@ extension SequencerView {
                 let hit = points.lazy.compactMap({ noteAt($0, w: w, L: L) }).first
                 guard let p = points.first(where: { noteAt($0, w: w, L: L) != nil }) ?? points.first else { return }
                 openGridMenu(at: p, hit: hit, w: w, L: L)
-            }))
+            },
+            scroller: rackScroller))
+        // Two fingers on the grid, or a trackpad / mouse swipe: sideways along a long pattern, up and
+        // down through the rack (Tyrone, Nov 5). Read on the window (Editors/TwoFingerGestures.swift),
+        // because the one-finger drawing gesture above claims the first finger; the pinch stays SwiftUI's.
+        .overlay(RollGestures(onPinch: { _, _, _ in }, onPan: { dx, dy in
+            if dx != 0 { scroll(to: origin - Double(dx / max(1, w)) * Double(windowTicks)) }
+            if dy != 0 { rackScroller.scroll(by: dy) }
+        }, onTwoFingers: { on in
+            if on { firstFingerOff() }
+        }))
+    }
+
+    /// A second finger landed on the grid: the first finger's stroke is taken back and it stops
+    /// drawing; the two fingers slide the grid or open its menu instead.
+    func firstFingerOff() {
+        switch drag {
+        case .paint, .erase, .clear, .graph: _ = undoStack.popLast()
+        default: break
+        }
+        drag = .none; work = nil; laneOrigin = nil
+        twoFinger = true
     }
 
     /// Right-click (or two-finger tap) on the grid (Tyrone, Oct 19): Select all, Copy, Paste, Octave up,

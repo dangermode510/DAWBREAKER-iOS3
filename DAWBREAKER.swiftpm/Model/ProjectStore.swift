@@ -257,8 +257,7 @@ final class ProjectStore {
                 while slots.count < MidiRack.slotCount { slots.append(nil) }
                 t.midiRack.slots = slots
             }
-            // The same for MIDI FX: a retired internal module (the old STEP SEQUENCER pass-through,
-            // danger.stepseq, gone since BreakBoss's Face 2 became the step sequencer) leaves its slot empty.
+            // The same for MIDI FX: an internal module this build doesn't have leaves its slot empty.
             for i in t.midiRack.slots.indices {
                 if let s = t.midiRack.slots[i], let typeID = s.source.internalTypeID,
                    MidiEffectCatalog.descriptor(for: typeID) == nil {

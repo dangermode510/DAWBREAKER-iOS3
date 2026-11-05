@@ -238,7 +238,19 @@ extension SequencerView {
         guard let provider = providers.first else { return false }
         if provider.canLoadObject(ofClass: NSString.self) {
             _ = provider.loadObject(ofClass: NSString.self) { obj, _ in
-                guard let text = (obj as? NSString).map({ String($0) }), text.hasPrefix(soundDragPrefix) else { return }
+                guard let text = (obj as? NSString).map({ String($0) }) else { return }
+                // A sound from DAWBREAKER's Library: it swaps the sound on the track it lands on (Tyrone, Nov 5).
+                if let payload = DragPayload.decode(text) {
+                    DispatchQueue.main.async {
+                        guard let sound = LibrarySound.fromLibrary(payload) else {
+                            controller.readout = Readout(title: "DROP", value: payload.kind == .sample ? "COULDN'T OPEN THAT SOUND" : "DROP A SOUND ON A TRACK", time: Date())
+                            return
+                        }
+                        place(sound, on: channel)
+                    }
+                    return
+                }
+                guard text.hasPrefix(soundDragPrefix) else { return }
                 let id = String(text.dropFirst(soundDragPrefix.count))
                 DispatchQueue.main.async {
                     guard let sound = sounds.first(where: { $0.id == id }) else { return }

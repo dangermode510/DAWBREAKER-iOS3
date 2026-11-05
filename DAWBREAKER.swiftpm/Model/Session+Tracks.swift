@@ -19,7 +19,7 @@ extension Session {
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
         select(t.id)
-        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { openStepSequencer(t.id) }
+        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { openBreakBossSequencer(t.id) }
         return t.id
     }
 
@@ -29,18 +29,46 @@ extension Session {
         return engine.stockInstance(for: inst.instanceID) as? BreakBossInstance
     }
 
-    /// The STEP SEQUENCER tab: BreakBoss's Face 2 on this track. A track without BreakBoss gets it
-    /// as its instrument first (in place of the one it had; Undo brings that back).
-    func showStepSequencer(_ trackID: UUID) {
-        guard let t = project.track(trackID), t.supportsInstrument else { return }
-        if breakBoss(on: trackID) != nil { stepSequencerTracks.insert(trackID); return }
-        let replaced = t.instrument?.source.displayName
-        setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: trackID)
-        flash(replaced.map { "STEP SEQUENCER REPLACES \($0.uppercased()) · UNDO TO GET IT BACK" } ?? "STEP SEQUENCER LOADED")
+    /// Which editor a MIDI track's Editor pane (E) shows. Both sequencers work side by side
+    /// (Tyrone, 2026-11-05): DAWBREAKER's Step Sequencer (any instrument; its steps are the
+    /// region's notes) and BreakBoss's own sequencer (its Face 2, its kits and patterns).
+    enum MidiEditorPage: String, CaseIterable { case pianoRoll = "Piano Roll", stepSequencer = "Step Sequencer", breakBoss = "BreakBoss" }
+
+    func editorPage(for trackID: UUID) -> MidiEditorPage {
+        if breakBossFaceTracks.contains(trackID), breakBoss(on: trackID) != nil { return .breakBoss }
+        return stepSequencerTracks.contains(trackID) ? .stepSequencer : .pianoRoll
     }
 
+    func showEditorPage(_ page: MidiEditorPage, trackID: UUID) {
+        switch page {
+        case .pianoRoll: stepSequencerTracks.remove(trackID); breakBossFaceTracks.remove(trackID)
+        case .stepSequencer: breakBossFaceTracks.remove(trackID); stepSequencerTracks.insert(trackID)
+        case .breakBoss: showBreakBossSequencer(trackID)
+        }
+    }
+
+    /// The BREAKBOSS tab: BreakBoss's Face 2 on this track. A track without BreakBoss gets it as
+    /// its instrument first (in place of the one it had; Undo brings that back).
+    func showBreakBossSequencer(_ trackID: UUID) {
+        guard let t = project.track(trackID), t.supportsInstrument else { return }
+        if breakBoss(on: trackID) != nil { stepSequencerTracks.remove(trackID); breakBossFaceTracks.insert(trackID); return }
+        let replaced = t.instrument?.source.displayName
+        setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: trackID)
+        flash(replaced.map { "BREAKBOSS REPLACES \($0.uppercased()) · UNDO TO GET IT BACK" } ?? "BREAKBOSS LOADED")
+    }
+
+    /// DAWBREAKER's Step Sequencer on this track, in the Editor pane.
     func openStepSequencer(_ trackID: UUID) {
+        breakBossFaceTracks.remove(trackID)
         stepSequencerTracks.insert(trackID)
+        select(trackID)
+        editorOpen = true
+    }
+
+    /// BreakBoss's own sequencer (Face 2) on this track, in the Editor pane.
+    func openBreakBossSequencer(_ trackID: UUID) {
+        stepSequencerTracks.remove(trackID)
+        breakBossFaceTracks.insert(trackID)
         select(trackID)
         editorOpen = true
     }

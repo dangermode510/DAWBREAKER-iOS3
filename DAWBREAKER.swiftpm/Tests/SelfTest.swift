@@ -27,6 +27,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Sequencers: on a MIDI track press E: Piano Roll · Step Sequencer · BreakBoss tabs; two fingers sideways on either grid slide it along the pattern (a trackpad swipe too); drag a sound from Sample Folders onto a BreakBoss track header (or a Step Sequencer row on a BreakBoss track): that track plays it and shows its name",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
@@ -424,6 +425,7 @@ enum SelfTest {
         audioEditorRegressions(check)
         channelStripRegressions(check)
         trackStackRegressions(check)
+        stepSequencerRegressions(check)
         stackPatchRegressions(check)
         trackRoutingRegressions(check)
         quickSamplerRegressions(check)

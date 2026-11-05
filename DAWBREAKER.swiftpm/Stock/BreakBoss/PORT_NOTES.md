@@ -24,7 +24,11 @@ performance pads, bug report and material test; `BBEditorViews.swift` lost the l
 sheet (Face 1's); the self-test lost its Face 1 scope check. Nov 5 (Tyrone): the kit decides the mode (`KitLibrary.mode(of:)`; `selectKit` /
 `selectUserKit` switch the mode, `selectMode` loads a kit of that mode's bank, the pattern stays); every
 mode browses every kit bank and every pattern style (Vintage's kit / pattern filters are gone); Face 1's
-bottom-row knob map (`TrackFX.face1`) is deleted. Saved as `patches/breakboss-kit-decides-mode.patch`.
+bottom-row knob map (`TrackFX.face1`) is deleted. Saved as `patches/breakboss-kit-decides-mode.patch`. Nov 5 later: Face 2's two-finger / trackpad slide moved off
+`GridScrollHook` (now taps, right-click and `GridRackScroller` only) to DAWBREAKER's `RollGestures` on the
+window (BBSequencerGrid.swift); the rack takes sounds dragged from DAWBREAKER's Library
+(`LibrarySound.fromLibrary` in BBFace2Support.swift, `dropOnRack`). Saved as `patches/breakboss-library-drop-two-finger.patch`
+(these use DAWBREAKER types, so the app repo needs its own version).
 
 ## Renamed top-level names (collided with the DAW or another stock plug-in)
 

@@ -35,6 +35,25 @@ extension KnockController {
     }
 }
 
+// MARK: - Sounds dragged from DAWBREAKER's Library (Tyrone, Nov 5)
+
+extension LibrarySound {
+    /// A sound dragged from DAWBREAKER's Library (a Sample Folder file, UI/DragPayload.swift), ready to
+    /// land on a Face 2 track header or a Step Sequencer row. The file is copied out while its Sample
+    /// Folder's access is open (a URL that went through a drag has lost it), and the copy is what loads.
+    static func fromLibrary(_ payload: DragPayload) -> LibrarySound? {
+        guard payload.kind == .sample, let url = payload.fileURL else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LibraryDrops", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = UUID().uuidString
+        let copy = folder.appendingPathComponent(id + "-" + url.lastPathComponent)
+        let copied = payload.withScope { (try? FileManager.default.copyItem(at: url, to: copy)) != nil }
+        guard copied else { return nil }
+        return LibrarySound(id: "file:" + id, url: copy, name: url.deletingPathExtension().lastPathComponent.uppercased(),
+                            type: SoundType.guess(url.lastPathComponent), pack: "LIBRARY", user: true)
+    }
+}
+
 // MARK: - Placement helpers
 
 extension View {

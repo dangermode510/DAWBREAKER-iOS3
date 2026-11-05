@@ -299,7 +299,11 @@ struct RootView: View {
     private var editorTitle: String {
         guard let id = session.editorTrackID, let t = session.project.track(id) else { return "EDITOR" }
         if t.kind == .audio { return "AUDIO EDITOR" }
-        return session.stepSequencerTracks.contains(id) ? "STEP SEQUENCER" : "MIDI WINDOW · PIANO ROLL"
+        switch session.editorPage(for: id) {
+        case .stepSequencer: return "STEP SEQUENCER"
+        case .breakBoss: return "BREAKBOSS SEQUENCER"
+        case .pianoRoll: return "MIDI WINDOW · PIANO ROLL"
+        }
     }
 
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.

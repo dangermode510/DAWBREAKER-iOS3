@@ -14,19 +14,32 @@ struct EquatableCanvas: View, Equatable {
     var body: some View { Canvas { ctx, size in draw(&ctx, size) } }
 }
 
-/// Two fingers on the sequencer's grid slide it: sideways along a long pattern and up and down
-/// through the rack. One finger keeps drawing. A two-finger swipe on a trackpad does the same (the
-/// rack's own scrolling takes the up and down). Sits behind the grid inside the rack's ScrollView,
-/// finds that UIScrollView and adds the pans to it.
+/// The rack's own UIScrollView, found by `GridScrollHook`, so a two-finger slide up or down on the
+/// grid (read on the window by `RollGestures`, Editors/TwoFingerGestures.swift) moves the rack.
+final class GridRackScroller {
+    weak var scrollView: UIScrollView?
+
+    /// Moves the rack by `dy` points (fingers going down show the rows above).
+    func scroll(by dy: CGFloat) {
+        guard let scrollView else { return }
+        let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+        scrollView.contentOffset.y = min(maxY, max(0, scrollView.contentOffset.y - dy))
+    }
+}
+
+/// Two-finger taps and right-clicks on the sequencer's grid (its menu). Sits behind the grid inside
+/// the rack's ScrollView, finds that UIScrollView, adds the taps to it and hands it to `scroller`.
+/// The two-finger SLIDE is not here: SwiftUI's one-finger drawing gesture on the grid claims the
+/// first finger, so a two-finger pan on the scroll view never began inside DAWBREAKER. The grid
+/// reads two fingers and trackpad swipes on the window instead (`RollGestures`, Tyrone, Nov 5).
 struct GridScrollHook: UIViewRepresentable {
-    /// `trackpad`: a trackpad swipe, so no finger is drawing on the grid.
-    var began: (_ trackpad: Bool) -> Void
-    /// Sideways travel since the two fingers went down, in points.
-    var sideways: (CGFloat) -> Void
-    var ended: () -> Void
+    /// A second finger landed on the grid: the first finger stops drawing.
+    var began: () -> Void
     /// A two-finger tap or a trackpad / mouse right-click on the grid: where each finger landed and
     /// the point between them (grid points).
     var twoFingerTap: ([CGPoint]) -> Void = { _ in }
+    /// Gets the rack's scroll view.
+    var scroller: GridRackScroller? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -57,60 +70,27 @@ struct GridScrollHook: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        var hook: GridScrollHook?
+        var hook: GridScrollHook? { didSet { hook?.scroller?.scrollView = scrollView } }
         private weak var scrollView: UIScrollView?
         private weak var area: UIView?
-        private var pan: UIPanGestureRecognizer?
-        private var swipe: UIPanGestureRecognizer?
-        private var touch: UILongPressGestureRecognizer?
         private var tap2: TwoFingerTap?
         private var rightClick: UITapGestureRecognizer?
-        private var startY: CGFloat = 0
-        /// After the fingers lift the grid keeps gliding and slows down, like any iOS scroll view.
-        private var link: CADisplayLink?
-        private var velocity = CGPoint.zero
-        private var glideX: CGFloat = 0
-        private var glidesY = false
 
         func attach(to scrollView: UIScrollView, area: UIView) {
             self.area = area
+            hook?.scroller?.scrollView = scrollView
             guard self.scrollView !== scrollView else { return }
-            if let pan { pan.view?.removeGestureRecognizer(pan) }
-            if let swipe { swipe.view?.removeGestureRecognizer(swipe) }
-            if let touch { touch.view?.removeGestureRecognizer(touch) }
             if let tap2 { tap2.view?.removeGestureRecognizer(tap2) }
             if let rightClick { rightClick.view?.removeGestureRecognizer(rightClick) }
-            let pan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
-            pan.minimumNumberOfTouches = 2
-            pan.maximumNumberOfTouches = 2
-            pan.cancelsTouchesInView = false
-            pan.delegate = self
-            scrollView.addGestureRecognizer(pan)
-            // the rack's own scrolling stays one finger, so the two never fight
+            // the rack's own scrolling stays one finger; two fingers belong to the grid
             scrollView.panGestureRecognizer.maximumNumberOfTouches = 1
-            self.pan = pan
-            // a trackpad's two-finger swipe: scroll events only, fingers on the glass stay with the pan
-            let swipe = UIPanGestureRecognizer(target: self, action: #selector(swiped(_:)))
-            swipe.allowedScrollTypesMask = .continuous
-            swipe.allowedTouchTypes = []
-            swipe.delegate = self
-            scrollView.addGestureRecognizer(swipe)
-            self.swipe = swipe
-            // a finger landing anywhere on the rack stops a glide, like a scroll view
-            let touch = UILongPressGestureRecognizer(target: self, action: #selector(touched(_:)))
-            touch.minimumPressDuration = 0
-            touch.cancelsTouchesInView = false
-            touch.delaysTouchesBegan = false
-            touch.delegate = self
-            scrollView.addGestureRecognizer(touch)
-            self.touch = touch
             // a two-finger tap (or a right-click) on a note: its octave glyphs. The second finger
             // landing stops the first one drawing, like the two-finger slide does.
             let tap2 = TwoFingerTap(target: self, action: #selector(tapped2(_:)))
             tap2.numberOfTouchesRequired = 2
             tap2.cancelsTouchesInView = false
             tap2.delegate = self
-            tap2.secondFinger = { [weak self] in self?.hook?.began(false) }
+            tap2.secondFinger = { [weak self] in self?.hook?.began() }
             scrollView.addGestureRecognizer(tap2)
             self.tap2 = tap2
             let rightClick = UITapGestureRecognizer(target: self, action: #selector(rightClicked(_:)))
@@ -121,42 +101,7 @@ struct GridScrollHook: UIViewRepresentable {
             scrollView.addGestureRecognizer(rightClick)
             self.rightClick = rightClick
             self.scrollView = scrollView
-        }
-
-        @objc private func panned(_ g: UIPanGestureRecognizer) {
-            guard let scrollView else { return }
-            let moved = g.translation(in: scrollView.superview)
-            switch g.state {
-            case .began:
-                stopGlide(notify: true)
-                startY = scrollView.contentOffset.y
-                hook?.began(false)
-            case .changed:
-                let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
-                scrollView.contentOffset.y = min(maxY, max(0, startY - moved.y))
-                hook?.sideways(moved.x)
-            case .ended:
-                glide(from: moved.x, velocity: g.velocity(in: scrollView.superview), vertical: true)
-            default:
-                hook?.ended()
-            }
-        }
-
-        @objc private func swiped(_ g: UIPanGestureRecognizer) {
-            switch g.state {
-            case .began:
-                stopGlide(notify: true)
-                hook?.began(true)
-            case .changed: hook?.sideways(g.translation(in: g.view?.superview).x)
-            case .ended:
-                let v = g.velocity(in: g.view?.superview)
-                glide(from: g.translation(in: g.view?.superview).x, velocity: CGPoint(x: v.x, y: 0), vertical: false)
-            default: hook?.ended()
-            }
-        }
-
-        @objc private func touched(_ g: UILongPressGestureRecognizer) {
-            if g.state == .began { stopGlide(notify: true) }
+            hook?.scroller?.scrollView = scrollView
         }
 
         @objc private func tapped2(_ g: TwoFingerTap) {
@@ -169,48 +114,8 @@ struct GridScrollHook: UIViewRepresentable {
             hook?.twoFingerTap([g.location(in: area)])
         }
 
-        private func glide(from x: CGFloat, velocity v: CGPoint, vertical: Bool) {
-            guard hypot(v.x, vertical ? v.y : 0) > 60 else { hook?.ended(); return }
-            glideX = x
-            velocity = CGPoint(x: v.x, y: vertical ? v.y : 0)
-            glidesY = vertical
-            let link = CADisplayLink(target: self, selector: #selector(step(_:)))
-            link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-            link.add(to: .main, forMode: .common)
-            self.link = link
-        }
-
-        @objc private func step(_ link: CADisplayLink) {
-            let dt = CGFloat(max(1.0 / 240, min(1.0 / 30, link.targetTimestamp - link.timestamp)))
-            // UIScrollView's normal deceleration: 0.998 per millisecond
-            let decay = pow(0.998, dt * 1000)
-            velocity.x *= decay
-            velocity.y *= decay
-            if abs(velocity.x) > 1 {
-                glideX += velocity.x * dt
-                hook?.sideways(glideX)
-            }
-            if glidesY, let scrollView {
-                let maxY = max(0, scrollView.contentSize.height - scrollView.bounds.height)
-                let y = scrollView.contentOffset.y - velocity.y * dt
-                scrollView.contentOffset.y = min(maxY, max(0, y))
-                if y <= 0 || y >= maxY { velocity.y = 0 }
-            }
-            if abs(velocity.x) < 12 && abs(velocity.y) < 12 { stopGlide(notify: true) }
-        }
-
-        private func stopGlide(notify: Bool) {
-            guard let link else { return }
-            link.invalidate()
-            self.link = nil
-            if notify { hook?.ended() }
-        }
-
-        deinit { link?.invalidate() }
-
         /// Only on the grid (the rack scrolls with one finger).
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            if g === touch { return link != nil }
             guard let area else { return false }
             if g === tap2, let first = tap2?.points.first { return area.bounds.contains(area.convert(first, from: nil)) }
             return area.bounds.contains(g.location(in: area))

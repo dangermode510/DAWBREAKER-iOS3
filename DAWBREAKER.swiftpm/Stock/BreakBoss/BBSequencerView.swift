@@ -187,7 +187,8 @@ struct SequencerView: View {
     @State var rulerDragStart: Double?
     @State var tempoDragStart: Double?
     @State var twoFinger = false                      // two fingers on the grid: sliding, not drawing
-    @State var panStart: Double?
+    /// The rack's scroll view, for two fingers sliding the grid up and down (BBSeqScroll.swift).
+    @State var rackScroller = GridRackScroller()
     @State var zoomLevel = 0
     @State var pinchBase: CGFloat = 1
     @State var pinching = false
