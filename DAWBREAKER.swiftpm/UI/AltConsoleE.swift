@@ -13,7 +13,8 @@ import SwiftUI
 //   IN      line trim (the channel's input trim), Ø polarity, ANALOG (Console E's drive stage)
 //   FILTERS high-pass and low-pass, the 24 dB/oct low-pass switch
 //   DYN     compressor: threshold, ratio, release, FAST; gate / expander: threshold, range,
-//           release, FAST, EXP; DYN IN, PRE / POST EQ, the gain-reduction lamps
+//           release, FAST, EXP; DYN IN, PRE / POST EQ, the COMP and GATE gain-reduction
+//           meters (live dB from the engine, see AltGRMeters)
 //   EQ      HF (gain, frequency, BELL), HMF and LMF (gain, frequency, Q), LF (gain, frequency,
 //           BELL); EQ IN, BLACK (the 242 curves) or BROWN
 //   OUT     output, width
@@ -24,7 +25,8 @@ struct AltConsoleESection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    /// Not observed here: only the GR meters redraw with it (AltGRMeters), never the knobs.
+    let meter: ChannelMeter
     @EnvironmentObject var session: Session
 
     /// The strip's inner width (AltMixerView.stripWidth less its padding).
@@ -66,7 +68,7 @@ struct AltConsoleESection: View {
                         AltCESwitch(channelID: channelID, parameter: .dynBypass, title: "DYN IN", tint: AltShell.playGreen, inverted: true, width: 62)
                         AltCESwitch(channelID: channelID, parameter: .dynPostEQ, title: "POST EQ", tint: paletteWatch.accent, width: 62)
                     }
-                    grLamps
+                    AltGRMeters(meter: meter)
                     subhead("COMP")
                     HStack(spacing: 2) {
                         AltCEKnob(channelID: channelID, parameter: .compThreshold, color: paletteWatch.control, caption: "THR")
@@ -131,23 +133,6 @@ struct AltConsoleESection: View {
         Text(t).font(.system(size: 8, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
     }
 
-    /// Gain reduction from the channel's consoles: green from 1 dB, amber from 3, red from 6.
-    private var grLamps: some View {
-        let gr = meter.consoleGR
-        return HStack(spacing: 3) {
-            Text("GR").font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
-            ForEach([1.0, 3.0, 6.0, 10.0, 15.0], id: \.self) { step in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(step >= 6 ? AltShell.meterRed : (step >= 3 ? AltShell.meterAmber : AltShell.meterMint))
-                    .opacity(gr >= step ? 1 : 0.16)
-                    .frame(width: 18, height: 6)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Gain reduction")
-        .accessibilityValue(String(format: "%.0f dB", gr))
-    }
-
     private func band(_ name: String, gain: StripParameter, freq: StripParameter, third: StripParameter, color: Color, thirdIsSwitch: Bool) -> some View {
         HStack(spacing: 2) {
             AltCEKnob(channelID: channelID, parameter: gain, color: color, caption: name)
@@ -159,6 +144,107 @@ struct AltConsoleESection: View {
                 AltCEKnob(channelID: channelID, parameter: third, color: paletteWatch.control, caption: "Q")
             }
         }
+    }
+}
+
+/// The channel's Console E gain reduction, live from the engine: one bar for the compressor and
+/// one for the gate / expander, each with its reading in dB. The bars fill left to right on the
+/// console's own GR scale (1 · 3 · 6 · 10 · 15 · 20 dB, evenly spaced like the hardware's lamps,
+/// so 1 dB of gentle compression is as easy to see as 15 dB of squash); mint to 3 dB, amber to
+/// 6, red beyond. Tyrone, 2026-11-05: "we need proper gain reduction visuals showing how many db
+/// is being reduced". Only this view watches the meter, so 60 Hz movement never redraws a knob.
+struct AltGRMeters: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var meter: ChannelMeter
+
+    var body: some View {
+        VStack(spacing: 2) {
+            row("COMP", meter.compGR)
+            row("GATE", meter.gateGR)
+            HStack(spacing: 3) {
+                Color.clear.frame(width: Self.labelWidth, height: 1)
+                scale
+                Color.clear.frame(width: Self.readoutWidth, height: 1)
+            }
+        }
+        .frame(height: Self.height)
+    }
+
+    static let labelWidth: CGFloat = 26
+    static let readoutWidth: CGFloat = 34
+    static let barHeight: CGFloat = 9
+    static let height: CGFloat = 9 + 2 + 9 + 2 + 8
+    /// The printed GR scale, dB; each step gets the same width.
+    static let marks: [Double] = [0, 1, 3, 6, 10, 15, 20]
+
+    /// 0…1 along the bar for a reduction in dB (piecewise between the evenly spaced marks).
+    static func position(_ db: Double) -> Double {
+        let d = max(0, db)
+        let m = marks
+        if d >= m[m.count - 1] { return 1 }
+        for i in 1..<m.count where d <= m[i] {
+            let t = (d - m[i - 1]) / (m[i] - m[i - 1])
+            return (Double(i - 1) + t) / Double(m.count - 1)
+        }
+        return 1
+    }
+
+    /// The reading: "0.0" at rest, "-4.2" while it reduces (one decimal, like the readouts).
+    static func text(_ db: Double) -> String {
+        db < 0.05 ? "0.0" : String(format: "-%.1f", min(db, 99.9))
+    }
+
+    private func row(_ name: String, _ gr: Double) -> some View {
+        HStack(spacing: 3) {
+            Text(name).font(.system(size: 8, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+                .frame(width: Self.labelWidth, alignment: .leading)
+            bar(gr)
+            Text(Self.text(gr)).font(.system(size: 9, weight: .semibold).monospacedDigit())
+                .foregroundStyle(gr >= 0.05 ? AltShell.meterAmber : paletteWatch.textSecondary)
+                .lineLimit(1)
+                .frame(width: Self.readoutWidth, alignment: .trailing)
+        }
+        .frame(height: Self.barHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name == "COMP" ? "Compressor gain reduction" : "Gate gain reduction")
+        .accessibilityValue(String(format: "%.1f dB", gr))
+    }
+
+    private func bar(_ gr: Double) -> some View {
+        let well = paletteWatch.canvas, tick = paletteWatch.divider
+        return Canvas { ctx, size in
+            let w = size.width, h = size.height
+            ctx.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: 2), with: .color(well))
+            let filled = CGFloat(Self.position(gr)) * w
+            let steps = Self.marks.count - 1
+            for i in 0..<steps {
+                let x0 = CGFloat(i) / CGFloat(steps) * w, x1 = CGFloat(i + 1) / CGFloat(steps) * w
+                guard filled > x0 else { break }
+                let color = Self.marks[i] >= 6 ? AltShell.meterRed : (Self.marks[i] >= 3 ? AltShell.meterAmber : AltShell.meterMint)
+                ctx.fill(Path(CGRect(x: x0, y: 1, width: min(filled, x1) - x0, height: h - 2)), with: .color(color))
+            }
+            // The step marks, over the fill.
+            for i in 1..<steps {
+                let x = CGFloat(i) / CGFloat(steps) * w
+                ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: h)), with: .color(tick))
+            }
+        }
+        .frame(height: Self.barHeight)
+    }
+
+    /// The dB under each step mark, centred on it.
+    private var scale: some View {
+        let ink = paletteWatch.textSecondary
+        return Canvas { ctx, size in
+            let steps = Self.marks.count - 1
+            for i in 1...steps {
+                let x = CGFloat(i) / CGFloat(steps) * size.width
+                let label = Text("\(Int(Self.marks[i]))").font(.system(size: 6.5, weight: .semibold)).foregroundColor(ink)
+                ctx.draw(label, at: CGPoint(x: i == steps ? x - 3 : x, y: size.height / 2), anchor: .center)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
     }
 }
 

@@ -509,7 +509,10 @@ final class ChannelNode {
         if channelEActive {
             if !channelEWasActive { channelE.reset() }
             channelE.process(block)
-            telemetry.consoleGR = max(telemetry.consoleGR, channelE.compressorReductionDB, channelE.gateReductionDB)
+            let comp = channelE.compressorReductionDB, gate = channelE.gateReductionDB
+            telemetry.consoleGR = max(telemetry.consoleGR, comp, gate)
+            telemetry.compGR = max(telemetry.compGR, comp)
+            telemetry.gateGR = max(telemetry.gateGR, gate)
         }
         channelEWasActive = channelEActive
         for s in slots {

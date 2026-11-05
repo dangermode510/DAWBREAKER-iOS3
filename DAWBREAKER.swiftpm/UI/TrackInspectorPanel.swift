@@ -31,6 +31,7 @@ struct TrackInspectorPanel: View {
                         }
                     }
                     .padding(.horizontal, 10).padding(.top, 6)
+                    .stillWhileKnobsTurn()
                 }
             } else {
                 Text("Select a track.").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)

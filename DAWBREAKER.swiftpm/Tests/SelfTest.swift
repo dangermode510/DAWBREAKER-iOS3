@@ -312,6 +312,42 @@ enum SelfTest {
                   && ConsoleEStock.stripParameter(ConsoleEStock.channelID(.gateRange)) == .gateRange
                   && ConsoleEStock.stripParameter("desk.hpf") == nil,
                   "R CONSOLE E CHANNEL: the strip must be skipped until a control leaves its default, and its ids must not be DESK's")
+            // Gain reduction (Tyrone, 2026-11-05: "the gain reduction isnt showing"): the DSP clears its
+            // own figures at the end of each block, so the processor must hold them for the channel.
+            func reduction(_ settings: [(StripParameter, Float)], level: Float) -> (comp: Float, gate: Float, slot: Float) {
+                let proc = ConsoleEProcessor(parameters: CEParameterMailbox())
+                proc.prepare(sampleRate: 48_000, maximumFrames: frames)
+                for (p, v) in settings { proc.setParameter(ConsoleEStock.channelID(p), value: Double(v)) }
+                let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+                defer { l.deallocate(); r.deallocate() }
+                for pass in 0..<4 {
+                    for i in 0..<frames { let v = level * sin(2 * Float.pi * 220 * Float(pass * frames + i) / 48_000); l[i] = v; r[i] = v }
+                    proc.process(StereoBlock(left: l, right: r, frames: frames))
+                }
+                var slot = ModuleTelemetry()
+                proc.publishTelemetry(into: &slot)
+                return (proc.compressorReductionDB, proc.gateReductionDB, slot.gainReductionDecibels)
+            }
+            let squeezed = reduction([(.compThreshold, -20), (.compRatio, 4)], level: 0.5)
+            check(squeezed.comp > 10 && squeezed.comp < 40 && squeezed.gate < 0.1 && squeezed.slot >= squeezed.comp - 0.01,
+                  String(format: "R CONSOLE E GR: a hot tone into threshold -20 / 4:1 must show its compressor gain reduction to the channel and the slot (%.1f dB, gate %.1f, slot %.1f)",
+                         squeezed.comp, squeezed.gate, squeezed.slot))
+            let expanded = reduction([(.gateThreshold, 0), (.gateRange, 20)], level: 0.05)
+            check(expanded.gate > 3 && expanded.gate <= 20.01 && expanded.comp < 0.1,
+                  String(format: "R CONSOLE E GR: a quiet tone under the expander's threshold must show gate reduction (%.1f dB)", expanded.gate))
+            let untouched = reduction([(.hfGain, 3)], level: 0.5)
+            check(untouched.comp < 0.05 && untouched.gate < 0.05, "R CONSOLE E GR: with the dynamics at their defaults nothing is reduced")
+            // The mixer's GR meters: instant attack, 30 dB/s release, rest at 0; the evenly spaced scale.
+            check(ChannelMeter.grBallistics(current: 2, incoming: 8, dt: 1.0 / 60) == 8
+                  && abs(ChannelMeter.grBallistics(current: 8, incoming: 2, dt: 0.1) - 5) < 1e-9
+                  && ChannelMeter.grBallistics(current: 8, incoming: nil, dt: 1) == 0
+                  && ChannelMeter.grBallistics(current: 0.04, incoming: 0.01, dt: 0) == 0,
+                  "R GR METER: a deeper reduction shows at once, a lighter one falls back at 30 dB/s, and it rests at 0")
+            check(AltGRMeters.position(0) == 0 && abs(AltGRMeters.position(1) - 1.0 / 6) < 1e-9 && abs(AltGRMeters.position(4.5) - 2.5 / 6) < 1e-9
+                  && AltGRMeters.position(20) == 1 && AltGRMeters.position(60) == 1 && AltGRMeters.position(-3) == 0,
+                  "R GR METER: the bar must follow the console's 1 · 3 · 6 · 10 · 15 · 20 dB marks")
+            check(AltGRMeters.text(0) == "0.0" && AltGRMeters.text(4.24) == "-4.2" && AltGRMeters.text(0.01) == "0.0",
+                  "R GR METER: the reading must show the dB being reduced")
         }
 
         regressions(check)
@@ -1254,6 +1290,35 @@ enum SelfTest {
             check(abs(printed.value - 81.0 / 180) < 1e-6, "R KNOB: a knob printed on a shorter arc follows the finger on that arc")
             check(KnobTurn.step(0.5, count: 5) == 2 && KnobTurn.step(1, count: 5) == 4 && KnobTurn.step(0.1, count: 1) == 0,
                   "R KNOB: a stepped knob must land on its steps")
+            // Direction never flips (Tyrone, 2026-11-05): the finger is read on the screen and mapped
+            // into the knob's units by its on-screen scale, with no rotation or scroll in between.
+            let zoomed = KnobScreenMap(localSize: CGSize(width: 100, height: 100), screenFrame: CGRect(x: 300, y: 200, width: 50, height: 50))
+            check(zoomed.scale == 0.5 && zoomed.local(CGPoint(x: 325, y: 225)) == CGPoint(x: 50, y: 50)
+                  && KnobScreenMap().scale == 1 && KnobScreenMap(localSize: .zero, screenFrame: CGRect(x: 0, y: 0, width: 40, height: 40)).scale == 1,
+                  "R KNOB: a zoomed face keeps its knobs' feel (screen points map into the face's own units)")
+            var steady = KnobTurn(value: 0.2, at: zoomed.local(CGPoint(x: 325, y: 225)), center: CGPoint(x: 50, y: 50), travel: 200, mode: .vertical, time: t0)
+            var ups: [Double] = []
+            for i in 1...40 {
+                // Straight up the screen, the same way every step: every step must turn the knob up.
+                if let v = steady.move(to: zoomed.local(CGPoint(x: 325, y: 225 - 2 * CGFloat(i))), time: at(0.01 * Double(i))) { ups.append(v) }
+            }
+            check(ups.count > 30 && zip(ups, ups.dropFirst()).allSatisfy { $1 >= $0 } && steady.value > 0.2,
+                  "R KNOB: dragging up must only ever turn the knob up")
+            var downs: [Double] = []
+            for i in 1...40 {
+                if let v = steady.move(to: zoomed.local(CGPoint(x: 325, y: 145 + 2 * CGFloat(i))), time: at(1 + 0.01 * Double(i))) { downs.append(v) }
+            }
+            check(zip(downs, downs.dropFirst()).allSatisfy { $1 <= $0 } && (downs.last ?? 1) < (ups.last ?? 0),
+                  "R KNOB: dragging down must only ever turn the knob down")
+            var carried = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = carried.move(to: CGPoint(x: 0, y: -4), time: at(0.01))
+            let before = carried.value
+            // The view is measured again mid-touch at a new place: the touch is carried over, no jump.
+            carried.rebase(origin: CGPoint(x: 500, y: 500), last: CGPoint(x: 500, y: 496), center: CGPoint(x: 500, y: 500))
+            check(carried.move(to: CGPoint(x: 500, y: 496), time: at(0.02)) == before,
+                  "R KNOB: measuring the knob again mid-turn must not move it")
+            check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
+                  "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
                   && VirtualKnobStyle.origin(minimum: 0, maximum: 1, defaultNormalized: 0) == 0
                   && VirtualKnobStyle.origin(minimum: -60, maximum: 6, defaultNormalized: 0.9) == 0,

@@ -28,6 +28,8 @@ struct ConsoleEPanelFace: View {
                     .frame(width: Self.size.width, height: Self.size.height)
                     .scaleEffect(s, anchor: .topLeading)
                     .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
+                    // The panel keeps still while one of its knobs turns (UI/KnobScrollGuard.swift).
+                    .stillWhileKnobsTurn()
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }

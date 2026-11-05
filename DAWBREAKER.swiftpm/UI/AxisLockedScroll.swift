@@ -62,6 +62,8 @@ extension View {
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
     func scrollLockedToOneAxis() -> some View {
         background(AxisLockProbe().frame(width: 0, height: 0).allowsHitTesting(false))
+            // The mixer is full of knobs: it keeps still while one turns (UI/KnobScrollGuard.swift).
+            .stillWhileKnobsTurn()
     }
 }
 

@@ -59,6 +59,13 @@ final class ConsoleEProcessor: AudioProcessor {
     private let dsp = ChannelStripDSP(sampleRate: 48_000)
     private let parameters: CEParameterMailbox
     private var peakL: Float = 0, peakR: Float = 0
+    /// The compressor's and gate's deepest gain reduction (dB) in the block just processed. The
+    /// DSP's own figures are cleared at the end of every block (after the meter mailbox has them),
+    /// so they read 0 by the time the channel asked for them: the mixer's GR lamps never lit.
+    private(set) var compressorReductionDB: Float = 0
+    private(set) var gateReductionDB: Float = 0
+    /// The deepest compressor reduction since the plug-in slot last published.
+    private var slotReductionDB: Float = 0
 
     init(parameters: CEParameterMailbox) {
         self.parameters = parameters
@@ -69,7 +76,7 @@ final class ConsoleEProcessor: AudioProcessor {
         dsp.reset()
     }
 
-    func reset() { dsp.reset() }
+    func reset() { dsp.reset(); clearReduction(); slotReductionDB = 0 }
 
     /// The DAW's generic path mirrors into Console E's own map by raw index.
     func setParameter(_ id: ParameterID, value: Double) {
@@ -91,19 +98,21 @@ final class ConsoleEProcessor: AudioProcessor {
             if b > pr { pr = b }
         }
         peakL = pl; peakR = pr
+        compressorReductionDB = dsp.compressorReductionDB
+        gateReductionDB = dsp.gateReductionDB
+        slotReductionDB = max(slotReductionDB, compressorReductionDB)
         meters.write(dsp: dsp)
         dsp.resetMeters()
     }
 
-    /// The strip's compressor and gate gain reduction (dB), for the channel's lamps.
-    var compressorReductionDB: Float { dsp.compressorReductionDB }
-    var gateReductionDB: Float { dsp.gateReductionDB }
+    /// Skipped blocks (every control at its default) reduce nothing.
+    func clearReduction() { compressorReductionDB = 0; gateReductionDB = 0 }
 
     func publishTelemetry(into slot: inout ModuleTelemetry) {
         slot.peakLeft = peakL
         slot.peakRight = peakR
-        slot.gainReductionDecibels = dsp.compressorReductionDB
-        peakL = 0; peakR = 0
+        slot.gainReductionDecibels = slotReductionDB
+        peakL = 0; peakR = 0; slotReductionDB = 0
     }
 }
 

@@ -52,6 +52,7 @@ struct AltMixerView: View {
                                          meter: clock.meter(session.project.master.id))
                             .frame(height: max(AltMasterSection.minimumHeight, geo.size.height - 12))
                             .padding(6)
+                            .stillWhileKnobsTurn()
                     }
                     .frame(width: AltMasterSection.width + 12)
                 }
@@ -101,7 +102,7 @@ private struct AltStrip: View {
 
     static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v1"
     /// With the Console E section open the strip is taller and the mixer scrolls up / down.
-    static func minimumHeight(console: Bool) -> CGFloat { console ? 1560 : 710 }
+    static func minimumHeight(console: Bool) -> CGFloat { console ? 1590 : 710 }   // +30: the GR meters
     private var track: Track? { session.project.track(channelID) }
     private var isSelected: Bool { session.isTrackSelected(channelID) }
 

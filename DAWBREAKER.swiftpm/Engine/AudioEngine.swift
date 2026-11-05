@@ -1449,6 +1449,8 @@ final class AudioEngine {
                 staged.peakRight = max(staged.peakRight, fresh.peakRight)
                 staged.prePeakLeft = max(staged.prePeakLeft, fresh.prePeakLeft)
                 staged.consoleGR = max(staged.consoleGR, fresh.consoleGR)
+                staged.compGR = max(staged.compGR, fresh.compGR)
+                staged.gateGR = max(staged.gateGR, fresh.gateGR)
                 staged.prePeakRight = max(staged.prePeakRight, fresh.prePeakRight)
                 staged.sumSquares += fresh.sumSquares
                 staged.sumSquaresLeft += fresh.sumSquaresLeft

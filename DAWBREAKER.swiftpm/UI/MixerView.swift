@@ -70,6 +70,7 @@ struct MixerView: View {
                             MasterConsoleStrip(channelID: session.project.master.id)
                         }
                         .padding(6)
+                        .stillWhileKnobsTurn()
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }

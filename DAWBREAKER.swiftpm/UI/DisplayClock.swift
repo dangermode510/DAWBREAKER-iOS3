@@ -328,6 +328,10 @@ final class ChannelMeter: ObservableObject {
     private(set) var vuLeftDecibels: Double = -90  // the L needle
     private(set) var vuRightDecibels: Double = -90 // the R needle
     private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
+    /// The channel's Console E compressor and gate / expander reduction (dB, 0 = none), for the
+    /// mixer's GR meters: instant attack, falling back at `grReleaseDecibelsPerSecond`.
+    private(set) var compGR: Double = 0
+    private(set) var gateGR: Double = 0
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
@@ -344,18 +348,29 @@ final class ChannelMeter: ObservableObject {
     /// average with a 300 ms-class response (tau chosen so a step reaches 99 % in ~300 ms).
     private let releaseDecibelsPerSecond = 20.0
     private let vuTau = 0.065
+    /// GR meters fall back this fast when the reduction lets go (the compressor's own release
+    /// is already in the figure; this only smooths between audio periods).
+    static let grReleaseDecibelsPerSecond = 30.0
+
+    /// One GR meter's next reading: a deeper reduction shows at once, a lighter one falls back
+    /// at the release rate; below 0.05 dB it rests at 0. Pure, checked by the self-test.
+    static func grBallistics(current: Double, incoming: Double?, dt: Double) -> Double {
+        let fallen = max(0, current - grReleaseDecibelsPerSecond * dt)
+        let next = max(incoming ?? 0, fallen)
+        return next < 0.05 ? 0 : next
+    }
 
     /// Everything on the floor and nothing new: the tick has nothing to do.
     private var atRest: Bool {
         leftDecibels <= -90 && rightDecibels <= -90 && holdLeft <= -90 && holdRight <= -90
-            && vuLinear == 0 && vuLeftLinear == 0 && vuRightLinear == 0 && consoleGR == 0
+            && vuLinear == 0 && vuLeftLinear == 0 && vuRightLinear == 0 && consoleGR == 0 && compGR == 0 && gateGR == 0
             && lastRMS.both == 0 && lastRMS.left == 0 && lastRMS.right == 0
     }
 
     /// True when a silent period (all zeros) would leave this meter exactly as it is.
     static func isSilent(_ t: ChannelTelemetry) -> Bool {
         t.peakLeft == 0 && t.peakRight == 0 && t.prePeakLeft == 0 && t.prePeakRight == 0
-            && t.sumSquares == 0 && t.consoleGR == 0 && !t.clipped
+            && t.sumSquares == 0 && t.consoleGR == 0 && t.compGR == 0 && t.gateGR == 0 && !t.clipped
     }
 
     func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool) {
@@ -387,6 +402,12 @@ final class ChannelMeter: ObservableObject {
         if fresh, loudest > peakHold + 0.05 { peakHold = loudest }
         let newGR = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
         if abs(newGR - gr) > 0.2 || (newGR == 0 && gr != 0 && gr <= 0.2) { gr = newGR }
+        // The GR meters: 0.1 dB is the readout's step, so smaller moves aren't a redraw.
+        var cGR = compGR, gGR = gateGR
+        let nc = ChannelMeter.grBallistics(current: compGR, incoming: fresh ? Double(t.compGR) : nil, dt: dt)
+        let ng = ChannelMeter.grBallistics(current: gateGR, incoming: fresh ? Double(t.gateGR) : nil, dt: dt)
+        if abs(nc - cGR) >= 0.05 || (nc == 0 && cGR != 0) { cGR = nc }
+        if abs(ng - gGR) >= 0.05 || (ng == 0 && gGR != 0) { gGR = ng }
 
         // VU: average of the period's RMS, smoothed. Between audio periods the last reading
         // is held (up to 0.15 s); after that the needles fall as if the signal stopped.
@@ -415,12 +436,12 @@ final class ChannelMeter: ObservableObject {
         isActive = nl > -89 || nr > -89 || (fresh && t.active)
 
         let changed = left != leftDecibels || right != rightDecibels || hL != holdLeft || hR != holdRight
-            || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR
+            || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR || cGR != compGR || gGR != gateGR
             || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
         guard changed else { return }
         objectWillChange.send()
         leftDecibels = left; rightDecibels = right; holdLeft = hL; holdRight = hR
-        clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr
+        clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr; compGR = cGR; gateGR = gGR
         vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
     }
 

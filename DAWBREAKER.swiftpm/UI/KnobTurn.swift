@@ -17,6 +17,11 @@ import UIKit
 //     set exactly; speed up again and it goes back to full rate.
 //   • Double-tap: the default value (or the knob's own double-tap action).
 //   • A 3 pt dead zone, so a tap never nudges the value.
+//   • The finger is read on the SCREEN, not in the knob's own space, so a knob whose art turns
+//     with its value, or a mixer strip that scrolls under the finger, can never flip the
+//     direction (Tyrone, 2026-11-05: "pulling down goes up and pulling up goes down and then
+//     it switches"). Up is always up, on touch, trackpad and mouse. While a knob turns, the
+//     scroll view holding it keeps still (KnobTurnActivity, UI/KnobScrollGuard.swift).
 //
 // This file has no DAWBREAKER dependencies, so the stock apps (BreakBoss, MS26, Red Clip,
 // Console E) carry the same file in their own repos; see docs/STATUS.md.
@@ -59,14 +64,14 @@ struct KnobTurn {
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
     let sweep: Double
-    let center: CGPoint
+    private(set) var center: CGPoint
     private(set) var value: Double
     /// True once the finger has moved past the slack: the touch is a turn, not a tap.
     private(set) var turning = false
     /// True while the slow-drag fine rate is in force.
     private(set) var fine = false
     /// Where the finger landed.
-    let origin: CGPoint
+    private(set) var origin: CGPoint
     private var last: CGPoint
     private var lastTime: Date
     private var speed: Double
@@ -136,10 +141,62 @@ struct KnobTurn {
         return value
     }
 
+    /// The same touch, re-expressed after the view was measured again (see `KnobScreenMap`):
+    /// where it landed, where it is now and the knob's centre, in the new units. The value and
+    /// the turn so far are kept, so nothing jumps.
+    mutating func rebase(origin o: CGPoint, last l: CGPoint, center c: CGPoint) {
+        origin = o
+        last = l
+        center = c
+    }
+
     /// A 0…1 value snapped to one of `count` steps (stepped knobs: selectors, ratios).
     static func step(_ normalized: Double, count: Int) -> Int {
         guard count > 1 else { return 0 }
         return min(count - 1, max(0, Int((min(max(normalized, 0), 1) * Double(count - 1)).rounded())))
+    }
+}
+
+/// While any knob turns, scroll views that hold knobs keep still (UI/KnobScrollGuard.swift
+/// listens), so the content never slides under the finger mid-turn.
+enum KnobTurnActivity {
+    static let began = Notification.Name("DAWBREAKER.KnobTurn.began")
+    static let ended = Notification.Name("DAWBREAKER.KnobTurn.ended")
+    /// Knobs turning right now (main thread).
+    private(set) static var count = 0
+    static var isTurning: Bool { count > 0 }
+    static func begin() {
+        count += 1
+        if count == 1 { NotificationCenter.default.post(name: began, object: nil) }
+    }
+    static func end() {
+        guard count > 0 else { return }
+        count -= 1
+        if count == 0 { NotificationCenter.default.post(name: ended, object: nil) }
+    }
+}
+
+/// Screen points → the knob view's own units. The drag is read in SCREEN space (.global), never
+/// in the knob's local space: a knob whose art rotates with its value (Console E's caps, the
+/// 500-series faces) or that sits in a scroll view that moves (the mixer) has a local space that
+/// turns or slides under the finger, which read as "up goes down, then it flips". The finger's
+/// screen movement is turned back into the view's own units with the view's scale on screen, so
+/// every knob's `travel` keeps its feel inside a zoomed face.
+struct KnobScreenMap: Equatable {
+    /// The view's top-left on screen, and screen points per local unit.
+    var origin: CGPoint = .zero
+    var scale: CGFloat = 1
+
+    /// From the view's layout size and its frame on screen (scale 1 when unmeasured).
+    init(localSize: CGSize = .zero, screenFrame: CGRect = .zero) {
+        origin = screenFrame.origin
+        let s = localSize.width > 0.5 ? screenFrame.width / localSize.width : 1
+        scale = s.isFinite && s > 0.01 ? s : 1
+    }
+
+    /// A screen point in the view's own units (unrotated, unscrolled).
+    func local(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: (p.x - origin.x) / scale, y: (p.y - origin.y) / scale)
     }
 }
 
@@ -163,31 +220,62 @@ struct KnobTurnModifier: ViewModifier {
     var onDoubleTap: (() -> Void)? = nil
 
     @State private var turn: KnobTurn?
+    /// Where this touch landed on screen, and the screen map taken when it landed.
+    @State private var touchStart: CGPoint?
+    @State private var map = KnobScreenMap()
+    @State private var lastTouch: CGPoint?
     @State private var size: CGSize = .zero
+    @State private var screenFrame: CGRect = .zero
+    /// Set when a touch lands: the view's place on screen is read once, then (no per-scroll cost).
+    @State private var measureNow = false
     @State private var lastTap = Date.distantPast
 
+    private func close() {
+        let wasTurning = turn?.turning ?? false
+        turn = nil
+        touchStart = nil
+        lastTouch = nil
+        if wasTurning { KnobTurnActivity.end(); onEnd() }
+    }
+
+    private var localCenter: CGPoint { center ?? CGPoint(x: size.width / 2, y: size.height / 2) }
+
+    /// The fresh measurement arrived: carry the touch over to it.
+    private func measured(_ frame: CGRect) {
+        screenFrame = frame
+        measureNow = false
+        let fresh = KnobScreenMap(localSize: size, screenFrame: frame)
+        guard fresh != map else { return }
+        map = fresh
+        if let start = touchStart {
+            turn?.rebase(origin: fresh.local(start), last: fresh.local(lastTouch ?? start), center: localCenter)
+        }
+    }
+
     private var drag: some Gesture {
-        DragGesture(minimumDistance: minimumDistance)
+        DragGesture(minimumDistance: minimumDistance, coordinateSpace: .global)
             .onChanged { g in
                 // A new touch (or one after a drag the system cancelled without an end): start over,
                 // closing a turn that never got its end.
-                if let old = turn, old.origin != g.startLocation {
-                    turn = nil
-                    if old.turning { onEnd() }
-                }
+                if turn != nil, touchStart != g.startLocation { close() }
                 if turn == nil {
-                    let c = center ?? CGPoint(x: size.width / 2, y: size.height / 2)
-                    turn = KnobTurn(value: value, at: g.startLocation, center: c, travel: travel, sweep: sweep, time: g.time)
+                    // Start from the last measurement, and take a fresh one (the view may have
+                    // scrolled since); `measured` carries the touch over when it arrives.
+                    map = KnobScreenMap(localSize: size, screenFrame: screenFrame)
+                    touchStart = g.startLocation
+                    measureNow = true
+                    turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter, travel: travel, sweep: sweep, time: g.time)
                 }
+                lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
-                guard let v = turn?.move(to: g.location, time: g.time) else { return }
-                if !wasTurning { onBegin() }
+                guard let v = turn?.move(to: map.local(g.location), time: g.time) else { return }
+                if !wasTurning { KnobTurnActivity.begin(); onBegin() }
                 onChange(v)
             }
             .onEnded { g in
                 let wasTurning = turn?.turning ?? false
-                turn = nil
-                if wasTurning { onEnd(); return }
+                close()
+                if wasTurning { return }
                 // A tap: the second within the window is a double-tap.
                 if let onDoubleTap, g.time.timeIntervalSince(lastTap) < KnobTurn.doubleTapWindow {
                     lastTap = .distantPast
@@ -200,18 +288,26 @@ struct KnobTurnModifier: ViewModifier {
     }
 
     @ViewBuilder func body(content: Content) -> some View {
-        let measured = content.background(
+        let sized = content.background(
             GeometryReader { geo in
-                Color.clear
-                    .onAppear { size = geo.size }
-                    .onChange(of: geo.size) { size = $0 }
+                ZStack {
+                    Color.clear
+                        .onAppear { size = geo.size; screenFrame = geo.frame(in: .global) }
+                        .onChange(of: geo.size) { size = $0 }
+                    // Measured only when a touch lands, so scrolling a page of knobs costs nothing.
+                    if measureNow {
+                        Color.clear.onAppear { measured(geo.frame(in: .global)) }
+                    }
+                }
             }
             .allowsHitTesting(false)
         )
+        // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
+        .onDisappear { if turn?.turning ?? false { KnobTurnActivity.end() }; turn = nil; touchStart = nil; lastTouch = nil }
         if highPriority {
-            measured.highPriorityGesture(drag)
+            sized.highPriorityGesture(drag)
         } else {
-            measured.gesture(drag)
+            sized.gesture(drag)
         }
     }
 }
