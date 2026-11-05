@@ -65,7 +65,10 @@ struct DockScopeView: View {
         let color: Color
     }
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let sources = DockScope.sources(in: session.project, selectedRegionID: session.selectedRegionID, channelID: channelID)
         let items: [Item] = sources.map { s in
             let tint = AppSettings.shared.regionColor == .asTrackColor ? s.track.color.color : (s.region.color ?? s.track.color).color

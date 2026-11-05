@@ -108,7 +108,7 @@ struct TransportTelemetry {
 /// Numbers about the engine itself, sampled on the main thread from what the audio thread
 /// recorded. Underruns are counted by the render callback when it is asked for more frames
 /// than it could prepare; render drops (UI) are counted separately by the display clock.
-struct EngineHealth {
+struct EngineHealth: Equatable {
     var sampleRate: Double = 0
     var bufferFrames: Int = 0
     var bufferMilliseconds: Double = 0

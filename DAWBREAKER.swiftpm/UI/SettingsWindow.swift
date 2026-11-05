@@ -573,7 +573,10 @@ private struct AppAudioPane: View {
         }
     }
 
-    @ViewBuilder private var general: some View {
+    /// Watches the clock's health box alone, so the numbers stay live while the window is open.
+    private var general: some View { HealthReader(clock.engineHealth) { _ in generalRows } }
+
+    @ViewBuilder private var generalRows: some View {
         let h = clock.health
         SettingsSection(footer: "Armed audio tracks play their input through the track's plug-ins. Turn it off when you listen through the interface's own direct monitoring.") {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
@@ -589,11 +592,59 @@ private struct AppAudioPane: View {
             statusRow("Display Drops", "\(clock.renderDrops)\(clock.reducedRate ? " · 30 Hz" : "")")
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
+        StressTestSection()
     }
 
     private func statusRow(_ title: String, _ value: String, last: Bool = false) -> some View {
         SettingsRow(title: title, last: last) {
             Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Settings › General › Stress Test (Engine/StressTest.swift): renders a made-up 100-track mix
+/// on a background thread and shows how much of one CPU core it needed on this iPad.
+private struct StressTestSection: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @State private var running: String? = nil
+    @State private var results: [EngineStressTest.Result] = []
+
+    var body: some View {
+        SettingsSection(header: "Stress Test",
+                        footer: "Renders a test mix (its own tracks; your project is not touched) for 10 seconds and times it. The target is 100 tracks under \(Int(EngineStressTest.targetLoad * 100)) % of one core. While a project plays, DSP Load above is the live figure.") {
+            row("100 Tracks", tracks: 100, plugins: false)
+            row("100 Tracks + Plug-ins", subtitle: "SCULPT and PRESS on every track, SPACE on a return", tracks: 100, plugins: true)
+            row("200 Tracks", tracks: 200, plugins: false, last: results.isEmpty)
+            ForEach(Array(results.enumerated()), id: \.offset) { i, r in
+                SettingsRow(title: r.load <= EngineStressTest.targetLoad ? "Under target" : "Over target", last: i == results.count - 1) {
+                    Text(r.summary).font(Hardware.readout(12))
+                        .foregroundStyle(r.load <= EngineStressTest.targetLoad ? Hardware.textSecondary : Hardware.amber)
+                        .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.trailing)
+                }
+            }
+        }
+    }
+
+    private func row(_ title: String, subtitle: String? = nil, tracks: Int, plugins: Bool, last: Bool = false) -> some View {
+        SettingsRow(title: title, subtitle: subtitle, last: last) {
+            Button {
+                guard running == nil else { return }
+                running = title
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins)
+                    DispatchQueue.main.async {
+                        results.insert(r, at: 0)
+                        if results.count > 4 { results.removeLast() }
+                        running = nil
+                    }
+                }
+            } label: {
+                Text(running == title ? "Running…" : "Run")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(running == nil ? Hardware.accent : Hardware.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .disabled(running != nil)
         }
     }
 }
@@ -996,7 +1047,10 @@ private struct ProjectAudioPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { HealthReader(clock.engineHealth) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let _ = session.settingsVersion
         let wanted = session.project.settings.sampleRate
         let actual = clock.health.sampleRate

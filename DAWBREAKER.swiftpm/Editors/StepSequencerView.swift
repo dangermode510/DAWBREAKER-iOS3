@@ -538,7 +538,10 @@ private struct StepPlayheadColumn: View {
     let cellW: CGFloat
     let height: CGFloat
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let t = clock.transport
         let step = t.playing ? StepGrid.playingStep(songBeat: t.positionBeats, region: region, grid: grid) : nil
         Canvas { ctx, size in

@@ -506,7 +506,10 @@ private struct TransportCluster: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         HStack(spacing: 2) {
             key("backward.fill", lit: false, tint: Hardware.textPrimary) { session.nudge(bars: -1) }
             key("forward.fill", lit: false, tint: Hardware.textPrimary) { session.nudge(bars: 1) }
@@ -544,7 +547,10 @@ private struct LCDView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let t = clock.transport
         let secs = t.positionSeconds
         let time = String(format: "%02d:%02d", Int(secs) / 60, Int(secs) % 60)
@@ -579,7 +585,7 @@ private struct LCDView: View {
                 Text("MIDI").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             VStack(spacing: 2) {
-                CPUBar(health: clock.health)
+                HealthReader(clock.engineHealth) { h in CPUBar(health: h) }
                 Text("CPU").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
         }

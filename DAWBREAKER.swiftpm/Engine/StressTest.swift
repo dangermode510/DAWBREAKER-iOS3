@@ -1,0 +1,151 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Engine stress test (Settings › General › Engine › Stress Test)
+//
+// Measures what the mixer costs on THIS iPad, so the "100 tracks under 10 % CPU" target can be
+// checked on the device rather than guessed. It builds its own graph (it never touches the open
+// project or the running engine): N audio tracks, each playing its own looped clip with a
+// different pan and fader, every track sending to two aux returns, everything into the master.
+// The "with plug-ins" variant also puts SCULPT (EQ) and PRESS (compressor) on every track and
+// SPACE (reverb) on the first return, which is closer to a real mix.
+//
+// It renders `seconds` of audio in 256-frame blocks on a background thread and times it with
+// the thread's own CPU clock (so the UI, the live engine and other apps don't skew it). The
+// result is the share of ONE core the mixer needs to keep up in real time; the live DSP lamp
+// in the top bar measures the same thing while a project plays.
+
+enum EngineStressTest {
+    struct Result: Equatable {
+        var tracks: Int
+        var withPlugins: Bool
+        var audioSeconds: Double
+        var cpuSeconds: Double
+        var sampleRate: Double
+        var blockFrames: Int
+        /// CPU seconds per second of audio: 0.05 = 5 % of one core.
+        var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
+        /// Microseconds of CPU per track per block.
+        var microsecondsPerTrackBlock: Double {
+            let blocks = audioSeconds * sampleRate / Double(max(blockFrames, 1))
+            return blocks > 0 && tracks > 0 ? cpuSeconds * 1e6 / blocks / Double(tracks) : 0
+        }
+        var summary: String {
+            String(format: "%d tracks%@: %.1f %% of one core (%.1f µs per track per block)",
+                   tracks, withPlugins ? " + plug-ins" : "", load * 100, microsecondsPerTrackBlock)
+        }
+    }
+
+    /// The target Tyrone set (2026-11-05): 100+ tracks at no more than 10 % CPU.
+    static let targetLoad = 0.10
+
+    /// Background thread. Builds the graph, renders, measures. Allocates (it is not the audio
+    /// thread); the render loop itself is the engine's own, allocation-free.
+    static func run(tracks trackCount: Int = 100, withPlugins: Bool = false, seconds: Double = 10,
+                    sampleRate: Double = 48000, blockFrames: Int = 256) -> Result {
+        let maxFrames = max(blockFrames, 16)
+        let clipFrames = Int(sampleRate * 2)            // a two-second clip per track, looped
+
+        func clip(_ k: Int) -> ClipBuffer {
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: clipFrames)
+            let r = UnsafeMutablePointer<Float>.allocate(capacity: clipFrames)
+            // A decaying tone plus a little noise: never silent, so no fast path hides work.
+            let hz = 55.0 * pow(2, Double(k % 36) / 12)
+            var seed: UInt32 = 0x9E37_79B9 &+ UInt32(k)
+            for i in 0..<clipFrames {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                let noise = Float(Int32(bitPattern: seed)) / Float(Int32.max) * 0.02
+                let env = Float(exp(-Double(i % Int(sampleRate / 2)) / (sampleRate * 0.2)))
+                let s = Float(sin(2 * Double.pi * hz * Double(i) / sampleRate)) * 0.25 * env + noise
+                l[i] = s
+                r[i] = s * 0.9
+            }
+            return ClipBuffer(frames: clipFrames, left: l, right: r, peaks: [])
+        }
+
+        func entry(_ node: ChannelNode, slots: [SlotNode?], regions: [RegionPlay]) -> ChannelEntry {
+            ChannelEntry(node: node, slots: slots, midiStages: [], instrument: nil, stockInstrument: nil, inputMonitor: false,
+                         automation: nil, player: nil, plan: nil, preview: nil, regions: regions)
+        }
+
+        func slot(_ typeID: String) -> SlotNode? {
+            guard let d = EffectCatalog.descriptor(for: typeID) else { return nil }
+            let p = d.make()
+            p.prepare(sampleRate: sampleRate, maximumFrames: maxFrames)
+            for spec in d.parameters { p.setParameter(spec.id, value: spec.defaultValue) }
+            let s = SlotNode(instanceID: UUID(), processor: p, correlated: d.dryWetIsCorrelated, maximumFrames: maxFrames)
+            s.configureSmoothing(sampleRate: sampleRate)
+            return s
+        }
+
+        let songFrames = Int64(seconds * sampleRate) + Int64(maxFrames)
+        var tracks: [ChannelEntry] = []
+        for k in 0..<trackCount {
+            let n = ChannelNode(id: UUID(), kind: .audio, maximumFrames: maxFrames)
+            n.configureSmoothing(sampleRate: sampleRate)
+            n.fader.set(Gain.linear(fromDecibels: -12 - Double(k % 7)))
+            n.pan.set(Double(k % 9) / 4 - 1)
+            n.sends[0].set(0.15)
+            n.sends[1].set(0.05)
+            n.fader.snap(); n.pan.snap(); n.sends[0].snap(); n.sends[1].snap()
+            let buffer = clip(k)
+            let region = RegionPlay(startFrames: 0, endFrames: songFrames, offsetFrames: Int64(k * 997 % clipFrames), looped: true,
+                                    gain: 1, buffer: buffer, contentFrames: Int64(clipFrames),
+                                    startBeats: 0, offsetBeats: 0, lengthBeats: 0)
+            var slots = [SlotNode?](repeating: nil, count: Rack.totalSlots)
+            if withPlugins {
+                slots[0] = slot("danger.sculpt")
+                slots[1] = slot("danger.press")
+            }
+            tracks.append(entry(n, slots: slots, regions: [region]))
+        }
+        var buses: [ChannelEntry] = []
+        for b in 0..<2 {
+            let n = ChannelNode(id: UUID(), kind: .bus, maximumFrames: maxFrames)
+            n.configureSmoothing(sampleRate: sampleRate)
+            var slots = [SlotNode?](repeating: nil, count: Rack.totalSlots)
+            if withPlugins && b == 0 { slots[0] = slot("danger.space") }
+            buses.append(entry(n, slots: slots, regions: []))
+        }
+        let masterNode = ChannelNode(id: UUID(), kind: .master, maximumFrames: maxFrames)
+        masterNode.configureSmoothing(sampleRate: sampleRate)
+        let snap = GraphSnapshot(generation: 0, tracks: tracks, buses: buses, master: entry(masterNode, slots: [], regions: []),
+                                 maximumFrames: maxFrames)
+
+        let outL = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
+        let outR = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
+        let silence = UnsafeMutablePointer<Float>.allocate(capacity: maxFrames)
+        silence.initialize(repeating: 0, count: maxFrames)
+        let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
+        midi.initialize(to: AUv3Unit.MIDIEventBytes())
+        defer { outL.deallocate(); outR.deallocate(); silence.deallocate(); midi.deallocate() }
+        var monitor = SmoothedValue(1)
+
+        let totalBlocks = Int(seconds * sampleRate) / blockFrames
+        var host = HostTiming(tempo: 120, beat: 0, playing: true, recording: false, sampleRate: sampleRate, valid: true)
+        var position: Int64 = 0
+        // One untimed second first, so caches and the CPU's clock have settled.
+        func renderBlock() {
+            host.frame = position
+            host.beat = Double(position) / sampleRate * 2
+            snap.render(frames: blockFrames, playing: true, host: host, positionFrames: position, monitorLevel: &monitor,
+                        midi: UnsafePointer(midi), midiCount: 0, midiTarget: nil,
+                        inputL: UnsafePointer(silence), inputR: UnsafePointer(silence), outL: outL, outR: outR)
+            position += Int64(blockFrames)
+        }
+        for _ in 0..<Int(sampleRate) / blockFrames { renderBlock() }
+        position = 0
+        let start = threadCPUSeconds()
+        for _ in 0..<totalBlocks { renderBlock() }
+        let cpu = threadCPUSeconds() - start
+        return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
+                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames)
+    }
+
+    /// CPU time this thread has used, in seconds.
+    static func threadCPUSeconds() -> Double {
+        var ts = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts)
+        return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9
+    }
+}

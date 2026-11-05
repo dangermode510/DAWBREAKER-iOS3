@@ -35,7 +35,9 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/ClipProgressBar.swift` | The progress bar drawn inside a region while one of those jobs runs. |
 | `Model/RegionSelection.swift` | Tracks area drag-select (the Pointer's rubber band) and the multi-region edits it enables: group move / ⌥-copy / trim, Cut / Copy / Paste / Delete of the selection. |
 | `Engine/Telemetry.swift` | The structs the audio thread fills and the screen reads. |
-| `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`). |
+| `Engine/VectorOps.swift` | Whole-block vector maths for the mixer (vDSP on the iPad): mix, send, gain, peak, sum of squares. |
+| `Engine/StressTest.swift` | Settings › General › Stress Test: renders a made-up 100-track mix off the main thread and reports the share of one core it needed. `tools/perf/check.sh` checks the region / vector code on Linux. |
+| `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`); the clock's small boxes (`position`, `state`, `engineHealth`) and their readers (`TransportReader`, `PlayStateReader`, `HealthReader`, `TimelinePlayhead`, `Watching`). |
 | `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker. Rules in `docs/DESIGN_RULES.md`. |
 | `UI/DAWMenu.swift` | **App-drawn menus**: the app's `Menu` (replaces SwiftUI's), `.dawContextMenu` (touch-and-hold / right-click), `MenuCheckedLabel`, `.dawMenuClip()`, the panel and its presenter per scene. |
 | `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
@@ -72,6 +74,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/TrackRouting.swift`, `UI/TrackRoutingMenu.swift` | The Fader window's routing menu (Logic's channel strip Options): Output (Stereo Output / Bus n / none), Pan Options (Balance / Stereo Pan), Sub Master Fader; the engine's routing table over tracks and auxes (`Project.signalRouting()`), loops broken. |
 | `Model/SelectionLinks.swift` | Select Regions on Track Selection, Select Track on Region Selection, the editor's track. |
 | `Tests/SettingsSelfTest.swift` | One self-test per setting that changes behaviour. |
+| `Tests/PerformanceSelfTest.swift` | The 100-track performance pass: every shortcut (region runs, fader / pan block, silent channels, ID lookups, cached MIDI plans, once-per-tick meters, the clock's boxes) checked against the long way it replaced. |
 
 ## The rules that keep it fast and honest
 
@@ -85,7 +88,10 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
    `ParameterSpec` and everything else follows.
 4. **Small views watch small objects.** A strip watches its `ChannelLive`; a knob watches its
    `ParameterLive`; a meter watches its `ChannelMeter`. Never put `@ObservedObject var
-   session` on a big view.
+   session` on a big view. The display clock never publishes: a view that shows the song
+   position wraps just that part in `TransportReader(clock.position)` (play / stop / tempo:
+   `PlayStateReader(clock.state)`; DSP load: `HealthReader(clock.engineHealth)`). Anything
+   that changes every frame gets its own box, never a `@Published` on the session or the clock.
 5. **Meters show measurements.** Nothing animates from a timer or a loop. Silence shows the
    floor. Peaks are maxima since the last publish, so a one-block hit is never missed.
 6. **Eight slots per track, start empty.** `Rack` enforces it; `SelfTest` checks it. RACK is

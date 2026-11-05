@@ -344,6 +344,7 @@ enum SelfTest {
         glowRegressions(check)
         module500Regressions(check)
         faderDockScopeRegressions(check)
+        performanceRegressions(check)
     }
 
     /// The Fader window's moving waveform and peak / clip light (Tyrone, 2026-11-04).

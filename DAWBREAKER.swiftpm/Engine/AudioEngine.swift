@@ -610,6 +610,8 @@ final class AudioEngine {
     }
 
     private var rebuildProcessorsOnNextApply = false
+    /// Main thread: each MIDI track's last plan and the regions it was built from.
+    private var midiPlanCache: [UUID: (regions: [Region], plan: MidiPlan)] = [:]
 
     private func applyInternal(_ project: Project, rebuildingAll: Bool) {
         if let audioFolder { clips.load(project.audioClips, folder: audioFolder, sampleRate: sampleRate) }
@@ -827,7 +829,15 @@ final class AudioEngine {
             if track.kind == .midi {
                 let p = self.player(for: track.id)
                 p.scaleMask = project.key.scaleLock ? project.key.mask : 0      // whole-word write, read next block
-                plan = MidiPlan.build(regions: track.regions)
+                // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
+                // project, and the player keeps its place (a new plan makes it search again).
+                if let cached = midiPlanCache[track.id], cached.regions == track.regions {
+                    plan = cached.plan
+                } else {
+                    let built = MidiPlan.build(regions: track.regions)
+                    midiPlanCache[track.id] = (track.regions, built)
+                    plan = built
+                }
                 player = p
             }
             // Automation lanes → a plan the audio thread can walk.
@@ -885,6 +895,10 @@ final class AudioEngine {
 
         let tracks = project.tracks.map(node(for:))
         let buses = project.buses.map(node(for:))
+        if midiPlanCache.count > project.tracks.count {
+            let ids = Set(project.tracks.map(\.id))
+            for id in midiPlanCache.keys where !ids.contains(id) { midiPlanCache[id] = nil }
+        }
         let master = node(for: project.master)
         generation += 1
         let routing = project.signalRouting()

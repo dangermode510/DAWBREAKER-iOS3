@@ -68,7 +68,9 @@ struct TopBar: View {
                 key("backward.fill") { session.nudge(bars: -1) }
                 key("backward.end.fill") { session.stop(); session.returnToStart() }
                 key("stop.fill") { session.stop() }
-                key("play.fill", lit: clock.transport.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay() }
+                PlayStateReader(clock.state) { st in
+                    key("play.fill", lit: st.playing, tint: Analog.playGreen, alwaysTint: true) { session.togglePlay() }
+                }
                 Button { session.recordButton() } label: {
                     ZStack {
                         TransportCap(lit: session.takeInProgress, tint: Analog.recordRed)
@@ -88,15 +90,21 @@ struct TopBar: View {
             ControlBarReadout(readout: session.readout) {
             HStack(spacing: 0) {
                 // The whole BAR:BEAT:TICK always shows: one line at its full width, never "0…".
+                // The position and time watch the clock's position box alone (UI/DisplayClock.swift),
+                // so the top bar around them doesn't redraw every frame while playing.
+                TransportReader(clock.position) { _ in
                 Text(lcdPosition).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
                     .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10)
+                }
                 divider
                 // The song time beside the bars, like Logic's display (00:02, 1:02:15 past an hour).
+                TransportReader(clock.position) { _ in
                 Text(lcdTime).font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 8)
+                }
                 divider
                 // BPM: a horizontal slider right in the display. Drag left / right to slow down /
                 // speed up; tap it for the Tap to Tempo pop-up (Tyrone, 2026-11-03).
@@ -177,7 +185,7 @@ struct TopBar: View {
                             .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
                     }.frame(width: 50, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
-                DSPLoadLamp(health: clock.health)
+                HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
             }
             .padding(5).background(GraphitePanel())
 

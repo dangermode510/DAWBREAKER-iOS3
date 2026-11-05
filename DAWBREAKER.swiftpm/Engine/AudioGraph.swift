@@ -69,6 +69,18 @@ final class SlotNode {
     /// skipped and only the delayed dry passes, so bypass never shifts time.
     func process(_ block: StereoBlock) {
         let n = block.frames
+        // Fully wet and in circuit (almost every insert, almost always): the module alone. The
+        // dry copy is only kept when the module has latency, so its delay line stays primed for
+        // the moment Dry/Wet moves; with none there is nothing to keep.
+        if !isBypassed && dryWet.isSettled && dryWet.current == 1 && inCircuit.isSettled && inCircuit.current == 1 {
+            if dryDelay.delay > 0 {
+                dryDelay.process(input: block.left, output: dryL.pointer, frames: n)
+                dryDelay.process(input: block.right, output: dryR.pointer, frames: n)
+            }
+            processor.process(block)
+            telemetry.effectiveWet = 1
+            return
+        }
         // Keep the dry copy, time-aligned.
         dryDelay.process(input: block.left, output: dryL.pointer, frames: n)
         dryDelay.process(input: block.right, output: dryR.pointer, frames: n)
@@ -149,6 +161,9 @@ final class ChannelNode {
     var solo = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
     var audible = SmoothedValue(1)
+    /// Audio thread: this block's post-fader output is all zeros (set by `renderFaderAndPan`),
+    /// so mixing it anywhere can be skipped.
+    var postFaderSilent = false
 
     // Labelled TEST SIGNAL (design-preview only). Never on in a saved production mix.
     var testToneEnabled = false
@@ -350,9 +365,7 @@ final class ChannelNode {
             }
             let (events, count) = instrumentMIDI(src, count: srcCount, frames: frames, playing: playing)
             synth.render(block, midi: events, midiCount: count)
-            var pk: Float = 0
-            for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
-            instrumentPeak = max(instrumentPeak, pk)
+            instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             return
         }
 
@@ -375,9 +388,7 @@ final class ChannelNode {
                 left.clear(frames)
                 right.clear(frames)
             }
-            var pk: Float = 0
-            for i in 0..<frames { let a = abs(l[i]), b = abs(r[i]); if a > pk { pk = a }; if b > pk { pk = b } }
-            instrumentPeak = max(instrumentPeak, pk)
+            instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             return
         }
 
@@ -394,9 +405,7 @@ final class ChannelNode {
             } else {
                 preview.render(frames: frames, left: l, right: r, midi: midi, midiCount: inCount)
             }
-            var pk: Float = 0
-            for i in 0..<frames { let a = abs(l[i]); if a > pk { pk = a } }
-            instrumentPeak = max(instrumentPeak, pk)
+            instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames))
             return
         }
 
@@ -406,28 +415,16 @@ final class ChannelNode {
             left.clear(frames)
             right.clear(frames)
             if entry.inputMonitor {
-                for i in 0..<frames { l[i] = inputL[i]; r[i] = inputR[i] }
+                l.update(from: inputL, count: frames)
+                r.update(from: inputR, count: frames)
             }
             guard playing else { return }
             let blockStart = positionFrames
             let blockEnd = positionFrames + Int64(frames)
             for region in entry.regions {
                 guard let buffer = region.buffer, region.endFrames > blockStart, region.startFrames < blockEnd else { continue }
-                let from = max(region.startFrames, blockStart)
-                let to = min(region.endFrames, blockEnd)
-                let g = region.gain
-                var f = from
-                while f < to {
-                    var source = region.offsetFrames + (f - region.startFrames)
-                    if region.looped && region.contentFrames > 0 { source %= region.contentFrames }
-                    guard source >= 0, source < Int64(buffer.frames) else { f += 1; continue }
-                    let i = Int(f - blockStart)
-                    let si = Int(source)
-                    let gf = (region.fadeInFrames | region.fadeOutFrames) == 0 ? g : g * region.fadeGain(at: f)
-                    l[i] += buffer.left[si] * gf
-                    r[i] += buffer.right[si] * gf
-                    f += 1
-                }
+                ChannelNode.mixRegion(region, buffer: buffer, from: max(region.startFrames, blockStart), to: min(region.endFrames, blockEnd),
+                                      blockStart: blockStart, left: l, right: r)
             }
             return
         }
@@ -447,6 +444,47 @@ final class ChannelNode {
         } else {
             left.clear(frames)
             right.clear(frames)
+        }
+    }
+
+    /// Audio thread. Adds `region`'s samples for song frames `from..<to` into the block (which
+    /// starts at song frame `blockStart`). The span is cut into runs where the clip's samples are
+    /// contiguous (a looped region wraps at its content length); each run is one vector
+    /// multiply-add, except where a fade in or out actually applies, which is done per sample.
+    /// Frames before the clip's start or past its end add nothing.
+    @inline(__always) static func mixRegion(_ region: RegionPlay, buffer: ClipBuffer, from: Int64, to: Int64, blockStart: Int64,
+                                            left l: UnsafeMutablePointer<Float>, right r: UnsafeMutablePointer<Float>) {
+        let g = region.gain
+        let bufferFrames = Int64(buffer.frames)
+        let looping = region.looped && region.contentFrames > 0
+        let fadeInEnd = region.startFrames + region.fadeInFrames            // fade in: f < this
+        let fadeOutStart = region.endFrames - region.fadeOutFrames          // fade out: f > this
+        var f = from
+        while f < to {
+            let raw = region.offsetFrames + (f - region.startFrames)
+            if raw < 0 { f += min(to - f, -raw); continue }                 // before the clip's first sample
+            var source = raw
+            var runEnd = to
+            if looping {
+                source = raw % region.contentFrames
+                runEnd = min(runEnd, f + (region.contentFrames - source))    // up to the loop's wrap
+            }
+            if source >= bufferFrames { f = runEnd; continue }              // past the clip's last sample
+            runEnd = min(runEnd, f + (bufferFrames - source))
+            let count = Int(runEnd - f)
+            let i = Int(f - blockStart), si = Int(source)
+            let inFade = (region.fadeInFrames > 0 && f < fadeInEnd) || (region.fadeOutFrames > 0 && runEnd - 1 > fadeOutStart)
+            if inFade {
+                for k in 0..<count {
+                    let gf = g * region.fadeGain(at: f + Int64(k))
+                    l[i + k] += buffer.left[si + k] * gf
+                    r[i + k] += buffer.right[si + k] * gf
+                }
+            } else {
+                VectorOps.addScaled(buffer.left + si, gain: g, into: l + i, count: count)
+                VectorOps.addScaled(buffer.right + si, gain: g, into: r + i, count: count)
+            }
+            f = runEnd
         }
     }
 
@@ -485,7 +523,39 @@ final class ChannelNode {
     @inline(__always) func renderFaderAndPan(frames: Int, soloActive: Bool) {
         let l = left.pointer, r = right.pointer
         let shouldSound = !mute && (!soloActive || solo || kind == .master)
-        audible.set(shouldSound ? 1 : 0)
+        // Only a change restarts the fade (setting the same value every block would keep the
+        // smoother from ever counting as settled).
+        let want: Float = shouldSound ? 1 : 0
+        if !(audible.isSettled && audible.current == want) { audible.set(shouldSound ? 1 : 0) }
+        postFaderSilent = false
+        if !stereoPan && pan.isSettled && fader.isSettled && audible.isSettled {
+            // Nothing moving (almost every channel, almost always): whole-block vector maths.
+            // Same result as the per-sample loops below, a fraction of the work.
+            let preL = VectorOps.maxMagnitude(l, count: frames), preR = VectorOps.maxMagnitude(r, count: frames)
+            if preL > telemetry.prePeakLeft { telemetry.prePeakLeft = preL }
+            if preR > telemetry.prePeakRight { telemetry.prePeakRight = preR }
+            let g = fader.current * audible.current
+            let angle = (pan.current + 1) * 0.25 * Float.pi
+            let gL = g * cosf(angle) * 1.41421356, gR = g * sinf(angle) * 1.41421356
+            if (preL == 0 && preR == 0) || (gL == 0 && gR == 0) {
+                // Silence in, or muted / faded out: silence out, and nothing to mix downstream.
+                if preL != 0 || preR != 0 { left.clear(frames); right.clear(frames) }
+                postFaderSilent = true
+            } else {
+                VectorOps.scale(l, by: gL, count: frames)
+                VectorOps.scale(r, by: gR, count: frames)
+                let pkL = VectorOps.maxMagnitude(l, count: frames), pkR = VectorOps.maxMagnitude(r, count: frames)
+                if pkL > telemetry.peakLeft { telemetry.peakLeft = pkL }
+                if pkR > telemetry.peakRight { telemetry.peakRight = pkR }
+                let sl = VectorOps.sumOfSquares(l, count: frames), sr = VectorOps.sumOfSquares(r, count: frames)
+                telemetry.sumSquares += sl + sr
+                telemetry.sumSquaresLeft += sl
+                telemetry.sumSquaresRight += sr
+            }
+            telemetry.sampleCount += 2 * frames
+            telemetry.finishBlock()
+            return
+        }
         if stereoPan {
             // Stereo Pan: each input side is panned on its own (constant power) and the two
             // are summed, so the image keeps its width and moves as a whole.
@@ -534,12 +604,9 @@ final class ChannelNode {
     }
 
     @inline(__always) func mix(into target: ChannelNode, frames: Int) {
-        let tl = target.left.pointer, tr = target.right.pointer
-        let l = left.pointer, r = right.pointer
-        for i in 0..<frames {
-            tl[i] += l[i]
-            tr[i] += r[i]
-        }
+        if postFaderSilent { return }       // silence adds nothing
+        VectorOps.add(left.pointer, into: target.left.pointer, count: frames)
+        VectorOps.add(right.pointer, into: target.right.pointer, count: frames)
     }
 
     @inline(__always) func send(into target: ChannelNode, index k: Int, frames: Int) {
@@ -548,6 +615,14 @@ final class ChannelNode {
         // A muted channel sends nothing, pre or post (Logic's behaviour).
         let open: Float = mute ? 0 : 1
         if sends[k].isSettled && sends[k].current == 0 { return }
+        if sends[k].isSettled {
+            // A send at rest: one vector multiply-add per side.
+            let g = sends[k].current * open
+            if g == 0 { return }
+            VectorOps.addScaled(l, gain: g, into: tl, count: frames)
+            VectorOps.addScaled(r, gain: g, into: tr, count: frames)
+            return
+        }
         for i in 0..<frames {
             let g = sends[k].step() * open
             tl[i] += l[i] * g
@@ -655,6 +730,13 @@ final class GraphSnapshot {
     let renderOrder: [Int]
     let stackMains: [Bool]
     let position: [Int]
+    /// Tracks, buses, then the master. Built once here: the audio thread walks it every block
+    /// (telemetry) and must never allocate an array to do it.
+    let allEntries: [ChannelEntry]
+    /// Main thread lookups (the engine reuses nodes by ID when it builds the next snapshot; faces
+    /// find their module). Dictionaries, so building a 100-track graph isn't 100 × 100 searches.
+    private let channelsByID: [UUID: ChannelNode]
+    private let slotsByID: [UUID: SlotNode]
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = []) {
@@ -681,25 +763,21 @@ final class GraphSnapshot {
         self.renderOrder = valid ? renderOrder : Array(0..<n)
         self.stackMains = valid ? stackMains : (0..<n).map { _ in false }
         self.position = valid ? pos : Array(0..<n)
-    }
-
-    var allEntries: [ChannelEntry] { tracks + buses + [master] }
-
-    func channel(_ id: UUID) -> ChannelNode? {
-        if master.node.id == id { return master.node }
-        for t in tracks where t.node.id == id { return t.node }
-        for b in buses where b.node.id == id { return b.node }
-        return nil
-    }
-
-    func slot(_ instanceID: UUID) -> SlotNode? {
-        for e in allEntries {
-            for s in e.slots {
-                if let s, s.instanceID == instanceID { return s }
-            }
+        let all = tracks + buses + [master]
+        allEntries = all
+        var channels: [UUID: ChannelNode] = [master.node.id: master.node]
+        var slots: [UUID: SlotNode] = [:]
+        for e in all {
+            if channels[e.node.id] == nil { channels[e.node.id] = e.node }
+            for s in e.slots { if let s, slots[s.instanceID] == nil { slots[s.instanceID] = s } }
         }
-        return nil
+        channelsByID = channels
+        slotsByID = slots
     }
+
+    func channel(_ id: UUID) -> ChannelNode? { channelsByID[id] }
+
+    func slot(_ instanceID: UUID) -> SlotNode? { slotsByID[instanceID] }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
     /// routed to the track whose ID is `midiTarget`. `capture` (offline renders only: Freeze,

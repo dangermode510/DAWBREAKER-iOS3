@@ -273,19 +273,23 @@ struct AltTopBar: View {
             AltRule()
             // The position; while a value changes (pan, volume, a knob) it shows that value.
             ControlBarReadout(readout: session.readout) {
-                Text(ShellTopBarLCD.altPosition(beats: clock.transport.positionBeats, beatsPerBar: clock.transport.beatsPerBar))
-                    .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(paletteWatch.textPrimary)
-                    .lineLimit(1).fixedSize()
-                    .frame(minWidth: 118)
+                TransportReader(clock.position) { t in
+                    Text(ShellTopBarLCD.altPosition(beats: t.positionBeats, beatsPerBar: t.beatsPerBar))
+                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(paletteWatch.textPrimary)
+                        .lineLimit(1).fixedSize()
+                        .frame(minWidth: 118)
+                }
             }
             .fixedSize()
             .layoutPriority(2)
             if !compact {
-                Text(ShellTopBarLCD.time(seconds: clock.transport.positionSeconds))
-                    .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
-                    .lineLimit(1).fixedSize()
-                    .accessibilityLabel("Song time")
+                TransportReader(clock.position) { t in
+                    Text(ShellTopBarLCD.time(seconds: t.positionSeconds))
+                        .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
+                        .lineLimit(1).fixedSize()
+                        .accessibilityLabel("Song time")
+                }
             }
             AltRule()
             AltTempoReadout()
@@ -316,7 +320,7 @@ struct AltTopBar: View {
                 AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: 44, name: "Automation") {
                     session.automationView.toggle()
                 }
-                DSPLoadLamp(health: clock.health)
+                HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
                 AltIconKey(icon: "gearshape", width: 44, iconSize: 19, name: "Settings") { showSettings = true }
             }
         }
@@ -356,13 +360,15 @@ struct AltTopBar: View {
             AltIconKey(icon: "backward.end.fill", width: 48, name: "Go to beginning") { session.stop(); session.returnToStart() }
             AltIconKey(icon: "stop.fill", width: 48, name: "Stop") { session.stop() }
             // Play is always green; while playing it is the lit green, stopped a step darker.
-            Button { session.togglePlay() } label: {
-                AltKeyFace(lit: true, tint: clock.transport.playing ? AltShell.playGreen : AltShell.playGreen.darker(0.12), width: 52, height: 40, whiteInk: true) {
-                    Image(systemName: "play.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(Color.black.opacity(0.85))
+            PlayStateReader(clock.state) { st in
+                Button { session.togglePlay() } label: {
+                    AltKeyFace(lit: true, tint: st.playing ? AltShell.playGreen : AltShell.playGreen.darker(0.12), width: 52, height: 40, whiteInk: true) {
+                        Image(systemName: "play.fill").font(.system(size: 19, weight: .bold)).foregroundStyle(Color.black.opacity(0.85))
+                    }
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(st.playing ? "Pause" : "Play")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(clock.transport.playing ? "Pause" : "Play")
             Button { session.recordButton() } label: {
                 AltKeyFace(lit: session.takeInProgress, tint: Analog.recordRed.opacity(0.35), width: 48, height: 40, whiteInk: true) {
                     Circle().fill(Analog.recordRed).frame(width: 16, height: 16)

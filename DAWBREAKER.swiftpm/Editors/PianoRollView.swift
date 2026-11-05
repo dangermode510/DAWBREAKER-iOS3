@@ -52,10 +52,15 @@ struct PianoRollView: View {
     private var sideWidth: CGFloat { ShellTheme.isAlternate ? AltRollChannel.width : 0 }
     private let rulerHeight: CGFloat = 24
 
+    /// The song position the roll last picked its region at. Kept in step with the playhead only
+    /// when the region under it changes, so the roll redraws when it should show another region,
+    /// not on every display frame.
+    @State private var regionBeat = 0.0
+
     var body: some View {
         let _ = session.structureVersion
         let track = session.project.track(trackID)
-        let region = session.editingRegion(for: trackID, atBeat: clock.transport.positionBeats)
+        let region = session.editingRegion(for: trackID, atBeat: regionBeat)
         VStack(spacing: 0) {
             header(track: track, region: region)
             if let region, let track {
@@ -146,12 +151,22 @@ struct PianoRollView: View {
         .libraryDrop(trackID: trackID) { p in
             scrollBeats + Double(max(0, p.x - keyWidth - sideWidth)) / session.editorPointsPerBeat
         }
-        .onAppear { arrive(region) }
+        .onAppear {
+            regionBeat = clock.transport.positionBeats
+            arrive(session.editingRegion(for: trackID, atBeat: regionBeat))
+        }
+        .onReceive(clock.position.$value) { t in
+            let beat = t.positionBeats
+            if session.editingRegion(for: trackID, atBeat: beat)?.id != session.editingRegion(for: trackID, atBeat: regionBeat)?.id {
+                regionBeat = beat
+            }
+        }
         // Another track selected: the roll shows that track's region, scrolled to its notes
         // (time and pitch), and the old track's note selection is let go.
         .onChange(of: trackID) { _ in
             session.selectedNoteIDs = []
-            arrive(session.editingRegion(for: trackID, atBeat: clock.transport.positionBeats))
+            regionBeat = clock.transport.positionBeats
+            arrive(session.editingRegion(for: trackID, atBeat: regionBeat))
         }
         .onChange(of: region?.id) { _ in if let region { scrollBeats = max(0, region.startBeats) } }
     }
@@ -803,7 +818,6 @@ private struct NoteGrid: View {
         // Scale highlighting follows Scale Lock (Tyrone, 2026-11-04): lit rows only while it is on.
         let mask = session.project.key.highlightMask
         let root = session.project.key.root
-        let playhead = clock.transport.positionBeats
         ZStack(alignment: .topLeading) {
             Canvas { ctx, sz in
                 // Rows: in-scale rows lighter, root a touch warmer, black keys darker.
@@ -877,11 +891,11 @@ private struct NoteGrid: View {
                     ctx.fill(Path(l), with: .color(Hardware.accent.opacity(0.12)))
                     ctx.stroke(Path(l), with: .color(Hardware.accent), lineWidth: 1)
                 }
-                // Playhead.
-                let px = x(forBeat: playhead)
-                if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px, y: 0, width: 1.5, height: sz.height)), with: .color(Hardware.textPrimary)) }
             }
             .frame(width: size.width, height: size.height)
+            // Playhead: its own view (UI/DisplayClock.swift), so the grid isn't redrawn every frame.
+            .overlay(TimelinePlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 1.5,
+                                  color: Hardware.textPrimary))
             .contentShape(Rectangle())
             .gesture(mainGesture)
             // Right-click / Control-click on a note that isn't selected selects it first, so the
@@ -1630,6 +1644,7 @@ struct VelocityLane: View {
     let scrollBeats: Double
     let labelWidth: CGFloat
     @EnvironmentObject var session: Session
+    @EnvironmentObject var clock: DisplayClock
     @State private var ramp = false
     @State private var rampStart: CGPoint? = nil
     @State private var rampNow: CGPoint? = nil
@@ -1720,9 +1735,10 @@ struct VelocityLane: View {
                 var p = Path(); p.move(to: a); p.addLine(to: c)
                 ctx.stroke(p, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
             }
-            let px = x(forSongBeat: session.playheadBeats)
-            if px >= 0 && px <= sz.width { ctx.fill(Path(CGRect(x: px - 1, y: 0, width: 2, height: sz.height)), with: .color(Hardware.textPrimary.opacity(0.6))) }
         }
+        // The playhead: its own view, so the lane isn't redrawn every frame to move it.
+        .overlay(TimelinePlayhead(position: clock.position, scrollBeats: scrollBeats, pointsPerBeat: ppb, lineWidth: 2, xShift: -1,
+                              clampAtZero: true, color: Hardware.textPrimary.opacity(0.6)))
         .clipShape(Rectangle())
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
@@ -1823,9 +1839,9 @@ private struct RollFollower: View {
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
-            .onChange(of: clock.transport.positionFrames) { _ in
-                guard session.followRoll, clock.transport.playing else { return }
-                if let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+            .onReceive(clock.position.$value) { t in
+                guard session.followRoll, t.playing else { return }
+                if let to = Session.followScroll(scroll: scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     scrollBeats = to
                 }
             }

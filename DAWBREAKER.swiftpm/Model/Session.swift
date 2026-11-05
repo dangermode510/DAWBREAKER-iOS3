@@ -423,7 +423,14 @@ final class Session: ObservableObject {
     /// Stereo Out shown as a track at the bottom of the Tracks area (+ menu).
     @Published var showMasterTrack = false
     @Published var editorSnap: SnapValue = .main
-    @Published var scrollBeats: Double = 0
+    /// The Tracks area's scroll (time and tracks). Not on the session itself: a scroll changes
+    /// it every frame, and every view that watches the session (the mixer's strips, the top bar,
+    /// the inspector, the racks) would redraw with it. Only the Tracks area watches this box.
+    let arrangeScroll = ArrangeScroll()
+    var scrollBeats: Double {
+        get { arrangeScroll.beats }
+        set { if newValue != arrangeScroll.beats { arrangeScroll.beats = newValue } }
+    }
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing turns it off.
     @Published var followArrange = true
@@ -436,7 +443,10 @@ final class Session: ObservableObject {
         if playhead < scroll || playhead > scroll + visible * 0.92 { return max(0, playhead - visible * 0.05) }
         return nil
     }
-    @Published var scrollY: Double = 0
+    var scrollY: Double {
+        get { arrangeScroll.y }
+        set { if newValue != arrangeScroll.y { arrangeScroll.y = newValue } }
+    }
     @Published var selectedRegionID: UUID? = nil {
         didSet {
             // Picking one region (or none) ends a Select All; Select All keeps its set.
@@ -3806,4 +3816,10 @@ final class ReadoutLive: ObservableObject {
             self.title = nil
         }
     }
+}
+
+/// The Tracks area's scroll position (see `Session.arrangeScroll`).
+final class ArrangeScroll: ObservableObject {
+    @Published var beats: Double = 0
+    @Published var y: Double = 0
 }

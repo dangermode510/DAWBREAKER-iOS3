@@ -30,7 +30,11 @@ struct TracksAreaView: View {
 
     private let rulerHeight: CGFloat = 36
 
-    var body: some View {
+    // Watches the scroll box as well as the session: scrolling redraws the Tracks area, not every
+    // view that watches the session (Model/Session.swift, `arrangeScroll`).
+    var body: some View { Watching(session.arrangeScroll) { scrolledBody } }
+
+    @ViewBuilder private var scrolledBody: some View {
         let _ = session.structureVersion
         VStack(spacing: 0) {
             if ShellTheme.isAlternate { altToolbar } else { toolbar }
@@ -1022,7 +1026,10 @@ private struct PlayheadView: View {
     @State private var dragBeat: Double? = nil
     @State private var grabBeat: Double = 0
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let beat = dragBeat ?? clock.transport.positionBeats
         let x = CGFloat(beat - startBeat) * CGFloat(pointsPerBeat)
         ZStack(alignment: .top) {
@@ -2056,9 +2063,9 @@ private struct ArrangeFollower: View {
     var body: some View {
         Color.clear.frame(width: 0, height: 0)
             .allowsHitTesting(false)
-            .onChange(of: clock.transport.positionFrames) { _ in
-                guard session.followArrange, clock.transport.playing else { return }
-                if let to = Session.followScroll(scroll: session.scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+            .onReceive(clock.position.$value) { t in
+                guard session.followArrange, t.playing else { return }
+                if let to = Session.followScroll(scroll: session.scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     session.scrollBeats = to
                 }
             }

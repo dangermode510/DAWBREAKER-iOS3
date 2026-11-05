@@ -38,7 +38,8 @@ struct FaceExtraView: View {
                      size: CGSize(width: d, height: d), cornerRadius: d / 2, printedLit: true)
                 .position(p(c))
         case .steps(let points, let lit, let unlit, let s):
-            stepsView(points: points, lit: lit, unlit: unlit, keySize: s * size.width)
+            // Only the keys follow the song position (the face around them doesn't redraw).
+            TransportReader(clock.position) { _ in stepsView(points: points, lit: lit, unlit: unlit, keySize: s * size.width) }
         case .noteWindow(let r, let dark):
             noteWindow(rect(r), dark: dark)
         case .scope(let r):
@@ -230,7 +231,10 @@ struct RotorsView500: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         // The machine runs while the song plays or audio is passing through the module.
         let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
         let speeds = rotors.map { speed(for: $0.kind) }
@@ -284,7 +288,10 @@ struct VinylView500: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
         // SPEED keeps its own 7.5 / 15 / 30 choices; in VINYL mode they play the disc at 33⅓ / 45 / 78.
         let rpm = [33.333, 45, 78][max(0, min(2, Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded())))]

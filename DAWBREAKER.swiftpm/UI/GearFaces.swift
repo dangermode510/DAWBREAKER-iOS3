@@ -408,7 +408,10 @@ struct GearWindowView: View {
 
     private func v(_ id: String) -> Double { session.live(instance: instanceID, parameter: ParameterID(stringLiteral: id)).value }
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         HStack(spacing: 8) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -581,7 +584,10 @@ struct ReelDeckView: View {
     private static let ips: [Double] = [7.5, 15, 30]
     private static let rpm: [Double] = [33.333, 45, 78]
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         // Machine runs while the transport rolls or audio is actually passing through it.
         let running = clock.transport.playing || meter.outputDecibels > -70
         let reduce = clock.reduceMotion
@@ -870,7 +876,10 @@ struct PulseStepsView: View {
     let divisionBeats: Double
     let color: Color
     @EnvironmentObject var clock: DisplayClock
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let chars = Array(pattern.isEmpty ? "X.X." : pattern)
         let step = clock.transport.playing ? Int(floor(clock.transport.positionBeats / max(divisionBeats, 0.0625))) % 16 : -1
         HStack(spacing: 3) {

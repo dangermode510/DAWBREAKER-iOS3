@@ -981,7 +981,10 @@ private struct AEPlayhead: View {
     let height: CGFloat
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         let x = CGFloat((clock.transport.positionBeats - model.scrollBeats) * model.pointsPerBeat)
         ZStack(alignment: .topLeading) {
             if x >= -6 {
@@ -1004,9 +1007,9 @@ private struct AEFollower: View {
     var body: some View {
         Color.clear
             .allowsHitTesting(false)
-            .onChange(of: clock.transport.positionFrames) { _ in
-                guard model.follow, clock.transport.playing else { return }
-                if let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats, playhead: clock.transport.positionBeats) {
+            .onReceive(clock.position.$value) { t in
+                guard model.follow, t.playing else { return }
+                if let to = Session.followScroll(scroll: model.scrollBeats, visible: visibleBeats, playhead: t.positionBeats) {
                     model.scrollBeats = to
                 }
             }

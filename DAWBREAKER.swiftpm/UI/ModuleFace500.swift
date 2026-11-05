@@ -231,7 +231,10 @@ struct ReelFace: View {
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var meter: ModuleMeter
     let ips: Int
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         TimelineView(.animation(paused: !clock.transport.playing)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let speed = [0.35, 0.7, 1.4][max(0, min(2, ips))]
@@ -311,7 +314,7 @@ struct ScopeFace: View {
             .frame(width: 260, height: 90)
             .onAppear { refresh() }
         }
-        .onReceive(clock.$transport) { _ in refresh() }
+        .onReceive(clock.position.$value) { _ in refresh() }
     }
 
     private func refresh() {

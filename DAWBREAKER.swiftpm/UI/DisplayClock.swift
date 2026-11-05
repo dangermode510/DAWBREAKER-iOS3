@@ -17,10 +17,21 @@ import UIKit
 // and no window wants it, and the engine keeps running regardless.
 
 final class DisplayClock: ObservableObject {
-    @Published private(set) var transport = TransportTelemetry()
-    @Published private(set) var health = EngineHealth()
-    @Published private(set) var renderDrops = 0
-    @Published private(set) var reducedRate = false
+    // The clock itself never publishes (it is an environment object almost every view holds;
+    // publishing here redrew the whole app 60 times a second while playing). What changes
+    // lives in three small boxes, and only the views that show it watch them:
+    //   `position`  the song position, every tick while it moves (playheads, LCDs, step lights)
+    //   `state`     playing / tempo / sample rate / metre, only when one of them changes
+    //   `engineHealth`  DSP load, drops, buffer sizes (about once a second)
+    // Read them in a view with `TransportReader`, `PlayStateReader` or `HealthReader`.
+    // `transport`, `health`, `renderDrops` and `reducedRate` stay as plain reads for actions.
+    let position = TransportPositionBox()
+    let state = PlayStateBox()
+    let engineHealth = EngineHealthBox()
+    var transport: TransportTelemetry { position.value }
+    var health: EngineHealth { engineHealth.health }
+    var renderDrops: Int { engineHealth.renderDrops }
+    var reducedRate: Bool { engineHealth.reducedRate }
 
     private let engine: AudioEngine
     private var link: CADisplayLink?
@@ -100,7 +111,7 @@ final class DisplayClock: ObservableObject {
         let dt = lastTick == 0 ? 1.0 / 60.0 : min(max(now - lastTick, 1.0 / 240.0), 0.25)
         let expected = reducedRate ? 1.0 / 30.0 : 1.0 / 60.0
         if !idling, lastTick != 0, now - lastTick > expected * 1.8 {
-            renderDrops += 1
+            engineHealth.renderDrops += 1
             lateTicks += 1
         } else if lateTicks > 0 {
             lateTicks -= 1
@@ -110,7 +121,7 @@ final class DisplayClock: ObservableObject {
         // Drop to 30 Hz when frames keep arriving late; back to 60 when they stop.
         let wantReduced = lateTicks > 10
         if wantReduced != reducedRate && !idling {
-            reducedRate = wantReduced
+            engineHealth.reducedRate = wantReduced
             link.preferredFrameRateRange = wantReduced
                 ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
                 : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
@@ -140,17 +151,15 @@ final class DisplayClock: ObservableObject {
             if deck.playing || deck.meter.isActive { anyActive = true }
         }
         let newTransport = engine.publishedTransport
-        if newTransport.playing != transport.playing || newTransport.positionFrames != transport.positionFrames
-            || newTransport.tempo != transport.tempo {
-            transport = newTransport
-        }
+        position.update(newTransport)
+        state.update(PlayState(newTransport))
 
         healthCountdown -= 1
         if healthCountdown <= 0 {
             healthCountdown = 60
             engine.refreshHealth()
             engine.drainRetired()
-            health = engine.health
+            if engine.health != engineHealth.health { engineHealth.health = engine.health }
         }
 
         // Nothing audible, nothing moving, not playing: idle at 10 Hz instead of stopping.
@@ -176,6 +185,116 @@ final class DisplayClock: ObservableObject {
     }
 }
 
+// MARK: - What the clock publishes (small boxes, watched only by the views that show them)
+
+/// The song position. Changes every tick while the transport moves (or a locate lands).
+final class TransportPositionBox: ObservableObject {
+    @Published private(set) var value = TransportTelemetry()
+    func update(_ t: TransportTelemetry) {
+        if t.playing != value.playing || t.positionFrames != value.positionFrames || t.tempo != value.tempo
+            || t.recordingAudio != value.recordingAudio || t.beatsPerBar != value.beatsPerBar || t.sampleRate != value.sampleRate {
+            value = t
+        }
+    }
+}
+
+/// What a play key, a reel or a tempo-synced readout needs: changes only on play / stop, a tempo
+/// or metre change, or a new sample rate, never with the position.
+struct PlayState: Equatable {
+    var playing = false
+    var tempo = 120.0
+    var sampleRate = 48000.0
+    var beatsPerBar = 4
+    init() {}
+    init(_ t: TransportTelemetry) { playing = t.playing; tempo = t.tempo; sampleRate = t.sampleRate; beatsPerBar = t.beatsPerBar }
+}
+
+final class PlayStateBox: ObservableObject {
+    @Published private(set) var value = PlayState()
+    func update(_ s: PlayState) { if s != value { value = s } }
+}
+
+/// Engine health for the DSP lamp and Settings › General › Engine.
+final class EngineHealthBox: ObservableObject {
+    @Published var health = EngineHealth()
+    @Published var renderDrops = 0
+    @Published var reducedRate = false
+}
+
+/// Redraws its content whenever `object` changes (for a view that gets its object from the
+/// environment and so can't declare it `@ObservedObject` itself).
+struct Watching<Object: ObservableObject, Content: View>: View {
+    @ObservedObject var object: Object
+    let content: () -> Content
+    init(_ object: Object, @ViewBuilder content: @escaping () -> Content) {
+        self.object = object
+        self.content = content
+    }
+    var body: some View { content() }
+}
+
+/// Redraws only its content when the song position moves.
+struct TransportReader<Content: View>: View {
+    @ObservedObject var box: TransportPositionBox
+    let content: (TransportTelemetry) -> Content
+    init(_ box: TransportPositionBox, @ViewBuilder content: @escaping (TransportTelemetry) -> Content) {
+        self.box = box
+        self.content = content
+    }
+    var body: some View { content(box.value) }
+}
+
+/// Redraws only its content on play / stop, tempo, metre or sample-rate changes.
+struct PlayStateReader<Content: View>: View {
+    @ObservedObject var box: PlayStateBox
+    let content: (PlayState) -> Content
+    init(_ box: PlayStateBox, @ViewBuilder content: @escaping (PlayState) -> Content) {
+        self.box = box
+        self.content = content
+    }
+    var body: some View { content(box.value) }
+}
+
+/// Redraws only its content when the engine's health numbers change.
+struct HealthReader<Content: View>: View {
+    @ObservedObject var box: EngineHealthBox
+    let content: (EngineHealth) -> Content
+    init(_ box: EngineHealthBox, @ViewBuilder content: @escaping (EngineHealth) -> Content) {
+        self.box = box
+        self.content = content
+    }
+    var body: some View { content(box.health) }
+}
+
+/// A timeline's playhead line, drawn over it as its own small view: it follows the song
+/// position by itself, so the timeline under it (a note grid, a velocity lane) is not redrawn
+/// every frame just to move one line. Takes no touches.
+struct TimelinePlayhead: View {
+    @ObservedObject var position: TransportPositionBox
+    /// The beat at the view's left edge, and the zoom.
+    let scrollBeats: Double
+    let pointsPerBeat: Double
+    var lineWidth: CGFloat = 1.5
+    /// Where the line sits relative to the beat's x (−1 centres a 2 pt line on it).
+    var xShift: CGFloat = 0
+    /// true = a count-in's negative position is drawn at beat 0 (the session's `playheadBeats`).
+    var clampAtZero = false
+    var color: Color
+
+    var body: some View {
+        GeometryReader { g in
+            let beat = clampAtZero ? max(0, position.value.positionBeats) : position.value.positionBeats
+            let px = CGFloat((beat - scrollBeats) * pointsPerBeat)
+            if px >= 0 && px <= g.size.width {
+                Rectangle().fill(color)
+                    .frame(width: lineWidth, height: g.size.height)
+                    .offset(x: px + xShift)
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 // MARK: - Meter ballistics
 
 /// What a channel's LED meter shows. Peak with fast attack and ~1.5 s fall (-20 dB/s style),
@@ -184,24 +303,31 @@ final class DisplayClock: ObservableObject {
 /// (the level going into the fader — gain staging). Shared by Mixer, track headers and Fader dock.
 enum MeterPoint: String { case pre = "PRE", post = "POST" }
 enum MeterSettings {
+    private static let key = "DAWBREAKER.MeterPoint"
+    /// Read by every meter on every display tick, so it is kept in memory (it was a
+    /// UserDefaults read per channel per tick: 6,000 a second with 100 tracks).
+    private static var cached: MeterPoint = MeterPoint(rawValue: UserDefaults.standard.string(forKey: key) ?? "POST") ?? .post
     static var point: MeterPoint {
-        get { MeterPoint(rawValue: UserDefaults.standard.string(forKey: "DAWBREAKER.MeterPoint") ?? "POST") ?? .post }
-        set { UserDefaults.standard.set(newValue.rawValue, forKey: "DAWBREAKER.MeterPoint") }
+        get { cached }
+        set { cached = newValue; UserDefaults.standard.set(newValue.rawValue, forKey: key) }
     }
 }
 
+/// One channel's meter. Each tick computes every reading first and then tells its views ONCE
+/// (one `objectWillChange` for the whole meter, and none at all when nothing moved), instead of
+/// one publish per reading; a meter at rest on a silent channel costs nothing.
 final class ChannelMeter: ObservableObject {
-    @Published private(set) var leftDecibels: Double = -90
-    @Published private(set) var rightDecibels: Double = -90
-    @Published private(set) var holdLeft: Double = -90
-    @Published private(set) var holdRight: Double = -90
-    @Published private(set) var clipped = false
+    private(set) var leftDecibels: Double = -90
+    private(set) var rightDecibels: Double = -90
+    private(set) var holdLeft: Double = -90
+    private(set) var holdRight: Double = -90
+    private(set) var clipped = false
     /// The Fader dock's peak indicator: the highest peak since the clip light was last cleared.
-    @Published private(set) var peakHoldDecibels: Double = -90
-    @Published private(set) var vuDecibels: Double = -90    // VU-style average for the master
-    @Published private(set) var vuLeftDecibels: Double = -90  // the L needle
-    @Published private(set) var vuRightDecibels: Double = -90 // the R needle
-    @Published private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
+    private(set) var peakHoldDecibels: Double = -90
+    private(set) var vuDecibels: Double = -90    // VU-style average for the master
+    private(set) var vuLeftDecibels: Double = -90  // the L needle
+    private(set) var vuRightDecibels: Double = -90 // the R needle
+    private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
@@ -219,7 +345,21 @@ final class ChannelMeter: ObservableObject {
     private let releaseDecibelsPerSecond = 20.0
     private let vuTau = 0.065
 
+    /// Everything on the floor and nothing new: the tick has nothing to do.
+    private var atRest: Bool {
+        leftDecibels <= -90 && rightDecibels <= -90 && holdLeft <= -90 && holdRight <= -90
+            && vuLinear == 0 && vuLeftLinear == 0 && vuRightLinear == 0 && consoleGR == 0
+            && lastRMS.both == 0 && lastRMS.left == 0 && lastRMS.right == 0
+    }
+
+    /// True when a silent period (all zeros) would leave this meter exactly as it is.
+    static func isSilent(_ t: ChannelTelemetry) -> Bool {
+        t.peakLeft == 0 && t.peakRight == 0 && t.prePeakLeft == 0 && t.prePeakRight == 0
+            && t.sumSquares == 0 && t.consoleGR == 0 && !t.clipped
+    }
+
     func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool) {
+        if atRest && (!fresh || ChannelMeter.isSilent(t)) { isActive = false; return }
         let pre = MeterSettings.point == .pre
         let peakL = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakLeft : t.peakLeft)) : -90
         let peakR = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakRight : t.peakRight)) : -90
@@ -228,21 +368,25 @@ final class ChannelMeter: ObservableObject {
             if incoming >= current { return incoming }
             return max(current - releaseDecibelsPerSecond * dt, max(incoming, -90))
         }
+        var left = leftDecibels, right = rightDecibels, hL = holdLeft, hR = holdRight
+        var clip = clipped, peakHold = peakHoldDecibels, gr = consoleGR
+        var vu = vuDecibels, vuL = vuLeftDecibels, vuR = vuRightDecibels
+
         let nl = max(fall(leftDecibels, peakL), -90)
         let nr = max(fall(rightDecibels, peakR), -90)
-        if abs(nl - leftDecibels) > 0.05 { leftDecibels = nl }
-        if abs(nr - rightDecibels) > 0.05 { rightDecibels = nr }
+        if abs(nl - left) > 0.05 { left = nl }
+        if abs(nr - right) > 0.05 { right = nr }
 
         holdLeftAge += dt
         holdRightAge += dt
-        if peakL >= holdLeft || holdLeftAge > 1.2 { if holdLeft != peakL { holdLeft = peakL }; holdLeftAge = 0 }
-        if peakR >= holdRight || holdRightAge > 1.2 { if holdRight != peakR { holdRight = peakR }; holdRightAge = 0 }
+        if peakL >= hL || holdLeftAge > 1.2 { hL = peakL; holdLeftAge = 0 }
+        if peakR >= hR || holdRightAge > 1.2 { hR = peakR; holdRightAge = 0 }
 
-        if fresh, t.clipped, !clipped { clipped = true }
+        if fresh, t.clipped { clip = true }
         let loudest = max(peakL, peakR)
-        if fresh, loudest > peakHoldDecibels + 0.05 { peakHoldDecibels = loudest }
-        let gr = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
-        if abs(gr - consoleGR) > 0.2 { consoleGR = gr }
+        if fresh, loudest > peakHold + 0.05 { peakHold = loudest }
+        let newGR = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
+        if abs(newGR - gr) > 0.2 || (newGR == 0 && gr != 0 && gr <= 0.2) { gr = newGR }
 
         // VU: average of the period's RMS, smoothed. Between audio periods the last reading
         // is held (up to 0.15 s); after that the needles fall as if the signal stopped.
@@ -257,43 +401,66 @@ final class ChannelMeter: ObservableObject {
         vuLinear = lastRMS.both + a * (vuLinear - lastRMS.both)
         vuLeftLinear = lastRMS.left + a * (vuLeftLinear - lastRMS.left)
         vuRightLinear = lastRMS.right + a * (vuRightLinear - lastRMS.right)
-        let vu = max(Gain.decibels(fromLinear: vuLinear), -90)
-        let vuL = max(Gain.decibels(fromLinear: vuLeftLinear), -90)
-        let vuR = max(Gain.decibels(fromLinear: vuRightLinear), -90)
-        if abs(vu - vuDecibels) > 0.1 { vuDecibels = vu }
-        if abs(vuL - vuLeftDecibels) > 0.1 { vuLeftDecibels = vuL }
-        if abs(vuR - vuRightDecibels) > 0.1 { vuRightDecibels = vuR }
+        // Below the floor the averages are snapped to zero, so a quiet meter comes to rest.
+        if vuLinear < 1e-6 && lastRMS.both == 0 { vuLinear = 0 }
+        if vuLeftLinear < 1e-6 && lastRMS.left == 0 { vuLeftLinear = 0 }
+        if vuRightLinear < 1e-6 && lastRMS.right == 0 { vuRightLinear = 0 }
+        let nvu = max(Gain.decibels(fromLinear: vuLinear), -90)
+        let nvuL = max(Gain.decibels(fromLinear: vuLeftLinear), -90)
+        let nvuR = max(Gain.decibels(fromLinear: vuRightLinear), -90)
+        if abs(nvu - vu) > 0.1 || (nvu <= -90 && vu > -90) { vu = nvu }
+        if abs(nvuL - vuL) > 0.1 || (nvuL <= -90 && vuL > -90) { vuL = nvuL }
+        if abs(nvuR - vuR) > 0.1 || (nvuR <= -90 && vuR > -90) { vuR = nvuR }
 
         isActive = nl > -89 || nr > -89 || (fresh && t.active)
+
+        let changed = left != leftDecibels || right != rightDecibels || hL != holdLeft || hR != holdRight
+            || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR
+            || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
+        guard changed else { return }
+        objectWillChange.send()
+        leftDecibels = left; rightDecibels = right; holdLeft = hL; holdRight = hR
+        clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr
+        vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
     }
 
     /// Clears the clip mark and the held peak (the Fader dock's clip light, a meter's red cap).
-    func resetClip() { clipped = false; peakHoldDecibels = -90 }
+    func resetClip() {
+        objectWillChange.send()
+        clipped = false; peakHoldDecibels = -90
+    }
 }
 
-/// What a module face shows.
+/// What a module face shows. Like `ChannelMeter`, one publish per tick at most.
 final class ModuleMeter: ObservableObject {
-    @Published private(set) var outputDecibels: Double = -90
-    @Published private(set) var gainReductionDecibels: Double = 0
-    @Published private(set) var effectiveWet: Double = 1
-    @Published private(set) var detectedHz: Double = 0
-    @Published private(set) var referenceHz: Double = 440
-    @Published private(set) var readout: Double = 0
+    private(set) var outputDecibels: Double = -90
+    private(set) var gainReductionDecibels: Double = 0
+    private(set) var effectiveWet: Double = 1
+    private(set) var detectedHz: Double = 0
+    private(set) var referenceHz: Double = 440
+    private(set) var readout: Double = 0
 
     func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool) {
+        var hz = detectedHz, ref = referenceHz, ro = readout
+        var out = outputDecibels, gr = gainReductionDecibels, wet = effectiveWet
         if fresh {
-            if abs(Double(t.detectedHz) - detectedHz) > 0.5 { detectedHz = Double(t.detectedHz) }
-            if abs(Double(t.referenceHz) - referenceHz) > 0.01 { referenceHz = Double(t.referenceHz) }
-            if abs(Double(t.readout) - readout) > 0.005 { readout = Double(t.readout) }
+            if abs(Double(t.detectedHz) - hz) > 0.5 { hz = Double(t.detectedHz) }
+            if abs(Double(t.referenceHz) - ref) > 0.01 { ref = Double(t.referenceHz) }
+            if abs(Double(t.readout) - ro) > 0.005 { ro = Double(t.readout) }
         }
         let peak = fresh ? Gain.decibels(fromLinear: Double(max(t.peakLeft, t.peakRight))) : -90
         let next = peak >= outputDecibels ? peak : max(outputDecibels - 20 * dt, max(peak, -90))
-        if abs(next - outputDecibels) > 0.05 { outputDecibels = max(next, -90) }
+        if abs(next - out) > 0.05 { out = max(next, -90) }
         if fresh {
-            let gr = Double(t.gainReductionDecibels)
-            if abs(gr - gainReductionDecibels) > 0.05 { gainReductionDecibels = gr }
+            let g = Double(t.gainReductionDecibels)
+            if abs(g - gr) > 0.05 { gr = g }
             let w = Double(t.effectiveWet)
-            if abs(w - effectiveWet) > 0.01 { effectiveWet = w }
+            if abs(w - wet) > 0.01 { wet = w }
         }
+        guard hz != detectedHz || ref != referenceHz || ro != readout || out != outputDecibels
+                || gr != gainReductionDecibels || wet != effectiveWet else { return }
+        objectWillChange.send()
+        detectedHz = hz; referenceHz = ref; readout = ro
+        outputDecibels = out; gainReductionDecibels = gr; effectiveWet = wet
     }
 }
