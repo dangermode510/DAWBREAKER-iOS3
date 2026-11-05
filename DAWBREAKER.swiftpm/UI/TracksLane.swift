@@ -1,0 +1,195 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - One lane with its regions
+
+struct TrackLaneView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let width: CGFloat
+    let startBeat: Double
+    let pointsPerBeat: Double
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+    @State private var pencilPreview: (Double, Double)? = nil
+
+    private func beat(at x: CGFloat) -> Double { startBeat + Double(x) / pointsPerBeat }
+
+    /// Drag on an empty part of the lane: Pointer draws the drag-select box (selects every
+    /// region it touches, on any track); Pencil draws a new region as long as the drag;
+    /// Marquee selects a time range (across the tracks the finger passes). The drag reads the
+    /// lanes' content space: x matches this lane's, y runs down across all the lanes.
+    private var emptyLaneDrag: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
+            .onChanged { g in
+                let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
+                switch session.activeTool(.tracks) {
+                case .pointer:
+                    RubberBandDrag.changed(g, session: session, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
+                case .pencil:
+                    let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
+                    pencilPreview = (s, e)
+                case .marquee:
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height, laneHeight: track.laneHeight, a: a, b: b)
+                default: break
+                }
+            }
+            .onEnded { _ in
+                RubberBandDrag.ended(session)
+                if let p = pencilPreview { session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0) }
+                pencilPreview = nil
+            }
+    }
+
+    /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
+    /// finger has passed (rows by the lane height).
+    static func marquee(session: Session, from trackID: UUID, rows dy: CGFloat, laneHeight: Double, a: Double, b: Double) -> MarqueeRange {
+        let tracks = session.project.arrangeTracks
+        let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
+        let rows = Int((Double(dy) / max(laneHeight + 2, 24)).rounded())
+        let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
+        let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
+        return MarqueeRange(tracks: ids, start: max(0, session.snapBeat(min(a, b))), end: session.snapBeat(max(a, b)))
+    }
+
+    /// The Marquee band on this lane: click to play just that section, double-click to split
+    /// the regions at its edges.
+    @ViewBuilder private var marqueeOverlay: some View {
+        if let m = session.tracksMarquee, m.tracks.contains(track.id), m.end > m.start {
+            Rectangle().fill(Color.white.opacity(0.16))
+                .overlay(Rectangle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+                .frame(width: CGFloat((m.end - m.start) * pointsPerBeat))
+                .offset(x: CGFloat((m.start - startBeat) * pointsPerBeat))
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { session.isolateMarquee(m) }
+                .onTapGesture { session.playRange(m) }
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(session.isTrackSelected(track.id) ? Hardware.accent.opacity(0.08) : Color.clear)
+                .contentShape(Rectangle())
+                .gesture(emptyLaneDrag)
+                // Where the pointer is, so the menu's Create … Region lands on the clicked bar.
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { session.arrangeMenuBeat = beat(at: p.x) }
+                }
+                .dawContextMenu { ArrangementMenu(trackID: track.id) }
+                .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                    session.select(track.id); session.selectedRegionID = nil; session.tracksMarquee = nil
+                    // Pencil tap on an empty lane: a new one-bar region there.
+                    if session.activeTool(.tracks) == .pencil {
+                        session.addEmptyRegion(trackID: track.id, startBeat: beat(at: e.location.x), lengthBeats: session.beatsPerBar)
+                    }
+                })
+            // Track stacks: the stack's colour across its main and subtracks, its name on the
+            // main's lane, and (collapsed) where the subtracks' regions are. Decoration only.
+            StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
+                .allowsHitTesting(false)
+            ForEach(track.regions) { region in
+                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, onRename: onRename)
+            }
+            marqueeOverlay
+            if let pending = pencilPreview {
+                RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    .frame(width: max(4, CGFloat((pending.1 - pending.0) * pointsPerBeat)))
+                    .offset(x: CGFloat((pending.0 - startBeat) * pointsPerBeat))
+                    .allowsHitTesting(false)
+            }
+        }
+        .frame(width: width)
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
+            DragPayload.load(from: providers) { payload in
+                session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(startBeat + Double(location.x) / pointsPerBeat))
+            }
+        }
+    }
+}
+
+/// A stack's colour on the lanes (Model/TrackStacks.swift): a tinted band with the stack's name
+/// on the main's lane, a lighter tint on each subtrack's, and on a collapsed main a bar for
+/// every region inside the stack, so it still shows where the music is.
+struct StackLaneBand: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let width: CGFloat
+    let startBeat: Double
+    let pointsPerBeat: Double
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let p = session.project
+        if track.isStackMain {
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(track.color.color.opacity(0.16))
+                if track.stackCollapsed {
+                    let inside = Set(p.stackDescendantIDs(of: track.id))
+                    let regions = p.tracks.filter { inside.contains($0.id) }.flatMap(\.regions)
+                    ForEach(regions) { r in
+                        RoundedRectangle(cornerRadius: 2).fill(track.color.color.opacity(0.55))
+                            .frame(width: max(3, CGFloat(r.lengthBeats * pointsPerBeat)), height: 6)
+                            .offset(x: CGFloat((r.startBeats - startBeat) * pointsPerBeat), y: CGFloat(track.laneHeight) - 14)
+                    }
+                }
+                Text(track.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(track.color.color)
+                    .lineLimit(1)
+                    .frame(width: width, height: CGFloat(track.laneHeight))
+            }
+            .frame(width: width, height: CGFloat(track.laneHeight), alignment: .topLeading)
+            .clipped()
+        } else if let parent = track.stackParentID, let main = p.tracks.first(where: { $0.id == parent }) {
+            Rectangle().fill(main.color.color.opacity(0.07))
+                .frame(width: width, height: CGFloat(track.laneHeight))
+        }
+    }
+}
+
+/// Pointer drag-select on empty lane space (lanes and the space under the last track share it).
+enum RubberBandDrag {
+    static let space = "tracksLanesContent"
+
+    static func changed(_ g: DragGesture.Value, session: Session, startBeat: Double, pointsPerBeat: Double) {
+        if session.rubberBandCancelled { return }
+        if session.touchScrollActive {
+            // Two fingers: this is a scroll, not a selection.
+            if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
+            session.rubberBandCancelled = true
+            return
+        }
+        if session.rubberBandBase == nil {
+            let current = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
+            session.rubberBandBase = session.shiftHeld ? current : []
+        }
+        let band = RubberBand(startBeat: max(0, startBeat + Double(g.startLocation.x) / pointsPerBeat),
+                              endBeat: max(0, startBeat + Double(g.location.x) / pointsPerBeat),
+                              startY: Double(g.startLocation.y), endY: Double(g.location.y))
+        session.updateRubberBand(band, keeping: session.rubberBandBase ?? [])
+    }
+
+    static func ended(_ session: Session) {
+        session.endRubberBand()
+        session.rubberBandBase = nil
+        session.rubberBandCancelled = false
+    }
+}
+
+/// The drag-select box, drawn in the lanes' content space while a drag-select is on.
+struct RubberBandBox: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let startBeat: Double
+    let pointsPerBeat: Double
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        if let b = session.rubberBand {
+            Rectangle().fill(Hardware.accent.opacity(0.14))
+                .overlay(Rectangle().strokeBorder(Hardware.accent, lineWidth: 1))
+                .frame(width: max(1, CGFloat((b.highBeat - b.lowBeat) * pointsPerBeat)), height: max(1, CGFloat(b.bottom - b.top)))
+                .offset(x: CGFloat((b.lowBeat - startBeat) * pointsPerBeat), y: CGFloat(b.top))
+        }
+    }
+}

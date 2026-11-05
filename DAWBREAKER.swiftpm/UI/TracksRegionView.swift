@@ -1,0 +1,463 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+struct RegionView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let region: Region
+    let startBeat: Double
+    let pointsPerBeat: Double
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+    @State private var dragStartBeat: Double? = nil
+    @State private var dragMode: Mode = .none
+    /// The drag the first finger started was taken back when a second finger landed (a scroll).
+    @State private var takenBack = false
+    /// Where that drag began: a drag from anywhere else is a new touch (if a cancelled touch never
+    /// sent its end, the take-back doesn't block the next drag).
+    @State private var takenBackStart: CGPoint = .zero
+    @State private var dragDY: CGFloat = 0
+
+    private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
+    @State private var dragDX: CGFloat = 0
+    /// ⌥-drag of an edge: the clip as it was when the stretch began.
+    @State private var stretchOriginal: Region? = nil
+    /// Scissors held down: where the cut will land (song beats, already on the snap).
+    @State private var cutPreviewBeat: Double? = nil
+    /// Dragging one region of a multi-selection: every selected region as it was at the start.
+    @State private var group: [UUID: (track: UUID, region: Region)]? = nil
+
+    /// Another selected region is being dragged: how far this one is drawn from where it sits.
+    private var follow: CGSize {
+        guard dragMode == .none, let g = session.regionGroupDrag, !g.copy, g.ids.contains(region.id) else { return .zero }
+        return CGSize(width: g.dx, height: g.dy)
+    }
+
+    /// ⌥-drag: where this region's copy is drawn (the original stays where it is), or nil.
+    private var copyGhost: CGSize? {
+        if dragMode == .copy { return CGSize(width: dragDX, height: dragDY) }
+        guard let g = session.regionGroupDrag, g.copy, g.ids.contains(region.id) else { return nil }
+        return CGSize(width: g.dx, height: g.dy)
+    }
+
+    private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
+    private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
+    private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
+    /// Name and Color › Color: the region's own color, else the track's.
+    /// Settings › App › View › Region Color: Individual (the region's own colour, else the
+    /// track's) or As Track Color (always the track's).
+    private var tint: Color {
+        AppSettings.shared.regionColor == .asTrackColor ? track.color.color : (region.color ?? track.color).color
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            ZStack(alignment: .topLeading) {
+                // Flat and square-cornered (Tyrone, 2026-11-04): one fill, one outline, no gradient.
+                Rectangle()
+                    .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
+                    .overlay(Rectangle().strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
+                content(height: h)
+                    .clipShape(Rectangle())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(region.name + (region.looped ? " ⟳" : ""))
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary).shadow(color: .black.opacity(0.5), radius: 1)
+                        .lineLimit(1)
+                    // Key Detect / tempo label on an analysed audio clip.
+                    if let tag = session.analysisLabel(for: region) {
+                        Text(tag).font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .foregroundStyle(Color.black.opacity(0.85))
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(RoundedRectangle(cornerRadius: 3).fill(Color.white.opacity(0.85)))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, 4).padding(.top, 2)
+                // Start and end grabbers on every clip: drag to resize, ⌥-drag to stretch.
+                edgeGrabber(height: h)
+                edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))))
+                // Top-right handle (shown on the selected region).
+                if isSelected {
+                    handle.offset(x: w - 10, y: 0)
+                }
+                // A region-menu job on this clip (Tempo Detect, Pitch Detection, Stem
+                // Separation, MIDI Extraction…): its progress bar, inside the region's bottom edge.
+                if let job = session.regionProgress(for: region) {
+                    ClipProgressBar(progress: job, width: w)
+                        .padding(.horizontal, 3).padding(.bottom, 3)
+                        .frame(width: w, height: h, alignment: .bottom)
+                }
+            }
+            .overlay(alignment: .topLeading) { fades(height: h) }
+            .overlay(alignment: .topLeading) { cutLine(height: h) }
+            // A frozen track plays its render: its regions show dimmed with a snowflake.
+            .overlay(alignment: .topTrailing) {
+                if track.frozenClipID != nil {
+                    Image(systemName: "snowflake").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.9)).padding(4)
+                }
+            }
+            .opacity(track.frozenClipID != nil ? 0.7 : 1)
+            .frame(width: w, height: h)
+            // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu. Set
+            // before the offset so the menu's area sits where the region is drawn (after it, the
+            // area stayed at the lane's left edge and the lane's menu opened instead).
+            .dawContextMenu { RegionMenu(track: track, region: region, onRename: onRename) }
+            // Right-click / Control-click on a region that isn't picked selects it first (Logic).
+            .onDAWContextMenuOpen { _ in
+                if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }
+            }
+            // ⌥-drag copy: an outline of the copy where it will land, the original stays put
+            // (a drag preview, takes no touches).
+            .overlay(alignment: .topLeading) {
+                if let ghost = copyGhost {
+                    Rectangle().fill(tint.opacity(0.45))
+                        .overlay(Rectangle().strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                        .overlay(alignment: .topLeading) {
+                            Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)
+                        }
+                        .frame(width: w, height: h)
+                        .offset(x: ghost.width, y: ghost.height)
+                        .allowsHitTesting(false)
+                }
+            }
+            .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
+            .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
+            .gesture(regionDrag(height: h))
+            .simultaneousGesture(SpatialTapGesture().onEnded { e in
+                session.selectTrackForRegion(track.id)
+                // Shift-click adds the region to the selection or takes it out.
+                if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
+                    session.toggleRegionInSelection(region.id)
+                } else {
+                    session.selectedRegionID = region.id
+                }
+                session.tracksMarquee = nil
+                // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
+                if session.activeTool(.tracks) == .scissors || session.trackTool == .split {
+                    session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + e.location.x) / CGFloat(pointsPerBeat)))
+                } else if session.trackTool == .text { onRename(region) }
+            })
+        }
+    }
+
+    /// Fade-in / fade-out drawn over an audio region: the faded corner darkened, curve on top.
+    @ViewBuilder private func fades(height h: CGFloat) -> some View {
+        if region.kind == .audio, region.fadeInBeats > 0 || region.fadeOutBeats > 0 {
+            let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
+            Canvas { ctx, sz in
+                func curve(from x0: CGFloat, to x1: CGFloat, rising: Bool) -> Path {
+                    var p = Path()
+                    for i in 0...24 {
+                        let t = CGFloat(i) / 24
+                        let g = sin((rising ? t : 1 - t) * .pi / 2)
+                        let pt = CGPoint(x: x0 + (x1 - x0) * t, y: sz.height * (1 - g))
+                        if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                    }
+                    return p
+                }
+                if fi > 0 {
+                    var shade = curve(from: 0, to: fi, rising: true); shade.addLine(to: CGPoint(x: fi, y: 0)); shade.addLine(to: .zero); shade.closeSubpath()
+                    ctx.fill(shade, with: .color(.black.opacity(0.45)))
+                    ctx.stroke(curve(from: 0, to: fi, rising: true), with: .color(Hardware.textPrimary), lineWidth: 1.5)
+                }
+                if fo > 0 {
+                    let x0 = sz.width - fo
+                    var shade = curve(from: x0, to: sz.width, rising: false); shade.addLine(to: CGPoint(x: sz.width, y: 0)); shade.addLine(to: CGPoint(x: x0, y: 0)); shade.closeSubpath()
+                    ctx.fill(shade, with: .color(.black.opacity(0.45)))
+                    ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.textPrimary), lineWidth: 1.5)
+                }
+            }
+            .frame(width: w, height: h)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// One edge grabber: a darker band the width of the grab zone with a grip line.
+    private func edgeGrabber(height h: CGFloat) -> some View {
+        let z = CGFloat(RegionEdge.zone(width: Double(w)))
+        return ZStack {
+            Rectangle().fill(Color.black.opacity(isSelected ? 0.30 : 0.18))
+            Capsule().fill(Hardware.textPrimary.opacity(isSelected ? 0.95 : 0.55)).frame(width: 3, height: min(22, h * 0.5))
+        }
+        .frame(width: z, height: h)
+        .allowsHitTesting(false)
+    }
+
+    /// Scissors held down: a line where the cut will land (it follows the snap).
+    @ViewBuilder private func cutLine(height h: CGFloat) -> some View {
+        if let b = cutPreviewBeat, b > region.startBeats, b < region.endBeats {
+            let cx = CGFloat(b - region.startBeats) * CGFloat(pointsPerBeat)
+            ZStack(alignment: .top) {
+                Rectangle().fill(Color.white).frame(width: 2, height: h)
+                Image(systemName: "scissors").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                    .padding(2).background(Circle().fill(Color.black.opacity(0.7))).offset(y: -2)
+            }
+            .offset(x: cx - 1)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var handle: some View {
+        RoundedRectangle(cornerRadius: 2).fill(Hardware.textPrimary).frame(width: 10, height: 10)
+    }
+
+    @ViewBuilder private func content(height: CGFloat) -> some View {
+        if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
+            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
+                               markers: session.sliceMarkerBeats(for: region))
+        } else if region.kind == .midi {
+            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55))
+        }
+    }
+
+    /// Puts the region (and a dragged group) back where the drag found it and clears the drag.
+    private func takeBackDrag(from start: CGPoint) {
+        session.cancelLiveEdit()
+        if case .marquee = dragMode { session.tracksMarquee = nil }
+        dragMode = .none
+        dragStartBeat = nil
+        stretchOriginal = nil
+        if group != nil { session.regionGroupDrag = nil }
+        group = nil
+        cutPreviewBeat = nil
+        dragDY = 0
+        dragDX = 0
+        takenBack = true
+        takenBackStart = start
+    }
+
+    private func regionDrag(height: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { g in
+                // Two fingers on the screen are a scroll, not a region drag. A drag the first finger
+                // already started is taken back (no undo step) the moment the second lands.
+                if takenBack {
+                    if g.startLocation == takenBackStart { return }
+                    takenBack = false
+                }
+                if session.touchScrollActive || session.touchPinchActive {
+                    if dragMode != .none { takeBackDrag(from: g.startLocation) }
+                    return
+                }
+                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                if dragMode == .none {
+                    session.selectTrackForRegion(track.id)
+                    if session.shiftHeld && !isSelected && session.activeTool(.tracks) == .pointer {
+                        // Shift-drag on a region that isn't picked: it joins the selection and
+                        // they all move (or, with ⌥, copy) together.
+                        session.toggleRegionInSelection(region.id)
+                    } else {
+                        session.selectedRegionID = region.id
+                    }
+                    dragStartBeat = region.startBeats
+                    let start = g.startLocation
+                    let tool = session.activeTool(.tracks)
+                    if tool == .scissors || session.trackTool == .split {
+                        // Hold and slide: the cut line follows the finger on the snap; let go to cut.
+                        dragMode = .scissors
+                        cutPreviewBeat = session.scissorsBeat(beatAtFinger)
+                        return
+                    }
+                    switch tool {
+                    case .marquee:
+                        dragMode = .marquee
+                    case .fade where region.kind == .audio:
+                        dragMode = start.x < w / 2 ? .fadeIn : .fadeOut
+                    default:
+                        switch session.trackTool {
+                        case .loop:
+                            dragMode = .loop
+                        default:
+                            // Start / end grabbers: resize; with ⌥ (or the Stretch tool) a MIDI clip's notes
+                            // stretch to fit, and an audio clip is time-stretched (Follow Tempo, pitch kept).
+                            let stretch = session.optionHeld || session.trackTool == .stretch
+                            switch RegionEdge.hit(x: Double(start.x), width: Double(w)) {
+                            case .start: dragMode = stretch ? .stretchLeft : .trimLeft
+                            case .end: dragMode = stretch ? .stretchRight : .trimRight
+                            case .middle: dragMode = session.optionHeld ? .copy : .move   // ⌥-drag copies
+                            }
+                            if stretch { stretchOriginal = region }
+                        }
+                    }
+                    // Part of a multi-selection: moves, copies and trims carry the others along.
+                    if [.move, .copy, .trimLeft, .trimRight].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
+                        group = session.regionOrigins(ids)
+                    }
+                }
+                switch dragMode {
+                case .copy:
+                    // The copy is drawn where it will land: on the snap, like a move.
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
+                    dragDY = g.translation.height
+                    if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
+                case .marquee:
+                    let a = startBeat + Double((x + g.startLocation.x) / CGFloat(pointsPerBeat))
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
+                                                                  laneHeight: track.laneHeight, a: a, b: beatAtFinger)
+                case .fadeIn:
+                    session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
+                case .fadeOut:
+                    session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: false)
+                case .move:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    if let group {
+                        session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: 0, commit: false)
+                        session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: g.translation.height)
+                    } else {
+                        session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
+                    }
+                    dragDY = g.translation.height     // follows the finger up/down to another track
+                case .trimLeft:
+                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: false) }
+                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false) }
+                case .trimRight:
+                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: false) }
+                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false) }
+                case .loop:
+                    session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
+                case .stretchLeft:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: false) }
+                case .stretchRight:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: false) }
+                case .scissors:
+                    cutPreviewBeat = session.scissorsBeat(beatAtFinger)
+                case .none:
+                    break
+                }
+            }
+            .onEnded { g in
+                if takenBack || session.touchScrollActive || session.touchPinchActive {
+                    if dragMode != .none { takeBackDrag(from: g.startLocation) }
+                    takenBack = false
+                    return
+                }
+                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                switch dragMode {
+                case .move:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    if let group {
+                        session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: rows, commit: true)
+                    } else if rows != 0 {
+                        session.moveRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target)
+                    } else {
+                        session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: true)
+                    }
+                case .copy:
+                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    if let group { session.copyRegionGroup(group, anchor: region.id, toBeat: target, rows: rows) }
+                    else { session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target) }
+                case .trimLeft:
+                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: true) }
+                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true) }
+                case .trimRight:
+                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: true) }
+                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true) }
+                case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
+                case .stretchLeft:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: true) }
+                case .stretchRight:
+                    if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, rightEdgeTo: beatAtFinger, commit: true) }
+                case .scissors:
+                    session.splitRegion(trackID: track.id, atBeat: beatAtFinger)
+                case .fadeIn:
+                    session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: true)
+                case .fadeOut:
+                    session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: true)
+                case .marquee, .none: break
+                }
+                dragMode = .none
+                dragStartBeat = nil
+                stretchOriginal = nil
+                if group != nil { session.regionGroupDrag = nil }
+                group = nil
+                cutPreviewBeat = nil
+                dragDY = 0
+                dragDX = 0
+            }
+    }
+}
+
+/// The audio region's waveform, from the clip's peak overview, trimmed and looped like the region.
+struct RegionWaveformView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let buffer: ClipBuffer
+    let region: Region
+    let tempo: Double
+    let sampleRate: Double
+    let color: Color
+    /// Slice markers (song beats); warped ones are pinned to the grid (Model/FlexTimeEdits.swift).
+    var markers: [(beat: Double, warped: Bool)] = []
+
+    var body: some View {
+        Canvas { context, size in
+            // Slice markers under the waveform: thin lines, amber where Quantize pinned a hit to the grid.
+            if region.lengthBeats > 0 {
+                for m in markers {
+                    let x = CGFloat((m.beat - region.startBeats) / region.lengthBeats) * size.width
+                    guard x > 0, x < size.width else { continue }
+                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
+                                 with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
+                }
+            }
+            let peaks = buffer.peaks
+            guard !peaks.isEmpty, size.width > 0 else { return }
+            // The clip's length in beats at the song tempo (the buffer is at the engine's rate).
+            let contentBeats = max(0.001, Double(buffer.frames) / max(sampleRate, 1) * tempo / 60)
+            let columns = Int(size.width)
+            var path = Path()
+            let mid = size.height / 2
+            for col in 0..<columns {
+                let beatInRegion = region.offsetBeats + Double(col) / Double(columns) * region.lengthBeats
+                var t = beatInRegion / contentBeats
+                if region.looped { t = t.truncatingRemainder(dividingBy: 1) }
+                guard t >= 0, t < 1 else { continue }
+                let p = CGFloat(peaks[min(peaks.count - 1, Int(t * Double(peaks.count)))])
+                let hh = max(1, p * (size.height / 2 - 2))
+                path.move(to: CGPoint(x: CGFloat(col), y: mid - hh))
+                path.addLine(to: CGPoint(x: CGFloat(col), y: mid + hh))
+            }
+            context.stroke(path, with: .color(color), lineWidth: 1)
+        }
+        .padding(.top, 12)
+    }
+}
+
+/// A MIDI region's notes, as thin bars (looped repeats drawn the way the player plays them).
+struct MiniNotesView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let region: Region
+    let beatsPerBar: Double
+    let color: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let notes = region.notes
+            guard !notes.isEmpty, size.width > 0 else { return }
+            let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 12)
+            let rowH = (size.height - 14) / CGFloat(hi - lo)
+            let ppb = size.width / CGFloat(max(region.lengthBeats, 0.001))
+            let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
+            var pass = 0.0
+            repeat {
+                let windowEnd = min(period, region.lengthBeats - pass)
+                for n in notes {
+                    let start = n.startBeats - region.offsetBeats
+                    guard start >= 0, start < windowEnd else { continue }
+                    let len = min(n.lengthBeats, windowEnd - start)
+                    let rect = CGRect(x: CGFloat(start + pass) * ppb, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
+                                      width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
+                    context.fill(Path(rect), with: .color(color))
+                }
+                if period == .infinity { break }
+                pass += period
+            } while pass < region.lengthBeats && pass < 10_000
+        }
+    }
+}

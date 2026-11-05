@@ -1,0 +1,204 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+// MARK: - Context menus (Logic Pro for iPad's, with what DAWBREAKER can do today)
+
+/// A region's menu: Cut · Copy · Delete across the top, then Edit, Cycle, Name, Move, Trim,
+/// Split and Loop / Mute.
+struct RegionMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    let region: Region
+    let onRename: (Region) -> Void
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ControlGroup {
+            Button { session.cutRegion(region.id, trackID: track.id) } label: { Label("Cut", systemImage: "scissors") }
+            Button { session.copyRegionToClipboard(region.id, trackID: track.id) } label: { Label("Copy", systemImage: "doc.on.doc") }
+            Button { session.pasteRegion(onTrack: track.id, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                .disabled(session.regionClipboard == nil)
+            Button(role: .destructive) {
+                if session.selectedRegionIDs.count > 1, session.selectedRegionIDs.contains(region.id) { session.deleteSelectedRegions() }
+                else { session.deleteRegion(region.id, trackID: track.id) }
+            } label: { Label("Delete", systemImage: "trash") }
+        }
+        Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
+            Label(region.looped ? "Loop Off" : "Loop", systemImage: "arrow.triangle.2.circlepath")
+        }
+        Button { session.splitRegion(trackID: track.id, atBeat: session.playheadBeats) } label: {
+            Label("Split at Playhead", systemImage: "scissors")
+        }
+        .disabled(!(region.startBeats < session.playheadBeats && region.endBeats > session.playheadBeats))
+        if let m = session.tracksMarquee, m.tracks.contains(track.id) {
+            Button("Split at Marquee Selection") { session.isolateMarquee(m) }
+        }
+        Menu {
+            Button { session.bounceInPlace(region.id, trackID: track.id) } label: { Label("Bounce in Place", systemImage: "waveform.badge.plus") }
+            let joinCount = session.joinCandidates(trackID: track.id).count
+            Button { session.joinRegions(trackID: track.id) } label: {
+                Label(joinCount >= 2 ? "Join \(joinCount) Regions" : "Join (select with the Marquee)", systemImage: "rectangle.compress.vertical")
+            }
+            .disabled(joinCount < 2)
+        } label: { Label("Bounce and Join", systemImage: "square.stack.3d.down.right") }
+        Menu {
+            Button("Rename…") { onRename(region) }
+            Menu("Color") {
+                if AppSettings.shared.regionColor == .asTrackColor {
+                    // Regions show their track's colour (Settings › App › View): colour the track.
+                    ForEach(TrackColor.allCases, id: \.self) { c in
+                        Button(c.rawValue.capitalized) { session.setColor(track.id, c) }
+                    }
+                } else {
+                    Button("Track Color") { session.setRegionColor(region.id, trackID: track.id, nil) }
+                    ForEach(TrackColor.allCases, id: \.self) { c in
+                        Button(c.rawValue.capitalized) { session.setRegionColor(region.id, trackID: track.id, c) }
+                    }
+                }
+            }
+        } label: { Label("Name and Color", systemImage: "paintpalette") }
+        Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
+            Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
+        }
+        if region.kind == .audio {
+            Divider()
+            AudioAnalysisMenuItems(regionID: region.id, trackID: track.id)
+        }
+        Divider()
+        Menu("Edit") {
+            Button("Duplicate") { session.duplicateRegion(region.id, trackID: track.id) }
+        }
+        Menu("Cycle") {
+            Button("Set Cycle to Region") { session.setCycle(toRegion: region.id, trackID: track.id) }
+        }
+        Menu("Move") {
+            Button("To Playhead") { session.moveRegion(region.id, trackID: track.id, toBeat: session.playheadBeats, commit: true) }
+            Button("Nudge Left 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: -1) }
+            Button("Nudge Right 1 Bar") { session.nudgeRegion(region.id, trackID: track.id, bars: 1) }
+        }
+        Menu("Trim") {
+            Button("Start to Playhead") { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: session.playheadBeats, commit: true) }
+            Button("End to Playhead") { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: session.playheadBeats, commit: true) }
+        }
+    }
+}
+
+/// A track's menu (long-press / right-click its header): new tracks, Duplicate, Delete,
+/// Rename / Color / Icon, Configure Track Header, Freeze.
+struct TrackMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let track: Track
+    @EnvironmentObject var session: Session
+
+    /// Logic for iPad's track menu (Tyrone's screenshot, 2026-11-04). With several tracks
+    /// selected every item acts on all of them (Model/TrackSelection.swift).
+    var body: some View {
+        let ids = session.menuTracks(for: track.id)
+        let many = ids.count > 1
+        Text(many ? "\(ids.count) Tracks" : track.name)
+        Menu {
+            Button(many ? "Name \(ids.count) Tracks…" : "Rename…") { session.renameTrackRequest = track.id }
+            Menu("Color") {
+                ForEach(TrackColor.allCases, id: \.self) { c in
+                    Button(c.rawValue.capitalized) { session.setTracksColor(ids, c) }
+                }
+            }
+            Menu("Icon") {
+                Button("Default") { session.setTracksIcon(ids, nil) }
+                ForEach(Session.trackIcons, id: \.self) { name in
+                    Button { session.setTracksIcon(ids, name) } label: { Label(name, systemImage: name) }
+                }
+            }
+        } label: { Label("Name, Color, and Icon", systemImage: "pencil") }
+        Button { session.duplicateTracks(ids, withContent: false) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button { session.duplicateTracks(ids, withContent: true) } label: { Label("Duplicate with Content", systemImage: "square.on.square") }
+        Divider()
+        Button { session.createTrackStack(.summing, from: ids) } label: { Label("Create Summing Stack", systemImage: "sum") }
+        Button { session.createTrackStack(.folder, from: ids) } label: { Label("Create Folder Stack", systemImage: "folder") }
+        if !many && track.isStackMain {
+            Button { session.toggleStackCollapsed(track.id) } label: {
+                Label(track.stackCollapsed ? "Expand Stack" : "Collapse Stack", systemImage: track.stackCollapsed ? "chevron.down" : "chevron.right")
+            }
+            Button { session.flattenStack(track.id) } label: { Label("Flatten Stack", systemImage: "square.stack.3d.down.right") }
+        }
+        Divider()
+        Button { session.showPatches(for: track.id) } label: { Label("Show Patches", systemImage: "square.grid.2x2") }
+        Button { session.savePatchTracksRequest = ids } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
+            .disabled(!ids.contains { session.project.track($0)?.canHostPlugins == true })
+        Divider()
+        // DAWBREAKER's own track items (kept from the earlier menu).
+        Menu {
+            Button("Audio Track") { session.addTrack(kind: .audio) }
+            Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+            Button("Aux") { session.addSendBus() }
+        } label: { Label("New Track", systemImage: "plus") }
+        Menu {
+            ForEach(Session.HeaderButton.allCases, id: \.self) { b in
+                Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
+            }
+        } label: { Label("Configure Track Header", systemImage: "switch.2") }
+        if !many && (track.kind == .audio || track.kind == .midi) {
+            Button { session.toggleFreeze(track.id) } label: {
+                Label(track.frozenClipID != nil ? "Unfreeze" : "Freeze", systemImage: "snowflake")
+            }
+        }
+        Divider()
+        Button(role: .destructive) { session.deleteTracks(ids) } label: { Label("Delete", systemImage: "trash") }
+        Button(role: .destructive) { session.deleteUnusedTracks() } label: { Label("Delete Unused Tracks", systemImage: "trash.slash") }
+    }
+}
+
+/// Empty space in the arrangement: Create Track, Paste, Insert Silence, Delete Section.
+struct ArrangementMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let trackID: UUID?
+    @EnvironmentObject var session: Session
+
+    /// The bar that was right-clicked (pointer), else the playhead (a touch long-press).
+    private var beat: Double { session.arrangeMenuBeat ?? session.playheadBeats }
+    private var onAudioTrack: Bool { trackID.flatMap { session.project.track($0) }?.kind == .audio }
+
+    var body: some View {
+        // Logic's empty-area menu: create regions, select.
+        Group {
+            Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: { Label("Create MIDI Region", systemImage: "pianokeys") }
+                .disabled(onAudioTrack)
+            Button { session.createPatternRegion(trackID: trackID, atBeat: beat) } label: { Label("Create Pattern Region", systemImage: "square.grid.4x3.fill") }
+                .disabled(onAudioTrack)
+            Menu {
+                ForEach(Session.SessionPlayerStyle.allCases, id: \.self) { style in
+                    Button(style.rawValue) { session.createSessionPlayerRegion(trackID: trackID, atBeat: beat, style: style) }
+                }
+            } label: { Label("Create Session Player Region", systemImage: "person.wave.2") }
+                .disabled(onAudioTrack)
+            Divider()
+            Button { session.selectAllRegions(insideCycle: false) } label: { Label("Select All", systemImage: "checkmark.rectangle.stack") }
+            Button { session.selectAllRegions(insideCycle: true) } label: { Label("Select All Inside Cycle", systemImage: "repeat") }
+        }
+        Group {
+            Divider()
+            Menu {
+                Button("Audio Track") { session.addTrack(kind: .audio) }
+                Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+                Button("Aux") { session.addSendBus() }
+            } label: { Label("Create Track", systemImage: "plus") }
+            Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                .disabled(session.regionClipboard == nil)
+            Divider()
+            let section = session.editSection
+            Button { session.insertSilence() } label: { Label("Insert Silence", systemImage: "arrow.right.to.line") }
+                .disabled(section == nil)
+            Button(role: .destructive) { session.deleteSection() } label: { Label("Delete Section", systemImage: "arrow.left.to.line") }
+                .disabled(section == nil)
+            if section == nil {
+                Text("Select a section with the Marquee, or set the Cycle")
+            }
+            if session.tracksMarquee != nil {
+                Divider()
+                Button("Clear Marquee Selection") { session.tracksMarquee = nil }
+            }
+        }
+    }
+}
