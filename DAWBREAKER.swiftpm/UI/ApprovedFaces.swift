@@ -418,9 +418,16 @@ private struct FaceKnobView: View {
             // weight when something else moves it (double-tap to default, preset, undo, automation).
             .animation(capMotion, value: delta)
             .allowsHitTesting(false)
-        // The value: a small tag under the knob, a big one above it while it turns.
-        KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: max(8, min(13, r * 0.42)))
-            .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : c.y + r + max(7, r * 0.3))
+        // The value: a small tag under the knob, a big one above it while it turns. At rest the tag
+        // sits just below the name the face prints under the knob (FaceTagPlacement, measured from
+        // the art), never on top of it.
+        let tagFont = max(8, min(13, r * 0.42))
+        let restY: CGFloat = {
+            guard let top = FaceTagPlacement.top[knob.id.rawValue] else { return c.y + r + max(7, r * 0.3) }
+            return c.y + r * top + 2 + tagFont * 0.72
+        }()
+        KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: tagFont)
+            .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
         // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)

@@ -1339,6 +1339,9 @@ enum SelfTest {
             check(padUps.count > 8 && zip(padUps, padUps.dropFirst()).allSatisfy { $1 >= $0 } && (padUps.last ?? 0) > 0.5
                   && zip(padDowns, padDowns.dropFirst()).allSatisfy { $1 <= $0 } && (padDowns.last ?? 1) < (padUps.last ?? 0),
                   "R KNOB: a trackpad click-drag (uneven jumps, sideways wobble) must never reverse")
+            let faceKnobs = (Array(ApprovedFaces.all.values) + Array(ApprovedFaces.series500.values)).flatMap { $0.knobs }
+            check(faceKnobs.allSatisfy { FaceTagPlacement.top[$0.id.rawValue] != nil },
+                  "R KNOB: every face knob's value tag has a measured place below its printed name (run tools/face_tags.py)")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5

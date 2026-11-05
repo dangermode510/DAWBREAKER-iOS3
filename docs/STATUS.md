@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Knob value tags clear the printed names on every 500-series face (2026-11-05, Tyrone)
+User: "please make sure all knobs line up properly and check the knob code to make sure it isnt reversing or doing anything weird when turning with touchpad our mouse"
+- **Value tags (UI/ApprovedFaces.swift, UI/FaceTagPlacement.swift):** a face knob's resting value tag used one fixed offset under every knob, which landed on the name printed there (FEEDBACK, TONE, MIX, PRESENCE, MASTER…). `tools/face_tags.py` now reads each face's art, finds the printed name under every knob (241 knobs, 50 faces) and writes where the tag goes: just below the name; just under the knob when there is no room below the name and that leaves it clear; on the knob's lower edge only where the rows are too tight for either (REEL SPEED/DRIVE/WOW, PRESS INPUT). Run the script again after a face's art or knob layout changes. Self-test: every face knob has a measured place.
+- **Turning:** the trackpad / mouse reversing is fixed in UI/KnobTurn.swift; see "Knobs on the trackpad and mouse: no reversing" below.
+- The knob grids themselves (AMP ROOM, REEL…) match their art: the layout positions agree within a pixel or two; the uneven look came from the tags covering the names.
+
 ## Step Sequencer is BreakBoss's Face 2 again; the rest of BreakBoss removed (2026-11-05, Tyrone)
 
 - **What happened:** Tyrone had said earlier (in a shared chat that never reached this repo) to remove the BreakBoss app from the code and use ONLY BreakBoss's Face 2 sequencer, with its modes. Not knowing that, the Step Sequencer commit (44b32ed, 2026-11-04) took Face 2 out of the Editor pane's STEP SEQUENCER tab and put in a step grid DAWBREAKER drew itself to look like it. This puts Face 2 back as the only step sequencer, as Tyrone asked. The rule is now in CODE_GUIDE and project memory.
