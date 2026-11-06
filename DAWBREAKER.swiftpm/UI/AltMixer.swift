@@ -29,7 +29,9 @@ struct AltMixerView: View {
                 HStack(alignment: .top, spacing: 10) {
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                            HStack(alignment: .top, spacing: 0) {
+                            // Lazy: only the strips on screen are built and metered (each strip
+                            // carries a full Console E section), so 100 tracks cost what 8 do.
+                            LazyHStack(alignment: .top, spacing: 0) {
                                 let channels = tab == "Returns" ? session.project.buses : session.project.tracks
                                 ForEach(channels) { t in
                                     AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
@@ -99,7 +101,10 @@ private struct AltStrip: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    /// Not observed here (the Alternate lag, 2026-11-06): the meter ticks every frame, and
+    /// observing it rebuilt the whole strip (name plate, sends, every Console E knob) per tick.
+    /// Only the meter views that read it observe it (AltSegmentMeter, AltGRMeters).
+    let meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var stripPrompt: MixerStripPrompt? = nil
     @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
@@ -321,7 +326,8 @@ private struct AltMasterSection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    /// Not observed here: only the VUs and ladders redraw with it, never the faders and keys.
+    let meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var monitor: Double = 0.9
     @State private var dim = false

@@ -246,22 +246,43 @@ struct AltTopBar: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
+    /// Which of the three bars below ViewThatFits is showing (0 full, 1 compact, 2 scrolling).
+    /// Only that one runs the live position / song time; the other two hold a still copy of the
+    /// same size (the Alternate lag, 2026-11-06: all three used to redraw on every clock tick).
+    @State private var shown = 0
 
     /// Every key of the Classic top bar is here too (Tyrone, 2026-11-04): « and » (a bar back /
     /// on), the song time, musical typing and the DSP load. Narrower windows drop the wordmark and
     /// the song time first; narrower still, the bar scrolls sideways.
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            bar(compact: false)
-            bar(compact: true)
-            ScrollView(.horizontal, showsIndicators: false) { bar(compact: true) }
+            bar(compact: false, live: shown == 0).onAppear { shown = 0 }
+            bar(compact: true, live: shown == 1).onAppear { shown = 1 }
+            ScrollView(.horizontal, showsIndicators: false) { bar(compact: true, live: shown == 2) }.onAppear { shown = 2 }
         }
         .frame(height: 62)
         .background(paletteWatch.canvas)
         .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
     }
 
-    private func bar(compact: Bool) -> some View {
+    /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
+    private func positionText(_ t: TransportTelemetry) -> some View {
+        Text(ShellTopBarLCD.altPosition(beats: t.positionBeats, beatsPerBar: t.beatsPerBar))
+            .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
+            .foregroundStyle(paletteWatch.textPrimary)
+            .lineLimit(1).fixedSize()
+            .frame(minWidth: 118)
+    }
+
+    /// The song time (mm:ss).
+    private func songTimeText(_ t: TransportTelemetry) -> some View {
+        Text(ShellTopBarLCD.time(seconds: t.positionSeconds))
+            .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("Song time")
+    }
+
+    private func bar(compact: Bool, live: Bool) -> some View {
         HStack(spacing: compact ? 6 : 10) {
             if !compact {
                 AltWordmark()
@@ -273,22 +294,19 @@ struct AltTopBar: View {
             AltRule()
             // The position; while a value changes (pan, volume, a knob) it shows that value.
             ControlBarReadout(readout: session.readout) {
-                TransportReader(clock.position) { t in
-                    Text(ShellTopBarLCD.altPosition(beats: t.positionBeats, beatsPerBar: t.beatsPerBar))
-                        .font(.system(size: 28, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(paletteWatch.textPrimary)
-                        .lineLimit(1).fixedSize()
-                        .frame(minWidth: 118)
+                if live {
+                    TransportReader(clock.position) { t in positionText(t) }
+                } else {
+                    positionText(clock.position.value)
                 }
             }
             .fixedSize()
             .layoutPriority(2)
             if !compact {
-                TransportReader(clock.position) { t in
-                    Text(ShellTopBarLCD.time(seconds: t.positionSeconds))
-                        .font(.system(size: 16, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textSecondary)
-                        .lineLimit(1).fixedSize()
-                        .accessibilityLabel("Song time")
+                if live {
+                    TransportReader(clock.position) { t in songTimeText(t) }
+                } else {
+                    songTimeText(clock.position.value)
                 }
             }
             AltRule()
@@ -658,39 +676,25 @@ struct AltHSlider: View {
 }
 
 /// The segmented ladder with its printed scale (+6 … -60): lit by the channel's real peaks.
+///
+/// Performance (the Alternate lag, 2026-11-06): this view does not observe the meter. The well,
+/// the printed scale and the layout are built once; only `AltMeterLadder` (one Canvas, one draw
+/// per tick instead of 40 shape views) and the clip lamp redraw with the meter.
 struct AltSegmentMeter: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     var segments = 40
     var showScale = true
 
     var body: some View {
-        let level = max(meter.leftDecibels, meter.rightDecibels)
-        let hold = max(meter.holdLeft, meter.holdRight)
         HStack(alignment: .top, spacing: 4) {
-            GeometryReader { geo in
-                let gap: CGFloat = 2
-                let segH = max(1, (geo.size.height - gap * CGFloat(segments - 1)) / CGFloat(segments))
-                let litFraction = AltMeterScale.fraction(level)
-                let holdFraction = AltMeterScale.fraction(hold)
-                VStack(spacing: gap) {
-                    ForEach((0..<segments).reversed(), id: \.self) { i in
-                        let top = Double(i + 1) / Double(segments)
-                        let bottom = Double(i) / Double(segments)
-                        let lit = litFraction > bottom + 1e-9
-                        let isHold = holdFraction > bottom && holdFraction <= top && holdFraction > 0
-                        RoundedRectangle(cornerRadius: 1)
-                            .fill(color(atFraction: (top + bottom) / 2).opacity(lit || isHold ? 1 : 0.13))
-                            .frame(height: segH)
-                    }
-                }
-            }
-            .frame(width: 12)
+            AltMeterLadder(meter: meter, segments: segments)
+                .frame(width: 12)
             if showScale {
                 GeometryReader { geo in
                     let n = AltMeterScale.marks.count
                     ForEach(Array(AltMeterScale.marks.enumerated()), id: \.offset) { i, m in
-                        Text(m > 0 ? "\(Int(m))" : "\(Int(m))")
+                        Text("\(Int(m))")
                             .font(.system(size: 11, weight: .medium).monospacedDigit())
                             .foregroundStyle(paletteWatch.textPrimary)
                             .fixedSize()
@@ -699,35 +703,85 @@ struct AltSegmentMeter: View {
                 }
                 .frame(width: 24)
                 .padding(.vertical, 6)
+                .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.well))
-        .overlay(alignment: .top) {
-            if meter.clipped {
-                Capsule().fill(AltShell.meterRed).frame(width: 22, height: 4).padding(.top, 1)
-                    .onTapGesture { meter.resetClip() }
-                    .accessibilityLabel("Clipped. Tap to clear")
+        .overlay(alignment: .top) { AltClipLamp(meter: meter) }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The colour of the ladder where it reads `f` (0 bottom … 1 top).
+    static func color(atFraction f: Double) -> Color {
+        if f > AltMeterScale.fraction(0) { return AltShell.meterRed }
+        if f > AltMeterScale.fraction(-6.5) { return AltShell.meterAmber }
+        return AltShell.meterMint
+    }
+
+    /// Segment `i` (0 = bottom) is lit: the level reaches into it.
+    static func segmentLit(_ i: Int, of segments: Int, litFraction: Double) -> Bool {
+        litFraction > Double(i) / Double(max(segments, 1)) + 1e-9
+    }
+
+    /// Segment `i` (0 = bottom) holds the peak-hold mark.
+    static func segmentHolds(_ i: Int, of segments: Int, holdFraction: Double) -> Bool {
+        let n = Double(max(segments, 1))
+        return holdFraction > Double(i) / n && holdFraction <= Double(i + 1) / n && holdFraction > 0
+    }
+}
+
+/// The lit segments of `AltSegmentMeter`, drawn in one Canvas. The only part of the ladder that
+/// observes the meter.
+private struct AltMeterLadder: View {
+    @ObservedObject var meter: ChannelMeter
+    let segments: Int
+
+    var body: some View {
+        let level = max(meter.leftDecibels, meter.rightDecibels)
+        let litFraction = AltMeterScale.fraction(level)
+        let holdFraction = AltMeterScale.fraction(max(meter.holdLeft, meter.holdRight))
+        let n = max(segments, 1)
+        Canvas { ctx, size in
+            let gap: CGFloat = 2
+            let segH = max(1, (size.height - gap * CGFloat(n - 1)) / CGFloat(n))
+            for i in 0..<n {
+                let on = AltSegmentMeter.segmentLit(i, of: n, litFraction: litFraction)
+                    || AltSegmentMeter.segmentHolds(i, of: n, holdFraction: holdFraction)
+                let mid = (Double(i) + 0.5) / Double(n)
+                // Segment 0 is the bottom one.
+                let rect = CGRect(x: 0, y: CGFloat(n - 1 - i) * (segH + gap), width: size.width, height: segH)
+                ctx.fill(Path(roundedRect: rect, cornerRadius: 1),
+                         with: .color(AltSegmentMeter.color(atFraction: mid).opacity(on ? 1 : 0.13)))
             }
         }
         .accessibilityElement()
         .accessibilityLabel("Level")
         .accessibilityValue(String(format: "%.0f dB", level))
     }
+}
 
-    /// The colour of the ladder where it reads `f` (0 bottom … 1 top).
-    private func color(atFraction f: Double) -> Color {
-        if f > AltMeterScale.fraction(0) { return AltShell.meterRed }
-        if f > AltMeterScale.fraction(-6.5) { return AltShell.meterAmber }
-        return AltShell.meterMint
+/// The red clip lamp on top of a ladder (tap to clear). Observes the meter on its own.
+private struct AltClipLamp: View {
+    @ObservedObject var meter: ChannelMeter
+
+    var body: some View {
+        if meter.clipped {
+            Capsule().fill(AltShell.meterRed).frame(width: 22, height: 4).padding(.top, 1)
+                .onTapGesture { meter.resetClip() }
+                .accessibilityLabel("Clipped. Tap to clear")
+        }
     }
 }
 
 /// An arc VU on dark glass: -60 … +6 printed round the arc, mint up to 0, amber over, and the
 /// orange needle. The needle reads the channel's VU-ballistics level (RMS), never a timer.
+///
+/// Performance (2026-11-06): the arc, its 46 ticks and its printed marks are built once and
+/// never observe the meter; only the needle (`AltVUNeedle`, one Canvas) redraws per tick.
 struct AltArcVU: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     let caption: String
     static let marks: [Double] = [-60, -48, -36, -24, -12, -6, -3, 0, 3, 6]
     static let sweep: Double = 100
@@ -746,45 +800,69 @@ struct AltArcVU: View {
         return -sweep / 2 + t * sweep
     }
 
+    /// The arc's pivot (below the face) and radius for a face of `size`.
+    static func geometry(_ size: CGSize) -> (pivot: CGPoint, radius: CGFloat) {
+        (CGPoint(x: size.width * 0.55, y: size.height * 1.25), min(size.width * 0.6, size.height * 1.05))
+    }
+
+    /// The point `r` (in radii) from the pivot along the angle `degrees`.
+    static func point(_ g: (pivot: CGPoint, radius: CGFloat), degrees: Double, r: CGFloat) -> CGPoint {
+        let a = degrees * .pi / 180
+        return CGPoint(x: g.pivot.x + CGFloat(sin(a)) * g.radius * r, y: g.pivot.y - CGFloat(cos(a)) * g.radius * r)
+    }
+
     var body: some View {
-        let level = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
         GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let pivot = CGPoint(x: w * 0.55, y: h * 1.25)
-            let radius = min(w * 0.6, h * 1.05)
+            let g = AltArcVU.geometry(geo.size)
             ZStack {
                 // Ticks round the arc: a long one at each printed mark, short ones between.
-                ForEach(0..<46, id: \.self) { i in
-                    let t = Double(i) / 45
-                    let a = (-AltArcVU.sweep / 2 + t * AltArcVU.sweep) * .pi / 180
-                    let long = i % 5 == 0
-                    let over = t > (AltArcVU.angle(0) + AltArcVU.sweep / 2) / AltArcVU.sweep
-                    Path { p in
-                        let r1 = radius * (long ? 0.86 : 0.9), r2 = radius * 0.97
-                        p.move(to: CGPoint(x: pivot.x + CGFloat(sin(a)) * r1, y: pivot.y - CGFloat(cos(a)) * r1))
-                        p.addLine(to: CGPoint(x: pivot.x + CGFloat(sin(a)) * r2, y: pivot.y - CGFloat(cos(a)) * r2))
+                Canvas { ctx, _ in
+                    let overFrom = (AltArcVU.angle(0) + AltArcVU.sweep / 2) / AltArcVU.sweep
+                    for i in 0..<46 {
+                        let t = Double(i) / 45
+                        let deg = -AltArcVU.sweep / 2 + t * AltArcVU.sweep
+                        let long = i % 5 == 0
+                        var p = Path()
+                        p.move(to: AltArcVU.point(g, degrees: deg, r: long ? 0.86 : 0.9))
+                        p.addLine(to: AltArcVU.point(g, degrees: deg, r: 0.97))
+                        ctx.stroke(p, with: .color(t > overFrom ? AltShell.meterAmber : AltShell.meterMint), lineWidth: long ? 2 : 1.2)
                     }
-                    .stroke(over ? AltShell.meterAmber : AltShell.meterMint, lineWidth: long ? 2 : 1.2)
                 }
+                .accessibilityHidden(true)
                 ForEach(AltArcVU.marks, id: \.self) { m in
-                    let a = AltArcVU.angle(m) * .pi / 180
                     Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
                         .foregroundStyle(paletteWatch.textPrimary)
                         .fixedSize()
-                        .position(x: pivot.x + CGFloat(sin(a)) * radius * 1.1, y: pivot.y - CGFloat(cos(a)) * radius * 1.1)
+                        .position(AltArcVU.point(g, degrees: AltArcVU.angle(m), r: 1.1))
+                        .accessibilityHidden(true)
                 }
-                Path { p in
-                    let a = AltArcVU.angle(level) * .pi / 180
-                    p.move(to: CGPoint(x: pivot.x + CGFloat(sin(a)) * radius * 0.25, y: pivot.y - CGFloat(cos(a)) * radius * 0.25))
-                    p.addLine(to: CGPoint(x: pivot.x + CGFloat(sin(a)) * radius * 1.0, y: pivot.y - CGFloat(cos(a)) * radius * 1.0))
-                }
-                .stroke(AltShell.needle, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                // Drawn in the same order as before: arc, marks, needle, caption.
+                AltVUNeedle(meter: meter, caption: caption)
                 Text(caption).font(.system(size: 20, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
                     .position(x: 18, y: 18)
+                    .accessibilityHidden(true)
             }
         }
         .clipped()
+    }
+}
+
+/// The VU needle: the only part of `AltArcVU` that observes the meter.
+private struct AltVUNeedle: View {
+    @ObservedObject var meter: ChannelMeter
+    let caption: String
+
+    var body: some View {
+        let level = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
+        Canvas { ctx, size in
+            let g = AltArcVU.geometry(size)
+            let deg = AltArcVU.angle(level)
+            var p = Path()
+            p.move(to: AltArcVU.point(g, degrees: deg, r: 0.25))
+            p.addLine(to: AltArcVU.point(g, degrees: deg, r: 1.0))
+            ctx.stroke(p, with: .color(AltShell.needle), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+        }
         .accessibilityElement()
         .accessibilityLabel("Meter \(caption)")
         .accessibilityValue(String(format: "%.0f dB", level))

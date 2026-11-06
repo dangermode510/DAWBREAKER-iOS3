@@ -5,6 +5,16 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Alternate theme no longer lags: the mixer and top bar redraw only what moves (2026-11-06, Tyrone)
+
+- Tyrone: "for some reason the alternate theme is soo slow and the graphics lag and skip, why is that?"
+- **Why it lagged:** the meters update every screen frame (60 to 120 times a second). In the Alternate mixer each whole channel strip was listening to its meter, so every frame SwiftUI rebuilt every strip in full: the name plate, sends, pan, fader and all ~30 Console E knobs and switches, for every track, on screen or not. On top of that each strip's level ladder was 40 separate shapes and each master VU 46 tick shapes plus 10 labels, all rebuilt per frame, and the top bar ran its live position three times (ViewThatFits keeps its full, compact and scrolling versions alive). Classic strips are much lighter, so they hid the same pattern.
+- **Fixes (look unchanged):**
+  - `UI/AltMixer.swift`: `AltStrip` and `AltMasterSection` no longer observe the meter; only the meter views do (`AltSegmentMeter`'s ladder and clip lamp, `AltArcVU`'s needle, `AltGRMeters`). The strips sit in a `LazyHStack`, so only strips on screen are built and metered.
+  - `UI/AltShell.swift`: `AltSegmentMeter` draws its 40 segments in one Canvas (`AltMeterLadder`); the well and printed scale are built once. `AltArcVU` draws its ticks in one Canvas built once; only the needle (`AltVUNeedle`, one Canvas) follows the meter. Same colours, sizes, hold and clip rules.
+  - `AltTopBar`: only the bar ViewThatFits is showing runs the live position and song time; the other two hold a still copy of the same size.
+- Follows the 100-track rules: nothing new publishes per frame; the only per-frame work is the meters' own small views.
+- Self-tests: R ALT METER (the ladder lights every segment the level reaches into, the peak hold lights exactly one, none at rest). Manual check added (Alternate mixer with 20+ tracks playing stays smooth and looks the same). Checked here with Swift 6.0.3 on Linux: every changed file parses. Not compiled with Xcode here; Codemagic builds from main.
 ## Removing a step removes the clip's note and stops its sound; BreakBoss's own pattern no longer plays beside the clip (2026-11-06, Tyrone)
 
 - Tyrone: "please make sure removing notes in the sequencer also removes the notes in the clips and the sound of the note that was removed stops. in this video it shows that the kick and snare are being triggered somewhere else other than the piano roll and sequencer".

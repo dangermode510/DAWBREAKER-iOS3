@@ -27,6 +27,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
         "Sequencers: on a MIDI track press E: Piano Roll · Step Sequencer · BreakBoss tabs; two fingers sideways on either grid slide it along the pattern (a trackpad swipe too); drag a sound from Sample Folders onto a BreakBoss track header (or a Step Sequencer row on a BreakBoss track): that track plays it and shows its name",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
@@ -398,6 +399,16 @@ enum SelfTest {
                   "R GR METER: the bar must follow the console's 1 · 3 · 6 · 10 · 15 · 20 dB marks")
             check(AltGRMeters.text(0) == "0.0" && AltGRMeters.text(4.24) == "-4.2" && AltGRMeters.text(0.01) == "0.0",
                   "R GR METER: the reading must show the dB being reduced")
+            // The Alternate mixer's ladder (drawn in one Canvas now): same lit / hold rules as the 40 views it replaced.
+            let full = AltMeterScale.fraction(0)
+            check(AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0.01) && !AltSegmentMeter.segmentLit(0, of: 40, litFraction: 0)
+                  && AltSegmentMeter.segmentLit(39, of: 40, litFraction: 1) && !AltSegmentMeter.segmentLit(39, of: 40, litFraction: 0.97)
+                  && (0..<40).filter { AltSegmentMeter.segmentLit($0, of: 40, litFraction: full) }.count == Int((full * 40).rounded(.up)),
+                  "R ALT METER: a ladder lights every segment the level reaches into, and none at rest")
+            check(AltSegmentMeter.segmentHolds(20, of: 40, holdFraction: 0.52) && !AltSegmentMeter.segmentHolds(21, of: 40, holdFraction: 0.52)
+                  && (0..<40).allSatisfy { !AltSegmentMeter.segmentHolds($0, of: 40, holdFraction: 0) }
+                  && (0..<40).filter { AltSegmentMeter.segmentHolds($0, of: 40, holdFraction: 0.3) }.count == 1,
+                  "R ALT METER: the peak hold lights exactly one segment, none at rest")
         }
 
         regressions(check)
