@@ -2165,8 +2165,19 @@ enum SelfTest {
                           "R RACK FLOAT: the left edge must follow the finger with the right edge kept")
                     let squeezed = FloatingRackGeometry.clamp(CGRect(x: 900, y: 600, width: 800, height: 500), in: CGSize(width: 1000, height: 700))
                     check(squeezed == CGRect(x: 200, y: 200, width: 800, height: 500), "R RACK FLOAT: a smaller workspace must pull the window back on screen")
-                    // FX rack units: much bigger faces, flush, hold-and-drag to reorder (2026-11-06).
-                    check(RackDrawerView.faceHeight >= 560, "R RACK UNITS: faces must draw much bigger (560 pt, was 320)")
+                    // FX rack units: one size for every unit, the whole face and Dry / Wet bar fit the rack's height.
+                    for rackH in [300.0, 520.0, 760.0, 1000.0] as [CGFloat] {
+                        let u = RackDrawerView.unitSize(forRackHeight: rackH)
+                        check(u.unit.height + RackDrawerView.scrollBarRoom <= rackH || u.face.height == RackDrawerView.minFaceHeight,
+                              "R RACK UNITS: a unit must fit inside the rack's height (rack \(rackH), unit \(u.unit.height))")
+                        check(u.unit.width == u.face.width && u.unit.width >= RackDrawerView.minUnitWidth,
+                              "R RACK UNITS: every unit must be one width")
+                        for panel in [ConsoleEPanelFace.size, CGSize(width: 308, height: 915), CGSize(width: 353, height: 915)] {
+                            let fh = RackDrawerView.fittedHeight(panel: panel, in: u.face)
+                            check(fh <= u.face.height + 0.01 && panel.width * fh / panel.height <= u.face.width + 0.01,
+                                  "R RACK UNITS: a face must be scaled to fit its bay, never cut off")
+                        }
+                    }
                     let bayIDs = (0..<Rack.slotCount).map { RackUnitReorder.emptyID($0) }
                     check(Set(bayIDs).count == Rack.slotCount && RackUnitReorder.emptyID(3) == RackUnitReorder.emptyID(3),
                           "R RACK UNITS: every empty bay must keep its own fixed id")

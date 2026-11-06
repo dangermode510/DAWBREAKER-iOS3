@@ -182,13 +182,34 @@ struct RackDrawerView: View {
     // MARK: Cavity with module faces
 
     /// Every position 1-8 side by side, flush like units in a real rack (no gaps, no outlines),
-    /// scrolling sideways. Faces are drawn at one fixed height and keep their own proportions:
-    /// resizing the rack window or the dock never stretches or shrinks them (2026-11-04:
-    /// resizing reveals more rack space or scrolls). Much bigger faces (2026-11-06):
-    /// 560 pt tall (was 320). Shorter than a face, the bay scrolls up / down too (one way at a time).
-    static let faceHeight: CGFloat = 560
+    /// scrolling sideways. Every unit (loaded or empty) is the same size: as tall as the rack
+    /// window allows, so the whole face and its Dry / Wet bar always show with nothing cut off,
+    /// and one width for all of them. Each face is scaled uniformly (never stretched) to fit
+    /// that bay and centred in it; faces are never restyled, only scaled.
     /// The unit's own bar (number, name, IN, A/B, ⋯) and its Dry / Wet slider, above and below the face.
     static let unitChrome: CGFloat = 64
+    /// The rack's faces are about this wide for their height (Console E and Red Clip are
+    /// 793 × 1983; the other faceplates are a little narrower and sit centred).
+    static let faceAspect: CGFloat = 793.0 / 1983.0
+    /// Narrowest a unit gets, so its bar (name, IN, A/B, ⋯) still reads.
+    static let minUnitWidth: CGFloat = 210
+    /// Shortest a face gets in a very small rack window.
+    static let minFaceHeight: CGFloat = 200
+    /// Room left under the units for the sideways scroll bar.
+    static let scrollBarRoom: CGFloat = 8
+
+    /// The one size every unit in the rack gets, from the height the rack has.
+    static func unitSize(forRackHeight height: CGFloat) -> (face: CGSize, unit: CGSize) {
+        let faceH = max(minFaceHeight, floor(height - unitChrome - scrollBarRoom))
+        let w = max(minUnitWidth, floor(faceH * faceAspect))
+        return (CGSize(width: w, height: faceH), CGSize(width: w, height: faceH + unitChrome))
+    }
+
+    /// The height a faceplate of `panel` proportions is drawn at so all of it fits `bay`.
+    static func fittedHeight(panel: CGSize, in bay: CGSize) -> CGFloat {
+        guard panel.width > 0, panel.height > 0 else { return bay.height }
+        return min(bay.height, bay.width * panel.height / panel.width)
+    }
 
     /// Hold a unit's bar, then drag it sideways (Logic's hold-to-reorder, as tracks do): it
     /// lifts and follows the finger, the units it passes slide over to make room, and letting
@@ -197,15 +218,16 @@ struct RackDrawerView: View {
 
     private var cavity: some View {
         GeometryReader { geo in
-            let h = Self.faceHeight
+            let size = Self.unitSize(forRackHeight: geo.size.height)
             ScrollViewReader { proxy in
-                ScrollView([.horizontal, .vertical], showsIndicators: true) {
+                ScrollView(.horizontal, showsIndicators: true) {
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(0..<Rack.slotCount, id: \.self) { index in
                             let id = bayID(index)
-                            face(at: index, height: h)
-                                .environment(\.rackFaceHeight, h)
-                                .frame(width: faceWidth(at: index, height: h), height: h + Self.unitChrome)
+                            face(at: index)
+                                .environment(\.rackFaceSize, size.face)
+                                .frame(width: size.unit.width, height: size.unit.height)
+                                .clipped()
                                 .trackReorderRow(id, axis: .horizontal, box: unitReorder)
                                 .accessibilityAction(named: "Move left") { if index > 0, summary(index) != nil { move(from: index, to: index - 1) } }
                                 .accessibilityAction(named: "Move right") { if index < Rack.slotCount - 1, summary(index) != nil { move(from: index, to: index + 1) } }
@@ -222,19 +244,23 @@ struct RackDrawerView: View {
                     if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
                 }
             }
+            .onAppear { unitWidth = size.unit.width }
+            .onChange(of: size.unit.width) { unitWidth = $0 }
         }
         .frame(maxHeight: .infinity)
     }
+
+    /// Every unit's width on screen (all the same), for the drag plan.
+    @State private var unitWidth: CGFloat = RackDrawerView.minUnitWidth
 
     /// The id a bay moves under while units are dragged: its plug-in, or a fixed id when empty.
     private func bayID(_ index: Int) -> UUID { summary(index)?.instanceID ?? RackUnitReorder.emptyID(index) }
 
     /// The drag plan for the unit in `index`, from the bays as they are on screen.
     private func reorderPlan(from index: Int) -> TrackReorderPlan? {
-        let h = Self.faceHeight
-        return RackUnitReorder.plan(ids: (0..<Rack.slotCount).map(bayID),
-                                    widths: (0..<Rack.slotCount).map { Double(faceWidth(at: $0, height: h)) },
-                                    moving: index)
+        RackUnitReorder.plan(ids: (0..<Rack.slotCount).map(bayID),
+                             widths: Array(repeating: Double(unitWidth), count: Rack.slotCount),
+                             moving: index)
     }
 
     /// Where a drag ended: a move (or, ⌥ held, a copy) to the place it was dropped.
@@ -242,29 +268,11 @@ struct RackDrawerView: View {
         if session.optionHeld { copy(from: index, to: target) } else { move(from: index, to: target) }
     }
 
-    /// Natural width of the face in slot `index` at the drawer's face height.
-    /// An empty slot's width. The mixer's channel strips use the same width (user's call),
-    /// so a strip lines up with a slot.
+    /// The mixer's channel strips are this wide.
     static let emptySlotWidth: CGFloat = 120
 
-    private func faceWidth(at index: Int, height h: CGFloat) -> CGFloat {
-        guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return Self.emptySlotWidth }
-        switch slot.source {
-        case .internalModule(let id):
-            if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return h }
-            // Drawn `zoom` × bigger than fitting the bay's height (they scroll up/down inside it).
-            if id == RedClipStock.descriptor.typeID { return RedClipPanelFace.size.width * h / RedClipPanelFace.size.height * RedClipPanelFace.zoom + 24 }
-            if id == ConsoleEStock.descriptor.typeID { return ConsoleEPanelFace.size.width * h / ConsoleEPanelFace.size.height * ConsoleEPanelFace.zoom + 24 }
-            if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
-            if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
-            return h * 1.47
-        case .auv3:
-            return h * 1.44
-        }
-    }
-
     @ViewBuilder
-    private func face(at index: Int, height h: CGFloat) -> some View {
+    private func face(at index: Int) -> some View {
         if let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] {
             ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index,
                            grip: RackUnitGrip(box: unitReorder,
@@ -396,7 +404,19 @@ struct ModuleFaceView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
-    @Environment(\.rackFaceHeight) private var rackFaceHeight
+    @Environment(\.rackFaceSize) private var rackFaceSize
+
+    /// Height for a faceplate drawn from approved art, so all of it fits the rack's bay.
+    private func approvedHeight(_ typeID: String) -> CGFloat {
+        guard let l = ApprovedFaces.layout(for: typeID) else { return rackFaceSize.height }
+        return RackDrawerView.fittedHeight(panel: l.size, in: rackFaceSize)
+    }
+
+    /// The size a `panel`-shaped faceplate is drawn at so all of it fits the bay (centred).
+    private func panelFit(_ panel: CGSize) -> CGSize {
+        let h = RackDrawerView.fittedHeight(panel: panel, in: rackFaceSize)
+        return CGSize(width: panel.height > 0 ? panel.width * h / panel.height : rackFaceSize.width, height: h)
+    }
 
     var body: some View {
         let dryWet = session.live(instance: slot.instanceID, parameter: ParameterLive.dryWetID)
@@ -411,21 +431,23 @@ struct ModuleFaceView: View {
             case .internalModule(let typeID) where typeID == ConsoleEStock.descriptor.typeID:
                 // Console E's panel sits in the rack like the 500-series faces.
                 if let ce = session.engine.stockInstance(for: slot.instanceID) as? ConsoleEInstance {
-                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters)
+                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters, panelZoom: 1)
+                        .frame(width: panelFit(ConsoleEPanelFace.size).width, height: panelFit(ConsoleEPanelFace.size).height)
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
                 }
             case .internalModule(let typeID) where typeID == RedClipStock.descriptor.typeID:
                 // Red Clip's panel sits in the rack like the 500-series faces.
                 if let rc = session.engine.stockInstance(for: slot.instanceID) as? RedClipInstance {
-                    RedClipPanelFace(face: rc.face, params: rc.face.params)
+                    RedClipPanelFace(face: rc.face, params: rc.face.params, panelZoom: 1)
+                        .frame(width: panelFit(RedClipPanelFace.size).width, height: panelFit(RedClipPanelFace.size).height)
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: RedClipStock.descriptor)
                 }
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
-                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight)
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: approvedHeight(typeID))
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):
@@ -712,14 +734,14 @@ struct ModuleLevelLamp: View {
     }
 }
 
-// MARK: - Face height inside the rack drawer
+// MARK: - Face size inside the rack drawer
 
-private struct RackFaceHeightKey: EnvironmentKey { static let defaultValue: CGFloat = 420 }
+private struct RackFaceSizeKey: EnvironmentKey { static let defaultValue = CGSize(width: 240, height: 600) }
 extension EnvironmentValues {
-    /// How tall a module face is drawn in the rack drawer: one fixed height
-    /// (RackDrawerView.faceHeight), whatever size the dock or the floating window is.
-    var rackFaceHeight: CGFloat {
-        get { self[RackFaceHeightKey.self] }
-        set { self[RackFaceHeightKey.self] = newValue }
+    /// The bay every module face gets in the rack drawer (RackDrawerView.unitSize): the same
+    /// for every unit, from the height of the dock or the floating window.
+    var rackFaceSize: CGSize {
+        get { self[RackFaceSizeKey.self] }
+        set { self[RackFaceSizeKey.self] = newValue }
     }
 }

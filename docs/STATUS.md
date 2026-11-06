@@ -8,8 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06).
 
+
+## FX rack: every unit the same size, whole face fits the window (2026-11-06)
+
+- **Every unit in the FX rack is now the same width and height**, loaded or empty. Faces with different shapes (Console E, Red Clip, Edge and the other faceplates) are scaled down uniformly to fit that one bay and sit centred in it; nothing is stretched or restyled.
+- **The whole face and its Dry / Wet bar always show.** Unit height comes from the rack window (docked or floating), so nothing is cut off at the bottom and the rack only scrolls sideways. Make the rack window taller to make every face bigger.
+- Console E and Red Clip show their whole panel in the rack (no up / down scrolling inside the face); their plug-in windows still open zoomed in as before.
+- Units stay flush side by side with no outlines, and holding a unit's bar and dragging still moves it along the chain.
 
 ## Tracks area: smooth playhead scrubbing, ruler / grid / clips locked together at every zoom (2026-11-06)
 

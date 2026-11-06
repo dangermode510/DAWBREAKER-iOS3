@@ -20,10 +20,13 @@ struct RedClipPanelFace: View {
     /// How much bigger than "whole panel fits the height" the panel is drawn (user: "much
     /// bigger" text and knobs). The panel fills the width it is given and scrolls up/down.
     static let zoom: CGFloat = 2.2
+    /// The zoom this copy is drawn at: the plug-in window uses `zoom`, the FX rack 1 (the
+    /// whole panel scaled to fit its bay, same size as every other unit).
+    var panelZoom: CGFloat = RedClipPanelFace.zoom
 
     var body: some View {
         GeometryReader { geo in
-            let s = PanelZoom.scale(panel: Self.size, in: geo.size, zoom: Self.zoom)
+            let s = PanelZoom.scale(panel: Self.size, in: geo.size, zoom: panelZoom)
             ScrollView(.vertical, showsIndicators: true) {
                 RCPanel(face: face, params: params)
                     .frame(width: Self.size.width, height: Self.size.height)
