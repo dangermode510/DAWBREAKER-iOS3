@@ -640,21 +640,21 @@ struct ModuleFaceView: View {
             case .internalModule(let typeID) where typeID == ConsoleEStock.descriptor.typeID:
                 // Console E's panel sits in the rack like the 500-series faces.
                 if let ce = session.engine.stockInstance(for: slot.instanceID) as? ConsoleEInstance {
-                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters)
+                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters).knobs500()
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
                 }
             case .internalModule(let typeID) where typeID == RedClipStock.descriptor.typeID:
                 // Red Clip's panel sits in the rack like the 500-series faces.
                 if let rc = session.engine.stockInstance(for: slot.instanceID) as? RedClipInstance {
-                    RedClipPanelFace(face: rc.face, params: rc.face.params)
+                    RedClipPanelFace(face: rc.face, params: rc.face.params).knobs500()
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: RedClipStock.descriptor)
                 }
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
-                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight)
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight).knobs500()
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):
@@ -766,7 +766,7 @@ struct MidiModuleFace: View {
                 AUv3Face(instanceID: slot.instanceID, component: component, kind: .midiEffect)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let d = slot.midiDescriptor {
-                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: rackFaceHeight)
+                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: rackFaceHeight).knobs500()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text("NO FACE FOR THIS MIDI FX").font(Hardware.label(9)).foregroundStyle(Hardware.amber)

@@ -17,6 +17,8 @@ import UIKit
 //   • Fine adjust: drag slowly and the knob moves at a fifth of the rate, so a value can be
 //     set exactly; speed up again and it goes back to full rate. Trackpad / mouse click-drags
 //     keep the full rate (the pointer's acceleration already does that job); Shift is fine.
+//   • 500-series faces (`.knobs500()`, Tyrone 2026-11-06): always up / down, never circular;
+//     with a MOUSE left / right counts as well (right = up). A trackpad or finger: up / down only.
 //   • Double-tap: the default value (or the knob's own double-tap action).
 //   • Weight (`weighted`): every knob has Console E's / Red Clip's heavy, damped drag: a 6 pt
 //     break-away before it moves, at least 450 pt of drag for a full sweep, a fifth of the rate
@@ -89,6 +91,9 @@ struct KnobTurn {
     /// acceleration already makes slow moves small, so the speed-based fine rate is off (it made
     /// the knob crawl) and Shift gives fine instead.
     let pointer: Bool
+    /// Left / right counts too (right = up, left = down), added to up / down. Only a 500-series
+    /// knob turned with a mouse (Tyrone, 2026-11-06: "with a mouse it can be up and down and left").
+    let sideways: Bool
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
     let sweep: Double
@@ -107,7 +112,7 @@ struct KnobTurn {
     private var turnStart: CGPoint = .zero
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
-         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, pointer: Bool = false, time: Date = Date()) {
+         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, pointer: Bool = false, sideways: Bool = false, time: Date = Date()) {
         self.value = min(max(value, 0), 1)
         self.origin = location
         self.last = location
@@ -117,6 +122,7 @@ struct KnobTurn {
         self.sweep = max(sweep, 1)
         self.mode = mode
         self.pointer = pointer
+        self.sideways = sideways
         self.speed = KnobTurn.fastSpeed
     }
 
@@ -171,8 +177,8 @@ struct KnobTurn {
             else if pointer { g = 1 }
             else { g = KnobTurn.gain(forSpeed: speed) }
             fine = g < 0.5
-            // Up turns it up, down turns it down; sideways counts for nothing.
-            let step = -dy / travel
+            // Up turns it up, down turns it down; sideways counts for nothing (except `sideways`).
+            let step = (-dy + (sideways ? dx : 0)) / travel
             value = min(max(value + step * g, 0), 1)
         }
         return value
@@ -248,6 +254,9 @@ struct KnobTurnModifier: ViewModifier {
     var center: CGPoint? = nil
     /// High priority: the knob turns instead of a scroll view behind it scrolling.
     var highPriority = false
+    /// Inside a 500-series face (`.knobs500()`): always up / down, whatever Settings › Knobs ›
+    /// Knob Drag says, and with a mouse left / right as well; a trackpad or finger is up / down only.
+    @Environment(\.knobSeries500) private var inSeries500
     /// 0 takes the touch at once and counts taps here (double-tap). More than 0 lets taps go
     /// past to the knob's own tap gestures (then double-tap must be handled there).
     var minimumDistance: CGFloat = 0
@@ -311,9 +320,12 @@ struct KnobTurnModifier: ViewModifier {
                     // keep still from touch-down (a trackpad click-drag could otherwise start the
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
+                    let pointerTurn = hoverClock.pointerRecently(at: Date())
+                    let is500 = inSeries500
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
                                     travel: KnobTurn.weighted(travel), sweep: sweep,
-                                    pointer: hoverClock.pointerRecently(at: Date()), time: g.time)
+                                    mode: is500 ? .vertical : KnobTurn.mode, pointer: pointerTurn,
+                                    sideways: is500 && pointerTurn && PointerDevice.isMouse, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
@@ -354,7 +366,7 @@ struct KnobTurnModifier: ViewModifier {
         // The pointer over the knob: a click-drag that starts here is a pointer drag (full rate,
         // no speed-based fine rate; Shift is fine).
         .onContinuousHover(coordinateSpace: .global) { phase in
-            if case .active = phase { hoverClock.last = Date() }
+            if case .active = phase { hoverClock.last = Date(); PointerDevice.watch() }
         }
         // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
         .onDisappear {
@@ -388,4 +400,64 @@ final class KnobHoverClock {
     /// A touch this soon after the pointer was over the knob is the pointer's click (seconds).
     static let pointerWindow = 0.6
     func pointerRecently(at now: Date) -> Bool { now.timeIntervalSince(last) < Self.pointerWindow }
+}
+
+/// Mouse or trackpad? iPadOS doesn't say which is moving the pointer, but their scrolls differ: a
+/// mouse wheel scrolls in discrete steps, a trackpad (and Magic Mouse) scrolls continuously. Two
+/// watchers on each window note which kind the last scroll was and then step aside (they never
+/// begin, so nothing scrolls differently). Until a scroll is seen it counts as a trackpad, so
+/// 500-series knobs stay up / down only.
+enum PointerDevice {
+    /// The last scroll came from a mouse wheel (main thread).
+    private(set) static var isMouse = false
+
+    /// Mouse / trackpad from a scroll's kind. Pure, checked by the self-test.
+    static func kindIsMouse(discreteScroll: Bool) -> Bool { discreteScroll }
+
+    private static let watcher = Watcher()
+
+    /// Puts the two scroll watchers on every window that has none yet (cheap; called on hover).
+    static func watch() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for w in ws.windows where !(w.gestureRecognizers ?? []).contains(where: { $0 is ScrollKindWatcher }) {
+                for discrete in [true, false] {
+                    let r = ScrollKindWatcher(target: nil, action: nil)
+                    r.discrete = discrete
+                    r.allowedScrollTypesMask = discrete ? .discrete : .continuous
+                    r.allowedTouchTypes = []
+                    r.cancelsTouchesInView = false
+                    r.delaysTouchesBegan = false
+                    r.delaysTouchesEnded = false
+                    r.delegate = watcher
+                    w.addGestureRecognizer(r)
+                }
+            }
+        }
+    }
+
+    private final class ScrollKindWatcher: UIPanGestureRecognizer { var discrete = false }
+
+    private final class Watcher: NSObject, UIGestureRecognizerDelegate {
+        /// Note the kind and never begin.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            if let w = g as? ScrollKindWatcher { PointerDevice.isMouse = PointerDevice.kindIsMouse(discreteScroll: w.discrete) }
+            return false
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+private struct KnobSeries500Key: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Inside a 500-series module's face (see `knobs500()`).
+    var knobSeries500: Bool {
+        get { self[KnobSeries500Key.self] }
+        set { self[KnobSeries500Key.self] = newValue }
+    }
+}
+extension View {
+    /// Put on a 500-series face (Tyrone, 2026-11-06): its knobs turn only by click / touch and
+    /// slide up / down; with a mouse left / right too. Changes no drawing.
+    func knobs500() -> some View { environment(\.knobSeries500, true) }
 }

@@ -6,6 +6,16 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06).
 
 
+## 500-series knobs: click-drag up / down; with a mouse left / right too (2026-11-06, Tyrone)
+
+- Tyrone: "make the knobs in the 500 series plugins only react to click and drag up and down with w touchpad and with a mouse it can be up and down and left".
+- **Every knob on a 500-series face** (the Danger Audio modules, Console E's and Red Clip's 500-series panels, in the Efx Rack and in their own windows) now turns only by click (or touch) and slide: up = up, down = down. Settings › Knobs › Knob Drag: Circular no longer applies to them.
+- **With a trackpad or a finger:** up / down only; sideways does nothing.
+- **With a mouse:** up / down, and left / right as well (right = up, left = down).
+- Shift held = fine, as on every knob. No swipe or scroll turning. Only the gesture changed: the faces, art and layout are untouched (`.knobs500()` sets an environment flag and draws nothing).
+- **How it tells a mouse from a trackpad (limit, said plainly):** iPadOS doesn't say which device moves the pointer. A mouse wheel scrolls in steps and a trackpad scrolls smoothly, so the app notes which kind the last scroll was. Until you've scrolled once with the mouse wheel it counts as a trackpad (up / down only). An Apple Magic Mouse scrolls smoothly, so it counts as a trackpad.
+- Code: `UI/KnobTurn.swift` (`sideways` turns, `knobs500()` / `knobSeries500` environment, `PointerDevice` scroll-kind watchers that never begin), `.knobs500()` on the faces in `UI/RackDrawerView.swift`, `UI/PluginWindowView.swift`, `Stock/ConsoleEStock.swift`, `Stock/RedClipStock.swift`. Self-test R KNOB "a 500-series knob turns left / right with a mouse (right = up), never with a trackpad". The KnobTurn maths and its 20 checks compiled and run on Linux with Swift 6.0.3: **20 passed**. Not compiled for iPad here; Codemagic builds from main. Manual check: open a 500-series module, trackpad click-drag a knob up / down (turns) and sideways (nothing); with a mouse, scroll the wheel once anywhere, then drag left / right (turns).
+
 ## Sequencer stack drop flow matched to Logic: headers ask "Create new track with…", the arrangement loads audio (2026-11-06, Tyrone)
 
 - Tyrone: "when i drag and drop a file from the library onto the arrangement it should not open the sequencer, the sequencer is an option in the context menu when you add it to the tracks area, track area and arrangement area are separate areas". Then: "dragging a sound into the tracks area should load the file as an audio file like usual". Then he sent a screen recording of Logic: "this is how it should work".
