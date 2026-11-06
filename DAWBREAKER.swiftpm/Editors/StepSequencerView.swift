@@ -134,6 +134,7 @@ struct StepSequencerView: View {
                 }
             } label: { chip("ROWS", set.rawValue, width: 112) }
             patternsMenu(set: set)
+            kitsMenu()
     }
 
     @ViewBuilder
@@ -185,6 +186,45 @@ struct StepSequencerView: View {
             }
         } label: { chip("PATTERNS", ui.style, width: 104) }
         .disabled(!(set == .breakBoss || set == .gmDrums))
+    }
+
+    /// BreakBoss's KITS: every factory kit, by mode bank and genre tab, plus DRUM MACHINE ERA and the
+    /// kits saved in BreakBoss. Picking one loads it on this track's BreakBoss (loading BreakBoss if needed).
+    private func kitsMenu() -> some View {
+        let bb = session.breakBoss(on: trackID)?.controller
+        let current = bb?.state.kitID
+        return Menu {
+            Text(bb == nil ? "Picking a kit loads BreakBoss on this track" : "BreakBoss kits · the kit picks the mode")
+            ForEach(SoundMode.allCases, id: \.self) { mode in
+                Menu(mode.title) {
+                    ForEach(KitLibrary.genreGroups(for: mode), id: \.genre) { g in
+                        Menu(g.genre) { kitButtons(g.kits, current: current) }
+                    }
+                }
+            }
+            if !KitLibrary.machineEraKits.isEmpty {
+                Menu(KitLibrary.machineEraSection) { kitButtons(KitLibrary.machineEraKits, current: current) }
+            }
+            if let bb, !bb.userKits.isEmpty {
+                Menu("MY KITS") {
+                    ForEach(bb.userKits, id: \.self) { name in
+                        Button { session.selectStepUserKit(name, trackID: trackID) } label: {
+                            if bb.state.userKit == name { MenuCheckedLabel(name) } else { Text(name) }
+                        }
+                    }
+                }
+            }
+        } label: { chip("KIT", session.stepKitName(trackID: trackID), width: 120) }
+        .disabled(session.project.track(trackID)?.supportsInstrument != true)
+    }
+
+    @ViewBuilder
+    private func kitButtons(_ kits: [KitDefinition], current: String?) -> some View {
+        ForEach(kits) { k in
+            Button { session.selectStepKit(k, trackID: trackID) } label: {
+                if k.id == current { MenuCheckedLabel(k.name) } else { Text(k.name) }
+            }
+        }
     }
 
     private func chip(_ title: String, _ value: String, width: CGFloat) -> some View {

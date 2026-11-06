@@ -341,6 +341,41 @@ extension Session {
         writePattern(p, swing: Double(c.value(.bounce)), name: p.name.isEmpty ? "BreakBoss" : p.name, trackID: trackID)
     }
 
+    // MARK: BreakBoss's kits
+
+    /// KIT menu: one of BreakBoss's factory kits on this track, the way BreakBoss's own KITS menu picks it
+    /// (the kit decides the mode). A track without BreakBoss gets it as its instrument first (Undo brings
+    /// the old one back); the rows become BreakBoss's pads so the steps play the kit (Tyrone, Nov 6).
+    func selectStepKit(_ kit: KitDefinition, trackID: UUID) {
+        guard let c = breakBossForKits(trackID) else { return }
+        c.selectKit(kit)
+        stepSeq.rowSets[trackID] = .breakBoss
+        flash("KIT \(kit.name) · \(KitLibrary.mode(of: kit).title)")
+    }
+
+    /// KIT menu, MY KITS: a kit saved in BreakBoss.
+    func selectStepUserKit(_ name: String, trackID: UUID) {
+        guard let c = breakBossForKits(trackID) else { return }
+        c.selectUserKit(name)
+        stepSeq.rowSets[trackID] = .breakBoss
+        flash("KIT \(name.uppercased())")
+    }
+
+    /// The kit on this track's BreakBoss, for the KIT chip ("—" without BreakBoss).
+    func stepKitName(trackID: UUID) -> String {
+        breakBoss(on: trackID)?.controller.state.kitName ?? "—"
+    }
+
+    private func breakBossForKits(_ trackID: UUID) -> KnockController? {
+        if let c = breakBoss(on: trackID)?.controller { return c }
+        guard let t = project.track(trackID), t.supportsInstrument else { flash("KITS NEED A MIDI TRACK"); return nil }
+        let replaced = t.instrument?.source.displayName
+        setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: trackID)
+        guard let c = breakBoss(on: trackID)?.controller else { flash("BREAKBOSS DIDN'T LOAD"); return nil }
+        if let replaced { flash("BREAKBOSS REPLACES \(replaced.uppercased()) · UNDO TO GET IT BACK") }
+        return c
+    }
+
     /// The dice on a row: new steps in the PATTERNS style (BreakBoss's channel randomizer) for a
     /// pad row, a light random part for any other row. One undo step.
     func randomizeStepRow(_ row: StepRow, trackID: UUID, regionID: UUID, grid: StepGrid) {

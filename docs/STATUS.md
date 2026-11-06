@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## KIT menu in the Step Sequencer header (2026-11-06, Tyrone)
+
+- Tyrone: "in the step sequencer please add a drop down menu in the header area with the breakboss kits ... so that i can either change the pattern or the kit just like bk".
+- New KIT chip beside PATTERNS: every BreakBoss factory kit under MODERN / VINTAGE / TEXTURE and their genre tabs, the DRUM MACHINE ERA kits, and MY KITS (kits saved in BreakBoss). The current kit is checked and shown on the chip.
+- Picking a kit loads it on the track's BreakBoss and puts BreakBoss in that kit's mode, like BreakBoss's own KITS menu. On a track without BreakBoss it loads BreakBoss first (Undo brings the old instrument back) and switches the rows to BreakBoss's pads.
+- Self-test: R STEP SEQ checks a kit picked on a plain track loads BreakBoss with that kit, in its mode, on pad rows.
+
 ## Top bar: SOLO / TAP TO CLEAR button removed (2026-11-06, Tyrone)
 
 - Tyrone: "dont need solo button i circled red" (the orange SOLO / TAP TO CLEAR key next to the DSP readout).

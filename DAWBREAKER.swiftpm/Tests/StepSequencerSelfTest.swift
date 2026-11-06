@@ -174,5 +174,13 @@ import Foundation
             s.revertRowSound(kickPadRow, trackID: both.id)
             check(c.rackChannels.first { $0.pad == Pad.kick.rawValue }?.soundID == "kit", "R STEP SEQ: Back to the Kit's Sound must bring the kit's kick back")
         }
+        // KIT menu in the header (Tyrone, Nov 6): every BreakBoss kit; picking one on a plain track loads BreakBoss.
+        if let kit = KitLibrary.browserOrder.first(where: { KitLibrary.mode(of: $0) == .vintage }) ?? KitLibrary.browserOrder.last {
+            s.selectStepKit(kit, trackID: plain.id)
+            let c = s.breakBoss(on: plain.id)?.controller
+            check(c?.state.kitID == kit.id && s.stepRowSet(for: plain.id) == .breakBoss && c?.mode == KitLibrary.mode(of: kit),
+                  "R STEP SEQ: a kit from the KIT menu must load BreakBoss with that kit, in the kit's mode, on BreakBoss pad rows")
+            check(s.stepKitName(trackID: plain.id) == c?.state.kitName, "R STEP SEQ: the KIT chip must show the track's kit")
+        }
     }
 }
