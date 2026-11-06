@@ -26,7 +26,26 @@ struct MusicScale: Identifiable, Equatable {
         MusicScale(id: "minor-pentatonic", name: "Minor Pentatonic", degrees: [0, 3, 5, 7, 10]),
         MusicScale(id: "blues", name: "Blues", degrees: [0, 3, 5, 6, 7, 10]),
         MusicScale(id: "chromatic", name: "Chromatic", degrees: Array(0..<12)),
+        // From CPTP's list (2026-11-06). Added after Chromatic so the KEY MAP / TUNE modules'
+        // saved SCALE positions keep meaning the same scales.
+        MusicScale(id: "whole-tone", name: "Whole Tone", degrees: [0, 2, 4, 6, 8, 10]),
+        MusicScale(id: "diminished", name: "Diminished", degrees: [0, 2, 3, 5, 6, 8, 9, 11]),
+        MusicScale(id: "phrygian-dominant", name: "Phrygian Dominant", degrees: [0, 1, 4, 5, 7, 8, 10]),
+        MusicScale(id: "hungarian-minor", name: "Hungarian Minor", degrees: [0, 2, 3, 6, 7, 8, 11]),
+        MusicScale(id: "japanese", name: "Japanese", degrees: [0, 1, 5, 7, 10]),
     ]
+
+    /// Three letters for the LCD's key readout ("D MIN", "C PHD").
+    var shortName: String {
+        switch id {
+        case "phrygian-dominant": return "PHD"
+        case "melodic-minor": return "MEL"
+        case "harmonic-minor": return "HAR"
+        case "major-pentatonic": return "MJP"
+        case "minor-pentatonic": return "MNP"
+        default: return String(name.prefix(3)).uppercased()
+        }
+    }
 
     static func named(_ id: String) -> MusicScale { all.first { $0.id == id } ?? all[0] }
 
@@ -49,6 +68,24 @@ struct MusicScale: Identifiable, Equatable {
             if up <= 127, mask & (1 << UInt16(up % 12)) != 0 { return up }
         }
         return pitch
+    }
+
+    /// Fit to Scale's rule for one note (Model/ScaleFit.swift; also Scale Lock's live notes and
+    /// the roll's notes): the nearest scale note; exactly between two, 1) the side `taken` says is
+    /// free (not already sounding), 2) the melody's direction from `previous` (up if this note is
+    /// higher), 3) down. Pure and allocation-free, so the audio thread calls it too.
+    @inline(__always) static func fitPitch(_ pitch: Int, mask: UInt16, previous: Int?, taken: (Int) -> Bool) -> Int {
+        guard mask != 0, !inScale(pitch, mask: mask) else { return pitch }
+        var down = pitch, up = pitch
+        while down > 0 && !inScale(down, mask: mask) { down -= 1 }
+        while up < 127 && !inScale(up, mask: mask) { up += 1 }
+        let downOK = inScale(down, mask: mask), upOK = inScale(up, mask: mask)
+        if downOK && (!upOK || pitch - down < up - pitch) { return down }
+        if upOK && (!downOK || up - pitch < pitch - down) { return up }
+        let downTaken = taken(down), upTaken = taken(up)
+        if downTaken != upTaken { return downTaken ? up : down }
+        if let previous, previous != pitch { return pitch > previous ? up : down }
+        return down
     }
 
     @inline(__always) static func inScale(_ pitch: Int, mask: UInt16) -> Bool {
@@ -86,9 +123,12 @@ struct MusicScale: Identifiable, Equatable {
     ///     nearest middle C, D4 the second note, and so on, wrapping into the next octave after
     ///     the last note), and the black keys play nothing.
     ///   • Reject Out: a note outside the scale plays nothing (and so is never recorded).
-    ///   • Otherwise: the note snaps to the nearest note in the scale.
+    ///   • Otherwise: the note moves to the nearest note in the scale by Fit to Scale's rule: a note
+    ///     exactly between two goes to the side not already sounding (`sounding`), then the way
+    ///     the melody moved from `previous` (the last key pressed), then down.
     /// nil = rejected. A mask of 0 (Scale Lock off) passes every note through.
-    @inline(__always) static func liveNote(_ pressed: Int, mask: UInt16, root: Int, mapToWhites: Bool, rejectOut: Bool) -> Int? {
+    @inline(__always) static func liveNote(_ pressed: Int, mask: UInt16, root: Int, mapToWhites: Bool, rejectOut: Bool,
+                                          previous: Int? = nil, sounding: (Int) -> Bool = { _ in false }) -> Int? {
         guard mask != 0 else { return pressed }
         if mapToWhites {
             guard let white = whiteIndex(pitchClass: ((pressed % 12) + 12) % 12) else { return nil }
@@ -102,37 +142,11 @@ struct MusicScale: Identifiable, Equatable {
             return (0...127).contains(pitch) ? pitch : nil
         }
         if inScale(pressed, mask: mask) { return pressed }
-        return rejectOut ? nil : snap(pressed, mask: mask)
+        return rejectOut ? nil : fitPitch(pressed, mask: mask, previous: previous, taken: sounding)
     }
 }
 
 extension MusicScale {
-    /// Scale Lock on the piano roll: every note moves to the nearest pitch in the scale (down
-    /// first on ties, as `snap`). Two notes that land on the same pitch at the same start would
-    /// sound as one doubled note, so they become one: the longer (then louder) is kept, in the
-    /// first one's place. A mask of 0 changes nothing. Pure (Linux self-test: SCALE SNAP).
-    static func snapNotes(_ notes: [MidiNote], mask: UInt16) -> [MidiNote] {
-        guard mask != 0 else { return notes }
-        var out: [MidiNote] = []
-        out.reserveCapacity(notes.count)
-        var slot: [String: Int] = [:]                       // "pitch@start" -> index in out
-        for var n in notes {
-            n.pitch = max(0, min(127, snap(n.pitch, mask: mask)))
-            let key = "\(n.pitch)@\((n.startBeats * 1_000_000).rounded())"
-            if let i = slot[key] {
-                let kept = out[i]
-                if n.lengthBeats > kept.lengthBeats || (n.lengthBeats == kept.lengthBeats && n.velocity > kept.velocity) {
-                    n.id = kept.id
-                    out[i] = n
-                }
-            } else {
-                slot[key] = out.count
-                out.append(n)
-            }
-        }
-        return out
-    }
-
     /// The pitches a move drag puts its notes on (Scale Lock: snapped). Used for the move itself
     /// and for when the move is heard again: it retriggers only when these change.
     static func movedPitches(_ pitches: [Int], by dPitch: Int, mask: UInt16) -> [Int] {

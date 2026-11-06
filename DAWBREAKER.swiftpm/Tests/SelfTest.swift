@@ -438,6 +438,7 @@ enum SelfTest {
         exportRegressions(check)
         scaleLockRegressions(check)
         scaleSnapRegressions(check)
+        scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)
@@ -745,28 +746,73 @@ enum SelfTest {
     /// Play Surface › Scale Lock (Tyrone, 2026-11-05): the key / scale menu, Map to Whites and
     /// Reject Out, on the one path every live note takes (MIDI keyboards, typing keyboard, Play
     /// Surface): MidiTrackPlayer.
+    /// Fit to Scale (ported from CPTP's SelfTest.scaleFit, Tyrone 2026-11-06). Pure; also run on Linux.
+    static func scaleFitRegressions(_ check: (Bool, String) -> Void) {
+        let dMin = MusicScale.named("minor").mask(root: 2)       // D E F G A Bb C
+        func n(_ p: Int, _ beat: Double, vel: Int = 100, len: Double = 0.5) -> MidiNote { MidiNote(pitch: p, startBeats: beat, lengthBeats: len, velocity: vel) }
+        func all(_ ns: [MidiNote]) -> Set<UUID> { Set(ns.map(\.id)) }
+        // A chord C C# F: C# can't go down (C is sounding) so it goes up to D.
+        let chord = [n(60, 0), n(61, 0), n(65, 0)]
+        let c = ScaleFit.fit(chord, targets: all(chord), mask: dMin)
+        check(c.notes.map(\.pitch).sorted() == [60, 62, 65] && c.merged == 0, "R FIT TO SCALE: C# in a chord with C must go up to D (got \(c.notes.map(\.pitch)))")
+        // Melody direction: A → C# rises to D; E → C# falls to C.
+        let rising = [n(57, 0), n(61, 0.5)]
+        check(ScaleFit.fit(rising, targets: all(rising), mask: dMin).notes[1].pitch == 62, "R FIT TO SCALE: a rising C# must go up to D")
+        let falling = [n(64, 0), n(61, 0.5)]
+        check(ScaleFit.fit(falling, targets: all(falling), mask: dMin).notes[1].pitch == 60, "R FIT TO SCALE: a falling C# must go down to C")
+        // No neighbour, no direction: down.
+        let alone = [n(61, 0)]
+        check(ScaleFit.fit(alone, targets: all(alone), mask: dMin).notes[0].pitch == 60, "R FIT TO SCALE: a lone tie must go down")
+        let inKey = [n(62, 0), n(65, 0)]
+        let k = ScaleFit.fit(inKey, targets: all(inKey), mask: dMin)
+        check(k.moved == 0 && k.notes == inKey && ScaleFit.notice(k) == "Everything is already in key", "R FIT TO SCALE: in-key notes must not move, notice says so")
+        // D D# E at one start: D# lands on a taken pitch and merges (higher velocity, later end kept).
+        let doubled = [n(62, 0), n(63, 0, vel: 120, len: 2), n(64, 0, vel: 80)]
+        let d = ScaleFit.fit(doubled, targets: all(doubled), mask: dMin)
+        check(d.notes.count == 2 && d.merged == 1 && d.moved == 1, "R FIT TO SCALE: a note pushed onto an occupied pitch must merge (got \(d.notes.map(\.pitch)))")
+        let e = d.notes.first { $0.pitch == 64 }
+        check(e?.velocity == 120 && e?.lengthBeats == 2, "R FIT TO SCALE: the merged note must keep the higher velocity and the later end")
+        check(ScaleFit.notice(d) == "Moved 1 note into key, merged 1 doubled", "R FIT TO SCALE: notice (got \(ScaleFit.notice(d)))")
+        // Only the targets move; timing and length never change.
+        let mixed = [n(61, 0), n(66, 1, len: 0.75)]
+        let only = ScaleFit.fit(mixed, targets: [mixed[1].id], mask: dMin)
+        check(only.notes[0].pitch == 61 && only.notes[1].pitch != 66 && only.notes[1].startBeats == 1 && only.notes[1].lengthBeats == 0.75,
+              "R FIT TO SCALE: only selected notes move, and only their pitch")
+        // CPTP's extra scales are in the list with distinct LCD names.
+        let shorts = MusicScale.all.map(\.shortName)
+        check(Set(shorts).count == shorts.count && MusicScale.named("diminished").degrees.count == 8,
+              "R FIT TO SCALE: every scale must have its own three-letter name (got \(shorts))")
+    }
+
     /// Scale Lock on the piano roll (Tyrone, 2026-11-06): region notes snap to the scale, and
     /// re-snap when the scale changes. Pure; also run on Linux.
     static func scaleSnapRegressions(_ check: (Bool, String) -> Void) {
         let cMaj = MusicScale.named("major").mask(root: 0)
         let cMin = MusicScale.named("minor").mask(root: 0)
-        let notes = [MidiNote(pitch: 61, startBeats: 0, lengthBeats: 1),     // C# → C
+        func fitAll(_ ns: [MidiNote], _ mask: UInt16) -> [MidiNote] { ScaleFit.fit(ns, targets: Set(ns.map(\.id)), mask: mask).notes }
+        // Scale Lock fits region notes with Fit to Scale's rules ("work as one", Tyrone 2026-11-06).
+        let notes = [MidiNote(pitch: 61, startBeats: 0, lengthBeats: 1),     // C# alone → C (down)
                      MidiNote(pitch: 64, startBeats: 1, lengthBeats: 1),     // E stays
-                     MidiNote(pitch: 66, startBeats: 2, lengthBeats: 1)]     // F# → F (down first)
-        let inC = MusicScale.snapNotes(notes, mask: cMaj)
-        check(inC.map(\.pitch) == [60, 64, 65], "R SCALE SNAP: C# E F# in C major must become C E F (got \(inC.map(\.pitch)))")
-        check(inC.map(\.id) == notes.map(\.id), "R SCALE SNAP: snapped notes must keep their ids (selection survives)")
-        let toMinor = MusicScale.snapNotes(inC, mask: cMin)
-        check(toMinor.map(\.pitch) == [60, 63, 65], "R SCALE SNAP: changing to C minor must re-snap E to Eb (got \(toMinor.map(\.pitch)))")
-        check(toMinor.allSatisfy { MusicScale.inScale($0.pitch, mask: cMin) }, "R SCALE SNAP: every re-snapped note must be in the new scale")
-        check(MusicScale.snapNotes(notes, mask: 0) == notes, "R SCALE SNAP: Scale Lock off must change nothing")
-        // C and C# at the same start would double: they become one note (the longer kept).
+                     MidiNote(pitch: 66, startBeats: 2, lengthBeats: 1)]     // F# after E rises → G
+        let inC = fitAll(notes, cMaj)
+        check(inC.map(\.pitch) == [60, 64, 67], "R SCALE SNAP: C# E F# in C major must become C E G (got \(inC.map(\.pitch)))")
+        check(inC.map(\.id) == notes.map(\.id), "R SCALE SNAP: fitted notes must keep their ids (selection survives)")
+        let toMinor = fitAll(inC, cMin)
+        check(toMinor.allSatisfy { MusicScale.inScale($0.pitch, mask: cMin) } && toMinor[1].pitch != 64,
+              "R SCALE SNAP: changing to C minor must re-fit E into the new scale (got \(toMinor.map(\.pitch)))")
+        check(fitAll(notes, 0) == notes, "R SCALE SNAP: Scale Lock off must change nothing")
+        // A chord C + C#: C# goes up to D (C is sounding), so the chord never doubles.
         let pair = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 61, startBeats: 0, lengthBeats: 2)]
-        let merged = MusicScale.snapNotes(pair, mask: cMaj)
-        check(merged.count == 1 && merged[0].pitch == 60 && merged[0].lengthBeats == 2 && merged[0].id == pair[0].id,
-              "R SCALE SNAP: two notes snapped onto one pitch and start must merge into the longer one")
-        check(MusicScale.snapNotes([MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 61, startBeats: 1, lengthBeats: 1)], mask: cMaj).count == 2,
-              "R SCALE SNAP: the same pitch at different starts must stay two notes")
+        check(fitAll(pair, cMaj).map(\.pitch) == [60, 62], "R SCALE SNAP: C# on top of a sounding C must go up to D")
+        // Live notes (MIDI keyboards, typing, Play Surface) follow the same rule.
+        check(MusicScale.liveNote(61, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false, previous: 57) == 62,
+              "R SCALE SNAP: a live C# played after A (rising) must sound D")
+        check(MusicScale.liveNote(61, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false, previous: 64) == 60,
+              "R SCALE SNAP: a live C# played after E (falling) must sound C")
+        check(MusicScale.liveNote(61, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false, previous: 64, sounding: { $0 == 60 }) == 62,
+              "R SCALE SNAP: a live C# while C is held must sound D, not double the C")
+        check(MusicScale.liveNote(66, mask: cMaj, root: 0, mapToWhites: false, rejectOut: false) == 65,
+              "R SCALE SNAP: a lone live tie must still go down")
         // Moving with Scale Lock: rows outside the scale are skipped, and only a real change retriggers.
         check(MusicScale.movedPitches([60, 64], by: 1, mask: cMaj) == [60, 65], "R SCALE SNAP: a move up one row in C major must land C→C (C# snaps down) and E→F")
         check(MusicScale.movedPitches([60, 64], by: 2, mask: cMaj) == [62, 65], "R SCALE SNAP: a move up two rows must land on D and F (F# snaps down)")

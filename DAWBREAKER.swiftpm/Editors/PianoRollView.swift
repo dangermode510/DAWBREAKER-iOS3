@@ -241,6 +241,9 @@ struct PianoRollView: View {
         Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
             Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))  ⌘Q", systemImage: "square.grid.3x3")
         }
+        Button { session.fitToScale(regionID: region.id, trackID: track.id) } label: {
+            Label("Fit to Scale (\(session.project.key.label))", systemImage: "music.note.list")
+        }
         Button { session.openExpression(regionID: region.id, trackID: track.id) } label: {
             Label("Strum & Expression…  ⌘S", systemImage: "guitars")
         }
@@ -362,7 +365,12 @@ struct PianoRollView: View {
                 .font(.system(size: 13))
             Spacer(minLength: 4)
             altToggle("Scale Lock", icon: key.scaleLock ? "lock.fill" : "lock.open", on: key.scaleLock) { session.setKey(scaleLock: !key.scaleLock) }
-                .accessibilityHint("Snaps live notes to the key and highlights the scale")
+                .accessibilityHint("Snaps notes to the key and highlights the scale")
+            if let region {
+                altIcon("music.note.list", on: false, name: "Fit to Scale") {
+                    session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
+                }
+            }
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                 .accessibilityLabel("Ghost notes")
             altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
@@ -475,6 +483,11 @@ struct PianoRollView: View {
                 ForEach(MusicScale.all) { sc in Button(sc.name) { session.setKey(scaleID: sc.id) } }
             } label: { chip(key.scale.name, width: 130) }
             toggle("SCALE LOCK", on: key.scaleLock, tint: Hardware.accent) { session.setKey(scaleLock: !key.scaleLock) }
+            if let region {
+                toggle("FIT TO SCALE", on: false, tint: Hardware.accent) {
+                    session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
+                }
+            }
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }

@@ -30,10 +30,24 @@ extension Session {
         return project.key.mask
     }
 
+    /// Where a note drawn at `pitch` lands under Scale Lock: Fit to Scale's rule against the notes
+    /// already in the region (a C# drawn on top of a sounding C goes up to D). Unchanged while
+    /// Scale Lock is off.
+    func scaleLockPitch(_ pitch: Int, startBeats: Double, lengthBeats: Double, regionID: UUID, trackID: UUID) -> Int {
+        let mask = scaleLockMask(for: trackID)
+        guard mask != 0 else { return pitch }
+        let others = project.track(trackID)?.region(regionID)?.notes ?? []
+        let end = startBeats + lengthBeats
+        return MusicScale.fitPitch(pitch, mask: mask, previous: nil) { p in
+            others.contains { $0.pitch == p && $0.startBeats < end && $0.endBeats > startBeats }
+        }
+    }
+
     /// Scale Lock (Tyrone, 2026-11-06: "the scale lock button doesnt just do the highlighting it
-    /// should also snap the notes"): when Scale Lock turns on, or the key or scale changes while
-    /// it is on, every note in the project's melodic MIDI regions snaps to the (new) scale, in
-    /// the same undo step as the key change. Called inside every key edit.
+    /// should also snap the notes"; "scale lock and fit to scale need to work as one"): when Scale
+    /// Lock turns on, or the key or scale changes while it is on, every note in the project's
+    /// melodic MIDI regions is fitted to the (new) scale by Fit to Scale (`ScaleFit`), in the
+    /// same undo step as the key change. Called inside every key edit.
     func snapRegionsToKey(_ p: inout Project, from old: MusicalKey) {
         let new = p.key
         guard new.scaleLock else { return }
@@ -41,7 +55,8 @@ extension Session {
         guard !(old.scaleLock && old.mask == mask) else { return }      // nothing about the scale changed
         for t in p.tracks where !p.isSequencerRow(t.id) {      // sequencer rows are pads
             for r in t.regions where r.kind == .midi && !r.notes.isEmpty {
-                let snapped = MusicScale.snapNotes(r.notes, mask: mask)
+                // Fit to Scale's rules (ties: the free side, then the melody, then down; doubles merge).
+                let snapped = ScaleFit.fit(r.notes, targets: Set(r.notes.map(\.id)), mask: mask).notes
                 if snapped != r.notes { p.update(t.id) { $0.update(region: r.id) { $0.notes = snapped } } }
             }
         }
@@ -49,8 +64,7 @@ extension Session {
 
     func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
         var note = note
-        let mask = scaleLockMask(for: trackID)
-        if mask != 0 { note.pitch = MusicScale.snap(note.pitch, mask: mask) }   // drawn notes land in key
+        note.pitch = scaleLockPitch(note.pitch, startBeats: note.startBeats, lengthBeats: note.lengthBeats, regionID: regionID, trackID: trackID)
         edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
         selectedNoteIDs = [note.id]
     }
@@ -182,9 +196,13 @@ extension Session {
 
     func pasteNotes(regionID: UUID, trackID: UUID, atBeat: Double) {
         guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
-        let mask = scaleLockMask(for: trackID), lock = mask != 0
-        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; if lock { n.pitch = MusicScale.snap(n.pitch, mask: mask) }; return n }
-        edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(contentsOf: pasted) } } }
+        let mask = scaleLockMask(for: trackID)
+        let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; return n }
+        edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { r in
+            r.notes.append(contentsOf: pasted)
+            // Scale Lock: pasted notes are fitted to the scale (Fit to Scale's rules) among the region's notes.
+            if mask != 0 { r.notes = ScaleFit.fit(r.notes, targets: Set(pasted.map(\.id)), mask: mask).notes }
+        } } }
         selectedNoteIDs = Set(pasted.map(\.id))
     }
 
@@ -249,6 +267,20 @@ extension Session {
     /// The notes a roll command works on: the selection, or every note when none is selected.
     private func rollTargets(_ r: Region) -> Set<UUID> {
         selectedNoteIDs.isEmpty ? Set(r.notes.map(\.id)) : selectedNoteIDs
+    }
+
+    /// Fit to Scale (ported from CPTP, Tyrone 2026-11-06): the selected notes, or every note in
+    /// the region, that are out of the project's key move to the nearest scale note (`ScaleFit`).
+    /// Works whether Scale Lock is on or off. Pitch only; one undo step; the notice says what moved.
+    func fitToScale(regionID: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(regionID) else { return }
+        let result = ScaleFit.fit(r.notes, targets: rollTargets(r), mask: project.key.mask)
+        if result.notes != r.notes {
+            edit("Fit to Scale") { $0.update(trackID) { $0.update(region: regionID) { $0.notes = result.notes } } }
+            let left = Set(result.notes.map(\.id))
+            selectedNoteIDs = selectedNoteIDs.filter { left.contains($0) }
+        }
+        flash(ScaleFit.notice(result).uppercased())
     }
 
     /// Quantize: note starts to the nearest `step` (song beats, the roll's snap).

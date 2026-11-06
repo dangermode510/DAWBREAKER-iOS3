@@ -179,9 +179,17 @@ final class MidiTrackPlayer {
     /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
     private var liveMap = [Int16](repeating: -1, count: 128)
     private static let rejected: Int16 = -2
+    /// The last live key pressed (-1 = none yet): Scale Lock's tie rule follows the melody's direction.
+    private var lastPressed = -1
     /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
     let audition = AuditionRing()
     private var auditionHeld = [Bool](repeating: false, count: 128)
+
+    /// A live key other than `except` is sounding this pitch (Scale Lock's "taken" side).
+    @inline(__always) private func liveSounding(_ pitch: Int, except: Int) -> Bool {
+        for k in 0..<128 where k != except && Int(liveMap[k]) == pitch { return true }
+        return false
+    }
 
     @inline(__always) private func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
                                         frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
@@ -218,8 +226,13 @@ final class MidiTrackPlayer {
                 if liveMap[pressed] >= 0 {       // retrigger: release the old one first
                     emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[pressed]), 0)
                 }
+                // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
+                // sounding, then the melody's direction from the last key, then down.
+                let previous = lastPressed >= 0 ? lastPressed : nil
+                lastPressed = pressed
                 guard let sounded = MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
-                                                        mapToWhites: mapToWhites, rejectOut: rejectOut) else {
+                                                        mapToWhites: mapToWhites, rejectOut: rejectOut,
+                                                        previous: previous, sounding: { p in liveSounding(p, except: pressed) }) else {
                     liveMap[pressed] = MidiTrackPlayer.rejected
                     continue
                 }

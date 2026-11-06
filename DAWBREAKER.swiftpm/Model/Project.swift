@@ -84,7 +84,7 @@ struct MusicalKey: Codable, Equatable {
     /// Scale Lock › Reject Out: live notes outside the scale are dropped (not played, not
     /// recorded) instead of snapped into the key.
     var rejectOut: Bool = false
-    var label: String { "\(MusicalKey.noteNames[max(0, min(11, root))]) \(scaleID == nil ? (minor ? "MIN" : "MAJ") : String(scale.name.prefix(3)).uppercased())" }
+    var label: String { "\(MusicalKey.noteNames[max(0, min(11, root))]) \(scaleID == nil ? (minor ? "MIN" : "MAJ") : scale.shortName)" }
 }
 
 struct TransportState: Codable, Equatable {

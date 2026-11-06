@@ -60,11 +60,12 @@ struct NoteGrid: View {
 
     /// Puts the picked chord down: one undo step, the new notes selected, the chord heard.
     private func placeStamp(_ spot: (root: Int, beat: Double)) {
-        // Scale Lock: a fixed chord's out-of-key notes snap into the scale like every other note.
-        let notes = MusicScale.snapNotes(session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
-                                             length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
-                                             key: session.project.key, voicing: session.stampVoicing),
-                                         mask: session.scaleLockMask(for: track.id))
+        // Scale Lock: a fixed chord's out-of-key notes are fitted into the scale (Fit to Scale's
+        // rules, so a chord tone never lands on another one) like every other note.
+        let raw = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
+                                           length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
+                                           key: session.project.key, voicing: session.stampVoicing)
+        let notes = ScaleFit.fit(raw, targets: Set(raw.map(\.id)), mask: session.scaleLockMask(for: track.id)).notes
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
         session.selectedNoteIDs = Set(notes.map(\.id))
@@ -316,9 +317,9 @@ struct NoteGrid: View {
                         // Pencil: a new note under the finger; dragging sets its length.
                         let b = snap(beat(forX: g.startLocation.x))
                         var p = pitch(forY: g.startLocation.y)
-                        let lockMask = session.scaleLockMask(for: track.id)
-                        if lockMask != 0 { p = MusicScale.snap(p, mask: lockMask) }
                         guard p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats else { drag = .done; return }
+                        p = session.scaleLockPitch(p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength,
+                                                   regionID: region.id, trackID: track.id)
                         let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
                         session.selectedNoteIDs = [n.id]
