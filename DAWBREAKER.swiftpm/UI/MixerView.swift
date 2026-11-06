@@ -136,19 +136,20 @@ private struct StripBody: View {
                     .paletteScene()
             }
 
-            // Green: MIDI FX (before the instrument). Blue: AUDIO FX (the eight inserts).
+            // Green: MIDI FX (before the instrument), shown in Quick Track. Blue: the Efx Rack,
+            // Audio FX only (the eight inserts).
             if live.kind == .audio || live.kind == .midi {
-                HardwareKey(title: "MIDI FX \(live.midiCount)/\(MidiRack.slotCount)", highlighted: rackOpen && session.rackSection == .midiEffect,
+                HardwareKey(title: "MIDI FX \(live.midiCount)/\(MidiRack.slotCount)", highlighted: session.midiFXShowing(channelID),
                             width: 100, height: 24, tint: Hardware.capGreen) {
-                    session.toggleRack(channelID, section: .midiEffect)
+                    session.toggleMidiFX(channelID)
                 }
-                .accessibilityHint("Opens this track's MIDI effects and instrument")
+                .accessibilityHint("Shows this track's MIDI effects and instrument in Quick Track")
             } else {
                 Spacer().frame(height: 24)
             }
-            HardwareKey(title: "EFX RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen && session.rackSection == .audioEffect,
+            HardwareKey(title: "EFX RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen,
                         width: 100, height: 24, tint: Hardware.capBlue) {
-                session.toggleRack(channelID, section: .audioEffect)
+                session.toggleRack(channelID)
             }
             .accessibilityHint("Opens this track's Efx Rack: eight 500-series bays")
 
@@ -258,7 +259,7 @@ private struct MasterBody: View {
             }
             .padding(.bottom, 10)
             HardwareKey(title: "EFX RACK \(live.rackCount)/\(Rack.slotCount)", highlighted: rackOpen, width: 120, height: 26, tint: Hardware.capBlue) {
-                session.toggleRack(channelID, section: .audioEffect)
+                session.toggleRack(channelID)
             }
             HardwareKnob(
                 value: Binding(get: { monitorLevel }, set: { monitorLevel = $0; session.setMonitorLevel($0) }),

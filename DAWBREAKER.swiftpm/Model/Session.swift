@@ -40,8 +40,6 @@ final class Session: ObservableObject {
     @Published var selectedChannelID: UUID?
     /// The track whose rack drawer is open, or nil when the drawer is closed.
     @Published var openRackChannelID: UUID?
-    /// Which section the drawer shows: green MIDI FX (above the instrument) or blue AUDIO FX.
-    @Published var rackSection: PluginKind = .audioEffect
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
     /// The left side, like Logic for iPad: Library / Browser (Y) or Inspector (I), plus the

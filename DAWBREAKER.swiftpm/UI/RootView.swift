@@ -307,12 +307,10 @@ struct RootView: View {
         return "PLUG-IN"
     }
 
-    /// The docked rack's bar: whose rack, which section, how full.
+    /// The docked rack's bar: whose rack, how full (Audio FX only).
     private func rackTitle(_ id: UUID) -> String {
         guard let t = session.project.track(id) else { return "EFX RACK" }
-        let count = session.rackSection == .midiEffect ? "MIDI FX \(t.midiRack.loadedCount)/\(MidiRack.slotCount)"
-                                                       : "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount)"
-        return "\(count) · \(t.name.uppercased())"
+        return "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount) · \(t.name.uppercased())"
     }
 
     private var editorTitle: String {

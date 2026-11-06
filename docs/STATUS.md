@@ -3,8 +3,18 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only 2026-11-06).
 
+
+## FX rack is Audio FX only (2026-11-06, Tyrone)
+
+- Tyrone: "the fx rack is only for audio fx".
+- **What it held before:** besides its eight Audio FX bays, the FX rack (docked or floating) had a MIDI FX / AUDIO FX switch on tracks that take an instrument. MIDI FX opened green MIDI FX bays in the rack, and the rack could still open the instrument browser.
+- **Now:** the FX rack shows only the track's Audio FX. The MIDI FX / AUDIO FX switch is gone, its browser lists only 500-series Audio FX, and anything else is refused with "… IS NOT AN AUDIO FX — THE FX RACK HOLDS AUDIO FX ONLY". Its title always reads EFX RACK n/8 (docked bar and floating window). Copy / Paste / Reorder in the rack are Audio FX only.
+- **MIDI FX and the instrument** stay where Logic keeps them: Quick Track (Plug-ins window › Track), before the Audio FX. A MIDI FX opens its 500-series face in its own plug-in window from there, as before. Nothing loaded is lost or moved.
+- **MIDI FX key** (Classic mixer strip) and **FX › MIDI FX** (Alternate mixer hold menu) now show the track's MIDI FX in Quick Track instead of the rack. A docked FX rack steps aside so Quick Track shows; a floating one stays open. The Classic key lights while Quick Track shows that track's chain, and tapping it again closes the Plug-ins window.
+- 500-series faces are untouched.
+- Code: `UI/RackDrawerView.swift` (MIDI section, instrument bar and `MidiModuleFace` removed), `Model/Session+Rack.swift` (`openRack(_:)` / `toggleRack(_:)` without a section, `showMidiFX`, `toggleMidiFX`, `midiFXShowing`), `Session.rackSection` removed, `UI/MixerView.swift`, `UI/AltMixer.swift`, `UI/FloatingRackWindow.swift`, `UI/RootView.swift`. Self-test R RACK AUDIO ONLY "the MIDI FX key must show Quick Track's MIDI FX, never the FX rack". Not compiled here (no Swift toolchain in this session); Codemagic builds from main. Manual check: on a MIDI track open EFX RACK (no MIDI FX switch, Audio FX only), then tap MIDI FX on the strip (Quick Track opens on its MIDI FX).
 
 ## 500-series knobs: click-drag up / down; with a mouse left / right too (2026-11-06, Tyrone)
 

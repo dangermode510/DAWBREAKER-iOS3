@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - The floating FX rack (Tyrone, 2026-11-04: "make the efx rack window a resizable
 // floating window that can be moved around")
 //
-// RACK / FX on any strip or header opens the track's Efx Rack (or MIDI FX rack) in this window
+// RACK / FX on any strip or header opens the track's Efx Rack (Audio FX only) in this window
 // over the workspace. Drag the title bar to move it; drag its left, right or bottom edge, or the
 // grip in its lower-right corner, to resize it. It always stays inside the workspace (between
 // the top bar and the bottom bar) and never gets smaller than `minimumSize`. Where it was left
@@ -132,9 +132,7 @@ private struct FloatingRackWindow: View {
 
     private var title: String {
         guard let t = session.project.track(channelID) else { return "FX Rack" }
-        let count = session.rackSection == .midiEffect ? "MIDI FX \(t.midiRack.loadedCount)/\(MidiRack.slotCount)"
-                                                       : "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount)"
-        return "\(count) · \(t.name)"
+        return "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount) · \(t.name)"
     }
 
     private var titleBar: some View {

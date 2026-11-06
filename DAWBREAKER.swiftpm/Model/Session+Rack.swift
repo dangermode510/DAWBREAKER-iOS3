@@ -12,16 +12,17 @@ extension Session {
 
     func rackCount(_ channelID: UUID) -> Int { project.track(channelID)?.rack.loadedCount ?? 0 }
 
-    /// RACK / EFX RACK / MIDI FX: the track's rack docks in the Plug-ins window at the bottom
+    /// RACK / EFX RACK / FX: the track's FX rack docks in the Plug-ins window at the bottom
     /// (Tyrone: no overlays). It sits in that window's place, sized and resized like any dock;
     /// a plug-in window opened from it goes in front, and closing that brings the rack back.
-    func openRack(_ channelID: UUID, section: PluginKind = .audioEffect) {
+    /// The FX rack is for Audio FX only (Tyrone, 2026-11-06): MIDI FX and the instrument are
+    /// in Quick Track (`showMidiFX`).
+    func openRack(_ channelID: UUID) {
         select(channelID)
         if refusePlugins(on: channelID) { return }          // a Folder Stack's main has no rack
         if rackFloating {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
             openRackChannelID = channelID
-            rackSection = section
             rackBank = 0
             rackInFront = true
             pluginWindowFullScreen = false
@@ -30,15 +31,38 @@ extension Session {
         if openRackChannelID == nil { rackOpenedPluginArea = !pluginAreaOpen }
         pluginAreaOpen = true
         openRackChannelID = channelID
-        rackSection = section
         rackBank = 0
         rackInFront = true
         pluginWindowFullScreen = false
     }
 
-    func toggleRack(_ channelID: UUID, section: PluginKind) {
-        if openRackChannelID == channelID && rackSection == section { closeRack() }
-        else { openRack(channelID, section: section) }
+    func toggleRack(_ channelID: UUID) {
+        if openRackChannelID == channelID { closeRack() }
+        else { openRack(channelID) }
+    }
+
+    /// MIDI FX key on a strip: the track's MIDI FX (and its instrument) in Quick Track, the
+    /// Plug-ins window's Track page, never in the FX rack. A docked FX rack steps aside so
+    /// Quick Track shows; a floating one stays where it is.
+    func showMidiFX(_ channelID: UUID) {
+        select(channelID)
+        if refusePlugins(on: channelID) { return }
+        if !rackFloating && openRackChannelID != nil { closeRack() }
+        quickAuxID = nil
+        pluginTab = 0
+        // Plug-in windows in the dock step aside too (they stay loaded): Quick Track shows.
+        if !openPluginWindows.isEmpty { hideAllPluginWindows() }
+        pluginAreaOpen = true
+    }
+
+    /// Tapped again: the Plug-ins window closes.
+    func toggleMidiFX(_ channelID: UUID) {
+        if midiFXShowing(channelID) { pluginAreaOpen = false } else { showMidiFX(channelID) }
+    }
+
+    /// Quick Track is showing this track's chain (its MIDI FX) right now.
+    func midiFXShowing(_ channelID: UUID) -> Bool {
+        pluginAreaOpen && pluginDockContent == .quickTrack && quickAuxID == nil && pluginTab == 0 && selectedChannelID == channelID
     }
 
     func closeRack() {

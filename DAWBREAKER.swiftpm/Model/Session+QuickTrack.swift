@@ -54,7 +54,7 @@ extension Session {
     /// The Efx Rack (500 series) for a channel: docks in the Plug-ins window at the bottom
     /// (no floating window), in Quick Track's place; ✕ brings Quick Track back.
     func openEfxRack(_ channelID: UUID) {
-        openRack(channelID, section: .audioEffect)
+        openRack(channelID)
     }
 
     /// Output › Mastering: the master's MASTER module (glue, width, air, limiter) in its Efx

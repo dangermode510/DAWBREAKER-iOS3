@@ -105,7 +105,7 @@ struct SendsView: View {
                     // Open this aux's rack inside the Mixer, like every other channel.
                     session.select(bus.id)
                     session.mixerPaneOpen = true
-                    session.openRack(bus.id, section: .audioEffect)
+                    session.openRack(bus.id)
                 }
             }
             // What is loaded on the aux, in order.

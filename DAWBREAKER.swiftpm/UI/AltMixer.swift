@@ -271,22 +271,23 @@ private struct AltStrip: View {
         .accessibilityLabel(live.name)
     }
 
-    /// FX: tap opens the Efx Rack; hold picks MIDI FX or Audio FX (tracks that take an instrument).
+    /// FX: tap opens the Efx Rack (Audio FX only); hold picks Audio FX or MIDI FX (tracks that
+    /// take an instrument; MIDI FX show in Quick Track, never in the FX rack).
     @ViewBuilder private var fxKey: some View {
         if track?.canHostPlugins == false {
             Text("No Plug-ins").font(.system(size: 13)).foregroundStyle(paletteWatch.textSecondary).frame(height: 36)
         } else {
             let open = session.openRackChannelID == channelID
             Menu {
-                Button { session.openRack(channelID, section: .audioEffect) } label: { Label("Audio FX (\(live.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
+                Button { session.openRack(channelID) } label: { Label("Audio FX (\(live.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
                 if live.kind == .audio || live.kind == .midi {
-                    Button { session.openRack(channelID, section: .midiEffect) } label: { Label("MIDI FX (\(live.midiCount)/\(MidiRack.slotCount))", systemImage: "arrow.triangle.branch") }
+                    Button { session.showMidiFX(channelID) } label: { Label("MIDI FX (\(live.midiCount)/\(MidiRack.slotCount))", systemImage: "arrow.triangle.branch") }
                 }
             } label: {
                 AltKeyFace(lit: open, width: 96, height: 36) {
                     Text("FX").font(.system(size: 17, weight: .medium))
                 }
-            } primaryAction: { session.toggleRack(channelID, section: .audioEffect) }
+            } primaryAction: { session.toggleRack(channelID) }
             .accessibilityLabel("FX, \(live.rackCount) of 8 effects")
         }
     }
@@ -390,7 +391,7 @@ private struct AltMasterSection: View {
                 .frame(height: 30)
                 .contentShape(Rectangle())
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
-            Button { session.toggleRack(channelID, section: .audioEffect) } label: {
+            Button { session.toggleRack(channelID) } label: {
                 AltKeyFace(lit: session.openRackChannelID == channelID, width: 76, height: 30, corner: 6) {
                     Text("FX \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold))
                 }

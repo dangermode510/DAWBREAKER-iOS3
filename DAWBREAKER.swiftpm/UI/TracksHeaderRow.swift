@@ -129,7 +129,7 @@ struct TrackHeaderRow: View {
 
     /// RACK n/8: opens the track's rack in the Plug-ins dock.
     private var rackKey: some View {
-        Button { session.openRack(track.id, section: .audioEffect) } label: {
+        Button { session.openRack(track.id) } label: {
             VStack(spacing: 2) {
                 Text("RACK").font(.system(size: 10, weight: .bold))
                 Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
@@ -182,7 +182,7 @@ struct TrackHeaderRow: View {
                           color: Hardware.control, size: 28, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                           name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
                 if track.canHostPlugins {
-                    Button { session.openRack(track.id, section: .audioEffect) } label: {
+                    Button { session.openRack(track.id) } label: {
                         AltKeyFace(lit: session.openRackChannelID == track.id, width: 40, height: 30, corner: 6) {
                             Text("FX").font(.system(size: 13, weight: .semibold))
                         }

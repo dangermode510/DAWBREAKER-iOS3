@@ -89,7 +89,7 @@ private struct ConsoleStripBody: View {
                     .frame(maxWidth: .infinity).frame(height: 30)
                     .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel.opacity(0.5)))
             } else {
-                Button { session.toggleRack(channelID, section: .audioEffect) } label: {
+                Button { session.toggleRack(channelID) } label: {
                     VStack(spacing: 0) {
                         Text("RACK /").font(.system(size: 8, weight: .bold))
                         Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
@@ -535,7 +535,7 @@ private struct MasterConsoleBody: View {
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
-            Button { session.toggleRack(channelID, section: .audioEffect) } label: {
+            Button { session.toggleRack(channelID) } label: {
                 Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(maxWidth: .infinity).frame(height: 26)
                     .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))

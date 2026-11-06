@@ -4,15 +4,12 @@ import UIKit
 
 // MARK: - The per-track rack drawer
 //
-// Docks in the Plug-ins window at the bottom (RootView), above the Mixer, for one track. Two sections, like a channel strip
-// read top to bottom:
-//   MIDI FX   (green slots)  — MIDI processors, above the instrument
-//   INSTRUMENT               — one slot, between them (software-instrument tracks only)
-//   AUDIO FX  (blue slots)   — the eight audio inserts, below the instrument
-// The MIDI FX key on a strip opens the drawer on the green section with the instrument bar
-// under it; the AUDIO FX key opens the blue section with the instrument bar above it. Eight
-// slot cards, then the rack cavity showing up to four full-size faces (bank 1-4 / 5-8).
-// Closing the drawer changes nothing in the audio.
+// Docks in the Plug-ins window at the bottom (RootView), above the Mixer, or floats in its own
+// window (UI/FloatingRackWindow.swift), for one track. The FX rack is for Audio FX only
+// (Tyrone, 2026-11-06): its eight bays hold the track's 500-series Audio FX, nothing else. MIDI
+// FX and the instrument live in Quick Track (the Plug-ins window), before the Audio FX; the MIDI
+// FX key on a strip opens them there (Session.showMidiFX). Closing the drawer changes nothing in
+// the audio.
 
 struct RackDrawerView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -20,7 +17,6 @@ struct RackDrawerView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var browserSlot: Int? = nil
-    @State private var browserKind: PluginKind = .audioEffect
     @State private var showBrowser = false
     @State private var selectedSlot: Int? = nil
     @State private var dragFrom: Int? = nil
@@ -35,9 +31,9 @@ struct RackDrawerView: View {
     @State private var wiggle = false
 
     private var track: Track? { session.project.track(channelID) }
-    private var section: PluginKind { session.rackSection }
-    private var isMidi: Bool { section == .midiEffect }
-    private var sectionColor: Color { isMidi ? Hardware.capGreen : Hardware.capBlue }
+    /// Always Audio FX: the rack holds nothing else.
+    private let section: PluginKind = .audioEffect
+    private var sectionColor: Color { Hardware.capBlue }
 
     var body: some View {
         let _ = session.structureVersion
@@ -48,8 +44,7 @@ struct RackDrawerView: View {
             header
             cavity
             HStack {
-                Text(isMidi ? "MIDI FX run before the instrument. Each track keeps its own chain."
-                            : "AUDIO FX run after the instrument or recording. Each track keeps its own chain.")
+                Text("AUDIO FX run after the instrument or recording. Each track keeps its own chain. MIDI FX and the instrument are in Quick Track.")
                     .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                 Spacer()
                 if let m = fullMessage {
@@ -62,7 +57,7 @@ struct RackDrawerView: View {
         .background(Hardware.surround)
         .overlay(alignment: .top) { Rectangle().fill(sectionColor.opacity(0.8)).frame(height: 2) }
         .sheet(isPresented: $showBrowser) {
-            EffectBrowserView(kind: browserKind, series500Only: browserKind == .audioEffect) { source in
+            EffectBrowserView(kind: .audioEffect, series500Only: true) { source in
                 load(source)
                 showBrowser = false
             }
@@ -75,41 +70,32 @@ struct RackDrawerView: View {
             Button("Cancel", role: .cancel) {}
         }
         .onAppear { clock.wake() }
-        .onChange(of: session.rackSection) { _ in selectedSlot = nil; session.rackBank = 0 }
     }
 
+    /// Loads an Audio FX into a bay. Anything that is not an Audio FX (an instrument, a MIDI
+    /// FX) is refused: the FX rack is for Audio FX only.
     private func load(_ source: PluginSource) {
-        let error: Rack.RackError?
-        switch browserKind {
-        case .instrument:
-            session.setInstrument(source, channelID: channelID)
-            error = nil
-        case .midiEffect:
-            error = session.loadMidiEffect(source, channelID: channelID, into: browserSlot)
-        case .audioEffect:
-            error = session.loadEffect(source, channelID: channelID, into: browserSlot)
-        }
+        let error: Rack.RackError? = session.loadEffect(source, channelID: channelID, into: browserSlot)
         if error == .full {
-            fullMessage = "\(browserKind.rawValue) FULL — REPLACE OR REMOVE A MODULE"
+            fullMessage = "AUDIO FX FULL — REPLACE OR REMOVE A MODULE"
         } else if error == .wrongZone {
             fullMessage = "AUV3 EFFECTS GO IN QUICK TRACK › AUDIO FX (B) — THE EFX RACK HOLDS 500-SERIES FACES ONLY"
         } else if error == .unknownEffect {
-            fullMessage = "\(source.displayName.uppercased()) IS NOT A \(browserKind.rawValue)"
+            fullMessage = "\(source.displayName.uppercased()) IS NOT AN AUDIO FX — THE FX RACK HOLDS AUDIO FX ONLY"
         } else {
             fullMessage = nil
-            if let i = browserSlot, browserKind != .instrument { selectedSlot = i; session.rackBank = i / 4 }
+            if let i = browserSlot { selectedSlot = i; session.rackBank = i / 4 }
         }
     }
 
-    private func openBrowser(kind: PluginKind, slot: Int?) {
-        browserKind = kind
+    private func openBrowser(slot: Int?) {
         browserSlot = slot
         showBrowser = true
     }
 
     // MARK: Header
 
-    private var loadedCount: Int { isMidi ? (track?.midiRack.loadedCount ?? 0) : (track?.rack.loadedCount ?? 0) }
+    private var loadedCount: Int { track?.rack.loadedCount ?? 0 }
 
     private var header: some View {
         HStack(spacing: 14) {
@@ -117,17 +103,11 @@ struct RackDrawerView: View {
                 .font(.system(size: 18, weight: .bold, design: .monospaced))
                 .foregroundStyle(Hardware.textPrimary)
                 .kerning(1.5)
-            if track?.supportsInstrument == true {
-                HStack(spacing: 4) {
-                    SquareSwitch(title: "MIDI FX", isOn: isMidi, onColor: Hardware.capGreen, width: 70) { session.rackSection = .midiEffect }
-                    SquareSwitch(title: "AUDIO FX", isOn: !isMidi, onColor: Hardware.capBlue, width: 78) { session.rackSection = .audioEffect }
-                }
-            }
             Spacer()
-            Text("\(loadedCount) / 8 \(isMidi ? "MIDI FX" : "EFFECTS")")
+            Text("\(loadedCount) / 8 EFFECTS")
                 .font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary).kerning(1)
             Spacer()
-            if !isMidi {
+            Group {
                 SquareSwitch(title: "CHAIN BYPASS", isOn: track?.rack.chainBypassed ?? false, onColor: Hardware.capAmber, width: 100) {
                     session.setChainBypass(channelID: channelID, !(track?.rack.chainBypassed ?? false))
                 }
@@ -172,36 +152,6 @@ struct RackDrawerView: View {
         .padding(.horizontal, 14)
     }
 
-    // MARK: Instrument bar
-
-    private var instrumentBar: some View {
-        let inst = track?.instrument
-        let unit = inst.flatMap { session.engine.unit(for: $0.instanceID) }
-        return HStack(spacing: 12) {
-            EngravedLabel(text: "INSTRUMENT", size: 9, color: Hardware.amberInk)
-            if let inst {
-                Text(inst.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
-                EngravedLabel(text: inst.source.companyName.uppercased(), size: 8, color: Hardware.textSecondary)
-                if inst.source.isExternal { PluginStateBadge(unit: unit) } else { EngravedLabel(text: "BUILT IN", size: 8, color: Hardware.ledGreen) }
-                InstrumentLamp(meter: clock.meter(module: inst.instanceID))
-                Spacer()
-                if inst.source.isExternal || inst.source.internalTypeID.flatMap({ StockCatalog.descriptor(for: $0) }) != nil {
-                    HardwareKey(title: "OPEN UI", icon: "macwindow", height: 24) { session.openPluginWindow(inst.instanceID) }
-                }
-                HardwareKey(title: "REPLACE", height: 24) { openBrowser(kind: .instrument, slot: nil) }
-                HardwareKey(title: "REMOVE", icon: "trash", height: 24) { session.setInstrument(nil, channelID: channelID) }
-            } else {
-                Text("No instrument. MIDI tracks sound through the instrument loaded here; audio tracks usually leave it empty.")
-                    .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-                Spacer()
-                HardwareKey(title: "ADD INSTRUMENT", icon: "plus", height: 24) { openBrowser(kind: .instrument, slot: nil) }
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(PanelBackground(fill: Hardware.panel).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.capAmber.opacity(0.35))))
-        .padding(.horizontal, 12)
-    }
-
     // MARK: Slot overview
 
     private var slotRow: some View {
@@ -234,7 +184,7 @@ struct RackDrawerView: View {
         }
     }
 
-    /// What one slot holds, in either section, flattened for the cards.
+    /// What one slot holds, flattened for the cards.
     private struct SlotSummary {
         let instanceID: UUID
         let name: String
@@ -246,10 +196,6 @@ struct RackDrawerView: View {
 
     private func summary(_ i: Int) -> SlotSummary? {
         guard let t = track else { return nil }
-        if isMidi {
-            guard t.midiRack.slots.indices.contains(i), let s = t.midiRack.slots[i] else { return nil }
-            return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal)
-        }
         guard t.rack.slots.indices.contains(i), let s = t.rack.slots[i] else { return nil }
         return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal, isStock: s.isStock)
     }
@@ -264,7 +210,7 @@ struct RackDrawerView: View {
                 Spacer()
                 if let slot, slot.bypassed {
                     EngravedLabel(text: "BYP", size: 7, color: Hardware.amberInk)
-                } else if let slot, !isMidi, session.engine.lowLatencyBypassed.contains(slot.instanceID) {
+                } else if let slot, session.engine.lowLatencyBypassed.contains(slot.instanceID) {
                     // Low Latency Mode (Model/InputMonitoring.swift): out while the track monitors.
                     EngravedLabel(text: "LOW LATENCY BYP", size: 7, color: Hardware.amberInk)
                         .accessibilityLabel("Bypassed by Low Latency Mode while monitoring")
@@ -300,7 +246,7 @@ struct RackDrawerView: View {
                 // it, as tapping a plug-in does in Logic.
                 if slot.isExternal || slot.isStock { session.openPluginWindow(slot.instanceID) }
             } else {
-                openBrowser(kind: section, slot: i)
+                openBrowser(slot: i)
             }
         }
         // Hold a loaded card to start reordering; then drag any card straight away.
@@ -312,7 +258,7 @@ struct RackDrawerView: View {
         .highPriorityGesture(reorderDrag(from: i), including: reordering && slot != nil ? .all : .subviews)
         .overlay(alignment: .topTrailing) {
             // Empty bays show ⋯ too while a plug-in of this kind is copied (Paste).
-            if (slot != nil || session.canPaste(isMidi ? .midiEffect : .audioEffect)) && !reordering {
+            if (slot != nil || session.canPaste(.audioEffect)) && !reordering {
                 Menu { slotMenu(i, slot) } label: {
                     Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 30, height: 24)
                 }
@@ -324,34 +270,25 @@ struct RackDrawerView: View {
     @ViewBuilder private func slotMenu(_ i: Int, _ slot: SlotSummary?) -> some View {
         Group {
             if let slot {
-                Button("Copy") {
-                    if isMidi { session.copyMidiEffect(channelID: channelID, at: i) }
-                    else { session.copyAudioEffect(channelID: channelID, at: i) }
-                }
+                Button("Copy") { session.copyAudioEffect(channelID: channelID, at: i) }
                 pasteButton(i)
-                Button("Replace…") { openBrowser(kind: section, slot: i) }
+                Button("Replace…") { openBrowser(slot: i) }
                 if i > 0 { Button("Move left") { move(from: i, to: neighbour(of: i, step: -1) ?? i - 1) } }
                 if i < Rack.slotCount - 1 { Button("Move right") { move(from: i, to: neighbour(of: i, step: 1) ?? i + 1) } }
-                Button(slot.bypassed ? "Enable" : "Bypass") {
-                    if isMidi { session.setMidiBypass(channelID: channelID, at: i, !slot.bypassed) }
-                    else { session.setBypass(channelID: channelID, at: i, !slot.bypassed) }
-                }
+                Button(slot.bypassed ? "Enable" : "Bypass") { session.setBypass(channelID: channelID, at: i, !slot.bypassed) }
                 if slot.isExternal || slot.isStock {
                     Button("Open plug-in window") { session.openPluginWindow(slot.instanceID) }
                 }
-                if !isMidi {
+                Group {
                     Button("Reset to defaults") { session.resetModule(instance: slot.instanceID) }
                     Button("A/B compare") { session.toggleAB(instance: slot.instanceID) }
                     Divider()
                     Button("Commit through this effect") {}.disabled(true)   // Milestone 4 (docs/STATUS.md)
                 }
                 Divider()
-                Button("Remove", role: .destructive) {
-                    if isMidi { session.removeMidiEffect(channelID: channelID, at: i) }
-                    else { session.removeEffect(channelID: channelID, at: i) }
-                }
+                Button("Remove", role: .destructive) { session.removeEffect(channelID: channelID, at: i) }
             } else {
-                Button("Add…") { openBrowser(kind: section, slot: i) }
+                Button("Add…") { openBrowser(slot: i) }
                 pasteButton(i)
             }
             Divider()
@@ -359,12 +296,11 @@ struct RackDrawerView: View {
         }
     }
 
-    /// Paste a copied plug-in here: MIDI FX only into MIDI FX, Audio FX only into Audio FX.
+    /// Paste a copied Audio FX here (a copied MIDI FX never pastes into the FX rack).
     @ViewBuilder private func pasteButton(_ i: Int) -> some View {
-        let kind: PluginKind = isMidi ? .midiEffect : .audioEffect
+        let kind: PluginKind = .audioEffect
         Button(session.canPaste(kind) ? "Paste \(session.fxClipboard?.displayName ?? "")" : "Paste") {
-            if isMidi { _ = session.pasteMidiEffect(channelID: channelID, at: i) }
-            else { _ = session.pasteAudioEffect(channelID: channelID, at: i) }
+            _ = session.pasteAudioEffect(channelID: channelID, at: i)
         }
         .disabled(!session.canPaste(kind))
     }
@@ -411,8 +347,7 @@ struct RackDrawerView: View {
     /// One move, from the drag, the ◀ ▶ keys over each face, or the card menu.
     private func move(from f: Int, to t: Int) {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
-        if isMidi { session.moveMidiEffect(channelID: channelID, from: f, to: t) }
-        else { session.moveEffect(channelID: channelID, from: f, to: t) }
+        session.moveEffect(channelID: channelID, from: f, to: t)
         selectedSlot = t
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
@@ -420,7 +355,7 @@ struct RackDrawerView: View {
     /// ⌥-drag: a copy of the plug-in (its settings and state) lands on slot `t`; the original stays.
     private func copy(from f: Int, to t: Int) {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
-        session.copyEffectSlot(channelID: channelID, from: f, to: t, midi: isMidi)
+        session.copyEffectSlot(channelID: channelID, from: f, to: t, midi: false)
         selectedSlot = t
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
@@ -531,12 +466,6 @@ struct RackDrawerView: View {
     static let emptySlotWidth: CGFloat = 120
 
     private func faceWidth(at index: Int, height h: CGFloat) -> CGFloat {
-        if isMidi {
-            guard summary(index) != nil else { return Self.emptySlotWidth }
-            if let t = track, t.midiRack.slots.indices.contains(index), let m = t.midiRack.slots[index], let id = m.source.internalTypeID,
-               let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
-            return 380
-        }
         guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return Self.emptySlotWidth }
         switch slot.source {
         case .internalModule(let id):
@@ -554,20 +483,11 @@ struct RackDrawerView: View {
 
     @ViewBuilder
     private func face(at index: Int) -> some View {
-        if isMidi {
-            if let t = track, t.midiRack.slots.indices.contains(index), let m = t.midiRack.slots[index] {
-                MidiModuleFace(channelID: channelID, slotIndex: index, slot: m, isSelected: selectedSlot == index)
-                    .onTapGesture { selectedSlot = index }
-            } else {
-                EmptyBay(number: index + 1, color: sectionColor) { openBrowser(kind: .midiEffect, slot: index) }
-            }
+        if let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] {
+            ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index)
+                .onTapGesture { selectedSlot = index }
         } else {
-            if let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] {
-                ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index)
-                    .onTapGesture { selectedSlot = index }
-            } else {
-                EmptyBay(number: index + 1, color: sectionColor) { openBrowser(kind: .audioEffect, slot: index) }
-            }
+            EmptyBay(number: index + 1, color: sectionColor) { openBrowser(slot: index) }
         }
     }
 
@@ -725,59 +645,6 @@ private struct ModuleFrame<Content: View>: View {
         .background(
             PanelBackground(fill: Hardware.Face.strip)
                 .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.capBlue.opacity(0.8) : .clear, lineWidth: 1.5))
-        )
-        .opacity(slot.bypassed ? 0.75 : 1)
-        // The whole module card is the plug-in's unit: dark in every Alternate tone.
-        .pluginFace()
-    }
-}
-
-// MARK: - A MIDI FX face (green)
-
-struct MidiModuleFace: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let channelID: UUID
-    let slotIndex: Int
-    let slot: MidiSlot
-    let isSelected: Bool
-    @EnvironmentObject var session: Session
-
-    @Environment(\.rackFaceHeight) private var rackFaceHeight
-
-    var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 6) {
-                Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(Hardware.capGreen)
-                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.Face.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Spacer()
-                SquareSwitch(title: "IN", isOn: !slot.bypassed, onColor: Hardware.capGreen, width: 28, height: 18) {
-                    session.setMidiBypass(channelID: channelID, at: slotIndex, !slot.bypassed)
-                }
-                Menu {
-                    Button("Remove", role: .destructive) { session.removeMidiEffect(channelID: channelID, at: slotIndex) }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary)
-                        .frame(width: 22, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
-                }
-            }
-            if let component = slot.source.auv3Component {
-                AUv3Face(instanceID: slot.instanceID, component: component, kind: .midiEffect)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let d = slot.midiDescriptor {
-                ModuleFace500(instanceID: slot.instanceID, midi: d, approvedHeight: rackFaceHeight).knobs500()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                Text("NO FACE FOR THIS MIDI FX").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            PanelBackground(fill: Hardware.Face.strip)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.capGreen.opacity(0.8) : .clear, lineWidth: 1.5))
         )
         .opacity(slot.bypassed ? 0.75 : 1)
         // The whole module card is the plug-in's unit: dark in every Alternate tone.

@@ -2095,7 +2095,7 @@ enum SelfTest {
                     let hadArea = s.pluginAreaOpen, hadWindows = s.openPluginWindows
                     s.pluginAreaOpen = false
                     s.openPluginWindows = []
-                    s.openRack(tid, section: .audioEffect)
+                    s.openRack(tid)
                     check(s.pluginAreaOpen && s.pluginDockContent == .rack(tid) && s.hasDragBar(.plugins) && !s.isSlim(.plugins),
                           "R RACK DOCK: RACK must dock the track's rack in the Plug-ins window, resizable like any window")
                     check(s.dockHeight(.plugins) == s.rackDockHeight, "R RACK DOCK: the docked rack must use its own height")
@@ -2116,22 +2116,22 @@ enum SelfTest {
                     check(s.openRackChannelID == nil && !s.pluginAreaOpen, "R RACK DOCK: ✕ must close the rack and the Plug-ins window it opened")
                     // Opened over Quick Track, ✕ brings Quick Track back; hiding the window hides the rack.
                     s.pluginAreaOpen = true
-                    s.openRack(tid, section: .audioEffect)
+                    s.openRack(tid)
                     s.closeRack()
                     check(s.pluginAreaOpen && s.pluginDockContent == .quickTrack, "R RACK DOCK: ✕ over Quick Track must bring Quick Track back")
-                    s.openRack(tid, section: .audioEffect)
+                    s.openRack(tid)
                     s.pluginAreaOpen = false
                     check(s.openRackChannelID == nil, "R RACK DOCK: hiding the Plug-ins window must close the rack in it")
                     // The floating rack window (Tyrone, 2026-11-04): opens over the workspace and leaves
                     // the docks alone; Dock puts it in the Plug-ins window, Float lifts it out again.
                     s.pluginAreaOpen = false
                     s.rackFloating = true
-                    s.openRack(tid, section: .audioEffect)
+                    s.openRack(tid)
                     check(s.floatingRackID == tid && !s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
                           "R RACK FLOAT: RACK must open the floating window without opening the Plug-ins window")
                     s.closeRack()
                     check(s.floatingRackID == nil && s.openRackChannelID == nil && !s.pluginAreaOpen, "R RACK FLOAT: ✕ must close the floating rack")
-                    s.openRack(tid, section: .audioEffect)
+                    s.openRack(tid)
                     s.setRackFloating(false)
                     check(!s.rackFloating && s.floatingRackID == nil && s.pluginAreaOpen && s.pluginDockContent == .rack(tid),
                           "R RACK FLOAT: Dock must put the open rack in the Plug-ins window")
@@ -2139,6 +2139,18 @@ enum SelfTest {
                     check(s.rackFloating && s.floatingRackID == tid && !s.pluginAreaOpen,
                           "R RACK FLOAT: Float must lift the rack out and close the Plug-ins window it opened")
                     s.closeRack()
+                    // The FX rack is for Audio FX only (Tyrone, 2026-11-06): MIDI FX show in Quick
+                    // Track, and opening them never opens the FX rack.
+                    s.rackFloating = false
+                    s.pluginAreaOpen = false
+                    s.openRack(tid)
+                    s.showMidiFX(tid)
+                    check(s.openRackChannelID == nil && s.pluginAreaOpen && s.pluginDockContent == .quickTrack
+                          && s.pluginTab == 0 && s.midiFXShowing(tid),
+                          "R RACK AUDIO ONLY: the MIDI FX key must show Quick Track's MIDI FX, never the FX rack")
+                    s.toggleMidiFX(tid)
+                    check(!s.pluginAreaOpen && s.openRackChannelID == nil, "R RACK AUDIO ONLY: MIDI FX again must close the Plug-ins window")
+                    s.rackFloating = true
                     let ws = CGSize(width: 1180, height: 700)
                     let df = FloatingRackGeometry.defaultFrame(in: ws)
                     check(CGRect(origin: .zero, size: ws).contains(df) && df.width >= FloatingRackGeometry.minimumSize.width,
