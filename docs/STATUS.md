@@ -6,6 +6,15 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
 
+## BreakBoss removed completely: its AUv3 and old picks hidden too (2026-11-06, Tyrone)
+
+- Tyrone: "remember i asked to remove breaking completely". The built-in BreakBoss and all its code and sounds were already deleted (be65819). Two ways it could still show up are now closed as well.
+- **The BreakBoss AUv3 is never listed.** If the separate BreakBoss app is installed on the iPad, its Audio Unit used to appear among the Danger Audio stock instruments, the AUv3 lists and Quick Track. `PluginRegistry.isBreakBoss` now drops it from every plug-in list the scan builds.
+- **Old picks are dropped.** A BreakBoss saved in Quick Track's recent plug-ins (built-in or AUv3) is removed when the app starts. An old project with the BreakBoss AUv3 in an Instrument, MIDI FX or Audio FX slot opens with that slot empty (no MISSING box), and its regions stay, as for the built-in BreakBoss.
+- The last comment mentions are gone. "BreakBoss" is left only in the code that removes it (the open-project rule, the list filter) and its self-tests.
+- Self-test R BREAKBOSS REMOVED: two more checks (the AUv3 is recognised and only it, and an old project's BreakBoss AUv3 instrument is dropped on open).
+- Checks here: the changed files parse (Swift 6.0.3 on Linux). The app is not compiled here; Codemagic builds from main.
+
 ## Projects page (Alternate) back to the mockup's charcoal look, list fixed, bottom bar (2026-11-06, Tyrone)
 
 - Tyrone, on the TestFlight build: "this looks nothing like it did before... what happened?" and "this is how it looked when we first applied the Alternate theme" (the tape-deck mockup).

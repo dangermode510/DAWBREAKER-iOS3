@@ -257,6 +257,14 @@ final class ProjectStore {
             if let typeID = t.instrument?.source.internalTypeID, StockCatalog.descriptor(for: typeID) == nil {
                 t.instrument = nil
             }
+            // BreakBoss's AUv3 (the separate app) is never loaded either: the slot comes back empty.
+            if let c = t.instrument?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.instrument = nil }
+            for i in t.midiRack.slots.indices {
+                if let c = t.midiRack.slots[i]?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.midiRack.slots[i] = nil }
+            }
+            for i in t.rack.slots.indices {
+                if let c = t.rack.slots[i]?.source.auv3Component, PluginRegistry.isBreakBoss(c) { t.rack.slots[i] = nil }
+            }
             if t.midiRack.slots.count != MidiRack.slotCount {
                 var slots = Array(t.midiRack.slots.prefix(MidiRack.slotCount))
                 while slots.count < MidiRack.slotCount { slots.append(nil) }

@@ -298,6 +298,13 @@ enum SelfTest {
             check(back.tracks[0].midiRack.slots[0] == nil, "R BREAKBOSS REMOVED: an old project's STEP SEQUENCER MIDI FX must be dropped on open")
             check(back.tracks[0].regions.count == 1 && back.tracks[0].regions[0].notes.count == 1, "R BREAKBOSS REMOVED: the old track's MIDI regions and notes must stay")
         } else { check(false, "R BREAKBOSS REMOVED: an old BreakBoss project must open") }
+        let bbAU = AUv3Component(type: 0x61756d75, subType: 0x6262_6f73, manufacturer: 0x54646772, name: "BreakBoss", manufacturerName: "Danger Audio")
+        let otherAU = AUv3Component(type: 0x61756d75, subType: 0x6d733236, manufacturer: 0x54646772, name: "MS26", manufacturerName: "Danger Audio")
+        check(PluginRegistry.isBreakBoss(bbAU) && !PluginRegistry.isBreakBoss(otherAU), "R BREAKBOSS REMOVED: the BreakBoss AUv3 must be hidden from every plug-in list, and only it")
+        var oldAU = Project.new(name: "OldBreakBossAU")
+        oldAU.tracks = [Track(name: "BB AU", kind: .midi)]
+        oldAU.tracks[0].instrument = InstrumentSlot(source: .auv3(bbAU))
+        check((try? ProjectStore.migrate(oldAU))?.tracks[0].instrument == nil, "R BREAKBOSS REMOVED: an old project's BreakBoss AUv3 instrument must be dropped on open")
 
         // Parameter map
         let spec = ParameterSpec(id: "t.hz", label: "HZ", minimum: 20, maximum: 20000, defaultValue: 1000, unit: .hertz, taper: .logarithmic)

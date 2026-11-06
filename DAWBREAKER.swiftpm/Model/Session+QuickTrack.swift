@@ -28,7 +28,13 @@ extension Session {
         guard let data = UserDefaults.standard.data(forKey: recentsKey),
               let store = try? JSONDecoder().decode([String: [PluginSource]].self, from: data) else { return [:] }
         var out: [PluginKind: [PluginSource]] = [:]
-        for (k, v) in store { if let kind = PluginKind(rawValue: k) { out[kind] = v } }
+        // BreakBoss is removed entirely (2026-11-06): a recent pick of it (built-in or its AUv3) is dropped.
+        func isBreakBoss(_ s: PluginSource) -> Bool {
+            if s.internalTypeID == "danger.breakboss" { return true }
+            if let c = s.auv3Component { return PluginRegistry.isBreakBoss(c) }
+            return false
+        }
+        for (k, v) in store { if let kind = PluginKind(rawValue: k) { out[kind] = v.filter { !isBreakBoss($0) } } }
         return out
     }
 

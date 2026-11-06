@@ -26,7 +26,7 @@ import UIKit
 //     it switches"). Up is always up, on touch, trackpad and mouse. While a knob turns, the
 //     scroll view holding it keeps still (KnobTurnActivity, UI/KnobScrollGuard.swift).
 //
-// This file has no DAWBREAKER dependencies, so the stock apps (BreakBoss, MS26, Red Clip,
+// This file has no DAWBREAKER dependencies, so the stock apps (MS26, Red Clip,
 // Console E) carry the same file in their own repos; see docs/STATUS.md.
 
 /// The maths of one turn: feed it finger positions, it gives back the knob's 0…1 value.
