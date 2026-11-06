@@ -111,9 +111,6 @@ final class Session: ObservableObject {
     /// Tracks whose editor (E) shows DAWBREAKER's Step Sequencer (steps are the region's notes,
     /// any instrument) instead of the Piano Roll.
     @Published var stepSequencerTracks: Set<UUID> = []
-    /// BreakBoss tracks whose editor (E) shows BreakBoss's own sequencer (its Face 2). Both
-    /// sequencers work side by side (Tyrone, 2026-11-05); a track shows one editor at a time.
-    @Published var breakBossFaceTracks: Set<UUID> = []
     /// The Step Sequencer's view choices (rows, step size, lane, tool), per track; its notes live
     /// in the regions (Model/StepSequencer.swift, Model/StepSequencerSession.swift).
     let stepSeq = StepSequencerUIState()

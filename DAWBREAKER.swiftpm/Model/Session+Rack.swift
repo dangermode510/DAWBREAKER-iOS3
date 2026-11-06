@@ -262,8 +262,8 @@ extension Session {
                 if let source { t.instrument = InstrumentSlot(source: source) } else { t.instrument = nil }
             }
         }
-        // Loading BreakBoss opens its own sequencer (Face 2) on its track.
-        if source?.internalTypeID == BreakBossStock.descriptor.typeID, project.track(channelID)?.instrument != nil { openBreakBossSequencer(channelID) }
+        // Loading BreakBoss opens the Step Sequencer on its track (its rows are BreakBoss's pads).
+        if source?.internalTypeID == BreakBossStock.descriptor.typeID, project.track(channelID)?.instrument != nil { openStepSequencer(channelID) }
     }
 
     /// The Step Sequencer on a track: its MIDI FX (once) and, on an empty instrument slot, BreakBoss.

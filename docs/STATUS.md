@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## The Step Sequencer is the editor's only sequencer again (2026-11-06, Tyrone)
+
+- Tyrone: "i just want the sequencer we had right before face2 was made the sequencer", "i want that with the scrolling and the drag n drop features".
+- The Editor pane's tabs are Piano Roll · Step Sequencer. The BreakBoss (Face 2) tab is gone; loading BreakBoss on a track now opens the Step Sequencer, whose rows are BreakBoss's pads and whose BB PATTERN bar plays BreakBoss's kits' patterns.
+- Kept on the Step Sequencer: two-finger / trackpad horizontal scrolling, Library and Files drops on each row's sound name, and the row menu's Import from Files… / Back to the Kit's Sound.
+- Self-test: R STEP SEQ checks the two tabs and that loading BreakBoss opens the Step Sequencer.
+
 ## BreakBoss's sequencer back to how it was before 0bb128c (2026-11-06, Tyrone)
 
 - Tyrone: "i actually like the sequencer how it was before", then picked "Before the last fix".

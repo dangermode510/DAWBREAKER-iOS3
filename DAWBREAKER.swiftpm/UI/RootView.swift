@@ -301,7 +301,6 @@ struct RootView: View {
         if t.kind == .audio { return "AUDIO EDITOR" }
         switch session.editorPage(for: id) {
         case .stepSequencer: return "STEP SEQUENCER"
-        case .breakBoss: return "BREAKBOSS SEQUENCER"
         case .pianoRoll: return "MIDI WINDOW · PIANO ROLL"
         }
     }

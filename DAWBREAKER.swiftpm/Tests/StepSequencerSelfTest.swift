@@ -134,23 +134,22 @@ import Foundation
         check(count == 2 && outBuf[0].b1 == 36 && outBuf[0].b2 == 100 && outBuf[0].sampleOffset == 12 && outBuf[1].b0 == 0x80,
               "R STEP SEQ: the STEP SEQUENCER MIDI FX must pass the clip's notes to the instrument unchanged")
 
-        // Both sequencers side by side (Tyrone, Nov 5): three editor tabs, one shown at a time.
+        // Two editor tabs only (Tyrone, Nov 6): Piano Roll and the Step Sequencer. BreakBoss's Face 2 is not a tab.
+        check(Session.MidiEditorPage.allCases == [.pianoRoll, .stepSequencer], "R STEP SEQ: the editor must offer Piano Roll and Step Sequencer only")
         let both = Track(name: "Both", kind: .midi)
         s.edit("SS both") { $0.tracks.append(both) }
         s.showEditorPage(.stepSequencer, trackID: both.id)
         check(s.editorPage(for: both.id) == .stepSequencer && s.project.track(both.id)?.instrument == nil,
               "R STEP SEQ: the Step Sequencer tab must open on any track without changing its instrument")
-        s.showEditorPage(.breakBoss, trackID: both.id)
-        check(s.project.track(both.id)?.instrument?.source.internalTypeID == BreakBossStock.descriptor.typeID
-              && s.editorPage(for: both.id) == .breakBoss && !s.stepSequencerTracks.contains(both.id),
-              "R STEP SEQ: the BreakBoss tab must load BreakBoss and show its own sequencer")
-        s.showEditorPage(.stepSequencer, trackID: both.id)
-        check(s.editorPage(for: both.id) == .stepSequencer && s.project.track(both.id)?.instrument?.source.internalTypeID == BreakBossStock.descriptor.typeID,
-              "R STEP SEQ: back to the Step Sequencer keeps BreakBoss as the instrument (its rows are BreakBoss's pads)")
         s.showEditorPage(.pianoRoll, trackID: both.id)
-        check(s.editorPage(for: both.id) == .pianoRoll, "R STEP SEQ: the Piano Roll tab must close both sequencers")
+        s.setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: both.id)
+        check(s.project.track(both.id)?.instrument?.source.internalTypeID == BreakBossStock.descriptor.typeID
+              && s.editorPage(for: both.id) == .stepSequencer,
+              "R STEP SEQ: loading BreakBoss must open the Step Sequencer (its rows are BreakBoss's pads)")
+        s.showEditorPage(.pianoRoll, trackID: both.id)
+        check(s.editorPage(for: both.id) == .pianoRoll, "R STEP SEQ: the Piano Roll tab must close the Step Sequencer")
 
-        // A Library sound dropped on a row header (or a Face 2 track header) becomes a sound of its own.
+        // A Library sound dropped on a row header becomes a sound of its own.
         let wav = folder.appendingPathComponent("Snare Crack.wav")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: wav.path, contents: Data(repeating: 0, count: 64))
