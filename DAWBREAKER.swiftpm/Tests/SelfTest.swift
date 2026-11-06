@@ -1140,9 +1140,11 @@ enum SelfTest {
               "R STAMP: Scale Lock must move the stamp's root into the key")
         check(StampChord(name: "Two octaves", intervals: [0, 12, 24]).pitches(root: 110, key: cMaj, voicing: .close) == [110, 122],
               "R STAMP: notes past 127 must be left out")
-        let stamped = StampChord.major.notes(root: 60, start: 2, length: StampChord.length(snap: 0.25), velocity: 90, key: cMaj, voicing: .close)
-        check(stamped.count == 3 && stamped.allSatisfy { $0.startBeats == 2 && $0.lengthBeats == 1 && $0.velocity == 90 },
-              "R STAMP: a stamp's notes must start together on the snap, at least a beat long, at the roll's velocity")
+        let stamped = StampChord.major.notes(root: 60, start: 2, length: StampChord.length(snap: 0.25, beatsPerBar: 4), velocity: 90, key: cMaj, voicing: .close)
+        check(stamped.count == 3 && stamped.allSatisfy { $0.startBeats == 2 && $0.lengthBeats == 4 && $0.velocity == 90 },
+              "R STAMP: a stamp's notes must start together on the snap, at least a bar long, at the roll's velocity")
+        check(StampChord.length(snap: 0.25, beatsPerBar: 3) == 3 && StampChord.length(snap: 8, beatsPerBar: 4) == 8,
+              "R STAMP: a stamp must last at least one bar of the time signature (3/4 → 3 beats); a longer snap keeps its length")
         let toolBefore = s.rollTool, cmdBefore = s.rollCmdTool
         s.pickStampChord(StampChord.groups[1].chords[2])
         check(s.stampChord.name == "Dominant 7th" && s.rollTool == .stamp && s.activeTool(.pianoRoll) == .stamp,

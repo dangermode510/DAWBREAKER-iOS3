@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Piano roll: Stamp Chord chords are at least one bar long (2026-11-06, Tyrone)
+
+- Tyrone: "the stamp tool chords need to be atleast 1 bar long".
+- A stamped chord is now one snap long but never shorter than **one bar of the song's time signature** (4 beats in 4/4, 3 in 3/4, 6 in 6/8). It used to be at least one beat. A snap longer than a bar keeps its length. The outline shown before you place the chord is the same length. The notes can still be trimmed or lengthened afterwards with the Pointer.
+- Code: `StampChord.length(snap:beatsPerBar:)` in `Model/ChordStamps.swift`, used by the stamp and its outline in `Editors/RollNoteGrid.swift`.
+- Self-test (R STAMP): stamped notes are a bar long at 1/16 snap in 4/4, 3 beats in 3/4, and an 8-beat snap stays 8 beats. Not compiled here (no Xcode); the next Codemagic build is the test. Manual check: stamp a chord at 1/16 snap and check it reaches the next bar line.
+
 ## The Step Sequencer is the editor's only sequencer again (2026-11-06, Tyrone)
 
 - Tyrone: "i just want the sequencer we had right before face2 was made the sequencer", "i want that with the scrolling and the drag n drop features".

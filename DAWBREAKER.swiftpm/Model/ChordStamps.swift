@@ -156,9 +156,10 @@ struct StampChord: Equatable, Hashable {
         }
     }
 
-    /// How long stamped notes are: one snap step, but never shorter than a beat (CPTP stamped at
-    /// least a quarter note so a fine grid still gives a chord you can hear and grab).
-    static func length(snap: Double) -> Double { max(snap, 1) }
+    /// How long stamped notes are: one snap step, but never shorter than one bar of the song's
+    /// time signature (Tyrone, 2026-11-06: "the stamp tool chords need to be atleast 1 bar long").
+    /// A snap longer than a bar keeps its length; the chord can still be trimmed afterwards.
+    static func length(snap: Double, beatsPerBar: Double) -> Double { max(snap, beatsPerBar, 1) }
 
     /// Semitones from scale degree `d` up `up` scale steps (wrapping into the next octaves).
     static func semitones(fromDegree d: Int, up: Int, scale: [Int]) -> Int {

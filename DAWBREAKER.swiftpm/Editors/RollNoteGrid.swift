@@ -61,7 +61,7 @@ struct NoteGrid: View {
     /// Puts the picked chord down: one undo step, the new notes selected, the chord heard.
     private func placeStamp(_ spot: (root: Int, beat: Double)) {
         let notes = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
-                                             length: StampChord.length(snap: newNoteLength), velocity: velocity,
+                                             length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
                                              key: session.project.key, voicing: session.stampVoicing)
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
@@ -145,7 +145,7 @@ struct NoteGrid: View {
                 }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
-                    let len = StampChord.length(snap: newNoteLength)
+                    let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)
                     for p in session.stampChord.pitches(root: at.root, key: session.project.key, voicing: session.stampVoicing) {
                         let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
                         ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent.opacity(0.25)))
