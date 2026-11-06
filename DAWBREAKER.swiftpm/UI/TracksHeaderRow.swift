@@ -57,7 +57,7 @@ struct TrackHeaderRow: View {
                         if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) } }
                         if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber) { session.setSolo(track.id, !live.solo) } }
                         if track.kind == .audio && session.headerButtons.contains(.input) {
-                            key("I", live.monitor == .on, Analog.vocalAmber) { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                            MonitorKeyClassic(channelID: track.id, live: live, width: 32, height: 28)
                         }
                         if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
                             freezeKey(w: 32, h: 28)
@@ -73,7 +73,12 @@ struct TrackHeaderRow: View {
                     }
                     if track.kind == .audio {
                         Menu {
-                            Button("Input monitoring \(live.monitor == .on ? "off" : "on")") { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                            // Input monitoring (Model/InputMonitoring.swift): AUTO = while armed.
+                            ForEach(MonitorMode.allCases, id: \.self) { mode in
+                                Button { session.setMonitor(track.id, mode) } label: {
+                                    MenuCheckedRowLabel(checked: live.monitor == mode) { Text("Input Monitoring \(mode.title)") }
+                                }
+                            }
                         } label: {
                             HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
                                 .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
@@ -151,7 +156,7 @@ struct TrackHeaderRow: View {
                 if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(track.id, !live.mute) } }
                 if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(track.id, !live.solo) } }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
-                    altKey("I", on: live.monitor == .on, color: Analog.vocalAmber, name: "Input monitoring") { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                    MonitorKeyAlt(channelID: track.id, live: live)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                     altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm") {
@@ -261,7 +266,7 @@ struct TrackHeaderRow: View {
                             if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) } }
                             if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) } }
                             if track.kind == .audio && session.headerButtons.contains(.input) {
-                                key("I", live.monitor == .on, Analog.vocalAmber, w: 24, h: 24) { session.setMonitor(track.id, live.monitor == .on ? .auto : .on) }
+                                MonitorKeyClassic(channelID: track.id, live: live, width: 24, height: 24)
                             }
                             if track.kind != .bus && session.headerButtons.contains(.freeze) { freezeKey(w: 24, h: 24) }
                             if track.kind != .bus && session.headerButtons.contains(.record) {

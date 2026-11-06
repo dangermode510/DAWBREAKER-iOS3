@@ -106,6 +106,8 @@ final class DisplayClock: ObservableObject {
         }
     }
 
+    private var lastFeedbackTrips: UInt32 = 0
+
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
         let dt = lastTick == 0 ? 1.0 / 60.0 : min(max(now - lastTick, 1.0 / 240.0), 0.25)
@@ -151,6 +153,11 @@ final class DisplayClock: ObservableObject {
             if deck.playing || deck.meter.isActive { anyActive = true }
         }
         let newTransport = engine.publishedTransport
+        // Input monitoring's howl detector tripped on the audio thread (monitoring is already muted).
+        if newTransport.feedbackTrips != lastFeedbackTrips {
+            lastFeedbackTrips = newTransport.feedbackTrips
+            engine.feedbackDetected?()
+        }
         position.update(newTransport)
         state.update(PlayState(newTransport))
 

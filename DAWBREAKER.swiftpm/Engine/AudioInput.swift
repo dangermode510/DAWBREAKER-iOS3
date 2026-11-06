@@ -5,8 +5,9 @@ import AVFoundation
 // MARK: - Audio input: monitoring and recording
 //
 // The device input (mic or interface) arrives on a sink node; its samples go into a ring
-// the source node's render reads in the same I/O cycle, so an armed audio track hears the
-// input through its rack with one block of latency. While the transport records, every
+// the source node's render reads in the same I/O cycle, so a monitoring audio track hears the
+// input through its channel strip with one block of latency (the ring is kept from building a
+// backlog: `trimBacklog`). While the transport records, every
 // input block is also copied into a second ring that the session drains to an audio file
 // on the main thread — nothing on the audio thread opens or writes files.
 
@@ -59,6 +60,22 @@ final class InputRing {
         lock.unlock()
         for i in n..<count { l[i] = 0; r[i] = 0 }
         return n
+    }
+
+    /// Audio thread. Low-latency monitoring: if more than `keep` frames are waiting (the input
+    /// and output clocks drifted, or a stall left a backlog), the oldest are dropped so what you
+    /// hear never lags further behind than `keep` frames. Returns the frames dropped.
+    @inline(__always) @discardableResult
+    func trimBacklog(keeping keep: Int) -> Int {
+        guard lock.tryLock() else { return 0 }
+        let waiting = (tail - head + capacity) % capacity
+        var dropped = 0
+        if waiting > keep {
+            dropped = waiting - keep
+            head = (head + dropped) % capacity
+        }
+        lock.unlock()
+        return dropped
     }
 
     /// Main thread. Drains everything (or at most `limit` frames) into the closure in chunks.

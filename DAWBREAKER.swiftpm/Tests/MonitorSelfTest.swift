@@ -1,0 +1,129 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: input monitoring's pure rules (Model/InputMonitoring.swift), R MONITOR
+//
+// Pure: no Session, no engine. Also run on Linux by tools/monitor/check.sh, with the input
+// ring's backlog trim (Engine/AudioInput.swift › InputRing.trimBacklog). The session and engine
+// checks (I keys, input on for an unarmed track, Low Latency bypass in the graph, the gate)
+// are in MonitorSessionSelfTest.
+
+enum MonitorSelfTest {
+    static func run(_ check: (Bool, String) -> Void) {
+        // Which tracks hear their input.
+        func wants(_ mode: MonitorMode, audio: Bool = true, armed: Bool, frozen: Bool = false, sw: Bool = true) -> Bool {
+            InputMonitoring.wantsInput(isAudio: audio, mode: mode, armed: armed, frozen: frozen, softwareMonitoring: sw)
+        }
+        check(wants(.on, armed: false), "R MONITOR: I on must monitor an audio track that is not armed")
+        check(wants(.auto, armed: true) && !wants(.auto, armed: false), "R MONITOR: AUTO must monitor only while the track is armed")
+        check(!wants(.off, armed: true) && !wants(.off, armed: false), "R MONITOR: OFF must never monitor")
+        check(!wants(.on, audio: false, armed: true), "R MONITOR: only audio tracks monitor an input")
+        check(!wants(.on, armed: true, frozen: true), "R MONITOR: a frozen track plays its render, never the input")
+        check(!wants(.on, armed: true, sw: false), "R MONITOR: Software Monitoring off must stop all monitoring (direct monitoring on the interface)")
+
+        // The I key.
+        func key(_ mode: MonitorMode, armed: Bool, held: Bool = false) -> InputMonitoring.KeyState {
+            InputMonitoring.keyState(isAudio: true, mode: mode, armed: armed, frozen: false, softwareMonitoring: true, held: held)
+        }
+        check(key(.on, armed: false) == .on && key(.auto, armed: true) == .auto && key(.auto, armed: false) == .off && key(.off, armed: true) == .off,
+              "R MONITOR: the I key must show ON, AUTO-while-armed and off")
+        check(key(.on, armed: false, held: true) == .held && key(.auto, armed: false, held: true) == .off,
+              "R MONITOR: a held key shows only on a track that wants its input")
+        check(InputMonitoring.toggled(.on) == .auto && InputMonitoring.toggled(.auto) == .on && InputMonitoring.toggled(.off) == .on,
+              "R MONITOR: tapping I must go ON ↔ AUTO (OFF goes to ON)")
+
+        // Where the sound comes out.
+        check(MonitorRoute.classify(outputPortTypes: ["Speaker"]) == .speaker && MonitorRoute.classify(outputPortTypes: ["Receiver"]) == .speaker,
+              "R MONITOR: the iPad speaker (and receiver) must count as the speaker")
+        check(MonitorRoute.classify(outputPortTypes: ["Headphones"]) == .headphones, "R MONITOR: wired headphones must count as headphones")
+        check(MonitorRoute.classify(outputPortTypes: ["USBAudio"]) == .external && MonitorRoute.classify(outputPortTypes: ["LineOut"]) == .external,
+              "R MONITOR: an interface / line out must count as an external output")
+        check(MonitorRoute.classify(outputPortTypes: ["BluetoothA2DPOutput"]) == .bluetooth && MonitorRoute.classify(outputPortTypes: ["AirPlay"]) == .airPlay,
+              "R MONITOR: Bluetooth and AirPlay must be told apart (each warns about its delay)")
+        check(MonitorRoute.classify(outputPortTypes: ["USBAudio", "Speaker"]) == .speaker, "R MONITOR: a speaker anywhere in the route decides")
+        check(MonitorRoute.classify(outputPortTypes: []) == .none, "R MONITOR: no output is no route")
+        check(MonitorRoute.speaker.feedbackRisk && !MonitorRoute.headphones.feedbackRisk && !MonitorRoute.external.feedbackRisk,
+              "R MONITOR: only the speaker is a feedback risk")
+        check(MonitorRoute.bluetooth.latencyWarning != nil && MonitorRoute.airPlay.latencyWarning != nil && MonitorRoute.headphones.latencyWarning == nil,
+              "R MONITOR: Bluetooth and AirPlay must warn about their delay, headphones must not")
+
+        // Feedback protection's hold.
+        check(MonitorHold.current(route: .speaker, throughSpeaker: false, feedbackMuted: false) == .speaker,
+              "R MONITOR: monitoring must be held on the iPad speaker")
+        check(MonitorHold.current(route: .speaker, throughSpeaker: true, feedbackMuted: false) == nil,
+              "R MONITOR: Monitor Through Speaker must let monitoring run on the speaker")
+        check(MonitorHold.current(route: .headphones, throughSpeaker: false, feedbackMuted: false) == nil,
+              "R MONITOR: headphones must never hold monitoring")
+        check(MonitorHold.current(route: .headphones, throughSpeaker: false, feedbackMuted: true) == .feedback
+              && MonitorHold.current(route: .speaker, throughSpeaker: true, feedbackMuted: true) == .feedback,
+              "R MONITOR: after a howl monitoring stays muted whatever the route")
+
+        // The howl detector.
+        var d = FeedbackDetector()
+        let rate = 48_000.0, block = 128
+        var trippedAt = -1
+        for b in 0..<400 where trippedAt < 0 { if d.feed(peak: 0.98, frames: block, sampleRate: rate) { trippedAt = b } }
+        let trippedSeconds = Double((trippedAt + 1) * block) / rate
+        check(trippedAt >= 0 && trippedSeconds >= 0.4 && trippedSeconds < 0.41,
+              "R MONITOR: a howl pinned at full scale must trip the detector after 0.4 s (got \(trippedSeconds) s)")
+        d.reset()
+        var falseTrip = false
+        for b in 0..<2000 {
+            // A loud performance: peaks near full scale, but not in every block for 0.4 s.
+            let peak: Float = (b % 40) < 30 ? 0.95 : 0.5
+            if d.feed(peak: peak, frames: block, sampleRate: rate) { falseTrip = true }
+        }
+        check(!falseTrip, "R MONITOR: loud playing that drops below -1 dBFS now and then must never trip the detector")
+        d.reset()
+        var quietTrip = false
+        for _ in 0..<2000 where d.feed(peak: 0.7, frames: block, sampleRate: rate) { quietTrip = true }
+        check(!quietTrip, "R MONITOR: a steady signal below -1 dBFS must never trip the detector")
+
+        // Low Latency Mode.
+        check(LowLatency.bufferFrames(preferred: 256, monitoring: true, lowLatencyMode: true) == 64,
+              "R MONITOR: Low Latency Mode must drop the buffer to 64 samples while monitoring")
+        check(LowLatency.bufferFrames(preferred: 256, monitoring: false, lowLatencyMode: true) == 256
+              && LowLatency.bufferFrames(preferred: 256, monitoring: true, lowLatencyMode: false) == 256,
+              "R MONITOR: the user's buffer must stay when nothing monitors or Low Latency Mode is off")
+        check(LowLatency.bufferFrames(preferred: 64, monitoring: true, lowLatencyMode: true) == 64,
+              "R MONITOR: Low Latency Mode must never make the buffer larger")
+        check(LowLatency.bypasses(latencySamples: 1024, limitMilliseconds: 5, sampleRate: 48_000)
+              && !LowLatency.bypasses(latencySamples: 240, limitMilliseconds: 5, sampleRate: 48_000)
+              && !LowLatency.bypasses(latencySamples: 0, limitMilliseconds: 0, sampleRate: 48_000),
+              "R MONITOR: a plug-in over the limit (1024 samples > 5 ms) must be bypassed; one at the limit or with none must not")
+        // Channels: tracks 0 1 2 (2 = a Summing Stack main), aux 3 (bus 0), aux 4 (bus 1).
+        // 0 → stack 2 → master; 0 sends to bus 0 (aux 3) → aux 4 → master. 1 → master, sends to bus 1.
+        let path = LowLatency.monitoredPath(monitored: [0], targets: [2, -1, -1, 4, -1], sends: [[0], [1], [], [], []], trackCount: 3)
+        check(path.channels == [0, 2, 3, 4] && path.master,
+              "R MONITOR: the monitored path must follow the output (a stack main), the sends, aux into aux, and reach the master (got \(path.channels.sorted()))")
+        let nowhere = LowLatency.monitoredPath(monitored: [1], targets: [-1, -2], sends: [[], []], trackCount: 2)
+        check(nowhere.channels == [1] && !nowhere.master, "R MONITOR: a track with no output must not pull the master into the path")
+        check(LowLatency.monitoredPath(monitored: [], targets: [-1], sends: [[]], trackCount: 1).channels.isEmpty,
+              "R MONITOR: nothing monitoring means nothing on the path")
+        let looped = LowLatency.monitoredPath(monitored: [0], targets: [1, 0], sends: [[], []], trackCount: 2)
+        check(looped.channels == [0, 1], "R MONITOR: a routing loop must not hang the path search")
+
+        // Recording latency compensation.
+        let f = RecordLatency.frames(inputLatency: 0.002, outputLatency: 0.003, ioBuffer: 128.0 / 48_000, sampleRate: 48_000)
+        check(f == 96 + 144 + 256, "R MONITOR: takes must move earlier by input + output latency + two buffers (got \(f) frames)")
+        check(RecordLatency.frames(inputLatency: 0.002, outputLatency: 0.003, ioBuffer: 0, sampleRate: 48_000, offsetMilliseconds: 1) == 288,
+              "R MONITOR: the offset must add to the round trip")
+        check(RecordLatency.frames(inputLatency: 0, outputLatency: 0, ioBuffer: 0, sampleRate: 48_000, offsetMilliseconds: -50) == 0,
+              "R MONITOR: a take must never move later than where it was heard")
+        check(abs(RecordLatency.roundTripMilliseconds(inputLatency: 0.002, outputLatency: 0.003, ioBuffer: 0.001) - 7) < 1e-9,
+              "R MONITOR: the round trip shown in Settings must be in + out + two buffers")
+
+        // The input ring never lags more than the kept backlog.
+        let ring = InputRing(capacity: 4096)
+        var ones = [Float](repeating: 1, count: 1000), twos = [Float](repeating: 2, count: 256)
+        ones.withUnsafeBufferPointer { p in ring.push(p.baseAddress!, p.baseAddress!, count: 1000) }
+        twos.withUnsafeBufferPointer { p in ring.push(p.baseAddress!, p.baseAddress!, count: 256) }
+        let dropped = ring.trimBacklog(keeping: 256)
+        var l = [Float](repeating: 0, count: 256), r = [Float](repeating: 0, count: 256)
+        let got = l.withUnsafeMutableBufferPointer { lp in r.withUnsafeMutableBufferPointer { rp in ring.pop(into: lp.baseAddress!, rp.baseAddress!, count: 256) } }
+        check(dropped == 1000 && got == 256 && l.allSatisfy { $0 == 2 } && ring.available == 0,
+              "R MONITOR: a backlog must be trimmed to the newest frames (dropped \(dropped), first \(l.first ?? -1))")
+        check(ring.trimBacklog(keeping: 256) == 0, "R MONITOR: an input ring within the backlog must be left alone")
+        ones.removeAll(); twos.removeAll()
+    }
+}

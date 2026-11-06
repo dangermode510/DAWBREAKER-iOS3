@@ -317,7 +317,7 @@ final class ChannelNode {
     /// the labelled test tone, or silence. Regions arrive with ARRANGE.
     @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64,
                                         midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool,
-                                        inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>) {
+                                        inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true) {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
 
@@ -431,11 +431,14 @@ final class ChannelNode {
         }
 
         // Audio regions: the imported samples, trimmed and looped as placed on the timeline.
-        // An armed audio track adds the device input on top (input monitoring through the rack).
-        if entry.inputMonitor || (playing && entry.regions.contains(where: { $0.buffer != nil })) {
+        // A monitoring audio track (I on, or AUTO and armed: Model/InputMonitoring.swift) adds the
+        // device input on top, through its whole channel strip. `monitorInput` false = feedback
+        // protection is holding every track's monitoring.
+        let hearsInput = entry.inputMonitor && monitorInput
+        if hearsInput || (playing && entry.regions.contains(where: { $0.buffer != nil })) {
             left.clear(frames)
             right.clear(frames)
-            if entry.inputMonitor {
+            if hearsInput {
                 l.update(from: inputL, count: frames)
                 r.update(from: inputR, count: frames)
             }
@@ -767,7 +770,8 @@ struct ChannelEntry {
     let stockInstrument: StockInstrument?
     /// The MIDI player (MIDI tracks): plays the track's regions in time with the DAW,
     /// remaps live keys through Scale Lock and records them.
-    /// Audio tracks: armed with monitoring on, so the device input plays through this track.
+    /// Audio tracks: monitoring (I on, or AUTO and armed), so the device input plays through
+    /// this track (Model/InputMonitoring.swift).
     let inputMonitor: Bool
     /// READ / LATCH automation for this track (nil when OFF or there are no lanes).
     let automation: AutomationPlan?
@@ -806,6 +810,9 @@ final class GraphSnapshot {
     /// Tracks, buses, then the master. Built once here: the audio thread walks it every block
     /// (telemetry) and must never allocate an array to do it.
     let allEntries: [ChannelEntry]
+    /// Some track monitors its input (the engine then runs the monitoring gate and the feedback
+    /// detector; otherwise neither costs anything).
+    let anyInputMonitor: Bool
     /// Main thread lookups (the engine reuses nodes by ID when it builds the next snapshot; faces
     /// find their module). Dictionaries, so building a 100-track graph isn't 100 × 100 searches.
     private let channelsByID: [UUID: ChannelNode]
@@ -838,6 +845,7 @@ final class GraphSnapshot {
         self.position = valid ? pos : Array(0..<n)
         let all = tracks + buses + [master]
         allEntries = all
+        anyInputMonitor = tracks.contains { $0.inputMonitor }
         var channels: [UUID: ChannelNode] = [master.node.id: master.node]
         var slots: [UUID: SlotNode] = [:]
         for e in all {
@@ -859,7 +867,7 @@ final class GraphSnapshot {
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
-                monoMonitor: Bool = false) {
+                monoMonitor: Bool = false, monitorInput: Bool = true) {
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }
@@ -895,7 +903,7 @@ final class GraphSnapshot {
             if !stackMains[ti] {
                 n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
                                midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
-                               inputL: inputL, inputR: inputR)
+                               inputL: inputL, inputR: inputR, monitorInput: monitorInput)
             }
             if let c = capture, c.channelID == n.id, c.preRack {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)

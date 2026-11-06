@@ -101,6 +101,9 @@ struct TransportTelemetry {
     var recordPass: UInt32 = 0
     var recordPassStartTotal: Int64 = 0
     var recordPushedTotal: Int64 = 0
+    /// Times the input monitoring howl detector has tripped (Model/InputMonitoring.swift); the
+    /// display clock tells the session when it moves.
+    var feedbackTrips: UInt32 = 0
 
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }

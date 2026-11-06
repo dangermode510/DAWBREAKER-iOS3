@@ -62,6 +62,10 @@ struct FaderDock: View {
                 Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.creamInk).lineLimit(1).frame(width: 56)
                 Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
+                // I: input monitoring (audio tracks), the same key as the headers and mixer strips.
+                if live.kind == .audio && session.project.track(channelID)?.stackKind == nil {
+                    MonitorKeyClassic(channelID: channelID, live: live, width: 40, height: 34)
+                }
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
                           color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
                           onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },

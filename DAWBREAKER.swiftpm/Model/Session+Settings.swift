@@ -92,6 +92,7 @@ extension Session {
         engine.midiInput.setDisabledSources(app.disabledMIDIInputs)
         pushMIDITarget()
         engine.apply(project)
+        syncInputMonitoring()
         settingsVersion += 1
         structureVersion += 1
     }
@@ -123,7 +124,7 @@ extension Session {
         engine.deferredPluginTracks = Set(p.tracks.filter { t in
             guard t.kind == .audio || t.kind == .midi, t.id != first else { return false }
             if t.frozenClipID != nil { return true }
-            return !t.recordArmed && !t.regions.contains { !$0.muted }
+            return !t.recordArmed && t.monitor != .on && !t.regions.contains { !$0.muted }
         }.map(\.id))
     }
 
@@ -176,6 +177,10 @@ extension Session {
             guard let self else { return }
             let app = AppSettings.shared
             if !app.autoselectAudioDevices { AudioDevices.applyInput(autoselect: false, uid: app.preferredInputUID) }
+            // Headphones in or out, a mic or interface plugged: feedback protection, the
+            // buffer and the take offset follow the new route (Model/Session+Monitoring.swift).
+            // The engine restarts the device for the route first, so this waits a moment.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.syncInputMonitoring() }
             self.settingsVersion += 1
         }
         applySettingsToEngine(force: true)

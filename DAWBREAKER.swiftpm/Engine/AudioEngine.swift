@@ -154,8 +154,38 @@ final class AudioEngine {
     let clockFollower = MIDIClockFollower()
     /// Settings › App › Audio › Input Gain when the interface has no gain of its own (whole word).
     var softwareInputGain: Float = 1
-    /// Settings › App › Audio › General › Software Monitoring: armed audio tracks hear their input.
+    /// Settings › App › Audio › General › Software Monitoring: audio tracks can hear their input.
     var softwareMonitoring = true
+
+    // MARK: Input monitoring (Model/InputMonitoring.swift, Model/Session+Monitoring.swift)
+    /// Main thread, from the display clock: the howl detector tripped (monitoring is muted).
+    var feedbackDetected: (() -> Void)?
+    /// Main thread. Feedback protection is holding monitoring (the speaker, or a howl): the
+    /// session sets it; Low Latency Mode bypasses nothing while monitoring is held.
+    var monitorHeld = false
+    /// Main thread. Settings › Audio › Low Latency Mode and its limit (ms).
+    var lowLatencyMode = true
+    var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
+    /// Main thread. Plug-ins Low Latency Mode has bypassed in the last graph (the rack labels them).
+    private(set) var lowLatencyBypassed: Set<UUID> = []
+    /// Main thread. Some track monitors its input in the last graph (before feedback protection).
+    private(set) var monitoringWanted = false
+    /// Main thread. The I/O buffer Low Latency Mode asked for while monitoring (nil = the user's own).
+    private(set) var monitoringBufferFrames: Int? = nil
+    /// Main thread → audio thread through the mailbox: the session's gate (open unless held),
+    /// feedback detection on / off, and how far recorded input is moved earlier.
+    private var monitorGateOpen = true            // audio thread
+    private var feedbackDetection = true          // audio thread
+    private var feedbackMuted = false             // audio thread: the detector tripped
+    private var feedbackDetector = FeedbackDetector()
+    private var feedbackTrips: UInt32 = 0         // audio thread, published with the transport
+    private var monitorGain = SmoothedValue(0)    // audio thread: the gate's click-free fade
+    private var monitorL: UnsafeMutablePointer<Float>
+    private var monitorR: UnsafeMutablePointer<Float>
+    /// Audio thread: frames every recorded take is moved earlier (RecordLatency.frames).
+    private var recordLatencyFrames: Int64 = 0
+    /// Main thread: the value last sent (Settings shows it).
+    private(set) var recordLatencyFramesApplied: Int64 = 0
     /// Settings › Project › General › Only load plug-ins needed for project playback: tracks whose
     /// plug-ins are not loaded yet (no regions, not selected, not armed, or frozen). Main thread.
     var deferredPluginTracks: Set<UUID> = []
@@ -230,12 +260,16 @@ final class AudioEngine {
         inputL.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
         inputR = .allocate(capacity: AudioEngine.maximumFrames * 4)
         inputR.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
+        monitorL = .allocate(capacity: AudioEngine.maximumFrames * 4)
+        monitorL.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
+        monitorR = .allocate(capacity: AudioEngine.maximumFrames * 4)
+        monitorR.initialize(repeating: 0, count: AudioEngine.maximumFrames * 4)
         blockMIDI = .allocate(capacity: blockMIDICapacity)
         blockMIDI.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: blockMIDICapacity)
         midiInput.clockFollower = clockFollower
     }
 
-    deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate() }
+    deinit { blockMIDI.deallocate(); inputL.deallocate(); inputR.deallocate(); monitorL.deallocate(); monitorR.deallocate() }
 
     // MARK: MIDI players (main thread)
 
@@ -475,13 +509,14 @@ final class AudioEngine {
             try session.setActive(true)
             // The buffer in frames at the rate the hardware actually runs (44.1 kHz on some
             // interfaces), asked for after activation so it isn't overridden.
-            let frames = preferredBufferFrames
+            let frames = monitoringBufferFrames ?? preferredBufferFrames
             let rate = session.sampleRate > 0 ? session.sampleRate : 48000
             try session.setPreferredIOBufferDuration(Double(frames) / rate)
         } catch {
             health.statusText = "Audio session: \(error.localizedDescription)"
         }
         sampleRate = session.sampleRate > 0 ? session.sampleRate : 48000
+        monitorGain.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)
         metronome.prepare(sampleRate: sampleRate)
         for p in previews.values { p.prepare(sampleRate: sampleRate) }
         refreshHealth()
@@ -508,6 +543,63 @@ final class AudioEngine {
         }
     }
 
+    // MARK: Input monitoring (main thread; Model/Session+Monitoring.swift drives these)
+
+    /// Feedback protection's gate: false holds every track's monitoring (faded, not cut).
+    func setMonitorGate(open: Bool) { post(.monitorGate(open)) }
+    /// The howl detector on / off (Settings › Audio › Feedback Protection).
+    func setFeedbackDetection(_ on: Bool) { post(.feedbackDetection(on)) }
+    /// After a howl: monitoring may come back.
+    func resetFeedback() { post(.feedbackReset) }
+
+    /// Low Latency Mode's buffer while monitoring (nil = the user's own). Asked of iOS straight
+    /// away; the device keeps running.
+    func setMonitoringBuffer(_ frames: Int?) {
+        guard frames != monitoringBufferFrames else { return }
+        monitoringBufferFrames = frames
+        guard sourceNode != nil, !offlineRenderActive else { return }
+        let session = AVAudioSession.sharedInstance()
+        let rate = session.sampleRate > 0 ? session.sampleRate : 48000
+        try? session.setPreferredIOBufferDuration(Double(frames ?? preferredBufferFrames) / rate)
+        refreshHealth()
+    }
+
+    /// The round trip iOS reports right now (seconds): input latency, output latency, one buffer.
+    var latencyReport: (input: Double, output: Double, buffer: Double) {
+        let s = AVAudioSession.sharedInstance()
+        return (inputEnabled ? s.inputLatency : 0, s.outputLatency, s.ioBufferDuration)
+    }
+
+    /// Recording latency compensation: every take is moved earlier by the round trip (plus the
+    /// user's offset). Called when the route, the buffer or the offset changes.
+    func refreshRecordLatency(offsetMilliseconds: Double, compensate: Bool) {
+        let r = latencyReport
+        let frames = compensate
+            ? RecordLatency.frames(inputLatency: r.input, outputLatency: r.output, ioBuffer: r.buffer, sampleRate: sampleRate,
+                                   offsetMilliseconds: offsetMilliseconds)
+            : max(0, Int64((offsetMilliseconds / 1000 * sampleRate).rounded()))
+        guard frames != recordLatencyFramesApplied else { return }
+        recordLatencyFramesApplied = frames
+        post(.recordLatency(frames))
+    }
+
+    /// The output ports in use (raw port types, for MonitorRoute.classify).
+    var outputPortTypes: [String] { AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue } }
+
+    /// After a route change (a mic or interface plugged in or out): the input's format may have
+    /// changed, so the sink is made again for it. The device must be stopped.
+    private func reinstallSinkNodeIfNeeded() {
+        guard inputEnabled, let old = sinkNode else { return }
+        let format = avEngine.inputNode.outputFormat(forBus: 0)
+        guard format.channelCount != sinkChannels || abs(format.sampleRate - sinkRate) > 0.5 else { return }
+        avEngine.disconnectNodeInput(old)
+        avEngine.detach(old)
+        sinkNode = nil
+        installSinkNode()
+    }
+    private var sinkChannels: AVAudioChannelCount = 0
+    private var sinkRate: Double = 0
+
     private func installSinkNode() {
         guard sinkNode == nil else { return }
         let input = avEngine.inputNode
@@ -527,6 +619,8 @@ final class AudioEngine {
             return noErr
         }
         sinkNode = sink
+        sinkChannels = format.channelCount
+        sinkRate = format.sampleRate
         avEngine.attach(sink)
         avEngine.connect(input, to: sink, format: format)
     }
@@ -614,6 +708,7 @@ final class AudioEngine {
             monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: newRate)
         }
         if !avEngine.isRunning {
+            reinstallSinkNodeIfNeeded()
             do {
                 try session.setActive(true)
                 try avEngine.start()
@@ -635,7 +730,7 @@ final class AudioEngine {
         let frames = Int((session.ioBufferDuration * sampleRate).rounded())
         health.bufferFrames = frames
         health.bufferMilliseconds = session.ioBufferDuration * 1000
-        health.requestedBufferFrames = preferredBufferFrames
+        health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
         health.renderOverruns = overruns
         health.dspLoad = Double(dspLoadAverage)
         health.dspPeak = Double(dspLoadPeak)
@@ -687,6 +782,28 @@ final class AudioEngine {
         liveMidiProcessors.removeAll()
         anyArmedAudio = project.tracks.contains { $0.kind == .audio && $0.recordArmed }
         var instrumentIDs: [UUID: UUID] = [:]   // channel -> instrument instance
+        let routing = project.signalRouting()
+
+        // Input monitoring (Model/InputMonitoring.swift). Low Latency Mode: while something
+        // monitors (and feedback protection isn't holding it), plug-ins over the limit on the
+        // monitored path (the track, the auxes / stacks it feeds, the master) are bypassed.
+        let monitoredIndices = project.tracks.indices.filter { i in
+            let t = project.tracks[i]
+            return InputMonitoring.wantsInput(isAudio: t.kind == .audio, mode: t.monitor, armed: t.recordArmed,
+                                              frozen: t.frozenClipID != nil, softwareMonitoring: softwareMonitoring)
+        }
+        monitoringWanted = !monitoredIndices.isEmpty
+        var lowLatencyChannels = Set<UUID>()
+        if lowLatencyMode && monitoringWanted && !monitorHeld {
+            let channels = project.tracks + project.buses
+            let sendLists = channels.map { c in c.sendLevels.indices.filter { $0 < project.buses.count && c.sendLevels[$0] > 0 } }
+            let path = LowLatency.monitoredPath(monitored: monitoredIndices, targets: routing.targets, sends: sendLists,
+                                                trackCount: project.tracks.count)
+            for c in path.channels where c < channels.count { lowLatencyChannels.insert(channels[c].id) }
+            if path.master { lowLatencyChannels.insert(project.master.id) }
+        }
+        let lowLatencyLimit = lowLatencyLimitMilliseconds
+        var bypassedForLatency = Set<UUID>()
 
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
@@ -779,15 +896,16 @@ final class AudioEngine {
                 let wantedType = AudioEngine.processorTypeID(for: slot.source)
                 let existing = old?.slot(slot.instanceID)
                 let sn: SlotNode
+                var reused = false
                 if let existing, existing.processor.typeID == wantedType, !existing.latencyIsStale {
                     sn = existing
+                    reused = true
                     // Only what changed goes through the mailbox (undo, preset recall, A/B,
                     // reset all land here).
                     for (id, v) in slot.parameters where sn.appliedParameters[id] != v {
                         post(.parameter(slot: sn, id: id, value: v))
                     }
                     if sn.appliedDryWet != slot.dryWet { post(.dryWet(slot: sn, value: slot.dryWet)) }
-                    if sn.appliedBypass != effectiveBypass { post(.bypass(slot: sn, bypassed: effectiveBypass)) }
                 } else if let existing, existing.processor.typeID == wantedType {
                     // Same processor, new latency (an AUv3 just finished loading): a fresh
                     // node around the same DSP, so the dry delay matches without touching
@@ -824,10 +942,21 @@ final class AudioEngine {
                     sn.setBypassed(effectiveBypass)
                     sn.inCircuit.snap()
                 }
+                // Low Latency Mode: over the limit on the monitored path = bypassed while monitoring
+                // (the project keeps the slot as it was; the rack says why it is out).
+                let latencyBypass = lowLatencyChannels.contains(track.id)
+                    && LowLatency.bypasses(latencySamples: sn.processor.latencySamples, limitMilliseconds: lowLatencyLimit, sampleRate: sampleRate)
+                if latencyBypass && !effectiveBypass { bypassedForLatency.insert(slot.instanceID) }
+                let finalBypass = effectiveBypass || latencyBypass
+                if reused {
+                    if sn.appliedBypass != finalBypass { post(.bypass(slot: sn, bypassed: finalBypass)) }
+                } else if finalBypass != effectiveBypass {
+                    sn.setBypassed(finalBypass); sn.inCircuit.snap()     // not visible to the audio thread yet
+                }
                 if let tune = sn.processor as? TuneModule { tune.songMask = project.key.mask }   // whole-word write
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
-                sn.appliedBypass = effectiveBypass
+                sn.appliedBypass = finalBypass
                 newSlots[i] = sn
             }
 
@@ -966,7 +1095,8 @@ final class AudioEngine {
                                     inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
             }
             return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
-                                inputMonitor: softwareMonitoring && track.kind == .audio && track.recordArmed && track.monitor != .off, automation: automation, player: player, plan: plan, preview: preview, regions: plays)
+                                inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
+                                                                         frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
         }
 
         let tracks = project.tracks.map(node(for:))
@@ -977,7 +1107,7 @@ final class AudioEngine {
         }
         let master = node(for: project.master)
         generation += 1
-        let routing = project.signalRouting()
+        lowLatencyBypassed = bypassedForLatency
         let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames,
                                  trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains)
 
@@ -1080,6 +1210,12 @@ final class AudioEngine {
         case transportSettings(tempo: Double, beatsPerBar: Int, transport: TransportState)
         case monitorLevel(Double)
         case monitorMono(Bool)
+        /// Input monitoring (Model/InputMonitoring.swift): the session's gate (false = held), the
+        /// howl detector on / off, letting monitoring back after a howl, the take offset.
+        case monitorGate(Bool)
+        case feedbackDetection(Bool)
+        case feedbackReset
+        case recordLatency(Int64)
 
         /// Messages that move the song position or start / stop it.
         var isTransport: Bool {
@@ -1208,6 +1344,16 @@ final class AudioEngine {
             monitorLevel.set(v)
         case let .monitorMono(on):
             monoMonitor = on
+        case let .monitorGate(open):
+            monitorGateOpen = open
+        case let .feedbackDetection(on):
+            feedbackDetection = on
+            feedbackDetector.reset()
+        case .feedbackReset:
+            feedbackMuted = false
+            feedbackDetector.reset()
+        case let .recordLatency(frames):
+            recordLatencyFrames = max(0, frames)
         }
     }
 
@@ -1242,16 +1388,26 @@ final class AudioEngine {
 
         let midiCount = midiInput.drain(into: blockMIDI, capacity: blockMIDICapacity)
         let inFrames = min(frameCount, AudioEngine.maximumFrames * 4)
+        let takeLive = inputEnabled && recording && playing && anyArmedAudio
+        // Monitoring stays one block behind the input at most: a backlog (clock drift, a stall)
+        // is dropped, except while a take writes (a dropped stretch would be a hole in it).
+        if inputEnabled && snap.anyInputMonitor && !takeLive { inputRing.trimBacklog(keeping: inFrames * 2) }
         if inputEnabled { inputRing.pop(into: inputL, inputR, count: inFrames) } else { for i in 0..<inFrames { inputL[i] = 0; inputR[i] = 0 } }
         // Input Gain when the interface has none of its own (Settings › App › Audio).
         let gain = softwareInputGain
         if inputEnabled && gain != 1 { for i in 0..<inFrames { inputL[i] *= gain; inputR[i] *= gain } }
+        let monitored = monitoredInput(snap: snap, frames: inFrames)
         // Record: while the transport records and plays, the input goes to the record ring too.
         // Label Punch records per sub-block instead (below), so punch in and out land on exact frames.
-        let takeLive = inputEnabled && recording && playing && anyArmedAudio
+        // Takes are timed by `recordPosition`: the song position minus the round trip, so what was
+        // played against what was heard lands where it was heard (Model/InputMonitoring.swift).
+        let recordPosition = positionFrames - recordLatencyFrames
         if !punchEnabled {
-            let shouldRecord = takeLive && positionFrames >= max(0, recordFromFrames)
-            if shouldRecord && !recordingAudio { beginRecordPass(at: positionFrames) }
+            // A pass starts once the take's time reaches the first frame it may keep, and runs on
+            // as before (a cycle wrap does not cut it).
+            let shouldRecord = takeLive && (recordingAudio ? positionFrames >= max(0, recordFromFrames)
+                                                           : recordPosition >= max(0, recordFromFrames))
+            if shouldRecord && !recordingAudio { beginRecordPass(at: recordPosition) }
             if !shouldRecord { recordingAudio = false }
             if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
         } else if !takeLive {
@@ -1269,12 +1425,12 @@ final class AudioEngine {
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             if flashbackInput && offset < inFrames {
                 flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
-                                    songFrame: positionFrames, playing: playing, clock: clockFrames)
+                                    songFrame: positionFrames - recordLatencyFrames, playing: playing, clock: clockFrames)
             }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
-                        inputL: UnsafePointer(inputL + min(offset, inFrames - 1)), inputR: UnsafePointer(inputR + min(offset, inFrames - 1)),
-                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor)
+                        inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
+                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on)
             renderMetronome(frames: n, buffers: buffers, offset: offset)
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
@@ -1546,6 +1702,38 @@ final class AudioEngine {
         }
     }
 
+    /// Audio thread. The input the monitoring tracks hear this buffer: the device input through
+    /// the gate's fade (feedback protection holds it at zero), and the howl detector. `on` false
+    /// = no track hears input this buffer (nothing monitors, or the gate is fully closed).
+    @inline(__always) private func monitoredInput(snap: GraphSnapshot, frames: Int) -> (left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, on: Bool) {
+        guard inputEnabled && snap.anyInputMonitor else {
+            // Nothing monitors: the next time something does, it fades in.
+            monitorGain.set(0); monitorGain.snap()
+            feedbackDetector.reset()
+            return (inputL, inputR, false)
+        }
+        if feedbackDetection && !feedbackMuted && monitorGateOpen {
+            let peak = max(VectorOps.maxMagnitude(inputL, count: frames), VectorOps.maxMagnitude(inputR, count: frames))
+            if feedbackDetector.feed(peak: peak, frames: frames, sampleRate: sampleRate) {
+                feedbackMuted = true
+                feedbackTrips &+= 1
+                // A howl is cut at once, not faded.
+                monitorGain.set(0); monitorGain.snap()
+            }
+        }
+        let want: Double = (monitorGateOpen && !feedbackMuted) ? 1 : 0
+        if Double(monitorGain.current) != want || !monitorGain.isSettled { monitorGain.set(want) }
+        if monitorGain.isSettled {
+            return monitorGain.current == 0 ? (inputL, inputR, false) : (inputL, inputR, true)
+        }
+        for i in 0..<frames {
+            let g = monitorGain.step()
+            monitorL[i] = inputL[i] * g
+            monitorR[i] = inputR[i] * g
+        }
+        return (monitorL, monitorR, true)
+    }
+
     /// Audio thread. A new stretch of recorded input starts at song frame `frame`.
     @inline(__always) private func beginRecordPass(at frame: Int64) {
         recordingAudio = true
@@ -1558,7 +1746,8 @@ final class AudioEngine {
     /// the record ring. Reaching punch out ends the pass; the next time the playhead comes back
     /// into the range (a cycle pass) a new pass starts, which the session writes as a new take.
     @inline(__always) private func recordPunch(frames n: Int, offset: Int, inFrames: Int) {
-        guard let kept = PunchRange.keptFrames(position: positionFrames, frames: n, punchIn: punchInFrames,
+        let position = positionFrames - recordLatencyFrames      // the take's time (round trip removed)
+        guard let kept = PunchRange.keptFrames(position: position, frames: n, punchIn: punchInFrames,
                                                punchOut: punchOutFrames, recordFrom: recordFromFrames) else {
             recordingAudio = false
             return
@@ -1566,7 +1755,7 @@ final class AudioEngine {
         // A wrap (or locate) back to before where the open pass got to starts a new pass.
         if recordingAudio && kept.lower != recordPassNextFrame { recordingAudio = false }
         if !recordingAudio { beginRecordPass(at: kept.lower) }
-        let first = offset + Int(kept.lower - positionFrames)
+        let first = offset + Int(kept.lower - position)
         let count = min(Int(kept.upper - kept.lower), inFrames - first)
         if count > 0 { recordRing.push(inputL + first, inputR + first, count: count) }
         recordPassNextFrame = kept.upper
@@ -1717,6 +1906,7 @@ final class AudioEngine {
         stagingTransport.recordPass = recordPass
         stagingTransport.recordPassStartTotal = recordPassStartTotal
         stagingTransport.recordPushedTotal = recordRing.pushedTotal
+        stagingTransport.feedbackTrips = feedbackTrips
         stagingFresh = true
         telemetryLock.unlock()
     }

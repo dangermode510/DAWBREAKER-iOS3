@@ -240,6 +240,13 @@ struct RootView: View {
             Button("Move Automation") { session.acceptAutomationMove() }
             Button("Keep in Place", role: .cancel) { session.declineAutomationMove() }
         } message: { Text("The moved regions have track automation under them. Change the default in Settings › App Settings › Automation.") }
+        // Input monitoring's feedback protection (Model/Session+Monitoring.swift): a howl muted it.
+        .confirmationDialog("Feedback detected",
+                            isPresented: Binding(get: { session.feedbackAlert }, set: { if !$0 && session.feedbackAlert { session.keepMonitoringOffAfterFeedback() } }),
+                            titleVisibility: .visible) {
+            Button("Monitor Again") { session.monitorAgainAfterFeedback() }
+            Button("Keep Monitoring Off", role: .cancel) { session.keepMonitoringOffAfterFeedback() }
+        } message: { Text("A monitored input howled, so input monitoring was muted. Put on headphones or turn the microphone away from the speakers, then monitor again.") }
         // The system share sheet keeps its native look (OS presentation).
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])

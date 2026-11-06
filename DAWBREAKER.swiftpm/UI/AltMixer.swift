@@ -98,6 +98,8 @@ struct AltMixerView: View {
 // MARK: - A strip
 
 private struct AltStrip: View {
+    /// M S I R share the strip's width: 4 × 32 + 3 × 4 = 140 of its 144 pt inside.
+    static let keyWidth: CGFloat = 32
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
@@ -147,11 +149,20 @@ private struct AltStrip: View {
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
             }
             automationMenu
-            HStack(spacing: 8) {
+            // M S I R: four equal places on every strip (an empty place where a channel has no I
+            // or R), so the keys line up across the mixer.
+            HStack(spacing: 4) {
                 key("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(channelID, !live.mute) }
                 key("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(channelID, !live.solo) }
+                if live.kind == .audio && track?.stackKind == nil {
+                    MonitorKeyAlt(channelID: channelID, live: live, width: AltStrip.keyWidth, height: 36, corner: AltShell.corner, fontSize: 16)
+                } else {
+                    Color.clear.frame(width: AltStrip.keyWidth, height: 36)
+                }
                 if live.kind == .audio || live.kind == .midi {
                     key("R", on: live.armed, color: Analog.recordRed, name: "Record arm") { session.select(channelID); session.toggleRecord() }
+                } else {
+                    Color.clear.frame(width: AltStrip.keyWidth, height: 36)
                 }
             }
             HStack(alignment: .top, spacing: 8) {
@@ -318,7 +329,7 @@ private struct AltStrip: View {
 
     private func key(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            AltKeyFace(lit: on, tint: color, width: 44, height: 36, whiteInk: true) {
+            AltKeyFace(lit: on, tint: color, width: AltStrip.keyWidth, height: 36, whiteInk: true) {
                 Text(t).font(.system(size: 16, weight: .semibold))
             }
         }

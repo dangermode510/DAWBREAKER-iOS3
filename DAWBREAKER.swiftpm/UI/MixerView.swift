@@ -363,8 +363,9 @@ struct TrackInspectorView: View {
                                 }
                             }
                         }
-                        Text("Monitoring hardware arrives with recording (Milestone 4).")
+                        Text("AUTO hears the input while the track is armed; ON always; OFF never. The input plays through the track's plug-ins, sends and fader.")
                             .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Divider().background(Hardware.hairline)

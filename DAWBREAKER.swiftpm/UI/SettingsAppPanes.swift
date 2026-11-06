@@ -166,6 +166,7 @@ struct AppAudioPane: View {
                 SettingsChoice(options: AudioEngine.bufferFrameChoices, selected: bufferChoice, label: { "\($0) Samples" }) { n in
                     bufferChoice = n
                     session.engine.preferredBufferFrames = n
+                    session.syncInputMonitoring()        // Low Latency Mode's monitoring buffer and the take offset follow
                 }
             }
         }
@@ -186,9 +187,11 @@ struct AppAudioPane: View {
 
     @ViewBuilder private var generalRows: some View {
         let h = clock.health
-        SettingsSection(footer: "Armed audio tracks play their input through the track's plug-ins. Turn it off when you listen through the interface's own direct monitoring.") {
+        SettingsSection(footer: "Audio tracks play their input through the track's plug-ins, sends and fader: the I key on a track header or mixer strip (ON always, AUTO while the track is armed). Turn it off when you listen through the interface's own direct monitoring.") {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
         }
+        inputMonitoringRows
+        recordingLatencyRows
         SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay.") {
             statusRow("Status", h.statusText)
             statusRow("Sample Rate", String(format: "%.0f Hz", h.sampleRate))
@@ -201,6 +204,58 @@ struct AppAudioPane: View {
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
         StressTestSection()
+    }
+
+    // MARK: Input monitoring (Model/InputMonitoring.swift, Model/Session+Monitoring.swift)
+
+    @ViewBuilder private var inputMonitoringRows: some View {
+        let app = AppSettings.shared
+        SettingsSection(header: "Input Monitoring",
+                        footer: "The iPad's speaker next to its microphone howls, so monitoring waits for headphones or an interface unless Monitor Through Speaker is on. Feedback Protection mutes monitoring the moment a monitored input howls and asks before it comes back.") {
+            SettingsRow(title: "Output Now") {
+                Text(session.monitorHold == .speaker ? "\(session.monitorRoute.title) · monitoring held" : session.monitorRoute.title)
+                    .font(.system(size: 15)).foregroundStyle(session.monitorHold == nil ? Hardware.textSecondary : Hardware.amberInk).lineLimit(1)
+            }
+            SettingsRow(title: "Monitor Through Speaker") { SettingsSwitch(isOn: session.appBinding(\.monitorThroughSpeaker)) }
+            SettingsRow(title: "Feedback Protection", last: session.monitorHold != .feedback) { SettingsSwitch(isOn: session.appBinding(\.feedbackProtection)) }
+            if session.monitorHold == .feedback {
+                SettingsRow(title: "Muted After Feedback", last: true) {
+                    Button("Monitor Again") { session.monitorAgainAfterFeedback() }
+                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.accent)
+                }
+            }
+        }
+        SettingsSection(header: "Low Latency Mode",
+                        footer: "While a track monitors its input, the I/O buffer drops to \(LowLatency.monitoringBufferFrames) samples (your own buffer size comes back when monitoring stops) and plug-ins with more latency than the limit on the monitored path (the track, the auxes it feeds, the master) are bypassed. They show LOW LATENCY BYP in the rack and come back on their own.") {
+            SettingsRow(title: "Low Latency Mode") { SettingsSwitch(isOn: session.appBinding(\.lowLatencyMode)) }
+            SettingsRow(title: "Limit", last: true) {
+                SettingsChoice(options: [1.0, 3.0, 5.0, 10.0, 20.0], selected: app.lowLatencyLimitMilliseconds,
+                               label: { String(format: "%.0f ms", $0) }) { v in
+                    app.lowLatencyLimitMilliseconds = v
+                    session.appSettingsChanged()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var recordingLatencyRows: some View {
+        let app = AppSettings.shared
+        let r = session.engine.latencyReport
+        let roundTrip = RecordLatency.roundTripMilliseconds(inputLatency: r.input, outputLatency: r.output, ioBuffer: r.buffer)
+        SettingsSection(header: "Recording Latency",
+                        footer: "What you play against what you hear reaches DAWBREAKER one round trip late. Compensation moves every take earlier by the round trip iOS reports, so it lands where you heard it. Offset adds to it (+ earlier, − later) if a device reports its delay wrongly.") {
+            SettingsRow(title: "Round Trip (Reported)") {
+                Text(String(format: "%.1f ms  ·  in %.1f  ·  out %.1f  ·  buffer %.1f × 2", roundTrip, r.input * 1000, r.output * 1000, r.buffer * 1000))
+                    .font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            SettingsRow(title: "Compensate Recording Latency") { SettingsSwitch(isOn: session.appBinding(\.compensateRecordingLatency)) }
+            SettingsRow(title: "Offset (ms)", last: true) {
+                SettingsNumber(value: Int(app.recordingOffsetMilliseconds.rounded()), range: -200...200, step: 1, width: 60) { v in
+                    app.recordingOffsetMilliseconds = Double(v)
+                    session.appSettingsChanged()
+                }
+            }
+        }
     }
 
     private func statusRow(_ title: String, _ value: String, last: Bool = false) -> some View {

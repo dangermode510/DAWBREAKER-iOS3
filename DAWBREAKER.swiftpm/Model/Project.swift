@@ -106,6 +106,15 @@ enum TrackKind: String, Codable {
 
 enum MonitorMode: String, Codable, CaseIterable {
     case auto = "AUTO", on = "ON", off = "OFF"
+
+    /// Menus: "Auto (while armed)", "On", "Off".
+    var title: String {
+        switch self {
+        case .auto: return "Auto (While Armed)"
+        case .on: return "On"
+        case .off: return "Off"
+        }
+    }
 }
 
 struct Track: Codable, Equatable, Identifiable {

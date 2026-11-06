@@ -277,6 +277,7 @@ final class Session: ObservableObject {
             guard let self else { return }
             if let fraction { self.flexProgress[clipID] = fraction } else { self.flexProgress[clipID] = nil }
         }
+        engine.feedbackDetected = { [weak self] in self?.feedbackDetected() }
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
         }
@@ -297,6 +298,20 @@ final class Session: ObservableObject {
     var backgroundWatch: NSObjectProtocol?
     var foregroundWatch: NSObjectProtocol?
     var routeWatch: NSObjectProtocol?
+    // Input monitoring (Model/Session+Monitoring.swift, Model/InputMonitoring.swift).
+    /// Why monitoring is held right now (nil = it isn't). Changes rarely (a route change, a howl).
+    @Published var monitorHold: MonitorHold? = nil
+    /// The howl detector tripped: the question card is up (Monitor Again / Keep Off).
+    @Published var feedbackAlert = false
+    /// Monitoring stays muted after a howl until the user lets it back.
+    var feedbackMuted = false
+    /// The output route monitoring last ran on (a latency warning is shown once per route).
+    var monitorRoute: MonitorRoute = .none
+    var monitorRouteWarned: MonitorRoute? = nil
+    /// The microphone was asked for (once per launch when it's refused, so nothing nags).
+    var monitorInputRequested = false
+    /// The input last heard (a new mic or interface is announced).
+    var monitorInputName: String? = nil
     /// Move Track Automation with Regions = Ask: the question shown after a region move
     /// (Model/AutomationFollow.swift).
     @Published var automationMoveOffer: AutomationMoveOffer? = nil
@@ -415,11 +430,12 @@ final class Session: ObservableObject {
         // A deferred track that now has something to play (a region, an arm) loads its plug-ins.
         if !engine.deferredPluginTracks.isEmpty {
             let needed = project.tracks.filter { t in
-                engine.deferredPluginTracks.contains(t.id) && t.frozenClipID == nil && (t.recordArmed || t.regions.contains { !$0.muted })
+                engine.deferredPluginTracks.contains(t.id) && t.frozenClipID == nil && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
             }.map(\.id)
             engine.deferredPluginTracks.subtract(needed)
         }
         engine.apply(project)
+        syncInputMonitoring()
         store.scheduleAutosave(newProject)
         rebuildLives()
         structureVersion += 1

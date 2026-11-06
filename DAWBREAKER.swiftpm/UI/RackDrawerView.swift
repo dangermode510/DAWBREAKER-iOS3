@@ -264,6 +264,10 @@ struct RackDrawerView: View {
                 Spacer()
                 if let slot, slot.bypassed {
                     EngravedLabel(text: "BYP", size: 7, color: Hardware.amberInk)
+                } else if let slot, !isMidi, session.engine.lowLatencyBypassed.contains(slot.instanceID) {
+                    // Low Latency Mode (Model/InputMonitoring.swift): out while the track monitors.
+                    EngravedLabel(text: "LOW LATENCY BYP", size: 7, color: Hardware.amberInk)
+                        .accessibilityLabel("Bypassed by Low Latency Mode while monitoring")
                 }
             }
             Spacer(minLength: 0)

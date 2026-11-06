@@ -359,6 +359,20 @@ final class AppSettings: ObservableObject {
     @Published var inputGain: Double { didSet { save("inputGain", inputGain) } }
     // Audio › General
     @Published var softwareMonitoring: Bool { didSet { save("softwareMonitoring", softwareMonitoring) } }
+    // Audio › Input Monitoring (Model/InputMonitoring.swift)
+    /// Monitor even when the output is the iPad's own speaker (off: monitoring is held there).
+    @Published var monitorThroughSpeaker: Bool { didSet { save("monitorThroughSpeaker", monitorThroughSpeaker) } }
+    /// The howl detector: a monitored input pinned at full scale mutes monitoring.
+    @Published var feedbackProtection: Bool { didSet { save("feedbackProtection", feedbackProtection) } }
+    /// Low Latency Mode: 64-sample buffer while monitoring, plug-ins over the limit on the
+    /// monitored path bypassed.
+    @Published var lowLatencyMode: Bool { didSet { save("lowLatencyMode", lowLatencyMode) } }
+    /// Low Latency Mode's limit, ms (Logic's default 5).
+    @Published var lowLatencyLimitMilliseconds: Double { didSet { save("lowLatencyLimitMilliseconds", lowLatencyLimitMilliseconds) } }
+    /// Move takes earlier by the round trip iOS reports.
+    @Published var compensateRecordingLatency: Bool { didSet { save("compensateRecordingLatency", compensateRecordingLatency) } }
+    /// Extra recording offset, ms (positive = takes land earlier).
+    @Published var recordingOffsetMilliseconds: Double { didSet { save("recordingOffsetMilliseconds", recordingOffsetMilliseconds) } }
     // Recording
     @Published var recordingFileType: RecordingFileType { didSet { save("recordingFileType", recordingFileType.rawValue) } }
     @Published var recordingBitDepth: RecordingBitDepth { didSet { save("recordingBitDepth", recordingBitDepth.rawValue) } }
@@ -398,6 +412,12 @@ final class AppSettings: ObservableObject {
         microphoneOrientation = string("microphoneOrientation", "")
         inputGain = min(max(double("inputGain", 1), 0), 1)
         softwareMonitoring = bool("softwareMonitoring", true)
+        monitorThroughSpeaker = bool("monitorThroughSpeaker", false)
+        feedbackProtection = bool("feedbackProtection", true)
+        lowLatencyMode = bool("lowLatencyMode", true)
+        lowLatencyLimitMilliseconds = min(max(double("lowLatencyLimitMilliseconds", LowLatency.defaultLimitMilliseconds), 0), 50)
+        compensateRecordingLatency = bool("compensateRecordingLatency", true)
+        recordingOffsetMilliseconds = min(max(double("recordingOffsetMilliseconds", 0), -200), 200)
         recordingFileType = RecordingFileType(rawValue: string("recordingFileType", "")) ?? .wave
         recordingBitDepth = RecordingBitDepth(rawValue: int("recordingBitDepth", 24)) ?? .b24
         overlapCycleOn = MIDIOverlapMode(rawValue: string("overlapCycleOn", "")) ?? .merge

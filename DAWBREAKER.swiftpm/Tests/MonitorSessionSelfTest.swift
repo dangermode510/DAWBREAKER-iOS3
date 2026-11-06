@@ -1,0 +1,101 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: input monitoring through a Session and the engine, R MONITOR
+//
+// The I key goes ON ↔ AUTO with one undo step and works on an unarmed track; AUTO monitors once
+// the track is armed; the graph hears the input only on monitoring audio tracks; Low Latency
+// Mode bypasses a plug-in over the limit on the monitored path (the track and the master), never
+// touches the project's own bypass, and lets go when monitoring stops or is held; old projects
+// open with AUTO. The pure rules: Tests/MonitorSelfTest.swift (also on Linux).
+
+@MainActor extension SelfTest {
+    static func monitorRegressions(_ check: (Bool, String) -> Void) {
+        MonitorSelfTest.run(check)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-MONITOR-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder.appendingPathComponent("Projects", isDirectory: true)))
+        s.engine.softwareMonitoring = true          // whatever this iPad's Settings say
+        s.addTrack(kind: .audio)
+        s.addTrack(kind: .midi)
+        guard let audio = s.project.tracks.last(where: { $0.kind == .audio })?.id,
+              let midi = s.project.tracks.last(where: { $0.kind == .midi })?.id else {
+            check(false, "R MONITOR: could not add the test tracks"); return
+        }
+        func entry(_ id: UUID) -> ChannelEntry? { s.engine.uiSnapshot?.tracks.first { $0.node.id == id } }
+
+        // The I key.
+        check(s.project.track(audio)?.monitor == .auto, "R MONITOR: a new audio track must start on AUTO")
+        check(entry(audio)?.inputMonitor == false && s.engine.uiSnapshot?.anyInputMonitor == false,
+              "R MONITOR: an unarmed AUTO track must not hear its input")
+        s.toggleInputMonitoring(audio)
+        check(s.project.track(audio)?.monitor == .on, "R MONITOR: tapping I must turn input monitoring on")
+        check(entry(audio)?.inputMonitor == true && s.engine.monitoringWanted && s.engine.uiSnapshot?.anyInputMonitor == true,
+              "R MONITOR: I on must monitor the track even though it is not armed")
+        s.undo()
+        check(s.project.track(audio)?.monitor == .auto && entry(audio)?.inputMonitor == false, "R MONITOR: undo must put I back to AUTO")
+        s.setArmed(audio, true)
+        check(entry(audio)?.inputMonitor == true, "R MONITOR: AUTO must monitor once the track is armed")
+        s.setMonitor(audio, .off)
+        check(entry(audio)?.inputMonitor == false, "R MONITOR: OFF must not monitor an armed track")
+        s.setMonitor(audio, .auto)
+        s.setArmed(audio, false)
+        s.toggleInputMonitoring(midi)
+        check(s.project.track(midi)?.monitor == .auto && entry(midi)?.inputMonitor == false, "R MONITOR: a MIDI track has no I key to turn on")
+
+        // The I key's light from the strip's live values.
+        let live = s.live(audio)
+        s.setMonitor(audio, .on)
+        if AppSettings.shared.softwareMonitoring {
+            check(s.monitorKeyState(channelID: audio, live: live) == (s.monitorHold == nil ? .on : .held),
+                  "R MONITOR: the I key must light (or show held) when I is on")
+        }
+
+        // Low Latency Mode: TUNE (1024 samples, 21 ms at 48 kHz) on the monitored track and the master.
+        _ = s.loadEffect(typeID: "danger.tune", channelID: audio, into: 0)
+        _ = s.loadEffect(typeID: "danger.tune", channelID: s.project.master.id, into: 0)
+        _ = s.loadEffect(typeID: "danger.tune", channelID: midi, into: 0)
+        let tuneOn = { (id: UUID) in s.project.track(id)?.rack.slots[0]?.instanceID }
+        s.engine.monitorHeld = false
+        s.engine.lowLatencyMode = true
+        s.engine.lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
+        s.engine.apply(s.project)
+        let bypassed = s.engine.lowLatencyBypassed
+        check(tuneOn(audio).map(bypassed.contains) == true, "R MONITOR: Low Latency Mode must bypass a plug-in over the limit on the monitored track")
+        check(tuneOn(s.project.master.id).map(bypassed.contains) == true, "R MONITOR: Low Latency Mode must bypass a plug-in over the limit on the master the input reaches")
+        check(tuneOn(midi).map(bypassed.contains) == false, "R MONITOR: a track off the monitored path must keep its plug-ins")
+        if let id = tuneOn(audio) {
+            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == true, "R MONITOR: the bypass must reach the engine's slot")
+        }
+        check(s.project.track(audio)?.rack.slots[0]?.bypassed == false, "R MONITOR: Low Latency Mode must never change the project's own bypass")
+        s.engine.monitorHeld = true
+        s.engine.apply(s.project)
+        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: while monitoring is held nothing is heard, so nothing is bypassed")
+        s.engine.monitorHeld = false
+        s.engine.lowLatencyMode = false
+        s.engine.apply(s.project)
+        check(s.engine.lowLatencyBypassed.isEmpty, "R MONITOR: Low Latency Mode off must bypass nothing")
+        s.engine.lowLatencyMode = true
+        s.setMonitor(audio, .auto)
+        s.engine.monitorHeld = false
+        s.engine.apply(s.project)
+        check(s.engine.lowLatencyBypassed.isEmpty && !s.engine.monitoringWanted, "R MONITOR: when monitoring stops every plug-in comes back")
+        if let id = tuneOn(audio) {
+            check(s.engine.uiSnapshot?.slot(id)?.appliedBypass == false, "R MONITOR: the plug-in must be back in the engine once monitoring stops")
+        }
+
+        // Old projects open with AUTO.
+        if let data = try? JSONEncoder().encode(s.project.track(audio)!),
+           var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            json["monitor"] = nil
+            if let stripped = try? JSONSerialization.data(withJSONObject: json),
+               let t = try? JSONDecoder().decode(Track.self, from: stripped) {
+                check(t.monitor == .auto, "R MONITOR: a project saved before input monitoring must open on AUTO")
+            } else {
+                check(false, "R MONITOR: a track without the monitor key must still open")
+            }
+        }
+    }
+}

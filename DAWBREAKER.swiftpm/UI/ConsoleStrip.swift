@@ -178,15 +178,23 @@ private struct ConsoleStripBody: View {
                     }
                 }
             }
-            // M S R
+            // M S I R: four equal places on every strip (an empty place where a channel has no I
+            // or R), so the keys line up across the mixer.
             HStack(spacing: 2) {
-                Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 24, height: 22, dark: false) }.buttonStyle(.plain)
-                Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 24, height: 22, dark: false) }.buttonStyle(.plain)
+                Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
+                Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
+                if live.kind == .audio && track?.stackKind == nil {
+                    MonitorKeyClassic(channelID: channelID, live: live, width: 21, height: 22)
+                } else {
+                    Color.clear.frame(width: 21, height: 22)
+                }
                 if !isBus {
                     Button { session.select(channelID); session.toggleRecord() } label: {
-                        IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 24, height: 22, dark: false)
+                        IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 21, height: 22, dark: false)
                             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7)))
                     }.buttonStyle(.plain)
+                } else {
+                    Color.clear.frame(width: 21, height: 22)
                 }
             }
             // Long fader; the meters and the live signal sit INSIDE its track, on its scale lines.
