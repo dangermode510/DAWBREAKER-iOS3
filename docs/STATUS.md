@@ -6,6 +6,15 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
 
+## Build numbers and the changelog now show in the app and in TestFlight (2026-11-06, Tyrone)
+
+- Tyrone: "why doesnt our build numbers ever update?" and "and the changelog never shows".
+- **Why the number looked stuck:** Codemagic already gave every TestFlight upload a new build number (one above every build in App Store Connect; Apple refuses a repeat). But the *version* is fixed at 0.1.0 in Package.swift, so TestFlight always headlines "0.1.0", and the app showed no version or build anywhere. A Swift Playgrounds run always reads build 1 (Package.swift's own number). Nothing told you which build you had.
+- **Why the changelog never showed:** this file was never sent anywhere. The TestFlight step only gave the build to the internal testers and left "What to Test" empty (the one function that wrote it is for external testing, isn't run, and pointed at a file that doesn't exist), and the app had no What's New.
+- **Now:** Settings › General › **This Build** reads "Version 0.1.0 (build N)" from the app's Info.plist (the number Codemagic stamped), plus **What's New (n)**, which opens the changelog entries that went into this build. Every Codemagic TestFlight build runs `codemagic/scripts/whats_new.py`: it takes the entries in this file added since the last successful build (`$CM_PREVIOUS_COMMIT`; the latest 8 when that isn't known), bundles them into the app as `WhatsNew.txt`, and once Apple has processed the build saves their titles and first lines (TestFlight's 4000-character limit) as the build's **What to Test**, so TestFlight shows them too.
+- The version stays 0.1.0 on purpose: a new version for every build would send each one back through Beta App Review for external testers. Change `displayVersion` in Package.swift when you want a new version.
+- New file `Model/BuildInfo.swift`. Self-test SETTINGS THIS BUILD (What's New parsing, the label). Checks here: `whats_new.py` run against this file (3 entries since 3 commits back; 8 with no previous build; TestFlight text under 4000), codemagic.yaml loads, asc.py compiles, BuildInfo compiled and run with Swift 6.0.3 on Linux, changed Swift files parse. Not compiled for iPad here (no Xcode); Codemagic builds from main. Manual check on the next TestFlight build: TestFlight's What to Test lists the newest changes; Settings › General › This Build shows that build's number and What's New opens the list.
+
 ## BreakBoss removed completely: its AUv3 and old picks hidden too (2026-11-06, Tyrone)
 
 - Tyrone: "remember i asked to remove breaking completely". The built-in BreakBoss and all its code and sounds were already deleted (be65819). Two ways it could still show up are now closed as well.

@@ -15,6 +15,10 @@
 #
 # Build number: one above every build App Store Connect has, picked automatically. To force one,
 # add DAWBREAKER_BUILD_NUMBER (digits) under "Environment variables" when starting the build.
+# The version (Package.swift displayVersion, "0.1.0") only changes when it is edited there; the
+# build number is what climbs. The app shows both in Settings › General › This Build.
+# What's new: the docs/STATUS.md entries added since the last successful build go into the app
+# (Settings › General › What's New) and into TestFlight's "What to Test" (codemagic/scripts/whats_new.py).
 # The helper scripts (codemagic/scripts) write GitHub-style "::notice" lines and append to
 # $GITHUB_ENV, which here points at Codemagic's $CM_ENV.
 
@@ -175,6 +179,10 @@ workflows:
         script: |
           set -e
           DAWBREAKER_BUILD="$BUILD" python3 xcode/generate.py | tee -a "$CM_ENV"
+          # The changelog entries new since the last build: bundled into the app (Settings ›
+          # General › What's New) and sent to TestFlight as "What to Test".
+          python3 codemagic/scripts/whats_new.py xcode/build/app/Resources/WhatsNew.txt "$RUNNER_TEMP/what-to-test.txt"
+          echo "WHATS_NEW_FILE=$RUNNER_TEMP/what-to-test.txt" >> "$CM_ENV"
           xcodegen generate --spec xcode/project.yml
 
       - name: Build DAWBREAKER for the App Store (archive)
@@ -280,7 +288,7 @@ workflows:
           if grep -qiE "^\*\*\* error|upload failed" "$RUNNER_TEMP/upload.log"; then exit 1; fi
           echo "DAWBREAKER $VERSION (build $BUILD) uploaded."
 
-      - name: Wait for Apple to process it, then give it to the internal testers
+      - name: Wait for Apple to process it, add the What to Test notes, give it to the internal testers
         script: python3 codemagic/scripts/asc.py wait "$BUILD"
 
       - name: Clean up

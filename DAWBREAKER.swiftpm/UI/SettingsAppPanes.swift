@@ -13,9 +13,25 @@ struct AppGeneralPane: View {
     @State private var selfTest: SelfTest.Report? = nil
     @State private var selfTestRunning = false
     @State private var showShortcuts = false
+    @State private var showWhatsNew = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            SettingsSection(header: "This Build", footer: BuildInfo.isShipped
+                ? "The build number goes up with every TestFlight build. What's New lists the changes that went into this one."
+                : "Running from Swift Playgrounds: these are Package.swift's numbers. TestFlight builds carry the real build number and their What's New.") {
+                SettingsRow(title: BuildInfo.label, last: BuildInfo.whatsNew.isEmpty) { EmptyView() }
+                if !BuildInfo.whatsNew.isEmpty {
+                    Button { showWhatsNew.toggle() } label: {
+                        SettingsRow(title: showWhatsNew ? "Hide What's New" : "What's New (\(BuildInfo.whatsNew.count))", last: !showWhatsNew) {
+                            Image(systemName: showWhatsNew ? "chevron.up" : "chevron.down").foregroundStyle(Hardware.textSecondary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if showWhatsNew { WhatsNewList(entries: BuildInfo.whatsNew).padding(14) }
+                }
+            }
             SettingsSection(footer: "Keeps audio running while DAWBREAKER is in the background, so playback and recording carry on when you switch apps. Off: the audio stops when you leave (a take that is recording finishes first).") {
                 SettingsRow(title: "Run in Background", last: true) { SettingsSwitch(isOn: session.appBinding(\.runInBackground)) }
             }
@@ -58,6 +74,28 @@ struct AppGeneralPane: View {
                 if showShortcuts { ShortcutListView().padding(14) }
             }
         }
+    }
+}
+
+/// The changelog entries bundled with this build (Settings › General › This Build).
+struct WhatsNewList: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let entries: [BuildInfo.Entry]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(entries, id: \.self) { e in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(e.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ForEach(Array(e.lines.enumerated()), id: \.offset) { _, line in
+                        Text(line).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -261,6 +261,17 @@ def wait(build_number, minutes=35):
             "sends to the account holder (look for ITMS codes).")
         sys.exit(1)
     say("notice", "Processing", f"Apple finished processing build {build_number}: VALID.")
+    notes_file = os.environ.get("WHATS_NEW_FILE", "")
+    if notes_file and os.path.isfile(notes_file):
+        notes = open(notes_file, encoding="utf-8").read().strip()[:4000]
+        if notes:
+            ok, why = upsert(f"/v1/builds/{build['id']}/betaBuildLocalizations", "betaBuildLocalizations",
+                             lambda a: str(a.get("locale", "")).startswith("en"),
+                             {"whatsNew": notes}, {"build": {"data": {"type": "builds", "id": build["id"]}}})
+            if ok:
+                say("notice", "What to Test", f"Saved the changelog as the What to Test notes for build {build_number}.")
+            else:
+                say("warning", "What to Test", f"Couldn't save the What to Test notes: {why}")
     status, js = call("GET", f"/v1/apps/{app_id}/betaGroups?limit=50")
     for group in js.get("data", []) if status == 200 else []:
         a = group["attributes"]
@@ -340,7 +351,9 @@ def external(build_number):
     app_id = os.environ["ASC_APP_ID"]
     here = os.path.dirname(os.path.abspath(__file__))
     description = open(os.path.join(here, "..", "testflight", "beta-description.txt")).read().strip()
-    what_to_test = open(os.path.join(here, "..", "testflight", "what-to-test.txt")).read().strip()
+    hand_written = os.path.join(here, "..", "testflight", "what-to-test.txt")
+    notes_file = hand_written if os.path.isfile(hand_written) else os.environ.get("WHATS_NEW_FILE", "")
+    what_to_test = open(notes_file, encoding="utf-8").read().strip()[:4000] if notes_file and os.path.isfile(notes_file) else ""
     feedback = os.environ.get("FEEDBACK_EMAIL", "").strip()
     contact = {
         "contactFirstName": os.environ.get("CONTACT_FIRST", "").strip(),

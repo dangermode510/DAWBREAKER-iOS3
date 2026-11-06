@@ -7,6 +7,12 @@ import Foundation
 
 @MainActor extension SelfTest {
     static func settingsRegressions(_ check: (Bool, String) -> Void) {
+        // This Build › What's New: the bundled changelog reads as one entry per "## " title, bullets kept.
+        let wn = BuildInfo.parse("## Fix A (2026-11-06)\n- one\n- two\n\n## Fix B\nplain line\n")
+        check(wn.count == 2 && wn[0].title == "Fix A (2026-11-06)" && wn[0].lines == ["• one", "• two"]
+              && wn[1].title == "Fix B" && wn[1].lines == ["plain line"] && BuildInfo.parse("no titles").isEmpty
+              && BuildInfo.label.hasPrefix("Version "),
+              "SETTINGS THIS BUILD: What's New must split the changelog into its entries, and the build label must read Version x (build n)")
         // Count-in: None, 1–4 bars, 1/4 … 16/4; lengths follow the time signature.
         check(CountIn(bars: 2, beats: 0).lengthBeats(beatsPerBar: 4) == 8 && CountIn(bars: 0, beats: 3).lengthBeats(beatsPerBar: 4) == 3
               && CountIn.none.lengthBeats(beatsPerBar: 4) == 0 && CountIn.barChoices.count == 4 && CountIn.beatChoices.count == 16
