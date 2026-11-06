@@ -5,7 +5,8 @@ import Foundation
 // MARK: - Imported audio in memory
 //
 // An AudioClip's samples are decoded once (main thread, on import or project open) into a
-// `ClipBuffer` at the engine's sample rate, stereo, plus a peak overview for drawing. The
+// `ClipBuffer` at the engine's sample rate, stereo, plus a mipmapped peak cache for drawing
+// (`WavePeaks`, Engine/WavePeaks.swift: min / max / RMS down to single samples). The
 // audio thread only reads `left` / `right` by frame index. Buffers are shared between
 // snapshots by clip ID and freed with the last snapshot that holds them.
 
@@ -13,15 +14,23 @@ final class ClipBuffer {
     let frames: Int
     let left: UnsafeMutablePointer<Float>
     let right: UnsafeMutablePointer<Float>
-    /// Peak per `peakBlock` frames, for the region's waveform.
+    /// Min / max / RMS at every zoom (Engine/WavePeaks.swift): what waveforms are drawn from.
+    let wave: WavePeaks
+    /// The loudest |sample| per `peakBlock` frames (a coarse overview, from `wave`).
     let peaks: [Float]
     static let peakBlock = 256
 
-    init(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>, peaks: [Float]) {
+    init(frames: Int, left: UnsafeMutablePointer<Float>, right: UnsafeMutablePointer<Float>) {
         self.frames = frames
         self.left = left
         self.right = right
-        self.peaks = peaks
+        wave = WavePeaks(left: left, right: right, frames: frames)
+        peaks = wave.absPeaks(block: ClipBuffer.peakBlock)
+    }
+
+    /// Exact min / max / RMS of frames a ..< b (channel 0 left, 1 right, -1 both).
+    func span(channel: Int, from a: Int, to b: Int) -> WaveSpan {
+        wave.span(channel: channel, from: a, to: b, left: left, right: right)
     }
 
     deinit {
@@ -84,17 +93,7 @@ final class AudioClipStore {
         let r = UnsafeMutablePointer<Float>.allocate(capacity: n)
         l.update(from: data[0], count: n)
         r.update(from: out.format.channelCount > 1 ? data[1] : data[0], count: n)
-        var peaks: [Float] = []
-        peaks.reserveCapacity(n / ClipBuffer.peakBlock + 1)
-        var i = 0
-        while i < n {
-            var p: Float = 0
-            let end = min(i + ClipBuffer.peakBlock, n)
-            for k in i..<end { let a = max(abs(l[k]), abs(r[k])); if a > p { p = a } }
-            peaks.append(p)
-            i = end
-        }
-        return ClipBuffer(frames: n, left: l, right: r, peaks: peaks)
+        return ClipBuffer(frames: n, left: l, right: r)
     }
 
     /// Metadata for a file about to be imported.

@@ -13,7 +13,7 @@ let rate = 44100.0
 let src = FlexSelfTest.clicks([0.1, 0.35, 0.6, 0.85], seconds: 1)
 let l = UnsafeMutablePointer<Float>.allocate(capacity: src.count), r = UnsafeMutablePointer<Float>.allocate(capacity: src.count)
 l.update(from: src, count: src.count); r.update(from: src, count: src.count)
-let source = ClipBuffer(frames: src.count, left: l, right: r, peaks: [])
+let source = ClipBuffer(frames: src.count, left: l, right: r)
 let cache = FlexCache()
 var readies = 0
 var progressDone: [UUID] = []

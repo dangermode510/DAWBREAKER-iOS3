@@ -840,6 +840,7 @@ private struct AEGrid: View {
 
 private struct AERegionView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.displayScale) private var displayScale
     let region: Region
     let trackColor: TrackColor
     let selected: Bool
@@ -899,17 +900,14 @@ private struct AERegionView: View {
     private func draw(_ ctx: inout GraphicsContext, size: CGSize) {
         guard let buffer, buffer.frames > 0, size.width > 0 else { return }
         let fpb = sampleRate * 60 / max(tempo, 1)
-        let contentFrames = Double(buffer.frames)
         let channels = stereo ? 2 : 1
         let chH = size.height / CGFloat(channels)
         let gain = Gain.linear(fromDecibels: region.gainDecibels)
-        let columns = Int(size.width.rounded(.up))
-        let framesPerColumn = fpb / pointsPerBeat
-        let usePeaks = framesPerColumn >= Double(ClipBuffer.peakBlock * 2)
         let color = tint.lighter(0.55)
+        let px = 1 / max(displayScale, 1)
         for c in 0..<channels {
             let mid = chH * (CGFloat(c) + 0.5)
-            ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 1)), with: .color(Color.white.opacity(0.18)))
+            ctx.fill(Path(CGRect(x: 0, y: mid - px / 2, width: size.width, height: px)), with: .color(Color.white.opacity(0.18)))
         }
         // Slice markers: thin lines, amber where Quantize Slices pinned the hit to the grid.
         for m in markers {
@@ -918,26 +916,19 @@ private struct AERegionView: View {
             ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
                      with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
         }
-        var paths = [Path](repeating: Path(), count: channels)
-        for col in 0..<columns {
-            let songBeat = visibleStart + Double(col) / pointsPerBeat
-            guard songBeat < region.endBeats else { break }
-            let inRegion = songBeat - region.startBeats
-            guard inRegion >= 0 else { continue }
-            var f0 = (region.offsetBeats + inRegion) * fpb
-            if region.looped { f0 = f0.truncatingRemainder(dividingBy: contentFrames) }
-            guard f0 >= 0, f0 < contentFrames else { continue }
-            let g = gain * fade(inRegion)
-            for c in 0..<channels {
-                let (lo, hi) = usePeaks ? peakRange(buffer, from: f0, count: framesPerColumn) : sampleRange(buffer, channel: stereo ? c : -1, from: f0, count: framesPerColumn)
-                let mid = chH * (CGFloat(c) + 0.5)
-                let amp = (chH / 2 - 4) * CGFloat(waveZoom * g)
-                let yTop = mid - min(chH / 2, CGFloat(hi) * amp), yBot = mid - max(-chH / 2, CGFloat(lo) * amp)
-                paths[c].move(to: CGPoint(x: CGFloat(col) + 0.5, y: yTop))
-                paths[c].addLine(to: CGPoint(x: CGFloat(col) + 0.5, y: max(yBot, yTop + 1)))
-            }
+        // The region's own coordinates: x = 0 here is `from` points into the region.
+        let segments = WaveLayout.region(width: Double(size.width), from: (visibleStart - region.startBeats) * pointsPerBeat,
+                                         fullWidth: region.lengthBeats * pointsPerBeat, offsetBeats: region.offsetBeats,
+                                         lengthBeats: region.lengthBeats, looped: region.looped,
+                                         contentFrames: buffer.frames, framesPerBeat: fpb)
+        let lanes = (0..<channels).map { c in
+            WaveLane(channel: stereo ? c : -1, mid: chH * (CGFloat(c) + 0.5), half: chH / 2 - 4)
         }
-        for p in paths { ctx.stroke(p, with: .color(color), lineWidth: 1) }
+        // Region gain, fades and the waveform zoom scale the height, like the engine plays it.
+        WaveformPainter.draw(&ctx, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color) { x in
+            let inRegion = visibleStart + Double(x) / pointsPerBeat - region.startBeats
+            return CGFloat(waveZoom * gain * fade(inRegion))
+        }
         drawChords(&ctx, size: size)
     }
 
@@ -964,29 +955,6 @@ private struct AERegionView: View {
         let toEnd = region.lengthBeats - b
         if region.fadeOutBeats > 0, toEnd < region.fadeOutBeats { g *= sin(max(0, toEnd / region.fadeOutBeats) * .pi / 2) }
         return g
-    }
-
-    /// Zoomed out: the peak overview (symmetric).
-    private func peakRange(_ b: ClipBuffer, from f: Double, count: Double) -> (Float, Float) {
-        let peaks = b.peaks
-        guard !peaks.isEmpty else { return (0, 0) }
-        let i0 = min(peaks.count - 1, Int(f) / ClipBuffer.peakBlock)
-        let i1 = min(peaks.count - 1, max(i0, Int(f + count) / ClipBuffer.peakBlock))
-        var p: Float = 0
-        for i in i0...i1 { p = max(p, peaks[i]) }
-        return (-p, p)
-    }
-
-    /// Zoomed in: the real samples of one channel (-1 = both mixed for mono clips).
-    private func sampleRange(_ b: ClipBuffer, channel: Int, from f: Double, count: Double) -> (Float, Float) {
-        let i0 = max(0, min(b.frames - 1, Int(f)))
-        let i1 = max(i0, min(b.frames - 1, Int(f + max(count, 1))))
-        var lo: Float = .greatestFiniteMagnitude, hi: Float = -.greatestFiniteMagnitude
-        for i in i0...i1 {
-            let s: Float = channel == 0 ? b.left[i] : channel == 1 ? b.right[i] : 0.5 * (b.left[i] + b.right[i])
-            lo = min(lo, s); hi = max(hi, s)
-        }
-        return (lo, hi)
     }
 }
 

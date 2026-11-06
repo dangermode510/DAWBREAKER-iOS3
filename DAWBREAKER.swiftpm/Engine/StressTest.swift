@@ -60,7 +60,7 @@ enum EngineStressTest {
                 l[i] = s
                 r[i] = s * 0.9
             }
-            return ClipBuffer(frames: clipFrames, left: l, right: r, peaks: [])
+            return ClipBuffer(frames: clipFrames, left: l, right: r)
         }
 
         func entry(_ node: ChannelNode, slots: [SlotNode?], regions: [RegionPlay]) -> ChannelEntry {

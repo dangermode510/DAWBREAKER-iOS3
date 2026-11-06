@@ -43,7 +43,7 @@ import Foundation
         let frames = 1000
         let lp = UnsafeMutablePointer<Float>.allocate(capacity: frames), rp = UnsafeMutablePointer<Float>.allocate(capacity: frames)
         for i in 0..<frames { lp[i] = Float(i + 1) * 0.001; rp[i] = -Float(i + 1) * 0.0007 }
-        let buffer = ClipBuffer(frames: frames, left: lp, right: rp, peaks: [])
+        let buffer = ClipBuffer(frames: frames, left: lp, right: rp)
         let block = 256
         let a = SampleBuffer(capacity: block * 2), b = SampleBuffer(capacity: block * 2)
         let c = SampleBuffer(capacity: block * 2), d = SampleBuffer(capacity: block * 2)

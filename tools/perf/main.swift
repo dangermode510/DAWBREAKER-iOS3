@@ -26,7 +26,7 @@ func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL:", m
 let frames = 1000
 let lp = UnsafeMutablePointer<Float>.allocate(capacity: frames), rp = UnsafeMutablePointer<Float>.allocate(capacity: frames)
 for i in 0..<frames { lp[i] = Float(i + 1) * 0.001; rp[i] = -Float(i + 1) * 0.0007 }
-let buffer = ClipBuffer(frames: frames, left: lp, right: rp, peaks: [])
+let buffer = ClipBuffer(frames: frames, left: lp, right: rp)
 let block = 256
 func buf() -> UnsafeMutablePointer<Float> { let p = UnsafeMutablePointer<Float>.allocate(capacity: block); p.initialize(repeating: 0, count: block); return p }
 let a = buf(), b = buf(), c = buf(), d = buf()
@@ -68,7 +68,7 @@ _ = n
 let big = 48000 * 4
 let bl = UnsafeMutablePointer<Float>.allocate(capacity: big), br = UnsafeMutablePointer<Float>.allocate(capacity: big)
 for i in 0..<big { bl[i] = Float(i % 97) * 0.01; br[i] = bl[i] }
-let bigClip = ClipBuffer(frames: big, left: bl, right: br, peaks: [])
+let bigClip = ClipBuffer(frames: big, left: bl, right: br)
 let region = RegionPlay(startFrames: 0, endFrames: 48000 * 600, offsetFrames: 0, looped: true, gain: 0.7, buffer: bigClip,
                         contentFrames: Int64(big), startBeats: 0, offsetBeats: 0, lengthBeats: 0)
 let blocks = 48000 * 10 / block       // 10 s

@@ -113,17 +113,7 @@ final class FlexCache {
                                           },
                                           cancelled: { job.cancelled })
             guard ok, !job.cancelled else { l.deallocate(); r.deallocate(); return }
-            var peaks: [Float] = []
-            peaks.reserveCapacity(n / ClipBuffer.peakBlock + 1)
-            var i = 0
-            while i < n {
-                var p: Float = 0
-                let end = min(i + ClipBuffer.peakBlock, n)
-                for k in i..<end { let a = max(abs(l[k]), abs(r[k])); if a > p { p = a } }
-                peaks.append(p)
-                i = end
-            }
-            let buffer = ClipBuffer(frames: n, left: l, right: r, peaks: peaks)
+            let buffer = ClipBuffer(frames: n, left: l, right: r)   // builds its waveform cache here, off the main thread
             let chosen = resolvedAuto
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

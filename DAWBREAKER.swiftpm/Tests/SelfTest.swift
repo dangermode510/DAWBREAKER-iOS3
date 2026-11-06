@@ -481,6 +481,7 @@ enum SelfTest {
         faderDockScopeRegressions(check)
         performanceRegressions(check)
         sendModeRegressions(check)
+        waveformRegressions(check)
     }
 
     /// The Fader window's moving waveform and peak / clip light (Tyrone, 2026-11-04).

@@ -14,7 +14,7 @@ extension SelfTest {
     private static func qsBuffer(_ n: Int, _ f: (Int) -> Float) -> ClipBuffer {
         let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
         for i in 0..<n { l[i] = f(i); r[i] = f(i) }
-        return ClipBuffer(frames: n, left: l, right: r, peaks: [])
+        return ClipBuffer(frames: n, left: l, right: r)
     }
 
     /// Plays `notes` (frame, MIDI note; a negative note is that note's note-off) and returns the left channel.

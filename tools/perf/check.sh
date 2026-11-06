@@ -17,5 +17,5 @@ awk '/^struct RegionPlay/,/^}/' $APP/Engine/AudioClips.swift >> "$OUT/clips.swif
   echo "}"
 } > "$OUT/mix.swift"
 sed -i.bak '1s/^/import Foundation\n/' "$OUT/clips.swift" && rm -f "$OUT/clips.swift.bak"
-"$SWIFTC" -O "$APP/Engine/VectorOps.swift" "$OUT/clips.swift" "$OUT/mix.swift" main.swift -o "$OUT/perf"
+"$SWIFTC" -O "$APP/Engine/VectorOps.swift" "$APP/Engine/WavePeaks.swift" "$OUT/clips.swift" "$OUT/mix.swift" main.swift -o "$OUT/perf"
 "$OUT/perf"

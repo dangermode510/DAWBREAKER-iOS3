@@ -39,7 +39,7 @@ private final class SendTestGain: AudioProcessor {
         let clipFrames = frames * 64
         let l = UnsafeMutablePointer<Float>.allocate(capacity: clipFrames), r = UnsafeMutablePointer<Float>.allocate(capacity: clipFrames)
         for i in 0..<clipFrames { l[i] = 0.8; r[i] = 0.8 }
-        let clip = ClipBuffer(frames: clipFrames, left: l, right: r, peaks: [])
+        let clip = ClipBuffer(frames: clipFrames, left: l, right: r)
         let region = RegionPlay(startFrames: 0, endFrames: Int64(clipFrames), offsetFrames: 0, looped: false, gain: 1,
                                 buffer: clip, contentFrames: Int64(clipFrames), startBeats: 0, offsetBeats: 0, lengthBeats: 0)
         func entry(_ n: ChannelNode, slots: [SlotNode?], regions: [RegionPlay]) -> ChannelEntry {

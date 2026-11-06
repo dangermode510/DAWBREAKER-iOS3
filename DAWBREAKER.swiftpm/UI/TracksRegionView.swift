@@ -404,9 +404,13 @@ struct RegionView: View {
     }
 }
 
-/// The audio region's waveform, from the clip's peak overview, trimmed and looped like the region.
+/// The audio region's waveform, trimmed and looped like the region, sharp at every zoom: one
+/// min / max / RMS column per device pixel from the clip's peak cache, single samples (then
+/// dots) when zoomed past one sample per pixel (UI/WaveformPainter.swift). A stereo clip whose
+/// sides differ splits into a left lane and a right lane once the region is tall enough.
 struct RegionWaveformView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.displayScale) private var displayScale
     let buffer: ClipBuffer
     let region: Region
     let tempo: Double
@@ -418,6 +422,9 @@ struct RegionWaveformView: View {
     /// clip on screen is drawn (RegionView.shown). nil: this view is the whole clip.
     var fullWidth: CGFloat? = nil
     var from: CGFloat = 0
+
+    /// Height (points) from which a stereo clip shows its two sides in two lanes.
+    static let splitHeight: CGFloat = 56
 
     var body: some View {
         Canvas { context, size in
@@ -431,24 +438,23 @@ struct RegionWaveformView: View {
                                  with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
                 }
             }
-            let peaks = buffer.peaks
-            guard !peaks.isEmpty, size.width > 0 else { return }
-            // The clip's length in beats at the song tempo (the buffer is at the engine's rate).
-            let contentBeats = max(0.001, Double(buffer.frames) / max(sampleRate, 1) * tempo / 60)
-            let columns = Int(size.width)
-            var path = Path()
-            let mid = size.height / 2
-            for col in 0..<columns {
-                let beatInRegion = region.offsetBeats + (Double(col) + Double(from)) / Double(max(full, 1)) * region.lengthBeats
-                var t = beatInRegion / contentBeats
-                if region.looped { t = t.truncatingRemainder(dividingBy: 1) }
-                guard t >= 0, t < 1 else { continue }
-                let p = CGFloat(peaks[min(peaks.count - 1, Int(t * Double(peaks.count)))])
-                let hh = max(1, p * (size.height / 2 - 2))
-                path.move(to: CGPoint(x: CGFloat(col), y: mid - hh))
-                path.addLine(to: CGPoint(x: CGFloat(col), y: mid + hh))
+            guard buffer.frames > 0, size.width > 0, size.height > 0 else { return }
+            // The buffer is at the engine's rate; the song tempo turns beats into its frames.
+            let segments = WaveLayout.region(width: Double(size.width), from: Double(from), fullWidth: Double(full),
+                                             offsetBeats: region.offsetBeats, lengthBeats: region.lengthBeats, looped: region.looped,
+                                             contentFrames: buffer.frames, framesPerBeat: max(sampleRate, 1) * 60 / max(tempo, 1))
+            let lanes: [WaveLane]
+            if buffer.wave.stereo && size.height >= RegionWaveformView.splitHeight {
+                let h = size.height / 2
+                lanes = [WaveLane(channel: 0, mid: h / 2, half: h / 2 - 1), WaveLane(channel: 1, mid: h * 1.5, half: h / 2 - 1)]
+            } else {
+                lanes = [WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 2)]
             }
-            context.stroke(path, with: .color(color), lineWidth: 1)
+            let px = 1 / max(displayScale, 1)
+            for lane in lanes {
+                context.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(color.opacity(0.35)))
+            }
+            WaveformPainter.draw(&context, buffer: buffer, segments: segments, lanes: lanes, scale: displayScale, color: color)
         }
         .padding(.top, 12)
     }
