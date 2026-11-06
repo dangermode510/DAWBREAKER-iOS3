@@ -7,13 +7,15 @@ import Foundation
 // stack, the sequencer routes each sound onto its own track grouped together like a summing
 // stack would be grouped letting you add audio fx" — Logic's Drum Machine Designer, built fresh.
 //
-//   Library sound(s) → the empty space under the tracks (headers or lanes)
-//                      a new sequencer stack: a Summing Stack main (SEQ n, an aux that hosts
+//   Create Sequencer Stack   in an audio region's menu (the picked audio regions) or a track's
+//                      menu (every audio region on the picked tracks), once sounds are in the
+//                      Tracks area. Library drops never make one (Tyrone, 2026-11-06: a sound
+//                      dropped on the headers or the arrangement loads as audio, like usual).
+//                      Each distinct sound becomes a row of a new sequencer stack: a Summing Stack main (SEQ n, an aux that hosts
 //                      Audio FX, sends and automation) and one software instrument track per
 //                      sound, each with Quick Sampler (one shot, the sound on C1) and its own
 //                      Audio FX, M / S, fader and pan. Every row gets a looping pattern region.
-//   Library sound(s) or a folder → any track of a sequencer stack (header, lane, or the step
-//                      sequencer itself)
+//   Sound(s) or a folder dropped on the Step Sequencer grid itself
 //                      one more row per sound, at the bottom of the stack.
 //   E on the main or a row   the Step Sequencer (Editors/StepSequencerView.swift): one row per
 //                      sound, steps × rate, swing, velocity, pattern bar; PIANO ROLL opens a
@@ -68,13 +70,13 @@ extension Session {
 
     /// The rows a payload's sounds become: each copied into the project's Audio folder and put
     /// on a Quick Sampler (one shot, the sound on C1) on its own software instrument track.
-    private func sequencerRowTracks(_ payload: DragPayload, mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
+    private func sequencerRowTracks(_ payload: DragPayload, names: [URL: String] = [:], mainID: UUID, room: Int, firstColor: Int) -> (rows: [Track], skipped: Int) {
         payload.withScope { () -> (rows: [Track], skipped: Int) in
             let files = payload.soundFiles()
             var rows: [Track] = []
             var skipped = max(0, files.count - room)
             for url in files.prefix(max(0, room)) {
-                let name = url.deletingPathExtension().lastPathComponent
+                let name = names[url] ?? url.deletingPathExtension().lastPathComponent
                 guard let file = QuickSamplerHost.importFile(url) else { skipped += 1; continue }
                 var patch = QuickSamplerHost.patch(fileName: file, sampleName: name)
                 patch.mode = .oneShot            // a hit plays to its end, whatever the step length
@@ -92,10 +94,11 @@ extension Session {
         }
     }
 
-    /// Sound(s) dropped on the empty space under the tracks: a new sequencer stack at the
-    /// bottom, its pattern at the bar of `atBeat`. One undo step. Returns the main's id.
+    /// Sounds → a new sequencer stack at the bottom, its pattern at the bar of `atBeat`. One
+    /// undo step. Returns the main's id. (`names`: row names for files whose own name isn't the
+    /// sound's, like the project's audio files.)
     @discardableResult
-    func createSequencerStack(_ payload: DragPayload, atBeat: Double) -> UUID? {
+    func createSequencerStack(_ payload: DragPayload, names: [URL: String] = [:], atBeat: Double) -> UUID? {
         let count = project.tracks.filter { $0.sequencer != nil }.count + 1
         var main = Track(name: "SEQ \(count)", kind: .bus)
         main.stackKind = .summing
@@ -103,7 +106,7 @@ extension Session {
         main.color = .orange
         main.laneHeight = 80
         main.sequencer = SequencerSettings(patternStartBeat: SequencerSteps.barStart(atBeat, beatsPerBar: beatsPerBar))
-        let built = sequencerRowTracks(payload, mainID: main.id, room: SequencerSettings.maxRows, firstColor: count)
+        let built = sequencerRowTracks(payload, names: names, mainID: main.id, room: SequencerSettings.maxRows, firstColor: count)
         guard !built.rows.isEmpty, let settings = main.sequencer else {
             flash(built.skipped > 0 ? "COULDN'T READ THOSE SOUNDS" : "DROP SOUNDS TO MAKE A SEQUENCER STACK")
             return nil
@@ -159,19 +162,53 @@ extension Session {
         return rows.count
     }
 
-    /// A Library drop on a track: when that track is in a sequencer stack and the drop is
-    /// sounds or a folder, the sounds become rows. Returns true when it handled the drop.
-    func sequencerDrop(_ payload: DragPayload, onTrack trackID: UUID?) -> Bool {
-        guard payload.kind == .sample || payload.kind == .folder,
-              let trackID, let main = project.sequencerMainID(for: trackID) else { return false }
-        addSequencerRows(payload, to: main)
-        return true
+    // MARK: From sounds already in the project (region and track menus)
+
+    /// The distinct sounds of these audio regions, in order: (file, name, start beat).
+    func audioSounds(ofRegions ids: [UUID]) -> [(url: URL, name: String, beat: Double)] {
+        var out: [(url: URL, name: String, beat: Double)] = []
+        var seen: Set<UUID> = []
+        let picked = Set(ids)
+        for t in project.tracks {
+            for r in t.sortedRegions where picked.contains(r.id) && r.kind == .audio {
+                guard let cid = r.audioClipID, !seen.contains(cid), let clip = project.audioClips.first(where: { $0.id == cid }) else { continue }
+                seen.insert(cid)
+                out.append((store.audioFolder.appendingPathComponent(clip.fileName), clip.name, r.startBeats))
+            }
+        }
+        return out
     }
 
-    /// A Library drop on the empty space under the lanes: sounds make a sequencer stack at the
-    /// bar they landed on; anything else goes where it always went (`drop`).
-    func emptySpaceDrop(_ payload: DragPayload, atBeat: Double) {
-        if payload.kind == .sample { createSequencerStack(payload, atBeat: atBeat) } else { drop(payload, onTrack: nil, atBeat: atBeat) }
+    /// Create Sequencer Stack (region menu, track menu): every distinct sound in these audio
+    /// regions becomes a row of a new sequencer stack, its pattern at the first one's bar. The
+    /// audio regions stay where they are. One undo step.
+    @discardableResult
+    func createSequencerStack(fromRegions ids: [UUID]) -> UUID? {
+        let sounds = audioSounds(ofRegions: ids)
+        guard let first = sounds.first else { flash("SELECT AUDIO REGIONS TO MAKE A SEQUENCER STACK"); return nil }
+        let payload = DragPayload(kind: .sample, fileURL: first.url, fileURLs: sounds.map(\.url))
+        var names: [URL: String] = [:]
+        for s in sounds { names[s.url] = s.name }
+        return createSequencerStack(payload, names: names, atBeat: sounds.map(\.beat).min() ?? 0)
+    }
+
+    /// The region menu's item: the picked audio regions when this one is among them, else this one.
+    func createSequencerStack(fromRegion id: UUID) {
+        let ids = selectedRegionIDs.contains(id) && selectedRegionIDs.count > 1 ? Array(selectedRegionIDs) : [id]
+        createSequencerStack(fromRegions: ids)
+    }
+
+    /// The track menu's item: every audio region on these tracks.
+    func createSequencerStack(fromTracks ids: [UUID]) {
+        let picked = Set(ids)
+        let regions = project.tracks.filter { picked.contains($0.id) }.flatMap { $0.regions.filter { $0.kind == .audio }.map(\.id) }
+        createSequencerStack(fromRegions: regions)
+    }
+
+    /// Sample to Keyboard from an audio region: a new Quick Sampler track with its sound on C1.
+    func sampleToKeyboard(regionID: UUID) {
+        guard let s = audioSounds(ofRegions: [regionID]).first else { return }
+        sampleToKeyboard(DragPayload(kind: .sample, fileURL: s.url), name: s.name)
     }
 
     // MARK: Steps

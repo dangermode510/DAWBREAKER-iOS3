@@ -14,8 +14,8 @@ import UniformTypeIdentifiers
 // so the project stays whole even if the drive goes away.
 //
 // SELECT (in an open folder): taps pick sounds instead of previewing them; dragging any picked
-// sound drags them all, in list order. Onto the space under the tracks they make one sequencer
-// stack, a row per sound (Model/Session+Sequencer.swift); onto a sequencer stack, more rows.
+// sound drags them all, in list order: on the tracks they load as audio end to end; on a Step
+// Sequencer they become one row each (Model/Session+Sequencer.swift).
 //
 // Security scope: only the bookmarked top folder can be opened; its subfolders and files are
 // readable while it is open. Every folder here remembers its top folder's bookmark (`scope`).

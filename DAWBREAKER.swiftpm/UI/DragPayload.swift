@@ -11,12 +11,10 @@ import UniformTypeIdentifiers
 //
 // Where it lands
 //   Tracks Area lane      the track under the finger (instrument / MIDI FX / Audio FX, or the
-//                         audio at that beat); sounds on the empty space below the tracks = a
-//                         new sequencer stack (Model/Session+Sequencer.swift), anything else
-//                         there = a new track; sounds on a sequencer stack's track = new rows.
-//   Track headers         a sound: Sample to Keyboard / Sequencer Stack / Cancel (empty space:
-//                         a sequencer stack); an instrument: a new track with it
-//                         (Model/HeaderDrop.swift).
+//                         audio at that beat); empty space below the tracks = a new track.
+//   Track headers         sound(s): loaded as audio like a lane drop; an instrument: a new
+//                         track with it (Model/HeaderDrop.swift). A drop never makes a sequencer
+//                         stack: that is Create Sequencer Stack in the region / track menu.
 //   Piano Roll, Step      the editor's track, at the beat under the finger. Audio dropped on a
 //   Sequencer, Audio      MIDI track's editor goes on a new audio track at that beat.
 //   Editor
@@ -104,8 +102,6 @@ extension Session {
             }
         case .sample:
             guard let url = payload.fileURL else { return }
-            // Onto a sequencer stack's track: the sounds become rows (Model/Session+Sequencer.swift).
-            if sequencerDrop(payload, onTrack: trackID) { return }
             let target = trackID.flatMap { project.track($0)?.kind == .audio ? $0 : nil }
             let sounds = payload.sounds
             if sounds.count > 1 {
@@ -120,7 +116,6 @@ extension Session {
             if let id = target ?? project.tracks.last?.id { select(id) }
         case .folder:
             guard let folder = payload.fileURL else { return }
-            if sequencerDrop(payload, onTrack: trackID) { return }
             let target = trackID.flatMap { project.track($0)?.kind == .audio ? $0 : nil }
             payload.withScope { () -> Void in
                 let files = SampleFolders.audioFiles(in: folder)

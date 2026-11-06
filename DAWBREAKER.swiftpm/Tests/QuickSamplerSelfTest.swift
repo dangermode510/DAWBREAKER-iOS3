@@ -129,8 +129,8 @@ extension SelfTest {
         let plain = Track(name: "PLAIN", kind: .audio)
         s.edit("QS drop target") { $0.tracks.append(plain) }
         s.headerDrop(payload, onTrack: plain.id, at: CGPoint(x: 40, y: 300))
-        check(s.sampleDropChoice?.name == "Fat Kick", "R DROP: a sound on a track's header must ask Sample to Keyboard / Sequencer Stack / Cancel")
-        s.sampleDropChoice = nil
+        check(s.project.track(plain.id)?.regions.count == 1 && !s.project.tracks.contains { $0.sequencer != nil },
+              "R DROP: a sound on an audio track's header must load as audio on it, no menu, no sequencer")
         let before = s.project.tracks.count
         let id = s.sampleToKeyboard(payload)
         let t = id.flatMap { s.project.track($0) }

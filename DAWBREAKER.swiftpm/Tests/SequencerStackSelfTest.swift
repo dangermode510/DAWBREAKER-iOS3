@@ -3,8 +3,9 @@ import Foundation
 
 // MARK: - Self-test: sequencer stacks through a Session (Model/Session+Sequencer.swift)
 //
-// On a throw-away session with two short WAVs: sounds dropped below the tracks make a Summing
-// Stack main with a step sequencer and one Quick Sampler track per sound, routed into the main;
+// On a throw-away session with three short WAVs: Library drops load audio (never a sequencer);
+// the region menu's Create Sequencer Stack makes a Summing Stack main with a step sequencer and
+// one Quick Sampler track per sound, routed into the main;
 // steps are notes in each row's region (one undo step each, a paint drag too); more sounds
 // add rows with the same pattern region; the rate keeps step numbers; Scale Lock leaves rows
 // alone; Flatten / delete end the sequencer cleanly. The pure step rules: R SEQ STEPS.
@@ -37,12 +38,25 @@ import Foundation
         // Two sounds dragged together onto the space under the tracks.
         let two = DragPayload(kind: .sample, fileURL: kick, fileURLs: [kick, snare])
         check(two.sounds == [kick, snare], "R SEQ STACK: a payload of picked sounds must bring every one, in order")
+        // Dropped on the headers they load as audio, like usual: never a menu or a sequencer.
+        let before = s.project.tracks.count
         s.headerDrop(two, onTrack: nil, at: .zero)
-        guard let main = s.project.tracks.first(where: { $0.sequencer != nil }) else { check(false, "R SEQ STACK: sounds under the tracks must make a sequencer stack"); return }
+        guard let audio = s.project.tracks.last, s.project.tracks.count == before + 1, audio.kind == .audio, audio.regions.count == 2 else {
+            check(false, "R SEQ STACK: two sounds dropped on the headers must load as audio on a new audio track"); return
+        }
+        check(!s.project.tracks.contains { $0.sequencer != nil }, "R SEQ STACK: a Library drop must never make a sequencer stack")
+        s.drop(DragPayload(kind: .sample, fileURL: hat), onTrack: audio.id, atBeat: 16)
+        check(!s.project.tracks.contains { $0.sequencer != nil } && s.project.track(audio.id)?.regions.count == 3,
+              "R SEQ STACK: a sound dropped on the arrangement must load as audio")
+        // The region menu's Create Sequencer Stack, on the kick and snare regions.
+        let picked = s.project.track(audio.id)?.sortedRegions.prefix(2).map(\.id) ?? []
+        s.createSequencerStack(fromRegions: picked)
+        guard let main = s.project.tracks.first(where: { $0.sequencer != nil }) else { check(false, "R SEQ STACK: Create Sequencer Stack must make a sequencer stack"); return }
+        check(s.project.track(audio.id)?.regions.count == 3, "R SEQ STACK: the audio regions must stay where they are")
         var rows = s.project.sequencerRows(main.id)
         check(main.kind == .bus && main.stackKind == .summing && main.canHostPlugins && main.name == "SEQ 1",
               "R SEQ STACK: the main must be a Summing Stack aux (hosts Audio FX)")
-        check(rows.map(\.name) == ["KICK 01", "SNARE 02"], "R SEQ STACK: one track per sound, in the order they were picked")
+        check(rows.map(\.name) == ["KICK 01", "SNARE 02"], "R SEQ STACK: one track per sound, named after it, in song order")
         check(Array(s.project.tracks.map(\.id).suffix(3)) == [main.id] + rows.map(\.id), "R SEQ STACK: the stack must go below the tracks, rows under the main")
         let patch = QuickSamplerStock.patch(from: rows.first?.instrument?.auState)
         check(rows.allSatisfy { $0.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) } && patch.mode == .oneShot && patch.rootKey == 24,
@@ -72,10 +86,10 @@ import Foundation
               "R SEQ STACK: a new rate must keep the steps on their step numbers")
         s.undo()
 
-        // More sounds onto the stack (its header or a row) become rows with the same region.
-        s.headerDrop(DragPayload(kind: .sample, fileURL: hat), onTrack: snareID, at: .zero)
+        // More sounds dropped on the Step Sequencer become rows with the same region.
+        s.addSequencerRows(DragPayload(kind: .sample, fileURL: hat), to: main.id)
         rows = s.project.sequencerRows(main.id)
-        check(rows.count == 3 && rows.last?.name == "HAT 03" && s.project.tracks.last?.id == rows.last?.id, "R SEQ STACK: a sound on a stack's track must add a row at its bottom")
+        check(rows.count == 3 && rows.last?.name == "HAT 03" && s.project.tracks.last?.id == rows.last?.id, "R SEQ STACK: a sound dropped on the Step Sequencer must add a row at the stack's bottom")
         let template = rows[0].regions[0]
         check(rows[2].regions.count == 1 && rows[2].regions[0].startBeats == template.startBeats && rows[2].regions[0].lengthBeats == template.lengthBeats
               && rows[2].regions[0].notes.isEmpty, "R SEQ STACK: a new row's region must match the pattern's, empty")

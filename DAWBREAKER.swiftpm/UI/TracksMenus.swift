@@ -30,6 +30,14 @@ struct RegionMenu: View {
         // waveform lands (Tyrone, 2026-11-05: they were buried mid-menu, below the fold).
         if region.kind == .audio {
             AudioFlexMenuItems(regionID: region.id, trackID: track.id)
+            // The sound as an instrument: a sequencer stack (each picked sound on its own track,
+            // Step Sequencer) or Sample to Keyboard (Model/Session+Sequencer.swift).
+            let picked = session.selectedRegionIDs.contains(region.id) && session.selectedRegionIDs.count > 1
+            Button { session.createSequencerStack(fromRegion: region.id) } label: {
+                Label(picked ? "Create Sequencer Stack (\(session.audioSounds(ofRegions: Array(session.selectedRegionIDs)).count) Sounds)" : "Create Sequencer Stack",
+                      systemImage: "square.grid.4x3.fill")
+            }
+            Button { session.sampleToKeyboard(regionID: region.id) } label: { Label("Sample to Keyboard", systemImage: "pianokeys") }
             Divider()
         }
         Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
@@ -125,6 +133,10 @@ struct TrackMenu: View {
         Divider()
         Button { session.createTrackStack(.summing, from: ids) } label: { Label("Create Summing Stack", systemImage: "sum") }
         Button { session.createTrackStack(.folder, from: ids) } label: { Label("Create Folder Stack", systemImage: "folder") }
+        // Every audio region's sound on the picked tracks → a sequencer stack (Model/Session+Sequencer.swift).
+        if ids.contains(where: { id in session.project.track(id).map { $0.kind == .audio && $0.regions.contains { $0.kind == .audio } } == true }) {
+            Button { session.createSequencerStack(fromTracks: ids) } label: { Label("Create Sequencer Stack", systemImage: "square.grid.4x3.fill") }
+        }
         if !many && track.isStackMain {
             Button { session.toggleStackCollapsed(track.id) } label: {
                 Label(track.stackCollapsed ? "Expand Stack" : "Collapse Stack", systemImage: track.stackCollapsed ? "chevron.down" : "chevron.right")
