@@ -48,8 +48,8 @@ struct RegionView: View {
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
     /// The part of the clip on screen (points from its left edge, with a margin each side). Its
     /// notes / waveform are drawn only there, so zoomed in close (a clip many screens wide) it is
-    /// never one giant drawing, which drew out of place past the GPU's size limit (Tyrone,
-    /// 2026-11-06: clips must stay on their bars at every zoom).
+    /// never one giant drawing, which drew out of place past the GPU's size limit
+    /// (2026-11-06: clips must stay on their bars at every zoom).
     private var shown: (from: CGFloat, to: CGFloat) {
         let drawnX = x + (dragMode == .copy ? 0 : dragDX) + follow.width
         let margin: CGFloat = 64
@@ -67,7 +67,7 @@ struct RegionView: View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
-                // Flat and square-cornered (Tyrone, 2026-11-04): one fill, one outline, no gradient.
+                // Flat and square-cornered (2026-11-04): one fill, one outline, no gradient.
                 Rectangle()
                     .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
                     .overlay(Rectangle().strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))

@@ -79,7 +79,7 @@ struct PlateLayout {
     }
 
     // MARK: iPad (1448 x 1086, full screen, transport built into the picture)
-    // Measured from Tyrone's full-screen iPad art (Design/RedClip-faceplate*.png).
+    // Measured from the full-screen iPad art (Design/RedClip-faceplate*.png).
     // The Wet / Dry and Fire / Broil areas come from the Dry/Wet + Broil art (Design/make_drywet_plates.py).
 
     static let pad = PlateLayout(

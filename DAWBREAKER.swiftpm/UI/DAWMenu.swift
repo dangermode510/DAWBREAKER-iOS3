@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - App-drawn menus (Tyrone's call, 2026-11-03: "Build app-drawn menus")
+// MARK: - App-drawn menus (the call, 2026-11-03: "Build app-drawn menus")
 //
 // Every menu in the app is drawn by DAWBREAKER in the current colour palette instead of by
 // iOS: a popover-role panel, 44 pt rows, a checkmark plus a 3 pt accent edge on checked

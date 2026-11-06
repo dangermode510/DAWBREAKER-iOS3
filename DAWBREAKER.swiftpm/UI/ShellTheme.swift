@@ -7,7 +7,7 @@ import SwiftUI
 //
 //   Classic     the console shell as it was: LCD control bar, platinum channel strips, slim
 //               dock bars, the 28 pt glyph rail at the bottom.
-//   Alternate   Tyrone's "alternate view" mockups (2026-11-04): the // DAWBREAKER wordmark bar
+//   Alternate   the "alternate view" mockups (2026-11-04): the // DAWBREAKER wordmark bar
 //               with flat rounded transport keys and a big position readout, a titled header
 //               on each window (Tracks, Mixer, Piano Roll), rounded flat strips with
 //               segmented meters and arc VUs, card lists in the Browser and Projects, a

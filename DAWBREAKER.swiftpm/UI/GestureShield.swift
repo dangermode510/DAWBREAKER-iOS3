@@ -2,7 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Each window keeps its own scrolling (Tyrone, 2026-11-05)
+// MARK: - Each window keeps its own scrolling (2026-11-05)
 //
 // "im 2 finger scrolling in the effects rack window but the arrangement window behind it is also
 // moving, each window should have their own 2 finger scrolling without effecting the page or

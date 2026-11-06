@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
 
-// MARK: - Trackpad and mouse (Logic Pro for iPad's rules, Tyrone 2026-11-05)
+// MARK: - Trackpad and mouse (Logic Pro for iPad's rules, 2026-11-05)
 //
 // One set of rules for every window (Tracks area, automation lanes, piano roll, audio editor,
 // mixer, rack):

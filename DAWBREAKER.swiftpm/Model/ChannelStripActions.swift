@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Mixer strip context menu (Tyrone, 2026-11-03: Logic for iPad's channel-strip menu)
+// MARK: - Mixer strip context menu (2026-11-03: Logic for iPad's channel-strip menu)
 //
 // Right-click or touch-and-hold a mixer strip's name plate (top) or its level window (bottom):
 //   Rename

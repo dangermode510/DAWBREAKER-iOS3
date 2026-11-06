@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Several tracks at once (Tyrone, 2026-11-04: Logic for iPad's track selection)
+// MARK: - Several tracks at once (2026-11-04: Logic for iPad's track selection)
 //
 //   Tap a header            selects that track only (and starts a Shift range there).
 //   Shift-tap a header      selects every track from the last tapped one to this one

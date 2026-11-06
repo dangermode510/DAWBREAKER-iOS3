@@ -65,8 +65,7 @@ final class PluginRegistry: ObservableObject {
 
     /// Danger Audio's own apps installed as AUv3s (MS26, Red Clip, Console E, CPTP).
     /// They are shown as stock, ahead of other companies, until each is compiled into the DAW.
-    /// BreakBoss is removed from DAWBREAKER entirely (Tyrone, 2026-11-06: "remove breakboss
-    /// completely"): its AUv3, if the BreakBoss app is installed on the iPad, is never listed.
+    /// BreakBoss is removed from DAWBREAKER entirely (2026-11-06): its AUv3, if the BreakBoss app is installed on the iPad, is never listed.
     static func isBreakBoss(_ c: AUv3Component) -> Bool {
         let n = (c.name + " " + c.manufacturerName).lowercased().replacingOccurrences(of: " ", with: "")
         return n.contains("breakboss")

@@ -72,7 +72,7 @@ struct PlaySurfaceView: View {
         .background(Hardware.surround)
     }
 
-    /// Scale Lock's own row (Tyrone, 2026-11-05): the lock, the key / scale drop-down, and the
+    /// Scale Lock's own row (2026-11-05): the lock, the key / scale drop-down, and the
     /// two option boxes. Its own row so the header never runs out of width on a narrow iPad.
     private var scaleLockBar: some View {
         let key = session.project.key

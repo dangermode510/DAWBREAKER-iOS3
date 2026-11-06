@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Track stack patches (Logic's "save a track stack as a patch")
 //
-// Tyrone, 2026-11-05: "saving a whole track stack needs to be built". A Folder Stack or a
+// Track stack patches (2026-11-05). A Folder Stack or a
 // Summing Stack saves as ONE patch (`<name>.dbstack` in the Patches folder) and loads back from
 // the Library as a whole new stack:
 //

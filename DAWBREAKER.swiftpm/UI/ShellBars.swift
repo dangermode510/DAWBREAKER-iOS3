@@ -112,7 +112,7 @@ struct TopBar: View {
                 }
                 divider
                 // BPM: a horizontal slider right in the display. Drag left / right to slow down /
-                // speed up; tap it for the Tap to Tempo pop-up (Tyrone, 2026-11-03).
+                // speed up; tap it for the Tap to Tempo pop-up (2026-11-03).
                 TempoSlider()
                     .padding(.horizontal, 6)
                 divider
@@ -288,7 +288,7 @@ struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     /// Flush on the screen's bottom edge. The keys are bare glyphs (no tiles), each half the
-    /// height of the old 36 pt tiles (Tyrone, 2026-11-05); each touch area is the full bar
+    /// height of the old 36 pt tiles (2026-11-05); each touch area is the full bar
     /// height and 48 pt wide.
     static let height: CGFloat = 32
     static let keyWidth: CGFloat = 48

@@ -63,7 +63,7 @@ These rules build on the locked architecture rules in `HANDOFF_BRIEF.txt` (one p
 
 ---
 
-## Interface design: touch-first hardware (added 2026-11-02, from Tyrone's brief)
+## Interface design: touch-first hardware (added 2026-11-02)
 
 DAWBREAKER is a professional app built for touch, so it combines three approaches. Check every screen against them.
 
@@ -89,7 +89,7 @@ DAWBREAKER is a professional app built for touch, so it combines three approache
 
 ---
 
-## Colour palettes and semantic roles (added 2026-11-03, from Tyrone's palette brief)
+## Colour palettes and semantic roles (added 2026-11-03)
 
 Settings › Appearance › Color Palette offers **Studio Black** (default), **Graphite** and **Midnight Blue**. One design, three colourings: typography, spacing, shapes, icons, light direction, layouts and touch targets are identical in all three. The source of truth is `DAWBREAKER.swiftpm/UI/Palette.swift`.
 

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Fit to Scale (Tyrone, 2026-11-06, ported from CPTP's ScaleFit.swift)
+// MARK: - Fit to Scale (2026-11-06, ported from CPTP's ScaleFit.swift)
 //
 // The piano roll's Fit to Scale: the selected notes (or every note in the region) that are out
 // of the project's key move to the nearest note of the scale. Only pitch changes; timing,

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Sequencer stacks (Tyrone, 2026-11-06)
+// MARK: - Sequencer stacks (2026-11-06)
 //
 // "add sounds from the library and put them directly onto the tracks area to create a sequencer
 // stack, the sequencer routes each sound onto its own track grouped together like a summing
@@ -10,7 +10,7 @@ import Foundation
 //   Sound(s) dropped on the track headers › "Create new track with…" › Sequencer Stack
 //                      (Model/HeaderDrop.swift, like Logic's Drum Machine Designer choice), or
 //                      Create Sequencer Stack in an audio region's / track's menu. The
-//                      arrangement never makes one: sounds there load as audio (Tyrone, 2026-11-06).
+//                      arrangement never makes one: sounds there load as audio (2026-11-06).
 //                      Each distinct sound becomes a row of a new sequencer stack: a Summing Stack main (SEQ n, an aux that hosts
 //                      Audio FX, sends and automation) and one software instrument track per
 //                      sound, each with Quick Sampler (one shot, the sound on C1) and its own

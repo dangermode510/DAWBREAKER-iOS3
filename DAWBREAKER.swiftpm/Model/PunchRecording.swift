@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Punch recording (Label Punch), the pure rules
 //
-// Tyrone, 2026-11-06: right-click the control bar's Cycle key › Label Punch. Two red punch
+// Label Punch (2026-11-06): right-click the control bar's Cycle key › Label Punch. Two red punch
 // locators appear in the ruler, separate from the yellow cycle. While Label Punch is on, the
 // transport plays as always (the cycle keeps looping), but a take only writes between punch in
 // and punch out, on every armed track, audio and MIDI. Everything here is pure numbers so the

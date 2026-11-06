@@ -4,16 +4,16 @@ import UIKit
 
 // MARK: - Virtual knob gestures (one gesture language for every knob)
 //
-// Tyrone: "all knobs must be (Virtual Knob): a type of range control in which the available
-// values are displayed on a circle (or a fragment of a circle)". Every knob in the app maps
+// Every knob is a Virtual Knob: a range control whose values are shown on a circle (or a
+// fragment of a circle). Every knob in the app maps
 // its value onto the same 270° arc (-135° … +135° from straight up) and turns with this one
 // engine, whatever it looks like:
 //
 //   • Vertical drag (the only way): touch or click the
 //     knob and slide up to turn it up, down to turn it down. Only up / down counts, so sideways
 //     wobble on a trackpad or mouse never moves it. `travel` points of drag cover the whole range.
-//   • EVERY knob turns this way and no other (Tyrone, 2026-11-06: "every single knob in this
-//     app needs to only have click and drag up and down"): no circular drag, no sideways, no
+//   • EVERY knob turns this way and no other (2026-11-06: click / touch and
+//     drag up and down only): no circular drag, no sideways, no
 //     swipe or scroll. The old Circular setting is gone; `Mode.circular` is kept only so the
 //     maths stays checked, nothing in the app uses it.
 //   • Fine adjust: hold Shift (hardware keyboard) and the knob moves at a fifth of the rate.
@@ -24,8 +24,7 @@ import UIKit
 //     break-away before it moves, at least 450 pt of drag for a full sweep.
 //   • The finger is read on the SCREEN, not in the knob's own space, so a knob whose art turns
 //     with its value, or a mixer strip that scrolls under the finger, can never flip the
-//     direction (Tyrone, 2026-11-05: "pulling down goes up and pulling up goes down and then
-//     it switches"). Up is always up, on touch, trackpad and mouse. While a knob turns, the
+//     direction (2026-11-05). Up is always up, on touch, trackpad and mouse. While a knob turns, the
 //     scroll view holding it keeps still (KnobTurnActivity, UI/KnobScrollGuard.swift).
 //
 // This file has no DAWBREAKER dependencies, so the stock apps (MS26, Red Clip,
@@ -39,7 +38,7 @@ struct KnobTurn {
     }
 
     /// Every knob in the app: vertical (click / touch and slide up / down). The old Settings ›
-    /// Knobs › Knob Drag choice is gone (Tyrone, 2026-11-06).
+    /// Knobs › Knob Drag choice is gone (2026-11-06).
     static var mode: Mode { .vertical }
 
     /// The arc every knob's values sit on: 270°, from -135° (minimum) to +135° (maximum).
@@ -56,19 +55,16 @@ struct KnobTurn {
     /// Fine adjust: the rate when the finger moves slowly (Console E: 0.12 of 0.6 °/pt).
     static let fineGain = 0.2
 
-    /// The weight every knob turns with (Tyrone, 2026-11-05: "i want the knobs to behave the same
-    /// way they do in console e and redclip ... i want every single knob on this app to have a
-    /// little more drag"). A full sweep takes at least `heavyTravel` points at full rate, Console
+    /// The weight every knob turns with (2026-11-05: every knob has the drag of Console E's and
+    /// Red Clip's knobs). A full sweep takes at least `heavyTravel` points at full rate, Console
     /// E's own knobs' rate (0.6 °/pt over 270°), and never less than 1.5 × the knob's own travel;
     /// knobs already that heavy (Red Clip's 900) keep theirs.
     static let heavyTravel = 450.0
     static func weighted(_ travel: Double) -> Double {
         travel >= heavyTravel ? travel : max(travel * 1.5, min(travel * 2.25, heavyTravel))
     }
-    // Vertical mode is up / down only (Tyrone, 2026-11-06: "i want to click and drag on a knob
-    // to change the values and slide up and down"; sideways used to count as well, and a slanted
-    // trackpad stroke could lock sideways: "up and down left and right it goes all over the
-    // place"). Sideways movement never turns a knob.
+    // Vertical mode is up / down only (2026-11-06; sideways used to count as well, and a slanted
+    // trackpad stroke could lock sideways). Sideways movement never turns a knob.
     /// Shift held on a hardware keyboard: fine adjustment for as long as it is held (trackpad,
     /// mouse and wheel turns, and touch). Set by the app's key handling (UI/KeyHost.swift).
     static var fineKeyDown = false

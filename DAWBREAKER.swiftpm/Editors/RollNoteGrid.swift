@@ -89,7 +89,7 @@ struct NoteGrid: View {
     }
 
     var body: some View {
-        // Scale highlighting follows Scale Lock (Tyrone, 2026-11-04): lit rows only while it is on.
+        // Scale highlighting follows Scale Lock (2026-11-04): lit rows only while it is on.
         let mask = session.project.key.highlightMask
         let root = session.project.key.root
         ZStack(alignment: .topLeading) {
@@ -143,7 +143,7 @@ struct NoteGrid: View {
                     let fill = sel ? Hardware.accent : track.color.color.opacity(0.45 + 0.55 * v)
                     ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
-                    // No grabber drawn on a note (Tyrone, 2026-11-04): the Pointer trims at either end by itself.
+                    // No grabber drawn on a note (2026-11-04): the Pointer trims at either end by itself.
                 }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {

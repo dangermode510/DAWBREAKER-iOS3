@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - DOWNSHIFT as a built-in audio effect
 //
-// Danger Audio's stock half-time effect (Tyrone, 2026-11-06): GEAR 1.5× / 2× / 4×, LOOP 1/16
+// Danger Audio's stock half-time effect (2026-11-06): GEAR 1.5× / 2× / 4×, LOOP 1/16
 // to 8 bars on the song's grid, SMOOTH with PERC / SUSTAIN / SWELL / FX crossfades, BAND split
 // with BAND SOLO, MIX, and POWER with FADE IN / FADE OUT up to 16 bars. The face edits a
 // `DownshiftPatch` (its parameter map: `DownshiftParam` in Engine/DownshiftDSP.swift), every

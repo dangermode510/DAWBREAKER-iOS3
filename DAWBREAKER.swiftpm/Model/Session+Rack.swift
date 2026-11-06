@@ -13,9 +13,9 @@ extension Session {
     func rackCount(_ channelID: UUID) -> Int { project.track(channelID)?.rack.loadedCount ?? 0 }
 
     /// RACK / EFX RACK / FX: the track's FX rack docks in the Plug-ins window at the bottom
-    /// (Tyrone: no overlays). It sits in that window's place, sized and resized like any dock;
+    /// (no overlays). It sits in that window's place, sized and resized like any dock;
     /// a plug-in window opened from it goes in front, and closing that brings the rack back.
-    /// The FX rack is for Audio FX only (Tyrone, 2026-11-06): MIDI FX and the instrument are
+    /// The FX rack is for Audio FX only (2026-11-06): MIDI FX and the instrument are
     /// in Quick Track (`showMidiFX`).
     func openRack(_ channelID: UUID) {
         select(channelID)
@@ -98,7 +98,7 @@ extension Session {
 
     var pluginDockShowsRack: Bool { dockedRackID != nil }
 
-    // MARK: The floating FX rack (Tyrone, 2026-11-04)
+    // MARK: The floating FX rack (2026-11-04)
 
     static let rackFloatingKey = "DAWBREAKER.RackFloating.v1"
 

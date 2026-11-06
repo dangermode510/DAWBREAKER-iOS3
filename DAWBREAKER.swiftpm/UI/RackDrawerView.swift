@@ -6,7 +6,7 @@ import UIKit
 //
 // Docks in the Plug-ins window at the bottom (RootView), above the Mixer, or floats in its own
 // window (UI/FloatingRackWindow.swift), for one track. The FX rack is for Audio FX only
-// (Tyrone, 2026-11-06): its eight bays hold the track's 500-series Audio FX, nothing else. MIDI
+// (2026-11-06): its eight bays hold the track's 500-series Audio FX, nothing else. MIDI
 // FX and the instrument live in Quick Track (the Plug-ins window), before the Audio FX; the MIDI
 // FX key on a strip opens them there (Session.showMidiFX). Closing the drawer changes nothing in
 // the audio.
@@ -183,9 +183,8 @@ struct RackDrawerView: View {
 
     /// Every position 1-8 side by side, flush like units in a real rack (no gaps, no outlines),
     /// scrolling sideways. Faces are drawn at one fixed height and keep their own proportions:
-    /// resizing the rack window or the dock never stretches or shrinks them (Tyrone, 2026-11-04:
-    /// "Resizing should reveal more rack space or allow scrolling—never stretch the plug-in
-    /// faces"). Tyrone, 2026-11-06: "make the actual faces in the fx rack much much bigger" —
+    /// resizing the rack window or the dock never stretches or shrinks them (2026-11-04:
+    /// resizing reveals more rack space or scrolls). Much bigger faces (2026-11-06):
     /// 560 pt tall (was 320). Shorter than a face, the bay scrolls up / down too (one way at a time).
     static let faceHeight: CGFloat = 560
     /// The unit's own bar (number, name, IN, A/B, ⋯) and its Dry / Wet slider, above and below the face.
@@ -278,7 +277,7 @@ struct RackDrawerView: View {
     }
 }
 
-// MARK: - Hold a unit's bar, drag it to a new place in the chain (Tyrone, 2026-11-06)
+// MARK: - Hold a unit's bar, drag it to a new place in the chain (2026-11-06)
 //
 // "have apples native hold to reorganize the way the tracks do": the same gesture and the same
 // slide-to-make-room motion as the Tracks area and the mixer (UI/TrackReorderGesture.swift,

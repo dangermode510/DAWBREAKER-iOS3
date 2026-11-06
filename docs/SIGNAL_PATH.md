@@ -12,7 +12,7 @@ MIDI FX run in slot order; a bypassed or not-yet-loaded unit is skipped (events 
 through). MIDI input is routed to the armed track's instrument, or the selected track's
 when none is armed.
 
-## Audio tracks: input monitoring (Tyrone 2026-11-06)
+## Audio tracks: input monitoring (2026-11-06)
 
 ```
 mic / interface -> input ring (backlog trimmed to two blocks) -> Input Gain
@@ -25,7 +25,7 @@ mic / interface -> record ring (raw, before the gate), timed at song position mi
 Low Latency Mode bypasses plug-ins over the limit on the monitored path (the track, the auxes
 and stacks it feeds, the master) while monitoring is heard. Model/InputMonitoring.swift.
 
-## Per track (the channel strip, Logic's order; Tyrone 2026-11-06)
+## Per track (the channel strip, Logic's order; 2026-11-06)
 
 ```
 source -> INPUT TRIM -> AUDIO FX inserts (Quick Track Audio FX 1..8, then Efx Rack 1..8)

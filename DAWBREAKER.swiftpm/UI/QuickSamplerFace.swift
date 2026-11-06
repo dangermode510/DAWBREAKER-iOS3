@@ -599,7 +599,7 @@ private struct QSRegionRow: View {
                 QSKey(title: "Follow Tempo", on: p.followTempo) {
                     sampler.update("Follow Tempo", { $0.followTempo ? "ON" : "OFF" }) { $0.followTempo.toggle() }
                 }
-                // A knob, not −/+ keys (Tyrone doesn't want tempo buttons).
+                // A knob, not −/+ keys (no tempo buttons).
                 QSKnob(label: "Sample BPM", value: p.originalTempo > 0 ? p.originalTempo : 120, range: 40...300, defaultValue: 120, diameter: 28,
                        format: { p.originalTempo > 0 ? String(format: "%.1f", $0) : "–" }) { v in
                     sampler.update("Sample Tempo", { QSFormat.bpm($0.originalTempo) }) { $0.originalTempo = (v * 10).rounded() / 10 }

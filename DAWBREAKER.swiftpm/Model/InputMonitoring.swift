@@ -3,8 +3,8 @@ import Foundation
 
 // MARK: - Input monitoring: the pure rules
 //
-// Logic's input monitoring on audio tracks (Tyrone, 2026-11-06: "audio tracks need to have input
-// monitoring when a mic is connected", "we also need ultra low latency effects recording"):
+// Logic's input monitoring on audio tracks, with
+// ultra-low-latency effects recording (2026-11-06):
 //
 //   I key (MonitorMode)   ON   = the track always plays its input (armed or not).
 //                         AUTO = the track plays its input while it is record-armed (the default).

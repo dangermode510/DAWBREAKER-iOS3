@@ -566,7 +566,7 @@ private struct KnobControl: View {
                 guard var angle = dragAngle else { return }
                 let dy = Double(gesture.translation.height - lastTranslation.height)
                 lastTranslation = gesture.translation
-                // DAWBREAKER (Tyrone, 2026-11-06): every knob is click / touch and slide up / down
+                // DAWBREAKER (2026-11-06): every knob is click / touch and slide up / down
                 // only, one steady rate, Shift for fine. No circular drag, no sideways.
                 lastLocation = gesture.location
                 var travel = -dy

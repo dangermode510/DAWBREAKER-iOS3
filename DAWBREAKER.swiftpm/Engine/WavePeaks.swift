@@ -3,8 +3,7 @@ import Foundation
 
 // MARK: - Waveform peak cache (mipmapped min / max / RMS)
 //
-// Tyrone (2026-11-06): "when i zoom in i need to be able to see the waveforms in extreme
-// extreme detail". The old drawing took ONE abs-peak per 256 frames and picked a single value
+// Waveforms show every detail when zoomed in (2026-11-06). The old drawing took ONE abs-peak per 256 frames and picked a single value
 // per column (no max over the column), so waveforms looked like mirrored clumps and quiet
 // detail between peaks vanished.
 //

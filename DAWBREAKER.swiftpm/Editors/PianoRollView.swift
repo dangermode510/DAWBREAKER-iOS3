@@ -193,7 +193,7 @@ struct PianoRollView: View {
             let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
             session.editorPointsPerBeat = new
             // Around the fingers and nothing else: the notes under them stay under them at every
-            // zoom (Tyrone, 2026-11-06; it used to slide to keep the playhead in).
+            // zoom (2026-11-06; it used to slide to keep the playhead in).
             scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new)
         } else {
             let gy = Double(min(max(p.y - rulerHeight, 0), max(0, geo.size.height - rulerHeight)))
@@ -310,7 +310,7 @@ struct PianoRollView: View {
     // Piano Roll · the track chip · the tools (left, so the row has room) · Velocity · snap ·
     // key · Scale Lock (also turns the scale highlighting on) · Ghost Notes · typing · more.
 
-    /// Every key of the Classic header is here too (Tyrone, 2026-11-04): Follow, zoom − / +, delete
+    /// Every key of the Classic header is here too (2026-11-04): Follow, zoom − / +, delete
     /// selected notes and the new-note velocity slider are their own keys. Too narrow for the row,
     /// it drops the title, then scrolls sideways.
     private func altHeader(track: Track?, region: Region?) -> some View {

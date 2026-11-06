@@ -47,7 +47,7 @@ enum ZoomAnchor {
 /// around the playhead when it is on screen, else around the middle of the view, so what you are
 /// looking at stays put. A pinch or ⌥-scroll zooms around the fingers / pointer instead
 /// (`ZoomAnchor`), and nothing slides the view afterwards: every region and note stays locked to
-/// its bar and beat at every zoom (Tyrone, 2026-11-06, replacing PlayheadKeep, which slid the
+/// its bar and beat at every zoom (2026-11-06, replacing PlayheadKeep, which slid the
 /// view to keep the playhead in and so moved the clips out from under the fingers).
 /// Pure; checked by the self-test (R ZOOM ANCHOR).
 enum ZoomKeyAnchor {

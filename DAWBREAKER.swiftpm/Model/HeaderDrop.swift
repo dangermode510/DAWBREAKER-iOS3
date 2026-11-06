@@ -4,7 +4,7 @@ import Foundation
 
 // MARK: - Library drops on the track headers
 //
-// Tyrone's zones (2026-11-04, and his screen recording of Logic, 2026-11-06): the Library on
+// the zones (2026-11-04, and his screen recording of Logic, 2026-11-06): the Library on
 // the left, the track headers (the Tracks area) in the middle, the arrangement on the right.
 // They are separate areas:
 //

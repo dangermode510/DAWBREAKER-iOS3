@@ -2,7 +2,7 @@
 // Built-in stock plug-in: ported from RedClip. Renamed types: see Stock/RedClip/PORT_NOTES.md.
 import SwiftUI
 
-/// The Red Clip faceplate: Tyrone's picture (iPad: RCPlate, full screen; iPhone: RCPhonePlate; with every
+/// The Red Clip faceplate: the picture (iPad: RCPlate, full screen; iPhone: RCPhonePlate; with every
 /// moving part removed) with the live parts drawn on top in exactly the same places: knob
 /// pointers and values, LED meters, the screen, the CLIP readout, the lit buttons and their labels.
 /// Positions come from a PlateLayout in picture pixels; the iPad and iPhone faces share all of

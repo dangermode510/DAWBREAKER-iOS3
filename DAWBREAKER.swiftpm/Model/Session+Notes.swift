@@ -22,8 +22,8 @@ extension Session {
     // MARK: Scale Lock on the piano roll
 
     /// The mask the piano roll snaps a track's notes to: the key's scale while Scale Lock is on,
-    /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps (Tyrone,
-    /// 2026-11-06: the highlighted rows changed but the notes stayed).
+    /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps
+    /// (2026-11-06: the highlighted rows changed but the notes stayed).
     func scaleLockMask(for trackID: UUID) -> UInt16 {
         // A sequencer stack's row plays pads, not pitches (Model/Session+Sequencer.swift).
         guard project.key.scaleLock, !project.isSequencerRow(trackID) else { return 0 }
@@ -43,8 +43,8 @@ extension Session {
         }
     }
 
-    /// Scale Lock (Tyrone, 2026-11-06: "the scale lock button doesnt just do the highlighting it
-    /// should also snap the notes"; "scale lock and fit to scale need to work as one"): when Scale
+    /// Scale Lock (2026-11-06; it snaps the notes as well as highlighting, and works as one with
+    /// Fit to Scale): when Scale
     /// Lock turns on, or the key or scale changes while it is on, every note in the project's
     /// melodic MIDI regions is fitted to the (new) scale by Fit to Scale (`ScaleFit`), in the
     /// same undo step as the key change. Called inside every key edit.
@@ -269,7 +269,7 @@ extension Session {
         selectedNoteIDs.isEmpty ? Set(r.notes.map(\.id)) : selectedNoteIDs
     }
 
-    /// Fit to Scale (ported from CPTP, Tyrone 2026-11-06): the selected notes, or every note in
+    /// Fit to Scale (ported from CPTP, 2026-11-06): the selected notes, or every note in
     /// the region, that are out of the project's key move to the nearest scale note (`ScaleFit`).
     /// Works whether Scale Lock is on or off. Pitch only; one undo step; the notice says what moved.
     func fitToScale(regionID: UUID, trackID: UUID) {

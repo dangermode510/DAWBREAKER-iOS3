@@ -139,7 +139,7 @@ enum ConsoleEStock {
         return StockReadoutCoalescer.number(Double(v), s.unit)
     }
 
-    // MARK: The channel's built-in Console E strip (Tyrone, 2026-11-04: "use Console Es code")
+    // MARK: The channel's built-in Console E strip (2026-11-04)
     //
     // Every track, bus and the master has a Console E strip of its own, the same DSP as the
     // plug-in (ChannelStripDSP through its parameter mailbox). Its values are kept in the

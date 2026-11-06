@@ -178,8 +178,7 @@ struct TracksAreaView: View {
 
     /// Tracks · header size, regions, automation · Pointer, Pencil, Trim, Loop, Scissors, Stretch,
     /// Text · Snap · the file menu · Follow · zoom · key. Every key of the Classic toolbar is here
-    /// (Tyrone, 2026-11-04: "if a button we have in our current version isnt on the alternate
-    /// version add it"). When the window is too narrow for the row it scrolls sideways.
+    /// (2026-11-04). When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
         ViewThatFits(in: .horizontal) {
             altToolbarRow(compact: false)
@@ -430,7 +429,7 @@ struct TracksAreaView: View {
         let bpb = session.beatsPerBar
         let visibleBeats = Double(size.width) / ppb
         // Zoom: horizontal keeps the beat under `anchorX` (points from the lanes' left edge)
-        // where it is, and nothing else moves the view (Tyrone, 2026-11-06: a region under the
+        // where it is, and nothing else moves the view (2026-11-06: a region under the
         // fingers stays under them at every zoom; it used to slide to keep the playhead in);
         // vertical changes every lane's height.
         let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in

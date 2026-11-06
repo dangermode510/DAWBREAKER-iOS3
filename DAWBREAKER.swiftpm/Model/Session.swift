@@ -126,7 +126,7 @@ final class Session: ObservableObject {
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
     /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the
-    /// playhead never runs off and stays gone (Tyrone). The FOLLOW keys still switch it off.
+    /// playhead never runs off and stays gone. The FOLLOW keys still switch it off.
     @Published var followArrange = true
     @Published var followRoll = true
     let arrangeFollowPause = FollowPause()
@@ -511,7 +511,7 @@ final class Session: ObservableObject {
     /// window opens over it; closing that window shows the rack again).
     @Published var rackInFront = false
 
-    // MARK: The floating FX rack's state (Tyrone, 2026-11-04)
+    // MARK: The floating FX rack's state (2026-11-04)
 
     /// The FX rack opens as a movable, resizable floating window (true, the default) or docks in
     /// the Plug-ins window (false). The window's title bar has Dock; the docked rack's bar has

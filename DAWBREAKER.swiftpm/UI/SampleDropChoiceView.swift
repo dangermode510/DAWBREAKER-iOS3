@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - "Create new track with…" after sounds land on the track headers
 //
-// A popover at the drop point (Model/HeaderDrop.swift), like Logic's (Tyrone's recording,
+// A popover at the drop point (Model/HeaderDrop.swift), like Logic's (the recording,
 // 2026-11-06):
 //   Quick Sampler     a new track, Quick Sampler in its instrument slot, mapped from C1 (one sound)
 //   Sequencer Stack   a new sequencer stack, one Quick Sampler track per sound, the Step Sequencer

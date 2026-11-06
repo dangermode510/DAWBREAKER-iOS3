@@ -73,8 +73,8 @@ extension Session {
         ToolCursor.refresh()
     }
 
-    /// KeyHost: ⌘ went down or up. ⌘ no longer opens the pie (Tyrone, 2026-11-05: "hold option
-    /// for pie menu then select, and keep hold cmd as the tool you selected"): while ⌘ is held
+    /// KeyHost: ⌘ went down or up. ⌘ no longer opens the pie (2026-11-05; ⌥ opens the pie,
+    /// ⌘ held uses the picked tool): while ⌘ is held
     /// the pointer IS the tool picked in the ⌥ pie; let go and the Pointer is back.
     func setCmdHeld(_ down: Bool) {
         guard down != cmdHeld else { return }
@@ -160,7 +160,7 @@ extension Session {
             setTool(t, window: b.window)
             flashTool(t)
         } else {
-            // The ⌥ pie (Tyrone, 2026-11-05): the pick is the ⌘ tool. While ⌘ is held the
+            // The ⌥ pie (2026-11-05): the pick is the ⌘ tool. While ⌘ is held the
             // pointer IS that tool; let go of ⌘ and the Pointer (select, trim, drag-select) is back.
             setCmdTool(t, window: b.window)
             if optionHeld { optionUsedForOther = true }   // the pie doesn't reopen during this ⌥ press

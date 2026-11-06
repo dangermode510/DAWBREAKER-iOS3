@@ -4,8 +4,7 @@ import UIKit
 
 // MARK: - Scroll views keep still while a knob turns
 //
-// Tyrone, 2026-11-05 (mixer, trackpad): "pulling down goes up and pulling up goes down and then it
-// switches, it doesn't really know up or down". A knob in the mixer sits in a two-way ScrollView:
+// 2026-11-05 (mixer, trackpad): knobs flipped direction mid-drag. A knob in the mixer sits in a two-way ScrollView:
 // an up / down drag on the knob also scrolled the strips, so the knob slid under the finger while
 // it turned. The knob now reads the finger on the screen (UI/KnobTurn.swift), and this guard stops
 // the scroll from moving at all while any knob turns: its pan is switched off when the turn starts

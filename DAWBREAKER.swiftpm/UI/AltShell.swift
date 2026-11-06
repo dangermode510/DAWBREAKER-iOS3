@@ -251,7 +251,7 @@ struct AltTopBar: View {
     /// same size (the Alternate lag, 2026-11-06: all three used to redraw on every clock tick).
     @State private var shown = 0
 
-    /// Every key of the Classic top bar is here too (Tyrone, 2026-11-04): « and » (a bar back /
+    /// Every key of the Classic top bar is here too (2026-11-04): « and » (a bar back /
     /// on), the song time, musical typing and the DSP load. Narrower windows drop the wordmark and
     /// the song time first; narrower still, the bar scrolls sideways.
     var body: some View {

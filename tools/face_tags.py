@@ -6,7 +6,7 @@
 
 A knob's value tag sits under the knob. Each face prints the knob's name (and sometimes its
 unit) just below it, at a different distance on every face, so one fixed offset covered the
-names (Tyrone, 2026-11-05: the readouts covered FEEDBACK, TONE, MIX, PRESENCE…). This script
+names (2026-11-05: the readouts covered FEEDBACK, TONE, MIX, PRESENCE…). This script
 reads the face art: under each knob it finds the printed text (rows with sharp left-right
 edges; the knob's drop shadow and brushed metal have none) and puts the tag's top just below
 it. If that would run into another knob, the tag goes just under the knob when that leaves

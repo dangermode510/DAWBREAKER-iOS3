@@ -27,7 +27,7 @@ struct RegionMenu: View {
             } label: { Label("Delete", systemImage: "trash") }
         }
         // Audio: FL Studio's clip items right under Cut / Copy, where a right-click on the
-        // waveform lands (Tyrone, 2026-11-05: they were buried mid-menu, below the fold).
+        // waveform lands (2026-11-05: they were buried mid-menu, below the fold).
         if region.kind == .audio {
             AudioFlexMenuItems(regionID: region.id, trackID: track.id)
             // The sound as an instrument: a sequencer stack (each picked sound on its own track,
@@ -108,7 +108,7 @@ struct TrackMenu: View {
     let track: Track
     @EnvironmentObject var session: Session
 
-    /// Logic for iPad's track menu (Tyrone's screenshot, 2026-11-04). With several tracks
+    /// Logic for iPad's track menu (the screenshot, 2026-11-04). With several tracks
     /// selected every item acts on all of them (Model/TrackSelection.swift).
     var body: some View {
         let ids = session.menuTracks(for: track.id)

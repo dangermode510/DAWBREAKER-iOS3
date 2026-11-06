@@ -626,7 +626,7 @@ struct AppViewPane: View {
     }
 }
 
-// MARK: - App Settings › Appearance (Tyrone, 2026-11-04: "add an 'alternate theme' setting")
+// MARK: - App Settings › Appearance (2026-11-04)
 //
 // The shell theme (Classic or Alternate) and the colour palette. The theme changes the shape of
 // the shell (top bar, view bar, mixer, tracks toolbar, piano roll header, browser); the palette

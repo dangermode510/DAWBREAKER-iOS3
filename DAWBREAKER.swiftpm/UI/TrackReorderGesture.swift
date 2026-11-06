@@ -14,9 +14,8 @@ import UIKit
 enum ReorderAxis { case vertical, horizontal }
 
 /// A track's hold has landed (0.3 s, still) and the finger may now drag it. In the mixer the
-/// strips sit in a ScrollView whose pan took the finger as soon as it moved sideways (Tyrone,
-/// 2026-11-06: "the same way you can hold to reorganize tracks in the arrangement i want the same
-/// thing to happen in the mixer window"), so the drag never reached the strip. While a hold is on,
+/// strips sit in a ScrollView whose pan took the finger as soon as it moved sideways
+/// (2026-11-06: hold to reorder works in the mixer as in the arrangement), so the drag never reached the strip. While a hold is on,
 /// every scroll with the knob guard (UI/KnobScrollGuard.swift, part of `.scrollLockedToOneAxis()`,
 /// on both mixers) switches its pan off, before the finger moves. Main thread only.
 enum TrackReorderHold {

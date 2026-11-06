@@ -205,7 +205,7 @@ enum SelfTest {
             check(mig.count == Rack.totalSlots && mig[2]?.instanceID == m?.instanceID && mig[Rack.slotCount]?.instanceID == a?.instanceID && mig[5] == nil,
                   "R QUICK FX: older projects must move AUv3 effects to Quick Track and keep 500-series bays")
 
-            // Only plug-ins with a 500-series face are 500-series (Tyrone, 2026-11-05): every
+            // Only plug-ins with a 500-series face are 500-series (2026-11-05): every
             // 500-series module, Console E and Red Clip; AUv3s and stock plug-ins drawn in their
             // own window are regular Audio FX for Quick Track, never an Efx Rack bay.
             check(!Rack.isSeries500(au) && Rack.zone(for: au) == .quick,
@@ -385,7 +385,7 @@ enum SelfTest {
                   && ConsoleEStock.stripParameter(ConsoleEStock.channelID(.gateRange)) == .gateRange
                   && ConsoleEStock.stripParameter("desk.hpf") == nil,
                   "R CONSOLE E CHANNEL: the strip must be skipped until a control leaves its default, and its ids must not be DESK's")
-            // Gain reduction (Tyrone, 2026-11-05: "the gain reduction isnt showing"): the DSP clears its
+            // Gain reduction (2026-11-05): the DSP clears its
             // own figures at the end of each block, so the processor must hold them for the channel.
             func reduction(_ settings: [(StripParameter, Float)], level: Float) -> (comp: Float, gate: Float, slot: Float) {
                 let proc = ConsoleEProcessor(parameters: CEParameterMailbox())
@@ -488,7 +488,7 @@ enum SelfTest {
         fileLoadingRegressions(check)
     }
 
-    /// The Fader window's moving waveform and peak / clip light (Tyrone, 2026-11-04).
+    /// The Fader window's moving waveform and peak / clip light (2026-11-04).
     static func faderDockScopeRegressions(_ check: (Bool, String) -> Void) {
         // Which clips the box draws: the selected one, else every clip on the selected track.
         var p = Project.new()
@@ -539,7 +539,7 @@ enum SelfTest {
               "R FADER PEAK: tapping the clip light must clear it and the held peak")
     }
 
-    /// Library drag and drop and the top bar's tempo slider (Tyrone, 2026-11-03).
+    /// Library drag and drop and the top bar's tempo slider (2026-11-03).
     static func libraryDragAndTempoRegressions(_ check: (Bool, String) -> Void) {
         // Payloads survive the trip through the drag pasteboard, folder bookmark included.
         let bookmark = Data([1, 2, 3, 4])
@@ -595,7 +595,7 @@ enum SelfTest {
         let second = player.process(frames: frames, host: host, plan: planB, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
         check(noteOns(second) == 0, "R MIDI: a rebuilt plan must not replay notes behind the playhead (got \(noteOns(second)) note-ons)")
         check((0..<second).allSatisfy { out[$0].b0 & 0xF0 != 0x80 }, "R MIDI: a rebuilt plan must not cut sounding notes")
-        // The sounding note is deleted (a step cleared in the sequencer): it must stop at once (Tyrone, Nov 6).
+        // The sounding note is deleted (a step cleared in the sequencer): it must stop at once (Nov 6).
         let planC = MidiPlan(events: [.init(beat: 2, pitch: 62, velocity: 100), .init(beat: 2.5, pitch: 62, velocity: 0)])
         host.beat = 0.04; host.frame = 960
         let third = player.process(frames: frames, host: host, plan: planC, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
@@ -721,7 +721,7 @@ enum SelfTest {
         }
         check(rowsOK, "R PIANO ROLL: a touch inside a note's row must find that row's pitch (grab / move / draw)")
 
-        // Piano roll auditions (Tyrone, Nov 6: moved notes / chords weren't heard): they play on the
+        // Piano roll auditions (Nov 6: moved notes / chords weren't heard): they play on the
         // track's own player at the note's own pitch, even with Scale Lock mapping or rejecting keys,
         // a pitch played again retriggers, they are never recorded, and a panic stops them.
         do {
@@ -763,10 +763,10 @@ enum SelfTest {
         check(earlyBeats.isEmpty, "R RECORD: count-in playing must not be recorded")
     }
 
-    /// Play Surface › Scale Lock (Tyrone, 2026-11-05): the key / scale menu, Map to Whites and
+    /// Play Surface › Scale Lock (2026-11-05): the key / scale menu, Map to Whites and
     /// Reject Out, on the one path every live note takes (MIDI keyboards, typing keyboard, Play
     /// Surface): MidiTrackPlayer.
-    /// Fit to Scale (ported from CPTP's SelfTest.scaleFit, Tyrone 2026-11-06). Pure; also run on Linux.
+    /// Fit to Scale (ported from CPTP's SelfTest.scaleFit, 2026-11-06). Pure; also run on Linux.
     static func scaleFitRegressions(_ check: (Bool, String) -> Void) {
         let dMin = MusicScale.named("minor").mask(root: 2)       // D E F G A Bb C
         func n(_ p: Int, _ beat: Double, vel: Int = 100, len: Double = 0.5) -> MidiNote { MidiNote(pitch: p, startBeats: beat, lengthBeats: len, velocity: vel) }
@@ -804,13 +804,13 @@ enum SelfTest {
               "R FIT TO SCALE: every scale must have its own three-letter name (got \(shorts))")
     }
 
-    /// Scale Lock on the piano roll (Tyrone, 2026-11-06): region notes snap to the scale, and
+    /// Scale Lock on the piano roll (2026-11-06): region notes snap to the scale, and
     /// re-snap when the scale changes. Pure; also run on Linux.
     static func scaleSnapRegressions(_ check: (Bool, String) -> Void) {
         let cMaj = MusicScale.named("major").mask(root: 0)
         let cMin = MusicScale.named("minor").mask(root: 0)
         func fitAll(_ ns: [MidiNote], _ mask: UInt16) -> [MidiNote] { ScaleFit.fit(ns, targets: Set(ns.map(\.id)), mask: mask).notes }
-        // Scale Lock fits region notes with Fit to Scale's rules ("work as one", Tyrone 2026-11-06).
+        // Scale Lock fits region notes with Fit to Scale's rules ("work as one", 2026-11-06).
         let notes = [MidiNote(pitch: 61, startBeats: 0, lengthBeats: 1),     // C# alone → C (down)
                      MidiNote(pitch: 64, startBeats: 1, lengthBeats: 1),     // E stays
                      MidiNote(pitch: 66, startBeats: 2, lengthBeats: 1)]     // F# after E rises → G
@@ -902,8 +902,8 @@ enum SelfTest {
         check(whiteRec == [62, 62], "R MAP TO WHITES: the recorded note must be the mapped one (got \(whiteRec))")
     }
 
-    /// The Play Surface lights keys held on the typing keyboard and MIDI keyboards (Tyrone,
-    /// 2026-11-05): every live note passes `MIDIInput.push`, which keeps `HeldKeys`.
+    /// The Play Surface lights keys held on the typing keyboard and MIDI keyboards
+    /// (2026-11-05): every live note passes `MIDIInput.push`, which keeps `HeldKeys`.
     static func heldKeysRegressions(_ check: (Bool, String) -> Void) {
         let keys = HeldKeys()
         var posts = 0
@@ -1145,11 +1145,11 @@ enum SelfTest {
         s.pluginAreaOpen = false; s.mixerPaneOpen = false
         check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
 
-        // Glyph keys (Tyrone, 2026-11-04): slim bars, but every key still fills its bar's height to touch.
+        // Glyph keys (2026-11-04): slim bars, but every key still fills its bar's height to touch.
         check(ViewBar.height <= 32 && ViewBar.iconSize >= 18 && TracksAreaView.toolbarHeight <= 32 && ViewBar.keyWidth >= 44,
               "R GLYPH KEYS: the window buttons bar must be 32 pt or less with 18 pt glyphs and the edit bar 32 pt or less, with 44 pt wide keys at the bottom")
 
-        // Tools (Tyrone, 2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
+        // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
         // held the pointer is that tool; let go and the Pointer is back. The two-finger touch pie
         // (no keyboard on a touch screen) makes its pick the pointer.
@@ -1169,7 +1169,7 @@ enum SelfTest {
         s.setCmdHeld(false)
         check(Session.pieWaits(from: .zero, to: CGPoint(x: 3, y: 3)) && !Session.pieWaits(from: .zero, to: CGPoint(x: 20, y: 0)),
               "R TOOLS: the ⌥ pie opens only while the pointer stays put (a moving pointer is an ⌥-drag)")
-        // ⌥ opens the pie, ⌘ doesn't (Tyrone, 2026-11-05).
+        // ⌥ opens the pie, ⌘ doesn't (2026-11-05).
         let pwBefore = s.pointerWindow
         s.pointerWindow = .tracks; s.pointerPoint = CGPoint(x: 200, y: 200)
         s.setCmdHeld(true); s.setCmdHeld(false)
@@ -1258,7 +1258,7 @@ enum SelfTest {
               && Session.ToolBubble(window: .pianoRoll, point: .zero, touch: true).tools == [.pointer, .pencil, .scissors, .stamp]
               && Session.ToolBubble(window: .audioEditor, point: .zero, touch: false).tools == [.pointer, .scissors, .fade, .loop, .stretch, .copy],
               "R TOOLS: the pie must show each window's tools, Pointer first (Stamp Chord in the piano roll only)")
-        // Stamp Chord (Tyrone, 2026-11-04): CPTP's chord list, rooted on the tapped row.
+        // Stamp Chord (2026-11-04): CPTP's chord list, rooted on the tapped row.
         let stampNames = StampChord.groups.flatMap { $0.chords.map(\.name) }
         check(StampChord.groups.count == 7 && stampNames.count == 41 && Set(stampNames).count == 41
               && ["Major", "Minor", "Dominant 7th", "Minor 7♭5", "13th", "7♯9", "sus2", "9sus4", "6/9", "Minor 7th interval"].allSatisfy { stampNames.contains($0) },
@@ -1346,7 +1346,7 @@ enum SelfTest {
         s.splitNote(longNote.id, regionID: mr.id, trackID: mt.id, atContentBeat: 1)
         let cutNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(cutNotes.map(\.startBeats) == [0, 1] && cutNotes.map(\.lengthBeats) == [1, 1], "R TOOLS: Scissors must cut a note in two")
-        // Every cut is a new note that retriggers (Tyrone, 2026-11-04): one note cut twice at awkward
+        // Every cut is a new note that retriggers (2026-11-04): one note cut twice at awkward
         // beats plays three note-ons, same pitch and velocity, and no note-off lands after the next
         // piece's note-on (which would silence it).
         do {
@@ -1396,7 +1396,7 @@ enum SelfTest {
         let gs2 = RollGeometry.groupStart(start: 1, length: 0.5, delta: 1, minLength: 0.25)
         check(gs.start == 1.5 && gs.length == 1.5 && gs2.start == 1.25 && gs2.length == 0.25 && RollGeometry.trimmedStart(start: 1.13, end: 2, grid: 0.25) == 1.25,
               "R ROLL: trimming one selected note's start must move every selected note's start by the same amount with its end kept")
-        // Notes have no grabbers (Tyrone, 2026-11-04): the Pointer trims from either end of any note.
+        // Notes have no grabbers (2026-11-04): the Pointer trims from either end of any note.
         check(RollGeometry.trimZone(width: 60) == 10 && RollGeometry.trimZone(width: 12) == 4 && RollGeometry.trimZone(width: -5) == 0,
               "R ROLL TRIM: every note must trim from both ends, the zone never more than a third of the note")
         check(VelocityLane.value(forY: 8, height: 160, pad: 8) == 127 && VelocityLane.value(forY: 152, height: 160, pad: 8) == 0,
@@ -1730,7 +1730,7 @@ enum SelfTest {
             check(abs(printed.value - 81.0 / 180) < 1e-6, "R KNOB: a knob printed on a shorter arc follows the finger on that arc")
             check(KnobTurn.step(0.5, count: 5) == 2 && KnobTurn.step(1, count: 5) == 4 && KnobTurn.step(0.1, count: 1) == 0,
                   "R KNOB: a stepped knob must land on its steps")
-            // Direction never flips (Tyrone, 2026-11-05): the finger is read on the screen and mapped
+            // Direction never flips (2026-11-05): the finger is read on the screen and mapped
             // into the knob's units by its on-screen scale, with no rotation or scroll in between.
             let zoomed = KnobScreenMap(localSize: CGSize(width: 100, height: 100), screenFrame: CGRect(x: 300, y: 200, width: 50, height: 50))
             check(zoomed.scale == 0.5 && zoomed.local(CGPoint(x: 325, y: 225)) == CGPoint(x: 50, y: 50)
@@ -1784,7 +1784,7 @@ enum SelfTest {
             var tiny = KnobTurn(value: 0.4, at: .zero, center: .zero, mode: .vertical, time: t0)
             check(tiny.move(to: CGPoint(x: 0, y: -5), time: at(0.05)) == nil && tiny.value == 0.4,
                   "R KNOB: a 5 pt nudge stays inside the break-away and never moves the knob")
-            // Trackpad (Tyrone, 2026-11-06: "up and down left and right it goes all over the place").
+            // Trackpad (2026-11-06).
             var slant = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             for i in 1...12 { _ = slant.move(to: CGPoint(x: -5 * CGFloat(i), y: -4 * CGFloat(i)), time: at(0.016 * Double(i))) }
             check(slant.value > 0.5,
@@ -2112,7 +2112,7 @@ enum SelfTest {
                     s.openRack(tid)
                     s.pluginAreaOpen = false
                     check(s.openRackChannelID == nil, "R RACK DOCK: hiding the Plug-ins window must close the rack in it")
-                    // The floating rack window (Tyrone, 2026-11-04): opens over the workspace and leaves
+                    // The floating rack window (2026-11-04): opens over the workspace and leaves
                     // the docks alone; Dock puts it in the Plug-ins window, Float lifts it out again.
                     s.pluginAreaOpen = false
                     s.rackFloating = true
@@ -2129,7 +2129,7 @@ enum SelfTest {
                     check(s.rackFloating && s.floatingRackID == tid && !s.pluginAreaOpen,
                           "R RACK FLOAT: Float must lift the rack out and close the Plug-ins window it opened")
                     s.closeRack()
-                    // The FX rack is for Audio FX only (Tyrone, 2026-11-06): MIDI FX show in Quick
+                    // The FX rack is for Audio FX only (2026-11-06): MIDI FX show in Quick
                     // Track, and opening them never opens the FX rack.
                     s.rackFloating = false
                     s.pluginAreaOpen = false
@@ -2156,7 +2156,7 @@ enum SelfTest {
                           "R RACK FLOAT: the left edge must follow the finger with the right edge kept")
                     let squeezed = FloatingRackGeometry.clamp(CGRect(x: 900, y: 600, width: 800, height: 500), in: CGSize(width: 1000, height: 700))
                     check(squeezed == CGRect(x: 200, y: 200, width: 800, height: 500), "R RACK FLOAT: a smaller workspace must pull the window back on screen")
-                    // FX rack units: much bigger faces, flush, hold-and-drag to reorder (Tyrone, 2026-11-06).
+                    // FX rack units: much bigger faces, flush, hold-and-drag to reorder (2026-11-06).
                     check(RackDrawerView.faceHeight >= 560, "R RACK UNITS: faces must draw much bigger (560 pt, was 320)")
                     let bayIDs = (0..<Rack.slotCount).map { RackUnitReorder.emptyID($0) }
                     check(Set(bayIDs).count == Rack.slotCount && RackUnitReorder.emptyID(3) == RackUnitReorder.emptyID(3),

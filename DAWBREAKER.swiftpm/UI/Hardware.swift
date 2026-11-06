@@ -670,7 +670,7 @@ struct ConsoleKeyCap: View {
     }
 }
 
-/// A bare glyph key (Tyrone, 2026-11-04: "make them look like glyphs"): no tile, no border.
+/// A bare glyph key (2026-11-04): no tile, no border.
 /// Off it is the plain text colour; on, the glyph itself turns the accent and a 2 pt accent bar
 /// sits under it. The touch area is the whole (invisible) frame, which stays inside its bar.
 struct GlyphKey<Glyph: View>: View {

@@ -225,7 +225,7 @@ struct Rack: Codable, Equatable {
     /// Stock plug-ins that are drawn as a 500-series panel in the rack.
     static let series500StockTypeIDs: Set<String> = [ConsoleEStock.descriptor.typeID, RedClipStock.descriptor.typeID]
 
-    /// The rule (Tyrone, 2026-11-05): a plug-in is a 500-series plug-in only if it has a
+    /// The rule (2026-11-05): a plug-in is a 500-series plug-in only if it has a
     /// 500-series style face. The Danger Audio modules (every `EffectCatalog` entry, drawn by
     /// `ModuleFace500`) and Console E / Red Clip's panels are; AUv3s and any stock plug-in
     /// drawn in its own window are regular audio plug-ins for Quick Track Audio FX.

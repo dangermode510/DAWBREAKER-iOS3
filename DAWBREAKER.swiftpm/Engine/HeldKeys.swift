@@ -5,8 +5,7 @@ import Foundation
 //
 // The typing keyboard, MIDI keyboards and the Play Surface all push their notes through
 // `MIDIInput.push`, which tells this box too, so the Play Surface can light every key that is
-// down wherever it was pressed (Tyrone, 2026-11-05: "the keyboard hits on the typing keyboard
-// need to also show on the playsurface"). Pitches are the keys pressed, before Scale Lock, so
+// down wherever it was pressed (2026-11-05). Pitches are the keys pressed, before Scale Lock, so
 // under Map to Whites the white key you pressed lights (labelled with the note it plays).
 //
 // Never touched by the audio thread: `push` runs on the main thread (typing keyboard, Play

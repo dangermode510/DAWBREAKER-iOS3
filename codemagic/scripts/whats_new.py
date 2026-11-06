@@ -3,13 +3,15 @@
 
     whats_new.py APP_FILE TESTFLIGHT_FILE
 
-Every change is a "## Title (date, who)" entry at the top of docs/STATUS.md. The entries that are
+Every change is a "## Title (date)" entry at the top of docs/STATUS.md. The entries that are
 new since the last successful Codemagic build of this workflow ($CM_PREVIOUS_COMMIT) go into this
 build; when that commit isn't known (first build, shallow clone) the latest entries are used.
 
 APP_FILE        the full entries, bundled into the app (Settings › General › What's New).
 TESTFLIGHT_FILE the titles and first lines, at most 4000 characters (TestFlight's "What to Test").
 Run from the repository root.
+
+Entries are plain feature notes: they never quote or name the person who asked for a change.
 """
 import os
 import re
@@ -41,6 +43,11 @@ def plain(line):
     return line
 
 
+def same_entry(title):
+    """A title without its "(…)" notes, so an entry whose date note was edited isn't new."""
+    return re.sub(r"\s+", " ", re.sub(r"\([^()]*\)", "", title)).strip()
+
+
 def previous_titles():
     commit = os.environ.get("CM_PREVIOUS_COMMIT", "").strip()
     if not commit:
@@ -49,7 +56,7 @@ def previous_titles():
         old = subprocess.run(["git", "show", f"{commit}:{CHANGELOG}"], capture_output=True, text=True, check=True).stdout
     except (subprocess.CalledProcessError, OSError):
         return None
-    return {title for title, _ in entries(old)}
+    return {same_entry(title) for title, _ in entries(old)}
 
 
 def main():
@@ -58,7 +65,7 @@ def main():
     app_path, testflight_path = sys.argv[1], sys.argv[2]
     all_entries = entries(open(CHANGELOG, encoding="utf-8").read())
     seen = previous_titles()
-    new = [e for e in all_entries if seen is not None and e[0] not in seen]
+    new = [e for e in all_entries if seen is not None and same_entry(e[0]) not in seen]
     since = "since the last build"
     if not new:
         new = all_entries[:FALLBACK_ENTRIES]

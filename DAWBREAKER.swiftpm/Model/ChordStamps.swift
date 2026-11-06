@@ -157,7 +157,7 @@ struct StampChord: Equatable, Hashable {
     }
 
     /// How long stamped notes are: one snap step, but never shorter than one bar of the song's
-    /// time signature (Tyrone, 2026-11-06: "the stamp tool chords need to be atleast 1 bar long").
+    /// time signature (2026-11-06).
     /// A snap longer than a bar keeps its length; the chord can still be trimmed afterwards.
     static func length(snap: Double, beatsPerBar: Double) -> Double { max(snap, beatsPerBar, 1) }
 

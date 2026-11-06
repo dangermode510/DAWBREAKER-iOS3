@@ -194,7 +194,7 @@ struct ShortcutLayer: View {
             if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }
         case "Strum & Expression (piano roll)":
-            // ⌘S is only Strum & Expression (Tyrone: no ⌘S save, so nothing is confused).
+            // ⌘S is only Strum & Expression (no ⌘S save, so nothing is confused).
             // Save Project is Shift-⌘S.
             if let (rid, tid) = editingRegion { session.openExpression(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) FOR STRUM & EXPRESSION · SAVE IS SHIFT-⌘S") }

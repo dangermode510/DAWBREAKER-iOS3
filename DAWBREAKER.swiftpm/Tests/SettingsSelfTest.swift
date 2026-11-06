@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Settings window (Tyrone, 2026-11-03): App Settings and Project Settings
+// MARK: - Settings window (2026-11-03): App Settings and Project Settings
 //
 // One check per setting that changes how the app behaves, without a screen or audio device.
 

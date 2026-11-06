@@ -36,7 +36,7 @@ enum EngineStressTest {
         }
     }
 
-    /// The target Tyrone set (2026-11-05): 100+ tracks at no more than 10 % CPU.
+    /// The performance target (2026-11-05): 100+ tracks at no more than 10 % CPU.
     static let targetLoad = 0.10
 
     /// Background thread. Builds the graph, renders, measures. Allocates (it is not the audio

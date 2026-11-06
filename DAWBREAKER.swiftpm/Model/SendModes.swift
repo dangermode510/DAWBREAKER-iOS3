@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - Send modes: where a send taps the channel strip (Tyrone, 2026-11-06, Logic's order)
+// MARK: - Send modes: where a send taps the channel strip (2026-11-06, Logic's order)
 //
 // Signal flow on a channel strip:
 //   1. Audio FX inserts, top to bottom (Quick Track Audio FX, then the Efx Rack).

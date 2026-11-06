@@ -104,7 +104,7 @@ struct RootView: View {
                         }
                         if session.pluginAreaOpen && (full == nil || (full == .plugins && session.pluginDockShowsRack)) {
                             if let rackID = session.dockedRackID {
-                                // The track's Efx Rack / MIDI FX rack, docked here (Tyrone: no
+                                // The track's Efx Rack / MIDI FX rack, docked here (no
                                 // overlays). Its bar resizes it like any window, ≡ fills the
                                 // screen, ✕ closes it; it follows the selected track.
                                 dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true,
@@ -166,7 +166,7 @@ struct RootView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            // The FX rack as a floating window (Tyrone, 2026-11-04): moved by its title bar,
+            // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
             // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
             .overlay { FloatingRackLayer() }
@@ -181,7 +181,7 @@ struct RootView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
         // The bottom bar (or Play Surfaces) sits flush on the screen's bottom edge: no empty
-        // home-indicator strip under it (Tyrone, 2026-11-04). The keyboard inset still applies.
+        // home-indicator strip under it (2026-11-04). The keyboard inset still applies.
         .ignoresSafeArea(.container, edges: .bottom)
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)

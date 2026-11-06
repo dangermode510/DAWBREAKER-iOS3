@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - The piano roll's ⌘S window: strum and expression
 //
-// A small window over the piano roll (Tyrone, 2026-11-06) that shapes the selected notes (all of
+// A small window over the piano roll (2026-11-06) that shapes the selected notes (all of
 // them when none is selected): START (strum time and velocity ramp, each with strength and
 // tension), END (the notes letting go in turn), Preserve End, Trigger Ahead, Chop Chords,
 // Alternate Direction, and the EXPRESSION sliders (Humanize, Strum, Flam in ms, Swing in %) with

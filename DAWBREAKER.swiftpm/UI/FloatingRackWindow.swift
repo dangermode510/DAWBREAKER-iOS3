@@ -1,8 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The floating FX rack (Tyrone, 2026-11-04: "make the efx rack window a resizable
-// floating window that can be moved around")
+// MARK: - The floating FX rack (2026-11-04: a resizable window that can be moved around)
 //
 // RACK / FX on any strip or header opens the track's Efx Rack (Audio FX only) in this window
 // over the workspace. Drag the title bar to move it; drag its left, right or bottom edge, or the
@@ -21,7 +20,7 @@ enum FloatingRackGeometry {
     static let edge: CGFloat = 14
 
     /// Where the window opens the first time: centred across, sitting near the bottom, tall
-    /// enough for a whole face at the rack's face height (Tyrone, 2026-11-06: much bigger faces).
+    /// enough for a whole face at the rack's face height (2026-11-06: much bigger faces).
     static func defaultFrame(in bounds: CGSize) -> CGRect {
         let w = min(max(minimumSize.width, bounds.width - 80), 1100)
         let h = min(max(minimumSize.height, bounds.height * 0.9), 800)

@@ -264,7 +264,7 @@ struct ProjectsView: View {
         }
     }
 
-    // MARK: Alternate theme (Tyrone, 2026-11-06: 1:1 with the tape-deck Projects mockup)
+    // MARK: Alternate theme (2026-11-06: 1:1 with the tape-deck Projects mockup)
     //
     // Laid out from the mockup's own measurements (1448 × 1086 px picture ≈ 1.21 px per point)
     // and coloured with colours sampled from it (`DeckLook`), the same in every palette and tone:

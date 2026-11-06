@@ -4,9 +4,8 @@ import UIKit
 
 // MARK: - The Alternate theme's tape deck (Projects page)
 //
-// Tyrone, 2026-11-06: "in alternate mode i really prefer this look we had for the projects menu,
-// i like the look of the tape, please add the proper tape animations to this". The deck from his
-// mockup, drawn here (no bitmap): two smoked reels with a brown tape pack showing through,
+// 2026-11-06: the Alternate Projects page's tape look, with proper tape animations. The deck from
+// the mockup, drawn here (no bitmap): two smoked reels with a brown tape pack showing through,
 // guide rollers, the head block and the tape running between them, then the counter, the L / R
 // VU meters and the transport underneath (UI/ProjectsView.swift lays those out).
 //
@@ -180,7 +179,7 @@ struct AltTapeReels: View {
 }
 
 /// Drawing the deck top. The deck face, screws, guide rollers, head block and the tape between
-/// them are Tyrone's mockup itself (`AltDeckPlate`, cut from the picture with the reels and the
+/// them are the mockup itself (`AltDeckPlate`, cut from the picture with the reels and the
 /// climbing tape painted out); the reels, their packs and the climbing tape are drawn on it in
 /// the picture's own places, sizes and colours (864 × 416 plate points), so at rest it reads
 /// as the mockup and in motion everything that turns, turns.
@@ -461,9 +460,9 @@ struct AltReelGlyph: View {
     }
 }
 
-// MARK: - The page's own fixed look (Tyrone's tape-deck mockup)
+// MARK: - The page's own fixed look (the tape-deck mockup)
 //
-// Tyrone, 2026-11-06: the Projects page must look like the mockup (charcoal greys, the blue
+// 2026-11-06: the Projects page must look like the mockup (charcoal greys, the blue
 // OPEN PROJECT, green play, blue outline on the tape on the deck) whatever colour palette or
 // Alternate tone the rest of the app is in, so this page reads these fixed colours instead of
 // the palette roles. Its keys below are the Alternate keys' shapes in these colours.

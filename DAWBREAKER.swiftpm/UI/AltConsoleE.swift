@@ -3,9 +3,8 @@ import SwiftUI
 
 // MARK: - The Alternate mixer's channel section: a digital Console E strip
 //
-// Tyrone, 2026-11-04: "i still want the tracks to have the console eqe look with all the hp and
-// lp knobs and comp and gate, it needs to look like a digital version of an ssl channel strip and
-// work the same as well, not just looks, use Console Es code for this".
+// 2026-11-04: tracks keep Console E's look, with the HP / LP knobs, comp and gate: a digital
+// SSL-style channel strip that works like one too, built on Console E's code.
 //
 // Every control here is a parameter of the channel's own built-in Console E strip
 // (ChannelNode.channelE: Console E's ChannelStripDSP, see Stock/ConsoleEStock.swift), so it is
@@ -151,8 +150,7 @@ struct AltConsoleESection: View {
 /// one for the gate / expander, each with its reading in dB. The bars fill left to right on the
 /// console's own GR scale (1 · 3 · 6 · 10 · 15 · 20 dB, evenly spaced like the hardware's lamps,
 /// so 1 dB of gentle compression is as easy to see as 15 dB of squash); mint to 3 dB, amber to
-/// 6, red beyond. Tyrone, 2026-11-05: "we need proper gain reduction visuals showing how many db
-/// is being reduced". Only this view watches the meter, so 60 Hz movement never redraws a knob.
+/// 6, red beyond (2026-11-05: shows how many dB are being reduced). Only this view watches the meter, so 60 Hz movement never redraws a knob.
 struct AltGRMeters: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var meter: ChannelMeter

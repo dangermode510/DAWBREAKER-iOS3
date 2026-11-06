@@ -113,7 +113,7 @@ final class BeatEventRing {
     }
 }
 
-/// Fixed-size ring of piano roll auditions, main → audio (Tyrone, Nov 6). The piano roll plays
+/// Fixed-size ring of piano roll auditions, main → audio (Nov 6). The piano roll plays
 /// a note it moves, transposes, draws or stamps on THAT note's track, straight to the instrument:
 /// not through the MIDI input ring (which goes to the armed / selected track, through Scale Lock,
 /// and into recording and Flashback Capture), so a dragged chord is heard at the pitches it lands
@@ -343,7 +343,7 @@ final class MidiTrackPlayer {
             // just-recorded note fired again behind the playhead and choked the one being held.
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
             // A note taken out of the clip while it sounds (a step cleared in a sequencer, a note
-            // deleted in the piano roll) stops now (Tyrone, Nov 6): its note-off left with it, so
+            // deleted in the piano roll) stops now (Nov 6): its note-off left with it, so
             // it used to ring until the next stop.
             releaseDropped(plan.events, upTo: cursor, out, &n, capacity: capacity)
         }
