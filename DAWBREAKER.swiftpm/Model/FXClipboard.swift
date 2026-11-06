@@ -13,8 +13,8 @@ import Foundation
 enum FXClipboard: Equatable {
     case audio(RackSlot)
     case midi(MidiSlot)
-    /// A send: which aux, its level (0…1) and pre/post fader.
-    case send(bus: Int, level: Double, pre: Bool)
+    /// A send: which aux, its level (0…1) and its mode (Post Pan / Post Fader / Pre Fader).
+    case send(bus: Int, level: Double, mode: SendMode)
 
     var kind: PluginKind? {
         switch self {
@@ -67,7 +67,7 @@ extension Session {
         let bus = t.sendSlots[slot]
         fxClipboard = .send(bus: bus,
                             level: t.sendLevels.indices.contains(bus) ? t.sendLevels[bus] : 0,
-                            pre: t.sendPre.indices.contains(bus) ? t.sendPre[bus] : false)
+                            mode: t.sendMode(bus))
         flash("COPIED SEND → \(project.buses.indices.contains(bus) ? project.buses[bus].name : "BUS \(bus + 1)")")
     }
 
@@ -149,7 +149,7 @@ extension Session {
     /// level, same pre/post. If this track already sends to that aux, that send takes the level.
     @discardableResult
     func pasteSend(channelID: UUID, slot: Int?) -> Bool {
-        guard case .send(let bus, let level, let pre) = fxClipboard else { flash("NOTHING TO PASTE: COPY A SEND FIRST"); return false }
+        guard case .send(let bus, let level, let mode) = fxClipboard else { flash("NOTHING TO PASTE: COPY A SEND FIRST"); return false }
         guard bus >= 0, bus < project.buses.count, bus < ChannelNode.maxSends, project.track(channelID) != nil else {
             flash("THAT AUX IS GONE"); return false
         }
@@ -157,7 +157,6 @@ extension Session {
         edit("Paste send to \(project.buses[bus].name)") { p in
             p.update(channelID) { t in
                 while t.sendLevels.count <= bus { t.sendLevels.append(0) }
-                while t.sendPre.count <= bus { t.sendPre.append(false) }
                 if let existing = t.sendSlots.firstIndex(of: bus) {
                     // Already feeding that aux: keep one send to it. Pasting onto another
                     // slot drops that slot's old send.
@@ -174,7 +173,7 @@ extension Session {
                     t.sendSlots.append(bus)
                 }
                 t.sendLevels[bus] = level
-                t.sendPre[bus] = pre
+                t.setSendMode(bus, mode)
             }
         }
         if let after = project.track(channelID) { live(channelID).update(from: after) }

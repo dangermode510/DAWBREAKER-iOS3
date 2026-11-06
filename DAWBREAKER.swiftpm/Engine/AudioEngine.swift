@@ -694,14 +694,14 @@ final class AudioEngine {
             // subtrack keeps its mains sounding (Model/TrackStacks.swift).
             let muteSolo = project.stackMuteSolo(track)
             let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
-            let pres = (0..<ChannelNode.maxSends).map { track.sendPre.count > $0 ? track.sendPre[$0] : false }
+            let modes = (0..<ChannelNode.maxSends).map { track.sendMode($0) }
             if isNew {
                 n.trim.set(Gain.linear(fromDecibels: track.inputTrimDecibels))
                 n.fader.set(Gain.linear(fromDecibels: track.faderDecibels))
                 n.pan.set(track.pan)
                 n.stereoPan = track.panMode == .stereoPan
                 n.stereoWidth.set(track.stereoWidth)
-                for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendPre[i] = pres[i] }
+                for i in 0..<ChannelNode.maxSends { n.sends[i].set(sends[i]); n.sendMode[i] = modes[i] }
                 n.mute = muteSolo.mute
                 n.solo = muteSolo.solo
                 if let tone = track.testSignal {
@@ -718,7 +718,7 @@ final class AudioEngine {
                     post(.channelPanMode(n, stereo: track.panMode == .stereoPan, width: track.stereoWidth))
                 }
                 for i in 0..<ChannelNode.maxSends where a.sends[i] != sends[i] { post(.channelSend(n, index: i, level: sends[i])) }
-                for i in 0..<ChannelNode.maxSends where a.sendPre[i] != pres[i] { post(.channelSendPre(n, index: i, pre: pres[i])) }
+                for i in 0..<ChannelNode.maxSends where a.sendModes[i] != modes[i] { post(.channelSendMode(n, index: i, mode: modes[i])) }
                 if a.mute != muteSolo.mute { post(.channelMute(n, muteSolo.mute)) }
                 if a.solo != muteSolo.solo { post(.channelSolo(n, muteSolo.solo)) }
                 if a.testSignal != track.testSignal {
@@ -747,7 +747,7 @@ final class AudioEngine {
             n.appliedChannelEActive = channelEActive
             n.appliedConsole = track.console
             n.applied = ChannelNode.Applied(trimDecibels: track.inputTrimDecibels, faderDecibels: track.faderDecibels,
-                                            pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendPre: pres, mute: muteSolo.mute, solo: muteSolo.solo,
+                                            pan: track.pan, stereoPan: track.panMode == .stereoPan, stereoWidth: track.stereoWidth, sends: sends, sendModes: modes, mute: muteSolo.mute, solo: muteSolo.solo,
                                             testSignal: track.testSignal)
             n.chainBypassed = track.rack.chainBypassed
             // Articulation switch (Settings › App › MIDI): the key the instrument should be on.
@@ -1049,7 +1049,8 @@ final class AudioEngine {
         /// Pan Options: Stereo Pan (true) or Balance, and Stereo Pan's spread.
         case channelPanMode(ChannelNode, stereo: Bool, width: Double)
         case channelSend(ChannelNode, index: Int, level: Double)
-        case channelSendPre(ChannelNode, index: Int, pre: Bool)
+        /// Where send `index` taps the channel (Post Pan / Post Fader / Pre Fader).
+        case channelSendMode(ChannelNode, index: Int, mode: SendMode)
         case console(ChannelNode, id: ParameterID, value: Double, active: Bool)
         case channelE(ChannelNode, active: Bool)
         case channelMute(ChannelNode, Bool)
@@ -1141,8 +1142,8 @@ final class AudioEngine {
             c.consoleActive = active
         case let .channelE(c, active):
             c.channelEActive = active
-        case let .channelSendPre(c, index, pre):
-            if index >= 0 && index < ChannelNode.maxSends { c.sendPre[index] = pre }
+        case let .channelSendMode(c, index, mode):
+            if index >= 0 && index < ChannelNode.maxSends { c.sendMode[index] = mode }
         case let .channelMute(c, on):
             c.mute = on
         case let .channelSolo(c, on):

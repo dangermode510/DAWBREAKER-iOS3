@@ -581,19 +581,22 @@ private struct QuickSendCard: View {
 
     var body: some View {
         let busTrack = session.project.buses[bus]
+        let mode = track.sendMode(bus)
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Button { if openAux { session.quickAuxID = busTrack.id } } label: {
-                    HStack(spacing: 6) {
-                        Circle().fill(Hardware.capBlue).frame(width: 12, height: 12)
+                HStack(spacing: 4) {
+                    // The send's mode: green ring Post Pan, blue ring Post Fader, blue ring with
+                    // a line Pre Fader. Tap it to change the mode.
+                    SendModeButton(channelID: track.id, bus: bus, size: 13, hit: 22)
+                    Button { if openAux { session.quickAuxID = busTrack.id } } label: {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("Send \(slot + 1)").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
+                            Text("Send \(slot + 1) · \(mode.title)").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                             Text(busTrack.name.capitalized).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                         }
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show \(busTrack.name)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Show \(busTrack.name)")
                 Spacer(minLength: 0)
                 Button { picking = true } label: {
                     HStack(spacing: 3) {
@@ -609,18 +612,19 @@ private struct QuickSendCard: View {
             QuickSendLevel(live: session.live(track.id), channelID: track.id, bus: bus)
         }
         .padding(10)
-        .frame(width: 190, height: 96)
+        .frame(width: 200, height: 96)
         .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Hardware.capBlue.opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SendModeColors.color(mode).opacity(0.45)))
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .dawContextMenu {
-            // Copy the send (aux, level, pre/post) and paste it onto another track's send.
+            // Copy the send (aux, level, mode) and paste it onto another track's send.
             ControlGroup {
                 Button { session.copySend(channelID: track.id, slot: slot) } label: { Label("Copy", systemImage: "doc.on.doc") }
                 Button { _ = session.pasteSend(channelID: track.id, slot: slot) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                     .disabled(!session.canPasteSend)
                 Button(role: .destructive) { session.removeSend(track.id, slot: slot) } label: { Label("Remove", systemImage: "minus.circle") }
             }
+            Section("Send mode") { SendModeMenuItems(channelID: track.id, bus: bus, current: mode) }
         }
     }
 }
@@ -679,7 +683,8 @@ private struct QuickSendAddTile: View {
     }
 }
 
-/// The Sends menu: search, every bus (Bus n · Aux name), Create New Bus, Remove Send.
+/// The Sends menu: search, every bus (Bus n · Aux name), Create New Bus, the send's mode
+/// (Post Pan · Post Fader · Pre Fader, with their rings), Remove Send.
 private struct QuickSendsMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track
@@ -706,7 +711,25 @@ private struct QuickSendsMenu: View {
                 Section {
                     Button { session.sendToNewBus(track.id, slot: slot); done() } label: { Text("Create New Bus").foregroundStyle(Hardware.capBlue) }
                 }
-                if let slot {
+                if let slot, track.sendSlots.indices.contains(slot) {
+                    // Where this send taps the channel strip (after the Audio FX in every mode).
+                    let bus = track.sendSlots[slot]
+                    let mode = session.project.track(track.id)?.sendMode(bus) ?? .postPan
+                    Section("Send Mode") {
+                        ForEach(SendMode.menuOrder, id: \.self) { m in
+                            Button { session.setSendMode(track.id, index: bus, m) } label: {
+                                HStack(spacing: 10) {
+                                    SendModeRing(mode: m, size: 14)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(m.title).foregroundStyle(.primary)
+                                        Text(m.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if m == mode { Image(systemName: "checkmark").foregroundStyle(Hardware.capBlue) }
+                                }
+                            }
+                        }
+                    }
                     Section {
                         Button(role: .destructive) { session.removeSend(track.id, slot: slot); done() } label: { Text("Remove Send") }
                     }
@@ -717,7 +740,7 @@ private struct QuickSendsMenu: View {
             .navigationTitle("Sends")
             .navigationBarTitleDisplayMode(.inline)
         }
-        .frame(width: 320, height: slot == nil ? 360 : 420)
+        .frame(width: 320, height: slot == nil ? 360 : 580)
         .background(Hardware.popover.ignoresSafeArea())
     }
 }

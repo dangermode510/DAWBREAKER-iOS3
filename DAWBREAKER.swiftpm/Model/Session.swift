@@ -184,6 +184,12 @@ final class Session: ObservableObject {
     @Published var pluginHeight: Double = 216
     /// Height of the Plug-ins dock while a plug-in's own window is showing in it.
     @Published var pluginWindowHeight: Double = 564
+    /// A plug-in window that just opened in the Plug-ins dock (PRISM EQ / DOWNSHIFT open when
+    /// they're added) fits the room Quick Track had plus what the Tracks area can spare, so the
+    /// Tracks area isn't crushed (`pluginWindowFitHeight`). Dragging its bar ends the fit.
+    @Published var pluginWindowFits = true
+    /// The centre column's height at the last layout (read by `pluginWindowFitHeight`).
+    var lastDockColumn: CGFloat = 0
     @Published var playHeight: Double = 364
     @Published var mixerHeight: Double = 564
     /// Height of the Plug-ins dock while the Efx Rack is docked in it (drag its bar).

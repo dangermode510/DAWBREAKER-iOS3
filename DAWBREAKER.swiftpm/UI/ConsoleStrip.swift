@@ -149,7 +149,12 @@ private struct ConsoleStripBody: View {
                             ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
                                       color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
                                       name: "Aux \(i + 1)")
-                            Text(i < session.project.buses.count ? "" : "—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+                            if i < session.project.buses.count {
+                                // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
+                                SendModeButton(channelID: channelID, bus: i, size: 10, hit: 20, dim: (live.sends.count > i ? live.sends[i] : 0) <= 0)
+                            } else {
+                                Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+                            }
                             Spacer(minLength: 0)
                         }
                     }

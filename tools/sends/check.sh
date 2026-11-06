@@ -1,0 +1,33 @@
+#!/bin/sh
+# Send modes on Linux (no Xcode): lifts ChannelNode's fader / pan / send code out of
+# Engine/AudioGraph.swift into a small stand-in node and checks Pre Fader, Post Fader and
+# Post Pan against the channel strip's order (inserts, sends, fader, pan), mute, and a moving
+# fader. Usage: tools/sends/check.sh [path/to/swiftc]
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+APP="$here/../../DAWBREAKER.swiftpm"
+SWIFTC=${1:-swiftc}
+OUT=$(mktemp -d)
+awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
+awk '/^final class SampleBuffer/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
+sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm -f "$OUT"/*.bak
+{
+  echo "import Foundation"
+  echo "typealias ParameterID = String"
+  echo "enum TrackKind { case audio, midi, bus, master }"
+  echo "final class ChannelNode {"
+  echo "  static let maxSends = 8"
+  echo "  let kind: TrackKind; let left: SampleBuffer; let right: SampleBuffer"
+  awk '/    var trim = SmoothedValue\(1\)/{p=1} p{print} /    var postFaderSilent = false/{exit}' "$APP/Engine/AudioGraph.swift" | grep -v "static let maxSends"
+  echo "  var telemetry = ChannelTelemetry()"
+  echo "  init(kind: TrackKind, maximumFrames: Int) { self.kind = kind; left = SampleBuffer(capacity: maximumFrames); right = SampleBuffer(capacity: maximumFrames); tapLeft = SampleBuffer(capacity: maximumFrames); tapRight = SampleBuffer(capacity: maximumFrames); tapGainRamp = SampleBuffer(capacity: maximumFrames) }"
+  echo "  func configureSmoothing(sampleRate: Double) {"
+  echo "    fader.configure(smoothingSeconds: 0.02, sampleRate: sampleRate); pan.configure(smoothingSeconds: 0.02, sampleRate: sampleRate)"
+  echo "    stereoWidth.configure(smoothingSeconds: 0.02, sampleRate: sampleRate); audible.configure(smoothingSeconds: 0.01, sampleRate: sampleRate)"
+  echo "    for i in 0..<ChannelNode.maxSends { sends[i].configure(smoothingSeconds: 0.02, sampleRate: sampleRate) }"
+  echo "  }"
+  awk '/    @inline\(__always\) func renderFaderAndPan/{p=1} /^\/\/\/ One channel and the rack it had/{p=0} p{print}' "$APP/Engine/AudioGraph.swift" | sed '$d'
+} > "$OUT/node.swift"
+"$SWIFTC" -O "$APP/Engine/VectorOps.swift" "$APP/Engine/Telemetry.swift" "$APP/Engine/AudioProcessor.swift" \
+  "$OUT/buf.swift" "$OUT/mode.swift" "$OUT/node.swift" "$here/main.swift" -o "$OUT/sends"
+"$OUT/sends"

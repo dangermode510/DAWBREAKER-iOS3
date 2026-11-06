@@ -25,6 +25,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Model/Session+Arrangement.swift` | Whole-arrangement edits: Bounce in Place, Join, Insert Silence, Delete Section, song length. |
 | `Model/Session+Tracks.swift` | Add / duplicate / remove tracks, header buttons and icons, Freeze, mute / solo / arm / monitor / colour / name. |
 | `Model/Session+Sends.swift` | Sends and aux returns, test signal, MONO check, monitor level. |
+| `Model/SendModes.swift`, `UI/SendModeRing.swift` | Send modes (Logic's channel strip order): every send taps AFTER the Audio FX inserts; Post Pan (green ring, after fader and pan), Post Fader (blue ring, after the fader, before pan), Pre Fader (blue ring with a line, before fader and pan). `Track.sendModes`, `Session.setSendMode`; the ring, the ring-button mode menu and the three-key picker. Engine: `ChannelNode.sendMode` / `keepFaderTap` / `send` in `Engine/AudioGraph.swift`. Checks: `Tests/SendModeSelfTest.swift` (R SEND MODES, R PLUG-IN DOCK), `tools/sends/check.sh` on Linux. |
 | `Model/Session+Controls.swift` | Knob / fader gestures, automation edits, module parameters, the control bar readout and `flash`. |
 | `Model/Session+Rack.swift` | Rack drawer, floating FX rack, audio FX and MIDI FX slots, the instrument, chain presets. |
 | `Model/Session+PluginWindows.swift` | Opening, closing and full-screening plug-in windows. |

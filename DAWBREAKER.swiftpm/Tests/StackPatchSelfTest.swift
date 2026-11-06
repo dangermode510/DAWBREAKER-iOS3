@@ -37,7 +37,7 @@ import Foundation
         }
         // Sends: KEYS → VERB (aux 2) at 0.6, pre-fader, in Send slot 1.
         s.edit("SP sends") { p in
-            p.update(a.id) { t in t.sendLevels = [0, 0.6, 0]; t.sendPre = [false, true]; t.sendSlots = [1] }
+            p.update(a.id) { t in t.sendLevels = [0, 0.6, 0]; t.sendModes = [.postPan, .preFader]; t.sendSlots = [1] }
         }
         s.createTrackStack(.folder, from: [c.id])
         guard let inner = s.project.track(c.id)?.stackParentID else { check(false, "R STACK PATCH: the inner Folder Stack must be made"); return }
@@ -75,7 +75,7 @@ import Foundation
                   "R STACK PATCH: the instrument must come back with its own instance")
             check(keys.rack.slots[Rack.slotCount]?.dryWet == 0.4 && keys.rack.slots[0] != nil, "R STACK PATCH: Audio FX in both zones must come back with their settings")
             check(keys.faderDecibels == -4 && keys.pan == -0.3, "R STACK PATCH: fader and pan must come back")
-            check(keys.sendLevels.count > 1 && keys.sendLevels[1] == 0.6 && keys.sendPre.count > 1 && keys.sendPre[1] && keys.sendSlots == [1],
+            check(keys.sendLevels.count > 1 && keys.sendLevels[1] == 0.6 && keys.sendMode(1) == .preFader && keys.sendSlots == [1],
                   "R STACK PATCH: the send must land on the same aux, pre-fader, in its slot")
             check(keys.regions.isEmpty && !keys.recordArmed, "R STACK PATCH: a loaded stack has no regions and nothing armed")
         } else { check(false, "R STACK PATCH: KEYS must be in the loaded stack") }

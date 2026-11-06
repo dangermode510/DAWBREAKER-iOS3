@@ -480,6 +480,7 @@ enum SelfTest {
         module500Regressions(check)
         faderDockScopeRegressions(check)
         performanceRegressions(check)
+        sendModeRegressions(check)
     }
 
     /// The Fader window's moving waveform and peak / clip light (Tyrone, 2026-11-04).
@@ -2500,16 +2501,16 @@ enum SelfTest {
             check(s.project.track(b)?.midiRack.slots[0]?.source == s.project.track(a)?.midiRack.slots[0]?.source
                   && s.project.track(b)?.midiRack.slots[0]?.instanceID != s.project.track(a)?.midiRack.slots[0]?.instanceID,
                   "R FX PASTE: a copied MIDI FX must paste into the other track's MIDI FX as a new instance")
-            // Sends: the aux, level and pre/post travel together.
+            // Sends: the aux, level and mode travel together.
             while s.project.buses.count < 2 { if s.addSendBus(name: "AUX") == nil { break } }
             s.assignSend(a, slot: nil, toBus: 1)
             s.setSend(a, index: 1, level: 0.4)
-            s.setSendPre(a, index: 1, true)
+            s.setSendMode(a, index: 1, .postFader)
             s.copySend(channelID: a, slot: 0)
             check(s.canPasteSend && !s.canPaste(.audioEffect), "R FX PASTE: a copied send must paste only onto a send")
             s.pasteSend(channelID: b, slot: nil)
             let tb = s.project.track(b)
-            check(tb?.sendSlots == [1] && tb?.sendLevels[1] == 0.4 && tb?.sendPre[1] == true, "R FX PASTE: a pasted send must keep its aux, level and pre/post")
+            check(tb?.sendSlots == [1] && tb?.sendLevels[1] == 0.4 && tb?.sendMode(1) == .postFader, "R FX PASTE: a pasted send must keep its aux, level and mode")
             s.pasteSend(channelID: b, slot: nil)
             check(s.project.track(b)?.sendSlots == [1], "R FX PASTE: pasting a send twice must not make two sends to one aux")
         }

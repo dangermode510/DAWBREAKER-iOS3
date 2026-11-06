@@ -93,7 +93,7 @@ struct TrackStackPatch: Codable, Equatable {
             var aux = TrackStackPatch.patchable(project.buses[i])
             // An aux's own sends and output belong to the song it came from.
             aux.sendLevels = aux.sendLevels.map { _ in 0 }
-            aux.sendPre = aux.sendPre.map { _ in false }
+            aux.sendModes = []
             aux.sendSlots = []
             aux.output = .automatic
             return StackPatchAux(index: i, channel: aux)
@@ -154,12 +154,12 @@ struct TrackStackPatch: Codable, Equatable {
             }
             // Sends: saved bus index → the song's bus index.
             var levels = [Double](repeating: 0, count: max(busCount, 3))
-            var pre = [Bool](repeating: false, count: busCount)
+            var modes = [SendMode](repeating: .postPan, count: busCount)
             for (i, level) in source.sendLevels.enumerated() where level > 0 {
                 if let j = busMap[i] { levels[j] = level } else { dropped += 1 }
             }
-            for (i, p) in source.sendPre.enumerated() where p {
-                if let j = busMap[i], j < pre.count { pre[j] = true }
+            for (i, m) in source.sendModes.enumerated() where m != .postPan {
+                if let j = busMap[i], j < modes.count { modes[j] = m }
             }
             var slots: [Int] = []
             for i in source.sendSlots {
@@ -167,7 +167,7 @@ struct TrackStackPatch: Codable, Equatable {
                 else if !(source.sendLevels.indices.contains(i) && source.sendLevels[i] > 0) { dropped += 1 }
             }
             t.sendLevels = levels
-            t.sendPre = pre
+            t.sendModes = modes
             t.sendSlots = slots
             return t
         }

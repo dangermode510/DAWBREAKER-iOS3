@@ -117,8 +117,10 @@ struct RootView: View {
                                     .zIndex(2)
                             } else if let win = session.openPluginWindows.last {
                                 // A plug-in's own window (AUv3, MS26, a module) takes
-                                // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
-                                dockBar(title: "PLUG-IN", dock: .plugins, close: { session.closePluginWindow(win) })
+                                // over the Plug-ins dock, Logic-style; ‹ Quick Track (or ‹ Efx
+                                // Rack) goes back to the Track · Sends · Output tabs, ✕ closes it.
+                                dockBar(title: pluginWindowTitle(win), dock: .plugins, close: { session.closePluginWindow(win) },
+                                        back: (session.pluginWindowBackTitle, { session.backFromPluginWindows() }))
                                 Group {
                                     if session.pluginWindowFullScreen {
                                         // Showing full screen; the dock keeps its place.
@@ -288,6 +290,16 @@ struct RootView: View {
         return CGFloat(session.mixerHeight)
     }
 
+    /// "PRISM EQ · VOCALS": which plug-in is showing, on which channel.
+    private func pluginWindowTitle(_ instanceID: UUID) -> String {
+        for c in session.project.allChannels {
+            if let s = c.rack.slot(withInstance: instanceID)?.slot { return "\(s.displayName.uppercased()) · \(c.name.uppercased())" }
+            if let m = c.midiRack.slot(withInstance: instanceID)?.slot { return "\(m.displayName.uppercased()) · \(c.name.uppercased())" }
+            if let i = c.instrument, i.instanceID == instanceID { return "\(i.displayName.uppercased()) · \(c.name.uppercased())" }
+        }
+        return "PLUG-IN"
+    }
+
     /// The docked rack's bar: whose rack, which section, how full.
     private func rackTitle(_ id: UUID) -> String {
         guard let t = session.project.track(id) else { return "EFX RACK" }
@@ -309,11 +321,14 @@ struct RootView: View {
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.
     /// A lower dock's drag bar: the shared border with the window above it (see
     /// Session.dragDockBorder): one grows exactly as the other shrinks.
-    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false, float: (() -> Void)? = nil) -> some View {
+    private func dockBar(title: String, dock: Session.Dock, close: @escaping () -> Void, grabber: Bool = false, float: (() -> Void)? = nil,
+                         back: (String, () -> Void)? = nil) -> some View {
         let isFull = session.fullScreenDock == dock
         return DockDragBar(title: title,
                            onDrag: { dy in if !isFull { session.dragDockBorder(above: dock, dy: Double(dy)) } },
                            onClose: close,
+                           backTitle: back?.0,
+                           onBack: back?.1,
                            fullScreen: grabber ? isFull : nil,
                            onFullScreen: grabber ? { session.toggleMaximize(dock) } : nil,
                            onFloat: float)
@@ -334,6 +349,9 @@ struct DockDragBar: View {
     let title: String
     let onDrag: (CGFloat) -> Void
     let onClose: () -> Void
+    /// ‹ on the left (a plug-in window in the Plug-ins dock): back to Quick Track / the Efx Rack.
+    var backTitle: String? = nil
+    var onBack: (() -> Void)? = nil
     /// The full-screen grabber (Editor, Mixer): nil = none; true = this window is full screen.
     var fullScreen: Bool? = nil
     var onFullScreen: (() -> Void)? = nil
@@ -348,6 +366,22 @@ struct DockDragBar: View {
                 LinearGradient(colors: [paletteWatch.barTop, paletteWatch.barBottom], startPoint: .top, endPoint: .bottom)
             }
             HStack {
+                if let onBack, let backTitle {
+                    Button(action: onBack) {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.left").font(.system(size: 10, weight: .bold))
+                            Text(backTitle).font(.system(size: alt ? 12 : 10, weight: .semibold)).lineLimit(1)
+                        }
+                        .foregroundStyle(Hardware.textPrimary)
+                        .padding(.horizontal, 8)
+                        .frame(height: 18)
+                        .background(RoundedRectangle(cornerRadius: alt ? 6 : 4).fill(Hardware.control))
+                        .contentShape(Rectangle().inset(by: -8))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.leading, 6)
+                    .accessibilityLabel("Back to \(backTitle)")
+                }
                 Text(alt ? title.capitalized : title).font(.system(size: alt ? 12 : 10, weight: alt ? .semibold : .bold)).kerning(alt ? 0 : 1)
                     .foregroundStyle(Hardware.textSecondary).padding(.leading, 12).lineLimit(1)
                 Spacer()

@@ -158,10 +158,26 @@ extension Session {
             switch pluginDockContent {
             case .quickTrack: return Self.quickTrackHeight
             case .rack: return rackDockHeight
-            case .window: return pluginWindowHeight
+            case .window: return pluginWindowFits ? Double(pluginWindowFitHeight()) : pluginWindowHeight
             }
         case .mixer: return mixerHeight
         }
+    }
+
+    /// While a plug-in window keeps the Tracks area at least this share of the column.
+    static let tracksShareBesidePluginWindow: CGFloat = 0.3
+
+    /// The height a plug-in window opens at in the Plug-ins dock: its saved height, but no more
+    /// than leaves the Tracks area its share beside the other open windows, and never less than
+    /// Quick Track's own height (the window takes Quick Track's place, at least).
+    func pluginWindowFitHeight() -> CGFloat {
+        let column = lastDockColumn
+        guard column > 0 else { return CGFloat(pluginWindowHeight) }
+        let others = openDocks.filter { $0 != .plugins }.reduce(CGFloat(0)) { $0 + CGFloat(dockHeight($1)) }
+        let bars = CGFloat(openDocks.filter { hasDragBar($0) }.count) * Self.dockBarHeight
+        let keep = max(Self.tracksMinimum, column * Self.tracksShareBesidePluginWindow)
+        let spare = column - keep - others - bars
+        return min(CGFloat(pluginWindowHeight), max(CGFloat(Self.quickTrackHeight), spare))
     }
 
     private func setDockHeight(_ d: Dock, _ h: Double) {
@@ -173,7 +189,9 @@ extension Session {
             switch pluginDockContent {
             case .quickTrack: pluginHeight = v
             case .rack: rackDockHeight = v
-            case .window: pluginWindowHeight = v
+            case .window:
+                pluginWindowHeight = v
+                pluginWindowFits = false            // sized by hand from now on
             }
         case .mixer: mixerHeight = v
         }
@@ -228,6 +246,7 @@ extension Session {
 
     /// Heights for the open docks in a centre column `column` points tall (bars included).
     func dockLayout(column: CGFloat) -> [Dock: CGFloat] {
+        lastDockColumn = column
         let open = openDocks
         var out: [Dock: CGFloat] = [:]
         guard !open.isEmpty else { return out }

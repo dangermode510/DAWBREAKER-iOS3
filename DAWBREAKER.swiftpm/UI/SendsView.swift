@@ -4,7 +4,7 @@ import SwiftUI
 // MARK: - Sends (Plug-ins dock → Sends tab), Logic-style
 //
 // One row per aux return: its name (tap to rename), the selected channel's send level knob,
-// PRE / POST, the return's own fader level and mute, and its AUDIO FX button — the return has
+// its mode (Post Pan · Post Fader · Pre Fader, with the rings), the return's own fader level and mute, and its AUDIO FX button — the return has
 // the same eight-slot rack as any track, so a reverb or delay goes on the aux and every
 // channel's send feeds it. "+ New Aux" makes another return (up to eight); "Send to new aux"
 // makes one and turns this channel's send up in one step, like Logic's send menu.
@@ -79,16 +79,12 @@ struct SendsView: View {
             }
             // This channel's send to the aux
             if let channel {
-                let pre = channel.sendPre.count > index ? channel.sendPre[index] : false
                 VStack(spacing: 4) {
                     EngravedLabel(text: "SEND \(index + 1)", size: 8, color: Hardware.textSecondary)
                     // Watches the channel's live values, so the knob turns and redraws as it is
                     // dragged (it used to read the level once and never move).
                     SendKnob(live: session.live(channel.id), channelID: channel.id, index: index)
-                    HStack(spacing: 3) {
-                        SquareSwitch(title: "PRE", isOn: pre, onColor: Hardware.accent, width: 40, height: 20) { session.setSendPre(channel.id, index: index, true) }
-                        SquareSwitch(title: "POST", isOn: !pre, onColor: Hardware.accent, width: 44, height: 20) { session.setSendPre(channel.id, index: index, false) }
-                    }
+                    SendModePicker(channelID: channel.id, bus: index, keyWidth: 48, height: 20)
                 }
             } else {
                 Text("Select a track to set its send").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).frame(height: 90)

@@ -32,6 +32,9 @@ extension Session {
             engine.apply(project)
             structureVersion += 1
         }
+        // A window taking over the Plug-ins dock (from Quick Track or the docked rack) fits the
+        // room it has there instead of crushing the Tracks area (Session.pluginWindowFitHeight).
+        if case .window = pluginDockContent {} else { pluginWindowFits = true }
         openPluginWindows.removeAll { $0 == instanceID }
         openPluginWindows.append(instanceID)
         pluginAreaOpen = true
@@ -48,6 +51,18 @@ extension Session {
         // A plug-in window opened from the docked rack: closing it goes back to the rack.
         if openRackChannelID != nil { rackInFront = true }
     }
+
+    /// ‹ on a plug-in window's bar: back to what the Plug-ins dock showed before it (Quick
+    /// Track's Track · Sends · Output, or the docked Efx Rack). The plug-ins stay loaded and
+    /// playing; tap a card to open one again.
+    func backFromPluginWindows() {
+        openPluginWindows.removeAll()
+        pluginWindowFullScreen = false
+        if openRackChannelID != nil && !rackFloating { rackInFront = true }
+    }
+
+    /// Where ‹ goes back to.
+    var pluginWindowBackTitle: String { openRackChannelID != nil && !rackFloating ? "Efx Rack" : "Quick Track" }
 
     func hideAllPluginWindows() { openPluginWindows.removeAll(); pluginWindowFullScreen = false }
 

@@ -14,8 +14,11 @@ import Foundation
 // reverb tail alive through a reorder and keeps two PRESS modules on one track separate.
 //
 // Signal path (documented tap points, see docs/SIGNAL_PATH.md):
-//   source -> input trim -> rack slot 1..8 -> fader -> pan -> mute/solo -> (post-fader sends)
-//   -> master bus.  Buses: send sum -> rack -> fader -> pan -> master.
+//   source -> input trim -> Audio FX inserts (Quick Track Audio FX, then the Efx Rack)
+//     -> [Pre-Fader sends] -> fader + mute/solo -> [Post-Fader sends] -> pan -> [Post-Pan sends]
+//     -> output (Stereo Out, a bus or a Summing Stack main).
+//   Every send taps the signal AFTER the inserts (Model/SendModes.swift has the three modes).
+//   Buses: send sum -> rack -> fader -> pan -> master.
 //   Master: sum -> rack -> fader -> monitor level -> output.
 
 /// One loaded module in one slot.
@@ -142,7 +145,7 @@ final class ChannelNode {
         var stereoPan = false
         var stereoWidth = 1.0
         var sends = [Double](repeating: 0, count: ChannelNode.maxSends)
-        var sendPre = [Bool](repeating: false, count: ChannelNode.maxSends)
+        var sendModes = [SendMode](repeating: .postPan, count: ChannelNode.maxSends)
         var mute = false
         var solo = false
         var testSignal: TestSignal? = nil
@@ -159,8 +162,19 @@ final class ChannelNode {
     /// Aux sends, one per send bus (fixed capacity so the audio thread never resizes).
     static let maxSends = 8
     var sends = [SmoothedValue](repeating: SmoothedValue(0), count: ChannelNode.maxSends)
-    /// Pre-fader sends tap the signal after the rack and before the fader/pan (Logic's "Pre").
-    var sendPre = [Bool](repeating: false, count: ChannelNode.maxSends)
+    /// Where each send taps the channel (Logic's send modes): Post Pan (after the inserts,
+    /// fader and pan), Post Fader (after the inserts and fader, before pan) or Pre Fader
+    /// (straight after the inserts). Every mode is after the Audio FX inserts.
+    var sendMode = [SendMode](repeating: .postPan, count: ChannelNode.maxSends)
+    /// Post-Fader sends: the post-insert signal saved just before the fader (`keepFaderTap`),
+    /// and the fader × mute/solo gain the block used on it (`tapGain`, or `tapGainRamp` sample
+    /// by sample while the fader moves). Audio thread scratch, sized once here.
+    let tapLeft: SampleBuffer
+    let tapRight: SampleBuffer
+    let tapGainRamp: SampleBuffer
+    var tapGain: Float = 1
+    var tapGainRampUsed = false
+    var faderTapNeeded = false
     var mute = false
     var solo = false
     /// Combined mute/solo result as a smoothed gain so toggling never clicks.
@@ -222,6 +236,9 @@ final class ChannelNode {
         self.kind = kind
         left = SampleBuffer(capacity: maximumFrames)
         right = SampleBuffer(capacity: maximumFrames)
+        tapLeft = SampleBuffer(capacity: maximumFrames)
+        tapRight = SampleBuffer(capacity: maximumFrames)
+        tapGainRamp = SampleBuffer(capacity: maximumFrames)
         rollEvents = .allocate(capacity: ChannelNode.rollEventCapacity)
         rollEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.rollEventCapacity)
         midiScratchA = .allocate(capacity: ChannelNode.midiScratchCapacity)
@@ -542,6 +559,8 @@ final class ChannelNode {
             if preL > telemetry.prePeakLeft { telemetry.prePeakLeft = preL }
             if preR > telemetry.prePeakRight { telemetry.prePeakRight = preR }
             let g = fader.current * audible.current
+            tapGain = g
+            tapGainRampUsed = false
             let angle = (pan.current + 1) * 0.25 * Float.pi
             let gL = g * cosf(angle) * 1.41421356, gR = g * sinf(angle) * 1.41421356
             if (preL == 0 && preR == 0) || (gL == 0 && gR == 0) {
@@ -563,12 +582,17 @@ final class ChannelNode {
             telemetry.finishBlock()
             return
         }
+        // Something moves: the gain is worked out per sample. Post-Fader sends read the same
+        // gains (kept only when one is turned up), so they follow the fader exactly.
+        let ramp = tapGainRamp.pointer, keep = faderTapNeeded
+        tapGainRampUsed = keep
         if stereoPan {
             // Stereo Pan: each input side is panned on its own (constant power) and the two
             // are summed, so the image keeps its width and moves as a whole.
             for i in 0..<frames {
                 telemetry.accumulatePre(l[i], r[i])
                 let g = fader.step() * audible.step()
+                if keep { ramp[i] = g }
                 let p = pan.step(), w = stereoWidth.step()
                 let pl = min(max(p - w, -1), 1), pr = min(max(p + w, -1), 1)
                 let al = (pl + 1) * 0.25 * Float.pi, ar = (pr + 1) * 0.25 * Float.pi
@@ -586,6 +610,7 @@ final class ChannelNode {
             for i in 0..<frames {
                 telemetry.accumulatePre(l[i], r[i])
                 let g = fader.step() * audible.step()
+                if keep { ramp[i] = g }
                 let a = l[i] * g * gL
                 let b = r[i] * g * gR
                 l[i] = a
@@ -596,6 +621,7 @@ final class ChannelNode {
             for i in 0..<frames {
                 telemetry.accumulatePre(l[i], r[i])
                 let g = fader.step() * audible.step()
+                if keep { ramp[i] = g }
                 let p = pan.step()
                 let angle = (p + 1) * 0.25 * Float.pi
                 let gL = cosf(angle) * 1.41421356
@@ -616,24 +642,64 @@ final class ChannelNode {
         VectorOps.add(right.pointer, into: target.right.pointer, count: frames)
     }
 
+    /// True when send `k` adds anything this block (turned up, or still fading).
+    @inline(__always) func sendIsActive(_ k: Int) -> Bool { !(sends[k].isSettled && sends[k].current == 0) }
+
+    /// Audio thread, after the inserts and before `renderFaderAndPan`: when a Post-Fader send is
+    /// turned up, keep the post-insert signal so it can be sent at the fader's level, unpanned.
+    @inline(__always) func keepFaderTap(frames: Int, sendCount: Int) {
+        var needed = false
+        for k in 0..<sendCount where sendMode[k] == .postFader && sendIsActive(k) { needed = true; break }
+        faderTapNeeded = needed
+        guard needed else { return }
+        tapLeft.pointer.update(from: left.pointer, count: frames)
+        tapRight.pointer.update(from: right.pointer, count: frames)
+    }
+
+    /// Adds send `k` into `target` from the point its mode taps. Pre Fader: call it after the
+    /// inserts, before `renderFaderAndPan` (the buffers hold the post-insert signal). Post Fader
+    /// and Post Pan: call it after `renderFaderAndPan` (Post Fader reads the kept tap times the
+    /// fader gain; Post Pan reads the buffers, which are now faded and panned).
     @inline(__always) func send(into target: ChannelNode, index k: Int, frames: Int) {
+        if !sendIsActive(k) { return }
+        switch sendMode[k] {
+        case .preFader:
+            addSend(into: target, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
+        case .postFader:
+            guard faderTapNeeded else { return }
+            addSend(into: target, index: k, left: tapLeft.pointer, right: tapRight.pointer,
+                    ramp: tapGainRampUsed ? UnsafePointer(tapGainRamp.pointer) : nil, scale: tapGain, frames: frames)
+        case .postPan:
+            if postFaderSilent && sends[k].isSettled { return }     // silence adds nothing
+            addSend(into: target, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
+        }
+    }
+
+    @inline(__always) private func addSend(into target: ChannelNode, index k: Int, left l: UnsafePointer<Float>, right r: UnsafePointer<Float>,
+                                           ramp: UnsafePointer<Float>?, scale: Float, frames: Int) {
         let tl = target.left.pointer, tr = target.right.pointer
-        let l = left.pointer, r = right.pointer
-        // A muted channel sends nothing, pre or post (Logic's behaviour).
+        // A muted channel sends nothing, in every mode (Logic's behaviour).
         let open: Float = mute ? 0 : 1
-        if sends[k].isSettled && sends[k].current == 0 { return }
-        if sends[k].isSettled {
+        if sends[k].isSettled && ramp == nil {
             // A send at rest: one vector multiply-add per side.
-            let g = sends[k].current * open
+            let g = sends[k].current * open * scale
             if g == 0 { return }
             VectorOps.addScaled(l, gain: g, into: tl, count: frames)
             VectorOps.addScaled(r, gain: g, into: tr, count: frames)
             return
         }
-        for i in 0..<frames {
-            let g = sends[k].step() * open
-            tl[i] += l[i] * g
-            tr[i] += r[i] * g
+        if let ramp {
+            for i in 0..<frames {
+                let g = sends[k].step() * open * ramp[i]
+                tl[i] += l[i] * g
+                tr[i] += r[i] * g
+            }
+        } else {
+            for i in 0..<frames {
+                let g = sends[k].step() * open * scale
+                tl[i] += l[i] * g
+                tr[i] += r[i] * g
+            }
         }
     }
 }
@@ -838,13 +904,18 @@ final class GraphSnapshot {
             if let c = capture, c.channelID == n.id, !c.preRack {
                 c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
             }
+            // The channel strip's order (Logic's): Audio FX inserts (above), then the send taps,
+            // fader, pan and the output.
             let sendCount = min(buses.count, ChannelNode.maxSends)
             let here = position[ci]
-            // Pre-fader sends: after the rack, before fader and pan.
-            for k in 0..<sendCount where n.sendPre[k] && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+            // Pre Fader: straight after the inserts, before the fader and pan.
+            for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+            // Post Fader: the post-insert signal kept here, sent at the fader's level, unpanned.
+            n.keepFaderTap(frames: frames, sendCount: sendCount)
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             if target != -2 { n.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames) }
-            for k in 0..<sendCount where !n.sendPre[k] && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+            // Post Fader and Post Pan (after the fader and pan).
+            for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
         }
 
         m.renderRack(slots: master.slots, frames: frames)

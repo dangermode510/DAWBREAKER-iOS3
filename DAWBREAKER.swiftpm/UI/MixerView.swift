@@ -173,7 +173,10 @@ private struct StripBody: View {
                                     spec: StripBody.sendSpec, cap: Hardware.capBlue, diameter: 20, showLabel: false,
                                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send") }
                                 )
-                                EngravedLabel(text: "\(i + 1)", size: 7)
+                                HStack(spacing: 1) {
+                                    SendModeButton(channelID: channelID, bus: i, size: 7, hit: 12)
+                                    EngravedLabel(text: "\(i + 1)", size: 7)
+                                }
                             }
                         }
                     }

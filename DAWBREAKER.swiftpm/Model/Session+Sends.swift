@@ -51,17 +51,6 @@ extension Session {
         live(channelID).update(from: project.track(channelID)!)
     }
 
-    /// Pre/post fader for one send on one channel.
-    func setSendPre(_ channelID: UUID, index: Int, _ pre: Bool) {
-        guard index >= 0 && index < ChannelNode.maxSends else { return }
-        edit(pre ? "Send pre-fader" : "Send post-fader") { p in
-            p.update(channelID) { t in
-                while t.sendPre.count <= index { t.sendPre.append(false) }
-                t.sendPre[index] = pre
-            }
-        }
-    }
-
     /// A new aux return (empty rack), returning its send index. Up to eight, like the engine.
     @discardableResult
     func addSendBus(name: String? = nil) -> Int? {
@@ -93,7 +82,7 @@ extension Session {
             p.buses.remove(at: index)
             func shift(_ t: inout Track) {
                 if t.sendLevels.count > index { t.sendLevels.remove(at: index) }
-                if t.sendPre.count > index { t.sendPre.remove(at: index) }
+                if t.sendModes.count > index { t.sendModes.remove(at: index) }
                 t.sendSlots = t.sendSlots.filter { $0 != index }.map { $0 > index ? $0 - 1 : $0 }
                 t.automation.removeAll { if case .send(let k) = $0.target { return k == index }; return false }
                 for i in t.automation.indices { if case .send(let k) = t.automation[i].target, k > index { t.automation[i].target = .send(k - 1) } }

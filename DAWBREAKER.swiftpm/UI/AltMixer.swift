@@ -294,6 +294,13 @@ private struct AltStrip: View {
                                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Send \(i + 1)") })
                             .disabled(!exists)
                             .opacity(exists ? 1 : 0.4)
+                        // The send's mode ring: green Post Pan, blue Post Fader, blue with a line
+                        // Pre Fader. Tap it for the mode menu.
+                        if exists {
+                            SendModeButton(channelID: channelID, bus: i, size: 14, hit: 26, dim: (live.sends.count > i ? live.sends[i] : 0) <= 0)
+                        } else {
+                            Color.clear.frame(width: 26, height: 26)
+                        }
                     }
                     .accessibilityHint(exists ? "" : "Add an aux return to use this send")
                 }

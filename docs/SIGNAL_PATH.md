@@ -12,18 +12,33 @@ MIDI FX run in slot order; a bypassed or not-yet-loaded unit is skipped (events 
 through). MIDI input is routed to the armed track's instrument, or the selected track's
 when none is armed.
 
-## Per track
+## Per track (the channel strip, Logic's order; Tyrone 2026-11-06)
 
 ```
-source  ->  INPUT TRIM  ->  RACK slot 1 -> 2 -> ... -> 8  ->  FADER  ->  PAN  ->  MUTE/SOLO
-                                                                               |
-                                                                               +--> MASTER sum
-                                                                               +--> SEND A/B/C (post-fader, post-pan)
+source -> INPUT TRIM -> AUDIO FX inserts (Quick Track Audio FX 1..8, then Efx Rack 1..8)
+            |
+            +--> PRE FADER sends   (blue ring with a line: no fader, no pan)
+            |
+          FADER + MUTE/SOLO
+            |
+            +--> POST FADER sends  (blue ring: at the fader's level, before the pan)
+            |
+          PAN
+            |
+            +--> POST PAN sends    (green ring: after the fader and the pan)
+            |
+          OUTPUT: Stereo Out, a bus or a Summing Stack main
 ```
 
+- Every send taps the signal AFTER the Audio FX inserts, whatever its mode: what the
+  inserts do to the sound is what the aux gets.
+- Each send has its own mode (Model/SendModes.swift); Post Pan is the default and is what
+  the old POST switch was; the old PRE is Pre Fader.
+- Post Fader follows the fader sample by sample (the same gains the channel plays), so a
+  fader move never zips the send.
+- A muted channel sends nothing, in every mode.
 - Empty slots pass through. Bypassed slots pass the dry signal delayed by the module's
   reported latency, so bypass never shifts time.
-- Inserts are **pre-fader**. Sends are **post-fader, post-pan**.
 - Pan is constant-power: -3 dB at centre, 0 dB hard left/right.
 - Mute and solo are a smoothed gain (10 ms), never a hard cut.
 

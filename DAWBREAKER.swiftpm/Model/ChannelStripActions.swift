@@ -155,7 +155,7 @@ extension Session {
             p.update(channelID) { t in
                 t.sendSlots = []
                 t.sendLevels = t.sendLevels.map { _ in 0 }
-                t.sendPre = t.sendPre.map { _ in false }
+                t.sendModes = []
             }
         }
         flash("REMOVED ALL SENDS")
@@ -170,7 +170,7 @@ extension Session {
                 t.midiRack = MidiRack()
                 t.sendSlots = []
                 t.sendLevels = t.sendLevels.map { _ in 0 }
-                t.sendPre = t.sendPre.map { _ in false }
+                t.sendModes = []
                 t.console = [:]
                 t.inputTrimDecibels = 0
                 t.pan = 0

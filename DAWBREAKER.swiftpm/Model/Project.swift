@@ -116,8 +116,9 @@ struct Track: Codable, Equatable, Identifiable {
     var recordArmed = false
     var monitor: MonitorMode = .auto
     var sendLevels: [Double] = [0, 0, 0] // 0…1 linear, one per send bus (index = bus order)
-    /// Pre-fader per send (false = post-fader, Logic's default).
-    var sendPre: [Bool] = []
+    /// Where each send taps the channel strip, index = bus order like `sendLevels` (Logic's
+    /// send modes, Model/SendModes.swift). Missing = Post Pan (what POST always was).
+    var sendModes: [SendMode] = []
     /// Quick Track › Sends: which aux each Send slot feeds, in order (Send 1, Send 2 …), by bus
     /// index. The level lives in `sendLevels[bus]`, so the mixer's send knobs stay the same.
     var sendSlots: [Int] = []
@@ -445,7 +446,13 @@ extension Track {
         monitor = try c.decodeIfPresent(MonitorMode.self, forKey: .monitor) ?? .auto
         let levels = try c.decodeIfPresent([Double].self, forKey: .sendLevels) ?? d.sendLevels
         sendLevels = levels
-        sendPre = try c.decodeIfPresent([Bool].self, forKey: .sendPre) ?? []
+        // Projects saved before send modes had a PRE / POST switch: PRE = Pre Fader, POST = Post Pan.
+        if let modes = try c.decodeIfPresent([SendMode].self, forKey: .sendModes) {
+            sendModes = modes
+        } else {
+            let legacy = try decoder.container(keyedBy: SendModeLegacyKeys.self)
+            sendModes = (try legacy.decodeIfPresent([Bool].self, forKey: .sendPre) ?? []).map { $0 ? .preFader : .postPan }
+        }
         // Older projects: every send that is turned up becomes a Send slot.
         sendSlots = try c.decodeIfPresent([Int].self, forKey: .sendSlots) ?? levels.indices.filter { levels[$0] > 0 }
         midiRack = try c.decodeIfPresent(MidiRack.self, forKey: .midiRack) ?? MidiRack()
