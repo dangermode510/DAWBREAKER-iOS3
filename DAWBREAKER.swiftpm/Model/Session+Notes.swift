@@ -25,7 +25,8 @@ extension Session {
     /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps (Tyrone,
     /// 2026-11-06: the highlighted rows changed but the notes stayed).
     func scaleLockMask(for trackID: UUID) -> UInt16 {
-        guard project.key.scaleLock else { return 0 }
+        // A sequencer stack's row plays pads, not pitches (Model/Session+Sequencer.swift).
+        guard project.key.scaleLock, !project.isSequencerRow(trackID) else { return 0 }
         return project.key.mask
     }
 
@@ -38,7 +39,7 @@ extension Session {
         guard new.scaleLock else { return }
         let mask = new.mask
         guard !(old.scaleLock && old.mask == mask) else { return }      // nothing about the scale changed
-        for t in p.tracks {
+        for t in p.tracks where !p.isSequencerRow(t.id) {      // sequencer rows are pads
             for r in t.regions where r.kind == .midi && !r.notes.isEmpty {
                 let snapped = MusicScale.snapNotes(r.notes, mask: mask)
                 if snapped != r.notes { p.update(t.id) { $0.update(region: r.id) { $0.notes = snapped } } }

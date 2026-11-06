@@ -13,6 +13,10 @@ import UniformTypeIdentifiers
 // the tracks, or an editor. The file is copied into the project's Audio folder when it lands,
 // so the project stays whole even if the drive goes away.
 //
+// SELECT (in an open folder): taps pick sounds instead of previewing them; dragging any picked
+// sound drags them all, in list order. Onto the space under the tracks they make one sequencer
+// stack, a row per sound (Model/Session+Sequencer.swift); onto a sequencer stack, more rows.
+//
 // Security scope: only the bookmarked top folder can be opened; its subfolders and files are
 // readable while it is open. Every folder here remembers its top folder's bookmark (`scope`).
 
@@ -95,6 +99,9 @@ struct SampleFoldersView: View {
     @StateObject private var preview = SamplePreview()
     @State private var open: SampleFolders.Folder? = nil
     @State private var showPicker = false
+    /// SELECT is on: taps pick sounds (several drag together).
+    @State private var picking = false
+    @State private var picked: [URL] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -105,6 +112,20 @@ struct SampleFoldersView: View {
                     }.buttonStyle(.plain)
                     Spacer()
                     Text(open.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Spacer()
+                    Button {
+                        picking.toggle()
+                        if !picking { picked = [] }
+                    } label: {
+                        Text(picking ? (picked.isEmpty ? "DONE" : "\(picked.count) PICKED") : "SELECT").font(Hardware.label(9)).kerning(1)
+                            .foregroundStyle(picking ? Hardware.accentInk : Hardware.textPrimary)
+                            .padding(.horizontal, 8).frame(height: 24)
+                            .background(RoundedRectangle(cornerRadius: 4).fill(picking ? Hardware.accent : Hardware.control))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(picking ? "Done picking sounds" : "Select several sounds")
+                    .accessibilityValue(picked.isEmpty ? "" : "\(picked.count) picked")
                 } else {
                     Text("Folders from Files").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                 }
@@ -123,7 +144,7 @@ struct SampleFoldersView: View {
                         let subs = store.subfolders(in: open)
                         let files = store.files(in: open)
                         ForEach(subs) { sub in folderRow(sub) }
-                        ForEach(files, id: \.self) { url in fileRow(url, in: open) }
+                        ForEach(files, id: \.self) { url in fileRow(url, in: open, files: files) }
                         if files.isEmpty && subs.isEmpty {
                             Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                         }
@@ -150,6 +171,8 @@ struct SampleFoldersView: View {
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
         .onDisappear { preview.unload() }
+        // Picks belong to one folder.
+        .onChange(of: open?.id) { _ in picking = false; picked = [] }
     }
 
     private func folderRow(_ f: SampleFolders.Folder) -> some View {
@@ -170,25 +193,38 @@ struct SampleFoldersView: View {
         .accessibilityHint("Drag onto a track or an editor to add every sound in it")
     }
 
-    private func fileRow(_ url: URL, in folder: SampleFolders.Folder) -> some View {
+    private func fileRow(_ url: URL, in folder: SampleFolders.Folder, files: [URL]) -> some View {
         let selected = preview.fileURL == url
-        return Button { preview.select(url, scope: folder.scope) } label: {
+        let isPicked = picked.contains(url)
+        return Button {
+            if picking {
+                if let i = picked.firstIndex(of: url) { picked.remove(at: i) } else { picked.append(url) }
+            } else {
+                preview.select(url, scope: folder.scope)
+            }
+        } label: {
             HStack(spacing: 10) {
-                Image(systemName: selected && preview.isPlaying ? "speaker.wave.2.fill" : "waveform")
-                    .foregroundStyle(selected ? Hardware.accent : Hardware.capBlue).frame(width: 22)
-                Text(url.lastPathComponent).font(.system(size: 13, weight: selected ? .semibold : .regular))
+                Image(systemName: picking ? (isPicked ? "checkmark.circle.fill" : "circle")
+                                          : (selected && preview.isPlaying ? "speaker.wave.2.fill" : "waveform"))
+                    .foregroundStyle(picking ? (isPicked ? Hardware.accent : Hardware.textSecondary) : (selected ? Hardware.accent : Hardware.capBlue)).frame(width: 22)
+                Text(url.lastPathComponent).font(.system(size: 13, weight: selected || isPicked ? .semibold : .regular))
                     .foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer()
             }
             .padding(.horizontal, 14).frame(height: 36)
-            .background(selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
+            .background(selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint("Tap to preview. Drag onto a track or an editor to add it.")
-        .onDrag { DragPayload(kind: .sample, fileURL: url, scopeBookmark: folder.scope).itemProvider }
+        .accessibilityAddTraits(selected || isPicked ? .isSelected : [])
+        .accessibilityHint(picking ? "Tap to pick. Drag a picked sound to drag every picked sound."
+                                   : "Tap to preview. Drag onto a track or an editor to add it.")
+        .onDrag {
+            // A picked sound brings every picked sound with it, in list order.
+            let together = isPicked && picked.count > 1 ? files.filter { picked.contains($0) } : nil
+            return DragPayload(kind: .sample, fileURL: url, fileURLs: together, scopeBookmark: folder.scope).itemProvider
+        }
     }
 }
 

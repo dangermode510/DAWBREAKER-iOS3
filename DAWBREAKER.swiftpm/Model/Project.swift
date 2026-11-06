@@ -162,6 +162,10 @@ struct Track: Codable, Equatable, Identifiable {
     var panMode: PanMode = .balance
     /// Stereo Pan's spread, 0 (mono at the pan position) … 1 (full width).
     var stereoWidth: Double = 1
+    /// Sequencer stacks (Model/Session+Sequencer.swift): on the main, its step grid's layout.
+    var sequencer: SequencerSettings? = nil
+    /// On a sequencer stack's row: the note its steps write (nil = C1, the dropped sound's own pitch).
+    var stepPitch: Int? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -463,6 +467,8 @@ extension Track {
         output = (try? c.decodeIfPresent(TrackOutput.self, forKey: .output)) ?? .automatic
         panMode = (try? c.decodeIfPresent(PanMode.self, forKey: .panMode)) ?? .balance
         stereoWidth = (try? c.decodeIfPresent(Double.self, forKey: .stereoWidth)) ?? 1
+        sequencer = (try? c.decodeIfPresent(SequencerSettings.self, forKey: .sequencer)) ?? nil
+        stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
     }
 }
 

@@ -5,6 +5,7 @@ import SwiftUI
 //
 // A popover at the drop point (Model/HeaderDrop.swift):
 //   Sample to Keyboard   a new track, Quick Sampler in its instrument slot, mapped from C1
+//   Sequencer Stack      a new sequencer stack with this sound as its first row
 //   Cancel               nothing happens
 // It is the one intentional pop-up of a header drop (listed in docs/STATUS.md); tapping
 // outside it is Cancel.
@@ -34,6 +35,11 @@ struct SampleDropChoiceView: View {
                 let payload = choice.payload
                 session.sampleDropChoice = nil
                 session.sampleToKeyboard(payload)
+            }
+            row("Sequencer Stack", detail: "New stack · this sound on its own track, step sequencer", icon: "square.grid.4x3.fill", accent: false) {
+                let payload = choice.payload
+                session.sampleDropChoice = nil
+                session.createSequencerStack(payload, atBeat: session.playheadBeats)
             }
             row("Cancel", detail: nil, icon: "xmark", accent: false) {
                 session.sampleDropChoice = nil

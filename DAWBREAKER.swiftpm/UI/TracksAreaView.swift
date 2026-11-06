@@ -340,8 +340,10 @@ struct TracksAreaView: View {
                     .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight) }
                     .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
             })
-            // Library drops on the headers (Model/HeaderDrop.swift): a sound asks Sample to
-            // Keyboard / Cancel at the drop point; an instrument makes a new track.
+            // Library drops on the headers (Model/HeaderDrop.swift): a sound on a track asks
+            // Sample to Keyboard / Sequencer Stack / Cancel at the drop point, sounds below the
+            // tracks make a sequencer stack, sounds on a sequencer stack add rows; an
+            // instrument makes a new track.
             .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
                 let id = headerTrack(atY: location.y + CGFloat(session.scrollY))
                 return DragPayload.load(from: providers) { payload in
@@ -501,9 +503,10 @@ struct TracksAreaView: View {
                                 if case .active(let p) = phase { session.arrangeMenuBeat = session.scrollBeats + Double(p.x) / ppb }
                             }
                             .dawContextMenu { ArrangementMenu(trackID: nil) }
+                            // Sounds here make a sequencer stack at that bar (Model/Session+Sequencer.swift).
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
-                                    session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
+                                    session.emptySpaceDrop(payload, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
                                 }
                             }
                     }

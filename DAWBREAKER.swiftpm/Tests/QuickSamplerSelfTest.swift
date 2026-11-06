@@ -126,8 +126,10 @@ extension SelfTest {
         let tone = (0..<4800).map { Float(0.5 * sin(2 * Double.pi * 55 * Double($0) / 48_000)) }
         try? QuickSamplerInstance.writeWAV(left: tone, right: tone, rate: 48_000, to: wav)
         let payload = DragPayload(kind: .sample, fileURL: wav)
-        s.headerDrop(payload, onTrack: nil, at: CGPoint(x: 40, y: 300))
-        check(s.sampleDropChoice?.name == "Fat Kick", "R DROP: a sound on the track headers must ask Sample to Keyboard / Cancel")
+        let plain = Track(name: "PLAIN", kind: .audio)
+        s.edit("QS drop target") { $0.tracks.append(plain) }
+        s.headerDrop(payload, onTrack: plain.id, at: CGPoint(x: 40, y: 300))
+        check(s.sampleDropChoice?.name == "Fat Kick", "R DROP: a sound on a track's header must ask Sample to Keyboard / Sequencer Stack / Cancel")
         s.sampleDropChoice = nil
         let before = s.project.tracks.count
         let id = s.sampleToKeyboard(payload)
@@ -195,6 +197,6 @@ extension SelfTest {
               "R DROP: an AUv3 instrument on the track headers must make a new track with that instrument")
         s.drop(payload, onTrack: nil, atBeat: 8)
         let audio = s.project.tracks.last
-        check(audio?.kind == .audio && audio?.regions.first?.startBeats == 8, "R DROP: a sound on the arrangement's empty space must make a new audio track with the clip at the drop beat")
+        check(audio?.kind == .audio && audio?.regions.first?.startBeats == 8, "R DROP: a sound dropped with no track (an editor with none) must make a new audio track with the clip at the drop beat")
     }
 }

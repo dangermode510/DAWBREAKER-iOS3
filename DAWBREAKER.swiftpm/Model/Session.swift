@@ -110,6 +110,9 @@ final class Session: ObservableObject {
     @Published var playSurfaceOpen = false
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
+    /// A sequencer stack's row is open in the piano roll instead of the Step Sequencer
+    /// (Model/Session+Sequencer.swift).
+    @Published var sequencerShowsRoll = false
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
     @Published var pointsPerBeat: Double = 24
     /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow

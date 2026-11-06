@@ -28,7 +28,8 @@ enum SelfTest {
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
         "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
-        "No sequencer for now: on a MIDI track press E: the Editor shows only the Piano Roll (no Step Sequencer tab, no BreakBoss tab); BREAKBOSS and STEP SEQUENCER are gone from the Library, Quick Track (B) and the MIDI FX lists; the empty-area menu has no Create Pattern Region; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
+        "BreakBoss stays gone: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); BREAKBOSS and the old STEP SEQUENCER MIDI FX are gone from the Library, Quick Track (B) and the MIDI FX lists; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
+        "Sequencer stack: Library › Sample Folders, open a drum folder, tap SELECT, pick a kick, a snare and a hat, drag one of them onto the empty space under the tracks (headers or lanes): SEQ 1 appears at the bottom with KICK, SNARE, HAT tracks inside it, each with Quick Sampler, and the Step Sequencer opens with three rows; tap steps and press Play: each sound plays on its own track (its meter moves, its M / S work) and the SEQ 1 main's meter sums them; add an Audio FX to the snare row (⋯ › Audio FX…) and another on SEQ 1 and hear both; drag another sound onto SEQ 1's header, a row's lane or the grid: a fourth row appears; paint a row by dragging along it, switch to VELOCITY and drag a step down; change STEPS, RATE and SWING; ◀ BAR ▶ moves the pattern; PIANO ROLL shows a row's notes with a STEP SEQUENCER bar above it to go back; Undo after each; check in Classic and Alternate that no box, key or row overlaps another",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
@@ -451,6 +452,7 @@ enum SelfTest {
         channelStripRegressions(check)
         trackStackRegressions(check)
         stackPatchRegressions(check)
+        sequencerStackRegressions(check)
         trackRoutingRegressions(check)
         quickSamplerRegressions(check)
         audioTakesChordsRegressions(check)

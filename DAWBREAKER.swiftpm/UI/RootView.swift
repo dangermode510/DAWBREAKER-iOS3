@@ -299,6 +299,10 @@ struct RootView: View {
     private var editorTitle: String {
         guard let id = session.editorTrackID, let t = session.project.track(id) else { return "EDITOR" }
         if t.kind == .audio { return "AUDIO EDITOR" }
+        if let main = session.project.sequencerMainID(for: id), !(session.sequencerShowsRoll && main != id) {
+            return "STEP SEQUENCER · \(session.project.track(main)?.name ?? t.name)"
+        }
+        if t.kind == .bus || t.kind == .master { return "EDITOR" }
         return "MIDI WINDOW · PIANO ROLL"
     }
 

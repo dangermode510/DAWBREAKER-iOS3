@@ -11,9 +11,12 @@ import UniformTypeIdentifiers
 //
 // Where it lands
 //   Tracks Area lane      the track under the finger (instrument / MIDI FX / Audio FX, or the
-//                         audio at that beat); empty space below the tracks = a new track.
-//   Track headers         a sound: Sample to Keyboard / Cancel; an
-//                         instrument: a new track with it (Model/HeaderDrop.swift).
+//                         audio at that beat); sounds on the empty space below the tracks = a
+//                         new sequencer stack (Model/Session+Sequencer.swift), anything else
+//                         there = a new track; sounds on a sequencer stack's track = new rows.
+//   Track headers         a sound: Sample to Keyboard / Sequencer Stack / Cancel (empty space:
+//                         a sequencer stack); an instrument: a new track with it
+//                         (Model/HeaderDrop.swift).
 //   Piano Roll, Step      the editor's track, at the beat under the finger. Audio dropped on a
 //   Sequencer, Audio      MIDI track's editor goes on a new audio track at that beat.
 //   Editor
@@ -30,6 +33,9 @@ struct DragPayload: Codable {
     var pluginKind: PluginKind? = nil
     /// The sample file (`.sample`) or the folder (`.folder`).
     var fileURL: URL? = nil
+    /// Several sounds picked in Sample Folders (SELECT) and dragged together, in list order;
+    /// `fileURL` is the one under the finger. nil = just `fileURL`.
+    var fileURLs: [URL]? = nil
     /// The Sample Folder's security-scoped bookmark the file or folder lives under.
     var scopeBookmark: Data? = nil
 
@@ -50,6 +56,12 @@ struct DragPayload: Codable {
     var encoded: String {
         let data = (try? JSONEncoder().encode(self)) ?? Data()
         return DragPayload.prefix + (String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// The sounds a `.sample` payload brings (several when they were picked together).
+    var sounds: [URL] {
+        if let many = fileURLs, !many.isEmpty { return many }
+        return fileURL.map { [$0] } ?? []
     }
 
     static func decode(_ string: String) -> DragPayload? {
@@ -92,11 +104,23 @@ extension Session {
             }
         case .sample:
             guard let url = payload.fileURL else { return }
+            // Onto a sequencer stack's track: the sounds become rows (Model/Session+Sequencer.swift).
+            if sequencerDrop(payload, onTrack: trackID) { return }
             let target = trackID.flatMap { project.track($0)?.kind == .audio ? $0 : nil }
-            payload.withScope { () -> Void in importAudio(from: url, trackID: target, atBeat: beat) }
+            let sounds = payload.sounds
+            if sounds.count > 1 {
+                // Several picked sounds: end to end, like a folder.
+                payload.withScope { () -> Void in
+                    importAudioFiles(Array(sounds.prefix(DragPayload.folderLimit)), trackID: target, atBeat: beat,
+                                     newTrackName: url.deletingLastPathComponent().lastPathComponent.uppercased())
+                }
+            } else {
+                payload.withScope { () -> Void in importAudio(from: url, trackID: target, atBeat: beat) }
+            }
             if let id = target ?? project.tracks.last?.id { select(id) }
         case .folder:
             guard let folder = payload.fileURL else { return }
+            if sequencerDrop(payload, onTrack: trackID) { return }
             let target = trackID.flatMap { project.track($0)?.kind == .audio ? $0 : nil }
             payload.withScope { () -> Void in
                 let files = SampleFolders.audioFiles(in: folder)

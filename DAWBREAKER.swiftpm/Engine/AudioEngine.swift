@@ -890,7 +890,8 @@ final class AudioEngine {
             var plan: MidiPlan? = nil
             if track.kind == .midi {
                 let p = self.player(for: track.id)
-                p.scaleMask = project.key.scaleLock ? project.key.mask : 0      // whole-word write, read next block
+                // A sequencer stack's row plays pads, not pitches: Scale Lock leaves it alone.
+                p.scaleMask = project.key.scaleLock && !project.isSequencerRow(track.id) ? project.key.mask : 0      // whole-word write, read next block
                 p.scaleRoot = project.key.root
                 p.mapToWhites = project.key.mapToWhites
                 p.rejectOut = project.key.rejectOut

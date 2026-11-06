@@ -8,7 +8,12 @@ import Foundation
 // middle, the arrangement on the right. What a Library drag does depends on where it lands:
 //
 //   Track headers ← a sound     a choice opens where it landed: Sample to Keyboard (a new
-//                               track with Quick Sampler, the sound mapped from C1), Cancel.
+//                               track with Quick Sampler, the sound mapped from C1), Sequencer
+//                               Stack (a new stack with it), Cancel.
+//   Track headers ← sound(s), on the empty space below the tracks
+//                               a new sequencer stack, no question (Model/Session+Sequencer.swift).
+//   Track headers ← sound(s) or a folder, on a sequencer stack's main or row
+//                               more rows in that stack.
 //   Track headers ← instrument  a new track with that instrument (AUv3 or stock).
 //   Track headers ← effect      onto the track under the finger, like a lane drop.
 //   Track headers ← folder      a new audio track with the folder's sounds end to end.
@@ -44,8 +49,14 @@ extension Session {
             }
         case .sample:
             guard payload.fileURL != nil else { return }
-            sampleDropChoice = SampleDropChoice(payload: payload, trackID: trackID, point: point)
+            if sequencerDrop(payload, onTrack: trackID) { return }
+            if trackID == nil || payload.sounds.count > 1 {
+                createSequencerStack(payload, atBeat: playheadBeats)
+            } else {
+                sampleDropChoice = SampleDropChoice(payload: payload, trackID: trackID, point: point)
+            }
         case .folder:
+            if sequencerDrop(payload, onTrack: trackID) { return }
             drop(payload, onTrack: nil, atBeat: 0)
         }
     }
