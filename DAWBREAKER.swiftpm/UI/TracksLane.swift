@@ -7,6 +7,8 @@ import UniformTypeIdentifiers
 
 struct TrackLaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    /// The lane's coordinate space (x from the lane's left edge).
+    static let space = "tracksLane"
     let track: Track
     let width: CGFloat
     let startBeat: Double
@@ -104,6 +106,10 @@ struct TrackLaneView: View {
         // Top-leading: a band wider than the lane (a Marquee or pencil preview zoomed in close)
         // grows the stack; centred, that pushed every region in the lane off its bar.
         .frame(width: width, alignment: .topLeading)
+        // The lane's own space: x from its left edge, the x the shared beat map uses. Every
+        // region gesture reads it (RegionView.regionDrag), so grabbers and the beat under the
+        // finger are right wherever the clip sits on screen.
+        .coordinateSpace(name: TrackLaneView.space)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
             DragPayload.load(from: providers) { payload in

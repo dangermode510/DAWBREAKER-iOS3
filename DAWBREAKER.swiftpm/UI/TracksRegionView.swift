@@ -141,7 +141,7 @@ struct RegionView: View {
             .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
-            .simultaneousGesture(SpatialTapGesture().onEnded { e in
+            .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
                 session.selectTrackForRegion(track.id)
                 // Shift-click adds the region to the selection or takes it out.
                 if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
@@ -152,7 +152,7 @@ struct RegionView: View {
                 session.tracksMarquee = nil
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
                 if session.activeTool(.tracks) == .scissors || session.trackTool == .split {
-                    session.splitRegion(trackID: track.id, atBeat: startBeat + Double((x + e.location.x) / CGFloat(pointsPerBeat)))
+                    session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
                 } else if session.trackTool == .text { onRename(region) }
             })
         }
@@ -253,8 +253,15 @@ struct RegionView: View {
         takenBackStart = start
     }
 
+    /// Every region gesture reads the lane's own coordinate space (`TrackLaneView.space`, x from
+    /// the lane's left edge), never the region's: the region is drawn moved by its offset, and
+    /// its position on screen changes with every scroll, zoom, move and trim. Where on the clip a
+    /// drag started is the lane x less the clip's x when it started; the beat under the finger
+    /// comes straight from the shared map. (Reading the region's own space put the grabbers in
+    /// the wrong place as soon as a zoom or scroll moved the clip off the lane's left edge, so
+    /// a grab on an edge moved the clip instead of trimming it.)
     private func regionDrag(height: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 4)
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(TrackLaneView.space))
             .onChanged { g in
                 // Two fingers on the screen are a scroll, not a region drag. A drag the first finger
                 // already started is taken back (no undo step) the moment the second lands.
@@ -266,7 +273,7 @@ struct RegionView: View {
                     if dragMode != .none { takeBackDrag(from: g.startLocation) }
                     return
                 }
-                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                let beatAtFinger = map.beat(at: g.location.x)
                 if dragMode == .none {
                     session.selectTrackForRegion(track.id)
                     if session.shiftHeld && !isSelected && session.activeTool(.tracks) == .pointer {
@@ -277,7 +284,8 @@ struct RegionView: View {
                         session.selectedRegionID = region.id
                     }
                     dragStartBeat = region.startBeats
-                    let start = g.startLocation
+                    // Where on the clip the drag began (points from its left edge).
+                    let start = CGPoint(x: g.startLocation.x - x, y: g.startLocation.y)
                     let tool = session.activeTool(.tracks)
                     if tool == .scissors || session.trackTool == .split {
                         // Hold and slide: the cut line follows the finger on the snap; let go to cut.
@@ -319,7 +327,7 @@ struct RegionView: View {
                     dragDY = g.translation.height
                     if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
                 case .marquee:
-                    let a = startBeat + Double((x + g.startLocation.x) / CGFloat(pointsPerBeat))
+                    let a = map.beat(at: g.startLocation.x)
                     session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
                                                                   laneHeight: track.laneHeight, a: a, b: beatAtFinger)
                 case .fadeIn:
@@ -359,7 +367,7 @@ struct RegionView: View {
                     takenBack = false
                     return
                 }
-                let beatAtFinger = startBeat + Double((x + g.location.x) / CGFloat(pointsPerBeat))
+                let beatAtFinger = map.beat(at: g.location.x)
                 switch dragMode {
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))

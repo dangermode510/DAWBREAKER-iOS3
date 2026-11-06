@@ -65,10 +65,18 @@ struct TwoFingerSession {
     private(set) var intent: TwoFingerIntent = .undecided
     private var startMid: CGPoint = .zero, lastMid: CGPoint = .zero
     private var startSpread: CGFloat = 0, lastSpread: CGFloat = 0
+    /// How far apart the fingers are along the zoom's own axis (sideways for time, up / down for
+    /// rows): a time zoom scales by this, so the beat under each finger stays under that finger
+    /// even when the fingers aren't level (the straight-line spread made clips creep).
+    private var lastSpan: CGFloat = 0
+    /// The first zoom step of this touch has been sent.
+    private var zoomStarted = false
     /// Fingers side by side zoom time; one above the other zoom the rows.
     private var horizontalSpread = true
 
     func holds(_ source: Source) -> Bool { counts[source, default: 0] >= 2 }
+    /// Below this many points apart on the zoom's axis the straight-line spread is used instead.
+    static let minimumSpan: CGFloat = 24
 
     /// `travelSoFar`: how far the fingers had moved before this recognizer began (the pan's
     /// translation); `spreadScale`: how much the spread had changed (the pinch's scale).
@@ -90,6 +98,8 @@ struct TwoFingerSession {
                 startSpread = spread / max(spreadScale, 0.0001)
                 lastMid = startMid; lastSpread = startSpread
                 horizontalSpread = abs(pa.x - pb.x) >= abs(pa.y - pb.y)
+                lastSpan = horizontalSpread ? abs(pa.x - pb.x) : abs(pa.y - pb.y)
+                zoomStarted = false
             }
             if intent == .undecided {
                 intent = TwoFingerIntent.decide(travel: CGPoint(x: mid.x - startMid.x, y: mid.y - startMid.y),
@@ -102,9 +112,18 @@ struct TwoFingerSession {
                 let d = TwoFingerIntent.filtered(CGPoint(x: mid.x - lastMid.x, y: mid.y - lastMid.y), axis)
                 if d != .zero { out.append(.pan(d)) }
             case .zoom:
-                if lastSpread > 1, spread > 1, spread != lastSpread { out.append(.zoom(Double(spread / lastSpread), horizontalSpread, mid)) }
+                // First step: a no-op zoom at where the fingers came down, so a zoom that keeps a
+                // beat under the fingers (the Tracks area's ZoomLock) takes the beat that was under
+                // them then, not where they have got to while the touch was being decided.
+                if !zoomStarted { zoomStarted = true; out.append(.zoom(1, horizontalSpread, startMid)) }
+                let axisSpan = horizontalSpread ? abs(pa.x - pb.x) : abs(pa.y - pb.y)
+                if lastSpan >= TwoFingerSession.minimumSpan, axisSpan >= TwoFingerSession.minimumSpan {
+                    if axisSpan != lastSpan { out.append(.zoom(Double(axisSpan / lastSpan), horizontalSpread, mid)) }
+                } else if lastSpread > 1, spread > 1, spread != lastSpread {
+                    out.append(.zoom(Double(spread / lastSpread), horizontalSpread, mid))
+                }
             }
-            lastMid = mid; lastSpread = spread
+            lastMid = mid; lastSpread = spread; lastSpan = horizontalSpread ? abs(pa.x - pb.x) : abs(pa.y - pb.y)
             return out
         }
         guard most < 2 else { return out }

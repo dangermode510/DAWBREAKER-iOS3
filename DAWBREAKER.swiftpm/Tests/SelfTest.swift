@@ -1911,6 +1911,35 @@ enum SelfTest {
             check(zoomed.contains { if case .zoom(_, true, _) = $0 { return true }; return false } && pans(zoomed).isEmpty
                   && z.report(.tracker, count: 0, points: []) == [.zoomEnded, .fingers(false)],
                   "R ROLL TWO-FINGER: spreading two fingers side by side must zoom time and never scroll")
+            // A time pinch with the fingers not level and one finger still: the beat under each
+            // finger stays under that finger (the scale is the sideways span, not the slant).
+            var slant = TwoFingerSession()
+            var lock = ZoomLock()
+            var m = BeatMap(startBeat: 3, pointsPerBeat: 40)
+            let still = CGPoint(x: 200, y: 300), beatStill = m.beat(at: still.x)
+            var moving = CGPoint(x: 400, y: 180)
+            let beatMoving = m.beat(at: moving.x)
+            _ = slant.report(.tracker, count: 2, points: [still, moving])
+            for _ in 0..<12 {
+                moving.x += 12; moving.y -= 9
+                for e in slant.report(.tracker, count: 2, points: [still, moving]) {
+                    if case .zoom(let scale, true, let at) = e { m = lock.step(m, scale: scale, at: Double(at.x), width: 1200) }
+                }
+            }
+            check(abs(Double(m.x(beatStill) - still.x)) < 0.01 && abs(Double(m.x(beatMoving) - moving.x)) < 0.01,
+                  "R TRACKS PINCH: a pinch with the fingers at a slant must keep the clip under each finger (off by \(m.x(beatStill) - still.x), \(m.x(beatMoving) - moving.x))")
+        }
+        // Region grabbers read the lane's space: a clip moved by a zoom / scroll is still trimmed
+        // from its edges, not dragged (the grab point is the lane x less the clip's x).
+        do {
+            let zoomed = BeatMap(startBeat: 1.5, pointsPerBeat: 300)
+            let clipX = Double(zoomed.x(4)), clipW = Double(zoomed.width(4))      // a 1-bar clip at beat 4
+            let rightEdgeLaneX = clipX + clipW - 4, leftEdgeLaneX = clipX + 3, middleLaneX = clipX + clipW / 2
+            check(RegionEdge.hit(x: rightEdgeLaneX - clipX, width: clipW) == .end
+                  && RegionEdge.hit(x: leftEdgeLaneX - clipX, width: clipW) == .start
+                  && RegionEdge.hit(x: middleLaneX - clipX, width: clipW) == .middle
+                  && abs(zoomed.beat(at: CGFloat(rightEdgeLaneX)) - (8 - 4.0 / 300)) < 1e-9,
+                  "R TRACKS TRIM: zoomed in, a grab on a clip's edge must trim it and land on the beat under the finger")
         }
         // Mixer: a two-way scroll keeps to one axis (no diagonal scrolling).
         check(ScrollAxisLock.axis(for: CGPoint(x: 1, y: 1)) == nil

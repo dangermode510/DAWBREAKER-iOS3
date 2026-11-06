@@ -438,7 +438,7 @@ struct TracksAreaView: View {
                 let box = session.arrangeScroll
                 let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                 box.set(next)
-            } else {
+            } else if scale != 1 {
                 let h = session.project.tracks.first?.laneHeight ?? 64
                 session.setLaneHeight(h * Double(scale))
             }
