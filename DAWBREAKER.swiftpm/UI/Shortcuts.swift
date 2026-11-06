@@ -76,7 +76,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Transpose notes down an octave", .downArrow, .shift, label: "Shift-↓"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
         Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
-        Shortcut(.editing, "Strum & Expression (piano roll; Save elsewhere)", "s", .command, label: "Cmd-S"),
+        Shortcut(.editing, "Strum & Expression (piano roll)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
         Shortcut(.editing, "Open Project", "o", .command, label: "Cmd-O"),
@@ -134,7 +134,7 @@ struct ShortcutLayer: View {
         if session.expressionOpen {
             switch s.name {
             case "Play / Stop", "Go to Beginning": break
-            case "Strum & Expression (piano roll; Save elsewhere)": session.acceptExpression(); return
+            case "Strum & Expression (piano roll)": session.acceptExpression(); return
             case "Close Window": session.cancelExpression(); return
             default: return
             }
@@ -191,10 +191,11 @@ struct ShortcutLayer: View {
         case "Quantize notes to Snap (piano roll)":
             if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }
-        case "Strum & Expression (piano roll; Save elsewhere)":
-            // The piano roll has focus: the Strum & Expression window. Anywhere else ⌘S saves.
+        case "Strum & Expression (piano roll)":
+            // ⌘S is only Strum & Expression (Tyrone: no ⌘S save, so nothing is confused).
+            // Save Project is Shift-⌘S.
             if let (rid, tid) = editingRegion { session.openExpression(regionID: rid, trackID: tid) }
-            else { session.save(); session.flash("SAVED") }
+            else { session.flash("OPEN THE PIANO ROLL (E) FOR STRUM & EXPRESSION · SAVE IS SHIFT-⌘S") }
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":

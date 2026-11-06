@@ -5,6 +5,11 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
+
+## ⌘S no longer saves (2026-11-06, Tyrone)
+
+- Tyrone: "remove cmds save so we dont have any confusion". ⌘S is now only **Strum & Expression** in the piano roll. Outside the roll it no longer saves; the control bar says to open the piano roll and that Save is Shift-⌘S. **Save Project stays on Shift-⌘S** (and autosave is unchanged). The shortcut list in Settings reads "Strum & Expression (piano roll)". Manual check: Editor closed, ⌘S shows the notice and doesn't save; Shift-⌘S saves; ⌘S in the roll opens the window.
+
 ## Build fix: Shortcuts.swift (2026-11-06)
 
 - The ⌘Q / ⌘S change broke the Codemagic build: the "⌘S window is open" key guard was pasted twice, once by mistake into the Settings shortcut list's view (`ShortcutListView`), where there is no session ("cannot find 'session' in scope", "explicit 'return' in a result builder"). Removed that stray copy; the real guard in the key handler is unchanged. The rest of the ⌘Q / ⌘S change was checked again for duplicate pastes (none). Manual check: Settings › Shortcuts lists ⌘Q and ⌘S; ⌘S in the piano roll opens Strum & Expression.
