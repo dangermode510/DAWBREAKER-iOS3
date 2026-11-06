@@ -14,8 +14,10 @@ import UIKit
 //     sideways), so wobble on a trackpad or mouse never reverses it. `travel` points of drag cover the whole range.
 //   • Circular drag (Knob Drag: CIRCULAR): the knob follows the finger round its centre. Move
 //     further out from the knob for finer control (the same angle takes a longer path).
-//   • Fine adjust: drag slowly and the knob moves at a quarter of the rate, so a value can be
-//     set exactly; speed up again and it goes back to full rate.
+//   • Fine adjust: drag slowly and the knob moves at a fifth of the rate, so a value can be
+//     set exactly; speed up again and it goes back to full rate. Trackpad / mouse click-drags
+//     keep the full rate (the pointer's acceleration already does that job); Shift is fine.
+//   • Trackpad two-finger scroll or mouse wheel over a knob turns it (KnobWheel, below).
 //   • Double-tap: the default value (or the knob's own double-tap action).
 //   • Weight (`weighted`): every knob has Console E's / Red Clip's heavy, damped drag: a 6 pt
 //     break-away before it moves, at least 450 pt of drag for a full sweep, a fifth of the rate
@@ -70,8 +72,20 @@ struct KnobTurn {
     static let horizontalShare = 0.6
     /// Vertical mode: travel (pt) after the dead zone before the turn picks its axis. From then on
     /// only that axis counts, so sideways wobble (a trackpad or mouse never moves dead straight)
-    /// can never pull an upward drag down.
-    static let axisDecideAfter = 4.0
+    /// can never pull an upward drag down. Until then only up / down counts.
+    static let axisDecideAfter = 8.0
+    /// A turn locks sideways only when it is clearly sideways: this many times more across than
+    /// up / down. Anything less is an up / down turn (Tyrone, 2026-11-06, trackpad: "up and down
+    /// left and right it goes all over the place"; a slanted trackpad stroke locked sideways and
+    /// then followed the wobble).
+    static let sidewaysDominance = 1.6
+    /// How quickly the finger-speed reading follows the finger (seconds). Read over time, not per
+    /// event, so the uneven, coalesced events of a trackpad never flick the rate between fine and
+    /// full mid-turn.
+    static let speedSmoothing = 0.07
+    /// Shift held on a hardware keyboard: fine adjustment for as long as it is held (trackpad,
+    /// mouse and wheel turns, and touch). Set by the app's key handling (UI/KeyHost.swift).
+    static var fineKeyDown = false
     /// Inside this radius round the centre a circular drag waits (the angle is unreliable there).
     static let circularDeadRadius: CGFloat = 6
     /// Two taps within this window are a double-tap.
@@ -79,6 +93,10 @@ struct KnobTurn {
 
     let mode: Mode
     let travel: Double
+    /// A trackpad / mouse click-drag or a scroll over the knob (not a finger): the pointer's own
+    /// acceleration already makes slow moves small, so the speed-based fine rate is off (it made
+    /// the knob crawl) and Shift gives fine instead.
+    let pointer: Bool
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
     let sweep: Double
@@ -99,7 +117,7 @@ struct KnobTurn {
     private var horizontal: Bool?
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
-         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, time: Date = Date()) {
+         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, pointer: Bool = false, time: Date = Date()) {
         self.value = min(max(value, 0), 1)
         self.origin = location
         self.last = location
@@ -108,6 +126,7 @@ struct KnobTurn {
         self.travel = max(travel, 1)
         self.sweep = max(sweep, 1)
         self.mode = mode
+        self.pointer = pointer
         self.speed = KnobTurn.fastSpeed
     }
 
@@ -155,12 +174,16 @@ struct KnobTurn {
         case .vertical:
             let dx = Double(p.x - last.x), dy = Double(p.y - last.y)
             let dt = max(time.timeIntervalSince(lastTime), 1.0 / 240)
-            speed = speed * 0.6 + (hypot(dx, dy) / dt) * 0.4
-            let g = KnobTurn.gain(forSpeed: speed)
+            let follow = 1 - exp(-dt / KnobTurn.speedSmoothing)
+            speed += (hypot(dx, dy) / dt - speed) * follow
+            let g: Double
+            if KnobTurn.fineKeyDown { g = KnobTurn.fineGain }
+            else if pointer { g = 1 }
+            else { g = KnobTurn.gain(forSpeed: speed) }
             fine = g < 0.5
             if horizontal == nil {
                 let tx = Double(p.x - turnStart.x), ty = Double(p.y - turnStart.y)
-                if hypot(tx, ty) >= KnobTurn.axisDecideAfter { horizontal = abs(tx) > abs(ty) }
+                if hypot(tx, ty) >= KnobTurn.axisDecideAfter { horizontal = abs(tx) > abs(ty) * KnobTurn.sidewaysDominance }
             }
             let step = (horizontal == true ? dx * KnobTurn.horizontalShare : -dy) / travel
             value = min(max(value + step * g, 0), 1)
@@ -259,6 +282,9 @@ struct KnobTurnModifier: ViewModifier {
     /// Set when a touch lands: the view's place on screen is read once, then (no per-scroll cost).
     @State private var measureNow = false
     @State private var lastTap = Date.distantPast
+    /// This knob as the trackpad scroll sees it (KnobWheel): kept up to date on every redraw, so
+    /// a scroll always starts from the knob's value now.
+    @State private var wheel = KnobWheelTarget()
 
     private func close() {
         let wasTurning = turn?.turning ?? false
@@ -300,7 +326,8 @@ struct KnobTurnModifier: ViewModifier {
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
-                                    travel: KnobTurn.weighted(travel), sweep: sweep, time: g.time)
+                                    travel: KnobTurn.weighted(travel), sweep: sweep,
+                                    pointer: wheel.pointerRecently(at: Date()), time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
@@ -324,6 +351,7 @@ struct KnobTurnModifier: ViewModifier {
     }
 
     @ViewBuilder func body(content: Content) -> some View {
+        let _ = wheel.update(value: value, travel: travel, onBegin: onBegin, onChange: onChange, onEnd: onEnd)
         let sized = content.background(
             GeometryReader { geo in
                 ZStack {
@@ -338,10 +366,19 @@ struct KnobTurnModifier: ViewModifier {
             }
             .allowsHitTesting(false)
         )
+        // The pointer over the knob: a trackpad scroll here turns it (KnobWheel), and a click-drag
+        // that starts here is a pointer drag (no speed-based fine rate; Shift is fine).
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            switch phase {
+            case .active: KnobWheel.hover(wheel)
+            case .ended: KnobWheel.unhover(wheel)
+            }
+        }
         // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
         .onDisappear {
             if holding { holding = false; KnobTurnActivity.end() }
             turn = nil; touchStart = nil; lastTouch = nil
+            KnobWheel.unhover(wheel)
         }
         if highPriority {
             sized.highPriorityGesture(drag)
@@ -360,5 +397,138 @@ extension View {
         modifier(KnobTurnModifier(value: value, travel: travel, sweep: sweep, center: center, highPriority: highPriority,
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
+    }
+}
+
+// MARK: - Trackpad scroll / mouse wheel turns the knob under the pointer
+//
+// Tyrone, 2026-11-06 (mixer, Console E knobs, trackpad): "up and down left and right it goes all
+// over the place". A two-finger swipe over a knob scrolled the mixer round under the pointer
+// instead of turning the knob. Now a scroll that STARTS with the pointer on a knob turns that knob
+// (swipe up / right = up, the same as a drag), with the knob's weight and break-away, Shift for
+// fine, and the mixer keeps still for the whole swipe. A scroll that starts between knobs still
+// scrolls the mixer, and keeps scrolling it when it passes over knobs. Settings › Knobs ›
+// Trackpad Scroll turns this off.
+//
+// One recognizer per window (scroll events only, never touches) does it for every knob: the knob
+// under the pointer is known from SwiftUI's hover, so there is no per-knob UIKit view.
+
+/// One knob as the scroll sees it. A class held in the knob's @State and refreshed on every redraw.
+final class KnobWheelTarget {
+    private(set) var value = 0.0
+    private(set) var travel = KnobTurn.standardTravel
+    private(set) var onBegin: () -> Void = {}
+    private(set) var onChange: (Double) -> Void = { _ in }
+    private(set) var onEnd: () -> Void = {}
+    /// The last time the pointer was seen over this knob.
+    var lastHover = Date.distantPast
+
+    func update(value: Double, travel: Double, onBegin: @escaping () -> Void,
+                onChange: @escaping (Double) -> Void, onEnd: @escaping () -> Void) {
+        self.value = value; self.travel = travel
+        self.onBegin = onBegin; self.onChange = onChange; self.onEnd = onEnd
+    }
+
+    /// A touch that lands just after the pointer was over the knob is the pointer's click, not a finger.
+    func pointerRecently(at now: Date) -> Bool {
+        KnobWheel.hovered === self || now.timeIntervalSince(lastHover) < KnobWheel.pointerWindow
+    }
+}
+
+enum KnobWheel {
+    /// Settings › Knobs › Trackpad Scroll (stored per iPad; on unless switched off).
+    static let enabledKey = "DAWBREAKER.KnobScrollTurns.v1"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+    /// A touch this soon after the pointer left the knob still counts as the pointer (seconds).
+    static let pointerWindow = 0.6
+
+    /// The knob under the pointer now (main thread).
+    private(set) static weak var hovered: KnobWheelTarget?
+
+    static func hover(_ t: KnobWheelTarget) {
+        t.lastHover = Date()
+        guard hovered !== t else { return }
+        hovered = t
+        installIfNeeded()
+    }
+
+    static func unhover(_ t: KnobWheelTarget) {
+        if hovered === t { hovered = nil }
+    }
+
+    /// The vertical turn a scroll gives: a swipe's travel, read like a drag (up / right = up).
+    /// Pure, checked by the self-test.
+    static func turn(from value: Double, travel: Double, translations: [CGPoint], fine: Bool = false) -> Double {
+        let was = KnobTurn.fineKeyDown
+        KnobTurn.fineKeyDown = fine
+        defer { KnobTurn.fineKeyDown = was }
+        let t0 = Date(timeIntervalSinceReferenceDate: 0)
+        var turn = KnobTurn(value: value, at: .zero, center: .zero, travel: KnobTurn.weighted(travel), mode: .vertical, pointer: true, time: t0)
+        for (i, p) in translations.enumerated() { _ = turn.move(to: p, time: t0.addingTimeInterval(Double(i + 1) / 120)) }
+        return turn.value
+    }
+
+    private static let delegate = WheelDelegate()
+
+    /// Puts the scroll recognizer on every window of the app that doesn't have one yet.
+    private static func installIfNeeded() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let ws = scene as? UIWindowScene else { continue }
+            for w in ws.windows where !(w.gestureRecognizers ?? []).contains(where: { $0 is WheelRecognizer }) {
+                let r = WheelRecognizer(target: delegate, action: #selector(WheelDelegate.scrolled(_:)))
+                r.allowedScrollTypesMask = .all
+                r.allowedTouchTypes = []
+                r.cancelsTouchesInView = false
+                r.delaysTouchesBegan = false
+                r.delaysTouchesEnded = false
+                r.delegate = delegate
+                w.addGestureRecognizer(r)
+            }
+        }
+    }
+
+    private final class WheelRecognizer: UIPanGestureRecognizer {}
+
+    private final class WheelDelegate: NSObject, UIGestureRecognizerDelegate {
+        private weak var target: KnobWheelTarget?
+        private var turn: KnobTurn?
+        private var holding = false
+
+        /// Only a scroll that starts on a knob, while no finger is turning one.
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            KnobWheel.enabled && KnobWheel.hovered != nil && !KnobTurnActivity.isTurning
+        }
+
+        /// It starts alongside the scroll view's own pan, then holds that pan still (KnobTurnActivity).
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+        @objc func scrolled(_ g: UIPanGestureRecognizer) {
+            switch g.state {
+            case .began:
+                guard let t = KnobWheel.hovered else { return }
+                target = t
+                if !holding { holding = true; KnobTurnActivity.begin() }
+                turn = KnobTurn(value: t.value, at: .zero, center: .zero, travel: KnobTurn.weighted(t.travel),
+                                mode: .vertical, pointer: true, time: Date())
+                move(g)
+            case .changed:
+                move(g)
+            default:
+                if turn?.turning == true { target?.onEnd() }
+                turn = nil; target = nil
+                if holding { holding = false; KnobTurnActivity.end() }
+            }
+        }
+
+        private func move(_ g: UIPanGestureRecognizer) {
+            guard let t = target, turn != nil else { return }
+            let was = KnobTurn.fineKeyDown
+            if g.modifierFlags.contains(.shift) { KnobTurn.fineKeyDown = true }
+            defer { KnobTurn.fineKeyDown = was }
+            let wasTurning = turn?.turning ?? false
+            guard let v = turn?.move(to: g.translation(in: nil), time: Date()) else { return }
+            if !wasTurning { t.onBegin() }
+            t.onChange(v)
+        }
     }
 }

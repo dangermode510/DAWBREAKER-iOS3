@@ -228,7 +228,7 @@ struct KeyHost: UIViewRepresentable {
                 let modifiers: [UIKeyboardHIDUsage] = [.keyboardLeftGUI, .keyboardRightGUI, .keyboardLeftShift, .keyboardRightShift,
                                                        .keyboardLeftControl, .keyboardRightControl]
                 if down && !modifiers.contains(code) { session?.keyPressedWithModifier() }
-                if code == .keyboardLeftShift || code == .keyboardRightShift { session?.shiftHeld = down }
+                if code == .keyboardLeftShift || code == .keyboardRightShift { session?.shiftHeld = down; KnobTurn.fineKeyDown = down }
             }
         }
 

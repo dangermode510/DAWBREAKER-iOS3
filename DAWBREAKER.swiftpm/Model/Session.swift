@@ -284,7 +284,7 @@ final class Session: ObservableObject {
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false
+            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; KnobTurn.fineKeyDown = false
         }
     }
     private var modifierReset: NSObjectProtocol?

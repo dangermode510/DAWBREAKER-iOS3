@@ -1764,6 +1764,34 @@ enum SelfTest {
             var tiny = KnobTurn(value: 0.4, at: .zero, center: .zero, mode: .vertical, time: t0)
             check(tiny.move(to: CGPoint(x: 0, y: -5), time: at(0.05)) == nil && tiny.value == 0.4,
                   "R KNOB: a 5 pt nudge stays inside the break-away and never moves the knob")
+            // Trackpad (Tyrone, 2026-11-06: "up and down left and right it goes all over the place").
+            var slant = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            for i in 1...12 { _ = slant.move(to: CGPoint(x: -5 * CGFloat(i), y: -4 * CGFloat(i)), time: at(0.016 * Double(i))) }
+            check(slant.value > 0.5,
+                  "R KNOB: a slanted up-and-left trackpad stroke is an up turn (sideways locks only when clearly sideways)")
+            var flick = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = flick.move(to: CGPoint(x: 0, y: -7), time: at(0.010))
+            var flickSteps: [Double] = [], fy: CGFloat = -7, ft = 0.010
+            for (i, j) in [CGFloat(3), 3, 3, 3, 3, 3, 3, 3].enumerated() {
+                fy -= j; ft += i % 2 == 0 ? 0.001 : 0.031      // coalesced pairs: one event nearly on top of the next
+                let before = flick.value
+                _ = flick.move(to: CGPoint(x: 0, y: fy), time: at(ft))
+                flickSteps.append(flick.value - before)
+            }
+            check(flickSteps.dropFirst(2).allSatisfy { abs($0 - flickSteps[2]) < flickSteps[2] * 0.5 + 1e-9 },
+                  "R KNOB: uneven trackpad event timing must not flick the rate between fine and full")
+            var click = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, pointer: true, time: t0)
+            _ = click.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
+            for i in 1...50 { _ = click.move(to: CGPoint(x: 0, y: -7 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
+            check(!click.fine && abs(click.value - 0.25) < 1e-6,
+                  "R KNOB: a slow trackpad click-drag keeps the full rate (pointer acceleration already makes it fine)")
+            let up = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: -3 * CGFloat($0)) })
+            let down = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: 3 * CGFloat($0)) })
+            let fineUp = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: -3 * CGFloat($0)) }, fine: true)
+            let nudge = KnobWheel.turn(from: 0.5, travel: 200, translations: [CGPoint(x: 0, y: -2), CGPoint(x: 0, y: -4)])
+            check(up > 0.5 && down < 0.5 && abs((up - 0.5) - (0.5 - down)) < 1e-6 && fineUp > 0.5 && fineUp - 0.5 < (up - 0.5) * 0.3
+                  && nudge == 0.5 && !KnobTurn.fineKeyDown,
+                  "R KNOB: a trackpad scroll over a knob turns it (swipe up = up, down = down, Shift = fine, small brushes never move it)")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
