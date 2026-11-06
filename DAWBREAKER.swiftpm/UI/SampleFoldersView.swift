@@ -205,7 +205,7 @@ struct SampleFoldersView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: picking ? (isPicked ? "checkmark.circle.fill" : "circle")
-                                          : (selected && preview.isPlaying ? "speaker.wave.2.fill" : "waveform"))
+                                          : SamplePreviewPanel.rowIcon(selected ? preview.phase : .idle, playing: selected && preview.isPlaying))
                     .foregroundStyle(picking ? (isPicked ? Hardware.accent : Hardware.textSecondary) : (selected ? Hardware.accent : Hardware.capBlue)).frame(width: 22)
                 Text(url.lastPathComponent).font(.system(size: 13, weight: selected || isPicked ? .semibold : .regular))
                     .foregroundStyle(Hardware.textPrimary).lineLimit(1)
@@ -232,8 +232,24 @@ struct SampleFoldersView: View {
 
 /// The Library's preview: one sound at a time, outside the project and the mixer (like
 /// Logic's browser preview). It keeps the sound's folder open while the sound is selected.
+///
+/// Opening the sound never happens on the main thread (build 30 was killed by the watchdog
+/// when a tap opened an iCloud sound that wasn't on the iPad yet): `select` returns at once,
+/// the file is brought down and its player made on `FileLoading.queue`, and the newest tap
+/// wins: an older load that finishes late is thrown away (Model/FileLoading.swift).
 final class SamplePreview: ObservableObject {
+    enum Phase: Equatable {
+        case idle
+        /// Opening the file (a moment for a local file).
+        case loading
+        /// Coming down from iCloud / the Files provider first.
+        case downloading
+        case ready
+        case failed(String)
+    }
+
     @Published private(set) var fileURL: URL? = nil
+    @Published private(set) var phase: Phase = .idle
     @Published private(set) var duration: TimeInterval = 0
     @Published private(set) var isPlaying = false
     /// Peak overview, 0…1, for the scrub strip.
@@ -252,29 +268,71 @@ final class SamplePreview: ObservableObject {
     private var scopeOpen = false
     private var wasPlayingBeforeScrub = false
     private var endCheck: Timer?
+    /// The load in flight (cancelled by the next tap, `unload`, or leaving the Library).
+    private var ticket: LoadTicket?
 
     var currentTime: TimeInterval { player?.currentTime ?? 0 }
+    var isBusy: Bool { phase == .loading || phase == .downloading }
 
     /// Selects a sound and plays it from the start (tap the same sound again to replay).
-    func select(_ url: URL, scope: Data) {
+    /// Main thread; never touches the file here.
+    func select(_ url: URL, scope: Data?) {
         if url == fileURL, player != nil { player?.currentTime = 0; play(); return }
+        if url == fileURL, isBusy { return }                 // already on its way
         unload()
-        var stale = false
-        if let root = try? URL(resolvingBookmarkData: scope, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
-            scopeOpen = root.startAccessingSecurityScopedResource()
-            scopeRoot = root
+        if let scope {
+            var stale = false
+            if let root = try? URL(resolvingBookmarkData: scope, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) {
+                scopeOpen = root.startAccessingSecurityScopedResource()
+                scopeRoot = root
+            }
         }
         fileURL = url
-        guard let p = try? AVAudioPlayer(contentsOf: url) else {
-            duration = 0
-            return
+        phase = .loading
+        let mine = LoadTicket()
+        ticket = mine
+        FileLoading.queue.async { [weak self] in
+            let wait = FileLoading.makeLocal(url, ticket: mine) {
+                DispatchQueue.main.async { if self?.ticket === mine { self?.phase = .downloading } }
+            }
+            let result: Result<AVAudioPlayer, SamplePreview.LoadError> = wait == .local
+                ? SamplePreview.openPlayer(url)
+                : .failure(wait == .timedOut ? .timedOut : .unavailable)
+            DispatchQueue.main.async {
+                guard let self, self.ticket === mine, !mine.isCancelled, self.fileURL == url else { return }
+                self.finishLoad(result)
+                if case .success = result { self.loadPeaks(url) }
+            }
         }
+    }
+
+    enum LoadError: Error, Equatable { case unavailable, timedOut, unreadable }
+
+    /// Background thread: the player, ready to play (`prepareToPlay` reads the file's start).
+    static func openPlayer(_ url: URL) -> Result<AVAudioPlayer, LoadError> {
+        guard let p = try? AVAudioPlayer(contentsOf: url) else { return .failure(.unreadable) }
         p.prepareToPlay()
-        player = p
-        duration = p.duration
-        applyVolume()
-        loadPeaks(url)
-        play()
+        return .success(p)
+    }
+
+    /// Main thread: the load landed (and is still the one the user wants).
+    func finishLoad(_ result: Result<AVAudioPlayer, LoadError>) {
+        ticket = nil
+        switch result {
+        case .success(let p):
+            player = p
+            duration = p.duration
+            phase = .ready
+            applyVolume()
+            play()
+        case .failure(let e):
+            duration = 0
+            switch e {
+            case .timedOut: phase = .failed("STILL DOWNLOADING — TAP AGAIN IN A MOMENT")
+            case .unavailable: phase = .failed("COULDN'T DOWNLOAD — CHECK THE CONNECTION")
+            case .unreadable: phase = .failed("COULDN'T READ THIS FILE")
+            }
+        }
     }
 
     func play() {
@@ -307,9 +365,12 @@ final class SamplePreview: ObservableObject {
     }
 
     func unload() {
+        ticket?.cancel()
+        ticket = nil
         stop()
         player = nil
         fileURL = nil
+        phase = .idle
         duration = 0
         peaks = []
         wasPlayingBeforeScrub = false
@@ -336,18 +397,19 @@ final class SamplePreview: ObservableObject {
         }
     }
 
-    /// Reads the file once in the background for the strip's overview.
+    /// Reads the file once in the background for the strip's overview (the sound already plays).
     private func loadPeaks(_ url: URL) {
         let count = SamplePreview.peakCount
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        FileLoading.queue.async { [weak self] in
             let result = SamplePreview.peaks(of: url, count: count)
             DispatchQueue.main.async {
-                guard let self, self.fileURL == url else { return }
+                guard let self, self.fileURL == url, self.player != nil else { return }
                 self.peaks = result
             }
         }
     }
 
+    /// Background thread: peak overview, 0…1.
     static func peaks(of url: URL, count: Int) -> [Float] {
         guard count > 0, let file = try? AVAudioFile(forReading: url) else { return [] }
         let total = file.length
@@ -393,12 +455,19 @@ struct SamplePreviewPanel: View {
                         .background(RoundedRectangle(cornerRadius: 6).fill(preview.isPlaying ? Hardware.accent : Hardware.panelLight))
                 }
                 .buttonStyle(.plain)
+                .disabled(preview.phase != .ready)
                 .accessibilityLabel(preview.isPlaying ? "Stop preview" : "Play preview")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(preview.fileURL?.lastPathComponent ?? "").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !preview.isPlaying)) { _ in
-                        Text("\(SamplePreviewPanel.clock(preview.currentTime)) / \(SamplePreviewPanel.clock(preview.duration))")
-                            .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    if let note = SamplePreviewPanel.note(preview.phase) {
+                        // Loading / downloading / failed: said in the time's own line (no overlay).
+                        Text(note).font(Hardware.label(9)).kerning(1).lineLimit(1)
+                            .foregroundStyle(preview.isBusy ? Hardware.textSecondary : Hardware.accent)
+                    } else {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !preview.isPlaying)) { _ in
+                            Text("\(SamplePreviewPanel.clock(preview.currentTime)) / \(SamplePreviewPanel.clock(preview.duration))")
+                                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -417,6 +486,25 @@ struct SamplePreviewPanel: View {
         }
         .padding(10)
         .background(Hardware.panel)
+    }
+
+    /// The sound row's icon: downloading / failed show on the row the user tapped.
+    static func rowIcon(_ phase: SamplePreview.Phase, playing: Bool) -> String {
+        switch phase {
+        case .downloading: return "icloud.and.arrow.down"
+        case .failed: return "exclamationmark.triangle"
+        default: return playing ? "speaker.wave.2.fill" : "waveform"
+        }
+    }
+
+    /// What the time line says instead of the time while the sound isn't playable.
+    static func note(_ phase: SamplePreview.Phase) -> String? {
+        switch phase {
+        case .loading: return "LOADING…"
+        case .downloading: return "DOWNLOADING FROM ICLOUD…"
+        case .failed(let why): return why
+        case .idle, .ready: return nil
+        }
     }
 
     static func clock(_ t: TimeInterval) -> String {

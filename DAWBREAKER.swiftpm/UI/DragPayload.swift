@@ -67,14 +67,45 @@ struct DragPayload: Codable {
         return try? JSONDecoder().decode(DragPayload.self, from: data)
     }
 
-    /// Reads the payload from dropped providers (main thread callback).
+    /// Reads the payload from dropped providers (main thread callback). Sounds and folders
+    /// arrive only once every sound they bring is on the iPad (`readied`), so the drop's copy /
+    /// import never reads an iCloud placeholder on the main thread.
     static func load(from providers: [NSItemProvider], _ done: @escaping (DragPayload) -> Void) -> Bool {
         guard let p = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) else { return false }
         _ = p.loadObject(ofClass: NSString.self) { obj, _ in
             guard let s = obj as? String, let payload = decode(s) else { return }
-            DispatchQueue.main.async { done(payload) }
+            DispatchQueue.main.async { payload.readied(done) }
         }
         return true
+    }
+
+    /// Main thread. Plug-ins go straight through. Sounds / a folder's sounds (up to
+    /// `folderLimit`) are brought down from iCloud in the background first; sounds that
+    /// couldn't come down are left out (a folder that lost some becomes its ready sounds), and
+    /// nothing arrives when none could.
+    func readied(_ done: @escaping (DragPayload) -> Void) {
+        guard kind != .plugin, let fileURL else { done(self); return }
+        let isFolder = kind == .folder
+        let picked = sounds
+        var listed = 0
+        FileLoading.whenLocal(listing: {
+            let all = isFolder ? SampleFolders.audioFiles(in: fileURL) : picked
+            listed = all.count
+            return Array(all.prefix(DragPayload.folderLimit))
+        }, bookmark: scopeBookmark) { ready in
+            guard !ready.isEmpty || listed == 0 else { return }
+            done(DragPayload.keeping(ready, of: self, wanted: min(listed, DragPayload.folderLimit)))
+        }
+    }
+
+    /// The payload with only `ready` sounds (unchanged when every wanted sound is ready).
+    static func keeping(_ ready: [URL], of payload: DragPayload, wanted: Int) -> DragPayload {
+        guard ready.count < wanted, let first = ready.first else { return payload }
+        var p = payload
+        p.kind = .sample
+        p.fileURL = payload.kind == .sample && ready.contains(payload.fileURL ?? first) ? payload.fileURL : first
+        p.fileURLs = ready.count > 1 ? ready : nil
+        return p
     }
 
     /// Runs `body` with the payload's Sample Folder open (security scope), if it has one.

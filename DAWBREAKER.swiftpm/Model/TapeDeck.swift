@@ -275,14 +275,18 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let mine = UUID()
         token = mine
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Result { try TapeEnvelope.measure(file) }
+            // The player is opened here too, never on the main thread (Model/FileLoading.swift).
+            let result = Result { () -> (TapeEnvelope, AVAudioPlayer) in
+                let env = try TapeEnvelope.measure(file)
+                let p = try AVAudioPlayer(contentsOf: file)
+                p.prepareToPlay()
+                return (env, p)
+            }
             DispatchQueue.main.async {
                 guard let self, self.token == mine else { return }
                 do {
-                    let env = try result.get()
-                    let p = try AVAudioPlayer(contentsOf: file)
+                    let (env, p) = try result.get()
                     p.delegate = self
-                    p.prepareToPlay()
                     self.player = p
                     self.envelope = env
                     self.tapeURL = file

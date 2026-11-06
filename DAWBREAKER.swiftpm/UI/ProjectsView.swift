@@ -114,9 +114,16 @@ struct ProjectsView: View {
             Button("Cancel", role: .cancel) { deleteTarget = nil; closeSwipe() }
         } message: { Text(deleteMessage) }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [UTType(filenameExtension: "dawbreaker") ?? .json, .json]) { result in
-            if case .success(let url) = result, let imported = try? session.store.importProject(from: url) {
-                reload(); load(imported)
-            } else if case .failure = result { session.flash("IMPORT CANCELLED") }
+            switch result {
+            case .success(let url):
+                // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
+                FileLoading.whenLocal([url], bookmark: nil) { ready in
+                    guard let url = ready.first else { return }
+                    guard let imported = try? session.store.importProject(from: url) else { session.flash("COULDN'T READ \(url.lastPathComponent.uppercased())"); return }
+                    reload(); load(imported)
+                }
+            case .failure: session.flash("IMPORT CANCELLED")
+            }
         }
         .sheet(item: $dubbedFile) { f in DubShareSheet(items: [f.url]) }
     }

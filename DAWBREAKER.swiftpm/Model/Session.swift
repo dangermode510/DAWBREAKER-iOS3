@@ -292,8 +292,13 @@ final class Session: ObservableObject {
                                                                object: nil, queue: .main) { [weak self] _ in
             self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; KnobTurn.fineKeyDown = false
         }
+        // Sounds coming down from iCloud for a drop / import say so in the control bar (Model/FileLoading.swift).
+        fileLoadingWatch = NotificationCenter.default.addObserver(forName: FileLoading.message, object: nil, queue: .main) { [weak self] note in
+            if let text = note.object as? String { self?.flash(text) }
+        }
     }
     private var modifierReset: NSObjectProtocol?
+    private var fileLoadingWatch: NSObjectProtocol?
     var backgroundWatch: NSObjectProtocol?
     var foregroundWatch: NSObjectProtocol?
     var routeWatch: NSObjectProtocol?

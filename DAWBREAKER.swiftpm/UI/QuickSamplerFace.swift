@@ -48,7 +48,10 @@ struct QuickSamplerFace: View {
         .pluginFace()                        // dark in every Alternate tone
         .environmentObject(sampler)          // every knob turn is one undo step (QSKnob)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first { sampler.importAndLoad(url) }
+            // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
+            if case .success(let urls) = result, let url = urls.first {
+                FileLoading.whenLocal([url], bookmark: nil) { ready in if let url = ready.first { sampler.importAndLoad(url) } }
+            }
         }
     }
 }

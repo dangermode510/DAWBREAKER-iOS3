@@ -76,7 +76,11 @@ struct AudioEditorView: View {
         } message: { Text("Sets each selected region's gain so its loudest peak reaches the level you pick. The audio file is not changed.") }
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first {
-                session.importAudio(from: url, trackID: trackID, atBeat: session.playheadBeats)
+                let beat = session.playheadBeats
+                // Brought down from iCloud off the main thread first (Model/FileLoading.swift).
+                FileLoading.whenLocal([url], bookmark: nil) { ready in
+                    if let url = ready.first { session.importAudio(from: url, trackID: trackID, atBeat: beat) }
+                }
             }
         }
     }
