@@ -27,6 +27,9 @@ struct HostTiming {
     /// and the transport run (changes on play / stop / locate): Flashback Capture's timing.
     var clock: Int64 = 0
     var run: UInt32 = 0
+    /// Label Punch: live notes are recorded only in [punchInBeat, punchOutBeat) (−∞ … ∞ when off).
+    var punchInBeat: Double = -Double.infinity
+    var punchOutBeat: Double = Double.infinity
 }
 
 /// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
@@ -184,6 +187,10 @@ final class MidiTrackPlayer {
     /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
     let audition = AuditionRing()
     private var auditionHeld = [Bool](repeating: false, count: 128)
+    /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
+    /// note-off. Only these get one, and punch out ends whatever is still held.
+    private var punchHeld = [Bool](repeating: false, count: 128)
+    private var punchHeldCount = 0
 
     /// A live key other than `except` is sounding this pitch (Scale Lock's "taken" side).
     @inline(__always) private func liveSounding(_ pitch: Int, except: Int) -> Bool {
@@ -242,7 +249,14 @@ final class MidiTrackPlayer {
                 // count-in) are kept and placed on the first beat, like Logic; earlier count-in
                 // playing is not recorded.
                 let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
-                if host.recording && host.playing && at >= host.recordFromBeat - 1 {
+                let punching = host.punchInBeat.isFinite
+                if host.recording && host.playing && punching {
+                    // Label Punch: only notes that start between the punch locators are kept.
+                    if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
+                        recordRing.push(beat: at, status: 0x90, data1: UInt8(sounded), data2: e.b2)
+                        if !punchHeld[sounded] { punchHeld[sounded] = true; punchHeldCount += 1 }
+                    }
+                } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: UInt8(sounded), data2: e.b2)
                 } else if !host.recording {      // a take's count-in is neither recorded nor kept
                     flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
@@ -255,7 +269,13 @@ final class MidiTrackPlayer {
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
                 let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
-                if host.recording && host.playing {
+                if host.punchInBeat.isFinite {
+                    // Label Punch: a kept note ends here, or at punch out if that came first.
+                    if punchHeld[sounded] {
+                        punchHeld[sounded] = false; punchHeldCount -= 1
+                        recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
+                    }
+                } else if host.recording && host.playing {
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
                 }
                 // Flashback gets every note-off (one it never saw the note-on of is ignored there).
@@ -272,6 +292,19 @@ final class MidiTrackPlayer {
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
+            }
+        }
+
+        // Label Punch: notes still held when the playhead reaches punch out (or leaves the range
+        // by a cycle wrap or a locate) end at punch out; the key can stay down, the take is over.
+        if punchHeldCount > 0 {
+            let push = host.recording && host.punchInBeat.isFinite
+            if !push || b1 > host.punchOutBeat || b0 < host.punchInBeat {
+                for p in 0..<128 where punchHeld[p] {
+                    punchHeld[p] = false
+                    if push { recordRing.push(beat: host.punchOutBeat, status: 0x80, data1: UInt8(p), data2: 0) }
+                }
+                punchHeldCount = 0
             }
         }
 

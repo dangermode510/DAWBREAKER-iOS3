@@ -392,6 +392,7 @@ struct AltTopBar: View {
             }
             AltIconKey(icon: "forward.fill", width: compact ? 40 : 44, name: "Forward one bar") { session.nudge(bars: 1) }
             AltIconKey(icon: "repeat", lit: session.project.transport.loopEnabled, width: 48, name: "Cycle") { session.toggleLoop() }
+                .labelPunchMenu(session)
         }
     }
 

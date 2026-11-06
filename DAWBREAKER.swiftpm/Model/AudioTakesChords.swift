@@ -44,27 +44,9 @@ struct ChordMark: Codable, Equatable, Identifiable {
 extension Region {
     var isTakeFolder: Bool { takes.count >= 2 }
 
-    /// Make take `k` the one that plays (the current one's gain is kept with it).
-    mutating func activate(take k: Int) {
-        guard takes.indices.contains(k), k != activeTake || takes[k].audioClipID != audioClipID else { return }
-        if takes.indices.contains(activeTake) { takes[activeTake].gainDecibels = gainDecibels }
-        let shift = takes[k].delta
-        offsetBeats -= shift
-        for i in takes.indices { takes[i].delta -= shift }
-        audioClipID = takes[k].audioClipID
-        gainDecibels = takes[k].gainDecibels
-        activeTake = k
-    }
-}
-
-extension Session {
-    // MARK: Take folders
-
-    /// The selected regions (two or more audio regions) become one take folder.
-    func audioPackTakeFolder(_ trackID: UUID) {
-        let parts = audioTargets(trackID).filter { $0.kind == .audio && $0.audioClipID != nil }
-        guard parts.count >= 2 else { flash("SELECT TWO OR MORE AUDIO REGIONS TO PACK"); return }
-        // Takes already in a folder are unrolled into the new one.
+    /// Two or more audio regions (or folders, unrolled) as one take folder, the last one active.
+    /// Pack Take Folder and Label Punch's cycle passes both use it.
+    static func takeFolder(packing parts: [Region]) -> Region {
         var takes: [(take: AudioTake, fileStart: Double)] = []
         for r in parts {
             let fileStart = r.startBeats - r.offsetBeats
@@ -93,6 +75,30 @@ extension Session {
         folder.gainDecibels = takes[active].take.gainDecibels
         folder.offsetBeats = start - activeStart
         folder.color = parts.first?.color
+        return folder
+    }
+
+    /// Make take `k` the one that plays (the current one's gain is kept with it).
+    mutating func activate(take k: Int) {
+        guard takes.indices.contains(k), k != activeTake || takes[k].audioClipID != audioClipID else { return }
+        if takes.indices.contains(activeTake) { takes[activeTake].gainDecibels = gainDecibels }
+        let shift = takes[k].delta
+        offsetBeats -= shift
+        for i in takes.indices { takes[i].delta -= shift }
+        audioClipID = takes[k].audioClipID
+        gainDecibels = takes[k].gainDecibels
+        activeTake = k
+    }
+}
+
+extension Session {
+    // MARK: Take folders
+
+    /// The selected regions (two or more audio regions) become one take folder.
+    func audioPackTakeFolder(_ trackID: UUID) {
+        let parts = audioTargets(trackID).filter { $0.kind == .audio && $0.audioClipID != nil }
+        guard parts.count >= 2 else { flash("SELECT TWO OR MORE AUDIO REGIONS TO PACK"); return }
+        let folder = Region.takeFolder(packing: parts)
         let ids = Set(parts.map(\.id))
         let packed = folder
         edit("Pack take folder") { $0.update(trackID) { t in t.regions.removeAll { ids.contains($0.id) }; t.regions.append(packed) } }

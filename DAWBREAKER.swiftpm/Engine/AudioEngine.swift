@@ -196,6 +196,16 @@ final class AudioEngine {
     private var anyArmedAudio = false
     private var recordingAudio = false
     private var recordStartFrames: Int64 = 0
+    /// Label Punch (Model/PunchRecording.swift): takes keep only [punchInFrames, punchOutFrames).
+    private var punchEnabled = false
+    private var punchInFrames: Int64 = 0
+    private var punchOutFrames: Int64 = 0
+    /// Each stretch of input written to `recordRing` is a pass (a punch take writes one per cycle
+    /// pass); `recordPassStartTotal` is the ring's frame count when the current pass began.
+    private var recordPass: UInt32 = 0
+    private var recordPassStartTotal: Int64 = 0
+    /// The song frame right after the last frame a punch pass wrote (a jump means a new pass).
+    private var recordPassNextFrame: Int64 = 0
     private let clickL = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private let clickR = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private var metronomeOn = false
@@ -982,9 +992,7 @@ final class AudioEngine {
         }
 
         post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
-                                loopEnabled: project.transport.loopEnabled,
-                                loopStartBeats: project.transport.loopStartBeats,
-                                loopEndBeats: project.transport.loopEndBeats))
+                                transport: project.transport))
         post(.monitorLevel(project.monitorLevel))
 
         snapshotLock.withLock {
@@ -1068,7 +1076,8 @@ final class AudioEngine {
         case startTake(beats: Double, countInBeats: Int)
         case play, stop, returnToStart
         case locate(beats: Double)
-        case transportSettings(tempo: Double, beatsPerBar: Int, loopEnabled: Bool, loopStartBeats: Double, loopEndBeats: Double)
+        /// Tempo, metre, the cycle and Label Punch's locators (one message, so they always agree).
+        case transportSettings(tempo: Double, beatsPerBar: Int, transport: TransportState)
         case monitorLevel(Double)
         case monitorMono(Bool)
 
@@ -1186,12 +1195,15 @@ final class AudioEngine {
         case let .locate(beats):
             positionFrames = Int64(beats * 60 / tempo * sampleRate)
             if playing { transportRun &+= 1 }
-        case let .transportSettings(t, bpb, loop, start, end):
+        case let .transportSettings(t, bpb, tr):
             tempo = max(20, min(400, t))
             beatsPerBar = max(1, bpb)
-            loopEnabled = loop
-            loopStartFrames = Int64(start * 60 / tempo * sampleRate)
-            loopEndFrames = Int64(end * 60 / tempo * sampleRate)
+            loopEnabled = tr.loopEnabled
+            loopStartFrames = Int64(tr.loopStartBeats * 60 / tempo * sampleRate)
+            loopEndFrames = Int64(tr.loopEndBeats * 60 / tempo * sampleRate)
+            punchEnabled = tr.punchEnabled
+            punchInFrames = Int64((tr.punchInBeats * 60 / tempo * sampleRate).rounded())
+            punchOutFrames = Int64((tr.punchOutBeats * 60 / tempo * sampleRate).rounded())
         case let .monitorLevel(v):
             monitorLevel.set(v)
         case let .monitorMono(on):
@@ -1235,10 +1247,16 @@ final class AudioEngine {
         let gain = softwareInputGain
         if inputEnabled && gain != 1 { for i in 0..<inFrames { inputL[i] *= gain; inputR[i] *= gain } }
         // Record: while the transport records and plays, the input goes to the record ring too.
-        let shouldRecord = inputEnabled && recording && playing && anyArmedAudio && positionFrames >= max(0, recordFromFrames)
-        if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
-        if !shouldRecord { recordingAudio = false }
-        if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
+        // Label Punch records per sub-block instead (below), so punch in and out land on exact frames.
+        let takeLive = inputEnabled && recording && playing && anyArmedAudio
+        if !punchEnabled {
+            let shouldRecord = takeLive && positionFrames >= max(0, recordFromFrames)
+            if shouldRecord && !recordingAudio { beginRecordPass(at: positionFrames) }
+            if !shouldRecord { recordingAudio = false }
+            if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
+        } else if !takeLive {
+            recordingAudio = false
+        }
         // Flashback: while playing with an audio track record-enabled and no take running (count-in
         // included), the input goes to the rolling history (Logic buffers no audio while stopped) (per sub-block, so
         // a cycle wrap starts a new stretch on its exact frame).
@@ -1248,6 +1266,7 @@ final class AudioEngine {
         while offset < frameCount {
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
             let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
+            if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             if flashbackInput && offset < inFrames {
                 flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
                                     songFrame: positionFrames, playing: playing, clock: clockFrames)
@@ -1474,7 +1493,9 @@ final class AudioEngine {
         hostClock.sampleRate = sampleRate
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
-                          frame: positionFrames, clock: clockFrames, run: transportRun)
+                          frame: positionFrames, clock: clockFrames, run: transportRun,
+                          punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
+                          punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity)
     }
 
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
@@ -1523,6 +1544,34 @@ final class AudioEngine {
             ol[i] += cl[i]
             or[i] += cr[i]
         }
+    }
+
+    /// Audio thread. A new stretch of recorded input starts at song frame `frame`.
+    @inline(__always) private func beginRecordPass(at frame: Int64) {
+        recordingAudio = true
+        recordStartFrames = frame
+        recordPass &+= 1
+        recordPassStartTotal = recordRing.pushedTotal
+    }
+
+    /// Audio thread. Label Punch: only the frames of this sub-block inside the punch range go to
+    /// the record ring. Reaching punch out ends the pass; the next time the playhead comes back
+    /// into the range (a cycle pass) a new pass starts, which the session writes as a new take.
+    @inline(__always) private func recordPunch(frames n: Int, offset: Int, inFrames: Int) {
+        guard let kept = PunchRange.keptFrames(position: positionFrames, frames: n, punchIn: punchInFrames,
+                                               punchOut: punchOutFrames, recordFrom: recordFromFrames) else {
+            recordingAudio = false
+            return
+        }
+        // A wrap (or locate) back to before where the open pass got to starts a new pass.
+        if recordingAudio && kept.lower != recordPassNextFrame { recordingAudio = false }
+        if !recordingAudio { beginRecordPass(at: kept.lower) }
+        let first = offset + Int(kept.lower - positionFrames)
+        let count = min(Int(kept.upper - kept.lower), inFrames - first)
+        if count > 0 { recordRing.push(inputL + first, inputR + first, count: count) }
+        recordPassNextFrame = kept.upper
+        // Punch out inside this sub-block: the pass is complete.
+        if kept.upper >= punchOutFrames { recordingAudio = false }
     }
 
     /// Audio thread. How much of a sub-block of `frames` to render before the cycle end.
@@ -1665,6 +1714,9 @@ final class AudioEngine {
         stagingTransport.recording = recording
         stagingTransport.recordingAudio = recordingAudio
         stagingTransport.recordStartFrames = recordStartFrames
+        stagingTransport.recordPass = recordPass
+        stagingTransport.recordPassStartTotal = recordPassStartTotal
+        stagingTransport.recordPushedTotal = recordRing.pushedTotal
         stagingFresh = true
         telemetryLock.unlock()
     }

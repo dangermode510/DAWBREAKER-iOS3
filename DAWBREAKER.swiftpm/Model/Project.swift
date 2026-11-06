@@ -91,6 +91,11 @@ struct TransportState: Codable, Equatable {
     var loopEnabled: Bool = false
     var loopStartBeats: Double = 0
     var loopEndBeats: Double = 16
+    /// Label Punch (the Cycle key's menu): takes only write between the red punch locators,
+    /// which are separate from the cycle (Model/PunchRecording.swift).
+    var punchEnabled: Bool = false
+    var punchInBeats: Double = PunchRange.defaultIn
+    var punchOutBeats: Double = PunchRange.defaultOut
 }
 
 // MARK: - A track / channel
@@ -476,6 +481,20 @@ extension Track {
         stereoWidth = (try? c.decodeIfPresent(Double.self, forKey: .stereoWidth)) ?? 1
         sequencer = (try? c.decodeIfPresent(SequencerSettings.self, forKey: .sequencer)) ?? nil
         stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
+    }
+}
+
+extension TransportState {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = TransportState()
+        loopEnabled = try c.decodeIfPresent(Bool.self, forKey: .loopEnabled) ?? d.loopEnabled
+        loopStartBeats = try c.decodeIfPresent(Double.self, forKey: .loopStartBeats) ?? d.loopStartBeats
+        loopEndBeats = try c.decodeIfPresent(Double.self, forKey: .loopEndBeats) ?? d.loopEndBeats
+        punchEnabled = (try? c.decodeIfPresent(Bool.self, forKey: .punchEnabled)) ?? false
+        let pin = (try? c.decodeIfPresent(Double.self, forKey: .punchInBeats)) ?? d.punchInBeats
+        let pout = (try? c.decodeIfPresent(Double.self, forKey: .punchOutBeats)) ?? d.punchOutBeats
+        (punchInBeats, punchOutBeats) = PunchRange.normalized(pin, pout)
     }
 }
 

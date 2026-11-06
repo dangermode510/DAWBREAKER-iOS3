@@ -96,6 +96,11 @@ struct TransportTelemetry {
     var recording = false
     var recordingAudio = false
     var recordStartFrames: Int64 = 0
+    /// The record ring's passes (Model/PunchRecording.swift › PunchPasses): the current pass,
+    /// the ring's frame count when it began, and the count reached at this publish.
+    var recordPass: UInt32 = 0
+    var recordPassStartTotal: Int64 = 0
+    var recordPushedTotal: Int64 = 0
 
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }

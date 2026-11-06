@@ -47,6 +47,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Flashback Capture Recording", "r", .shift, label: "Shift-R"),
         Shortcut(.transport, "Go to Beginning", .return, label: "Return"),
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
+        Shortcut(.transport, "Label Punch", "c", .shift, label: "Shift-C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
         Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
         Shortcut(.transport, "Musical Typing On / Off", "t", .command, label: "⌘T"),
@@ -149,6 +150,7 @@ struct ShortcutLayer: View {
         case "Flashback Capture Recording": session.captureRecording()
         case "Go to Beginning": session.returnToStart()
         case "Cycle Mode": session.toggleLoop()
+        case "Label Punch": session.togglePunch()
         case "Metronome On / Off": session.toggleMetronome()
         case "Musical Typing On / Off": session.editorTypingOn.toggle()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }

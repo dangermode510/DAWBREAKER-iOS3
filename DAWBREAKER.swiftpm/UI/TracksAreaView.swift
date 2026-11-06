@@ -30,7 +30,8 @@ struct TracksAreaView: View {
     @State private var trackRenameText = ""
     @State private var patchNameText = ""
 
-    private let rulerHeight: CGFloat = 36
+    /// The ruler grows by Label Punch's strip while it is on (UI/TracksRuler.swift).
+    private var rulerHeight: CGFloat { RulerView.height(punch: session.project.transport.punchEnabled) }
 
     // Watches the scroll box as well as the session: scrolling redraws the Tracks area, not every
     // view that watches the session (Model/Session.swift, `arrangeScroll`).

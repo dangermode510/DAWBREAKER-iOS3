@@ -85,6 +85,7 @@ struct TopBar: View {
                 }
                 key("forward.fill") { session.nudge(bars: 1) }
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
+                    .labelPunchMenu(session)
             }
             .padding(5)
             .background(GraphitePanel())

@@ -155,8 +155,14 @@ extension Session {
 
     private func beginTake(on id: UUID) {
         let start: Double
-        if project.transport.loopEnabled {
-            start = project.transport.loopStartBeats
+        let tr = project.transport
+        if tr.punchEnabled {
+            // Label Punch: play from the cycle start (Cycle on) or with a lead-in before punch in;
+            // only what lands between the punch locators is written (Model/PunchRecording.swift).
+            start = PunchRange.takeStart(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, playhead: max(0, engine.publishedTransport.positionBeats),
+                                         punchIn: tr.punchInBeats, beatsPerBar: beatsPerBar)
+        } else if tr.loopEnabled {
+            start = tr.loopStartBeats
         } else if let rid = selectedRegionID, let r = project.track(id)?.regions.first(where: { $0.id == rid }) {
             start = r.startBeats
         } else {
@@ -165,6 +171,7 @@ extension Session {
         takeStartBeat = start
         lastRecordedBeat = -Double.infinity
         passNoteIDs.removeAll()
+        punchTakeRegions.removeAll()
         startRecordLoop()
         // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
         // 1-2-3-4) that ends exactly on the take's first frame, wherever the playhead sits (may
@@ -175,6 +182,15 @@ extension Session {
         engine.post(.startTake(beats: start, countInBeats: countBeats))
         takeInProgress = true
         play()
+        if tr.punchEnabled {
+            if !PunchRange.reachable(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, cycleEnd: tr.loopEndBeats,
+                                     punchIn: tr.punchInBeats, punchOut: tr.punchOutBeats) {
+                flash("PUNCH IS OUTSIDE THE CYCLE — NOTHING WILL RECORD")
+            } else {
+                flash((countInOn ? "COUNT IN \(countIn.label.uppercased())… " : "") + "PLAYING FROM BAR \(Int(start / beatsPerBar) + 1), RECORDING \(punchLabel)")
+            }
+            return
+        }
         flash(countInOn ? "COUNT IN \(countIn.label.uppercased())… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
     }
 
@@ -196,6 +212,15 @@ extension Session {
     /// The take becomes a clip and a region on every armed audio track when it ends.
     private func drainAudioRecording() {
         let t = engine.publishedTransport
+        let ring = engine.recordRing
+        // A pass ended and the next began between two ticks (Label Punch over a cycle): the old
+        // take gets the ring's frames up to where the new pass starts, then closes.
+        if let w = audioWriter, w.pass != t.recordPass {
+            let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
+                                                pushedTotal: t.recordPushedTotal, drained: ring.drainedTotal).frames
+            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n) }
+            finishAudioTake()
+        }
         if t.recordingAudio && audioWriter == nil {
             let id = UUID()
             // Settings › App › Recording › File Type and Bit Depth.
@@ -204,10 +229,16 @@ extension Session {
             let url = store.audioFolder.appendingPathComponent("\(id.uuidString).\(app.recordingFileType.fileExtension)")
             audioWriter = RecordingWriter(url: url, sampleRate: t.sampleRate, startFrame: t.recordStartFrames,
                                           bitDepth: depth.rawValue, isFloat: depth.isFloat)
-            engine.recordRing.clear()
+            audioWriter?.pass = t.recordPass
+            // Anything older than this pass (a pass already closed) is not part of the new take.
+            ring.discard(upTo: t.recordPassStartTotal)
         }
         if let w = audioWriter {
-            engine.recordRing.drain(chunk: 8192) { l, r, n in w.append(l, r, count: n) }
+            // Only up to what the published state covers: frames written after it may already
+            // belong to the next pass.
+            let due = PunchPasses.framesToDrain(writerPass: w.pass, publishedPass: t.recordPass, passStartTotal: t.recordPassStartTotal,
+                                                pushedTotal: t.recordPushedTotal, drained: ring.drainedTotal).frames
+            ring.drain(chunk: 8192, limit: due) { l, r, n in w.append(l, r, count: n) }
             if !t.recordingAudio { finishAudioTake() }
         }
     }
@@ -223,14 +254,32 @@ extension Session {
                              sampleRate: w.sampleRate, frames: w.framesWritten, channels: 2)
         let startBeat = Double(w.startFrame) / w.sampleRate * project.tempo / 60
         let length = clip.lengthBeats(tempo: project.tempo)
+        // Label Punch over a cycle: each pass after the first is packed with the first pass's
+        // region into a take folder (newest take plays), like Logic's cycle takes.
+        let punching = project.transport.punchEnabled
+        var folded = 0
+        var made: [UUID: UUID] = [:]
+        let earlier = punchTakeRegions
         edit("Record \(clip.name)") { p in
             p.audioClips.append(clip)
             for i in p.tracks.indices where p.tracks[i].kind == .audio && p.tracks[i].recordArmed {
-                p.tracks[i].regions.append(Region(kind: .audio, name: clip.name, startBeats: startBeat, lengthBeats: max(Region.minimumLengthBeats, length), audioClipID: clip.id))
+                let region = Region(kind: .audio, name: clip.name, startBeats: startBeat, lengthBeats: max(Region.minimumLengthBeats, length), audioClipID: clip.id)
+                let trackID = p.tracks[i].id
+                if punching, let prevID = earlier[trackID], let k = p.tracks[i].regions.firstIndex(where: { $0.id == prevID }) {
+                    var folder = Region.takeFolder(packing: [p.tracks[i].regions[k], region])
+                    folder.id = prevID
+                    p.tracks[i].regions[k] = folder
+                    folded = max(folded, folder.takes.count)
+                    made[trackID] = prevID
+                } else {
+                    p.tracks[i].regions.append(region)
+                    made[trackID] = region.id
+                }
             }
         }
+        if punching { punchTakeRegions.merge(made) { _, new in new } }
         growSong(to: startBeat + length)
-        flash("\(clip.name) RECORDED")
+        flash(folded >= 2 ? "\(clip.name) RECORDED — TAKE FOLDER: \(folded) TAKES" : "\(clip.name) RECORDED")
     }
 
     /// Main thread, 30 Hz while armed: the player's recorded events become notes in a region on
@@ -238,6 +287,7 @@ extension Session {
     private func drainRecording() {
         guard let id = selectedChannelID, let ring = engine.recordRing(for: id) else { return }
         var changed = false
+        let punch = project.transport.punchEnabled, punchOut = project.transport.punchOutBeats
         ring.drain { item in
             let pitch = Int(item.data1)
             switch item.status & 0xF0 {
@@ -245,7 +295,9 @@ extension Session {
                 openRecordNotes[pitch] = (item.beat, Int(item.data2))
             case 0x80, 0x90:
                 guard let open = openRecordNotes.removeValue(forKey: pitch) else { return }
-                writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: max(item.beat, open.0 + MidiNote.minimumLengthBeats), velocity: open.1)
+                var end = max(item.beat, open.0 + MidiNote.minimumLengthBeats)
+                if punch { end = PunchRange.clippedEnd(start: open.0, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
+                writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
                 changed = true
             default: break
             }
@@ -255,8 +307,11 @@ extension Session {
 
     private func closeOpenRecordNotes(atBeat: Double?) {
         guard let id = selectedChannelID, !openRecordNotes.isEmpty else { return }
+        let tr = project.transport
         for (pitch, open) in openRecordNotes {
-            writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: open.0 + 1, velocity: open.1)
+            var end = open.0 + 1
+            if tr.punchEnabled { end = PunchRange.clippedEnd(start: open.0, end: end, punchOut: tr.punchOutBeats, minimumLength: MidiNote.minimumLengthBeats) }
+            writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
         }
         openRecordNotes.removeAll()
         structureVersion += 1; engine.apply(project); store.scheduleAutosave(project)
@@ -281,7 +336,8 @@ extension Session {
             regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
         }
         if regionID == nil {
-            let passStart = cycling ? project.transport.loopStartBeats : takeStartBeat
+            let passStart = project.transport.punchEnabled ? project.transport.punchInBeats
+                          : (cycling ? project.transport.loopStartBeats : takeStartBeat)
             let barStart = mode == .newRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
                                               : floor(start / beatsPerBar) * beatsPerBar
             let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
@@ -294,7 +350,9 @@ extension Session {
         // Read everything from `self` BEFORE the in-place update: touching `project` (beatsPerBar
         // reads it) inside its own mutation is a Swift exclusivity violation and aborts the app.
         let beatsPerBar = self.beatsPerBar
-        let replaceFrom = project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat
+        // Label Punch: Replace clears from punch in (what the punch records over), not the cycle start.
+        let replaceFrom = project.transport.punchEnabled ? project.transport.punchInBeats
+                        : (project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat)
         let keep = passNoteIDs
         let note = MidiNote(pitch: pitch, startBeats: 0, lengthBeats: end - start, velocity: velocity)
         passNoteIDs.insert(note.id)

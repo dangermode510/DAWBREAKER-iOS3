@@ -99,6 +99,41 @@ extension Session {
         flash(project.transport.loopEnabled ? "CYCLE ON" : "CYCLE OFF")
     }
 
+    // MARK: Label Punch (punch in / punch out recording)
+
+    var punchOn: Bool { project.transport.punchEnabled }
+
+    /// The Cycle key's menu › Label Punch: shows the red punch locators in the ruler; while on,
+    /// takes only write between them (audio and MIDI). The cycle is left exactly as it was.
+    func togglePunch() {
+        let on = !project.transport.punchEnabled
+        edit(on ? "Label Punch on" : "Label Punch off") { p in
+            p.transport.punchEnabled = on
+            let r = PunchRange.normalized(p.transport.punchInBeats, p.transport.punchOutBeats)
+            p.transport.punchInBeats = r.punchIn; p.transport.punchOutBeats = r.punchOut
+        }
+        flash(on ? "LABEL PUNCH ON — \(punchLabel)" : "LABEL PUNCH OFF")
+    }
+
+    /// The punch locators (the red band under the cycle). Snapped to the arrangement's snap;
+    /// `commit` = the drag's last step (one undo step), otherwise a live screen-only change.
+    func setPunchRange(punchIn: Double, punchOut: Double, commit: Bool) {
+        let r = PunchRange.normalized(snapBeat(punchIn), snapBeat(punchOut))
+        let change: (inout Project) -> Void = { p in
+            p.transport.punchInBeats = r.punchIn; p.transport.punchOutBeats = r.punchOut; p.transport.punchEnabled = true
+        }
+        if commit { edit("Punch range", change) } else { liveEdit(change) }
+    }
+
+    /// "PUNCH 2.1 – 4.1" (bar.beat of each locator).
+    var punchLabel: String {
+        func pos(_ b: Double) -> String {
+            let bpb = max(beatsPerBar, 1)
+            return "\(Int(floor(b / bpb)) + 1).\(Int(floor(b.truncatingRemainder(dividingBy: bpb))) + 1)"
+        }
+        return "PUNCH \(pos(project.transport.punchInBeats)) – \(pos(project.transport.punchOutBeats))"
+    }
+
     /// Move the playhead by whole bars from where it is now (the last published position).
     func nudge(bars: Int) {
         let t = engine.publishedTransport
@@ -177,9 +212,7 @@ extension Session {
         if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
         if commit { edit("Tempo") { $0.tempo = t }; return }
         liveEdit { $0.tempo = t }
-        let tr = project.transport
-        engine.post(.transportSettings(tempo: t, beatsPerBar: project.timeSignature.beatsPerBar, loopEnabled: tr.loopEnabled,
-                                       loopStartBeats: tr.loopStartBeats, loopEndBeats: tr.loopEndBeats))
+        engine.post(.transportSettings(tempo: t, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
     }
 
     @discardableResult

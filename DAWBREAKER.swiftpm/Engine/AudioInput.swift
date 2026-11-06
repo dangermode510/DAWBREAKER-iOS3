@@ -17,6 +17,11 @@ final class InputRing {
     private var head = 0, tail = 0
     private let capacity: Int
     private let lock = RealtimeLock()
+    /// Frames ever written (only the audio thread writes it, inside the lock) and frames ever
+    /// taken out by `drain` / `discard` / `clear` (main thread). The record ring's punch passes
+    /// are counted in these (Model/PunchRecording.swift › PunchPasses).
+    private(set) var pushedTotal: Int64 = 0
+    private(set) var drainedTotal: Int64 = 0
 
     init(capacity: Int) {
         self.capacity = capacity
@@ -29,12 +34,15 @@ final class InputRing {
     /// Audio thread. Drops when full.
     @inline(__always) func push(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int) {
         guard lock.tryLock() else { return }
+        var written = 0
         for i in 0..<count {
             let next = (tail + 1) % capacity
             if next == head { break }
             left[tail] = l[i]; right[tail] = r[i]
             tail = next
+            written += 1
         }
+        pushedTotal += Int64(written)
         lock.unlock()
     }
 
@@ -53,30 +61,47 @@ final class InputRing {
         return n
     }
 
-    /// Main thread. Drains everything into the closure in chunks.
-    func drain(chunk: Int, _ body: (UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void) {
+    /// Main thread. Drains everything (or at most `limit` frames) into the closure in chunks.
+    func drain(chunk: Int, limit: Int64 = .max, _ body: (UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void) {
         var l = [Float](repeating: 0, count: chunk), r = [Float](repeating: 0, count: chunk)
-        while true {
+        var left64 = max(0, limit)
+        while left64 > 0 {
+            let want = Int(min(Int64(chunk), left64))
             lock.lock()
             var n = 0
-            while n < chunk && head != tail {
+            while n < want && head != tail {
                 l[n] = left[head]; r[n] = right[head]
                 head = (head + 1) % capacity
                 n += 1
             }
+            drainedTotal += Int64(n)
             lock.unlock()
             if n == 0 { break }
+            left64 -= Int64(n)
             l.withUnsafeBufferPointer { lp in r.withUnsafeBufferPointer { rp in body(lp.baseAddress!, rp.baseAddress!, n) } }
         }
     }
 
-    func clear() { lock.withLock { head = 0; tail = 0 } }
+    /// Main thread. Throws away what is waiting, up to frame count `total` (frames that belong
+    /// to an earlier pass than the one about to be written).
+    func discard(upTo total: Int64) {
+        lock.withLock {
+            while drainedTotal < total && head != tail {
+                head = (head + 1) % capacity
+                drainedTotal += 1
+            }
+        }
+    }
+
+    func clear() { lock.withLock { head = 0; tail = 0; drainedTotal = pushedTotal } }
 }
 
 /// Writes recorded input to a WAV file on the main thread, at display rate.
 final class RecordingWriter {
     let url: URL
     let startFrame: Int64
+    /// The engine's record pass this file holds (a Label Punch take writes one file per pass).
+    var pass: UInt32 = 0
     private var file: AVAudioFile?
     private(set) var framesWritten: Int64 = 0
     private let buffer: AVAudioPCMBuffer

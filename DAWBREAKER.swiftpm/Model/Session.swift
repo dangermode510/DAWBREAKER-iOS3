@@ -356,6 +356,9 @@ final class Session: ObservableObject {
     // MARK: Recording state (Model/Session+Record.swift)
 
     var audioWriter: RecordingWriter?
+    /// Label Punch: the region each armed audio track got from this take's first pass; later
+    /// passes are packed with it into a take folder (track → region).
+    var punchTakeRegions: [UUID: UUID] = [:]
 
     // MARK: The edit funnel
 

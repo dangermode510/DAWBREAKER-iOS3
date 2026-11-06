@@ -593,6 +593,7 @@ private struct TransportCluster: View {
             }
             key("stop.circle", lit: false, tint: Hardware.textPrimary) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
+                .labelPunchMenu(session)
         }
         .padding(4)
         .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.45)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Hardware.shade(0.7))))
