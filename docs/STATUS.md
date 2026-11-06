@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Clips stay on their bars when you zoom and scroll (2026-11-06, Tyrone)
+
+- Tyrone: "when zooming in the midi clip doesnt stay in the same spot, and it moves when you go left and right, clip should properly zoom when zooming in and out and go left and right stay in its original spot no matter what zoom level im on".
+- **Pinch and ⌥-scroll zoom only anchor at your fingers / pointer now.** Before, if the playhead was on screen and the zoom would push it off, the view slid to keep the playhead in (`PlayheadKeep`, added 2026-11-05). That slide moved the clips out from under your fingers, so a clip near the fingers jumped away instead of growing in place. That rule is gone from the Tracks area, the piano roll and the audio editor: the bar under your fingers stays under them at every zoom, like Logic. The playhead can now leave the screen while you zoom; Catch Playhead (→|) still brings it back while playing.
+- **The zoom keys (magnifiers) zoom around the playhead when it is on screen, else the middle of the view** (`ZoomKeyAnchor`, `Model/Snap.swift`). In the Tracks area they used to zoom from the left edge, so every clip to the right slid sideways; the piano roll's keys did the same. The audio editor's Zoom In / Zoom Out follow the same rule.
+- **Zoomed in close, a clip's notes / waveform are drawn only for the part on screen** (`RegionView.shown`, `UI/TracksRegionView.swift`). A clip many screens wide used to be one giant drawing, past what the iPad's GPU draws in one piece. The notes are still laid out from the clip's own start, so each sits on the same beat as before.
+- **A lane's regions can no longer be pushed sideways by a wide band.** A Marquee or pencil preview wider than the screen (zoomed in close) made the lane's stack wider than the lane, and it was centred, shifting every region on that lane off its bar. The lane is now pinned to its left edge (`UI/TracksLane.swift`).
+- Self-test (R ZOOM ANCHOR, replaces R PLAYHEAD's zoom check): a zoom key keeps the visible playhead's beat in place, keeps the middle in place when the playhead is off screen, and a pinch keeps the beat under the fingers in place even when the playhead leaves the screen. Not compiled here (no Xcode); the next Codemagic build is the test. Manual check: zoom in and out on a MIDI clip with pinch, ⌥-scroll and the magnifier keys in the Tracks area and the piano roll, then scroll left and right at close zoom: the clip and its notes must stay on the same bar lines throughout.
+
 ## Piano roll: Stamp Chord chords are at least one bar long (2026-11-06, Tyrone)
 
 - Tyrone: "the stamp tool chords need to be atleast 1 bar long".

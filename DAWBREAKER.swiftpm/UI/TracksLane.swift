@@ -90,7 +90,7 @@ struct TrackLaneView: View {
             StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
                 .allowsHitTesting(false)
             ForEach(track.regions) { region in
-                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, onRename: onRename)
+                RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
             }
             marqueeOverlay
             if let pending = pencilPreview {
@@ -100,7 +100,9 @@ struct TrackLaneView: View {
                     .allowsHitTesting(false)
             }
         }
-        .frame(width: width)
+        // Top-leading: a band wider than the lane (a Marquee or pencil preview zoomed in close)
+        // grows the stack; centred, that pushed every region in the lane off its bar.
+        .frame(width: width, alignment: .topLeading)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
         .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
             DragPayload.load(from: providers) { payload in

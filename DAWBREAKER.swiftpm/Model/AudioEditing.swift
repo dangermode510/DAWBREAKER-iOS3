@@ -107,18 +107,11 @@ final class AudioEditorModel: ObservableObject {
     }
 
     /// Zoom time by `factor`, keeping the beat under `anchorX` (points from the lane's left
-    /// edge) where it is.
-    /// `playhead` / `laneWidth`: keep the playhead on screen through the zoom (`PlayheadKeep`).
-    func zoom(by factor: Double, anchorX: Double = 0, playhead: Double? = nil, laneWidth: Double = 0) {
+    /// edge) where it is; nothing else moves the view, so the waveform stays locked to its bars.
+    func zoom(by factor: Double, anchorX: Double = 0) {
         let old = pointsPerBeat
         pointsPerBeat = min(max(old * factor, Self.minPointsPerBeat), Self.maxPointsPerBeat)
-        let anchored = ZoomAnchor.scroll(scroll: scrollBeats, anchor: anchorX, oldScale: old, newScale: pointsPerBeat)
-        if let playhead, laneWidth > 0 {
-            scrollBeats = PlayheadKeep.scroll(anchored, visibleBeats: laneWidth / pointsPerBeat, playhead: playhead,
-                                              beforeScroll: scrollBeats, beforeVisibleBeats: laneWidth / old)
-        } else {
-            scrollBeats = anchored
-        }
+        scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: anchorX, oldScale: old, newScale: pointsPerBeat)
     }
 
     func focus(on trackID: UUID) {

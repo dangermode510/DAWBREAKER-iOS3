@@ -304,8 +304,8 @@ struct AudioEditorView: View {
 
     private var moreMenu: some View {
         Menu {
-            Button { model.zoom(by: 1.5, anchorX: Double(laneWidth) / 2) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
-            Button { model.zoom(by: 1 / 1.5, anchorX: Double(laneWidth) / 2) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
+            Button { model.zoom(by: 1.5, anchorX: ZoomKeyAnchor.x(scroll: model.scrollBeats, pointsPerBeat: model.pointsPerBeat, width: Double(laneWidth), playhead: session.playheadBeats)) } label: { Label("Zoom In", systemImage: "plus.magnifyingglass") }
+            Button { model.zoom(by: 1 / 1.5, anchorX: ZoomKeyAnchor.x(scroll: model.scrollBeats, pointsPerBeat: model.pointsPerBeat, width: Double(laneWidth), playhead: session.playheadBeats)) } label: { Label("Zoom Out", systemImage: "minus.magnifyingglass") }
             Button { zoomToFit() } label: { Label("Zoom to Fit Regions", systemImage: "arrow.left.and.right.square") }
             Divider()
             Button { model.waveZoom = min(model.waveZoom * 1.5, 32) } label: { Label("Waveform Zoom In", systemImage: "arrow.up.and.down") }
@@ -326,8 +326,7 @@ struct AudioEditorView: View {
     /// points, scale column included), or the waveform's height.
     private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, laneWidth w: CGFloat) {
         if horizontal {
-            model.zoom(by: scale, anchorX: Double(min(max(p.x - Self.scaleWidth, 0), w)),
-                       playhead: session.playheadBeats, laneWidth: Double(w))
+            model.zoom(by: scale, anchorX: Double(min(max(p.x - Self.scaleWidth, 0), w)))
         }
         else { model.waveZoom = min(max(model.waveZoom * scale, 1), 32) }
     }

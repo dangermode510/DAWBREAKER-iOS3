@@ -43,23 +43,24 @@ enum ZoomAnchor {
     }
 }
 
-/// Zooming never loses the playhead: if it was on screen before a zoom and the zoom (around the
-/// fingers or pointer) would push it off, the view slides just enough to keep it inside, 5 % in
-/// from the edge it left by. A playhead that was already off screen is left alone (you scrolled
-/// away on purpose). Pure; checked by the self-test (R PLAYHEAD).
-enum PlayheadKeep {
-    static func visible(_ playhead: Double, scroll: Double, visibleBeats: Double) -> Bool {
-        playhead >= scroll && playhead <= scroll + visibleBeats
+/// The zoom keys (the magnifiers in the Tracks toolbar and the piano roll), like Logic: they zoom
+/// around the playhead when it is on screen, else around the middle of the view, so what you are
+/// looking at stays put. A pinch or ⌥-scroll zooms around the fingers / pointer instead
+/// (`ZoomAnchor`), and nothing slides the view afterwards: every region and note stays locked to
+/// its bar and beat at every zoom (Tyrone, 2026-11-06, replacing PlayheadKeep, which slid the
+/// view to keep the playhead in and so moved the clips out from under the fingers).
+/// Pure; checked by the self-test (R ZOOM ANCHOR).
+enum ZoomKeyAnchor {
+    /// Points from the view's left edge to zoom around.
+    static func x(scroll: Double, pointsPerBeat: Double, width: Double, playhead: Double) -> Double {
+        let px = (playhead - scroll) * pointsPerBeat
+        return px >= 0 && px <= width ? px : width / 2
     }
 
-    /// The scroll after a zoom. `before*` are the scroll and visible beats before the zoom.
-    static func scroll(_ scroll: Double, visibleBeats: Double, playhead: Double,
-                       beforeScroll: Double, beforeVisibleBeats: Double) -> Double {
-        guard visibleBeats > 0, visible(playhead, scroll: beforeScroll, visibleBeats: beforeVisibleBeats) else { return scroll }
-        let inset = visibleBeats * 0.05
-        if playhead < scroll { return max(0, playhead - inset) }
-        if playhead > scroll + visibleBeats { return max(0, playhead - visibleBeats + inset) }
-        return scroll
+    /// The scroll after a zoom-key step from `old` to `new` points per beat.
+    static func scroll(_ scroll: Double, old: Double, new: Double, width: Double, playhead: Double) -> Double {
+        ZoomAnchor.scroll(scroll: scroll, anchor: x(scroll: scroll, pointsPerBeat: old, width: width, playhead: playhead),
+                          oldScale: old, newScale: new)
     }
 }
 

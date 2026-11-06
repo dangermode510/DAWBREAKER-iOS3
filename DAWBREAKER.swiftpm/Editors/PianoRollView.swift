@@ -56,6 +56,8 @@ struct PianoRollView: View {
     /// when the region under it changes, so the roll redraws when it should show another region,
     /// not on every display frame.
     @State private var regionBeat = 0.0
+    /// The grid's width, for the zoom keys (they zoom around the playhead or the middle).
+    @State private var gridWidth: CGFloat = 0
 
     var body: some View {
         let _ = session.structureVersion
@@ -127,6 +129,8 @@ struct PianoRollView: View {
                     .onContinuousHover { phase in
                         if case .active(let p) = phase { pointer = p } else { pointer = nil }
                     }
+                    .onAppear { gridWidth = geo.size.width - keyWidth - sideWidth }
+                    .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth - sideWidth }
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
@@ -179,11 +183,9 @@ struct PianoRollView: View {
             let old = session.editorPointsPerBeat
             let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
             session.editorPointsPerBeat = new
-            let laneWidth = Double(max(1, geo.size.width - keyWidth - sideWidth))
-            // Around the fingers, but the playhead stays on screen through the zoom.
-            scrollBeats = PlayheadKeep.scroll(ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new),
-                                              visibleBeats: laneWidth / new, playhead: clock.transport.positionBeats,
-                                              beforeScroll: scrollBeats, beforeVisibleBeats: laneWidth / old)
+            // Around the fingers and nothing else: the notes under them stay under them at every
+            // zoom (Tyrone, 2026-11-06; it used to slide to keep the playhead in).
+            scrollBeats = ZoomAnchor.scroll(scroll: scrollBeats, anchor: gx, oldScale: old, newScale: new)
         } else {
             let gy = Double(min(max(p.y - rulerHeight, 0), max(0, geo.size.height - rulerHeight)))
             let old = session.editorRowHeight
@@ -193,6 +195,17 @@ struct PianoRollView: View {
             let rowAtAnchor = scrollRows - gy / old
             scrollRows = RollGeometry.clampedScrollRows(rowAtAnchor + gy / new, visibleRows: visibleRows(geo))
         }
+    }
+
+    /// The zoom keys: around the playhead when it is on screen, else the middle of the grid
+    /// (`ZoomKeyAnchor`), so the notes you are looking at stay where they are.
+    private func zoomKey(_ factor: Double) {
+        let old = session.editorPointsPerBeat
+        let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * factor))
+        guard new != old else { return }
+        scrollBeats = ZoomKeyAnchor.scroll(scrollBeats, old: old, new: new, width: Double(max(gridWidth, 1)),
+                                           playhead: clock.transport.positionBeats)
+        session.editorPointsPerBeat = new
     }
 
     /// Zoom range: out as far as the Tracks area goes (so Line snap reaches Bar), in to 1/128 beat.
@@ -354,12 +367,8 @@ struct PianoRollView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Musical typing")
             .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-            altIcon("minus.magnifyingglass", on: false, name: "Zoom out") {
-                session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25)
-            }
-            altIcon("plus.magnifyingglass", on: false, name: "Zoom in") {
-                session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25)
-            }
+            altIcon("minus.magnifyingglass", on: false, name: "Zoom out") { zoomKey(1 / 1.25) }
+            altIcon("plus.magnifyingglass", on: false, name: "Zoom in") { zoomKey(1.25) }
             if let region {
                 altIcon("trash", on: false, name: "Delete selected notes") {
                     session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID)
@@ -469,8 +478,8 @@ struct PianoRollView: View {
                 Text(MIDIValueDisplay.current.text(velocity)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.textPrimary).lineLimit(1).frame(width: 40)
             }
             HStack(spacing: 2) {
-                small("minus.magnifyingglass") { session.editorPointsPerBeat = max(PianoRollView.minPointsPerBeat, session.editorPointsPerBeat / 1.25) }
-                small("plus.magnifyingglass") { session.editorPointsPerBeat = min(PianoRollView.maxPointsPerBeat, session.editorPointsPerBeat * 1.25) }
+                small("minus.magnifyingglass") { zoomKey(1 / 1.25) }
+                small("plus.magnifyingglass") { zoomKey(1.25) }
             }
             if let region {
                 small("trash") { session.selectedRegionID = region.id; session.deleteSelectedNotes(regionID: region.id, trackID: trackID) }

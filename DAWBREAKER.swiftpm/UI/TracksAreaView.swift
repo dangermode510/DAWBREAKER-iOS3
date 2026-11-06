@@ -22,6 +22,8 @@ struct TracksAreaView: View {
     @State private var showImporter = false
     /// The trackpad pinch's last scale, so each change applies only its own step.
     @State private var trackpadScale: CGFloat? = nil
+    /// The lanes' width, for the zoom keys (they zoom around the playhead or the middle).
+    @State private var laneWidth: CGFloat = 0
     @State private var renameTarget: (region: UUID, track: UUID, name: String)? = nil
     @State private var renameText = ""
     @State private var showRename = false
@@ -256,8 +258,16 @@ struct TracksAreaView: View {
         .buttonStyle(.plain)
     }
 
+    /// The zoom keys: around the playhead when it is on screen, else the middle of the lanes
+    /// (`ZoomKeyAnchor`), so the regions you are looking at stay where they are.
     private func zoom(by factor: Double) {
-        session.pointsPerBeat = min(max(session.pointsPerBeat * factor, 2), 2000)
+        let old = session.pointsPerBeat
+        let new = min(max(old * factor, 2), 2000)
+        guard new != old else { return }
+        let scroll = ZoomKeyAnchor.scroll(session.scrollBeats, old: old, new: new, width: Double(max(laneWidth, 1)),
+                                          playhead: clock.transport.positionBeats)
+        session.pointsPerBeat = new
+        session.scrollBeats = scroll
     }
 
     // MARK: Track headers
@@ -414,17 +424,17 @@ struct TracksAreaView: View {
         let bpb = session.beatsPerBar
         let visibleBeats = Double(size.width) / ppb
         // Zoom: horizontal keeps the beat under `anchorX` (points from the lanes' left edge)
-        // where it is; vertical changes every lane's height.
+        // where it is, and nothing else moves the view (Tyrone, 2026-11-06: a region under the
+        // fingers stays under them at every zoom; it used to slide to keep the playhead in);
+        // vertical changes every lane's height.
         let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in
             if horizontal {
-                let beforeScroll = session.scrollBeats, beforeVisible = Double(size.width) / session.pointsPerBeat
-                let beatAtAnchor = session.scrollBeats + Double(anchorX) / session.pointsPerBeat
-                session.pointsPerBeat = min(max(session.pointsPerBeat * Double(scale), 2), 2000)
-                let anchored = max(0, beatAtAnchor - Double(anchorX) / session.pointsPerBeat)
-                // The playhead stays on screen through the zoom (Tyrone: it must never vanish).
-                session.scrollBeats = PlayheadKeep.scroll(anchored, visibleBeats: Double(size.width) / session.pointsPerBeat,
-                                                          playhead: clock.transport.positionBeats,
-                                                          beforeScroll: beforeScroll, beforeVisibleBeats: beforeVisible)
+                let old = session.pointsPerBeat
+                let new = min(max(old * Double(scale), 2), 2000)
+                guard new != old else { return }
+                let scroll = ZoomAnchor.scroll(scroll: session.scrollBeats, anchor: Double(anchorX), oldScale: old, newScale: new)
+                session.pointsPerBeat = new
+                session.scrollBeats = scroll
             } else {
                 let h = session.project.tracks.first?.laneHeight ?? 64
                 session.setLaneHeight(h * Double(scale))
@@ -546,6 +556,8 @@ struct TracksAreaView: View {
         .frame(width: size.width, height: size.height)
         .clipped()
         .contentShape(Rectangle())
+        .onAppear { laneWidth = size.width }
+        .onChange(of: size.width) { w in laneWidth = w }
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
         // (Shift: track height too). Touch-screen pinches stay with TracksGestures, which reads the
         // finger angle; this one skips while a touch pinch is running so they never double up.

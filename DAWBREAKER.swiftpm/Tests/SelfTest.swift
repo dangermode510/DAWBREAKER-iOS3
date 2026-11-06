@@ -1376,17 +1376,21 @@ enum SelfTest {
                   "R KEYS: without the GameController keyboard, one press must still toggle once")
         }
 
-        // The playhead never disappears: a zoom keeps it on screen, a hand scroll only pauses Follow.
+        // Zoom keeps every clip on its bar: a pinch only anchors at the fingers (nothing slides the
+        // view after), the zoom keys anchor at a visible playhead or else the middle; a hand
+        // scroll only pauses Follow.
         do {
-            // Visible at beat 10 in 0…16; zooming in around beat 2 (now 1…5) would lose it: it lands 5 % in.
-            let kept = PlayheadKeep.scroll(1, visibleBeats: 4, playhead: 10, beforeScroll: 0, beforeVisibleBeats: 16)
-            // Still visible after the zoom: untouched. Already off screen before: untouched.
-            let inView = PlayheadKeep.scroll(8, visibleBeats: 4, playhead: 10, beforeScroll: 0, beforeVisibleBeats: 16)
-            let away = PlayheadKeep.scroll(1, visibleBeats: 4, playhead: 40, beforeScroll: 0, beforeVisibleBeats: 16)
-            let left = PlayheadKeep.scroll(6, visibleBeats: 4, playhead: 5, beforeScroll: 0, beforeVisibleBeats: 16)
-            check(abs(kept - 6.2) < 1e-9 && PlayheadKeep.visible(10, scroll: kept, visibleBeats: 4) && inView == 8 && away == 1
-                  && abs(left - 4.8) < 1e-9,
-                  "R PLAYHEAD: zooming in close must keep a visible playhead on screen")
+            // Playhead at beat 10 in 0…16 (16 pt/beat, 256 pt wide): the keys zoom around it.
+            let at = ZoomKeyAnchor.x(scroll: 0, pointsPerBeat: 16, width: 256, playhead: 10)
+            let after = ZoomKeyAnchor.scroll(0, old: 16, new: 32, width: 256, playhead: 10)
+            // Playhead off screen: around the middle (beat 8 stays at 128 pt).
+            let mid = ZoomKeyAnchor.scroll(0, old: 16, new: 32, width: 256, playhead: 40)
+            // A pinch at beat 2 (32 pt) zoomed 4×: beat 2 stays at 32 pt even though the playhead
+            // at beat 10 leaves the screen (it used to slide the view and move the clips).
+            let pinch = ZoomAnchor.scroll(scroll: 0, anchor: 32, oldScale: 16, newScale: 64)
+            check(at == 160 && abs(after + 160.0 / 32 - 10) < 1e-9 && abs(mid + 128.0 / 32 - 8) < 1e-9
+                  && abs(pinch + 32.0 / 64 - 2) < 1e-9,
+                  "R ZOOM ANCHOR: zoom must keep the beat under the fingers / playhead / middle where it is")
             let pause = FollowPause()
             pause.scrolled(now: 100)
             check(!pause.following(now: 100.5) && pause.following(now: 100 + FollowPause.hold),

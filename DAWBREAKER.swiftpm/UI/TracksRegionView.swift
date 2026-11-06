@@ -9,6 +9,8 @@ struct RegionView: View {
     let region: Region
     let startBeat: Double
     let pointsPerBeat: Double
+    /// The lane's width on screen: the notes / waveform are drawn only where the clip is visible.
+    let laneWidth: CGFloat
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     @State private var dragStartBeat: Double? = nil
@@ -44,6 +46,15 @@ struct RegionView: View {
 
     private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
     private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
+    /// The part of the clip on screen (points from its left edge, with a margin each side). Its
+    /// notes / waveform are drawn only there, so zoomed in close (a clip many screens wide) it is
+    /// never one giant drawing, which drew out of place past the GPU's size limit (Tyrone,
+    /// 2026-11-06: clips must stay on their bars at every zoom).
+    private var shown: (from: CGFloat, to: CGFloat) {
+        let drawnX = x + (dragMode == .copy ? 0 : dragDX) + follow.width
+        let margin: CGFloat = 64
+        return (max(0, -drawnX - margin), min(w, laneWidth - drawnX + margin))
+    }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Name and Color › Color: the region's own color, else the track's.
     /// Settings › App › View › Region Color: Individual (the region's own colour, else the
@@ -205,12 +216,21 @@ struct RegionView: View {
         RoundedRectangle(cornerRadius: 2).fill(Hardware.textPrimary).frame(width: 10, height: 10)
     }
 
+    /// The clip's notes / waveform, drawn over just the part that is on screen (`shown`), laid
+    /// out from its own left edge so every note sits on the same beat as the full clip.
     @ViewBuilder private func content(height: CGFloat) -> some View {
-        if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
-            RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
-                               markers: session.sliceMarkerBeats(for: region))
-        } else if region.kind == .midi {
-            MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55))
+        let s = shown
+        if s.to > s.from {
+            Group {
+                if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
+                    RegionWaveformView(buffer: buffer, region: region, tempo: session.project.tempo, sampleRate: session.engine.sampleRate, color: tint.lighter(0.45),
+                                       markers: session.sliceMarkerBeats(for: region), fullWidth: w, from: s.from)
+                } else if region.kind == .midi {
+                    MiniNotesView(region: region, beatsPerBar: session.beatsPerBar, color: tint.lighter(0.55), fullWidth: w, from: s.from)
+                }
+            }
+            .frame(width: s.to - s.from, height: height)
+            .padding(.leading, s.from)
         }
     }
 
@@ -394,14 +414,19 @@ struct RegionWaveformView: View {
     let color: Color
     /// Slice markers (song beats); warped ones are pinned to the grid (Model/FlexTimeEdits.swift).
     var markers: [(beat: Double, warped: Bool)] = []
+    /// The whole clip's width and where this drawing starts in it (points): only the part of the
+    /// clip on screen is drawn (RegionView.shown). nil: this view is the whole clip.
+    var fullWidth: CGFloat? = nil
+    var from: CGFloat = 0
 
     var body: some View {
         Canvas { context, size in
+            let full = fullWidth ?? size.width
             // Slice markers under the waveform: thin lines, amber where Quantize pinned a hit to the grid.
             if region.lengthBeats > 0 {
                 for m in markers {
-                    let x = CGFloat((m.beat - region.startBeats) / region.lengthBeats) * size.width
-                    guard x > 0, x < size.width else { continue }
+                    let x = CGFloat((m.beat - region.startBeats) / region.lengthBeats) * full - from
+                    guard x + from > 0, x + from < full, x >= -1, x <= size.width + 1 else { continue }
                     context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
                                  with: .color(m.warped ? Hardware.amber.opacity(0.9) : Color.white.opacity(0.45)))
                 }
@@ -414,7 +439,7 @@ struct RegionWaveformView: View {
             var path = Path()
             let mid = size.height / 2
             for col in 0..<columns {
-                let beatInRegion = region.offsetBeats + Double(col) / Double(columns) * region.lengthBeats
+                let beatInRegion = region.offsetBeats + (Double(col) + Double(from)) / Double(max(full, 1)) * region.lengthBeats
                 var t = beatInRegion / contentBeats
                 if region.looped { t = t.truncatingRemainder(dividingBy: 1) }
                 guard t >= 0, t < 1 else { continue }
@@ -435,14 +460,19 @@ struct MiniNotesView: View {
     let region: Region
     let beatsPerBar: Double
     let color: Color
+    /// The whole clip's width and where this drawing starts in it (points): only the part of the
+    /// clip on screen is drawn (RegionView.shown). nil: this view is the whole clip.
+    var fullWidth: CGFloat? = nil
+    var from: CGFloat = 0
 
     var body: some View {
         Canvas { context, size in
             let notes = region.notes
             guard !notes.isEmpty, size.width > 0 else { return }
+            let full = fullWidth ?? size.width
             let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 12)
             let rowH = (size.height - 14) / CGFloat(hi - lo)
-            let ppb = size.width / CGFloat(max(region.lengthBeats, 0.001))
+            let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
             var pass = 0.0
             repeat {
@@ -451,8 +481,9 @@ struct MiniNotesView: View {
                     let start = n.startBeats - region.offsetBeats
                     guard start >= 0, start < windowEnd else { continue }
                     let len = min(n.lengthBeats, windowEnd - start)
-                    let rect = CGRect(x: CGFloat(start + pass) * ppb, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
+                    let rect = CGRect(x: CGFloat(start + pass) * ppb - from, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
                                       width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
+                    guard rect.maxX >= 0, rect.minX <= size.width else { continue }
                     context.fill(Path(rect), with: .color(color))
                 }
                 if period == .infinity { break }
