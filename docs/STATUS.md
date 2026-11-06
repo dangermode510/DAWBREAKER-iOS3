@@ -6,6 +6,16 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
 
+## Mixer Console E knobs: click-drag up / down, Shift for fine (2026-11-06, Tyrone)
+
+- Tyrone: "the knobs on the mixer for the console e parameters ... dont properly let the values go up and down ... make sure they turn properly with my touchpad", "up and down left and right it goes all over the place", then "we only need click and drag up an down and maybe holding shift to fine tune something".
+- **Up / down only.** Click (trackpad / mouse) or touch a knob and slide up to turn it up, down to turn it down. Sideways no longer counts at all: before, right also turned a knob up and left turned it down, and a slanted trackpad stroke could lock sideways and follow the wobble, which is what sent the value all over the place.
+- **Trackpad click-drag turns at the full rate.** The slow-drag fine rate (meant for fingers) made a trackpad drag crawl at a fifth of the speed, so the knob seemed stuck. A drag that starts with the pointer on the knob now keeps the full rate.
+- **Hold Shift for fine** (a fifth of the rate) while dragging, with a hardware keyboard.
+- **Steady rate:** the finger-speed reading is smoothed over 70 ms instead of per event, so uneven trackpad events no longer flick between fine and full mid-turn.
+- The two-finger swipe added earlier today (0fe7110) is removed completely, with its Settings row. Two-finger swipes scroll the mixer as before.
+- Code: `UI/KnobTurn.swift` (vertical mode reads only up / down; `pointer` turns, `fineKeyDown`; `KnobHoverClock` tells a pointer click from a finger), `UI/KeyHost.swift` + `Model/Session.swift` (Shift), `UI/SettingsAppPanes.swift` (footer text). Self-tests R KNOB: sideways never turns a knob, a slanted up-and-left stroke turns it up, uneven event timing keeps a steady rate, a slow pointer drag keeps the full rate; plus the earlier knob checks. The KnobTurn maths and its 19 checks compiled and run on Linux with Swift 6.0.3: **19 passed**. Not compiled for iPad here (no Xcode); Codemagic builds from main. Manual check: Alternate mixer, click HMF FREQ and slide up then down slowly (it keeps moving), slide sideways (nothing), hold Shift and slide (fine).
+
 ## Projects page (Alternate) rebuilt 1:1 from Tyrone's mockup picture (2026-11-06, Tyrone)
 
 - Tyrone: "no this isnt how its supposed to look … looks Nothing like the pics i jst sent you … it needs to be 1:1 how it was before when we first added the alternate theme, do you still have those files?" He picked "Your dark mockup, exactly".

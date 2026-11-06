@@ -1785,13 +1785,6 @@ enum SelfTest {
             for i in 1...50 { _ = click.move(to: CGPoint(x: 0, y: -7 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
             check(!click.fine && abs(click.value - 0.25) < 1e-6,
                   "R KNOB: a slow trackpad click-drag keeps the full rate (pointer acceleration already makes it fine)")
-            let up = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: -3 * CGFloat($0)) })
-            let down = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: 3 * CGFloat($0)) })
-            let fineUp = KnobWheel.turn(from: 0.5, travel: 200, translations: (1...40).map { CGPoint(x: 0, y: -3 * CGFloat($0)) }, fine: true)
-            let nudge = KnobWheel.turn(from: 0.5, travel: 200, translations: [CGPoint(x: 0, y: -2), CGPoint(x: 0, y: -4)])
-            check(up > 0.5 && down < 0.5 && abs((up - 0.5) - (0.5 - down)) < 1e-6 && fineUp > 0.5 && fineUp - 0.5 < (up - 0.5) * 0.3
-                  && nudge == 0.5 && !KnobTurn.fineKeyDown,
-                  "R KNOB: a trackpad scroll over a knob turns it (swipe up = up, down = down, Shift = fine, small brushes never move it)")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5
