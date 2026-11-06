@@ -6,6 +6,16 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
 
+## Projects page (Alternate) back to the mockup's charcoal look, list fixed, bottom bar (2026-11-06, Tyrone)
+
+- Tyrone, on the TestFlight build: "this looks nothing like it did before... what happened?" and "this is how it looked when we first applied the Alternate theme" (the tape-deck mockup).
+- **What happened:** the rebuilt page read the app's colour palette, and his iPad is on Midnight Blue, so the whole page (deck box, keys, list) came out navy with a seafoam OPEN PROJECT instead of the mockup's charcoal greys and blue. The tape list also hugged its cards and sat in the middle of its column, so names, BPM, key and date were cut off ("90… | C N…"). The VU needles at rest ran down through the L / R letters. And the mockup's bottom bar was missing (Projects covers the whole screen).
+- **Fixed (UI/ProjectsView.swift Alternate branch, UI/AltTapeDeck.swift):** the page now has its own fixed look (`DeckLook`: charcoal canvas, panels and keys, black meter windows, blue accent), the same in every palette and Alternate tone. That means a blue OPEN PROJECT with white text, a green lit Play, a blue outline on the tape on the deck, and the deck box in charcoal. The page's keys are `DeckKeyFace` / `DeckIconKey` / `DeckDropdownFace` / `DeckWordmark` (the Alternate key shapes in those colours).
+- **Tape list** fills its column (wider: 36 % of the page, 340–540 pt) so every card shows the name, BPM | key and the date.
+- **VU meters:** the needle now starts well above its pivot, so at rest it lies along the left of the scale and never crosses the L / R letter.
+- **Bottom bar** (as in the mockup): the app's Alternate bottom bar sits under the page in the same charcoal (`AltViewBar(deckLook:onPick:)`). A key opens its view (Library, Inspector, Fader, Editors, Plug-ins, Mixer, Play Surfaces) and leaves Projects so you see it. Elsewhere the bar is unchanged.
+- Self-test R REELS still 13 / 13 on Linux (`tools/reels/check.sh`); changed Swift files parse (Swift 6.0.3). Not compiled here (no Xcode); Codemagic builds from main. Manual check on the iPad in Alternate with Midnight Blue: the Projects page is charcoal like the mockup, the cards show their full text, needles rest clear of the letters, and the bottom bar keys open their views.
+
 ## ⌘S no longer saves (2026-11-06, Tyrone)
 
 - Tyrone: "remove cmds save so we dont have any confusion". ⌘S is now only **Strum & Expression** in the piano roll. Outside the roll it no longer saves; the control bar says to open the piano roll and that Save is Shift-⌘S. **Save Project stays on Shift-⌘S** (and autosave is unchanged). The shortcut list in Settings reads "Strum & Expression (piano roll)". Manual check: Editor closed, ⌘S shows the notice and doesn't save; Shift-⌘S saves; ⌘S in the roll opens the window.

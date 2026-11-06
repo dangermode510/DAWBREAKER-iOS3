@@ -353,7 +353,6 @@ enum TapeDeckArt {
 
 /// One of the deck's VU meters: a black window, green · yellow · red scale, a white needle.
 struct AltDeckVU: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
     let meter: ChannelMeter
     let caption: String
 
@@ -396,15 +395,14 @@ struct AltDeckVU: View {
                 ctx.stroke(arc, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
             }
             .accessibilityHidden(true)
-            Text(caption).font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+            Text(caption).font(.system(size: 13, weight: .bold)).foregroundStyle(DeckLook.text)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 8)
-                .offset(x: -14)
+                .padding(.bottom, 6)
                 .accessibilityHidden(true)
             AltDeckVUNeedle(meter: meter, caption: caption)
         }
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.well))
-        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1).allowsHitTesting(false))
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DeckLook.well))
+        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     }
 }
@@ -420,7 +418,7 @@ private struct AltDeckVUNeedle: View {
             let g = AltDeckVU.geometry(size)
             let deg = AltDeckVU.angle(level)
             var p = Path()
-            p.move(to: AltDeckVU.point(g, degrees: deg, r: 0.12))
+            p.move(to: AltDeckVU.point(g, degrees: deg, r: 0.42))
             p.addLine(to: AltDeckVU.point(g, degrees: deg, r: 0.97))
             ctx.stroke(p, with: .color(Color(white: 0.94)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
@@ -432,7 +430,6 @@ private struct AltDeckVUNeedle: View {
 
 /// The deck's counter: hours : minutes : seconds : hundredths of the tape on the deck.
 struct AltTapeCounter: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var position: TapePosition
 
     static func clock(_ seconds: Double) -> String {
@@ -445,12 +442,12 @@ struct AltTapeCounter: View {
     var body: some View {
         Text(AltTapeCounter.clock(position.seconds))
             .font(.system(size: 28, weight: .medium, design: .monospaced))
-            .foregroundStyle(paletteWatch.textPrimary)
+            .foregroundStyle(DeckLook.text)
             .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity).frame(height: 56)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.well))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1).allowsHitTesting(false))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DeckLook.well))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
             .accessibilityLabel("Tape counter")
             .accessibilityValue(AltTapeCounter.clock(position.seconds))
     }
@@ -474,5 +471,112 @@ struct AltReelGlyph: View {
             ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.07, y: c.y - r * 0.07, width: r * 0.14, height: r * 0.14)), with: .color(color))
         }
         .accessibilityHidden(true)
+    }
+}
+
+// MARK: - The page's own fixed look (Tyrone's tape-deck mockup)
+//
+// Tyrone, 2026-11-06: the Projects page must look like the mockup (charcoal greys, the blue
+// OPEN PROJECT, green play, blue outline on the tape on the deck) whatever colour palette or
+// Alternate tone the rest of the app is in, so this page reads these fixed colours instead of
+// the palette roles. Its keys below are the Alternate keys' shapes in these colours.
+
+enum DeckLook {
+    private static func hex(_ v: UInt32) -> Color {
+        Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: 1)
+    }
+    static let canvas = hex(0x161618)
+    static let bar = hex(0x121214)
+    static let panel = hex(0x1C1C1F)
+    static let raised = hex(0x26262A)
+    static let control = hex(0x303035)
+    static let well = hex(0x0B0B0D)
+    static let divider = Color.black.opacity(0.55)
+    static let text = hex(0xF3F4F6)
+    static let textDim = hex(0xB6BAC3)
+    static let accent = hex(0x2E8BFF)
+}
+
+/// A flat rounded key in the deck's colours: the control fill, or lit in `tint` (blue by default).
+struct DeckKeyFace<Label: View>: View {
+    var lit = false
+    var tint: Color? = nil
+    var width: CGFloat? = nil
+    var height: CGFloat = 40
+    var whiteInk = true
+    let label: Label
+
+    init(lit: Bool = false, tint: Color? = nil, width: CGFloat? = nil, height: CGFloat = 40, whiteInk: Bool = true,
+         @ViewBuilder label: () -> Label) {
+        self.lit = lit; self.tint = tint; self.width = width; self.height = height; self.whiteInk = whiteInk; self.label = label()
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+        label
+            .foregroundStyle(lit && whiteInk ? Color.white : DeckLook.text)
+            .padding(.horizontal, width == nil ? 14 : 0)
+            .frame(width: width, height: height)
+            .background(shape.fill(lit ? (tint ?? DeckLook.accent) : DeckLook.control))
+            .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
+            .contentShape(shape)
+    }
+}
+
+/// An SF Symbol key in the deck's colours.
+struct DeckIconKey: View {
+    let icon: String
+    var lit = false
+    var tint: Color? = nil
+    var width: CGFloat = 44
+    var height: CGFloat = 40
+    var iconSize: CGFloat = 17
+    var whiteInk = true
+    var name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            DeckKeyFace(lit: lit, tint: tint, width: width, height: height, whiteInk: whiteInk) {
+                Image(systemName: icon).font(.system(size: iconSize, weight: .semibold))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(lit ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// A dropdown's face in the deck's colours ("Recent ⌄").
+struct DeckDropdownFace: View {
+    let text: String
+    var width: CGFloat = 150
+    var height: CGFloat = 40
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+        HStack(spacing: 8) {
+            Text(text).font(.system(size: 17, weight: .medium)).foregroundStyle(DeckLook.text).lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold)).foregroundStyle(DeckLook.text)
+        }
+        .padding(.horizontal, 14)
+        .frame(width: width, height: height)
+        .background(shape.fill(DeckLook.control))
+        .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
+        .contentShape(Rectangle())
+    }
+}
+
+/// // DAWBREAKER in the deck's colours.
+struct DeckWordmark: View {
+    var size: CGFloat = 24
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("//").font(.system(size: size, weight: .black)).italic().foregroundStyle(AltShell.brandOrange)
+            Text("DAWBREAKER").font(.system(size: size, weight: .heavy)).foregroundStyle(DeckLook.text).lineLimit(1).fixedSize()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("DAWBREAKER")
     }
 }

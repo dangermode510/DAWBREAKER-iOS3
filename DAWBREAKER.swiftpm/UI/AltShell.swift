@@ -521,6 +521,16 @@ struct AltViewBar: View {
     /// Library · Inspector · Fader keys sit shoulder to shoulder at the left, as in Logic.
     static let pairKeyWidth: CGFloat = 56
     static let pairGap: CGFloat = 2
+    /// On the Projects page: the bar in that page's fixed colours (`DeckLook`); a key there
+    /// also leaves the page (`onPick`) so the view it opens is seen.
+    var deckLook = false
+    var onPick: (() -> Void)? = nil
+
+    private var barFill: Color { deckLook ? DeckLook.bar : paletteWatch.panel }
+    private var keyFill: Color { deckLook ? DeckLook.control : paletteWatch.control }
+    private var lineColor: Color { deckLook ? DeckLook.divider : paletteWatch.divider }
+    private var ink: Color { deckLook ? DeckLook.text : paletteWatch.textPrimary }
+    private var litInk: Color { deckLook ? DeckLook.accent : paletteWatch.accent }
 
     var body: some View {
         ZStack {
@@ -543,20 +553,23 @@ struct AltViewBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: AltViewBar.height)
-        .background(paletteWatch.panel)
-        .overlay(alignment: .top) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+        .background(barFill)
+        .overlay(alignment: .top) { Rectangle().fill(lineColor).frame(height: 1) }
     }
 
     /// Side keys are bare glyphs that get a tile when lit; the middle three always sit on tiles.
     private func key(_ icon: String, lit: Bool, name: String, tile: Bool, width: CGFloat? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            action()
+            onPick?()
+        } label: {
             Image(systemName: icon).font(.system(size: 22, weight: .regular))
-                .foregroundStyle(lit ? paletteWatch.accent : paletteWatch.textPrimary)
+                .foregroundStyle(lit ? litInk : ink)
                 .frame(width: width ?? (tile ? 104 : 84), height: 46)
                 .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
-                    .fill(tile || lit ? paletteWatch.control : Color.clear))
+                    .fill(tile || lit ? keyFill : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
-                    .strokeBorder(tile || lit ? paletteWatch.divider : Color.clear, lineWidth: 1))
+                    .strokeBorder(tile || lit ? lineColor : Color.clear, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
