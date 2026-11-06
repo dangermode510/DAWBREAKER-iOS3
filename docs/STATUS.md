@@ -13,6 +13,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
 - `LibrarySound.fromFile` copies the picked or dropped file while its security scope is open; `KnockController.revertRackSound` puts a track's kit sound and name back together; `Session.importSound(_:onStepRow:trackID:)`, `revertRowSound`, `breakBossPad(for:trackID:)`.
 - Two-finger sideways scrolling stays in both sequencers.
 - Self-test R STEP SEQ: a file imported onto a BreakBoss row becomes that pad's sound under its own name; the menu's Import is offered on BreakBoss tracks only; Back to the Kit's Sound brings the kit's kick back. Parsed with Swift 6.0.3 on Linux; not compiled with Xcode here.
+
 ## Alternate theme no longer lags: the mixer and top bar redraw only what moves (2026-11-06, Tyrone)
 
 - Tyrone: "for some reason the alternate theme is soo slow and the graphics lag and skip, why is that?"
