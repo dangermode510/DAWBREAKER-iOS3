@@ -106,6 +106,43 @@ struct MusicScale: Identifiable, Equatable {
     }
 }
 
+extension MusicScale {
+    /// Scale Lock on the piano roll: every note moves to the nearest pitch in the scale (down
+    /// first on ties, as `snap`). Two notes that land on the same pitch at the same start would
+    /// sound as one doubled note, so they become one: the longer (then louder) is kept, in the
+    /// first one's place. A mask of 0 changes nothing. Pure (Linux self-test: SCALE SNAP).
+    static func snapNotes(_ notes: [MidiNote], mask: UInt16) -> [MidiNote] {
+        guard mask != 0 else { return notes }
+        var out: [MidiNote] = []
+        out.reserveCapacity(notes.count)
+        var slot: [String: Int] = [:]                       // "pitch@start" -> index in out
+        for var n in notes {
+            n.pitch = max(0, min(127, snap(n.pitch, mask: mask)))
+            let key = "\(n.pitch)@\((n.startBeats * 1_000_000).rounded())"
+            if let i = slot[key] {
+                let kept = out[i]
+                if n.lengthBeats > kept.lengthBeats || (n.lengthBeats == kept.lengthBeats && n.velocity > kept.velocity) {
+                    n.id = kept.id
+                    out[i] = n
+                }
+            } else {
+                slot[key] = out.count
+                out.append(n)
+            }
+        }
+        return out
+    }
+
+    /// The pitches a move drag puts its notes on (Scale Lock: snapped). Used for the move itself
+    /// and for when the move is heard again: it retriggers only when these change.
+    static func movedPitches(_ pitches: [Int], by dPitch: Int, mask: UInt16) -> [Int] {
+        pitches.map { p in
+            let q = max(0, min(127, p + dPitch))
+            return mask == 0 ? q : max(0, min(127, snap(q, mask: mask)))
+        }
+    }
+}
+
 extension MusicalKey {
     var scale: MusicScale { MusicScale.named(scaleID ?? (minor ? "minor" : "major")) }
     var mask: UInt16 { scale.mask(root: root) }

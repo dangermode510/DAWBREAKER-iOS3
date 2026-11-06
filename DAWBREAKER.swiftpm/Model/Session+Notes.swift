@@ -19,9 +19,46 @@ extension Session {
         return t.sortedRegions.first { $0.kind == .midi }
     }
 
+    // MARK: Scale Lock on the piano roll
+
+    /// The mask the piano roll snaps a track's notes to: the key's scale while Scale Lock is on,
+    /// 0 (nothing snaps) while it is off or on a drum track (BreakBoss, or a Step Sequencer
+    /// showing drum rows), whose notes are pads, not pitches.
+    func scaleLockMask(for trackID: UUID) -> UInt16 {
+        guard project.key.scaleLock, !scaleLockSkips(trackID) else { return 0 }
+        return project.key.mask
+    }
+
+    func scaleLockSkips(_ trackID: UUID) -> Bool {
+        if breakBoss(on: trackID) != nil { return true }
+        if stepSequencerTracks.contains(trackID) || stepSeq.rowSets[trackID] != nil {
+            let set = stepRowSet(for: trackID)
+            return set == .breakBoss || set == .gmDrums
+        }
+        return false
+    }
+
+    /// Scale Lock (Tyrone, 2026-11-06: "the scale lock button doesnt just do the highlighting it
+    /// should also snap the notes"): when Scale Lock turns on, or the key or scale changes while
+    /// it is on, every note in the project's melodic MIDI regions snaps to the (new) scale, in
+    /// the same undo step as the key change. Called inside every key edit.
+    func snapRegionsToKey(_ p: inout Project, from old: MusicalKey) {
+        let new = p.key
+        guard new.scaleLock else { return }
+        let mask = new.mask
+        guard !(old.scaleLock && old.mask == mask) else { return }      // nothing about the scale changed
+        for t in p.tracks where !scaleLockSkips(t.id) {
+            for r in t.regions where r.kind == .midi && !r.notes.isEmpty {
+                let snapped = MusicScale.snapNotes(r.notes, mask: mask)
+                if snapped != r.notes { p.update(t.id) { $0.update(region: r.id) { $0.notes = snapped } } }
+            }
+        }
+    }
+
     func addNote(_ note: MidiNote, regionID: UUID, trackID: UUID) {
         var note = note
-        if project.key.scaleLock { note.pitch = MusicScale.snap(note.pitch, mask: project.key.mask) }   // drawn notes land in key
+        let mask = scaleLockMask(for: trackID)
+        if mask != 0 { note.pitch = MusicScale.snap(note.pitch, mask: mask) }   // drawn notes land in key
         edit("Add note") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(note) } } }
         selectedNoteIDs = [note.id]
     }
@@ -74,7 +111,7 @@ extension Session {
     func transposeSelectedNotes(regionID: UUID, trackID: UUID, by semitones: Int) {
         let ids = selectedNoteIDs
         guard !ids.isEmpty else { flash("SELECT NOTES TO TRANSPOSE"); return }
-        let lock = project.key.scaleLock, mask = project.key.mask
+        let mask = scaleLockMask(for: trackID), lock = mask != 0
         edit(abs(semitones) >= 12 ? "Transpose octave" : "Transpose") { p in
             p.update(trackID) { t in
                 t.update(region: regionID) { r in
@@ -153,7 +190,7 @@ extension Session {
 
     func pasteNotes(regionID: UUID, trackID: UUID, atBeat: Double) {
         guard !noteClipboard.isEmpty else { flash("NOTHING TO PASTE"); return }
-        let lock = project.key.scaleLock, mask = project.key.mask
+        let mask = scaleLockMask(for: trackID), lock = mask != 0
         let pasted = noteClipboard.map { var n = $0; n.id = UUID(); n.startBeats += atBeat; if lock { n.pitch = MusicScale.snap(n.pitch, mask: mask) }; return n }
         edit("Paste notes") { $0.update(trackID) { $0.update(region: regionID) { $0.notes.append(contentsOf: pasted) } } }
         selectedNoteIDs = Set(pasted.map(\.id))

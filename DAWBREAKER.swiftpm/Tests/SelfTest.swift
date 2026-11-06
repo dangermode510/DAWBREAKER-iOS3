@@ -423,6 +423,7 @@ enum SelfTest {
         midiPlayerRegressions(check)
         exportRegressions(check)
         scaleLockRegressions(check)
+        scaleSnapRegressions(check)
         FlashbackSelfTest.run(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)
@@ -729,6 +730,35 @@ enum SelfTest {
     /// Play Surface › Scale Lock (Tyrone, 2026-11-05): the key / scale menu, Map to Whites and
     /// Reject Out, on the one path every live note takes (MIDI keyboards, typing keyboard, Play
     /// Surface): MidiTrackPlayer.
+    /// Scale Lock on the piano roll (Tyrone, 2026-11-06): region notes snap to the scale, and
+    /// re-snap when the scale changes. Pure; also run on Linux.
+    static func scaleSnapRegressions(_ check: (Bool, String) -> Void) {
+        let cMaj = MusicScale.named("major").mask(root: 0)
+        let cMin = MusicScale.named("minor").mask(root: 0)
+        let notes = [MidiNote(pitch: 61, startBeats: 0, lengthBeats: 1),     // C# → C
+                     MidiNote(pitch: 64, startBeats: 1, lengthBeats: 1),     // E stays
+                     MidiNote(pitch: 66, startBeats: 2, lengthBeats: 1)]     // F# → F (down first)
+        let inC = MusicScale.snapNotes(notes, mask: cMaj)
+        check(inC.map(\.pitch) == [60, 64, 65], "R SCALE SNAP: C# E F# in C major must become C E F (got \(inC.map(\.pitch)))")
+        check(inC.map(\.id) == notes.map(\.id), "R SCALE SNAP: snapped notes must keep their ids (selection survives)")
+        let toMinor = MusicScale.snapNotes(inC, mask: cMin)
+        check(toMinor.map(\.pitch) == [60, 63, 65], "R SCALE SNAP: changing to C minor must re-snap E to Eb (got \(toMinor.map(\.pitch)))")
+        check(toMinor.allSatisfy { MusicScale.inScale($0.pitch, mask: cMin) }, "R SCALE SNAP: every re-snapped note must be in the new scale")
+        check(MusicScale.snapNotes(notes, mask: 0) == notes, "R SCALE SNAP: Scale Lock off must change nothing")
+        // C and C# at the same start would double: they become one note (the longer kept).
+        let pair = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 61, startBeats: 0, lengthBeats: 2)]
+        let merged = MusicScale.snapNotes(pair, mask: cMaj)
+        check(merged.count == 1 && merged[0].pitch == 60 && merged[0].lengthBeats == 2 && merged[0].id == pair[0].id,
+              "R SCALE SNAP: two notes snapped onto one pitch and start must merge into the longer one")
+        check(MusicScale.snapNotes([MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 61, startBeats: 1, lengthBeats: 1)], mask: cMaj).count == 2,
+              "R SCALE SNAP: the same pitch at different starts must stay two notes")
+        // Moving with Scale Lock: rows outside the scale are skipped, and only a real change retriggers.
+        check(MusicScale.movedPitches([60, 64], by: 1, mask: cMaj) == [60, 65], "R SCALE SNAP: a move up one row in C major must land C→C (C# snaps down) and E→F")
+        check(MusicScale.movedPitches([60, 64], by: 2, mask: cMaj) == [62, 65], "R SCALE SNAP: a move up two rows must land on D and F (F# snaps down)")
+        check(MusicScale.movedPitches([60], by: 1, mask: 0) == [61], "R SCALE SNAP: with Scale Lock off a move goes row by row")
+        check(MusicScale.movedPitches([127], by: 5, mask: cMaj) == [127], "R SCALE SNAP: moves stay in MIDI range")
+    }
+
     static func scaleLockRegressions(_ check: (Bool, String) -> Void) {
         let cMaj = MusicScale.named("major").mask(root: 0)
         let dMin = MusicScale.named("minor").mask(root: 2)

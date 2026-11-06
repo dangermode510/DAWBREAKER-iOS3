@@ -75,7 +75,9 @@ struct MusicalKey: Codable, Equatable {
     /// Which scale (Model/Scales.swift); nil = Major / Natural Minor from `minor` (older projects).
     var scaleID: String? = nil
     /// Scale Lock: live notes from MIDI keyboards, the typing keyboard and the Play Surface snap
-    /// to the key. Notes already in regions are never changed.
+    /// to the key, and the piano roll's notes snap to it too: drawn, moved and pasted notes, and
+    /// every note in the project's melodic MIDI regions when Scale Lock turns on or the key /
+    /// scale changes while it is on (drum tracks are left alone). See `Session.snapRegionsToKey`.
     var scaleLock: Bool = false
     /// Scale Lock › Map to Whites: the white keys play the scale in order, black keys are silent.
     var mapToWhites: Bool = false

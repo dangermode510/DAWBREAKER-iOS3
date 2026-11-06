@@ -60,9 +60,11 @@ struct NoteGrid: View {
 
     /// Puts the picked chord down: one undo step, the new notes selected, the chord heard.
     private func placeStamp(_ spot: (root: Int, beat: Double)) {
-        let notes = session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
+        // Scale Lock: a fixed chord's out-of-key notes snap into the scale like every other note.
+        let notes = MusicScale.snapNotes(session.stampChord.notes(root: spot.root, start: spot.beat - region.startBeats + region.offsetBeats,
                                              length: StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar), velocity: velocity,
-                                             key: session.project.key, voicing: session.stampVoicing)
+                                             key: session.project.key, voicing: session.stampVoicing),
+                                         mask: session.scaleLockMask(for: track.id))
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
         session.selectedNoteIDs = Set(notes.map(\.id))
@@ -145,7 +147,9 @@ struct NoteGrid: View {
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).
                 if let at = stampAt {
                     let len = StampChord.length(snap: newNoteLength, beatsPerBar: beatsPerBar)
-                    for p in session.stampChord.pitches(root: at.root, key: session.project.key, voicing: session.stampVoicing) {
+                    let lockMask = session.scaleLockMask(for: track.id)
+                    let shown = session.stampChord.pitches(root: at.root, key: session.project.key, voicing: session.stampVoicing)
+                    for p in Set(shown.map { lockMask == 0 ? $0 : MusicScale.snap($0, mask: lockMask) }) {
                         let r = CGRect(x: x(forBeat: at.beat), y: y(forPitch: p) + 1, width: max(3, CGFloat(len * ppb) - 1), height: rowH - 2)
                         ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent.opacity(0.25)))
                         ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.accent), lineWidth: p == at.root ? 1.6 : 1)
@@ -226,8 +230,9 @@ struct NoteGrid: View {
     @State private var takenBack = false
     /// Notes sounding while a move is dragged up / down (Logic retriggers them at each new pitch).
     @State private var audition = NoteAudition()
-    /// The move's pitch offset last heard, so a sideways drag never retriggers.
-    @State private var heardDPitch = 0
+    /// The pitches the move last played, so a sideways drag (or, with Scale Lock, a drag that
+    /// snaps back onto the same scale notes) never retriggers.
+    @State private var heardPitches: [Int] = []
     /// What the selection and the Marquee were when the one-finger edit began (restored on take-back).
     @State private var selectionAtStart: Set<UUID> = []
     @State private var marqueeAtStart: MarqueeRange? = nil
@@ -304,14 +309,15 @@ struct NoteGrid: View {
                             var originals: [UUID: MidiNote] = [:]
                             for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
                             pendingCopy = session.optionHeld      // ⌥-drag: copies, made once the drag moves
-                            heardDPitch = 0
+                            heardPitches = Array(originals.values.map(\.pitch))
                             drag = .move(ids: Array(ids), originals: originals)
                         }
                     } else if tool == .pencil {
                         // Pencil: a new note under the finger; dragging sets its length.
                         let b = snap(beat(forX: g.startLocation.x))
                         var p = pitch(forY: g.startLocation.y)
-                        if session.project.key.scaleLock { p = MusicScale.snap(p, mask: session.project.key.mask) }
+                        let lockMask = session.scaleLockMask(for: track.id)
+                        if lockMask != 0 { p = MusicScale.snap(p, mask: lockMask) }
                         guard p >= 0 && p <= 127 && b >= region.startBeats && b < region.endBeats else { drag = .done; return }
                         let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
@@ -335,18 +341,25 @@ struct NoteGrid: View {
                     }
                     let dBeats = snap(Double(g.translation.width) / ppb + (ppb > 0 ? 0 : 0))
                     let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
+                    // Scale Lock: moved notes land on the scale's notes (they skip the rows
+                    // outside it), as drawn notes do.
+                    let mask = session.scaleLockMask(for: track.id)
+                    let moved = Array(originals.values)
+                    let pitches = MusicScale.movedPitches(moved.map(\.pitch), by: dPitch, mask: mask)
+                    var target: [UUID: Int] = [:]
+                    for (n, p) in zip(moved, pitches) { target[n.id] = p }
                     session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
                         for i in notes.indices where ids.contains(notes[i].id) {
                             guard let o = originals[notes[i].id] else { continue }
                             notes[i].startBeats = max(0, snap(o.startBeats + dBeats))
-                            notes[i].pitch = max(0, min(127, o.pitch + dPitch))
+                            notes[i].pitch = target[o.id] ?? max(0, min(127, o.pitch + dPitch))
                         }
                     }
                     // Up / down onto a new pitch: the moved notes play again there (the last
                     // pitch stops first), so you hear the note or chord where it now sits.
-                    if dPitch != heardDPitch {
-                        heardDPitch = dPitch
-                        audition.play(originals.values.map { (pitch: max(0, min(127, $0.pitch + dPitch)), velocity: $0.velocity) },
+                    if pitches != heardPitches {
+                        heardPitches = pitches
+                        audition.play(zip(moved, pitches).map { (pitch: $1, velocity: $0.velocity) },
                                       on: { session.auditionNoteOn($0, velocity: $1, trackID: track.id) },
                                       off: { session.auditionNoteOff($0, trackID: track.id) })
                     }

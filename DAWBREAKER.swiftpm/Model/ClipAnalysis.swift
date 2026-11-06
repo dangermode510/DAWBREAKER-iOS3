@@ -232,6 +232,8 @@ extension Session {
         edit(matchProject ? ClipAction.detectAndMatch.rawValue : ClipAction.keyDetect.rawValue) { p in
             storeDetection(&p, clipID: clipID, key: key)
             if matchProject {
+                let old = p.key
+                defer { snapRegionsToKey(&p, from: old) }
                 p.key.root = key.root
                 p.key.minor = key.minor
                 p.key.scaleID = key.scaleID
