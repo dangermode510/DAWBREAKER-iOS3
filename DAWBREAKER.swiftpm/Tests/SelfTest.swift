@@ -1691,7 +1691,7 @@ enum SelfTest {
             var right = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             _ = right.move(to: CGPoint(x: 7, y: 0), time: at(0.01))
             _ = right.move(to: CGPoint(x: 57, y: 0), time: at(0.06))
-            check(right.value > 0.5, "R KNOB: dragging right must turn the knob up")
+            check(right.value == 0.5, "R KNOB: sliding sideways never turns a knob (up / down only)")
             func circle(_ deg: Double) -> CGPoint { CGPoint(x: 50 * sin(deg * .pi / 180), y: -50 * cos(deg * .pi / 180)) }
             var turnRound = KnobTurn(value: 0.5, at: circle(0), center: .zero, mode: .circular, time: t0)
             for i in 1...18 { _ = turnRound.move(to: circle(Double(i) * 5), time: at(0.01 * Double(i))) }
@@ -1768,7 +1768,7 @@ enum SelfTest {
             var slant = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             for i in 1...12 { _ = slant.move(to: CGPoint(x: -5 * CGFloat(i), y: -4 * CGFloat(i)), time: at(0.016 * Double(i))) }
             check(slant.value > 0.5,
-                  "R KNOB: a slanted up-and-left trackpad stroke is an up turn (sideways locks only when clearly sideways)")
+                  "R KNOB: a slanted up-and-left trackpad stroke is an up turn (only up / down counts)")
             var flick = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             _ = flick.move(to: CGPoint(x: 0, y: -7), time: at(0.010))
             var flickSteps: [Double] = [], fy: CGFloat = -7, ft = 0.010

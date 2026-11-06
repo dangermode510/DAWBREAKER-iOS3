@@ -9,9 +9,9 @@ import UIKit
 // its value onto the same 270° arc (-135° … +135° from straight up) and turns with this one
 // engine, whatever it looks like:
 //
-//   • Vertical drag (Settings › Knobs › Knob Drag: VERTICAL, the default): up or right turns it
-//     up, down or left turns it down. Each turn locks to the axis it starts along (up / down or
-//     sideways), so wobble on a trackpad or mouse never reverses it. `travel` points of drag cover the whole range.
+//   • Vertical drag (Settings › Knobs › Knob Drag: VERTICAL, the default): touch or click the
+//     knob and slide up to turn it up, down to turn it down. Only up / down counts, so sideways
+//     wobble on a trackpad or mouse never moves it. `travel` points of drag cover the whole range.
 //   • Circular drag (Knob Drag: CIRCULAR): the knob follows the finger round its centre. Move
 //     further out from the knob for finer control (the same angle takes a longer path).
 //   • Fine adjust: drag slowly and the knob moves at a fifth of the rate, so a value can be
@@ -68,17 +68,10 @@ struct KnobTurn {
     /// Finger speeds (points per second) between which the rate goes from fine to full.
     static let slowSpeed = 40.0
     static let fastSpeed = 160.0
-    /// How much a horizontal move counts in vertical mode (right = up).
-    static let horizontalShare = 0.6
-    /// Vertical mode: travel (pt) after the dead zone before the turn picks its axis. From then on
-    /// only that axis counts, so sideways wobble (a trackpad or mouse never moves dead straight)
-    /// can never pull an upward drag down. Until then only up / down counts.
-    static let axisDecideAfter = 8.0
-    /// A turn locks sideways only when it is clearly sideways: this many times more across than
-    /// up / down. Anything less is an up / down turn (Tyrone, 2026-11-06, trackpad: "up and down
-    /// left and right it goes all over the place"; a slanted trackpad stroke locked sideways and
-    /// then followed the wobble).
-    static let sidewaysDominance = 1.6
+    // Vertical mode is up / down only (Tyrone, 2026-11-06: "i want to click and drag on a knob
+    // to change the values and slide up and down"; sideways used to count as well, and a slanted
+    // trackpad stroke could lock sideways: "up and down left and right it goes all over the
+    // place"). Sideways movement never turns a knob.
     /// How quickly the finger-speed reading follows the finger (seconds). Read over time, not per
     /// event, so the uneven, coalesced events of a trackpad never flick the rate between fine and
     /// full mid-turn.
@@ -111,10 +104,8 @@ struct KnobTurn {
     private var last: CGPoint
     private var lastTime: Date
     private var speed: Double
-    /// Vertical mode: where the turn began (past the dead zone) and the axis it locked to
-    /// (nil until `axisDecideAfter` of travel; up / down counts until then).
+    /// Where the turn began (past the dead zone).
     private var turnStart: CGPoint = .zero
-    private var horizontal: Bool?
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
          sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, pointer: Bool = false, time: Date = Date()) {
@@ -181,11 +172,8 @@ struct KnobTurn {
             else if pointer { g = 1 }
             else { g = KnobTurn.gain(forSpeed: speed) }
             fine = g < 0.5
-            if horizontal == nil {
-                let tx = Double(p.x - turnStart.x), ty = Double(p.y - turnStart.y)
-                if hypot(tx, ty) >= KnobTurn.axisDecideAfter { horizontal = abs(tx) > abs(ty) * KnobTurn.sidewaysDominance }
-            }
-            let step = (horizontal == true ? dx * KnobTurn.horizontalShare : -dy) / travel
+            // Up turns it up, down turns it down; sideways counts for nothing.
+            let step = -dy / travel
             value = min(max(value + step * g, 0), 1)
         }
         return value
@@ -405,7 +393,7 @@ extension View {
 // Tyrone, 2026-11-06 (mixer, Console E knobs, trackpad): "up and down left and right it goes all
 // over the place". A two-finger swipe over a knob scrolled the mixer round under the pointer
 // instead of turning the knob. Now a scroll that STARTS with the pointer on a knob turns that knob
-// (swipe up / right = up, the same as a drag), with the knob's weight and break-away, Shift for
+// (swipe up = up, down = down, the same as a drag), with the knob's weight and break-away, Shift for
 // fine, and the mixer keeps still for the whole swipe. A scroll that starts between knobs still
 // scrolls the mixer, and keeps scrolling it when it passes over knobs. Settings › Knobs ›
 // Trackpad Scroll turns this off.
@@ -456,7 +444,7 @@ enum KnobWheel {
         if hovered === t { hovered = nil }
     }
 
-    /// The vertical turn a scroll gives: a swipe's travel, read like a drag (up / right = up).
+    /// The vertical turn a scroll gives: a swipe's travel, read like a drag (up = up).
     /// Pure, checked by the self-test.
     static func turn(from value: Double, travel: Double, translations: [CGPoint], fine: Bool = false) -> Double {
         let was = KnobTurn.fineKeyDown

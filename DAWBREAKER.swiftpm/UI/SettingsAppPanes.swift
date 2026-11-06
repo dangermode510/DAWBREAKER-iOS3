@@ -564,7 +564,7 @@ struct AppViewPane: View {
                     SettingsChoice(options: MIDIValueDisplay.allCases, selected: app.midiValueDisplay, label: \.rawValue) { app.midiValueDisplay = $0; session.appSettingsChanged() }
                 }
             }
-            SettingsSection(header: "Knobs", footer: "Every knob is a virtual knob: its values sit on an arc round it. Vertical: drag up or right to turn it up. Circular: the knob follows your finger round it; move further out for finer control. Either way, drag slowly for fine adjustment and double-tap for the default. With a trackpad or mouse: click-drag turns at the full rate, hold Shift for fine, and Trackpad Scroll lets a two-finger swipe (or the mouse wheel) that starts on a knob turn it, up or right for up, while the mixer keeps still.") {
+            SettingsSection(header: "Knobs", footer: "Every knob is a virtual knob: its values sit on an arc round it. Vertical: touch or click a knob and slide up to turn it up, down to turn it down. Circular: the knob follows your finger round it; move further out for finer control. Either way, drag slowly for fine adjustment and double-tap for the default. With a trackpad or mouse: click-drag turns at the full rate, hold Shift for fine, and Trackpad Scroll lets a two-finger swipe (or the mouse wheel) that starts on a knob turn it, up for up, while the mixer keeps still.") {
                 SettingsRow(title: "Knob Drag") {
                     SettingsChoice(options: KnobTurn.Mode.allCases, selected: KnobTurn.Mode(rawValue: knobDrag) ?? .vertical, label: \.title) { knobDrag = $0.rawValue }
                 }
