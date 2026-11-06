@@ -61,7 +61,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `Engine/VectorOps.swift` | Whole-block vector maths for the mixer (vDSP on the iPad): mix, send, gain, peak, sum of squares. |
 | `Engine/StressTest.swift` | Settings › General › Stress Test: renders a made-up 100-track mix off the main thread and reports the share of one core it needed. `tools/perf/check.sh` checks the region / vector code on Linux. |
 | `UI/DisplayClock.swift` | The one display link; meter ballistics (`ChannelMeter`, `ModuleMeter`); the clock's small boxes (`position`, `state`, `engineHealth`) and their readers (`TransportReader`, `PlayStateReader`, `HealthReader`, `TimelinePlayhead`, `Watching`). |
-| `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker. Rules in `docs/DESIGN_RULES.md`. |
+| `UI/Palette.swift` | **The colour palettes** (Studio Black, Graphite, Midnight Blue): semantic roles, `PaletteStore` (saved choice), `@PaletteWatch`, `.paletteScene()`, the Settings › Appearance picker, and the Alternate theme's tones (`AltTone`: Dark / Grey / White; Classic is always dark; `ColorPalette.face` + `.pluginFace()` keep plug-in faces dark). Rules in `docs/DESIGN_RULES.md`. |
 | `UI/DAWMenu.swift` | **App-drawn menus**: the app's `Menu` (replaces SwiftUI's), `.dawContextMenu` (touch-and-hold / right-click), `MenuCheckedLabel`, `.dawMenuClip()`, the panel and its presenter per scene. |
 | `UI/Hardware.swift` | Colors (surface roles come from the palette; `Hardware.Art` is fixed for plug-in artwork) and the control family: knob, long fader, LED ladder, VU, switches, keys, Dry/Wet slider. |
 | `UI/RootView.swift` | Shell: transport bar, page switcher, bottom rail, page placeholders; hosts the Settings window. |
@@ -141,7 +141,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 ## Before you change anything
 
 - Lock the approved layout (Design/Reference/01). Do not move controls or add navigation.
-- Colours: app-owned surfaces, text and selection come from palette roles (`Hardware.surround`, `.panel`, `.popover`, `.control`, `.rail`, `.accent`, `.textPrimary`…), never literal greys. Each new view gets `@PaletteWatch() private var paletteWatch: ColorPalette`; each sheet / popover / cover / new window gets `.paletteScene()`. See `docs/DESIGN_RULES.md` › Colour palettes.
+- Colours: app-owned surfaces, text and selection come from palette roles (`Hardware.surround`, `.panel`, `.popover`, `.control`, `.rail`, `.accent`, `.textPrimary`…), never literal greys. Each new view gets `@PaletteWatch() private var paletteWatch: ColorPalette`; each sheet / popover / cover / new window gets `.paletteScene()`. See `docs/DESIGN_RULES.md` › Colour palettes. The Alternate theme can be light (Grey / White): never write `Color.white` / `Color.black` for shell ink, lines or washes; use `Hardware.ink`, `.hairline`, `.edge`, `.wash(x)`, `.shade(x)`, `.amberInk`, `.lcdInk`, `.onAccent` (identical to the old colours on the dark palettes). Ink on a saturated fill (track colour, Record red) stays white. A plug-in face is wrapped in `.pluginFace()` and reads `Hardware.Face.*`.
 - Keep DSP, UI, MIDI, presets, sequencer and routing in their own files.
 - A change to a working feature needs a self-test line or a manual check noted in
   `docs/STATUS.md`.

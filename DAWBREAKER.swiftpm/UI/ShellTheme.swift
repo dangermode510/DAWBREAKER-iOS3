@@ -75,7 +75,8 @@ struct ShellThemePicker: View {
             Text("Theme").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
             HStack(alignment: .top, spacing: 10) {
                 ForEach(ShellTheme.allCases) { t in
-                    ShellThemeCard(theme: t, selected: store.theme == t, palette: p) { store.selectTheme(t) }
+                    ShellThemeCard(theme: t, selected: store.theme == t, palette: p,
+                                   preview: ColorPalette.resolved(store.paletteID, theme: t, tone: store.altTone)) { store.selectTheme(t) }
                         .focused($focused, equals: t)
                         .paletteFocusRing(focused == t, corner: 8)
                 }
@@ -84,9 +85,88 @@ struct ShellThemePicker: View {
             Text("Changes the look of every window at once. Your project, the plug-in faces and the colour palette stay as they are.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
+            AltTonePicker()
+                .padding(.top, 6)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Theme")
+    }
+}
+
+// MARK: - Settings › Appearance › Alternate Colors
+
+/// Dark, Grey or White for the Alternate theme: three cards, each the Alternate miniature in
+/// that tone (with the selected palette's accent). Picking one also turns Alternate on.
+struct AltTonePicker: View {
+    @ObservedObject private var store = PaletteStore.shared
+    @FocusState private var focused: AltTone?
+
+    var body: some View {
+        let p = store.palette
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Alternate Colors").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
+            HStack(alignment: .top, spacing: 10) {
+                ForEach(AltTone.allCases) { t in
+                    AltToneCard(tone: t, selected: store.theme == .alternate && store.altTone == t,
+                                preview: ColorPalette.make(store.paletteID, tone: t), palette: p) {
+                        store.selectTone(t)
+                        store.selectTheme(.alternate)
+                    }
+                    .focused($focused, equals: t)
+                    .paletteFocusRing(focused == t, corner: 8)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Text(store.theme == .alternate
+                 ? "Grey and White draw the Alternate shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change."
+                 : "Picking one switches to the Alternate theme. Classic always uses the dark colours.")
+                .font(.system(size: 11)).foregroundStyle(p.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Alternate Colors")
+    }
+}
+
+private struct AltToneCard: View {
+    let tone: AltTone
+    let selected: Bool
+    /// The tone itself, drawn in the miniature.
+    let preview: ColorPalette
+    /// The palette the card is drawn in (the active one).
+    let palette: ColorPalette
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                ShellThemeMiniature(theme: .alternate, palette: preview)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(palette.divider, lineWidth: 1))
+                HStack(spacing: 6) {
+                    Text(tone.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(selected ? palette.accent : palette.textSecondary.opacity(0.6))
+                }
+                .frame(height: 24)
+            }
+            .padding(8)
+            // Fixed height (8 + 72 + 6 + 24 + 8): the outline always matches the content.
+            .frame(maxWidth: .infinity)
+            .frame(height: 118)
+            .background(RoundedRectangle(cornerRadius: 8).fill(palette.panel))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? palette.accent : palette.divider, lineWidth: selected ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Alternate \(tone.name)")
+        .accessibilityHint(tone.summary)
+        .accessibilityAddTraits(selected ? AccessibilityTraits([.isSelected, .isButton]) : AccessibilityTraits.isButton)
     }
 }
 
@@ -94,12 +174,14 @@ private struct ShellThemeCard: View {
     let theme: ShellTheme
     let selected: Bool
     let palette: ColorPalette
+    /// The colours this theme draws in (Alternate: its current tone).
+    let preview: ColorPalette
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
-                ShellThemeMiniature(theme: theme, palette: palette)
+                ShellThemeMiniature(theme: theme, palette: preview)
                     .frame(maxWidth: .infinity)
                     .frame(height: 92)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
@@ -244,6 +326,18 @@ enum ShellThemeSelfTest {
         if store.paletteID != palette { f.append("Theme: switching the theme must leave the colour palette alone") }
         store.selectTheme(before)
         if ShellTheme.current != before || ShellTheme.loadSaved() != before { f.append("Theme: selecting the old theme must restore it") }
+        // The Alternate tones: selecting one saves it and recolours only the Alternate shell.
+        let tone = store.altTone
+        let otherTone: AltTone = tone == .white ? .grey : .white
+        store.selectTheme(.alternate)
+        store.selectTone(otherTone)
+        if AltTone.loadSaved() != otherTone || !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: selecting Alternate \(otherTone.name) must save it and draw the light shell") }
+        if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Alternate \(otherTone.name)") }
+        store.selectTheme(.classic)
+        if ColorPalette.current.isLight { f.append("Theme: Classic must draw dark whatever the Alternate tone") }
+        store.selectTone(tone)
+        store.selectTheme(before)
+        if store.altTone != tone || ShellTheme.current != before { f.append("Theme: selecting the old tone must restore it") }
         // The Alternate bar's readouts.
         if ShellTopBarLCD.altPosition(beats: 16, beatsPerBar: 4) != "005.1.1" { f.append("Theme: the Alternate position must read 005.1.1 at bar 5") }
         if ShellTopBarLCD.altPosition(beats: 17.75, beatsPerBar: 4) != "005.2.4" { f.append("Theme: the Alternate position must count sixteenths (005.2.4)") }

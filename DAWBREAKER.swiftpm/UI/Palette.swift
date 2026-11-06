@@ -58,6 +58,48 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// The Alternate theme's colour family (Settings › Appearance › Alternate Colors). Dark is the
+/// selected palette as it is; Grey and White are light shells with dark text, built from the
+/// same roles so every view that reads a role follows. Classic always draws Dark. Plug-in faces
+/// never follow it: they read `ColorPalette.face` (the dark palette) wherever they use a role.
+enum AltTone: String, CaseIterable, Identifiable, Codable {
+    case dark
+    case grey
+    case white
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .dark: return "Dark"
+        case .grey: return "Grey"
+        case .white: return "White"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .dark: return "The colour palette below, dark panels, light text."
+        case .grey: return "Mid-grey panels, dark text."
+        case .white: return "White panels, dark text."
+        }
+    }
+
+    var isLight: Bool { self != .dark }
+
+    static let storageKey = "DAWBREAKER.AltTone.v1"
+
+    /// An unknown or missing ID is Dark (the look every earlier build had).
+    static func resolve(_ raw: String?) -> AltTone {
+        guard let raw, let t = AltTone(rawValue: raw) else { return .dark }
+        return t
+    }
+
+    static func loadSaved(_ defaults: UserDefaults = .standard) -> AltTone {
+        resolve(defaults.string(forKey: storageKey))
+    }
+}
+
 /// An sRGB colour as plain numbers, so roles can be mixed without UIKit round trips.
 struct PaletteRGB: Equatable {
     let r: Double, g: Double, b: Double
@@ -98,11 +140,53 @@ struct ColorPalette: Equatable {
     let controlRGB: PaletteRGB
     let wellRGB: PaletteRGB
     let accentRGB: PaletteRGB
+    /// Dark, Grey or White. Only the Alternate theme ever builds a light one.
+    var tone: AltTone = .dark
+    var textPrimaryRGB: PaletteRGB = ColorPalette.darkTextPrimaryRGB
+    var textSecondaryRGB: PaletteRGB = ColorPalette.darkTextSecondaryRGB
+    var accentInkRGB: PaletteRGB = ColorPalette.darkAccentInkRGB
 
-    // Shared by every palette.
-    static let textPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
-    static let textSecondaryRGB = PaletteRGB(hex: 0xB6BAC3)
-    static let accentInkRGB = PaletteRGB(hex: 0x0A0B0D)
+    // Text on the dark palettes.
+    static let darkTextPrimaryRGB = PaletteRGB(hex: 0xF3F4F6)
+    static let darkTextSecondaryRGB = PaletteRGB(hex: 0xB6BAC3)
+    static let darkAccentInkRGB = PaletteRGB(hex: 0x0A0B0D)
+
+    /// True for Grey and White: dark text on light surfaces.
+    var isLight: Bool { tone.isLight }
+
+    /// The palette in a tone. Dark is `make(id)`. Grey and White keep the palette's accent hue,
+    /// deepened so it reads on a light surface (white ink on it, 3:1 or better on the canvas).
+    static func make(_ id: PaletteID, tone: AltTone) -> ColorPalette {
+        switch tone {
+        case .dark:
+            return make(id)
+        case .white:
+            let accent: UInt32
+            switch id {
+            case .studioBlack: accent = 0x1665D0
+            case .graphite: accent = 0xB84A12
+            case .midnightBlue: accent = 0x0E7A68
+            }
+            return ColorPalette(id: id, canvasRGB: .init(hex: 0xEEEFF2), panelRGB: .init(hex: 0xFFFFFF), popoverRGB: .init(hex: 0xFFFFFF),
+                                controlRGB: .init(hex: 0xE2E4E9), wellRGB: .init(hex: 0xE7E9ED), accentRGB: .init(hex: accent),
+                                tone: .white, textPrimaryRGB: .init(hex: 0x16181C), textSecondaryRGB: .init(hex: 0x555B66), accentInkRGB: .init(hex: 0xFFFFFF))
+        case .grey:
+            let accent: UInt32
+            switch id {
+            case .studioBlack: accent = 0x0B4A9E
+            case .graphite: accent = 0x8A3208
+            case .midnightBlue: accent = 0x07584B
+            }
+            return ColorPalette(id: id, canvasRGB: .init(hex: 0xB4B8BF), panelRGB: .init(hex: 0xC6C9CE), popoverRGB: .init(hex: 0xD3D6DA),
+                                controlRGB: .init(hex: 0xA9ADB5), wellRGB: .init(hex: 0xA1A5AD), accentRGB: .init(hex: accent),
+                                tone: .grey, textPrimaryRGB: .init(hex: 0x0D0E11), textSecondaryRGB: .init(hex: 0x2E3238), accentInkRGB: .init(hex: 0xFFFFFF))
+        }
+    }
+
+    /// What the shell draws for a theme: Classic is always dark; Alternate uses its tone.
+    static func resolved(_ id: PaletteID, theme: ShellTheme, tone: AltTone) -> ColorPalette {
+        make(id, tone: theme == .alternate ? tone : .dark)
+    }
 
     static func make(_ id: PaletteID) -> ColorPalette {
         switch id {
@@ -121,7 +205,11 @@ struct ColorPalette: Equatable {
     static let all: [ColorPalette] = PaletteID.allCases.map { ColorPalette.make($0) }
 
     /// The palette every token reads. Written only by `PaletteStore` on the main thread.
-    static var current: ColorPalette = make(PaletteStore.loadSavedID())
+    static var current: ColorPalette = resolved(PaletteStore.loadSavedID(), theme: ShellTheme.loadSaved(), tone: AltTone.loadSaved())
+
+    /// The dark palette the plug-in faces read (500-series, Quick Sampler, the stock faces):
+    /// the same in every theme and tone, so a light shell never restyles a face.
+    static var face: ColorPalette = make(PaletteStore.loadSavedID())
 
     // MARK: Specified roles
     var canvas: Color { canvasRGB.color }
@@ -132,11 +220,14 @@ struct ColorPalette: Equatable {
     var accent: Color { accentRGB.color }
 
     // MARK: Shared text
-    var textPrimary: Color { Self.textPrimaryRGB.color }
-    var textSecondary: Color { Self.textSecondaryRGB.color }
-    var textDisabled: Color { Self.textSecondaryRGB.color.opacity(0.45) }
-    /// Near-black ink for labels on filled accent buttons.
-    var accentInk: Color { Self.accentInkRGB.color }
+    var textPrimary: Color { textPrimaryRGB.color }
+    var textSecondary: Color { textSecondaryRGB.color }
+    var textDisabled: Color { textSecondaryRGB.color.opacity(0.45) }
+    /// Ink for labels on filled accent buttons: near-black on the dark palettes, white on light.
+    var accentInk: Color { accentInkRGB.color }
+    /// The light/dark appearance system views (menus, alerts, keyboards) should use.
+    var colorScheme: ColorScheme { isLight ? .light : .dark }
+    var interfaceStyle: UIUserInterfaceStyle { isLight ? .light : .dark }
 
     // MARK: Derived roles (same recipe in every palette, so light direction never changes)
     /// A strip or row that sits a step above the panel (mixer strips, track headers).
@@ -153,16 +244,21 @@ struct ColorPalette: Equatable {
     var barTop: Color { panelRGB.mixed(with: controlRGB, 0.25).color }
     var barBottom: Color { canvasRGB.mixed(with: panelRGB, 0.4).color }
     /// Hairline between surfaces.
-    var divider: Color { Color.black.opacity(0.55) }
+    var divider: Color { Color.black.opacity(isLight ? 0.16 : 0.55) }
     /// The single restrained upper-left highlight on raised controls.
-    var highlight: Color { Color.white.opacity(0.10) }
+    var highlight: Color { Color.white.opacity(isLight ? 0.55 : 0.10) }
+    /// A faint wash over a surface (hover, a drag in progress, an inactive capsule): white on
+    /// the dark palettes, black on light ones, so it always reads as "a step off the surface".
+    func wash(_ amount: Double) -> Color { isLight ? Color.black.opacity(amount * 0.6) : Color.white.opacity(amount) }
+    /// A recessed shade over a surface (a sunken readout, a slot): black, softer on light tones.
+    func shade(_ amount: Double) -> Color { Color.black.opacity(isLight ? amount * 0.22 : amount) }
     /// Selected row / region outline fill.
     var selectionFill: Color { accent.opacity(0.22) }
     /// Keyboard focus ring: always the accent, drawn as a separate 2 pt outline.
     var focusRing: Color { accent }
     /// The scrim behind modal sheets and cards. Dark enough that bright regions behind it
     /// never compete with the labels on the card.
-    var backdrop: Color { Color.black.opacity(0.62) }
+    var backdrop: Color { Color.black.opacity(isLight ? 0.32 : 0.62) }
     /// Grid lines on the timeline and in editors (crisp, flat).
     var gridLine: Color { textPrimary.opacity(0.07) }
     var gridLineStrong: Color { textPrimary.opacity(0.16) }
@@ -181,8 +277,10 @@ final class PaletteStore: ObservableObject {
     static let shared = PaletteStore()
 
     @Published private(set) var paletteID: PaletteID
-    /// The shell's look (Settings › Appearance › Theme): Classic or Alternate (UI/ShellTheme.swift).
+    /// The shell's look (Settings › App Settings › Appearance › Theme): Classic or Alternate (UI/ShellTheme.swift).
     @Published private(set) var theme: ShellTheme
+    /// The Alternate theme's colours: Dark, Grey or White (Classic ignores it).
+    @Published private(set) var altTone: AltTone
     var palette: ColorPalette { ColorPalette.current }
 
     private var defaultsObserver: NSObjectProtocol?
@@ -191,9 +289,12 @@ final class PaletteStore: ObservableObject {
         // Locals first: every stored property is set before self is read.
         let savedID = PaletteStore.loadSavedID()
         let savedTheme = ShellTheme.loadSaved()
+        let savedTone = AltTone.loadSaved()
         paletteID = savedID
         theme = savedTheme
-        ColorPalette.current = ColorPalette.make(savedID)
+        altTone = savedTone
+        ColorPalette.current = ColorPalette.resolved(savedID, theme: savedTheme, tone: savedTone)
+        ColorPalette.face = ColorPalette.make(savedID)
         ShellTheme.current = savedTheme
         // Another window (scene) or a Settings change made elsewhere: follow it.
         defaultsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -202,6 +303,8 @@ final class PaletteStore: ObservableObject {
             if saved != self.paletteID { self.apply(saved, save: false) }
             let savedTheme = ShellTheme.loadSaved()
             if savedTheme != self.theme { self.applyTheme(savedTheme, save: false) }
+            let savedTone = AltTone.loadSaved()
+            if savedTone != self.altTone { self.applyTone(savedTone, save: false) }
         }
     }
 
@@ -213,10 +316,26 @@ final class PaletteStore: ObservableObject {
     }
 
     private func applyTheme(_ t: ShellTheme, save: Bool) {
-        // The token first, then publish, so every re-evaluated body reads the new theme.
+        // The tokens first, then publish, so every re-evaluated body reads the new theme (and
+        // the colours it draws in: Classic is always dark, Alternate follows its tone).
         ShellTheme.current = t
+        ColorPalette.current = ColorPalette.resolved(paletteID, theme: t, tone: altTone)
         if save { UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey) }
         theme = t
+        PaletteStore.applyToWindows()
+    }
+
+    /// Select the Alternate theme's colours (Dark, Grey, White). Like a palette, not an edit.
+    func selectTone(_ t: AltTone) {
+        guard t != altTone else { return }
+        applyTone(t, save: true)
+    }
+
+    private func applyTone(_ t: AltTone, save: Bool) {
+        ColorPalette.current = ColorPalette.resolved(paletteID, theme: theme, tone: t)
+        if save { UserDefaults.standard.set(t.rawValue, forKey: AltTone.storageKey) }
+        altTone = t
+        PaletteStore.applyToWindows()
     }
 
     static func loadSavedID(_ defaults: UserDefaults = .standard) -> PaletteID {
@@ -232,7 +351,8 @@ final class PaletteStore: ObservableObject {
 
     private func apply(_ id: PaletteID, save: Bool) {
         // Tokens first, then publish, so every body re-evaluated by the publish reads the new colours.
-        ColorPalette.current = ColorPalette.make(id)
+        ColorPalette.current = ColorPalette.resolved(id, theme: theme, tone: altTone)
+        ColorPalette.face = ColorPalette.make(id)
         if save { UserDefaults.standard.set(id.rawValue, forKey: PaletteStore.storageKey) }
         paletteID = id
         PaletteStore.applyToWindows()
@@ -260,7 +380,7 @@ final class PaletteStore: ObservableObject {
 
     static func style(window w: UIWindow, palette p: ColorPalette) {
         guard isAppWindow(w) else { return }
-        w.overrideUserInterfaceStyle = .dark
+        w.overrideUserInterfaceStyle = p.interfaceStyle
         w.tintColor = p.accentUIColor
     }
 }
@@ -271,7 +391,30 @@ final class PaletteStore: ObservableObject {
 struct PaletteWatch: DynamicProperty {
     @ObservedObject private var store = PaletteStore.shared
     init() {}
-    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; return ColorPalette.current }
+    var wrappedValue: ColorPalette { _ = store.paletteID; _ = store.theme; _ = store.altTone; return ColorPalette.current }
+}
+
+// MARK: - Plug-in faces keep the dark palette
+
+private struct PluginFaceKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// True inside a plug-in face (500-series modules, the stock faces, Quick Sampler, the
+    /// DESK face). The shared knobs, switches and labels then read `ColorPalette.face`, so the
+    /// Alternate Grey / White tones never restyle a face.
+    var pluginFace: Bool {
+        get { self[PluginFaceKey.self] }
+        set { self[PluginFaceKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Marks a plug-in face: everything inside draws in the dark palette (see `pluginFace`).
+    func pluginFace() -> some View { environment(\.pluginFace, true) }
+}
+
+extension ColorPalette {
+    /// The palette a shared control draws in: the face palette on a plug-in face, else `shell`.
+    static func forControl(onFace: Bool, shell: ColorPalette) -> ColorPalette { onFace ? face : shell }
 }
 
 // MARK: - Scene injection
@@ -304,11 +447,11 @@ struct PaletteScene: ViewModifier {
             .environment(\.colorPalette, p)
             .tint(p.accent)
             .accentColor(p.accent)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(p.colorScheme)
             .background {
                 if background { p.canvas.ignoresSafeArea() }
             }
-            .background(PaletteWindowBridge(paletteID: store.paletteID).frame(width: 0, height: 0).accessibilityHidden(true))
+            .background(PaletteWindowBridge(palette: p).frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
 
@@ -320,7 +463,7 @@ extension View {
 /// Reaches the UIWindow hosting this view (a new scene, a sheet's window) and styles it, so
 /// UIKit-drawn menus and alerts in a newly opened window use the palette from the first frame.
 private struct PaletteWindowBridge: UIViewRepresentable {
-    let paletteID: PaletteID
+    let palette: ColorPalette
 
     final class Probe: UIView {
         override func didMoveToWindow() {
@@ -337,7 +480,7 @@ private struct PaletteWindowBridge: UIViewRepresentable {
     }
 
     func updateUIView(_ v: Probe, context: Context) {
-        if let w = v.window { PaletteStore.style(window: w, palette: ColorPalette.make(paletteID)) }
+        if let w = v.window { PaletteStore.style(window: w, palette: palette) }
     }
 }
 
@@ -361,7 +504,7 @@ struct PaletteRaised: View {
                                                           : [palette.controlTop, palette.controlBottom],
                                           startPoint: .topLeading, endPoint: .bottomTrailing))
             }
-            shape.strokeBorder(LinearGradient(colors: [palette.highlight, Color.black.opacity(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+            shape.strokeBorder(LinearGradient(colors: [palette.highlight, palette.shade(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
         .shadow(color: .black.opacity(pressed ? 0 : 0.45), radius: 1, x: 1, y: 1.5)
     }
@@ -564,12 +707,12 @@ enum PaletteSelfTest {
         if PaletteID.resolve("graphite") != .graphite { f.append("Palette: stable IDs must round-trip") }
         for p in ColorPalette.all {
             for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB), ("well", p.wellRGB)] {
-                if PaletteRGB.contrast(ColorPalette.textPrimaryRGB, s) < 7 { f.append("Palette \(p.id.name): primary text below 7:1 on \(name)") }
+                if PaletteRGB.contrast(p.textPrimaryRGB, s) < 7 { f.append("Palette \(p.id.name): primary text below 7:1 on \(name)") }
                 // Secondary text is for surfaces, not key caps: 4.5:1 there, 3:1 on controls.
                 let minimum = name == "control" ? 3.0 : 4.5
-                if PaletteRGB.contrast(ColorPalette.textSecondaryRGB, s) < minimum { f.append("Palette \(p.id.name): secondary text below \(minimum):1 on \(name)") }
+                if PaletteRGB.contrast(p.textSecondaryRGB, s) < minimum { f.append("Palette \(p.id.name): secondary text below \(minimum):1 on \(name)") }
             }
-            if PaletteRGB.contrast(ColorPalette.accentInkRGB, p.accentRGB) < 7 { f.append("Palette \(p.id.name): accent ink below 7:1 on accent") }
+            if PaletteRGB.contrast(p.accentInkRGB, p.accentRGB) < 7 { f.append("Palette \(p.id.name): accent ink below 7:1 on accent") }
             if PaletteRGB.contrast(p.accentRGB, p.canvasRGB) < 3 { f.append("Palette \(p.id.name): accent below 3:1 on canvas (focus ring)") }
             // Surfaces stack: well < canvas < panel < popover < control.
             let order = [p.wellRGB, p.canvasRGB, p.panelRGB, p.popoverRGB, p.controlRGB].map(\.luminance)
@@ -587,6 +730,28 @@ enum PaletteSelfTest {
         overlay.windowLevel = .alert + 1
         PaletteStore.style(window: overlay, palette: mb)
         if overlay.overrideUserInterfaceStyle == .dark || overlay.backgroundColor != nil { f.append("Palette: a system overlay window was restyled") }
+        // The Alternate tones: Grey and White are light shells with dark text that passes the
+        // same contrast rules; Dark is the palette itself; Classic never draws a light tone.
+        if AltTone.resolve(nil) != .dark || AltTone.resolve("sepia") != .dark || AltTone.resolve("white") != .white { f.append("Palette: an unknown tone must fall back to Dark") }
+        for id in PaletteID.allCases {
+            if ColorPalette.make(id, tone: .dark) != ColorPalette.make(id) { f.append("Palette: the Dark tone must be the palette itself") }
+            if ColorPalette.resolved(id, theme: .classic, tone: .white).isLight { f.append("Palette: Classic must never draw a light tone") }
+            if !ColorPalette.resolved(id, theme: .alternate, tone: .grey).isLight { f.append("Palette: Alternate Grey must be light") }
+            for tone in [AltTone.grey, .white] {
+                let p = ColorPalette.make(id, tone: tone)
+                let label = "\(id.name) \(tone.name)"
+                for (name, s) in [("canvas", p.canvasRGB), ("panel", p.panelRGB), ("popover", p.popoverRGB), ("control", p.controlRGB), ("well", p.wellRGB)] {
+                    if PaletteRGB.contrast(p.textPrimaryRGB, s) < 7 { f.append("Palette \(label): primary text below 7:1 on \(name)") }
+                    if PaletteRGB.contrast(p.textSecondaryRGB, s) < 4.5 { f.append("Palette \(label): secondary text below 4.5:1 on \(name)") }
+                }
+                if PaletteRGB.contrast(p.accentInkRGB, p.accentRGB) < 4.5 { f.append("Palette \(label): accent ink below 4.5:1 on accent") }
+                if PaletteRGB.contrast(p.accentRGB, p.canvasRGB) < 3 { f.append("Palette \(label): accent below 3:1 on canvas (focus ring)") }
+                if !(p.textPrimaryRGB.luminance < p.canvasRGB.luminance) { f.append("Palette \(label): text must be darker than the canvas") }
+            }
+        }
+        if !(ColorPalette.make(.studioBlack, tone: .grey).canvasRGB.luminance < ColorPalette.make(.studioBlack, tone: .white).canvasRGB.luminance) { f.append("Palette: Grey must be darker than White") }
+        // Faces never follow the tone: `face` is always the dark palette.
+        if ColorPalette.face.isLight { f.append("Palette: plug-in faces must always read the dark palette") }
         return f
     }
 }

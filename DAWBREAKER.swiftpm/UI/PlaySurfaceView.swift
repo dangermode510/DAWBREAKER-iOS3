@@ -19,7 +19,7 @@ struct PlaySurfaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             scaleLockBar
             if midiTrackID != nil {
                 PlayKeyboard(session: session, lowestPitch: 12 * (lowestOctave + 1), octaves: octaves, velocity: velocity,
@@ -35,7 +35,7 @@ struct PlaySurfaceView: View {
             }
         }
         .background(Hardware.panel)
-        .overlay(alignment: .top) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private var header: some View {
@@ -79,7 +79,7 @@ struct PlaySurfaceView: View {
         return HStack(spacing: 10) {
             Button { session.setKey(scaleLock: !key.scaleLock) } label: {
                 Text("SCALE LOCK").font(Hardware.label(9)).kerning(1)
-                    .foregroundStyle(key.scaleLock ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                    .foregroundStyle(key.scaleLock ? Hardware.onAccent : Hardware.textPrimary)
                     .padding(.horizontal, 8).frame(height: 26)
                     .background(RoundedRectangle(cornerRadius: 4).fill(key.scaleLock ? Hardware.accent : Hardware.rail))
                     .contentShape(Rectangle())

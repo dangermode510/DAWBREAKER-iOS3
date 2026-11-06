@@ -102,8 +102,8 @@ struct NoteGrid: View {
                     let yy = y(forPitch: p)
                     let inScale = MusicScale.inScale(p, mask: mask)
                     let black = [1, 3, 6, 8, 10].contains(p % 12)
-                    var c = black ? Color.white.opacity(0.02) : Color.white.opacity(0.05)
-                    if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Color.white.opacity(0.09) }
+                    var c = black ? Hardware.wash(0.02) : Hardware.wash(0.05)
+                    if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Hardware.wash(0.09) }
                     ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: rowH - 0.5)), with: .color(c))
                 }
                 // Region bounds shaded; outside is dim.

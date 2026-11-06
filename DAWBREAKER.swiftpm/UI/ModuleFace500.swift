@@ -53,11 +53,13 @@ struct ModuleFace500: View {
         // Approved art exists for this module: the locked 1:1 faceplate, never the generic face.
         if let layout = ApprovedFaces.layout(for: typeID) {
             ApprovedFaceView(instanceID: instanceID, layout: layout, parameters: parameters, height: approvedHeight)
+                .pluginFace()
         } else if showsLevel, let d = EffectCatalog.descriptor(for: typeID) {
             // Every other audio module: its own hardware faceplate with working animation.
             GearFaceView(instanceID: instanceID, descriptor: d)
+                .pluginFace()
         } else {
-            genericBody
+            genericBody.pluginFace()
         }
     }
 
@@ -69,9 +71,9 @@ struct ModuleFace500: View {
         return VStack(spacing: 6) {
             HStack(spacing: 6) {
                 Rectangle().fill(tint).frame(width: 4, height: 14)
-                Text(categoryLabel).font(Hardware.label(7)).kerning(1).foregroundStyle(Hardware.textSecondary)
+                Text(categoryLabel).font(Hardware.label(7)).kerning(1).foregroundStyle(Hardware.Face.textSecondary)
                 Spacer()
-                Text("DANGER AUDIO").font(Hardware.label(6)).kerning(1).foregroundStyle(Hardware.textSecondary.opacity(0.7))
+                Text("DANGER AUDIO").font(Hardware.label(6)).kerning(1).foregroundStyle(Hardware.Face.textSecondary.opacity(0.7))
             }
             HStack(alignment: .top, spacing: 10) {
                 if showsLevel {
@@ -146,7 +148,7 @@ struct ModuleFace500: View {
         case .modulation: return Hardware.capGreen
         case .pitch: return Color(red: 0.85, green: 0.45, blue: 0.18)
         case .imaging: return Color(red: 0.75, green: 0.70, blue: 0.30)
-        case .utility: return Hardware.textSecondary
+        case .utility: return Hardware.Face.textSecondary
         }
     }
 }
@@ -206,17 +208,17 @@ struct PitchReadout: View {
         let cents = hz > 0 ? Int(((midi - Double(nearest)) * 100).rounded()) : 0
         let name = hz > 0 ? "\(MusicalKey.noteNames[((nearest % 12) + 12) % 12])\(nearest / 12 - 1)" : "—"
         HStack(spacing: 10) {
-            Text(name).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundStyle(hz > 0 ? Hardware.ledGreen : Hardware.textSecondary)
+            Text(name).font(.system(size: 22, weight: .black, design: .monospaced)).foregroundStyle(hz > 0 ? Hardware.ledGreen : Hardware.Face.textSecondary)
                 .frame(width: 70, alignment: .leading)
             ZStack {
                 Capsule().fill(Hardware.Art.rail).frame(height: 10)
-                Rectangle().fill(Hardware.textSecondary).frame(width: 1, height: 14)
+                Rectangle().fill(Hardware.Face.textSecondary).frame(width: 1, height: 14)
                 Circle().fill(abs(cents) <= 5 ? Hardware.ledGreen : Hardware.ledYellow).frame(width: 10, height: 10)
                     .offset(x: CGFloat(max(-50, min(50, cents))) * 1.2)
                     .opacity(hz > 0 ? 1 : 0)
             }
             .frame(width: 130)
-            Text(hz > 0 ? String(format: "%+d¢  %.1f Hz", cents, hz) : "no signal").font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+            Text(hz > 0 ? String(format: "%+d¢  %.1f Hz", cents, hz) : "no signal").font(.system(size: 9, design: .monospaced)).foregroundStyle(Hardware.Face.textSecondary)
                 .frame(width: 110, alignment: .leading)
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
@@ -241,9 +243,9 @@ struct ReelFace: View {
             HStack(spacing: 18) {
                 reel(angle: t * 120 * speed, fill: 0.72)
                 VStack(spacing: 3) {
-                    Rectangle().fill(Hardware.textSecondary).frame(width: 46, height: 2)
-                    Text(clock.transport.playing ? "ROLLING" : "STOP").font(Hardware.label(7)).kerning(1).foregroundStyle(clock.transport.playing ? Hardware.ledGreen : Hardware.textSecondary)
-                    Rectangle().fill(Hardware.textSecondary).frame(width: 46, height: 2)
+                    Rectangle().fill(Hardware.Face.textSecondary).frame(width: 46, height: 2)
+                    Text(clock.transport.playing ? "ROLLING" : "STOP").font(Hardware.label(7)).kerning(1).foregroundStyle(clock.transport.playing ? Hardware.ledGreen : Hardware.Face.textSecondary)
+                    Rectangle().fill(Hardware.Face.textSecondary).frame(width: 46, height: 2)
                 }
                 reel(angle: t * 120 * speed * 1.25, fill: 0.5)
             }
@@ -255,11 +257,11 @@ struct ReelFace: View {
             Circle().fill(Color(red: 0.32, green: 0.25, blue: 0.18)).frame(width: 54 * fill + 14, height: 54 * fill + 14)   // tape pack
             Circle().fill(Hardware.capBlack).frame(width: 54, height: 54).opacity(0.001)
             ZStack {
-                Circle().stroke(Hardware.textSecondary, lineWidth: 2).frame(width: 54, height: 54)
+                Circle().stroke(Hardware.Face.textSecondary, lineWidth: 2).frame(width: 54, height: 54)
                 ForEach(0..<3, id: \.self) { k in
-                    Capsule().fill(Hardware.textPrimary).frame(width: 6, height: 20).offset(y: -16).rotationEffect(.degrees(Double(k) * 120))
+                    Capsule().fill(Hardware.Face.textPrimary).frame(width: 6, height: 20).offset(y: -16).rotationEffect(.degrees(Double(k) * 120))
                 }
-                Circle().fill(Hardware.textPrimary).frame(width: 10, height: 10)
+                Circle().fill(Hardware.Face.textPrimary).frame(width: 10, height: 10)
             }
             .rotationEffect(.degrees(angle))
         }
@@ -284,8 +286,8 @@ struct ScopeFace: View {
                 // Graticule
                 for k in 1..<4 {
                     let y = size.height * CGFloat(k) / 4, x = size.width * CGFloat(k) / 4
-                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Hardware.textSecondary.opacity(0.25)), lineWidth: 0.5)
-                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Hardware.textSecondary.opacity(0.25)), lineWidth: 0.5)
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(Hardware.Face.textSecondary.opacity(0.25)), lineWidth: 0.5)
+                    ctx.stroke(Path { $0.move(to: CGPoint(x: x, y: 0)); $0.addLine(to: CGPoint(x: x, y: size.height)) }, with: .color(Hardware.Face.textSecondary.opacity(0.25)), lineWidth: 0.5)
                 }
                 switch mode {
                 case 1:

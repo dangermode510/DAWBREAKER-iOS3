@@ -22,7 +22,7 @@ struct TrackHeaderRow: View {
             // Inside a stack: a bracket in each stack's colour, outermost first (Logic's indent).
             ForEach(Array(stackBrackets.enumerated()), id: \.offset) { _, color in
                 Rectangle().fill(color.color).frame(width: 6)
-                    .overlay(alignment: .trailing) { Rectangle().fill(Color.black.opacity(0.35)).frame(width: 1) }
+                    .overlay(alignment: .trailing) { Rectangle().fill(Hardware.shade(0.35)).frame(width: 1) }
             }
             // Number column in the track colour.
             ZStack(alignment: .topLeading) {
@@ -131,7 +131,7 @@ struct TrackHeaderRow: View {
             }
             .foregroundStyle(Hardware.textPrimary).frame(width: 56, height: 50)
             .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.edge))
         }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
     }
 
@@ -192,7 +192,7 @@ struct TrackHeaderRow: View {
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(selected ? Hardware.control.opacity(0.55) : Hardware.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .clipped().contentShape(Rectangle())
     }
 
@@ -202,7 +202,7 @@ struct TrackHeaderRow: View {
                 .foregroundStyle(on ? Color.white : Hardware.textPrimary)
                 .frame(width: 26, height: 26)
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? color : Hardware.control))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Hardware.seam, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -334,7 +334,7 @@ struct HorizontalFader: View {
             let capW: CGFloat = 26
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.black).frame(height: 7).padding(.horizontal, capW / 2)
+                Capsule().fill(Hardware.edge).frame(height: 7).padding(.horizontal, capW / 2)
                 IvoryCap(width: capW, height: 30, horizontal: true).offset(x: (w - capW) * pos)
             }
             .contentShape(Rectangle())

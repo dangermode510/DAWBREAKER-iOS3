@@ -58,8 +58,8 @@ struct TrackLaneView: View {
     /// the regions at its edges.
     @ViewBuilder private var marqueeOverlay: some View {
         if let m = session.tracksMarquee, m.tracks.contains(track.id), m.end > m.start {
-            Rectangle().fill(Color.white.opacity(0.16))
-                .overlay(Rectangle().strokeBorder(Color.white.opacity(0.8), lineWidth: 1))
+            Rectangle().fill(Hardware.wash(0.16))
+                .overlay(Rectangle().strokeBorder(Hardware.wash(0.8), lineWidth: 1))
                 .frame(width: CGFloat((m.end - m.start) * pointsPerBeat))
                 .offset(x: CGFloat((m.start - startBeat) * pointsPerBeat))
                 .contentShape(Rectangle())
@@ -103,7 +103,7 @@ struct TrackLaneView: View {
         // Top-leading: a band wider than the lane (a Marquee or pencil preview zoomed in close)
         // grows the stack; centred, that pushed every region in the lane off its bar.
         .frame(width: width, alignment: .topLeading)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
             DragPayload.load(from: providers) { payload in
                 session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(startBeat + Double(location.x) / pointsPerBeat))

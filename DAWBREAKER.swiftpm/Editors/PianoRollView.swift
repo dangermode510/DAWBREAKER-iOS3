@@ -143,7 +143,7 @@ struct PianoRollView: View {
                     Text("No MIDI region on this track yet. Tap MIDI REGION in the Tracks Area, or arm record (R) and play.")
                         .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 480)
                     Button { session.addMidiRegion(trackID: trackID, atBeat: clock.transport.positionBeats) } label: {
-                        Text("ADD MIDI REGION AT PLAYHEAD").font(Hardware.label(10)).kerning(1).foregroundStyle(Color.black.opacity(0.85))
+                        Text("ADD MIDI REGION AT PLAYHEAD").font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.onAccent)
                             .padding(.horizontal, 14).frame(height: 30).background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
                     }.buttonStyle(.plain)
                 }
@@ -300,7 +300,7 @@ struct PianoRollView: View {
         }
         .frame(height: 46)
         .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func altHeaderRow(track: Track?, region: Region?, compact: Bool) -> some View {
@@ -487,7 +487,7 @@ struct PianoRollView: View {
         }
         .padding(.horizontal, 10).frame(height: 40)
         .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     /// The piano roll's tools, in the header like Logic's: tap one to make it the pointer (the
@@ -503,11 +503,11 @@ struct PianoRollView: View {
                         Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                         if t == .pointer { Text("Pointer").font(.system(size: 12, weight: .medium)) }
                     }
-                    .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                    .foregroundStyle(on ? Hardware.onAccent : Hardware.textPrimary)
                     .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 32)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Color.white.opacity(0.06)))
+                    .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.wash(0.06)))
                     .overlay(alignment: .topTrailing) {
-                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Color.black.opacity(0.7) : Hardware.textSecondary).padding(2) }
+                        if isCmd { Text("⌘").font(.system(size: 8, weight: .bold)).foregroundStyle(on ? Hardware.onAccent : Hardware.textSecondary).padding(2) }
                     }
                 }
                 .buttonStyle(.plain)
@@ -518,7 +518,7 @@ struct PianoRollView: View {
             stampChordMenu
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
     }
 
     /// The Stamp tool's dropdown: every chord CPTP stamps, by group, plus CPTP's chords from the
@@ -623,7 +623,7 @@ private struct RollScrollBar: View {
             let range = max(0.0001, 127 - lowest)
             let t = (127 - RollGeometry.clampedScrollRows(scrollRows, visibleRows: visibleRows)) / range   // 0 = top (highest notes)
             ZStack(alignment: .top) {
-                Capsule().fill(Color.white.opacity(0.06)).frame(width: 6)
+                Capsule().fill(Hardware.wash(0.06)).frame(width: 6)
                 Capsule().fill(Hardware.textPrimary.opacity(0.55)).frame(width: 6, height: thumbH)
                     .offset(y: travel * t)
             }

@@ -75,16 +75,16 @@ struct SettingsWindow: View {
             let h = max(420, g.size.height * 0.9)
             ZStack {
                 // The scrim: dims the workspace and closes the window when tapped outside it.
-                Color.black.opacity(0.45)
+                Color.black.opacity(ColorPalette.current.isLight ? 0.25 : 0.45)
                     .contentShape(Rectangle())
                     .onTapGesture { isPresented = false }
                     .accessibilityLabel("Close Settings")
                 VStack(spacing: 0) {
                     header
-                    Rectangle().fill(Hardware.seam).frame(height: 1)
+                    Rectangle().fill(Hardware.hairline).frame(height: 1)
                     HStack(spacing: 0) {
                         sidebar.frame(width: min(280, w * 0.3))
-                        Rectangle().fill(Hardware.seam).frame(width: 1)
+                        Rectangle().fill(Hardware.hairline).frame(width: 1)
                         detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -92,7 +92,7 @@ struct SettingsWindow: View {
                 .background(Hardware.popover)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.seam, lineWidth: 1).allowsHitTesting(false))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1).allowsHitTesting(false))
             }
             .frame(width: g.size.width, height: g.size.height)
             // Its scrim and window keep every scroll: nothing behind moves (UI/GestureShield.swift).

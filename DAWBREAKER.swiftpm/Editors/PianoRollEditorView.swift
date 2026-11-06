@@ -85,6 +85,6 @@ struct SequencerRollBar: View {
         .padding(.horizontal, 10)
         .frame(height: 36)
         .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 }

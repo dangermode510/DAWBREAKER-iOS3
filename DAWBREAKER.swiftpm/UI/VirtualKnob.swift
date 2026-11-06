@@ -59,6 +59,8 @@ enum VirtualKnobStyle {
 /// same footprint the old machined knob had, so no layout moved.
 struct VirtualKnobDial: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     let normalized: Double
     var origin: Double = 0
     var cap: Color
@@ -80,14 +82,14 @@ struct VirtualKnobDial: View {
                 let t = Double(i) / Double(max(ticks, 2) - 1)
                 let major = i == 0 || i == max(ticks, 2) - 1 || abs(t - 0.5) < 1e-6
                 Rectangle()
-                    .fill(paletteWatch.textSecondary.opacity(major ? 0.95 : 0.6))
+                    .fill(pal.textSecondary.opacity(major ? 0.95 : 0.6))
                     .frame(width: 1, height: major ? 3.5 : 2.5)
                     .offset(y: -(d / 2 + 0.5 + (major ? 1.75 : 1.25)))
                     .rotationEffect(.degrees(KnobTurn.angle(t)))
             }
             // The track: the whole range of values.
             KnobArc(from: 0, to: 1)
-                .stroke(paletteWatch.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
+                .stroke(pal.well, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: d - ring, height: d - ring)
             // The value, filled along the ring from its origin.
             KnobArc(from: origin, to: normalized)
@@ -95,17 +97,17 @@ struct VirtualKnobDial: View {
                 .frame(width: d - ring, height: d - ring)
             // A dot at the origin of a centred knob, so "centre" reads at a glance.
             if origin > 0 {
-                Circle().fill(paletteWatch.textSecondary)
+                Circle().fill(pal.textSecondary)
                     .frame(width: max(2, ring * 0.55), height: max(2, ring * 0.55))
                     .offset(y: -(d - ring) / 2)
                     .rotationEffect(.degrees(KnobTurn.angle(origin)))
             }
             // Cap (flat) with its pointer.
             Circle().fill(cap)
-                .overlay(Circle().strokeBorder(turning ? fill : paletteWatch.divider, lineWidth: 1))
+                .overlay(Circle().strokeBorder(turning ? fill : pal.divider, lineWidth: 1))
                 .frame(width: capD, height: capD)
             Capsule()
-                .fill(capLight ? Color.black.opacity(0.85) : paletteWatch.textPrimary)
+                .fill(capLight ? Color.black.opacity(0.85) : pal.textPrimary)
                 .frame(width: max(2, d * 0.07), height: capD * 0.38)
                 .offset(y: -capD * 0.25)
                 .rotationEffect(.degrees(KnobTurn.angle(normalized)))
@@ -119,6 +121,8 @@ struct VirtualKnobDial: View {
 /// (`HardwareKnob`, `ColorKnob`) map a parameter's own units onto it.
 struct VirtualKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     let normalized: Double
     let onChange: (Double) -> Void
     var label: String? = nil
@@ -174,7 +178,7 @@ struct VirtualKnob: View {
 
             if let label {
                 EngravedLabel(text: turning ? valueText : label,
-                              size: 8, color: turning ? Hardware.amber : Hardware.textPrimary)
+                              size: 8, color: turning ? Hardware.amber : pal.textPrimary)
                     .frame(height: 10)
                 // The value under the name (Settings › Knobs › Show Knob Values: Always).
                 if !turning { KnobValueTag(text: valueText, active: false, fontSize: 8) }

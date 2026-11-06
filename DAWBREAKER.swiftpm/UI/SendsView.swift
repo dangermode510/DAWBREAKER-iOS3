@@ -31,7 +31,7 @@ struct SendsView: View {
                 HardwareKey(title: "+ NEW AUX", height: 28, tint: Hardware.capBlue) { session.addSendBus() }
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             GeometryReader { g in
                 ScrollView(.horizontal, showsIndicators: false) {
                     // Cards shrink to the strip's height so every knob, key and slider shows.
@@ -93,11 +93,11 @@ struct SendsView: View {
             } else {
                 Text("Select a track to set its send").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).frame(height: 90)
             }
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             // The aux return itself: its level, mute, and its own eight-slot rack.
             HStack(spacing: 6) {
                 EngravedLabel(text: "RETURN", size: 7, color: Hardware.textSecondary)
-                Text(String(format: "%.1f dB", busLive.faderDecibels)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.amber)
+                Text(String(format: "%.1f dB", busLive.faderDecibels)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Hardware.amberInk)
             }
             Slider(value: Binding(get: { LongFader.position(forDecibels: busLive.faderDecibels) },
                                   set: { session.setFader(bus.id, decibels: LongFader.decibels(forPosition: $0)) }),
@@ -127,7 +127,7 @@ struct SendsView: View {
         .padding(10)
         .frame(width: 172)
         .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Hardware.panelLight, Hardware.panel], startPoint: .top, endPoint: .bottom)))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black.opacity(0.6)))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.shade(0.6)))
     }
 
     static let sendSpec = ParameterSpec(id: "send.level", label: "SEND", minimum: 0, maximum: 1, defaultValue: 0, unit: .percent)

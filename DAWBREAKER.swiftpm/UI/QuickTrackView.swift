@@ -90,14 +90,14 @@ private struct QuickTrackHeader: View {
                     }
                 }
                 .padding(2)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.35)))
+                .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.shade(0.35)))
             }
             Spacer()
             HStack(spacing: 10) {
                 // Pencil: edit mode (✕ on every card to remove it).
                 Button { withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() } } label: {
                     Image(systemName: "pencil").font(.system(size: 15))
-                        .foregroundStyle(editing ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                        .foregroundStyle(editing ? Hardware.onAccent : Hardware.textPrimary)
                         .frame(width: 36, height: 28)
                         .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.accent : Hardware.panelLight))
                 }.buttonStyle(.plain)
@@ -136,8 +136,8 @@ private struct QuickTrackHeader: View {
         .padding(.horizontal, 12)
         .frame(height: 52)
         .background(Hardware.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
         .offset(y: max(0, pull) * 0.35)
         .contentShape(Rectangle())
         // Slide the header down to hide Quick Track (it slides away behind the windows below).
@@ -240,7 +240,7 @@ private struct QuickChainRow: View {
 
 private struct QuickDivider: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    var body: some View { Rectangle().fill(Hardware.seam).frame(width: 1, height: 96) }
+    var body: some View { Rectangle().fill(Hardware.hairline).frame(width: 1, height: 96) }
 }
 
 // MARK: Add tile (+) and its plug-in menu

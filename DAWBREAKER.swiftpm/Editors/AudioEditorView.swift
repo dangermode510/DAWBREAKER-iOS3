@@ -105,7 +105,7 @@ struct AudioEditorView: View {
             moreMenu
             Button { session.toggleMaximize(.editor) } label: {
                 VStack(spacing: 3) { Capsule().frame(width: 20, height: 2); Capsule().frame(width: 20, height: 2) }
-                    .foregroundStyle(session.fullScreenDock == .editor ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                    .foregroundStyle(session.fullScreenDock == .editor ? Hardware.onAccent : Hardware.textPrimary)
                     .frame(width: 40, height: 30)
                     .background(RoundedRectangle(cornerRadius: 6).fill(session.fullScreenDock == .editor ? Hardware.accent : Hardware.rail))
             }
@@ -136,7 +136,7 @@ struct AudioEditorView: View {
                 Image(systemName: t.symbol).font(.system(size: 14, weight: .semibold))
                 if on { Text(t.rawValue).font(.system(size: 14, weight: .medium)) }
             }
-            .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
+            .foregroundStyle(on ? Hardware.onAccent : Hardware.textPrimary)
             .padding(.horizontal, on ? 12 : 0)
             .frame(minWidth: 40).frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Color.clear))
@@ -153,7 +153,7 @@ struct AudioEditorView: View {
                     Image(systemName: "rectangle.dashed").font(.system(size: 14, weight: .semibold))
                     Text("Select").font(.system(size: 14, weight: .medium))
                 }
-                .foregroundStyle(Color.black.opacity(0.85)).padding(.horizontal, 12).frame(height: 30)
+                .foregroundStyle(Hardware.onAccent).padding(.horizontal, 12).frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.accent))
             }
             .buttonStyle(.plain)
@@ -592,7 +592,7 @@ private struct AELane: View {
     @ViewBuilder private var overlays: some View {
         // Time range (Select mode).
         if let r = model.range {
-            Rectangle().fill(Color.white.opacity(0.16))
+            Rectangle().fill(Hardware.wash(0.16))
                 .overlay(Rectangle().strokeBorder(Hardware.textPrimary.opacity(0.8), lineWidth: 1))
                 .frame(width: max(1, x(r.upperBound) - x(r.lowerBound)), height: height)
                 .offset(x: x(r.lowerBound))
@@ -1005,8 +1005,8 @@ private struct AEPlayhead: View {
         let x = CGFloat((clock.transport.positionBeats - model.scrollBeats) * model.pointsPerBeat)
         ZStack(alignment: .topLeading) {
             if x >= -6 {
-                Rectangle().fill(Color.white.opacity(0.9)).frame(width: 1, height: height).offset(x: x)
-                Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10)).foregroundStyle(Color.white.opacity(0.9))
+                Rectangle().fill(Hardware.wash(0.9)).frame(width: 1, height: height).offset(x: x)
+                Image(systemName: "arrowtriangle.down.fill").font(.system(size: 10)).foregroundStyle(Hardware.ink.opacity(0.9))
                     .offset(x: x - 5, y: AudioEditorView.rulerHeight - 11)
             }
         }

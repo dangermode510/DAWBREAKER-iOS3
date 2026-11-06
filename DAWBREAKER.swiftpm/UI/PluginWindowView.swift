@@ -59,6 +59,7 @@ struct PluginWindowView: View {
             .background(Hardware.panel)   // the window frame follows the palette; the face inside does not
             if let stock {
                 stock.makeFace()
+                    .pluginFace()
                     .background(Color.black)
             } else if let module {
                 GeometryReader { g in
@@ -82,7 +83,7 @@ struct PluginWindowView: View {
             } else {
                 VStack(spacing: 8) {
                     Spacer()
-                    Text(unit?.state.label ?? "NOT LOADED").font(Hardware.label(12)).foregroundStyle(Hardware.amber)
+                    Text(unit?.state.label ?? "NOT LOADED").font(Hardware.label(12)).foregroundStyle(Hardware.amberInk)
                     Text("The plug-in's window opens once it reports READY.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                     Spacer()
                 }

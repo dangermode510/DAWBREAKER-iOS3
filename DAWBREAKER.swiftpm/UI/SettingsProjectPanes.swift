@@ -187,7 +187,7 @@ struct ClockDestinationsTable: View {
                         SettingsSwitch(isOn: Binding(get: { d.pdc }, set: { v in set(name) { $0.pdc = v } })).frame(width: 64)
                     }
                     .padding(.horizontal, 14).frame(minHeight: 46)
-                    if i < rows.count - 1 { Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+                    if i < rows.count - 1 { Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
                 }
             }
         }
@@ -247,7 +247,7 @@ struct ProjectMetronomePane: View {
             }
             .padding(.horizontal, 14).frame(minHeight: 46)
             .opacity(e.on ? 1 : 0.6)
-            if !last { Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+            if !last { Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
         }
     }
 
@@ -259,7 +259,7 @@ struct ProjectMetronomePane: View {
                 Text("\(value)").font(Hardware.readout(13)).foregroundStyle(Hardware.textPrimary).frame(width: 40, alignment: .trailing)
             }
             .padding(.horizontal, 14).frame(minHeight: 50)
-            Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14)
+            Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14)
         }
     }
 }

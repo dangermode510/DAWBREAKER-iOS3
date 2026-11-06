@@ -80,7 +80,7 @@ struct DockScopeView: View {
         let sampleRate = session.engine.sampleRate
         let rail = Hardware.rail
         let line = Hardware.accent
-        let edge = Color.black.opacity(0.6)
+        let edge = Hardware.shade(0.6)
         let under = sources.first { beat >= $0.region.startBeats && beat < $0.region.endBeats }?.region
         let label = (session.selectedRegionID != nil ? sources.first?.region.name : under?.name) ?? (sources.isEmpty ? "NO CLIP" : "")
 

@@ -28,8 +28,56 @@ enum Hardware {
     static var textDisabled: Color { ColorPalette.current.textDisabled }
     static var selection: Color { ColorPalette.current.selectionFill }
     static var backdrop: Color { ColorPalette.current.backdrop }
+    /// The hairline between the faces' own parts. Fixed: plug-in faces use it.
     static let seam = Color.black.opacity(0.55)
     static let bevel = Color.white.opacity(0.07)
+    /// The shell's hairline between surfaces: `seam` on the dark palettes, a soft grey line on
+    /// the Alternate theme's Grey and White tones.
+    static var hairline: Color { ColorPalette.current.divider }
+    /// Bright label ink on a shell surface: white on the dark palettes, the primary text colour
+    /// on the Alternate Grey / White tones. (Ink on a saturated fill stays `Color.white`.)
+    static var ink: Color { ColorPalette.current.isLight ? ColorPalette.current.textPrimary : .white }
+    /// A faint wash over a shell surface (see `ColorPalette.wash`).
+    static func wash(_ amount: Double) -> Color { ColorPalette.current.wash(amount) }
+    /// A recessed shade over a shell surface (see `ColorPalette.shade`).
+    static func shade(_ amount: Double) -> Color { ColorPalette.current.shade(amount) }
+    /// Warm cream label ink on the dark palettes; the primary text colour on the light tones.
+    static var creamInk: Color { ColorPalette.current.isLight ? ColorPalette.current.textPrimary : Analog.cream }
+    /// Amber label ink: the meter amber on the dark palettes; a deep amber that reads on the
+    /// light tones (Grey darker still).
+    static var amberInk: Color {
+        switch ColorPalette.current.tone {
+        case .dark: return amber
+        case .white: return Color(red: 0.60, green: 0.36, blue: 0.0)
+        case .grey: return Color(red: 0.37, green: 0.21, blue: 0.0)
+        }
+    }
+    /// LCD readout ink (tempo, position): cyan on the dark palettes; the accent on light tones.
+    static var lcdInk: Color { ColorPalette.current.isLight ? ColorPalette.current.accent : Analog.lcdCyan }
+    /// Ink on a filled accent key: the old near-black on the dark palettes, the light tones'
+    /// white accent ink (their accents are deep).
+    static var onAccent: Color { ColorPalette.current.isLight ? ColorPalette.current.accentInk : Color.black.opacity(0.85) }
+    /// A solid black edge on the dark palettes; a soft grey line on the light tones.
+    static var edge: Color { ColorPalette.current.isLight ? Color.black.opacity(0.2) : Color.black }
+
+    /// The palette roles as the plug-in faces read them (500-series modules, Quick Sampler):
+    /// always the dark palette, so the Alternate Grey / White tones never restyle a face.
+    enum Face {
+        static var panel: Color { ColorPalette.face.panel }
+        static var strip: Color { ColorPalette.face.panelRaised }
+        static var glass: Color { ColorPalette.face.well }
+        static var well: Color { ColorPalette.face.well }
+        static var control: Color { ColorPalette.face.control }
+        static var accent: Color { ColorPalette.face.accent }
+        static var accentInk: Color { ColorPalette.face.accentInk }
+        static var textPrimary: Color { ColorPalette.face.textPrimary }
+        static var textSecondary: Color { ColorPalette.face.textSecondary }
+        static var textDisabled: Color { ColorPalette.face.textDisabled }
+        static var divider: Color { ColorPalette.face.divider }
+        static var surround: Color { ColorPalette.face.canvas }
+        static var popover: Color { ColorPalette.face.popover }
+        static var selection: Color { ColorPalette.face.selectionFill }
+    }
 
     /// Fixed surfaces for approved plug-in and tape-machine artwork: these never follow the
     /// palette, so a face looks the same in every palette (the window around it does follow).
@@ -70,13 +118,16 @@ enum Hardware {
 /// Engraved cream caption.
 struct EngravedLabel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     let text: String
     var size: CGFloat = 9
-    var color: Color = Hardware.textPrimary
+    /// nil: the primary text colour (the face palette's on a plug-in face).
+    var color: Color? = nil
     var body: some View {
         Text(text)
             .font(Hardware.label(size))
-            .foregroundStyle(color)
+            .foregroundStyle(color ?? pal.textPrimary)
             .kerning(0.8)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -86,12 +137,13 @@ struct EngravedLabel: View {
 /// A flat panel in the palette: one fill and a 1 pt divider edge. No bevel, gradient or shadow.
 struct PanelBackground: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
     var fill: Color = Hardware.panel
     var corner: CGFloat = 3
     var body: some View {
         RoundedRectangle(cornerRadius: corner, style: .continuous)
             .fill(fill)
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(ColorPalette.forControl(onFace: onFace, shell: paletteWatch).divider, lineWidth: 1))
     }
 }
 
@@ -103,6 +155,8 @@ struct PanelBackground: View {
 /// cap also colours the value arc (a dark one uses the palette's accent).
 struct HardwareKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     @Binding var value: Double          // raw value in the parameter's units
     let spec: ParameterSpec
     var cap: Color = Hardware.capBlack
@@ -118,8 +172,8 @@ struct HardwareKnob: View {
                     label: showLabel ? spec.label : nil,
                     valueText: spec.formatted(value),
                     name: spec.label,
-                    cap: VirtualKnobStyle.luminance(cap) < 0.2 ? paletteWatch.control : cap,
-                    fill: VirtualKnobStyle.luminance(cap) < 0.2 ? paletteWatch.accent : cap,
+                    cap: VirtualKnobStyle.luminance(cap) < 0.2 ? pal.control : cap,
+                    fill: VirtualKnobStyle.luminance(cap) < 0.2 ? pal.accent : cap,
                     diameter: diameter,
                     origin: VirtualKnobStyle.origin(minimum: spec.minimum, maximum: spec.maximum, defaultNormalized: dn),
                     ticks: VirtualKnobStyle.tickCount(steps: spec.unit == .steps ? spec.stepNames.count : nil),
@@ -133,6 +187,8 @@ struct HardwareKnob: View {
 /// pointer, its look unchanged. It turns like every other knob (`KnobTurn`).
 struct MachinedKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     @Binding var value: Double          // raw value in the parameter's units
     let spec: ParameterSpec
     var cap: Color = Hardware.capBlack
@@ -151,11 +207,11 @@ struct MachinedKnob: View {
             ZStack {
                 // Skirt with tick marks (static).
                 Circle()
-                    .fill(Hardware.rail)
+                    .fill(pal.well)
                     .frame(width: diameter + 8, height: diameter + 8)
                 ForEach(0..<11, id: \.self) { i in
                     Rectangle()
-                        .fill(Hardware.textSecondary.opacity(0.7))
+                        .fill(pal.textSecondary.opacity(0.7))
                         .frame(width: 1, height: i % 5 == 0 ? 4 : 2.5)
                         .offset(y: -(diameter / 2 + 2))
                         .rotationEffect(.degrees(-135 + Double(i) * 27))
@@ -196,7 +252,7 @@ struct MachinedKnob: View {
 
             if showLabel {
                 EngravedLabel(text: editing ? spec.formatted(value) : spec.label,
-                              size: 8, color: editing ? Hardware.amber : Hardware.textPrimary)
+                              size: 8, color: editing ? Hardware.amber : pal.textPrimary)
                     .frame(height: 10)
                 // The value under the name (Settings › Knobs › Show Knob Values: Always).
                 if !editing { KnobValueTag(text: spec.formatted(value), active: false, fontSize: 8) }
@@ -266,7 +322,7 @@ struct LongFader: View {
                                        startPoint: .topLeading, endPoint: .bottomTrailing)
                     )
                     .overlay(Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4))
-                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Hardware.shade(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                     .frame(width: 26, height: capH)
                     .shadow(color: .black.opacity(0.6), radius: 2, x: 1, y: 2)
                     .offset(y: travel * (1 - pos))
@@ -455,6 +511,8 @@ struct VUMeterView: View {
 /// Square console switch: lit color when on, dark when off.
 struct SquareSwitch: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.pluginFace) private var onFace
+    private var pal: ColorPalette { ColorPalette.forControl(onFace: onFace, shell: paletteWatch) }
     let title: String
     let isOn: Bool
     let onColor: Color
@@ -466,11 +524,11 @@ struct SquareSwitch: View {
         Button(action: action) {
             Text(title)
                 .font(Hardware.label(9))
-                .foregroundStyle(isOn ? Color.black.opacity(0.85) : Hardware.textPrimary.opacity(0.8))
+                .foregroundStyle(isOn ? Color.black.opacity(0.85) : pal.textPrimary.opacity(0.8))
                 .frame(width: width, height: height)
                 .background(
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(isOn ? onColor : Hardware.control)
+                        .fill(isOn ? onColor : pal.control)
                         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                 )
         }
@@ -524,7 +582,7 @@ struct HardwareKeyLabel: View {
         .background(
             RoundedRectangle(cornerRadius: 3)
                 .fill(highlighted ? tint : Hardware.panelLight)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6), lineWidth: 1))
         )
     }
 }

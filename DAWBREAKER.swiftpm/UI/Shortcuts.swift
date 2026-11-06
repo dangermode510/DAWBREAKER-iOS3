@@ -197,7 +197,7 @@ struct ShortcutListView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Shortcut.Group.allCases, id: \.self) { group in
-                EngravedLabel(text: group.rawValue, size: 9, color: Hardware.amber).padding(.top, 6)
+                EngravedLabel(text: group.rawValue, size: 9, color: Hardware.amberInk).padding(.top, 6)
                 ForEach(ShortcutTable.all.filter { $0.group == group }) { s in
                     HStack {
                         Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.textPrimary).frame(width: 100, alignment: .leading)

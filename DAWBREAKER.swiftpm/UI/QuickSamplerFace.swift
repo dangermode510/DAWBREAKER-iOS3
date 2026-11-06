@@ -44,7 +44,8 @@ struct QuickSamplerFace: View {
             }
             .padding(12)
         }
-        .background(Hardware.panel)
+        .background(Hardware.Face.panel)
+        .pluginFace()                        // dark in every Alternate tone
         .environmentObject(sampler)          // every knob turn is one undo step (QSKnob)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { sampler.importAndLoad(url) }
@@ -99,8 +100,8 @@ private struct QSKnob: View {
                     label: label.uppercased(),
                     valueText: format(value),
                     name: label,
-                    cap: Hardware.control,
-                    fill: Hardware.accent,
+                    cap: Hardware.Face.control,
+                    fill: Hardware.Face.accent,
                     diameter: diameter,
                     origin: bipolar ? 0.5 : 0,
                     ticks: VirtualKnobStyle.tickCount(steps: steps),
@@ -122,11 +123,11 @@ private struct QSKey: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(on ? Hardware.accentInk : Hardware.textPrimary)
+                .foregroundStyle(on ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
                 .lineLimit(1)
                 .padding(.horizontal, 8)
                 .frame(minWidth: width ?? 0, minHeight: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.control))
+                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.Face.accent : Hardware.Face.control))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -145,17 +146,17 @@ private struct QSMenuKey<Items: View>: View {
     var body: some View {
         VStack(spacing: 3) {
             if !caption.isEmpty {
-                Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
+                Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
             }
             Menu {
                 items()
             } label: {
                 HStack(spacing: 4) {
-                    Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.accent).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                    Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.Face.accent).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
                 }
                 .frame(width: width, height: 28)
-                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.control))
+                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
                 .contentShape(Rectangle())
             }
         }
@@ -172,21 +173,21 @@ private struct QSStepper: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
+            Text(caption.uppercased()).font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
             HStack(spacing: 0) {
                 step("minus", minus)
-                Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.accent)
+                Text(value).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.Face.accent)
                     .lineLimit(1).frame(minWidth: 52)
                 step("plus", plus)
             }
             .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.control))
+            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
         }
     }
 
     private func step(_ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary)
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -207,16 +208,16 @@ private struct QSPanel<Content: View>: View {
                 if let power, let onPower {
                     Button(action: onPower) {
                         Image(systemName: "power").font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(power ? Hardware.accentInk : Hardware.textSecondary)
+                            .foregroundStyle(power ? Hardware.Face.accentInk : Hardware.Face.textSecondary)
                             .frame(width: 24, height: 24)
-                            .background(Circle().fill(power ? Hardware.accent : Hardware.control))
+                            .background(Circle().fill(power ? Hardware.Face.accent : Hardware.Face.control))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(title) \(power ? "on" : "off")")
                 }
                 Text(title).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(power == false ? Hardware.textSecondary : Hardware.textPrimary)
+                    .foregroundStyle(power == false ? Hardware.Face.textSecondary : Hardware.Face.textPrimary)
                 Spacer(minLength: 0)
             }
             content()
@@ -224,7 +225,7 @@ private struct QSPanel<Content: View>: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.strip))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
     }
 }
 
@@ -246,9 +247,9 @@ private struct QSEnvelopeShape: View {
             p.addLine(to: CGPoint(x: ax + dx, y: sy))
             p.addLine(to: CGPoint(x: ax + dx + sx, y: sy))
             p.addLine(to: CGPoint(x: min(w, ax + dx + sx + rx), y: h))
-            ctx.stroke(p, with: .color(Hardware.accent), lineWidth: 1.5)
+            ctx.stroke(p, with: .color(Hardware.Face.accent), lineWidth: 1.5)
         }
-        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Face.glass))
         .allowsHitTesting(false)
     }
 }
@@ -267,16 +268,16 @@ private struct QSHeader: View {
                 ForEach(QSMode.allCases, id: \.rawValue) { m in
                     Button { sampler.update("Mode", { $0.mode.title }) { $0.mode = m } } label: {
                         Text(m.title).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(p.mode == m ? Hardware.accentInk : Hardware.textPrimary)
+                            .foregroundStyle(p.mode == m ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
                             .padding(.horizontal, 10).frame(height: 30)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(p.mode == m ? Hardware.accent : Color.clear))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(p.mode == m ? Hardware.Face.accent : Color.clear))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.Face.control))
             Spacer(minLength: 8)
             Menu {
                 Button("Load Sample…") { showImporter = true }
@@ -288,8 +289,8 @@ private struct QSHeader: View {
             } label: {
                 HStack(spacing: 6) {
                     Text(p.sampleFile == nil ? "Drop or load a sample" : p.sampleName)
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.accent).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.Face.accent).lineLimit(1)
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
                 }
                 .frame(maxWidth: 320, minHeight: 30)
                 .contentShape(Rectangle())
@@ -321,16 +322,16 @@ private struct QSWaveform: View {
         GeometryReader { geo in
             let size = geo.size
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 8).fill(Hardware.glass)
+                RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
                     QSPeaks(sample: sample).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging).allowsHitTesting(false)
                     QSPlayhead(sampler: sampler).allowsHitTesting(false)
                 } else {
                     VStack(spacing: 6) {
-                        Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.textSecondary)
+                        Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.Face.textSecondary)
                         Text(sampler.patch.mode == .recorder ? "Press Record to sample the input" : "Drag a sound here from the Library, or Load Sample…")
-                            .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+                            .font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .allowsHitTesting(false)
@@ -343,7 +344,7 @@ private struct QSWaveform: View {
                         .allowsHitTesting(false)
                 }
             }
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropTargeted ? Hardware.accent : Color.clear, lineWidth: 2).allowsHitTesting(false))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropTargeted ? Hardware.Face.accent : Color.clear, lineWidth: 2).allowsHitTesting(false))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2)
                 .onChanged { g in drag(g, size: size) }
@@ -472,8 +473,8 @@ private struct QSPeaks: View {
                 let h = CGFloat(min(m, 1)) * (mid - 6)
                 path.addRect(CGRect(x: CGFloat(c), y: mid - h, width: 1, height: max(h * 2, 0.5)))
             }
-            ctx.fill(path, with: .color(Hardware.accent.opacity(0.85)))
-            ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 0.5)), with: .color(Hardware.textSecondary.opacity(0.4)))
+            ctx.fill(path, with: .color(Hardware.Face.accent.opacity(0.85)))
+            ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 0.5)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
         }
     }
 }
@@ -508,26 +509,26 @@ private struct QSMarkersLayer: View {
             var ramp = Path()
             ramp.move(to: CGPoint(x: sx, y: h)); ramp.addLine(to: CGPoint(x: fi, y: 0))
             ramp.move(to: CGPoint(x: fo, y: 0)); ramp.addLine(to: CGPoint(x: ex, y: h))
-            ctx.stroke(ramp, with: .color(Hardware.textPrimary.opacity(0.7)), lineWidth: 1)
+            ctx.stroke(ramp, with: .color(Hardware.Face.textPrimary.opacity(0.7)), lineWidth: 1)
             for (x, lit) in [(fi, dragging == .fadeIn), (fo, dragging == .fadeOut)] {
-                ctx.fill(Path(CGRect(x: x - 7, y: 0, width: 14, height: 14)), with: .color(lit ? Hardware.accent : Hardware.textPrimary.opacity(0.85)))
+                ctx.fill(Path(CGRect(x: x - 7, y: 0, width: 14, height: 14)), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary.opacity(0.85)))
             }
             // Slices.
             if p.mode == .slice {
                 let starts = p.sliceStarts
                 for (i, s) in starts.enumerated() {
                     let x = CGFloat(s) * w
-                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.textPrimary.opacity(0.85)))
-                    ctx.draw(Text("\(i + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
+                    ctx.draw(Text("\(i + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
                              at: CGPoint(x: x + 8, y: 22))
                 }
             }
             // Start / end markers with their handles.
             for (x, lit, label) in [(sx, dragging == .start, "S"), (ex, dragging == .end, "E")] {
-                ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(lit ? Hardware.accent : Hardware.textPrimary))
+                ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary))
                 let tab = CGRect(x: label == "S" ? x : x - 18, y: h / 2 - 12, width: 18, height: 24)
-                ctx.fill(Path(roundedRect: tab, cornerRadius: 3), with: .color(lit ? Hardware.accent : Hardware.textPrimary))
-                ctx.draw(Text(label).font(.system(size: 10, weight: .heavy)).foregroundColor(Hardware.glass), at: CGPoint(x: tab.midX, y: tab.midY))
+                ctx.fill(Path(roundedRect: tab, cornerRadius: 3), with: .color(lit ? Hardware.Face.accent : Hardware.Face.textPrimary))
+                ctx.draw(Text(label).font(.system(size: 10, weight: .heavy)).foregroundColor(Hardware.Face.glass), at: CGPoint(x: tab.midX, y: tab.midY))
             }
         }
     }
@@ -573,7 +574,7 @@ private struct QSRegionRow: View {
                            format: QSFormat.cents) { v in sampler.update("Root Tune", { QSFormat.cents($0.rootCents) }) { $0.rootCents = v } }
                 }
                 VStack(spacing: 3) {
-                    Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
+                    Text("PLAYBACK").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
                     HStack(spacing: 2) {
                         QSKey(title: "Forward", on: !p.reverse) { sampler.update("Playback", { $0.reverse ? "Reverse" : "Forward" }) { $0.reverse = false } }
                         QSKey(title: "Reverse", on: p.reverse) { sampler.update("Playback", { $0.reverse ? "Reverse" : "Forward" }) { $0.reverse = true } }
@@ -654,7 +655,7 @@ private struct QSRegionRow: View {
             }
             .foregroundStyle(sampler.recording ? Color.white : Hardware.ledRed)
             .padding(.horizontal, 12).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6).fill(sampler.recording ? Hardware.ledRed : Hardware.control))
+            .background(RoundedRectangle(cornerRadius: 6).fill(sampler.recording ? Hardware.ledRed : Hardware.Face.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -662,11 +663,11 @@ private struct QSRegionRow: View {
         QSKnob(label: "Threshold", value: sampler.recordThreshold, range: -60...0, defaultValue: -40, diameter: 28,
                format: QSFormat.db) { v in sampler.recordThreshold = v }
         VStack(spacing: 3) {
-            Text("INPUT").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
+            Text("INPUT").font(.system(size: 8, weight: .bold)).kerning(0.8).foregroundStyle(Hardware.Face.textSecondary)
             GeometryReader { g in
                 let level = CGFloat(min(max((Gain.decibels(fromLinear: Double(sampler.inputLevel)) + 60) / 60, 0), 1))
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Hardware.glass)
+                    Capsule().fill(Hardware.Face.glass)
                     Capsule().fill(level > 0.95 ? Hardware.ledRed : Hardware.ledGreen).frame(width: g.size.width * level)
                 }
             }
@@ -689,16 +690,16 @@ private struct QSModulationPanel: View {
                 ForEach(Array(["LFO 1", "LFO 2", "Mod Matrix"].enumerated()), id: \.offset) { i, title in
                     Button { tab = i } label: {
                         Text(title).font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(tab == i ? Hardware.accentInk : Hardware.textPrimary)
+                            .foregroundStyle(tab == i ? Hardware.Face.accentInk : Hardware.Face.textPrimary)
                             .padding(.horizontal, 12).frame(height: 28)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.accent : Color.clear))
+                            .background(RoundedRectangle(cornerRadius: 5).fill(tab == i ? Hardware.Face.accent : Color.clear))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.control))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.Face.control))
             if tab == 2 {
                 QSModMatrix(sampler: sampler)
             } else {
@@ -707,7 +708,7 @@ private struct QSModulationPanel: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.strip))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.strip))
     }
 }
 
@@ -791,7 +792,7 @@ private struct QSModMatrix: View {
             ForEach(0..<QSPatch.modSlots, id: \.self) { i in
                 let m = sampler.patch.mods[i]
                 HStack(alignment: .bottom, spacing: 10) {
-                    Text("\(i + 1)").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    Text("\(i + 1)").font(.system(size: 11, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.Face.textSecondary)
                         .frame(width: 14).padding(.bottom, 8)
                     QSMenuKey(caption: i == 0 ? "Source" : "", value: m.source.title, width: 96) {
                         ForEach(QSModSource.allCases, id: \.rawValue) { s in
@@ -974,8 +975,8 @@ private struct QSKeyMap: View {
     var body: some View {
         let p = sampler.patch
         HStack(spacing: 8) {
-            Image(systemName: "pianokeys").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
-            Text(text(p)).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+            Image(systemName: "pianokeys").font(.system(size: 13)).foregroundStyle(Hardware.Face.textSecondary)
+            Text(text(p)).font(.system(size: 12)).foregroundStyle(Hardware.Face.textSecondary)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)

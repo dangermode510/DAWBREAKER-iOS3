@@ -73,9 +73,9 @@ struct RulerView: View {
                 .offset(x: x0, y: 2)
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 0) {
-                        Rectangle().fill(Color.black.opacity(0.25)).frame(width: 10)
+                        Rectangle().fill(Hardware.shade(0.25)).frame(width: 10)
                         Spacer(minLength: 0)
-                        Rectangle().fill(Color.black.opacity(0.25)).frame(width: 10)
+                        Rectangle().fill(Hardware.shade(0.25)).frame(width: 10)
                     }
                     .frame(width: max(8, x1 - x0), height: cycleH - 4)
                     .offset(x: x0, y: 2)

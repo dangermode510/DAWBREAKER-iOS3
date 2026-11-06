@@ -75,7 +75,7 @@ struct SettingsRow<Trailing: View>: View {
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 46)
-            if !last { Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+            if !last { Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
         }
     }
 }
@@ -196,7 +196,7 @@ struct TableHeader: View {
                 }
             }
             .padding(.horizontal, 14).frame(height: 34)
-            Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1)
+            Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1)
         }
     }
 }

@@ -188,7 +188,7 @@ struct StressTestSection: View {
             ForEach(Array(results.enumerated()), id: \.offset) { i, r in
                 SettingsRow(title: r.load <= EngineStressTest.targetLoad ? "Under target" : "Over target", last: i == results.count - 1) {
                     Text(r.summary).font(Hardware.readout(12))
-                        .foregroundStyle(r.load <= EngineStressTest.targetLoad ? Hardware.textSecondary : Hardware.amber)
+                        .foregroundStyle(r.load <= EngineStressTest.targetLoad ? Hardware.textSecondary : Hardware.amberInk)
                         .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.trailing)
                 }
             }
@@ -354,7 +354,7 @@ struct AppMIDIPane: View {
                 .frame(width: 120)
             }
             .padding(.horizontal, 14).frame(minHeight: 46)
-            if !last { Rectangle().fill(Hardware.seam.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
+            if !last { Rectangle().fill(Hardware.hairline.opacity(0.6)).frame(height: 1).padding(.leading, 14) }
         }
     }
 }
@@ -414,7 +414,7 @@ struct BluetoothMIDIView: UIViewControllerRepresentable {
         central.navigationItem.title = "Bluetooth MIDI Devices"
         central.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { _ in context.coordinator.done() })
         let nav = UINavigationController(rootViewController: central)
-        nav.overrideUserInterfaceStyle = .dark
+        nav.overrideUserInterfaceStyle = ColorPalette.current.interfaceStyle
         nav.view.tintColor = UIColor(Hardware.accent)
         return nav
     }

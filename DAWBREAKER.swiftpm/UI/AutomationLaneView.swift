@@ -41,7 +41,7 @@ struct AutomationHeaderCell: View {
                     ForEach(AutomationMode.allCases, id: \.self) { m in
                         Button { session.setAutomationMode(track.id, m) } label: {
                             Text(m.rawValue).font(Hardware.label(8)).kerning(1)
-                                .foregroundStyle(track.automationMode == m ? Color.black.opacity(0.85) : Hardware.textSecondary)
+                                .foregroundStyle(track.automationMode == m ? Hardware.onAccent : Hardware.textSecondary)
                                 .padding(.horizontal, 6).frame(height: 18)
                                 .background(RoundedRectangle(cornerRadius: 3).fill(track.automationMode == m ? (m == .latch ? Hardware.ledRed : Hardware.accent) : Hardware.rail))
                         }.buttonStyle(.plain)
@@ -52,7 +52,7 @@ struct AutomationHeaderCell: View {
             Spacer(minLength: 0)
         }
         .background(Hardware.panel.opacity(0.7))
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 }
 
@@ -173,7 +173,7 @@ struct AutomationLaneView: View {
             }
         }
         .frame(width: width)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func changed(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {

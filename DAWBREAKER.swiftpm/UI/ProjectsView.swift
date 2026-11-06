@@ -80,7 +80,7 @@ struct ProjectsView: View {
             }
         }
         .background((ShellTheme.isAlternate ? paletteWatch.canvas : Analog.graphiteDeep).ignoresSafeArea())
-        .preferredColorScheme(ShellTheme.isAlternate ? nil : .dark)
+        .preferredColorScheme(ShellTheme.isAlternate ? ColorPalette.current.colorScheme : .dark)
         .onAppear {
             session.stop()
             if !session.project.tracks.isEmpty { session.save() }
@@ -127,7 +127,7 @@ struct ProjectsView: View {
         }
         .padding(.horizontal, 14).frame(height: 64)
         .background(Analog.graphiteDeep)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
     }
 
     private func headerKey(_ icon: String, _ title: String, action: @escaping () -> Void) -> some View {
@@ -137,7 +137,7 @@ struct ProjectsView: View {
                 Text(title).font(.system(size: 14, weight: .semibold)).kerning(0.5)
             }
             .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 18).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black)))
+            .background(RoundedRectangle(cornerRadius: 4).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.edge)))
         }.buttonStyle(.plain)
     }
 
@@ -152,13 +152,13 @@ struct ProjectsView: View {
                     TextField("Search projects…", text: $query).foregroundStyle(Hardware.textPrimary)
                 }
                 .padding(.horizontal, 12).frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
+                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.6)))
                 Menu {
                     ForEach(Sort.allCases, id: \.self) { s in Button(s.rawValue) { sort = s } }
                 } label: {
                     HStack { Text(sort.rawValue).font(.system(size: 14, weight: .semibold)); Image(systemName: "chevron.down") }
                         .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 14).frame(height: 44)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.6)))
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.6)))
                 }
             }
             }
@@ -184,7 +184,7 @@ struct ProjectsView: View {
                     Text("NEW TAPE").font(.system(size: 20, weight: .semibold)).kerning(1.5)
                 }
                 .foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 84)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge)))
             }.buttonStyle(.plain)
             }
         }
@@ -237,7 +237,7 @@ struct ProjectsView: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.shade(0.55)))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(selected ? Hardware.accent : Color.black, lineWidth: selected ? 2 : 1))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { closeSwipe(); open(s.url) }
@@ -590,19 +590,19 @@ struct ProjectsView: View {
     private var walnut: some View {
         LinearGradient(colors: [Color(red: 0.36, green: 0.20, blue: 0.10), Color(red: 0.24, green: 0.13, blue: 0.07)], startPoint: .leading, endPoint: .trailing)
             .frame(width: 22)
-            .overlay(Rectangle().strokeBorder(Color.black.opacity(0.6)))
+            .overlay(Rectangle().strokeBorder(Hardware.shade(0.6)))
     }
 
     private var labelStrip: some View {
         HStack(spacing: 16) {
             Text(session.project.name).font(.system(size: 22, weight: .bold)).foregroundStyle(Color(red: 0.1, green: 0.09, blue: 0.08)).lineLimit(1)
             Spacer()
-            Rectangle().fill(Color.black.opacity(0.4)).frame(width: 1, height: 22)
+            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
             Text("\(Int(session.project.tempo.rounded())) BPM").font(.system(size: 15, weight: .semibold))
             Text(session.project.key.label).font(.system(size: 15, weight: .semibold))
-            Rectangle().fill(Color.black.opacity(0.4)).frame(width: 1, height: 22)
+            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
             Text("\(session.project.tracks.count) TRACKS").font(.system(size: 15, weight: .semibold))
-            Rectangle().fill(Color.black.opacity(0.4)).frame(width: 1, height: 22)
+            Rectangle().fill(Hardware.shade(0.4)).frame(width: 1, height: 22)
             Text(tapeStatus).font(.system(size: 13, weight: .bold, design: .monospaced)).lineLimit(1)
                 .frame(minWidth: 120, alignment: .trailing)
         }
@@ -638,7 +638,7 @@ struct ProjectsView: View {
             }
         }
         .padding(10).frame(height: 110)
-        .background(RoundedRectangle(cornerRadius: 4).fill(Color.black.opacity(0.35)))
+        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.35)))
     }
 
     private var previewRow: some View {
@@ -651,14 +651,14 @@ struct ProjectsView: View {
                     deckKey("play.fill", lit: deck.playing, tint: Analog.playGreen) { deck.togglePlay(); clock.wake() }
                 }
             }
-            Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 70)
+            Rectangle().fill(Hardware.wash(0.1)).frame(width: 1, height: 70)
             Menu { dubMenu(for: nil) } label: {
                 VStack(spacing: 4) {
                     Image(systemName: deck.dubbing ? "hourglass" : "waveform.badge.plus").font(.system(size: 22))
                     Text("DUB").font(.system(size: 13, weight: .bold)).kerning(1)
                 }
                 .foregroundStyle(Hardware.textPrimary).frame(width: 96, height: 84)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black)))
+                .background(RoundedRectangle(cornerRadius: 6).fill(Analog.graphite).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge)))
             }
             Button { isPresented = false } label: {
                 HStack(spacing: 16) {
@@ -677,7 +677,7 @@ struct ProjectsView: View {
                 Image(systemName: icon).font(.system(size: 30, weight: .bold)).foregroundStyle(tint == .white ? .white : tint)
                     .frame(width: 96, height: 84)
                     .background(RoundedRectangle(cornerRadius: 6).fill(LinearGradient(colors: [Hardware.popover, Hardware.surround], startPoint: .top, endPoint: .bottom)))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.black))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Hardware.edge))
                 if tint != .white {
                     Circle().fill(lit ? Hardware.ledGreen : Hardware.popover).frame(width: 8, height: 8).padding(10)
                 }
@@ -820,7 +820,7 @@ struct TapeCounterReadout: View {
     var body: some View {
         Text(TapeCounterReadout.clock(position.seconds)).font(.system(size: 30, weight: .medium, design: .monospaced))
             .foregroundStyle(Hardware.amber).padding(.horizontal, 12).frame(height: 54)
-            .background(RoundedRectangle(cornerRadius: 3).fill(Color.black))
+            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.edge))
     }
 }
 

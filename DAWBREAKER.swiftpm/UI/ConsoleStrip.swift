@@ -72,14 +72,14 @@ private struct ConsoleStripBody: View {
                     Text("\(session.project.stackDescendantIDs(of: channelID).count) TRACKS → ST OUT").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.85)))
             } else if isBus {
                 VStack(spacing: 1) {
                     Text("AUX → \(track?.rack.loaded.first?.displayName ?? "EMPTY")").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                     Text("SEND \((busIndex ?? 0) + 1)").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
                 }
                 .frame(maxWidth: .infinity).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.85)))
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.85)))
             } else {
                 ClipTile(track: track).frame(height: 34)
             }
@@ -108,7 +108,7 @@ private struct ConsoleStripBody: View {
                 }
                 .foregroundStyle(Analog.engraving)
                 .frame(maxWidth: .infinity).frame(height: 16)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.12)))
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
             }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
             if !collapsed {
                 // Input trim
@@ -211,6 +211,7 @@ private struct ConsoleStripBody: View {
                 Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
                 if let layout = ApprovedFaces.layout(for: "danger.desk") {
                     ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
+                        .pluginFace()
                 }
                 Text("Built-in: after the input trim, before the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 Button("Done") { showDynamics = false }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minHeight: 44)
@@ -276,7 +277,7 @@ private struct ConsoleStripBody: View {
                 Circle().fill(on && gr > 2 ? Color.yellow : Color.yellow.opacity(0.15)).frame(width: 6, height: 6)
                 Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.15)).frame(width: 6, height: 6)
             }
-            .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Color.black.opacity(0.85)))
+            .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
         }
     }
 }
@@ -311,7 +312,7 @@ struct ClipTile: View {
             session.editorOpen = true
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 2).fill(Color.black.opacity(0.88))
+                RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))
                 if let r = region, let t = track {
                     Canvas { ctx, size in
                         let c = t.color.color
@@ -364,7 +365,7 @@ struct StripFader: View {
             let h = geo.size.height, capH: CGFloat = 36
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .top) {
-                Capsule().fill(Color.black).frame(width: 5).padding(.vertical, capH / 2)
+                Capsule().fill(Hardware.edge).frame(width: 5).padding(.vertical, capH / 2)
                 IvoryCap(width: 28, height: capH).offset(y: (h - capH) * (1 - pos))
             }
             .frame(width: geo.size.width)
@@ -407,7 +408,7 @@ struct MeteredStripFader: View {
         GeometryReader { geo in
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.88))
+                RoundedRectangle(cornerRadius: 3).fill(Hardware.shade(0.88))
                 Canvas { ctx, size in draw(ctx, size) }
                 IvoryCap(width: min(30, w * 0.4), height: Self.capHeight)
                     .position(x: w / 2, y: Self.y(forDecibels: decibels, height: h))

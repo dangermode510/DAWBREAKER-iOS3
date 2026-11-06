@@ -20,7 +20,7 @@ struct ClipProgressBar: View {
     var body: some View {
         let fraction = progress.fraction.map { min(max($0, 0), 1) }
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 3).fill(Color.black.opacity(0.65))
+            RoundedRectangle(cornerRadius: 3).fill(Hardware.shade(0.65))
             GeometryReader { g in
                 RoundedRectangle(cornerRadius: 3).fill(Hardware.accent)
                     .frame(width: g.size.width * CGFloat(fraction ?? 0))

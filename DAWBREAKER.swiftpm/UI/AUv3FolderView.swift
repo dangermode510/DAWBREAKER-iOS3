@@ -47,7 +47,7 @@ struct AUv3FolderView: View {
                                         Image(systemName: openCompany == company.name ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
                                     }
                                     .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
-                                    .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+                                    .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
                                 }.buttonStyle(.plain)
                                 if openCompany == company.name || !needle.isEmpty {
                                     ForEach(plugins) { plugin in pluginRow(plugin) }
@@ -74,7 +74,7 @@ struct AUv3FolderView: View {
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.leading, 34).padding(.trailing, 14).frame(height: 36).background(Hardware.surround)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 34) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 34) }
         }
         .buttonStyle(.plain)
         .dawContextMenu {
@@ -118,7 +118,7 @@ struct AppIconTile: View {
                 Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
                     .frame(width: size, height: size)
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+                    .overlay(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous).stroke(Hardware.wash(0.12), lineWidth: 0.5))
             } else {
                 Image(systemName: fallback).font(.system(size: size * 0.6)).foregroundStyle(tint)
             }

@@ -75,7 +75,7 @@ struct RegionView: View {
                     .clipShape(Rectangle())
                 VStack(alignment: .leading, spacing: 0) {
                     Text(region.name + (region.looped ? " ⟳" : ""))
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary).shadow(color: .black.opacity(0.5), radius: 1)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white).shadow(color: .black.opacity(0.5), radius: 1)
                         .lineLimit(1)
                     // Key Detect / tempo label on an analysed audio clip.
                     if let tag = session.analysisLabel(for: region) {

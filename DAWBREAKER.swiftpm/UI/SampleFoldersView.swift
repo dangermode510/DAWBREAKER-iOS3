@@ -132,12 +132,12 @@ struct SampleFoldersView: View {
                 Spacer()
                 Button { showPicker = true } label: {
                     HStack(spacing: 4) { Image(systemName: "plus"); Text("ADD FOLDER") }.font(Hardware.label(9)).kerning(1)
-                        .foregroundStyle(Color.black.opacity(0.85)).padding(.horizontal, 8).frame(height: 24)
+                        .foregroundStyle(Hardware.onAccent).padding(.horizontal, 8).frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
                 }.buttonStyle(.plain)
             }
             .padding(10)
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let open {
@@ -163,7 +163,7 @@ struct SampleFoldersView: View {
             }
             // The preview player sits under the list in its own box (it never covers a row).
             if preview.fileURL != nil {
-                Rectangle().fill(Hardware.seam).frame(height: 1)
+                Rectangle().fill(Hardware.hairline).frame(height: 1)
                 SamplePreviewPanel(preview: preview)
             }
         }
@@ -184,7 +184,7 @@ struct SampleFoldersView: View {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -213,7 +213,7 @@ struct SampleFoldersView: View {
             }
             .padding(.horizontal, 14).frame(height: 36)
             .background(selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

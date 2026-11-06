@@ -123,7 +123,7 @@ struct RootView: View {
                                     if session.pluginWindowFullScreen {
                                         // Showing full screen; the dock keeps its place.
                                         VStack(spacing: 10) {
-                                            Text("PLUG-IN IS FULL SCREEN").font(Hardware.label(11)).foregroundStyle(Hardware.amber)
+                                            Text("PLUG-IN IS FULL SCREEN").font(Hardware.label(11)).foregroundStyle(Hardware.amberInk)
                                             HardwareKey(title: "BRING IT BACK HERE", icon: "arrow.down.right.and.arrow.up.left", height: 30) {
                                                 session.togglePluginWindowFullScreen()
                                             }
@@ -372,7 +372,7 @@ struct DockDragBar: View {
                         .foregroundStyle(isFull ? Hardware.accentInk : Hardware.textPrimary)
                         .frame(width: 44, height: 18)
                         .background(RoundedRectangle(cornerRadius: 4).fill(isFull ? Hardware.accent : Hardware.control))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isFull ? Hardware.accent : Color.black.opacity(0.6), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(isFull ? Hardware.accent : Hardware.shade(0.6), lineWidth: 1))
                         // Slim key, finger-sized touch: the hit area reaches 10 pt past it.
                         .contentShape(Rectangle().inset(by: -10))
                     }
@@ -386,18 +386,18 @@ struct DockDragBar: View {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 52, height: 18)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.shade(0.6), lineWidth: 1))
                         .contentShape(Rectangle().inset(by: -10))
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 6)
                 .accessibilityLabel("Close \(title)")
             }
-            Capsule().fill(Color.white.opacity(0.45)).frame(width: 52, height: 4).allowsHitTesting(false)
+            Capsule().fill(Hardware.wash(0.45)).frame(width: 52, height: 4).allowsHitTesting(false)
         }
         .frame(height: Session.dockBarHeight)      // slim (24 pt) so the windows get the room
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1) }
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.black).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.08)).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.edge).frame(height: 1) }
         .contentShape(Rectangle().inset(by: -8))
         .gesture(DragGesture(minimumDistance: 1)
             .onChanged { g in onDrag(g.translation.height - last); last = g.translation.height }
@@ -458,7 +458,7 @@ private struct ControlBar: View {
             // Project
             Button { showOpen = true } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.amber)
+                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.amberInk)
                     Text(session.project.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                     Image(systemName: "chevron.down.circle.fill").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
                 }
@@ -547,8 +547,8 @@ private struct TransportCluster: View {
             Button { session.recordButton() } label: {
                 ZStack {
                     ConsoleKeyCap(icon: "circle.fill", lit: session.takeInProgress, tint: Hardware.ledRed, iconSize: 1).opacity(session.isArmed ? 1 : 1)
-                    Circle().fill(session.isArmed ? Color.black.opacity(0.85) : Hardware.ledRed.opacity(0.85))
-                        .overlay(Circle().stroke(Color.black.opacity(0.5), lineWidth: 1))
+                    Circle().fill(session.isArmed ? Hardware.shade(0.85) : Hardware.ledRed.opacity(0.85))
+                        .overlay(Circle().stroke(Hardware.shade(0.5), lineWidth: 1))
                         .frame(width: 18, height: 18)
                         .shadow(color: session.isArmed && clock.transport.playing ? Hardware.ledRed : .clear, radius: 6)
                 }
@@ -558,7 +558,7 @@ private struct TransportCluster: View {
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }
         .padding(4)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.45)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.black.opacity(0.7))))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.45)).overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Hardware.shade(0.7))))
     }
 
     private func key(_ icon: String, lit: Bool, tint: Color, action: @escaping () -> Void) -> some View {
@@ -585,12 +585,12 @@ private struct LCDView: View {
         let secs = t.positionSeconds
         let time = String(format: "%02d:%02d", Int(secs) / 60, Int(secs) % 60)
         HStack(spacing: 14) {
-            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber).shadow(color: Hardware.amber.opacity(0.6), radius: 4)
-            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
-            Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber)
-            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
+            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk).shadow(color: Hardware.amber.opacity(0.6), radius: 4)
+            Rectangle().fill(Hardware.hairline).frame(width: 1, height: 28)
+            Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk)
+            Rectangle().fill(Hardware.hairline).frame(width: 1, height: 28)
             Button { tempoEntry = String(format: "%.0f", session.project.tempo); showTempo = true } label: {
-                Text(String(format: "%.1f", session.project.tempo)).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amber)
+                Text(String(format: "%.1f", session.project.tempo)).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk)
             }.buttonStyle(.plain)
             VStack(spacing: 0) {
                 Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)").font(.system(size: 11, weight: .semibold, design: .monospaced))
@@ -602,11 +602,11 @@ private struct LCDView: View {
                         }
                     }
                 } label: {
-                    Text(session.project.key.label).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.amber)
+                    Text(session.project.key.label).font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.amberInk)
                 }
             }
-            .foregroundStyle(Hardware.amber)
-            Rectangle().fill(Hardware.seam).frame(width: 1, height: 28)
+            .foregroundStyle(Hardware.amberInk)
+            Rectangle().fill(Hardware.hairline).frame(width: 1, height: 28)
             VStack(spacing: 2) {
                 HStack(spacing: 4) {
                     Text("In").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)

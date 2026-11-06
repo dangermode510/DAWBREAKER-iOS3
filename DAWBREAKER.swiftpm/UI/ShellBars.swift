@@ -76,7 +76,7 @@ struct TopBar: View {
                         TransportCap(lit: session.takeInProgress, tint: Analog.recordRed)
                         Circle().fill(Analog.recordRed).frame(width: 20, height: 20)
                             .shadow(color: session.isArmed ? Analog.recordRed : .clear, radius: 6)
-                            .overlay(Circle().stroke(Color.black.opacity(0.35)))
+                            .overlay(Circle().stroke(Hardware.shade(0.35)))
                     }
                 }.buttonStyle(.plain).accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
@@ -138,7 +138,7 @@ struct TopBar: View {
             .fixedSize(horizontal: true, vertical: false)
             .frame(height: 50)
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black, lineWidth: 2))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.edge, lineWidth: 2))
             .padding(4).background(GraphitePanel())
             .layoutPriority(1)
 
@@ -213,7 +213,7 @@ struct TopBar: View {
     /// The song time at the playhead (00:02, or 1:02:15 past an hour).
     private var lcdTime: String { ShellTopBarLCD.time(seconds: clock.transport.positionSeconds) }
 
-    private var divider: some View { Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 28) }
+    private var divider: some View { Rectangle().fill(Hardware.wash(0.18)).frame(width: 1, height: 28) }
 
     private func historyKey(_ icon: String, enabled: Bool, label: String, detail: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -385,7 +385,7 @@ struct TempoSlider: View {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                 Text(Session.tempoText(t))
-                    .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .font(.system(size: 17, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.lcdInk)
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity)
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
@@ -393,14 +393,14 @@ struct TempoSlider: View {
             // The track: where the tempo sits in its range.
             GeometryReader { g in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.16))
-                    Capsule().fill(Analog.lcdCyan).frame(width: max(4, g.size.width * CGFloat(min(max(fraction, 0), 1))))
+                    Capsule().fill(Hardware.wash(0.16))
+                    Capsule().fill(Hardware.lcdInk).frame(width: max(4, g.size.width * CGFloat(min(max(fraction, 0), 1))))
                 }
             }
             .frame(height: 4)
         }
         .frame(width: TempoSlider.width, height: 40)
-        .background(RoundedRectangle(cornerRadius: 4).fill(dragStart == nil ? Color.clear : Color.white.opacity(0.08)))
+        .background(RoundedRectangle(cornerRadius: 4).fill(dragStart == nil ? Color.clear : Hardware.wash(0.08)))
         .contentShape(Rectangle())
         // One gesture decides tap vs drag, so the two never fight: a touch that never travels
         // `tapSlop` points is a tap (pop-up); past that it drags the tempo.
@@ -462,7 +462,7 @@ struct TapTempoPanel: View {
             // The tempo, large.
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(t.rounded() == t ? String(format: "%.0f", t) : String(format: "%.1f", t))
-                    .font(.system(size: 40, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
+                    .font(.system(size: 40, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.lcdInk)
                     .lineLimit(1).fixedSize()
                 Text("BPM").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
@@ -610,7 +610,7 @@ struct ControlBarReadout<Position: View>: View {
                 if showing {
                     Text(readout.value)
                         .font(.system(size: 26, weight: .medium, design: .monospaced)).kerning(6)
-                        .foregroundStyle(Analog.lcdCyan).shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
+                        .foregroundStyle(Hardware.lcdInk).shadow(color: Hardware.lcdInk.opacity(0.6), radius: 4)
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
@@ -635,7 +635,7 @@ struct DSPLoadLamp: View {
         VStack(spacing: 2) {
             Text(String(format: pct < 10 ? "DSP %.1f%%" : "DSP %.0f%%", pct)).font(.system(size: 9, weight: .semibold, design: .monospaced)).foregroundStyle(color)
             Text(health.dspOverloads > 0 ? "\(health.bufferFrames) · \(health.dspOverloads)✕" : "\(health.bufferFrames) FR")
-                .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Color.white.opacity(0.6))
+                .font(.system(size: 8, weight: .semibold, design: .monospaced)).foregroundStyle(health.dspOverloads > 0 ? Analog.recordRed : Hardware.ink.opacity(0.6))
         }
         .frame(width: 62, height: 44)
         .accessibilityLabel("DSP load")

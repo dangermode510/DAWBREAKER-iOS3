@@ -59,7 +59,7 @@ struct VelocityLane: View {
             }
         }
         .background(Hardware.surround)
-        .overlay(alignment: .top) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func laneTool(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -70,7 +70,7 @@ struct VelocityLane: View {
             }
             .foregroundStyle(on ? Self.red : Hardware.textPrimary)
             .padding(.horizontal, 12).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Self.red.opacity(0.18) : Color.white.opacity(0.05)))
+            .background(RoundedRectangle(cornerRadius: 5).fill(on ? Self.red.opacity(0.18) : Hardware.wash(0.05)))
         }
         .buttonStyle(.plain)
     }

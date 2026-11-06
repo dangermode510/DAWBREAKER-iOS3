@@ -53,7 +53,7 @@ struct MixerView: View {
                                             .trackReorderRow(track.id, axis: .horizontal, box: session.trackReorder)
                                     }
                                     // SEND 1 / SEND 2 … aux returns, immediately left of the master.
-                                    Rectangle().fill(Color.black).frame(width: 3)
+                                    Rectangle().fill(Hardware.edge).frame(width: 3)
                                     ForEach(session.project.buses) { bus in
                                         ConsoleStripView(channelID: bus.id)
                                     }
@@ -124,7 +124,7 @@ private struct StripBody: View {
             Button { showInspector = true } label: {
                 Text(live.name)
                     .font(Hardware.label(11))
-                    .foregroundStyle(live.testSignalOn ? Hardware.amber : Hardware.textPrimary)
+                    .foregroundStyle(live.testSignalOn ? Hardware.amberInk : Hardware.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity)
                     .frame(height: 20)
@@ -364,10 +364,10 @@ struct TrackInspectorView: View {
                             .font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
-                Divider().background(Hardware.seam)
+                Divider().background(Hardware.hairline)
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        EngravedLabel(text: "TEST SIGNAL", size: 9, color: toneOn ? Hardware.amber : Hardware.textPrimary)
+                        EngravedLabel(text: "TEST SIGNAL", size: 9, color: toneOn ? Hardware.amberInk : Hardware.textPrimary)
                         Spacer()
                         SquareSwitch(title: toneOn ? "ON" : "OFF", isOn: toneOn, onColor: Hardware.capAmber, width: 44) {
                             toneOn.toggle()
@@ -386,7 +386,7 @@ struct TrackInspectorView: View {
                     .opacity(toneOn ? 1 : 0.5)
                 }
                 if live.kind == .audio || live.kind == .midi {
-                    Divider().background(Hardware.seam)
+                    Divider().background(Hardware.hairline)
                     HardwareKey(title: "REMOVE TRACK", icon: "trash") {
                         session.removeTrack(channelID)
                     }

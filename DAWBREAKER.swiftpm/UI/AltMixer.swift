@@ -184,6 +184,7 @@ private struct AltStrip: View {
                 Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
                 if let layout = ApprovedFaces.layout(for: "danger.desk") {
                     ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
+                        .pluginFace()
                 }
                 Text("Built-in: after the input trim, before Console E and the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
                 Button("Done") { showDesk = false }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minHeight: 44)
@@ -245,7 +246,7 @@ private struct AltStrip: View {
             Text(live.name).font(.system(size: 18, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 0)
         }
-        .foregroundStyle(live.testSignalOn ? Hardware.amber : paletteWatch.textPrimary)
+        .foregroundStyle(live.testSignalOn ? Hardware.amberInk : paletteWatch.textPrimary)
         .frame(height: 56)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? paletteWatch.control : paletteWatch.panelRaised))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

@@ -15,7 +15,7 @@ struct TrackInspectorPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             if let id = session.selectedChannelID, let track = session.project.track(id) {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -145,7 +145,7 @@ struct TrackInspectorPanel: View {
                 VStack(spacing: 0) { content() }
                     .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.panel))
             }
-            Rectangle().fill(Hardware.seam).frame(height: 1).padding(.top, 8)
+            Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.top, 8)
         }
     }
 
@@ -156,7 +156,7 @@ struct TrackInspectorPanel: View {
             trailing()
         }
         .padding(.horizontal, 12).frame(minHeight: 46)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 12) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 12) }
     }
 
     private func value(_ text: String) -> some View {
@@ -168,7 +168,7 @@ struct TrackInspectorPanel: View {
 
     private func notBuilt(_ when: String) -> some View {
         Text("NOT BUILT · \(when.uppercased())").font(.system(size: 9, weight: .bold, design: .monospaced)).kerning(1)
-            .foregroundStyle(Hardware.amber)
+            .foregroundStyle(Hardware.amberInk)
     }
 }
 
@@ -187,7 +187,7 @@ struct InputAnalysisReadout: View {
                 Button { analyzer.toggle() } label: {
                     Text(analyzer.running ? "ON" : "OFF")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
-                        .foregroundStyle(analyzer.running ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                        .foregroundStyle(analyzer.running ? Hardware.onAccent : Hardware.textPrimary)
                         .frame(width: 56, height: 28)
                         .background(RoundedRectangle(cornerRadius: 5).fill(analyzer.running ? Hardware.accent : Hardware.rail))
                 }.buttonStyle(.plain)

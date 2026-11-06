@@ -147,7 +147,7 @@ struct PluginListView: View {
         let builtInListed = isAudio ? builtIn.filter { Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : builtIn
         let showsStock = isAudio && !series500Only && !(stockRegular.isEmpty && stockAU.isEmpty)
         if showsStock {
-            sectionHeader("STOCK AUDIO FX — DANGER AUDIO", color: Hardware.amber)
+            sectionHeader("STOCK AUDIO FX — DANGER AUDIO", color: Hardware.amberInk)
             ForEach(stockRegular, id: \.typeID) { d in
                 Button { onPick(.internalModule(typeID: d.typeID)) } label: {
                     row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · AUDIO FX", enabled: true)
@@ -157,7 +157,7 @@ struct PluginListView: View {
             }
             stockAURows(stockAU)
         }
-        sectionHeader(isAudio ? "500 SERIES — EFX RACK" : "INTERNAL — DANGER AUDIO", color: Hardware.amber)
+        sectionHeader(isAudio ? "500 SERIES — EFX RACK" : "INTERNAL — DANGER AUDIO", color: Hardware.amberInk)
             .padding(.top, showsStock ? 10 : 0)
         ForEach(builtInListed, id: \.typeID) { d in
             Button { onPick(.internalModule(typeID: d.typeID)) } label: {
@@ -245,7 +245,7 @@ struct PluginListView: View {
     private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(Hardware.label(9)).kerning(1)
-                .foregroundStyle(selected ? Color.black.opacity(0.85) : Hardware.textPrimary)
+                .foregroundStyle(selected ? Hardware.onAccent : Hardware.textPrimary)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 3).fill(selected ? Hardware.accent : Hardware.panelLight))
         }
@@ -423,7 +423,7 @@ struct BrowserPanel: View {
             }
         }
         .background(Hardware.panel)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 1) }
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
     private func altRow(_ title: String, icon: String, page p: Page, last: Bool = false) -> some View {
@@ -435,7 +435,7 @@ struct BrowserPanel: View {
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
             }
             .padding(.horizontal, 12).frame(height: 52)
-            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 54) } }
+            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 54) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -492,7 +492,7 @@ struct BrowserPanel: View {
                             Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
                             Text("Browser").font(.system(size: 14))
                         }
-                        .foregroundStyle(Hardware.amber)
+                        .foregroundStyle(Hardware.amberInk)
                     }
                     .buttonStyle(.plain)
                     Spacer()
@@ -515,7 +515,7 @@ struct BrowserPanel: View {
                 .accessibilityLabel("Close library")
             }
             .padding(.horizontal, 12).frame(height: 44)
-            Rectangle().fill(Hardware.seam).frame(height: 1)
+            Rectangle().fill(Hardware.hairline).frame(height: 1)
             if let page {
                 pageView(page)
             } else {
@@ -523,7 +523,7 @@ struct BrowserPanel: View {
             }
         }
         .background(Hardware.rail)
-        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.seam).frame(width: 2) }
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 2) }
         // Track menu › Show Patches opens a page here.
         .onAppear { takeRequestedPage() }
         .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
@@ -559,14 +559,14 @@ struct BrowserPanel: View {
     private func row(_ p: Page) -> some View {
         Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
             HStack(spacing: 10) {
-                Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amber).frame(width: 22)
+                Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amberInk).frame(width: 22)
                 Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
             .padding(.horizontal, 14).frame(height: 40)
             .background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
         }
         .buttonStyle(.plain)
     }
@@ -590,7 +590,7 @@ struct BrowserPanel: View {
         } else {
             VStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)
-                Text("NOT BUILT YET").font(.system(size: 11, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.amber)
+                Text("NOT BUILT YET").font(.system(size: 11, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.amberInk)
                 Text(p.notBuilt ?? "").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center).padding(.horizontal, 20)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -637,7 +637,7 @@ struct SavedPatchesView: View {
                         ForEach(patches, id: \.name) { patch in
                             Button { session.loadPatchOntoSelectedTracks(patch) } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 13)).foregroundStyle(Hardware.amber).frame(width: 22)
+                                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                                         Text(summary(patch)).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -646,7 +646,7 @@ struct SavedPatchesView: View {
                                 }
                                 .padding(.horizontal, 14).frame(height: 48)
                                 .background(Hardware.panel)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -703,7 +703,7 @@ struct SavedStackPatchesView: View {
                         ForEach(patches, id: \.name) { patch in
                             Button { session.loadStackPatch(patch) } label: {
                                 HStack(spacing: 10) {
-                                    Image(systemName: patch.kind == .folder ? "folder" : "sum").font(.system(size: 13)).foregroundStyle(Hardware.amber).frame(width: 22)
+                                    Image(systemName: patch.kind == .folder ? "folder" : "sum").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                                         Text(patch.summary).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -712,7 +712,7 @@ struct SavedStackPatchesView: View {
                                 }
                                 .padding(.horizontal, 14).frame(height: 48)
                                 .background(Hardware.panel)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).padding(.leading, 46) }
+                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)

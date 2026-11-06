@@ -31,7 +31,7 @@ struct FaderDock: View {
         .background(
             Hardware.panel
         )
-        .overlay(alignment: .trailing) { Rectangle().fill(Color.black.opacity(0.8)).frame(width: 1) }
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.shade(0.8)).frame(width: 1) }
     }
 
     private struct DockBody: View {
@@ -48,7 +48,7 @@ struct FaderDock: View {
                 // Remove Output Assignment), Logic Pro for iPad's channel strip menu.
                 Button { showRouting = true } label: {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 16)).foregroundStyle(showRouting ? Hardware.capBlue : Hardware.textPrimary).frame(width: 40, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(showRouting ? Hardware.panelLight : Color.black.opacity(0.4)))
+                        .background(RoundedRectangle(cornerRadius: 3).fill(showRouting ? Hardware.panelLight : Hardware.shade(0.4)))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -59,7 +59,7 @@ struct FaderDock: View {
                         .paletteScene()
                 }
                 .padding(.top, 14)
-                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Analog.cream).lineLimit(1).frame(width: 56)
+                Text(live.name).font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.creamInk).lineLimit(1).frame(width: 56)
                 Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 40, height: 34, dark: false) }.buttonStyle(.plain)
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
@@ -120,7 +120,7 @@ struct DockFader: View {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Hardware.rail)
                     .frame(width: 30)
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color.black.opacity(0.6)))
+                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6)))
                 // Scale ticks
                 VStack(spacing: 0) {
                     ForEach(0..<18, id: \.self) { i in
@@ -130,7 +130,7 @@ struct DockFader: View {
                 }
                 .frame(width: 30, height: h - 12).padding(.top, 6)
                 // Recessed slot
-                Capsule().fill(Color.black).frame(width: 5, height: h - 16).padding(.top, 8)
+                Capsule().fill(Hardware.edge).frame(width: 5, height: h - 16).padding(.top, 8)
                 // Cap
                 IvoryCap(width: 30, height: capH)
                     .offset(y: travel * (1 - pos))

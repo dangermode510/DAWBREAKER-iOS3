@@ -76,7 +76,7 @@ struct SequencerStackView: View {
         }
         .frame(height: 44)
         .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func toolbarRow(main: Track, settings s: SequencerSettings, rows: [Track]) -> some View {
@@ -136,14 +136,14 @@ struct SequencerStackView: View {
                 }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
             // Edit mode.
             HStack(spacing: 2) {
                 modeKey("STEPS", on: !velocityMode) { velocityMode = false }
                 modeKey("VELOCITY", on: velocityMode) { velocityMode = true }
             }
             .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.35)))
+            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
             Menu {
                 ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
                     Button { session.noteVelocity = v } label: {
@@ -177,7 +177,7 @@ struct SequencerStackView: View {
             Image(systemName: icon).font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textDisabled)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Hardware.accent : Color.white.opacity(0.06)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Hardware.accent : Hardware.wash(0.06)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -190,7 +190,7 @@ struct SequencerStackView: View {
             Text(title).font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(on ? Hardware.accentInk : Hardware.textPrimary)
                 .padding(.horizontal, 10).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Color.white.opacity(0.06)))
+                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.wash(0.06)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -240,7 +240,7 @@ struct SequencerStackView: View {
             Spacer(minLength: 0)
         }
         .frame(height: lightsHeight)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .accessibilityHidden(true)
     }
 
@@ -271,7 +271,7 @@ struct SequencerStackView: View {
         }
         .frame(height: Self.rowHeight)
         .background(selected ? Hardware.selection : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func rowHeader(_ row: Track, selected: Bool) -> some View {
