@@ -2166,6 +2166,21 @@ enum SelfTest {
                           "R RACK FLOAT: the left edge must follow the finger with the right edge kept")
                     let squeezed = FloatingRackGeometry.clamp(CGRect(x: 900, y: 600, width: 800, height: 500), in: CGSize(width: 1000, height: 700))
                     check(squeezed == CGRect(x: 200, y: 200, width: 800, height: 500), "R RACK FLOAT: a smaller workspace must pull the window back on screen")
+                    // FX rack units: much bigger faces, flush, hold-and-drag to reorder (Tyrone, 2026-11-06).
+                    check(RackDrawerView.faceHeight >= 560, "R RACK UNITS: faces must draw much bigger (560 pt, was 320)")
+                    let bayIDs = (0..<Rack.slotCount).map { RackUnitReorder.emptyID($0) }
+                    check(Set(bayIDs).count == Rack.slotCount && RackUnitReorder.emptyID(3) == RackUnitReorder.emptyID(3),
+                          "R RACK UNITS: every empty bay must keep its own fixed id")
+                    let widths: [Double] = [700, 120, 500, 120, 120, 120, 120, 120]
+                    if let plan = RackUnitReorder.plan(ids: bayIDs, widths: widths, moving: 0) {
+                        check(RackUnitReorder.landing(plan, delta: 0) == 0 && plan.isNoMove(0), "R RACK UNITS: a hold without a drag must leave the unit where it is")
+                        check(RackUnitReorder.landing(plan, delta: 500) == 2, "R RACK UNITS: dragging past two units must land it third")
+                        check(RackUnitReorder.landing(plan, delta: 100_000) == Rack.slotCount - 1, "R RACK UNITS: a wide face dragged to the end must land last")
+                        let o = plan.offsets(500)
+                        check(o[bayIDs[1]] == -700 && o[bayIDs[2]] == -700 && (o[bayIDs[3]] ?? 0) == 0,
+                              "R RACK UNITS: the units it passes must slide over by its width to make room")
+                    } else { check(false, "R RACK UNITS: a bay must have a drag plan") }
+                    check(RackUnitReorder.plan(ids: bayIDs, widths: [1, 2], moving: 0) == nil, "R RACK UNITS: a plan needs one width per bay")
                     s.rackFloating = hadFloat
                     s.pluginAreaOpen = hadArea
                     s.openPluginWindows = hadWindows

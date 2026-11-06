@@ -19,16 +19,9 @@ struct RackDrawerView: View {
     @State private var browserSlot: Int? = nil
     @State private var showBrowser = false
     @State private var selectedSlot: Int? = nil
-    @State private var dragFrom: Int? = nil
-    @State private var dragTo: Int? = nil
     @State private var chainNameEntry = ""
     @State private var showChainSave = false
     @State private var fullMessage: String? = nil
-    @State private var rowWidth: CGFloat = 0
-    /// Hold a loaded card for a moment: every card wiggles and can be dragged to a new position.
-    @State private var reordering = false
-    @State private var dragX: CGFloat = 0
-    @State private var wiggle = false
 
     private var track: Track? { session.project.track(channelID) }
     /// Always Audio FX: the rack holds nothing else.
@@ -38,13 +31,13 @@ struct RackDrawerView: View {
     var body: some View {
         let _ = session.structureVersion
         // The slot-card row, the instrument bar and the SIGNAL FLOW / ADD EFFECT line are gone:
-        // the faces themselves fill the drawer. Empty positions (+ SLOT n) add a module, ◀ ▶
-        // over a face moves it, and the instrument is on the Plug-ins pane.
+        // the faces themselves fill the drawer. Empty positions (+ SLOT n) add a module; hold a
+        // unit's bar and drag it to move it; the instrument is on the Plug-ins pane.
         VStack(spacing: 8) {
             header
             cavity
             HStack {
-                Text("AUDIO FX run after the instrument or recording. Each track keeps its own chain. MIDI FX and the instrument are in Quick Track.")
+                Text("AUDIO FX run left to right after the instrument or recording. Hold a unit's bar and drag to move it. MIDI FX and the instrument are in Quick Track.")
                     .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                 Spacer()
                 if let m = fullMessage {
@@ -152,39 +145,9 @@ struct RackDrawerView: View {
         .padding(.horizontal, 14)
     }
 
-    // MARK: Slot overview
+    // MARK: Slots
 
-    private var slotRow: some View {
-        VStack(spacing: 4) {
-        if reordering {
-            HStack {
-                Text("DRAG TO REORDER — SIGNAL FLOWS 1 → 8").font(Hardware.label(8)).foregroundStyle(Hardware.amberInk)
-                Spacer()
-                HardwareKey(title: "DONE", height: 22, tint: Hardware.accent) { withAnimation { reordering = false; wiggle = false } }
-            }
-            .padding(.horizontal, 12)
-        }
-        HStack(spacing: 6) {
-            ForEach(0..<Rack.slotCount, id: \.self) { i in
-                slotCard(i)
-                    .rotationEffect(.degrees(reordering && summary(i) != nil && dragFrom != i ? (wiggle ? 1.6 : -1.6) : 0))
-                    .animation(reordering ? .easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(Double(i) * 0.02) : .default, value: wiggle)
-                    .offset(x: dragFrom == i ? dragX : 0)
-                    .zIndex(dragFrom == i ? 1 : 0)
-                    .scaleEffect(dragFrom == i ? 1.06 : 1)
-                    .shadow(color: .black.opacity(dragFrom == i ? 0.6 : 0), radius: 8, y: 4)
-            }
-        }
-        .padding(.horizontal, 12)
-        .coordinateSpace(name: "slotRow")
-        .background(GeometryReader { geo in
-            Color.clear.preference(key: RowWidthKey.self, value: geo.size.width)
-        })
-        .onPreferenceChange(RowWidthKey.self) { rowWidth = $0 }
-        }
-    }
-
-    /// What one slot holds, flattened for the cards.
+    /// What one slot holds, flattened for the faces.
     private struct SlotSummary {
         let instanceID: UUID
         let name: String
@@ -200,151 +163,7 @@ struct RackDrawerView: View {
         return SlotSummary(instanceID: s.instanceID, name: s.displayName, company: s.source.companyName, bypassed: s.bypassed, isExternal: s.source.isExternal, isStock: s.isStock)
     }
 
-    private func slotCard(_ i: Int) -> some View {
-        let slot = summary(i)
-        let isSelected = selectedSlot == i
-        let isDropTarget = dragTo == i && dragFrom != nil && dragFrom != i
-        return VStack(spacing: 4) {
-            HStack {
-                Text("\(i + 1)").font(Hardware.label(10)).foregroundStyle(sectionColor)
-                Spacer()
-                if let slot, slot.bypassed {
-                    EngravedLabel(text: "BYP", size: 7, color: Hardware.amberInk)
-                } else if let slot, session.engine.lowLatencyBypassed.contains(slot.instanceID) {
-                    // Low Latency Mode (Model/InputMonitoring.swift): out while the track monitors.
-                    EngravedLabel(text: "LOW LATENCY BYP", size: 7, color: Hardware.amberInk)
-                        .accessibilityLabel("Bypassed by Low Latency Mode while monitoring")
-                }
-            }
-            Spacer(minLength: 0)
-            if let slot {
-                Text(slot.name).font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .foregroundStyle(slot.bypassed ? Hardware.textSecondary : Hardware.textPrimary)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                EngravedLabel(text: slot.company.uppercased(), size: 7, color: Hardware.textSecondary)
-            } else {
-                Image(systemName: "plus.circle").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.textPrimary.opacity(0.8))
-                EngravedLabel(text: "EMPTY", size: 8, color: Hardware.textSecondary)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity)
-        .frame(height: 96)
-        .background(
-            PanelBackground(fill: isSelected ? Hardware.panelLight : Hardware.panel)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(
-                    isDropTarget ? Hardware.accent : (isSelected ? sectionColor.opacity(0.9) : sectionColor.opacity(0.25)), lineWidth: 1.5))
-        )
-        .opacity(dragFrom == i ? 0.92 : 1)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if reordering { return }
-            if let slot {
-                selectedSlot = i
-                // A plug-in with its own window (an AUv3, PRISM EQ, Red Clip, Console E) opens
-                // it, as tapping a plug-in does in Logic.
-                if slot.isExternal || slot.isStock { session.openPluginWindow(slot.instanceID) }
-            } else {
-                openBrowser(slot: i)
-            }
-        }
-        // Hold a loaded card to start reordering; then drag any card straight away.
-        .onLongPressGesture(minimumDuration: 0.35) {
-            guard slot != nil, !reordering else { return }
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            withAnimation { reordering = true; wiggle = true }
-        }
-        .highPriorityGesture(reorderDrag(from: i), including: reordering && slot != nil ? .all : .subviews)
-        .overlay(alignment: .topTrailing) {
-            // Empty bays show ⋯ too while a plug-in of this kind is copied (Paste).
-            if (slot != nil || session.canPaste(.audioEffect)) && !reordering {
-                Menu { slotMenu(i, slot) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 30, height: 24)
-                }
-            }
-        }
-    }
-
-    /// The card's menu (the ⋯ button; long-press is reserved for reordering).
-    @ViewBuilder private func slotMenu(_ i: Int, _ slot: SlotSummary?) -> some View {
-        Group {
-            if let slot {
-                Button("Copy") { session.copyAudioEffect(channelID: channelID, at: i) }
-                pasteButton(i)
-                Button("Replace…") { openBrowser(slot: i) }
-                if i > 0 { Button("Move left") { move(from: i, to: neighbour(of: i, step: -1) ?? i - 1) } }
-                if i < Rack.slotCount - 1 { Button("Move right") { move(from: i, to: neighbour(of: i, step: 1) ?? i + 1) } }
-                Button(slot.bypassed ? "Enable" : "Bypass") { session.setBypass(channelID: channelID, at: i, !slot.bypassed) }
-                if slot.isExternal || slot.isStock {
-                    Button("Open plug-in window") { session.openPluginWindow(slot.instanceID) }
-                }
-                Group {
-                    Button("Reset to defaults") { session.resetModule(instance: slot.instanceID) }
-                    Button("A/B compare") { session.toggleAB(instance: slot.instanceID) }
-                    Divider()
-                    Button("Commit through this effect") {}.disabled(true)   // Milestone 4 (docs/STATUS.md)
-                }
-                Divider()
-                Button("Remove", role: .destructive) { session.removeEffect(channelID: channelID, at: i) }
-            } else {
-                Button("Add…") { openBrowser(slot: i) }
-                pasteButton(i)
-            }
-            Divider()
-            Button("Reorder…") { withAnimation { reordering = true; wiggle = true } }
-        }
-    }
-
-    /// Paste a copied Audio FX here (a copied MIDI FX never pastes into the FX rack).
-    @ViewBuilder private func pasteButton(_ i: Int) -> some View {
-        let kind: PluginKind = .audioEffect
-        Button(session.canPaste(kind) ? "Paste \(session.fxClipboard?.displayName ?? "")" : "Paste") {
-            _ = session.pasteAudioEffect(channelID: channelID, at: i)
-        }
-        .disabled(!session.canPaste(kind))
-    }
-
-    /// While reordering: drag a card over another slot and let go to move it there (⌥: copy it there).
-    private func reorderDrag(from: Int) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named("slotRow"))
-            .onChanged { g in
-                if dragFrom == nil { dragFrom = from }
-                dragX = g.translation.width
-                // Cards share the row width evenly; work out which one is under the finger.
-                let usable = max(rowWidth - 24, 1)
-                let cardW = usable / CGFloat(Rack.slotCount)
-                dragTo = max(0, min(Rack.slotCount - 1, Int((g.location.x - 12) / cardW)))
-            }
-            .onEnded { _ in
-                if let f = dragFrom, let t = dragTo, f != t { if session.optionHeld { copy(from: f, to: t) } else { move(from: f, to: t) } }
-                withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
-            }
-    }
-
-    /// Drag a bay by its bar while reordering; bays have their own widths, so the drop target
-    /// is the bay whose span is under the finger.
-    private func bayDrag(from: Int, height h: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .named("bayRow"))
-            .onChanged { g in
-                if dragFrom == nil { dragFrom = from }
-                dragX = g.translation.width
-                var x: CGFloat = 12
-                var target = Rack.slotCount - 1
-                for i in 0..<Rack.slotCount {
-                    let w = faceWidth(at: i, height: h)
-                    if g.location.x < x + w + 5 { target = i; break }
-                    x += w + 10
-                }
-                dragTo = target
-            }
-            .onEnded { _ in
-                if let f = dragFrom, let t = dragTo, f != t { if session.optionHeld { copy(from: f, to: t) } else { move(from: f, to: t) } }
-                withAnimation(.spring(response: 0.25)) { dragFrom = nil; dragTo = nil; dragX = 0 }
-            }
-    }
-
-    /// One move, from the drag, the ◀ ▶ keys over each face, or the card menu.
+    /// One move (hold-and-drag, or the Move left / right accessibility actions): one undo step.
     private func move(from f: Int, to t: Int) {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
         session.moveEffect(channelID: channelID, from: f, to: t)
@@ -352,7 +171,7 @@ struct RackDrawerView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    /// ⌥-drag: a copy of the plug-in (its settings and state) lands on slot `t`; the original stays.
+    /// ⌥ held as the drag ends: a copy of the plug-in (its settings and state) lands on slot `t`; the original stays.
     private func copy(from f: Int, to t: Int) {
         guard f != t, (0..<Rack.slotCount).contains(t) else { return }
         session.copyEffectSlot(channelID: channelID, from: f, to: t, midi: false)
@@ -360,104 +179,68 @@ struct RackDrawerView: View {
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
-    /// Next loaded slot to the left / right (empty slots are skipped over).
-    private func neighbour(of i: Int, step: Int) -> Int? {
-        var j = i + step
-        while (0..<Rack.slotCount).contains(j) {
-            if summary(j) != nil { return j }
-            j += step
-        }
-        return nil
-    }
-
     // MARK: Cavity with module faces
 
-    /// Every position 1-8 side by side at full size, scrolling sideways. Faces are drawn at one
-    /// fixed height and keep their own proportions: resizing the rack window or the dock never
-    /// stretches or shrinks them (Tyrone, 2026-11-04: "Resizing should reveal more rack space or
-    /// allow scrolling—never stretch the plug-in faces"). Wider shows more positions; shorter
-    /// than a face, the bay scrolls up / down too (one way at a time).
-    static let faceHeight: CGFloat = 320
+    /// Every position 1-8 side by side, flush like units in a real rack (no gaps, no outlines),
+    /// scrolling sideways. Faces are drawn at one fixed height and keep their own proportions:
+    /// resizing the rack window or the dock never stretches or shrinks them (Tyrone, 2026-11-04:
+    /// "Resizing should reveal more rack space or allow scrolling—never stretch the plug-in
+    /// faces"). Tyrone, 2026-11-06: "make the actual faces in the fx rack much much bigger" —
+    /// 560 pt tall (was 320). Shorter than a face, the bay scrolls up / down too (one way at a time).
+    static let faceHeight: CGFloat = 560
+    /// The unit's own bar (number, name, IN, A/B, ⋯) and its Dry / Wet slider, above and below the face.
+    static let unitChrome: CGFloat = 64
+
+    /// Hold a unit's bar, then drag it sideways (Logic's hold-to-reorder, as tracks do): it
+    /// lifts and follows the finger, the units it passes slide over to make room, and letting
+    /// go puts it there. Near the left / right edge the rack scrolls by itself.
+    @StateObject private var unitReorder = TrackReorderBox()
 
     private var cavity: some View {
         GeometryReader { geo in
             let h = Self.faceHeight
             ScrollViewReader { proxy in
                 ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: 0) {
                         ForEach(0..<Rack.slotCount, id: \.self) { index in
-                            VStack(spacing: 4) {
-                                moveBar(index)
-                                    // Hold the bar over a loaded face: every face wiggles and
-                                    // can be dragged to a new place in the chain.
-                                    .contentShape(Rectangle())
-                                    .onLongPressGesture(minimumDuration: 0.35) {
-                                        guard summary(index) != nil, !reordering else { return }
-                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                                        withAnimation { reordering = true; wiggle = true }
-                                    }
-                                    .highPriorityGesture(bayDrag(from: index, height: h), including: reordering && summary(index) != nil ? .all : .subviews)
-                                face(at: index)
-                                    .environment(\.rackFaceHeight, h)
-                                    .frame(width: faceWidth(at: index, height: h), height: h + 96)
-                                    .allowsHitTesting(!reordering)
-                            }
-                            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.accent, lineWidth: dragTo == index && dragFrom != nil && dragFrom != index ? 2 : 0))
-                            .rotationEffect(.degrees(reordering && summary(index) != nil && dragFrom != index ? (wiggle ? 0.6 : -0.6) : 0))
-                            .animation(reordering ? .easeInOut(duration: 0.12).repeatForever(autoreverses: true).delay(Double(index) * 0.02) : .default, value: wiggle)
-                            .offset(x: dragFrom == index ? dragX : 0)
-                            .zIndex(dragFrom == index ? 1 : 0)
-                            .shadow(color: .black.opacity(dragFrom == index ? 0.6 : 0), radius: 10, y: 4)
-                            .id(index)
+                            let id = bayID(index)
+                            face(at: index, height: h)
+                                .environment(\.rackFaceHeight, h)
+                                .frame(width: faceWidth(at: index, height: h), height: h + Self.unitChrome)
+                                .trackReorderRow(id, axis: .horizontal, box: unitReorder)
+                                .accessibilityAction(named: "Move left") { if index > 0, summary(index) != nil { move(from: index, to: index - 1) } }
+                                .accessibilityAction(named: "Move right") { if index < Rack.slotCount - 1, summary(index) != nil { move(from: index, to: index + 1) } }
+                                .id(index)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .coordinateSpace(name: "bayRow")
+                    .mixerReorderScrollHost(unitReorder)
                     .frame(minHeight: geo.size.height, alignment: .top)
                     .scrollLockedToOneAxis()
                 }
-                .scrollDisabled(dragFrom != nil)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.rail))
-                .overlay(alignment: .topTrailing) {
-                    if reordering {
-                        HStack(spacing: 8) {
-                            Text("DRAG A FACE BY ITS BAR — SIGNAL FLOWS LEFT → RIGHT").font(Hardware.label(8)).foregroundStyle(Hardware.amberInk)
-                            HardwareKey(title: "DONE", height: 24, tint: Hardware.accent) { withAnimation { reordering = false; wiggle = false } }
-                        }
-                        .padding(6)
-                        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.shade(0.75)))
-                        .padding(6)
-                    }
-                }
+                .scrollHeldDuringTrackReorder(unitReorder)
+                .background(Rectangle().fill(Hardware.rail))
                 .onChange(of: selectedSlot) { s in
                     if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
                 }
             }
         }
         .frame(maxHeight: .infinity)
-        .padding(.horizontal, 12)
     }
 
-    /// ◀ n ▶ over each loaded face: one tap moves the module one place along the chain.
-    @ViewBuilder private func moveBar(_ i: Int) -> some View {
-        if summary(i) != nil {
-            HStack(spacing: 6) {
-                Button { if let j = neighbour(of: i, step: -1) ?? (i > 0 ? i - 1 : nil) { move(from: i, to: j) } } label: {
-                    Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
-                }.buttonStyle(.plain).disabled(i == 0)
-                Text("\(i + 1)").font(Hardware.label(10)).foregroundStyle(sectionColor)
-                Button { if let j = neighbour(of: i, step: 1) ?? (i < Rack.slotCount - 1 ? i + 1 : nil) { move(from: i, to: j) } } label: {
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
-                }.buttonStyle(.plain).disabled(i == Rack.slotCount - 1)
-            }
-            .foregroundStyle(Hardware.textPrimary)
-            .frame(height: 22)
-        } else {
-            Color.clear.frame(height: 22)
-        }
+    /// The id a bay moves under while units are dragged: its plug-in, or a fixed id when empty.
+    private func bayID(_ index: Int) -> UUID { summary(index)?.instanceID ?? RackUnitReorder.emptyID(index) }
+
+    /// The drag plan for the unit in `index`, from the bays as they are on screen.
+    private func reorderPlan(from index: Int) -> TrackReorderPlan? {
+        let h = Self.faceHeight
+        return RackUnitReorder.plan(ids: (0..<Rack.slotCount).map(bayID),
+                                    widths: (0..<Rack.slotCount).map { Double(faceWidth(at: $0, height: h)) },
+                                    moving: index)
+    }
+
+    /// Where a drag ended: a move (or, ⌥ held, a copy) to the place it was dropped.
+    private func finishReorder(from index: Int, to target: Int) {
+        if session.optionHeld { copy(from: index, to: target) } else { move(from: index, to: target) }
     }
 
     /// Natural width of the face in slot `index` at the drawer's face height.
@@ -469,45 +252,113 @@ struct RackDrawerView: View {
         guard let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] else { return Self.emptySlotWidth }
         switch slot.source {
         case .internalModule(let id):
-            if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return 320 }
+            if id == TrimProcessor.descriptor.typeID && ApprovedFaces.layout(for: id) == nil { return h }
             // Drawn `zoom` × bigger than fitting the bay's height (they scroll up/down inside it).
             if id == RedClipStock.descriptor.typeID { return RedClipPanelFace.size.width * h / RedClipPanelFace.size.height * RedClipPanelFace.zoom + 24 }
             if id == ConsoleEStock.descriptor.typeID { return ConsoleEPanelFace.size.width * h / ConsoleEPanelFace.size.height * ConsoleEPanelFace.zoom + 24 }
             if StockCatalog.descriptor(for: id) != nil { return max(560, h * 1.35) }
             if let l = ApprovedFaces.layout(for: id) { return l.size.width * h / l.size.height + 24 }
-            return 470
+            return h * 1.47
         case .auv3:
-            return 460
+            return h * 1.44
         }
     }
 
     @ViewBuilder
-    private func face(at index: Int) -> some View {
+    private func face(at index: Int, height h: CGFloat) -> some View {
         if let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] {
-            ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index)
+            ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index,
+                           grip: RackUnitGrip(box: unitReorder,
+                                              plan: { reorderPlan(from: index) },
+                                              onDrop: { target in finishReorder(from: index, to: target) }))
                 .onTapGesture { selectedSlot = index }
         } else {
             EmptyBay(number: index + 1, color: sectionColor) { openBrowser(slot: index) }
         }
     }
+}
 
-    private var rackRail: some View {
-        VStack {
-            ForEach(0..<6, id: \.self) { _ in
-                Circle().fill(Hardware.panelLight).frame(width: 7, height: 7)
-                    .overlay(Circle().strokeBorder(Hardware.shade(0.7), lineWidth: 1))
-                Spacer()
-            }
-        }
-        .padding(.vertical, 10)
-        .frame(width: 18)
-        .background(Rectangle().fill(Hardware.panel))
+// MARK: - Hold a unit's bar, drag it to a new place in the chain (Tyrone, 2026-11-06)
+//
+// "have apples native hold to reorganize the way the tracks do": the same gesture and the same
+// slide-to-make-room motion as the Tracks area and the mixer (UI/TrackReorderGesture.swift,
+// Model/TrackReorder.swift), sideways. Every bay (empty ones too) is a unit as wide as it is on
+// screen; the dragged face lands at the place it is let go, and the rest keep their order.
+
+enum RackUnitReorder {
+    /// A fixed id for an empty bay (so it can slide like a loaded one).
+    static func emptyID(_ index: Int) -> UUID {
+        UUID(uuidString: String(format: "DA0B0000-0000-4000-8000-%012d", index)) ?? UUID()
+    }
+
+    /// The plan for dragging bay `moving`, from each bay's id and on-screen width. nil: no such bay.
+    static func plan(ids: [UUID], widths: [Double], moving: Int) -> TrackReorderPlan? {
+        guard ids.indices.contains(moving), ids.count == widths.count else { return nil }
+        let rows = zip(ids, widths).map { TrackReorderPlan.Row(id: $0.0, parent: nil, length: $0.1) }
+        var plan = TrackReorderPlan(rows: rows, moving: ids[moving])
+        plan?.byEdge = true
+        return plan
+    }
+
+    /// The slot a drag of `delta` points lands in (the rack's own move inserts it there).
+    static func landing(_ plan: TrackReorderPlan, delta: Double) -> Int { plan.targetIndex(delta) }
+}
+
+extension View {
+    /// The unit bar's hold-and-drag, when there is one.
+    @ViewBuilder func rackUnitGrip(_ grip: RackUnitGrip?) -> some View {
+        if let grip { modifier(grip) } else { self }
     }
 }
 
-private struct RowWidthKey: PreferenceKey {
-    static var defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+/// The hold-and-drag on a unit's bar. Holding still for a moment lifts the unit (the rack's
+/// scroll stops taking the finger, as the mixer's does for a strip); dragging moves it.
+struct RackUnitGrip: ViewModifier {
+    let box: TrackReorderBox
+    let plan: () -> TrackReorderPlan?
+    let onDrop: (Int) -> Void
+    @State private var active: TrackReorderPlan? = nil
+    @State private var held = false
+    @GestureState private var pressing = false
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
+                .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
+                .updating($pressing) { _, state, _ in state = true }
+                .onChanged { value in
+                    guard case .second(true, let dragValue) = value else { return }
+                    if !held {
+                        held = true
+                        TrackReorderHold.begin()          // the rack's scroll lets go of the finger
+                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    }
+                    guard let drag = dragValue else { return }
+                    if active == nil {
+                        guard let p = plan() else { return }
+                        active = p
+                        DAWMenuHold.suppressed = true
+                        box.begin(p, axis: .horizontal)
+                    }
+                    box.move(travel: Double(drag.translation.width), finger: drag.location)
+                }
+                .onEnded { _ in finish(commit: true) })
+            .onChange(of: pressing) { on in if !on, active != nil || held { finish(commit: false) } }
+            .onDisappear { if held { held = false; TrackReorderHold.end() } }
+    }
+
+    private func finish(commit: Bool) {
+        if held { held = false; TrackReorderHold.end() }
+        guard let p = active else { return }
+        active = nil
+        DAWMenuHold.suppressed = false
+        // The box knows how far the rack auto-scrolled; its `before` names the unit it lands in front of.
+        guard let r = box.end() else { return }
+        guard commit, r.moved else { return }
+        let others = p.units.map(\.head).filter { $0 != p.moving }
+        let target = r.before.flatMap { others.firstIndex(of: $0) } ?? others.count
+        onDrop(target)
+    }
 }
 
 /// An empty position in the cavity.
@@ -525,10 +376,9 @@ private struct EmptyBay: View {
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 3)
-                    .strokeBorder(color.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            )
+            // No outline: an empty position is a blank panel between its neighbours.
+            .background(Rectangle().fill(Hardware.shade(0.35)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -542,6 +392,8 @@ struct ModuleFaceView: View {
     let slotIndex: Int
     let slot: RackSlot
     let isSelected: Bool
+    /// Hold-and-drag on the unit's bar (nil: the face isn't in the rack's row).
+    var grip: RackUnitGrip? = nil
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -549,7 +401,7 @@ struct ModuleFaceView: View {
 
     var body: some View {
         let dryWet = session.live(instance: slot.instanceID, parameter: ParameterLive.dryWetID)
-        ModuleFrame(slot: slot, slotIndex: slotIndex, isSelected: isSelected, dryWet: dryWet,
+        ModuleFrame(slot: slot, slotIndex: slotIndex, isSelected: isSelected, dryWet: dryWet, grip: grip,
                     onBypass: { session.setBypass(channelID: channelID, at: slotIndex, !slot.bypassed) },
                     onRemove: { session.removeEffect(channelID: channelID, at: slotIndex) },
                     onReset: { session.resetModule(instance: slot.instanceID) },
@@ -590,6 +442,7 @@ private struct ModuleFrame<Content: View>: View {
     let slotIndex: Int
     let isSelected: Bool
     @ObservedObject var dryWet: ParameterLive
+    let grip: RackUnitGrip?
     let onBypass: () -> Void
     let onRemove: () -> Void
     let onReset: () -> Void
@@ -597,13 +450,14 @@ private struct ModuleFrame<Content: View>: View {
     let content: Content
     @EnvironmentObject var session: Session
 
-    init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive,
+    init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive, grip: RackUnitGrip?,
          onBypass: @escaping () -> Void, onRemove: @escaping () -> Void, onReset: @escaping () -> Void,
          onAB: @escaping () -> Void, @ViewBuilder content: () -> Content) {
         self.slot = slot
         self.slotIndex = slotIndex
         self.isSelected = isSelected
         self.dryWet = dryWet
+        self.grip = grip
         self.onBypass = onBypass
         self.onRemove = onRemove
         self.onReset = onReset
@@ -612,8 +466,10 @@ private struct ModuleFrame<Content: View>: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 4) {
+            // The unit's bar: hold it, then drag sideways, to move the unit along the chain.
             HStack(spacing: 6) {
+                Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
                 Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(Hardware.capBlue)
                 Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.Face.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
@@ -633,19 +489,23 @@ private struct ModuleFrame<Content: View>: View {
                         .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
                 }
             }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .contentShape(Rectangle())
+            .rackUnitGrip(grip)
+            // The face itself, as big as the bay, edge to edge (no padding, no outline).
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             DryWetSlider(
                 value: Binding(get: { dryWet.value }, set: { session.setDryWet(instance: slot.instanceID, $0) }),
                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Dry/Wet") }
             )
+            .padding(.horizontal, 10)
+            .padding(.bottom, 6)
         }
-        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            PanelBackground(fill: Hardware.Face.strip)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(isSelected ? Hardware.capBlue.opacity(0.8) : .clear, lineWidth: 1.5))
-        )
+        // Flush with its neighbours like rack units: a plain panel, no border, no selection outline.
+        .background(Rectangle().fill(Hardware.Face.strip))
         .opacity(slot.bypassed ? 0.75 : 1)
         // The whole module card is the plug-in's unit: dark in every Alternate tone.
         .pluginFace()

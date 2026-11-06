@@ -20,10 +20,11 @@ enum FloatingRackGeometry {
     static let titleHeight: CGFloat = 40
     static let edge: CGFloat = 14
 
-    /// Where the window opens the first time: centred across, sitting near the bottom.
+    /// Where the window opens the first time: centred across, sitting near the bottom, tall
+    /// enough for a whole face at the rack's face height (Tyrone, 2026-11-06: much bigger faces).
     static func defaultFrame(in bounds: CGSize) -> CGRect {
         let w = min(max(minimumSize.width, bounds.width - 80), 1100)
-        let h = min(max(minimumSize.height, bounds.height * 0.62), 560)
+        let h = min(max(minimumSize.height, bounds.height * 0.9), 800)
         return clamp(CGRect(x: (bounds.width - w) / 2, y: bounds.height - h - 16, width: w, height: h), in: bounds)
     }
 

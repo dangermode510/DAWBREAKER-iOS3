@@ -30,6 +30,10 @@ struct TrackReorderPlan: Equatable {
     let moving: UUID
     let units: [Unit]
     let movingIndex: Int
+    /// Units of very different sizes (the FX rack's faces): the place is decided by the moving
+    /// unit's leading edge (or trailing edge, dragged right) passing a neighbour's middle, so a
+    /// wide unit can still reach either end. Off (tracks, mixer strips): by its own middle.
+    var byEdge = false
 
     /// nil when `moving` isn't on screen.
     init?(rows: [Row], moving: UUID) {
@@ -77,6 +81,11 @@ struct TrackReorderPlan: Equatable {
 
     /// Where it would land: its index among the other siblings.
     func targetIndex(_ delta: Double) -> Int {
+        if byEdge {
+            let d = clamped(delta)
+            let edge = d >= 0 ? movingUnit.start + movingUnit.length + d : movingUnit.start + d
+            return others.filter { $0.center < edge }.count
+        }
         let center = movingUnit.center + clamped(delta)
         return others.filter { $0.center < center }.count
     }

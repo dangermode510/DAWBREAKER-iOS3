@@ -3,8 +3,17 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only 2026-11-06).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06).
 
+
+## FX rack faces much bigger, flush side by side, hold to reorder (2026-11-06, Tyrone)
+
+- Tyrone: "can you please make the actual faces in the fx rack much much bigger, i actually dont want an outline and want them to look like they are side by side and have apples native hold to reogranize the way the tracks do".
+- **Bigger:** every face in the FX rack now draws at 560 pt tall (was 320), about 1.75× bigger, with its own proportions. Only the size changed: no face was restyled. The floating rack window opens taller (up to 800 pt, 90 % of the workspace) to fit a whole face. A window or dock shorter than a face scrolls up / down as before, and resizing still never stretches a face.
+- **No outlines, side by side:** units sit flush, with no gaps, no border round each unit, no blue selection outline, no accent outline on a drop target, and no dashed outline on an empty bay (it's a plain blank panel with + SLOT n). The face fills its unit edge to edge. The unit's slim bar (≡ number, name, IN, A/B, ⋯) is above it and Dry / Wet below, as before.
+- **Hold to reorder, like tracks:** touch and hold a unit's bar for a moment, then drag it sideways. It lifts and follows your finger, the units it passes slide over to make room, and letting go puts it there. This changes the insert order, as one undo step ("Reorder rack"). Near the left / right edge the rack scrolls by itself. ⌥ held as you let go copies it there instead (the old ⌥-drag). It uses the same gesture and motion as the Tracks area and the mixer. The old wiggle mode (DONE key) and the ◀ n ▶ keys over each face are gone. VoiceOver has Move left / Move right on each unit.
+- A wide face can reach either end: in the rack the place is decided by its leading edge (dragging left) or trailing edge (dragging right) passing a neighbour's middle (`TrackReorderPlan.byEdge`). Tracks and mixer strips are unchanged.
+- Code: `UI/RackDrawerView.swift` (`faceHeight` 560, flush cavity, `RackUnitReorder`, `RackUnitGrip`, `ModuleFrame` without outline, dead slot-card row and wiggle reorder removed), `Model/TrackReorder.swift` (`byEdge`), `UI/FloatingRackWindow.swift` (taller default). Self-test R RACK UNITS (face size, fixed empty-bay ids, landing, slide to make room, a wide face reaching the end). Not compiled here (no Swift toolchain in this session); Codemagic builds from main. Manual check: load three modules, hold one's bar, drag it past the next one, let go (order changes in the chain and the sound); scroll the rack sideways normally without holding.
 
 ## FX rack is Audio FX only (2026-11-06, Tyrone)
 
