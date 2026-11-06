@@ -192,5 +192,15 @@ import Foundation
         s.dropSound(roll, onStepRow: kick, trackID: plain.id)
         check(s.project.track(plain.id)?.instrument == nil && s.project.track(plain.id)?.regions.isEmpty == true,
               "R STEP SEQ: a sound on a row of a track without BreakBoss must not change the track")
+        // A file from Files (dropped, or Import from Files… on the row's menu) onto a BreakBoss row (Tyrone, Nov 6).
+        if let c = s.breakBoss(on: both.id)?.controller, let kickPadRow = StepSequencer.breakBossRows().first(where: { $0.pitch == Pad.kick.midiNote }) {
+            s.importSound(wav, onStepRow: kickPadRow, trackID: both.id)
+            check(c.rackChannels.first { $0.pad == Pad.kick.rawValue }?.name == "SNARE CRACK",
+                  "R STEP SEQ: a file imported onto a row's name must become that pad's sound, under its own name")
+            check(s.breakBossPad(for: kickPadRow, trackID: both.id) == Pad.kick.rawValue && s.breakBossPad(for: kickPadRow, trackID: plain.id) == nil,
+                  "R STEP SEQ: a row's menu offers Import from Files… on BreakBoss tracks only")
+            s.revertRowSound(kickPadRow, trackID: both.id)
+            check(c.rackChannels.first { $0.pad == Pad.kick.rawValue }?.soundID == "kit", "R STEP SEQ: Back to the Kit's Sound must bring the kit's kick back")
+        }
     }
 }

@@ -43,14 +43,25 @@ extension LibrarySound {
     /// Folder's access is open (a URL that went through a drag has lost it), and the copy is what loads.
     static func fromLibrary(_ payload: DragPayload) -> LibrarySound? {
         guard payload.kind == .sample, let url = payload.fileURL else { return nil }
+        return payload.withScope { copied(url, pack: "LIBRARY") }
+    }
+
+    /// A sound file picked with Import from Files… or dragged in from the Files app: copied while its
+    /// security scope is open (the pick's scope ends when this returns).
+    static func fromFile(_ url: URL) -> LibrarySound? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        return copied(url, pack: "IMPORTED")
+    }
+
+    private static func copied(_ url: URL, pack: String) -> LibrarySound? {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("LibraryDrops", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let id = UUID().uuidString
         let copy = folder.appendingPathComponent(id + "-" + url.lastPathComponent)
-        let copied = payload.withScope { (try? FileManager.default.copyItem(at: url, to: copy)) != nil }
-        guard copied else { return nil }
+        guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { return nil }
         return LibrarySound(id: "file:" + id, url: copy, name: url.deletingPathExtension().lastPathComponent.uppercased(),
-                            type: SoundType.guess(url.lastPathComponent), pack: "LIBRARY", user: true)
+                            type: SoundType.guess(url.lastPathComponent), pack: pack, user: true)
     }
 }
 

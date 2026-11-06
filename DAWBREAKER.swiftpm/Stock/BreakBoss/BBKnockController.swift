@@ -1116,6 +1116,15 @@ final class KnockController: ObservableObject {
         scheduleSave()
     }
 
+    /// A track back to its kit's sound and name; its notes, level and pan stay.
+    func revertRackSound(_ id: UUID) {
+        guard let pad = rackChannels.first(where: { $0.id == id })?.pad else { return }
+        let rows = (state.workspaceChannels ?? []).filter { $0.pad != pad }
+        state.workspaceChannels = rows.isEmpty ? nil : rows
+        revertPad(pad)
+        scheduleSave()
+    }
+
     func renameRackChannel(_ id: UUID, _ name: String) {
         guard var row = rackChannels.first(where: { $0.id == id }) else { return }
         row.name = name.uppercased()

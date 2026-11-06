@@ -235,6 +235,29 @@ extension Session {
     /// anywhere in the editor.
     func dropSound(_ payload: DragPayload, onStepRow row: StepRow, trackID: UUID) {
         guard payload.kind == .sample else { drop(payload, onTrack: trackID, atBeat: playheadBeats); return }
+        swapRowSound(row, trackID: trackID) { LibrarySound.fromLibrary(payload) }
+    }
+
+    /// A sound file onto a row: dragged from the Files app, or picked with the row's Import from Files….
+    func importSound(_ url: URL, onStepRow row: StepRow, trackID: UUID) {
+        swapRowSound(row, trackID: trackID) { LibrarySound.fromFile(url) }
+    }
+
+    /// The pad a row plays on a BreakBoss track (nil: not a BreakBoss track, or a row off its pads).
+    func breakBossPad(for row: StepRow, trackID: UUID) -> Int? {
+        guard breakBoss(on: trackID) != nil else { return nil }
+        return row.pad ?? Pad.index(forMIDINote: row.pitch)
+    }
+
+    /// The row's sound back to the kit's own (its notes stay).
+    func revertRowSound(_ row: StepRow, trackID: UUID) {
+        guard let c = breakBoss(on: trackID)?.controller, let pad = breakBossPad(for: row, trackID: trackID),
+              let channel = c.rackChannels.first(where: { $0.pad == pad }) else { return }
+        c.revertRackSound(channel.id)
+        flash("\(row.name) · KIT SOUND")
+    }
+
+    private func swapRowSound(_ row: StepRow, trackID: UUID, sound make: () -> LibrarySound?) {
         guard let bb = breakBoss(on: trackID) else {
             let name = project.track(trackID)?.instrument?.source.displayName.uppercased() ?? "NO INSTRUMENT"
             flash("EVERY ROW PLAYS \(name) · ROW SOUNDS SWAP ON BREAKBOSS TRACKS")
@@ -245,7 +268,7 @@ extension Session {
             flash("PICK ROWS › BREAKBOSS PADS TO SWAP A ROW'S SOUND")
             return
         }
-        guard let sound = LibrarySound.fromLibrary(payload) else { flash("COULDN'T OPEN THAT SOUND"); return }
+        guard let sound = make() else { flash("COULDN'T OPEN THAT SOUND"); return }
         bb.controller.replaceRackSound(channel.id, with: sound)
         flash("\(sound.name) → \(row.name)")
     }

@@ -694,7 +694,7 @@ struct TrackMenuPanel: View {
                 BBActionRow(icon: { Image(systemName: "s.square") }, title: "Solo", accent: accent, trailing: .toggle(solo), id: "trackMenu.solo") {
                     controller.toggleSolo(pad)
                 }
-                BBActionRow(icon: { Image(systemName: "folder") }, title: "Load Sample…", accent: accent, id: "trackMenu.load") { run(loadSample) }
+                BBActionRow(icon: { Image(systemName: "folder") }, title: "Import from Files…", accent: accent, id: "trackMenu.load") { run(loadSample) }
                 BBActionRow(icon: { Image(systemName: "xmark") }, title: "Clear Sample", accent: accent, enabled: loaded, id: "trackMenu.clearSample") { run(clearSample) }
             }
             .padding(.horizontal, 1).padding(.bottom, 2)

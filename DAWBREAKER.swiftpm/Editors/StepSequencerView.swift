@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UniformTypeIdentifiers
 
 // MARK: - STEP SEQUENCER (the Editor pane's tab, and the STEP SEQUENCER MIDI FX's window)
 //
@@ -33,6 +34,8 @@ struct StepSequencerView: View {
     /// The cells this drag changed, so a second finger landing takes them back (it slides instead).
     @State private var paintedCells: [(row: StepRow, step: Int)] = []
     @State private var paintGrid: StepGrid? = nil
+    /// The row whose Import from Files… is open.
+    @State private var importRow: StepRow? = nil
     @State private var swingTurning = false
 
     static let rackWidth: CGFloat = 196
@@ -65,6 +68,12 @@ struct StepSequencerView: View {
             }
         }
         .background(Hardware.surround)
+        .fileImporter(isPresented: Binding(get: { importRow != nil }, set: { if !$0 { importRow = nil } }),
+                      allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
+            defer { importRow = nil }
+            guard let row = importRow, case .success(let urls) = result, let url = urls.first else { return }
+            session.importSound(url, onStepRow: row, trackID: trackID)
+        }
     }
 
     // MARK: Header
@@ -362,11 +371,37 @@ struct StepSequencerView: View {
         .padding(.trailing, 4)
         .background(isSelected ? paletteWatch.control.opacity(0.6) : Color.clear)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1).allowsHitTesting(false) }
-        // A sound from the Library dropped on the row's header swaps the sound that row plays (Tyrone, Nov 5).
-        .onDrop(of: DragPayload.types, isTargeted: nil) { providers in
-            DragPayload.load(from: providers) { payload in
-                ui.selectedRow[trackID] = row.id
-                session.dropSound(payload, onStepRow: row, trackID: trackID)
+        // A sound dropped on the row's name swaps the sound that row plays (Tyrone, Nov 5 / 6): from the
+        // Library, or a file straight from the Files app.
+        .onDrop(of: [.plainText, .text, .fileURL, .audio], isTargeted: nil) { providers in
+            ui.selectedRow[trackID] = row.id
+            if let file = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) {
+                _ = file.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    DispatchQueue.main.async { session.importSound(url, onStepRow: row, trackID: trackID) }
+                }
+                return true
+            }
+            if let audio = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.audio.identifier) }) {
+                audio.loadFileRepresentation(forTypeIdentifier: UTType.audio.identifier) { url, _ in
+                    guard let url else { return }
+                    // the system removes its copy when this returns: keep one
+                    let keep = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+                    guard (try? FileManager.default.copyItem(at: url, to: keep)) != nil else { return }
+                    DispatchQueue.main.async { session.importSound(keep, onStepRow: row, trackID: trackID) }
+                }
+                return true
+            }
+            return DragPayload.load(from: providers) { payload in session.dropSound(payload, onStepRow: row, trackID: trackID) }
+        }
+        // Right-click (or touch and hold) on the row's name: its sound.
+        .dawContextMenu {
+            if session.breakBossPad(for: row, trackID: trackID) != nil {
+                Button("Import from Files…") { importRow = row }
+                Button("Back to the Kit's Sound") { session.revertRowSound(row, trackID: trackID) }
+            } else {
+                Text(session.breakBoss(on: trackID) == nil ? "Every row plays this track's instrument; row sounds swap on BreakBoss tracks"
+                                                           : "Pick ROWS › BREAKBOSS PADS to swap a row's sound")
             }
         }
     }

@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Sound names in the sequencers: drop Library sounds or files on them, right-click › Import from Files… (2026-11-06, Tyrone)
+
+- Tyrone: "please keep the 2 finger scrolling and let me drag and drop from the library section onto the sounds header in the sequencer, each sound header (clap, kick etc) can have samples dragged and dropped onto it also create a context menu when you right click on the sound name you can import from files or drag and drop from files directly onto it".
+- **BreakBoss's sequencer (Face 2):** each track header (KICK, CLAP…) takes a sound dragged from the Library (since 4c81363) or a file dragged straight from the Files app (it always did); the right-click / touch-and-hold menu on the name says **Import from Files…** (was "Load Sample…") and opens the Files picker for that track. The track takes the sound and its name; its notes stay.
+- **DAWBREAKER's Step Sequencer** (`Editors/StepSequencerView.swift`): each row name now takes a Library sound, a file dragged from the Files app, or a file from its right-click / touch-and-hold menu › **Import from Files…**; **Back to the Kit's Sound** puts the kit's sound back. On a BreakBoss track the pad behind the row takes the sound (BreakBoss's rack shows it too). A track with another instrument plays that one instrument on every row, so its menu says so instead.
+- `LibrarySound.fromFile` copies the picked or dropped file while its security scope is open; `KnockController.revertRackSound` puts a track's kit sound and name back together; `Session.importSound(_:onStepRow:trackID:)`, `revertRowSound`, `breakBossPad(for:trackID:)`.
+- Two-finger sideways scrolling stays in both sequencers.
+- Self-test R STEP SEQ: a file imported onto a BreakBoss row becomes that pad's sound under its own name; the menu's Import is offered on BreakBoss tracks only; Back to the Kit's Sound brings the kit's kick back. Parsed with Swift 6.0.3 on Linux; not compiled with Xcode here.
 ## Alternate theme no longer lags: the mixer and top bar redraw only what moves (2026-11-06, Tyrone)
 
 - Tyrone: "for some reason the alternate theme is soo slow and the graphics lag and skip, why is that?"
