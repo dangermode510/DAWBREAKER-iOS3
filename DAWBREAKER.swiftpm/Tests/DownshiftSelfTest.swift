@@ -15,13 +15,14 @@ enum DownshiftSelfTest {
 
     /// Runs `seconds` of `signal` through a processor with `patch`; returns the left output.
     /// `before` runs between blocks (automation); the transport plays from beat 0 at 120 BPM.
-    static func run(_ patch: DownshiftPatch, seconds: Double, processor: DownshiftProcessor? = nil,
+    static func run(_ patch: DownshiftPatch, seconds: Double, processor: DownshiftProcessor? = nil, tempo: Double = 120,
                     before: ((DownshiftProcessor, Int) -> Void)? = nil,
+                    clockChange: ((HostClockBox, DownshiftProcessor, Int) -> Void)? = nil,
                     signal: (Int) -> Float) -> [Float] {
         let p = processor ?? DownshiftProcessor()
         let was = ModuleClock.host
         let clock = HostClockBox()
-        clock.tempo = 120; clock.playing = true; clock.beat = 0; clock.beatsPerBar = 4; clock.sampleRate = rate
+        clock.tempo = tempo; clock.playing = true; clock.beat = 0; clock.beatsPerBar = 4; clock.sampleRate = rate
         ModuleClock.host = clock
         defer { ModuleClock.host = was }
         p.mailbox.publish(patch)
@@ -35,6 +36,7 @@ enum DownshiftSelfTest {
         while n < total {
             for i in 0..<block { let x = signal(n + i); l[i] = x; r[i] = x }
             before?(p, n)
+            clockChange?(clock, p, n)
             p.process(StereoBlock(left: l, right: r, frames: block))
             out.append(contentsOf: UnsafeBufferPointer(start: l, count: block))
             n += block
@@ -147,6 +149,30 @@ enum DownshiftSelfTest {
             }, signal: sine(440))
             check(proc.amount == 0 && abs(level(out[9_600...], 440) - 0.5) < 0.01,
                   "R DOWNSHIFT: automated POWER off must hand back the dry sound")
+        }
+
+        // No length limit: an 8-bar loop at 60 BPM (32 s, past the old 30 s cap) at 4× with an FX tail plays whole,
+        // with the history sized at load for that tempo...
+        do {
+            var p = DownshiftPatch(); p.loop = 8; p.gear = 2; p.smoothMode = .fx; p.smoothMs = 500
+            let proc = DownshiftProcessor()
+            let out = run(p, seconds: 36, processor: proc, tempo: 60, signal: sine(440))
+            check(proc.earlyRestarts == 0 && level(out[100_000..<700_000], 110) > 0.3,
+                  "R DOWNSHIFT: 8 BARS at 60 BPM must play whole (\(proc.earlyRestarts) early restarts)")
+        }
+        // ...and grown when the tempo drops from 140 to 50 BPM while it plays (main thread hands
+        // over a bigger history; the audio keeps playing through the swap).
+        do {
+            var p = DownshiftPatch(); p.loop = 8; p.gear = 2
+            let proc = DownshiftProcessor()
+            let out = run(p, seconds: 42, processor: proc, tempo: 140, clockChange: { clock, pr, n in
+                if n == 48_000 * 2 { clock.tempo = 50; pr.ensureHistory(tempo: 50, beatsPerBar: 4) }
+                if n % 24_000 == 0 { pr.ensureHistory(tempo: clock.tempo, beatsPerBar: 4) }
+            }, signal: sine(440))
+            var worst: Float = 0
+            for i in 1..<out.count { worst = max(worst, abs(out[i] - out[i - 1])) }
+            check(proc.earlyRestarts == 0 && worst < 0.06 && level(out[1_400_000...], 110) > 0.3,
+                  "R DOWNSHIFT: a tempo drop must grow the history with no early restarts or clicks (\(proc.earlyRestarts), \(worst))")
         }
 
         // Parameters: every ID maps to its own slot; specs agree with the patch defaults.

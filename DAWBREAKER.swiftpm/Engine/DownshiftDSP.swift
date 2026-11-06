@@ -121,9 +121,14 @@ enum DownshiftMath {
     static let smoothMin = 0.0, smoothMax = 500.0
     static let bandMin = 20.0, bandMax = 20_000.0
     static let bandGap = pow(2.0, 1.0 / 3)
-    /// The history the slowed loops read from. Loops longer than this allows (8 bars below
-    /// about 64 BPM) restart early instead of reading audio that is gone.
-    static let historySeconds = 30.0
+    /// The history (frames) the longest loop can read back at this tempo: 8 bars in this
+    /// time signature, the oldest read being a whole loop back (4× with an FX tail running a
+    /// quarter loop past the boundary), plus a second. Sized for a tempo a quarter slower
+    /// than now, so a tempo drop is covered before the history grows to match it.
+    static func historyFrames(tempo: Double, beatsPerBar: Double, sampleRate: Double) -> Int {
+        let longest = loopBeats(loops.count - 1, beatsPerBar: beatsPerBar) * 60 / max(tempo * 0.75, 15) * sampleRate
+        return Int(longest * 1.05 + sampleRate)
+    }
 
     static func loopBeats(_ index: Int, beatsPerBar: Double) -> Double {
         let l = loops[min(max(index, 0), loops.count - 1)]
@@ -473,6 +478,23 @@ final class DownshiftProcessor: AudioProcessor {
     private var histR: UnsafeMutablePointer<Float>
     private var capacity: Int
     private var written: Int64 = 0
+    /// How many loops had to restart early because the history was too short (never, once
+    /// the history has grown for the tempo; the self-test checks it).
+    private(set) var earlyRestarts = 0
+
+    // Growing the history without the audio thread allocating: the main thread makes the bigger
+    // buffer and copies what it can; the audio thread copies the last few blocks and swaps.
+    private let swapLock = RealtimeLock()
+    private var pendingL: UnsafeMutablePointer<Float>?
+    private var pendingR: UnsafeMutablePointer<Float>?
+    private var pendingCapacity = 0
+    private var pendingFrom: Int64 = 0
+    private var retiredL: UnsafeMutablePointer<Float>?
+    private var retiredR: UnsafeMutablePointer<Float>?
+    /// The main thread's view of the history (the buffer it last handed over).
+    private var mainL: UnsafeMutablePointer<Float>
+    private var mainR: UnsafeMutablePointer<Float>
+    private var mainCapacity: Int
 
     private var current = Voice()
     private var tail = Voice()
@@ -509,6 +531,7 @@ final class DownshiftProcessor: AudioProcessor {
         capacity = 16
         histL = .allocate(capacity: capacity); histL.initialize(repeating: 0, count: capacity)
         histR = .allocate(capacity: capacity); histR.initialize(repeating: 0, count: capacity)
+        mainL = histL; mainR = histR; mainCapacity = capacity
         // Static tables are made on first use: make them here, never on the audio thread.
         _ = DownshiftParam.all.count + DownshiftParam.specs.count + DownshiftMath.gears.count
             + DownshiftMath.loops.count + DownshiftMath.fades.count
@@ -518,17 +541,29 @@ final class DownshiftProcessor: AudioProcessor {
     deinit {
         automatedMask.deallocate(); autoValues.deallocate(); inBins.deallocate(); outBins.deallocate()
         histL.deallocate(); histR.deallocate()
+        freeSpares()
+    }
+
+    /// Main thread: buffers handed over but not taken, and buffers the audio thread let go.
+    private func freeSpares() {
+        swapLock.withLock {
+            pendingL?.deallocate(); pendingR?.deallocate(); pendingL = nil; pendingR = nil
+            retiredL?.deallocate(); retiredR?.deallocate(); retiredL = nil; retiredR = nil
+        }
     }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
-        let wanted = Int(DownshiftMath.historySeconds * self.sampleRate) + 8
+        freeSpares()
+        let wanted = DownshiftMath.historyFrames(tempo: ModuleClock.tempo, beatsPerBar: ModuleClock.host?.beatsPerBar ?? 4,
+                                                 sampleRate: self.sampleRate)
         if wanted != capacity {
             histL.deallocate(); histR.deallocate()
             capacity = wanted
             histL = .allocate(capacity: capacity); histL.initialize(repeating: 0, count: capacity)
             histR = .allocate(capacity: capacity); histR.initialize(repeating: 0, count: capacity)
         }
+        mainL = histL; mainR = histR; mainCapacity = capacity
         mix.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
         solo.configure(smoothingSeconds: 0.01, sampleRate: self.sampleRate)
         designedLow = -1; designedHigh = -1
@@ -538,6 +573,54 @@ final class DownshiftProcessor: AudioProcessor {
         seen = v
         adopt()
         reset()
+    }
+
+    /// Main thread, a few times a second (and on demand): when the song's tempo or time
+    /// signature now needs more history than there is, makes a bigger one and hands it over.
+    /// Never shrinks while the plug-in is loaded.
+    func ensureHistory(tempo: Double, beatsPerBar: Double) {
+        let busy: Bool = swapLock.withLock {
+            retiredL?.deallocate(); retiredR?.deallocate(); retiredL = nil; retiredR = nil
+            return pendingL != nil
+        }
+        let need = DownshiftMath.historyFrames(tempo: tempo, beatsPerBar: beatsPerBar, sampleRate: sampleRate)
+        guard !busy, need > mainCapacity else { return }
+        let newL = UnsafeMutablePointer<Float>.allocate(capacity: need); newL.initialize(repeating: 0, count: need)
+        let newR = UnsafeMutablePointer<Float>.allocate(capacity: need); newR.initialize(repeating: 0, count: need)
+        // Copy what is there now. The audio thread keeps writing while this runs, over the
+        // oldest audio only, so the oldest second is left out; it copies the rest itself.
+        let snap = written
+        let oldCap = Int64(mainCapacity), newCap = Int64(need)
+        var a = max(0, snap - oldCap + Int64(sampleRate))
+        while a < snap {
+            newL[Int(a % newCap)] = mainL[Int(a % oldCap)]
+            newR[Int(a % newCap)] = mainR[Int(a % oldCap)]
+            a += 1
+        }
+        swapLock.withLock {
+            pendingL = newL; pendingR = newR; pendingCapacity = need; pendingFrom = snap
+        }
+        mainL = newL; mainR = newR; mainCapacity = need
+    }
+
+    /// Audio thread: takes a bigger history when one is waiting (copies only the blocks
+    /// written since the main thread's copy). Never waits.
+    @inline(__always) private func takeHistory() {
+        guard swapLock.tryLock() else { return }
+        if let nl = pendingL, let nr = pendingR {
+            let newCap = Int64(pendingCapacity), oldCap = Int64(capacity)
+            var a = max(pendingFrom, written - oldCap + 1, 0)
+            while a < written {
+                nl[Int(a % newCap)] = histL[Int(a % oldCap)]
+                nr[Int(a % newCap)] = histR[Int(a % oldCap)]
+                a += 1
+            }
+            retiredL = histL; retiredR = histR
+            histL = nl; histR = nr
+            capacity = pendingCapacity
+            pendingL = nil; pendingR = nil
+        }
+        swapLock.unlock()
     }
 
     func reset() {
@@ -684,6 +767,7 @@ final class DownshiftProcessor: AudioProcessor {
             segment = .min
         }
 
+        takeHistory()
         designFilters(frames: n)
         let rate = DownshiftMath.rate(patch.gear)
         let limit = Int64(capacity - 8)
@@ -703,6 +787,7 @@ final class DownshiftProcessor: AudioProcessor {
             let beat = beat0 + Double(i) / framesPerBeat
             let seg = Int64((beat / loopBeats).rounded(.down))
             let tooOld = current.active && (written - 1 - current.start) - Int64(current.phase) > limit
+            if tooOld { earlyRestarts += 1 }
             if seg != segment || loopBeats != segmentBeats || !current.active || tooOld {
                 segment = seg
                 segmentBeats = loopBeats

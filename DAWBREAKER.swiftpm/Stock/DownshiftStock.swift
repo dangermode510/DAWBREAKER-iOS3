@@ -87,6 +87,7 @@ final class DownshiftInstance: StockInstance, StockProjectState {
     }
     var stateEdited: ((Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
     private var synced: Data?
+    private var historyTimer: Timer?
 
     init() {
         let mailbox = processor.mailbox, readout = self.readout
@@ -98,7 +99,17 @@ final class DownshiftInstance: StockInstance, StockProjectState {
             self.stateEdited?(data, phase, label, changes)
         }
         mailbox.publish(model.patch)
+        // Twice a second: grow the history when the song's tempo or time signature needs it, so
+        // 8-bar loops play whole at any tempo.
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            self.processor.ensureHistory(tempo: ModuleClock.tempo, beatsPerBar: ModuleClock.host?.beatsPerBar ?? 4)
+        }
+        RunLoop.main.add(t, forMode: .common)
+        historyTimer = t
     }
+
+    deinit { historyTimer?.invalidate() }
 
     func projectStateChanged(_ data: Data?) {
         guard data != synced else { return }
