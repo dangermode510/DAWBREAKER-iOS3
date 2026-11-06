@@ -412,21 +412,21 @@ struct ModuleFaceView: View {
             case .internalModule(let typeID) where typeID == ConsoleEStock.descriptor.typeID:
                 // Console E's panel sits in the rack like the 500-series faces.
                 if let ce = session.engine.stockInstance(for: slot.instanceID) as? ConsoleEInstance {
-                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters).knobs500()
+                    ConsoleEPanelFace(model: ce.model, meters: ce.processor.meters)
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: ConsoleEStock.descriptor)
                 }
             case .internalModule(let typeID) where typeID == RedClipStock.descriptor.typeID:
                 // Red Clip's panel sits in the rack like the 500-series faces.
                 if let rc = session.engine.stockInstance(for: slot.instanceID) as? RedClipInstance {
-                    RedClipPanelFace(face: rc.face, params: rc.face.params).knobs500()
+                    RedClipPanelFace(face: rc.face, params: rc.face.params)
                 } else {
                     StockFace(instanceID: slot.instanceID, descriptor: RedClipStock.descriptor)
                 }
             case .internalModule(let typeID) where StockCatalog.descriptor(for: typeID) != nil:
                 StockFace(instanceID: slot.instanceID, descriptor: StockCatalog.descriptor(for: typeID)!)
             case .internalModule(let typeID) where EffectCatalog.descriptor(for: typeID) != nil:
-                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight).knobs500()
+                ModuleFace500(instanceID: slot.instanceID, descriptor: EffectCatalog.descriptor(for: typeID)!, approvedHeight: rackFaceHeight)
             case .internalModule(let typeID):
                 Text("NO FACE FOR \(typeID)").font(Hardware.label(9)).foregroundStyle(Hardware.amber)
             case .auv3(let component):

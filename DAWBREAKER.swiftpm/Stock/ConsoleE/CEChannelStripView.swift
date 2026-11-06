@@ -540,17 +540,12 @@ private struct KnobControl: View {
     /// reachable, to 1 Hz on frequencies and 0.1 dB on gains.
     /// - It takes a few points of movement to break the knob free, like a
     ///   real pot's static friction, so a resting finger never nudges it.
-    /// - Up or right turns it clockwise, down or left anticlockwise, so a
-    ///   knob near the top of the screen still reaches its end: when the
-    ///   finger runs out of room above, carry on to the right.
-    /// - Slow movements turn it slowly for fine settings; fast movements
-    ///   cover the range, with a tight, heavy feel either way.
+    /// - Up turns it clockwise, down anticlockwise; sideways does nothing
+    ///   (DAWBREAKER, 2026-11-06). One steady rate; Shift held for fine.
     /// - Movement is measured in screen points, so a knob feels the same on
     ///   iPhone and iPad, zoomed in or not.
     /// - A soft haptic grain every few degrees gives it a damped, physical
     ///   feel, with a firmer bump at 0 dB on gain knobs (no snapping).
-    /// - Virtual knob: with Knob Drag set to CIRCULAR the pointer follows the finger round the
-    ///   knob instead (same break-away, grain and 0 dB bump; further out is finer).
     private var drag: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { gesture in
@@ -569,36 +564,22 @@ private struct KnobControl: View {
                     ui.showHelp(id)
                 }
                 guard var angle = dragAngle else { return }
-                let dx = Double(gesture.translation.width - lastTranslation.width)
                 let dy = Double(gesture.translation.height - lastTranslation.height)
                 lastTranslation = gesture.translation
-                let circular = KnobTurn.mode == .circular
-                let previousLocation = lastLocation ?? gesture.startLocation
+                // DAWBREAKER (Tyrone, 2026-11-06): every knob is click / touch and slide up / down
+                // only, one steady rate, Shift for fine. No circular drag, no sideways.
                 lastLocation = gesture.location
-                var travel = circular ? hypot(dx, dy) : dx - dy
+                var travel = -dy
                 if breakaway > 0 {
                     let absorbed = min(breakaway, abs(travel))
                     breakaway -= absorbed
                     travel = travel.sign == .minus ? min(0, travel + absorbed) : max(0, travel - absorbed)
                     if breakaway > 0 { return }
                 }
-                if circular {
-                    // The pointer follows the finger round the knob's centre.
-                    let r0 = hypot(Double(previousLocation.x - hitCenter.x), Double(previousLocation.y - hitCenter.y))
-                    let r1 = hypot(Double(gesture.location.x - hitCenter.x), Double(gesture.location.y - hitCenter.y))
-                    guard r0 > Double(KnobTurn.circularDeadRadius), r1 > Double(KnobTurn.circularDeadRadius) else { return }
-                    let turned = KnobTurn.angleDelta(from: KnobTurn.bearing(of: previousLocation, around: hitCenter),
-                                                     to: KnobTurn.bearing(of: gesture.location, around: hitCenter))
-                    angle = min(range.upperBound, max(range.lowerBound, angle + turned))
-                } else {
-                    // Speed-sensitive damping: about 0.12°/pt when creeping (0.1 dB
-                    // steps stay easy), up to 0.6°/pt when moving fast (a full
-                    // sweep in ~500 points, or ~350 dragging up and to the right).
-                    let speed = abs(travel)
-                    let blend = min(1, max(0, (speed - 0.6) / 5.4))
-                    let degreesPerPoint = 0.12 + (0.6 - 0.12) * blend * blend * (3 - 2 * blend)
-                    angle = min(range.upperBound, max(range.lowerBound, angle + travel * degreesPerPoint))
-                }
+                // One steady rate, Console E's full 0.6°/pt (a full sweep in ~450 points);
+                // Shift held: 0.12°/pt for fine settings.
+                let degreesPerPoint = KnobTurn.fineKeyDown ? 0.12 : 0.6
+                angle = min(range.upperBound, max(range.lowerBound, angle + travel * degreesPerPoint))
                 dragAngle = angle
                 let next = KnobScale.quantize(scale.value(forAngle: angle), for: parameter)
                 let previous = model.value(parameter)

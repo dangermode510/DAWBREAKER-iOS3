@@ -757,7 +757,7 @@ struct PrismDial: View {
             }
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            // A virtual knob: vertical or circular drag, slow for fine, double-tap for the default.
+            // A virtual knob: click / touch and slide up / down, Shift for fine, double-tap for the default.
             .knobTurn(value: t, travel: 220,
                       onBegin: { gesture(true) },
                       onChange: { onChange(denorm($0)) },

@@ -9,20 +9,19 @@ import UIKit
 // its value onto the same 270° arc (-135° … +135° from straight up) and turns with this one
 // engine, whatever it looks like:
 //
-//   • Vertical drag (Settings › Knobs › Knob Drag: VERTICAL, the default): touch or click the
+//   • Vertical drag (the only way): touch or click the
 //     knob and slide up to turn it up, down to turn it down. Only up / down counts, so sideways
 //     wobble on a trackpad or mouse never moves it. `travel` points of drag cover the whole range.
-//   • Circular drag (Knob Drag: CIRCULAR): the knob follows the finger round its centre. Move
-//     further out from the knob for finer control (the same angle takes a longer path).
-//   • Fine adjust: drag slowly and the knob moves at a fifth of the rate, so a value can be
-//     set exactly; speed up again and it goes back to full rate. Trackpad / mouse click-drags
-//     keep the full rate (the pointer's acceleration already does that job); Shift is fine.
-//   • 500-series faces (`.knobs500()`, Tyrone 2026-11-06): always up / down, never circular;
-//     with a MOUSE left / right counts as well (right = up). A trackpad or finger: up / down only.
+//   • EVERY knob turns this way and no other (Tyrone, 2026-11-06: "every single knob in this
+//     app needs to only have click and drag up and down"): no circular drag, no sideways, no
+//     swipe or scroll. The old Circular setting is gone; `Mode.circular` is kept only so the
+//     maths stays checked, nothing in the app uses it.
+//   • Fine adjust: hold Shift (hardware keyboard) and the knob moves at a fifth of the rate.
+//     The rate is otherwise always the same, however fast or slow the drag (the old slow-drag
+//     fine rate made trackpad drags crawl and the speed jump about).
 //   • Double-tap: the default value (or the knob's own double-tap action).
 //   • Weight (`weighted`): every knob has Console E's / Red Clip's heavy, damped drag: a 6 pt
-//     break-away before it moves, at least 450 pt of drag for a full sweep, a fifth of the rate
-//     when the finger creeps.
+//     break-away before it moves, at least 450 pt of drag for a full sweep.
 //   • The finger is read on the SCREEN, not in the knob's own space, so a knob whose art turns
 //     with its value, or a mixer strip that scrolls under the finger, can never flip the
 //     direction (Tyrone, 2026-11-05: "pulling down goes up and pulling up goes down and then
@@ -39,9 +38,9 @@ struct KnobTurn {
         var title: String { self == .vertical ? "Vertical" : "Circular" }
     }
 
-    /// Settings › Knobs › Knob Drag (stored per iPad).
-    static let modeKey = "DAWBREAKER.KnobDragMode.v1"
-    static var mode: Mode { Mode(rawValue: UserDefaults.standard.string(forKey: modeKey) ?? "") ?? .vertical }
+    /// Every knob in the app: vertical (click / touch and slide up / down). The old Settings ›
+    /// Knobs › Knob Drag choice is gone (Tyrone, 2026-11-06).
+    static var mode: Mode { .vertical }
 
     /// The arc every knob's values sit on: 270°, from -135° (minimum) to +135° (maximum).
     static let sweepDegrees = 270.0
@@ -66,17 +65,10 @@ struct KnobTurn {
     static func weighted(_ travel: Double) -> Double {
         travel >= heavyTravel ? travel : max(travel * 1.5, min(travel * 2.25, heavyTravel))
     }
-    /// Finger speeds (points per second) between which the rate goes from fine to full.
-    static let slowSpeed = 40.0
-    static let fastSpeed = 160.0
     // Vertical mode is up / down only (Tyrone, 2026-11-06: "i want to click and drag on a knob
     // to change the values and slide up and down"; sideways used to count as well, and a slanted
     // trackpad stroke could lock sideways: "up and down left and right it goes all over the
     // place"). Sideways movement never turns a knob.
-    /// How quickly the finger-speed reading follows the finger (seconds). Read over time, not per
-    /// event, so the uneven, coalesced events of a trackpad never flick the rate between fine and
-    /// full mid-turn.
-    static let speedSmoothing = 0.07
     /// Shift held on a hardware keyboard: fine adjustment for as long as it is held (trackpad,
     /// mouse and wheel turns, and touch). Set by the app's key handling (UI/KeyHost.swift).
     static var fineKeyDown = false
@@ -87,13 +79,6 @@ struct KnobTurn {
 
     let mode: Mode
     let travel: Double
-    /// A trackpad / mouse click-drag (not a finger): the pointer's own
-    /// acceleration already makes slow moves small, so the speed-based fine rate is off (it made
-    /// the knob crawl) and Shift gives fine instead.
-    let pointer: Bool
-    /// Left / right counts too (right = up, left = down), added to up / down. Only a 500-series
-    /// knob turned with a mouse (Tyrone, 2026-11-06: "with a mouse it can be up and down and left").
-    let sideways: Bool
     /// Degrees of the knob's printed arc (270 unless its art says otherwise); a circular drag
     /// moves the value by the finger's angle over this.
     let sweep: Double
@@ -107,12 +92,11 @@ struct KnobTurn {
     private(set) var origin: CGPoint
     private var last: CGPoint
     private var lastTime: Date
-    private var speed: Double
     /// Where the turn began (past the dead zone).
     private var turnStart: CGPoint = .zero
 
     init(value: Double, at location: CGPoint, center: CGPoint, travel: Double = KnobTurn.standardTravel,
-         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, pointer: Bool = false, sideways: Bool = false, time: Date = Date()) {
+         sweep: Double = KnobTurn.sweepDegrees, mode: Mode = KnobTurn.mode, time: Date = Date()) {
         self.value = min(max(value, 0), 1)
         self.origin = location
         self.last = location
@@ -121,16 +105,6 @@ struct KnobTurn {
         self.travel = max(travel, 1)
         self.sweep = max(sweep, 1)
         self.mode = mode
-        self.pointer = pointer
-        self.sideways = sideways
-        self.speed = KnobTurn.fastSpeed
-    }
-
-    /// The rate for a smoothed finger speed: `fineGain` when slow, 1 when fast.
-    static func gain(forSpeed s: Double) -> Double {
-        let t = min(max((s - slowSpeed) / (fastSpeed - slowSpeed), 0), 1)
-        let smooth = t * t * (3 - 2 * t)
-        return fineGain + (1 - fineGain) * smooth
     }
 
     /// Signed angle change (degrees) from `a` to `b`, the short way round.
@@ -168,17 +142,12 @@ struct KnobTurn {
             fine = false
             value = min(max(value + d / sweep, 0), 1)
         case .vertical:
-            let dx = Double(p.x - last.x), dy = Double(p.y - last.y)
-            let dt = max(time.timeIntervalSince(lastTime), 1.0 / 240)
-            let follow = 1 - exp(-dt / KnobTurn.speedSmoothing)
-            speed += (hypot(dx, dy) / dt - speed) * follow
-            let g: Double
-            if KnobTurn.fineKeyDown { g = KnobTurn.fineGain }
-            else if pointer { g = 1 }
-            else { g = KnobTurn.gain(forSpeed: speed) }
+            let dy = Double(p.y - last.y)
+            // One rate always; Shift held = fine.
+            let g = KnobTurn.fineKeyDown ? KnobTurn.fineGain : 1
             fine = g < 0.5
-            // Up turns it up, down turns it down; sideways counts for nothing (except `sideways`).
-            let step = (-dy + (sideways ? dx : 0)) / travel
+            // Up turns it up, down turns it down; sideways counts for nothing.
+            let step = -dy / travel
             value = min(max(value + step * g, 0), 1)
         }
         return value
@@ -254,9 +223,6 @@ struct KnobTurnModifier: ViewModifier {
     var center: CGPoint? = nil
     /// High priority: the knob turns instead of a scroll view behind it scrolling.
     var highPriority = false
-    /// Inside a 500-series face (`.knobs500()`): always up / down, whatever Settings › Knobs ›
-    /// Knob Drag says, and with a mouse left / right as well; a trackpad or finger is up / down only.
-    @Environment(\.knobSeries500) private var inSeries500
     /// 0 takes the touch at once and counts taps here (double-tap). More than 0 lets taps go
     /// past to the knob's own tap gestures (then double-tap must be handled there).
     var minimumDistance: CGFloat = 0
@@ -278,8 +244,6 @@ struct KnobTurnModifier: ViewModifier {
     /// Set when a touch lands: the view's place on screen is read once, then (no per-scroll cost).
     @State private var measureNow = false
     @State private var lastTap = Date.distantPast
-    /// The pointer over this knob: a click-drag that starts here is a trackpad / mouse drag.
-    @State private var hoverClock = KnobHoverClock()
 
     private func close() {
         let wasTurning = turn?.turning ?? false
@@ -320,12 +284,8 @@ struct KnobTurnModifier: ViewModifier {
                     // keep still from touch-down (a trackpad click-drag could otherwise start the
                     // scroll before the knob's 3 pt dead zone was crossed).
                     if !holding { holding = true; KnobTurnActivity.begin() }
-                    let pointerTurn = hoverClock.pointerRecently(at: Date())
-                    let is500 = inSeries500
                     turn = KnobTurn(value: value, at: map.local(g.startLocation), center: localCenter,
-                                    travel: KnobTurn.weighted(travel), sweep: sweep,
-                                    mode: is500 ? .vertical : KnobTurn.mode, pointer: pointerTurn,
-                                    sideways: is500 && pointerTurn && PointerDevice.isMouse, time: g.time)
+                                    travel: KnobTurn.weighted(travel), sweep: sweep, time: g.time)
                 }
                 lastTouch = g.location
                 let wasTurning = turn?.turning ?? false
@@ -363,11 +323,6 @@ struct KnobTurnModifier: ViewModifier {
             }
             .allowsHitTesting(false)
         )
-        // The pointer over the knob: a click-drag that starts here is a pointer drag (full rate,
-        // no speed-based fine rate; Shift is fine).
-        .onContinuousHover(coordinateSpace: .global) { phase in
-            if case .active = phase { hoverClock.last = Date(); PointerDevice.watch() }
-        }
         // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
         .onDisappear {
             if holding { holding = false; KnobTurnActivity.end() }
@@ -391,73 +346,4 @@ extension View {
                                   minimumDistance: minimumDistance,
                                   onBegin: onBegin, onChange: onChange, onEnd: onEnd, onDoubleTap: onDoubleTap))
     }
-}
-
-/// When the pointer (trackpad / mouse) was last over a knob. A class in the knob's @State, so
-/// pointer moves never redraw the knob.
-final class KnobHoverClock {
-    var last = Date.distantPast
-    /// A touch this soon after the pointer was over the knob is the pointer's click (seconds).
-    static let pointerWindow = 0.6
-    func pointerRecently(at now: Date) -> Bool { now.timeIntervalSince(last) < Self.pointerWindow }
-}
-
-/// Mouse or trackpad? iPadOS doesn't say which is moving the pointer, but their scrolls differ: a
-/// mouse wheel scrolls in discrete steps, a trackpad (and Magic Mouse) scrolls continuously. Two
-/// watchers on each window note which kind the last scroll was and then step aside (they never
-/// begin, so nothing scrolls differently). Until a scroll is seen it counts as a trackpad, so
-/// 500-series knobs stay up / down only.
-enum PointerDevice {
-    /// The last scroll came from a mouse wheel (main thread).
-    private(set) static var isMouse = false
-
-    /// Mouse / trackpad from a scroll's kind. Pure, checked by the self-test.
-    static func kindIsMouse(discreteScroll: Bool) -> Bool { discreteScroll }
-
-    private static let watcher = Watcher()
-
-    /// Puts the two scroll watchers on every window that has none yet (cheap; called on hover).
-    static func watch() {
-        for scene in UIApplication.shared.connectedScenes {
-            guard let ws = scene as? UIWindowScene else { continue }
-            for w in ws.windows where !(w.gestureRecognizers ?? []).contains(where: { $0 is ScrollKindWatcher }) {
-                for discrete in [true, false] {
-                    let r = ScrollKindWatcher(target: nil, action: nil)
-                    r.discrete = discrete
-                    r.allowedScrollTypesMask = discrete ? .discrete : .continuous
-                    r.allowedTouchTypes = []
-                    r.cancelsTouchesInView = false
-                    r.delaysTouchesBegan = false
-                    r.delaysTouchesEnded = false
-                    r.delegate = watcher
-                    w.addGestureRecognizer(r)
-                }
-            }
-        }
-    }
-
-    private final class ScrollKindWatcher: UIPanGestureRecognizer { var discrete = false }
-
-    private final class Watcher: NSObject, UIGestureRecognizerDelegate {
-        /// Note the kind and never begin.
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-            if let w = g as? ScrollKindWatcher { PointerDevice.isMouse = PointerDevice.kindIsMouse(discreteScroll: w.discrete) }
-            return false
-        }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-    }
-}
-
-private struct KnobSeries500Key: EnvironmentKey { static let defaultValue = false }
-extension EnvironmentValues {
-    /// Inside a 500-series module's face (see `knobs500()`).
-    var knobSeries500: Bool {
-        get { self[KnobSeries500Key.self] }
-        set { self[KnobSeries500Key.self] = newValue }
-    }
-}
-extension View {
-    /// Put on a 500-series face (Tyrone, 2026-11-06): its knobs turn only by click / touch and
-    /// slide up / down; with a mouse left / right too. Changes no drawing.
-    func knobs500() -> some View { environment(\.knobSeries500, true) }
 }

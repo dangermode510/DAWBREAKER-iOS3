@@ -314,7 +314,7 @@ struct GearKnob: View {
             }
             .frame(width: diameter + 12, height: diameter + 12)
             .contentShape(Rectangle())
-            // A virtual knob: vertical or circular drag, slow for fine, double-tap for the default.
+            // A virtual knob: click / touch and slide up / down, Shift for fine, double-tap for the default.
             .knobTurn(value: normalized, travel: 160,
                       onBegin: { editing = true; begin() },
                       onChange: { set(spec.denormalized($0)) },

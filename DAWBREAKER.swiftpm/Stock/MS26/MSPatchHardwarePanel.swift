@@ -456,7 +456,7 @@ struct PanelKnob: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spec.label)
         .accessibilityValue(displayValue)
-        .accessibilityHint("Swipe up or right to turn up, down or left to turn down. Double tap returns it to the preset position.")
+        .accessibilityHint("Swipe up to turn up, down to turn down. Double tap returns it to the preset position.")
         .accessibilityAdjustableAction { direction in
             let next = min(max(detentIndex + (direction == .increment ? 1 : -1), 0), detentCount - 1)
             engine.recordUndoPoint()

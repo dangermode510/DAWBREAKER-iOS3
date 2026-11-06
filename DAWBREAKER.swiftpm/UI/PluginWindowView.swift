@@ -63,7 +63,7 @@ struct PluginWindowView: View {
                     .background(Color.black)
             } else if let module {
                 GeometryReader { g in
-                    ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24)).knobs500()
+                    ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .padding(12)
@@ -71,7 +71,7 @@ struct PluginWindowView: View {
                     .background(Hardware.panel)
             } else if let midiModule {
                 GeometryReader { g in
-                    ModuleFace500(instanceID: instanceID, midi: midiModule, approvedHeight: max(200, g.size.height - 24)).knobs500()
+                    ModuleFace500(instanceID: instanceID, midi: midiModule, approvedHeight: max(200, g.size.height - 24))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                     .padding(12)

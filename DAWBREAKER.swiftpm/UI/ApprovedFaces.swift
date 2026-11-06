@@ -428,7 +428,7 @@ private struct FaceKnobView: View {
         }()
         KnobValueTag(text: syncText ?? spec.formatted(live.value), active: turning, fontSize: tagFont)
             .position(x: c.x, y: turning ? c.y - r - max(12, r * 0.5) : restY)
-        // A virtual knob: vertical or circular drag round the printed knob, slow for fine,
+        // A virtual knob: click / touch and slide up / down on the printed knob, Shift for fine,
         // double-tap for the default (KnobTurn). The art itself is unchanged.
         Circle().fill(Color.white.opacity(0.001)).frame(width: max(44, r * 2.3), height: max(44, r * 2.3)).position(c)
             .knobTurn(value: turnValue, travel: 220, center: c,

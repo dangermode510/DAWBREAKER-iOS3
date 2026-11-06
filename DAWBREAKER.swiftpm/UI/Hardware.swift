@@ -150,7 +150,7 @@ struct PanelBackground: View {
 // MARK: - Knob
 
 /// The app's knob for a parameter in its own units: a `VirtualKnob` (UI/VirtualKnob.swift):
-/// value arc and scale marks round a flat cap, vertical / circular drag, slow drag for fine,
+/// value arc and scale marks round a flat cap, slide up / down, Shift for fine,
 /// value shown while turning, double-tap for the default. `cap` colours the cap; a coloured
 /// cap also colours the value arc (a dark one uses the palette's accent).
 struct HardwareKnob: View {

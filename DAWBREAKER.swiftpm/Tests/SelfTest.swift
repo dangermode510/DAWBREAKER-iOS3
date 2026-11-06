@@ -1698,8 +1698,16 @@ enum SelfTest {
             var slow = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             _ = slow.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
             for i in 1...100 { _ = slow.move(to: CGPoint(x: 0, y: -7 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
-            check(slow.fine && slow.value > 0.08 && slow.value < 0.13,
-                  "R KNOB: a slow drag must be fine adjustment (about a fifth of the rate)")
+            check(!slow.fine && abs(slow.value - 0.5) < 1e-6,
+                  "R KNOB: a slow drag turns at the same steady rate as a fast one (fine is Shift)")
+            KnobTurn.fineKeyDown = true
+            var shifted = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
+            _ = shifted.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
+            for i in 1...10 { _ = shifted.move(to: CGPoint(x: 0, y: -7 - 10 * CGFloat(i)), time: at(0.01 + 0.02 * Double(i))) }
+            KnobTurn.fineKeyDown = false
+            check(shifted.fine && abs(shifted.value - 0.1) < 1e-6,
+                  "R KNOB: Shift held turns a knob at a fifth of the rate (fine)")
+            check(KnobTurn.mode == .vertical, "R KNOB: every knob in the app turns by sliding up / down (no circular setting)")
             var right = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, time: t0)
             _ = right.move(to: CGPoint(x: 7, y: 0), time: at(0.01))
             _ = right.move(to: CGPoint(x: 57, y: 0), time: at(0.06))
@@ -1792,24 +1800,6 @@ enum SelfTest {
             }
             check(flickSteps.dropFirst(2).allSatisfy { abs($0 - flickSteps[2]) < flickSteps[2] * 0.5 + 1e-9 },
                   "R KNOB: uneven trackpad event timing must not flick the rate between fine and full")
-            var click = KnobTurn(value: 0, at: .zero, center: .zero, travel: 200, mode: .vertical, pointer: true, time: t0)
-            _ = click.move(to: CGPoint(x: 0, y: -7), time: at(0.01))
-            for i in 1...50 { _ = click.move(to: CGPoint(x: 0, y: -7 - CGFloat(i)), time: at(0.01 + 0.1 * Double(i))) }
-            check(!click.fine && abs(click.value - 0.25) < 1e-6,
-                  "R KNOB: a slow trackpad click-drag keeps the full rate (pointer acceleration already makes it fine)")
-            // 500-series faces (Tyrone, 2026-11-06): a mouse turns them up / down and left / right too;
-            // a trackpad (the default until a mouse wheel is seen) up / down only.
-            var mouse = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, pointer: true, sideways: true, time: t0)
-            _ = mouse.move(to: CGPoint(x: 7, y: 0), time: at(0.01))
-            _ = mouse.move(to: CGPoint(x: 47, y: 0), time: at(0.06))
-            let mouseRight = mouse.value
-            _ = mouse.move(to: CGPoint(x: -33, y: 0), time: at(0.11))
-            var pad500 = KnobTurn(value: 0.5, at: .zero, center: .zero, travel: 200, mode: .vertical, pointer: true, time: t0)
-            _ = pad500.move(to: CGPoint(x: 7, y: 0), time: at(0.01))
-            _ = pad500.move(to: CGPoint(x: 47, y: 0), time: at(0.06))
-            check(abs(mouseRight - 0.7) < 1e-6 && abs(mouse.value - 0.3) < 1e-6 && pad500.value == 0.5
-                  && PointerDevice.kindIsMouse(discreteScroll: true) && !PointerDevice.kindIsMouse(discreteScroll: false),
-                  "R KNOB: a 500-series knob turns left / right with a mouse (right = up), never with a trackpad")
             check(KnobScrollGuard.panEnabled(knobTurning: false) && !KnobScrollGuard.panEnabled(knobTurning: true),
                   "R KNOB: a scroll view holding knobs keeps still while a knob turns")
             check(VirtualKnobStyle.origin(minimum: -1, maximum: 1, defaultNormalized: 0.5) == 0.5

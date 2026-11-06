@@ -268,7 +268,7 @@ private struct RCPanelKnob: View {
             }
         }
         .contentShape(Circle().inset(by: -12))
-        // A virtual knob on the printed 270° arc: vertical or circular drag, slow for fine,
+        // A virtual knob on the printed 270° arc: click / touch and slide up / down, Shift for fine,
         // double-tap for the default (KnobTurn). ~245 points of drag cover the whole sweep.
         .knobTurn(value: (angle + RCPanelLayout.sweep) / (2 * RCPanelLayout.sweep),
                   travel: 2 * RCPanelLayout.sweep / 1.1, sweep: 2 * RCPanelLayout.sweep,

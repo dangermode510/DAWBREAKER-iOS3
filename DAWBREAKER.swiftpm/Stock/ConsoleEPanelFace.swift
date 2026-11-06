@@ -251,7 +251,7 @@ private struct CEPanelKnob: View {
             }
         }
         .contentShape(Circle().inset(by: -12))
-        // A virtual knob on the printed arc: vertical or circular drag, slow for fine,
+        // A virtual knob on the printed arc: click / touch and slide up / down, Shift for fine,
         // double-tap for the default (KnobTurn). ~240 points of drag cover the whole sweep.
         .knobTurn(value: CEPanelScale.position(angle, knob), travel: CEPanelScale.sweep(knob) / 1.1,
                   sweep: CEPanelScale.sweep(knob),
