@@ -22,20 +22,20 @@ extension Session {
     // MARK: Scale Lock on the piano roll
 
     /// The mask the piano roll snaps a track's notes to: the key's scale while Scale Lock is on,
-    /// 0 (nothing snaps) while it is off or on a drum track (BreakBoss, or a Step Sequencer
-    /// showing drum rows), whose notes are pads, not pitches.
+    /// 0 (nothing snaps) while it is off or while the track's editor is the Step Sequencer showing
+    /// drum rows (BreakBoss pads, GM drums), whose notes are pads, not pitches.
     func scaleLockMask(for trackID: UUID) -> UInt16 {
         guard project.key.scaleLock, !scaleLockSkips(trackID) else { return 0 }
         return project.key.mask
     }
 
+    /// Only a drum Step Sequencer is skipped. A track shown in the piano roll always snaps, even
+    /// a BreakBoss track (Tyrone, 2026-11-06: the highlighted rows changed but the notes stayed,
+    /// because BreakBoss tracks used to be skipped while the roll still highlighted the scale).
     func scaleLockSkips(_ trackID: UUID) -> Bool {
-        if breakBoss(on: trackID) != nil { return true }
-        if stepSequencerTracks.contains(trackID) || stepSeq.rowSets[trackID] != nil {
-            let set = stepRowSet(for: trackID)
-            return set == .breakBoss || set == .gmDrums
-        }
-        return false
+        guard editorPage(for: trackID) == .stepSequencer else { return false }
+        let set = stepRowSet(for: trackID)
+        return set == .breakBoss || set == .gmDrums
     }
 
     /// Scale Lock (Tyrone, 2026-11-06: "the scale lock button doesnt just do the highlighting it
