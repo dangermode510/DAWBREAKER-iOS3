@@ -190,20 +190,6 @@ struct TopBar: View {
             }
             .padding(5).background(GraphitePanel())
 
-            // A solo anywhere silences every other track; say so loudly, tap to clear all solos.
-            if session.project.allChannels.contains(where: { $0.solo }) {
-                Button { session.clearAllSolos() } label: {
-                    VStack(spacing: 2) {
-                        Text("SOLO").font(.system(size: 11, weight: .heavy)).foregroundStyle(.black)
-                        Text("TAP TO CLEAR").font(.system(size: 6, weight: .bold)).foregroundStyle(.black.opacity(0.7))
-                    }
-                    .frame(width: 74, height: 40)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Analog.vocalAmber))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Solo is on. Clear all solos")
-            }
-
             Spacer(minLength: 0)
 
             // The wrench: Settings (App Settings / Project Settings window, UI/SettingsWindow.swift).

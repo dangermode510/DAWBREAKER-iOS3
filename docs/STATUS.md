@@ -5,6 +5,13 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Top bar: SOLO / TAP TO CLEAR button removed (2026-11-06, Tyrone)
+
+- Tyrone: "dont need solo button i circled red" (the orange SOLO / TAP TO CLEAR key next to the DSP readout).
+- **Both themes (UI/ShellBars.swift `ShellTopBar`, UI/AltShell.swift top bar):** the key that showed while any track was soloed is gone. Nothing replaces it; the bar's Spacer takes the room, so the wrench / Settings key and the right-hand keys sit where they always sat, with no gap or empty box.
+- Track S buttons (track header, inspector, mixer) are unchanged: tap S again to unsolo. `Session.clearAllSolos()` stays in the model for later use.
+- Manual check on the iPad, in Classic and Alternate: solo a track, the top bar no longer shows SOLO; the S buttons still solo and unsolo. Not compiled here (no Swift toolchain); Codemagic builds from main.
+
 ## Bottom bar fixed properly: Play Surfaces (piano) far right, Editors (4-square) centre-left (2026-11-06, Tyrone)
 
 - Tyrone: "the icon with the piano is the play surface window and it should always be on far right, the other symbol is for the editor windows and should be middle left".

@@ -317,15 +317,6 @@ struct AltTopBar: View {
                 .accessibilityLabel("Time signature")
             AltRule()
             AltKeyMenu(face: false)
-            if session.project.allChannels.contains(where: { $0.solo }) {
-                Button { session.clearAllSolos() } label: {
-                    AltKeyFace(lit: true, tint: AltShell.meterAmber, height: 34) {
-                        Text("SOLO").font(.system(size: 12, weight: .heavy))
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Solo is on. Clear all solos")
-            }
             Spacer(minLength: 4)
             HStack(spacing: 6) {
                 AltIconKey(icon: "arrow.uturn.backward", width: 40, name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
