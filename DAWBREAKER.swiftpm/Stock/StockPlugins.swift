@@ -5,7 +5,7 @@ import SwiftUI
 // MARK: - Built-in stock plug-ins
 //
 // Danger Audio's own apps compiled into DAWBREAKER: Red Clip, Console E and MS26,
-// plus the stock PRISM EQ and Quick Sampler written for the DAW itself.
+// plus the stock PRISM EQ, DOWNSHIFT and Quick Sampler written for the DAW itself.
 // Each keeps its own code under Stock/<Name>/ (ported by tools/port_app.py, which renames the
 // few top-level names that collide) and its own parameter map, presets and faceplate. The DAW
 // sees each one through `StockPlugin`: a factory for the DSP, the face to show in the
@@ -167,6 +167,7 @@ enum StockCatalog {
         RedClipStock.descriptor,
         ConsoleEStock.descriptor,
         PrismEQStock.descriptor,
+        DownshiftStock.descriptor,
         MS26Stock.descriptor,
         QuickSamplerStock.descriptor
     ]

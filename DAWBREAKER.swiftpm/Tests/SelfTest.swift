@@ -469,6 +469,13 @@ enum SelfTest {
         settingsRegressions(check)
         tapeDeckRegressions(check)
         TapeReelSelfTest.run(check)
+        DownshiftSelfTest.run(check)
+        do {
+            let src = PluginSource.internalModule(typeID: DownshiftStock.descriptor.typeID)
+            check(!Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src)
+                  && StockCatalog.stock(of: .audioEffect).contains { $0.typeID == DownshiftStock.descriptor.typeID },
+                  "R DOWNSHIFT: a stock Audio FX (Audio FX slots, its own window), never 500-series")
+        }
         glowRegressions(check)
         module500Regressions(check)
         faderDockScopeRegressions(check)
