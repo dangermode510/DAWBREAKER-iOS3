@@ -42,15 +42,14 @@ enum TimelineSelfTest {
                   "R TIMELINE: a clip on a beat and the grid line on that beat must have the same x at any zoom")
             check(BeatMap.lands(12, on: 4) && !BeatMap.lands(13, on: 4) && BeatMap.lands(0.75, on: 0.25),
                   "R TIMELINE: bar / beat test")
-            check(BeatMap.scrollAfterPan(start: 4, by: 10) == 0 && BeatMap.scrollAfterPan(start: 4, by: -2) == 6
-                  && BeatMap.scrollAfterPan(start: -3, by: 5) == -3 && BeatMap.scrollAfterPan(start: -3, by: -1) == -2,
-                  "R TIMELINE: a hand scroll stops at the song start, and a view left before bar 1 never jumps")
+            check(BeatMap.scrollAfterPan(start: 4, by: 10) == 0 && BeatMap.scrollAfterPan(start: 4, by: -2) == 6,
+                  "R TIMELINE: a hand scroll stops at the song start")
         }
 
         // Pinch zoom: the beat under the fingers stays under the fingers for the whole pinch.
         do {
             var lock = ZoomLock()
-            var m = BeatMap(startBeat: 8, pointsPerBeat: 24)
+            var m = BeatMap(startBeat: 400, pointsPerBeat: 24)   // far from bar 1
             let fingers = 420.0
             let held = m.beat(at: CGFloat(fingers))
             var worst = 0.0
@@ -63,14 +62,13 @@ enum TimelineSelfTest {
             lock.end()
             check(!lock.active, "R TIMELINE: lifting the fingers ends the pinch")
 
-            // Near bar 1: zooming out keeps the clip under the fingers (the view shows space before
-            // bar 1 instead of sliding the clip to the left).
+            // Near bar 1: zooming out never pulls the grid right (no space before bar 1); bar 1
+            // stays on the left edge.
             var start = ZoomLock()
             var z = BeatMap(startBeat: 0, pointsPerBeat: 120)
-            let clip = z.beat(at: 600)
             for _ in 0..<6 { z = start.step(z, scale: 0.8, at: 600, width: 1200) }
-            check(abs(Double(z.x(clip)) - 600) < 1e-6 && z.startBeat < 0,
-                  "R TIMELINE: zooming out near the song start must not slide the clips (x \(z.x(clip)))")
+            check(z.startBeat == 0 && z.x(0) == 0,
+                  "R TIMELINE: zooming out near the song start must keep bar 1 on the left edge (start \(z.startBeat))")
             // The fingers move during the pinch: the held beat follows them.
             var move = ZoomLock()
             var f = BeatMap(startBeat: 2, pointsPerBeat: 40)
@@ -82,9 +80,9 @@ enum TimelineSelfTest {
             let k = ZoomLock.once(BeatMap(startBeat: 4, pointsPerBeat: 30), scale: 1.25, at: 500, width: 1000)
             check(abs(Double(k.x(4 + 500.0 / 30)) - 500) < 1e-6 && k.pointsPerBeat == 37.5,
                   "R TIMELINE: a zoom key step keeps the beat at its anchor")
-            // Never more than 90 % of the view before bar 1.
-            let far = ZoomLock.once(BeatMap(startBeat: -5, pointsPerBeat: 10), scale: 4, at: 2, width: 1000)
-            check(far.x(0) <= 900 + 1e-6, "R TIMELINE: bar 1 must stay on screen")
+            // Zooming in from the start keeps the view at or after bar 1.
+            let fromStart = ZoomLock.once(BeatMap(startBeat: 0, pointsPerBeat: 10), scale: 4, at: 2, width: 1000)
+            check(fromStart.startBeat >= 0, "R TIMELINE: the view never starts before bar 1")
         }
 
         // Scrubbing the playhead.

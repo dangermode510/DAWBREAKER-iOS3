@@ -11,6 +11,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06).
 
 
+## Tracks area: zoom never pulls the grid away from bar 1 (2026-11-06)
+
+- Zooming out near the start of the song no longer opens a shaded empty strip before bar 1 that pushed the whole grid, ruler and clips to the right. Bar 1 now stays on the left edge of the lanes at every zoom, as in Logic; away from the song start a pinch still keeps the clip under your fingers.
+- Code: `Model/Timeline.swift` (`ZoomLock.start`, `BeatMap.scrollAfterPan` never go below beat 0). Self-test R TIMELINE updated (17 checks, run on Linux with Swift 6.0.3 by `tools/timeline/check.sh`: **17 passed**). Not compiled for iPad here; Codemagic builds from main. Manual check: with the view at bar 1, pinch out over a clip: bar 1 stays at the left edge.
+
 ## Tracks area: clip grabbers trim at every zoom, pinch keeps clips under each finger (2026-11-06)
 
 - **Trim grabbers work after a zoom or scroll.** A clip's drag read its position in a space that didn't move with the clip, so once a zoom or scroll moved the clip away from the lanes' left edge, a grab on its start or end grabber landed in the middle and moved the clip instead of trimming it (and trims, fades, Marquee and Scissors cuts landed on the wrong beat). Every clip gesture now reads the lane's own space: the grabbers are always the clip's first and last 16 pt, and the edge lands on the beat under the finger / pointer.

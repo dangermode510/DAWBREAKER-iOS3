@@ -13,8 +13,8 @@ import CoreGraphics
 // (R TIMELINE) and tools/timeline/check.sh drive it on made-up numbers.
 
 struct BeatMap: Equatable {
-    /// The beat at the lanes' left edge. Below 0 while a zoom near the song start keeps the
-    /// beat under the fingers where it is (the space before bar 1 is drawn shaded).
+    /// The beat at the lanes' left edge. Never below 0: bar 1 is always at or left of the
+    /// lanes' left edge (no empty space before it).
     var startBeat: Double
     /// Horizontal zoom.
     var pointsPerBeat: Double
@@ -47,18 +47,17 @@ struct BeatMap: Equatable {
     }
 
     /// The scroll after a hand scroll of `beats` (positive: the content moves right, the view
-    /// goes back in time). Never further back than the song start, but a view a zoom left
-    /// before bar 1 stays there until scrolled forwards (nothing jumps).
+    /// goes back in time). Never further back than the song start.
     static func scrollAfterPan(start: Double, by beats: Double) -> Double {
-        max(min(0, start), start - beats)
+        max(0, start - beats)
     }
 }
 
 /// Zoom that keeps the beat under the fingers (or pointer, or zoom-key anchor) under them for the
 /// whole pinch. The beat is taken when the pinch begins; every step after puts it back under the
 /// fingers' current midpoint at the new zoom, so the clips move with the fingers and never slide
-/// against them or against the grid and ruler. Near the song start the view may show space
-/// before bar 1 rather than slide (at most 90 % of the view).
+/// against them or against the grid and ruler. The view never shows space before bar 1: near
+/// the song start, zooming out keeps bar 1 on the left edge (the grid is never pulled right).
 struct ZoomLock {
     static let minPointsPerBeat = 2.0
     static let maxPointsPerBeat = 2000.0
@@ -88,7 +87,7 @@ struct ZoomLock {
 
     /// The left-edge beat that puts `beat` at `x` at this zoom.
     static func start(keeping beat: Double, at x: Double, pointsPerBeat ppb: Double, width: Double) -> Double {
-        max(beat - x / ppb, -0.9 * max(width, 0) / ppb)
+        max(0, beat - x / ppb)
     }
 }
 
