@@ -48,8 +48,6 @@ struct PianoRollView: View {
     @State private var menuStart = 100
     private var velocity: Int { session.noteVelocity }
     private let keyWidth: CGFloat = 64
-    /// The Alternate theme's pan / volume column left of the keys (0 in Classic).
-    private var sideWidth: CGFloat { ShellTheme.isAlternate ? AltRollChannel.width : 0 }
     private let rulerHeight: CGFloat = 24
 
     /// The song position the roll last picked its region at. Kept in step with the playhead only
@@ -67,26 +65,22 @@ struct PianoRollView: View {
             header(track: track, region: region)
             if let region, let track {
                 GeometryReader { geo in
+                    // No pan / volume column here: the keys start at the left edge (the track's
+                    // fader and pan are in the mixer, the Fader dock and the track header).
                     HStack(spacing: 0) {
-                        // Alternate theme: the track's pan and volume beside the keys (its own
-                        // column; the keyboard and grid start after it).
-                        if ShellTheme.isAlternate {
-                            AltRollChannel(trackID: track.id, live: session.live(track.id))
-                                .frame(width: AltRollChannel.width, height: geo.size.height)
-                        }
                         KeyboardColumn(width: keyWidth, rowHeight: session.editorRowHeight, scrollRows: scrollRows, mask: session.project.key.highlightMask,
                                        root: session.project.key.root, height: geo.size.height - rulerHeight, twoFingers: twoFingers)
                             .padding(.top, rulerHeight)
                         NoteGrid(track: track, region: region, scrollBeats: scrollBeats, scrollRows: scrollRows, velocity: velocity,
                                  snapStep: snapStep, lineStep: lineStep, rulerHeight: rulerHeight,
-                                 size: CGSize(width: geo.size.width - keyWidth - sideWidth, height: geo.size.height), twoFingers: twoFingers)
+                                 size: CGSize(width: geo.size.width - keyWidth, height: geo.size.height), twoFingers: twoFingers)
                             // Vertical scroll bar: the whole MIDI range, lowest note to highest.
                             .overlay(alignment: .trailing) {
                                 RollScrollBar(scrollRows: $scrollRows, visibleRows: visibleRows(geo))
                                     .padding(.top, rulerHeight)
                             }
                             .background(RollFollower(scrollBeats: $scrollBeats,
-                                                     visibleBeats: Double(geo.size.width - keyWidth - sideWidth) / session.editorPointsPerBeat))
+                                                     visibleBeats: Double(geo.size.width - keyWidth) / session.editorPointsPerBeat))
                             // Right-click / long-press in the note editor: Quantize, Velocity,
                             // Transpose, Nudge (the selected notes, or all of them if none is).
                             .dawContextMenu { rollMenu(track: track, region: region) }
@@ -133,7 +127,7 @@ struct PianoRollView: View {
                                 let last = trackpadScale ?? 1
                                 trackpadScale = value
                                 guard !twoFingers, pinchOwner.claim(.swiftUI) else { return }
-                                let anchor = pointer ?? CGPoint(x: keyWidth + sideWidth + (geo.size.width - keyWidth - sideWidth) / 2, y: geo.size.height / 2)
+                                let anchor = pointer ?? CGPoint(x: keyWidth + (geo.size.width - keyWidth) / 2, y: geo.size.height / 2)
                                 let step = Double(value / max(last, 0.0001))
                                 zoom(step, horizontal: true, at: anchor, geo)
                                 if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, horizontal: false, at: anchor, geo) }
@@ -142,12 +136,12 @@ struct PianoRollView: View {
                     .onContinuousHover { phase in
                         if case .active(let p) = phase { pointer = p } else { pointer = nil }
                     }
-                    .onAppear { gridWidth = geo.size.width - keyWidth - sideWidth }
-                    .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth - sideWidth }
+                    .onAppear { gridWidth = geo.size.width - keyWidth }
+                    .onChange(of: geo.size.width) { w in gridWidth = w - keyWidth }
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
-                    VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth + sideWidth)
+                    VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth)
                         .frame(height: 176)
                 }
             } else {
@@ -166,7 +160,7 @@ struct PianoRollView: View {
         // Library drops (plug-ins, sounds, sample folders): onto this track at the beat under
         // the finger (left of the grid = the grid's first beat).
         .libraryDrop(trackID: trackID) { p in
-            scrollBeats + Double(max(0, p.x - keyWidth - sideWidth)) / session.editorPointsPerBeat
+            scrollBeats + Double(max(0, p.x - keyWidth)) / session.editorPointsPerBeat
         }
         .onAppear {
             regionBeat = clock.transport.positionBeats
@@ -192,7 +186,7 @@ struct PianoRollView: View {
     /// (points in the keyboard + grid area) where it is.
     private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, _ geo: GeometryProxy) {
         if horizontal {
-            let gx = Double(min(max(p.x - keyWidth - sideWidth, 0), max(0, geo.size.width - keyWidth - sideWidth)))
+            let gx = Double(min(max(p.x - keyWidth, 0), max(0, geo.size.width - keyWidth)))
             let old = session.editorPointsPerBeat
             let new = min(PianoRollView.maxPointsPerBeat, max(PianoRollView.minPointsPerBeat, old * scale))
             session.editorPointsPerBeat = new
@@ -699,33 +693,5 @@ private struct RollFollower: View {
                                                         playhead: clock.transport.positionBeats) else { return }
                 scrollBeats = to
             }
-    }
-}
-
-// MARK: - Alternate theme: the track's pan and volume beside the keys
-
-struct AltRollChannel: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    static let width: CGFloat = 96
-    let trackID: UUID
-    @ObservedObject var live: ChannelLive
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(trackID, $0 * 2 - 1) }),
-                      color: paletteWatch.control, size: 40, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                      name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-            HStack { Text("L"); Spacer(); Text("R") }
-                .font(.system(size: 11, weight: .medium)).foregroundStyle(paletteWatch.textSecondary).frame(width: 64)
-            AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(trackID, decibels: $0) }),
-                     onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") }, name: "Volume")
-                .frame(maxHeight: .infinity)
-            Text(live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels))
-                .font(.system(size: 12, weight: .medium).monospacedDigit()).foregroundStyle(paletteWatch.textPrimary)
-        }
-        .padding(.vertical, 10)
-        .frame(width: AltRollChannel.width)
-        .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(paletteWatch.panel).padding(4))
     }
 }

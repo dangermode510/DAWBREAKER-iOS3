@@ -11,6 +11,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06).
 
 
+## Piano roll: pan / volume column removed (2026-11-06)
+
+- The Alternate theme's Midi Window piano roll no longer has the pan knob, volume fader and dB readout column left of the keys. The keyboard now starts at the window's left edge and the note grid gets that 96 pt back. The track's pan and volume are still in the mixer, the Fader dock and the track header.
+- Code: `Editors/PianoRollView.swift` (`AltRollChannel` and the side column removed; grid, velocity lane, zoom and pointer maths no longer offset by it). Syntax-checked only, not compiled for iPad here; Codemagic builds from main. Manual check: Alternate theme, open a MIDI region in the Midi Window: keys at the left edge, notes still land under the finger / pointer, pinch zoom stays under the fingers.
+
 ## Strum & Expression card fits on screen, clear switches, Flam on every note (2026-11-06)
 
 - **The whole card shows now.** The piano roll's ⌘S Strum & Expression card opened downwards from the roll and ran off the bottom of the screen behind the bottom bar, hiding the Expression sliders and the Reset / Accept keys. It now opens upwards from the middle of the roll and is laid out wide and short (about 330 pt tall): Start on the left, End with the option switches and Reset / Accept in the middle, Expression on the right. The lower half of the notes stays in view while you shape them. In a narrow window it stacks Start | End over Expression, and only in a window too small for either does it scroll instead of cutting off.
