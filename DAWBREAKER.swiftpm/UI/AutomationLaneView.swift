@@ -96,7 +96,7 @@ struct AutomationLaneView: View {
         let t = Double((h - pad - yy) / max(h - 2 * pad, 1))
         return min(range.upperBound, max(range.lowerBound, range.lowerBound + t * (range.upperBound - range.lowerBound)))
     }
-    private func beat(forX xx: CGFloat) -> Double { startBeat + Double(xx) / pointsPerBeat }
+    private func beat(forX xx: CGFloat) -> Double { max(0, BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat).beat(at: xx)) }
     /// The current (un-automated) value, for the flat line when there are no points.
     private var baseValue: Double {
         switch target {

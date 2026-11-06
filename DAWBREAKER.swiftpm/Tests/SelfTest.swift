@@ -473,6 +473,7 @@ enum SelfTest {
         tapeDeckRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
+        TimelineSelfTest.run(check)
         do {
             let src = PluginSource.internalModule(typeID: DownshiftStock.descriptor.typeID)
             check(!Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src)

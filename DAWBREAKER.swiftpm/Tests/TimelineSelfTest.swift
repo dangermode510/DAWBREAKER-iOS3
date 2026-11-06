@@ -1,0 +1,107 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+
+// MARK: - Self-test: the Tracks area's timeline (Model/Timeline.swift), R TIMELINE
+//
+// Pure: no Session, no views. Also run on Linux by tools/timeline/check.sh.
+//   BeatMap   one beat ↔ x mapping for the ruler, grid, regions and playhead; lines exactly on beats
+//   ZoomLock  a pinch keeps the beat under the fingers under them, zooming in and out, near bar 1 too
+//   ScrubRule the dragged playhead is exactly at the finger, never snapped, never jumping on release
+
+enum TimelineSelfTest {
+    static func run(_ check: (Bool, String) -> Void) {
+        // Lines sit exactly on whole multiples of their step, however far along and however fine.
+        do {
+            var exact = true, count = 0
+            for (start, ppb) in [(0.0, 24.0), (0.37, 37.3), (9_999.9, 2000), (123.456, 611.7), (-3.2, 15)] {
+                let m = BeatMap(startBeat: start, pointsPerBeat: ppb)
+                for step in [16.0, 4, 1, 0.25, 1.0 / 128] {
+                    let lines = m.lines(step: step, width: 1366)
+                    count += lines.count
+                    for b in lines {
+                        let k = b / step
+                        if abs(k - k.rounded()) > 1e-9 || b < 0 || m.x(b) < -1e-6 || m.x(b) > 1366 + 1e-6 { exact = false }
+                    }
+                }
+            }
+            check(exact && count > 0, "R TIMELINE: every grid / ruler line must be a whole multiple of its step and on screen")
+            let m = BeatMap(startBeat: 0, pointsPerBeat: 30)
+            let bars = m.lines(step: 4, width: 600)
+            check(bars.first == 0 && bars.count == 6 && bars.map { m.x($0) } == [0, 120, 240, 360, 480, 600],
+                  "R TIMELINE: bar lines at 30 pt a beat must be 120 pt apart from x 0 (got \(bars.map { m.x($0) }))")
+            let neg = BeatMap(startBeat: -2, pointsPerBeat: 50)
+            check(neg.lines(step: 1, width: 300).first == 0 && neg.x(0) == 100,
+                  "R TIMELINE: before bar 1 no lines are drawn, and bar 1 sits where the map puts it")
+            // A region drawn at its beat and the grid line on that beat share the exact x.
+            let deep = BeatMap(startBeat: 5_000.123, pointsPerBeat: 1_777)
+            let regionX = deep.x(5_000.5)
+            check(deep.lines(step: 0.5, width: 2000).contains { deep.x($0) == regionX },
+                  "R TIMELINE: a clip on a beat and the grid line on that beat must have the same x at any zoom")
+            check(BeatMap.lands(12, on: 4) && !BeatMap.lands(13, on: 4) && BeatMap.lands(0.75, on: 0.25),
+                  "R TIMELINE: bar / beat test")
+            check(BeatMap.scrollAfterPan(start: 4, by: 10) == 0 && BeatMap.scrollAfterPan(start: 4, by: -2) == 6
+                  && BeatMap.scrollAfterPan(start: -3, by: 5) == -3 && BeatMap.scrollAfterPan(start: -3, by: -1) == -2,
+                  "R TIMELINE: a hand scroll stops at the song start, and a view left before bar 1 never jumps")
+        }
+
+        // Pinch zoom: the beat under the fingers stays under the fingers for the whole pinch.
+        do {
+            var lock = ZoomLock()
+            var m = BeatMap(startBeat: 8, pointsPerBeat: 24)
+            let fingers = 420.0
+            let held = m.beat(at: CGFloat(fingers))
+            var worst = 0.0
+            for s in [1.03, 1.05, 1.1, 1.2, 1.4, 0.9, 0.7, 0.5, 0.3, 0.2, 1.7, 2.5, 3, 3, 3, 3, 3, 3] {
+                m = lock.step(m, scale: s, at: fingers, width: 1200)
+                worst = max(worst, abs(Double(m.x(held)) - fingers))
+            }
+            check(worst < 1e-6, "R TIMELINE: a pinch in and out must keep the beat under the fingers under them (off by \(worst) pt)")
+            check(m.pointsPerBeat == ZoomLock.maxPointsPerBeat, "R TIMELINE: zoom stops at the closest zoom")
+            lock.end()
+            check(!lock.active, "R TIMELINE: lifting the fingers ends the pinch")
+
+            // Near bar 1: zooming out keeps the clip under the fingers (the view shows space before
+            // bar 1 instead of sliding the clip to the left).
+            var start = ZoomLock()
+            var z = BeatMap(startBeat: 0, pointsPerBeat: 120)
+            let clip = z.beat(at: 600)
+            for _ in 0..<6 { z = start.step(z, scale: 0.8, at: 600, width: 1200) }
+            check(abs(Double(z.x(clip)) - 600) < 1e-6 && z.startBeat < 0,
+                  "R TIMELINE: zooming out near the song start must not slide the clips (x \(z.x(clip)))")
+            // The fingers move during the pinch: the held beat follows them.
+            var move = ZoomLock()
+            var f = BeatMap(startBeat: 2, pointsPerBeat: 40)
+            let under = f.beat(at: 300)
+            f = move.step(f, scale: 1.1, at: 300, width: 1000)
+            f = move.step(f, scale: 1.1, at: 340, width: 1000)
+            check(abs(Double(f.x(under)) - 340) < 1e-6, "R TIMELINE: the clip under the fingers must move with the fingers while pinching")
+            // Zoom keys / ⌥-scroll: one step around the anchor.
+            let k = ZoomLock.once(BeatMap(startBeat: 4, pointsPerBeat: 30), scale: 1.25, at: 500, width: 1000)
+            check(abs(Double(k.x(4 + 500.0 / 30)) - 500) < 1e-6 && k.pointsPerBeat == 37.5,
+                  "R TIMELINE: a zoom key step keeps the beat at its anchor")
+            // Never more than 90 % of the view before bar 1.
+            let far = ZoomLock.once(BeatMap(startBeat: -5, pointsPerBeat: 10), scale: 4, at: 2, width: 1000)
+            check(far.x(0) <= 900 + 1e-6, "R TIMELINE: bar 1 must stay on screen")
+        }
+
+        // Scrubbing the playhead.
+        do {
+            let m = BeatMap(startBeat: 0, pointsPerBeat: 48)
+            var beats: [Double] = []
+            for px in stride(from: CGFloat(100), through: 160, by: 1) { beats.append(ScrubRule.beat(fingerX: px, grabOffset: 3, map: m)) }
+            let steps = zip(beats.dropFirst(), beats).map { $0 - $1 }
+            check(steps.allSatisfy { abs($0 - 1.0 / 48) < 1e-12 } && abs(beats[0] - 97.0 / 48) < 1e-12,
+                  "R SCRUB: the dragged playhead must follow every point the finger moves (no snapping, no jumps)")
+            check(ScrubRule.beat(fingerX: -40, grabOffset: 0, map: m) == 0, "R SCRUB: never before the song start")
+            check(ScrubRule.shown(dragging: 7.5, released: nil, releasedAt: 0, now: 0, engine: 2) == 7.5,
+                  "R SCRUB: while dragging the playhead is drawn at the finger, not the engine")
+            check(ScrubRule.shown(dragging: nil, released: 7.5, releasedAt: 10, now: 10.1, engine: 2) == 7.5
+                  && ScrubRule.shown(dragging: nil, released: 7.5, releasedAt: 10, now: 10.1, engine: 7.5001) == 7.5001
+                  && ScrubRule.shown(dragging: nil, released: 7.5, releasedAt: 10, now: 11, engine: 2) == 2,
+                  "R SCRUB: after the release the playhead waits for the engine, then follows it")
+        }
+    }
+}

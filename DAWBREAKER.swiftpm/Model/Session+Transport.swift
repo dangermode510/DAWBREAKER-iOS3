@@ -46,6 +46,16 @@ extension Session {
 
     func locate(beats: Double) { engine.post(.locate(beats: max(0, beats))) }
 
+    /// Dragging the playhead: drawn at `beats` at once, and the engine follows.
+    func scrubPlayhead(to beats: Double) {
+        let b = max(0, beats)
+        playheadScrub.move(to: b)
+        engine.post(.locate(beats: b))
+    }
+
+    /// The playhead drag is over.
+    func endScrub() { playheadScrub.release() }
+
     func stop() {
         engine.post(.stop)
         noteTransport(false)

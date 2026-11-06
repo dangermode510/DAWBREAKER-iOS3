@@ -15,7 +15,8 @@ struct TrackLaneView: View {
     @EnvironmentObject var session: Session
     @State private var pencilPreview: (Double, Double)? = nil
 
-    private func beat(at x: CGFloat) -> Double { startBeat + Double(x) / pointsPerBeat }
+    /// The beat at `x` (never before the song start: the shaded space before bar 1 is empty).
+    private func beat(at x: CGFloat) -> Double { max(0, BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat).beat(at: x)) }
 
     /// Drag on an empty part of the lane: Pointer draws the drag-select box (selects every
     /// region it touches, on any track); Pencil draws a new region as long as the drag;
@@ -106,7 +107,7 @@ struct TrackLaneView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
             DragPayload.load(from: providers) { payload in
-                session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(startBeat + Double(location.x) / pointsPerBeat))
+                session.drop(payload, onTrack: track.id, atBeat: session.snapBeat(beat(at: location.x)))
             }
         }
     }

@@ -44,8 +44,11 @@ struct RegionView: View {
         return CGSize(width: g.dx, height: g.dy)
     }
 
-    private var x: CGFloat { CGFloat(region.startBeats - startBeat) * CGFloat(pointsPerBeat) }
-    private var w: CGFloat { max(6, CGFloat(region.lengthBeats) * CGFloat(pointsPerBeat)) }
+    /// The Tracks area's shared beat ↔ x mapping (Model/Timeline.swift): the ruler, the grid and
+    /// the playhead put the same beat at the same x.
+    private var map: BeatMap { BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat) }
+    private var x: CGFloat { map.x(region.startBeats) }
+    private var w: CGFloat { max(6, map.width(region.lengthBeats)) }
     /// The part of the clip on screen (points from its left edge, with a margin each side). Its
     /// notes / waveform are drawn only there, so zoomed in close (a clip many screens wide) it is
     /// never one giant drawing, which drew out of place past the GPU's size limit

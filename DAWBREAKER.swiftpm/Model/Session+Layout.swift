@@ -281,6 +281,13 @@ extension Session {
         set { if newValue != arrangeScroll.beats { arrangeScroll.beats = newValue } }
     }
 
+    /// Tracks area horizontal zoom (points per beat). Kept in `arrangeScroll`, so a zoom
+    /// redraws only the Tracks area.
+    var pointsPerBeat: Double {
+        get { arrangeScroll.pointsPerBeat }
+        set { if newValue != arrangeScroll.pointsPerBeat { arrangeScroll.pointsPerBeat = newValue } }
+    }
+
     /// Where a following view should scroll to (nil = leave it): when the playhead runs past
     /// the right edge (or is left of the view), the page turns so it sits near the left.
     static func followScroll(scroll: Double, visible: Double, playhead: Double) -> Double? {

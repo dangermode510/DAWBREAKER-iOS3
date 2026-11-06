@@ -98,10 +98,40 @@ final class ReadoutLive: ObservableObject {
     }
 }
 
-/// The Tracks area's scroll position (see `Session.arrangeScroll`).
+/// The Tracks area's scroll position and horizontal zoom (see `Session.arrangeScroll`). The zoom
+/// lives here, not on the session, so a pinch redraws only the Tracks area, never the whole app.
 final class ArrangeScroll: ObservableObject {
     @Published var beats: Double = 0
     @Published var y: Double = 0
+    @Published var pointsPerBeat: Double = 24
+    /// The beat ↔ x mapping every part of the Tracks area draws with (Model/Timeline.swift).
+    var map: BeatMap { BeatMap(startBeat: beats, pointsPerBeat: pointsPerBeat) }
+    /// Zoom and scroll together (one zoom step).
+    func set(_ m: BeatMap) {
+        if m.pointsPerBeat != pointsPerBeat { pointsPerBeat = m.pointsPerBeat }
+        if m.startBeat != beats { beats = m.startBeat }
+    }
+    /// The pinch that is running (Model/Timeline.swift › ZoomLock). Not published.
+    var zoomLock = ZoomLock()
+}
+
+/// The playhead while it is being dragged (its head, its line or the ruler's bar numbers).
+/// Only the playhead watches it (ScrubRule, Model/Timeline.swift).
+final class PlayheadScrub: ObservableObject {
+    @Published private(set) var dragging: Double? = nil
+    private(set) var released: Double? = nil
+    private(set) var releasedAt: TimeInterval = 0
+    func move(to beat: Double) { if dragging != beat { dragging = beat } }
+    func release() {
+        guard let d = dragging else { return }
+        released = d
+        releasedAt = ProcessInfo.processInfo.systemUptime
+        dragging = nil
+    }
+    func shown(engine: Double) -> Double {
+        ScrubRule.shown(dragging: dragging, released: released, releasedAt: releasedAt,
+                        now: ProcessInfo.processInfo.systemUptime, engine: engine)
+    }
 }
 
 /// Flashback Capture: true while there is something to capture (the Capture key is red, else

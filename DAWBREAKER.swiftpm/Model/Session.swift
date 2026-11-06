@@ -108,8 +108,6 @@ final class Session: ObservableObject {
     @Published var playSurfaceOpen = false
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
-    /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
-    @Published var pointsPerBeat: Double = 24
     /// Snap (FL-style list, Model/Snap.swift): arrangement, and the piano roll's own (Main = follow
     /// the arrangement).
     @Published var arrangeSnap: SnapValue = .line
@@ -120,6 +118,8 @@ final class Session: ObservableObject {
     /// it every frame, and every view that watches the session (the mixer's strips, the top bar,
     /// the inspector, the racks) would redraw with it. Only the Tracks area watches this box.
     let arrangeScroll = ArrangeScroll()
+    /// The playhead while it is dragged (Tracks area ruler / playhead). Only the playhead watches it.
+    let playheadScrub = PlayheadScrub()
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
     /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the

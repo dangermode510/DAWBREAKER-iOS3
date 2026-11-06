@@ -265,13 +265,10 @@ struct TracksAreaView: View {
     /// The zoom keys: around the playhead when it is on screen, else the middle of the lanes
     /// (`ZoomKeyAnchor`), so the regions you are looking at stay where they are.
     private func zoom(by factor: Double) {
-        let old = session.pointsPerBeat
-        let new = min(max(old * factor, 2), 2000)
-        guard new != old else { return }
-        let scroll = ZoomKeyAnchor.scroll(session.scrollBeats, old: old, new: new, width: Double(max(laneWidth, 1)),
-                                          playhead: clock.transport.positionBeats)
-        session.pointsPerBeat = new
-        session.scrollBeats = scroll
+        let box = session.arrangeScroll
+        let w = Double(max(laneWidth, 1))
+        let at = ZoomKeyAnchor.x(scroll: box.beats, pointsPerBeat: box.pointsPerBeat, width: w, playhead: clock.transport.positionBeats)
+        box.set(ZoomLock.once(box.map, scale: factor, at: at, width: w))
     }
 
     // MARK: Track headers
@@ -426,37 +423,36 @@ struct TracksAreaView: View {
     // MARK: Ruler and lanes
 
     private func lanes(size: CGSize) -> some View {
-        let ppb = session.pointsPerBeat
+        // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
+        // (Model/Timeline.swift), so they line up at every zoom.
+        let map = session.arrangeScroll.map
+        let ppb = map.pointsPerBeat
         let bpb = session.beatsPerBar
-        let visibleBeats = Double(size.width) / ppb
-        // Zoom: horizontal keeps the beat under `anchorX` (points from the lanes' left edge)
-        // where it is, and nothing else moves the view (2026-11-06: a region under the
-        // fingers stays under them at every zoom; it used to slide to keep the playhead in);
-        // vertical changes every lane's height.
+        let visibleBeats = map.visibleBeats(width: size.width)
+        // Zoom: horizontal keeps the beat under the fingers / pointer (`anchorX`, points from the
+        // lanes' left edge) under them for the whole pinch (ZoomLock: the beat is taken when the
+        // pinch starts and follows the fingers), and nothing else moves the view; vertical
+        // changes every lane's height.
         let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in
             if horizontal {
-                let old = session.pointsPerBeat
-                let new = min(max(old * Double(scale), 2), 2000)
-                guard new != old else { return }
-                let scroll = ZoomAnchor.scroll(scroll: session.scrollBeats, anchor: Double(anchorX), oldScale: old, newScale: new)
-                session.pointsPerBeat = new
-                session.scrollBeats = scroll
+                let box = session.arrangeScroll
+                let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
+                box.set(next)
             } else {
                 let h = session.project.tracks.first?.laneHeight ?? 64
                 session.setLaneHeight(h * Double(scale))
             }
         }
+        let zoomEnded = { session.arrangeScroll.zoomLock.end() }
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                RulerView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, width: size.width,
-                          loop: session.project.transport, height: rulerHeight) { beat in
-                    session.locate(beats: beat)
-                }
+                RulerView(map: map, beatsPerBar: bpb, width: size.width,
+                          loop: session.project.transport, height: rulerHeight)
                 ZStack(alignment: .topLeading) {
                     // Settings › App › View › Grid Lines › Placement: Background (behind the
                     // regions, here) or Foreground (over them, below).
                     if AppSettings.shared.gridPlacement == .background {
-                        GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                        GridView(map: map, beatsPerBar: bpb)
                     }
                     VStack(spacing: 2) {
                         ForEach(session.project.arrangeTracks) { track in
@@ -504,12 +500,12 @@ struct TracksAreaView: View {
                                 session.selectedRegionID = nil; session.tracksMarquee = nil
                             })
                             .onContinuousHover { phase in
-                                if case .active(let p) = phase { session.arrangeMenuBeat = session.scrollBeats + Double(p.x) / ppb }
+                                if case .active(let p) = phase { session.arrangeMenuBeat = max(0, map.beat(at: p.x)) }
                             }
                             .dawContextMenu { ArrangementMenu(trackID: nil) }
                             .onDrop(of: [.text, .plainText], isTargeted: nil) { providers, location in
                                 DragPayload.load(from: providers) { payload in
-                                    session.drop(payload, onTrack: nil, atBeat: session.snapBeat(session.scrollBeats + Double(location.x) / ppb))
+                                    session.drop(payload, onTrack: nil, atBeat: session.snapBeat(max(0, map.beat(at: location.x))))
                                 }
                             }
                     }
@@ -517,7 +513,7 @@ struct TracksAreaView: View {
                     // (a decoration on purpose, listed in docs/STATUS.md).
                     .overlay(alignment: .topLeading) {
                         if AppSettings.shared.gridPlacement == .foreground {
-                            GridView(startBeat: session.scrollBeats, visibleBeats: visibleBeats, beatsPerBar: bpb, pointsPerBeat: ppb)
+                            GridView(map: map, beatsPerBar: bpb)
                                 .allowsHitTesting(false)
                         }
                     }
@@ -544,16 +540,17 @@ struct TracksAreaView: View {
                 // never take taps meant for the ruler, the toolbar or the docks.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
             }
-            PlayheadView(startBeat: session.scrollBeats, pointsPerBeat: ppb, height: size.height)
+            PlayheadView(map: map, height: size.height)
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
                 pan: { dx, dy in
                     if abs(dx) > 2, clock.transport.playing { session.arrangeFollowPause.scrolled() }   // scrolling pauses Catch for a moment
-                    session.scrollBeats = max(0, session.scrollBeats - Double(dx) / ppb)
+                    session.scrollBeats = BeatMap.scrollAfterPan(start: session.scrollBeats, by: Double(dx) / ppb)
                     scrollTracks(dy: dy, areaHeight: size.height)
                 },
                 pinch: zoom,
+                pinchEnded: zoomEnded,
                 touchHold: { p in session.showTouchToolBubble(.tracks, at: p) },
                 touchPinch: { on in session.touchPinchActive = on },
                 touchScroll: { on in session.touchScrollActive = on },
@@ -562,6 +559,8 @@ struct TracksAreaView: View {
         .frame(width: size.width, height: size.height)
         .clipped()
         .contentShape(Rectangle())
+        // The playhead's drag reads this space (x from the lanes' left edge).
+        .coordinateSpace(name: PlayheadView.space)
         .onAppear { laneWidth = size.width }
         .onChange(of: size.width) { w in laneWidth = w }
         // Trackpad / touchpad pinch: spread to zoom in, pinch to zoom out, around the pointer
@@ -571,6 +570,7 @@ struct TracksAreaView: View {
             MagnificationGesture()
                 .onChanged { value in
                     guard !session.touchPinchActive else { trackpadScale = nil; return }
+                    if trackpadScale == nil { zoomEnded() }   // a new pinch takes a new anchor
                     let last = trackpadScale ?? 1
                     trackpadScale = value
                     let step = value / max(last, 0.0001)
@@ -579,7 +579,7 @@ struct TracksAreaView: View {
                     zoom(step, true, anchor)
                     if Trackpad.pinchAxes(shift: session.shiftHeld).vertical { zoom(step, false, anchor) }
                 }
-                .onEnded { _ in trackpadScale = nil })
+                .onEnded { _ in trackpadScale = nil; zoomEnded() })
         // Where the pointer is, so the ⌥ tool pie opens centred on it.
         .onContinuousHover(coordinateSpace: .global) { phase in
             if case .active(let p) = phase { session.pointerWindow = .tracks; session.pointerPoint = p }

@@ -9,6 +9,8 @@ struct TracksGestures: UIViewRepresentable {
     let pan: (CGFloat, CGFloat) -> Void
     /// Zoom by `scale`: time (true) or track height (false), around `anchorX` (points from the lanes' left).
     let pinch: (CGFloat, Bool, CGFloat) -> Void
+    /// The pinch is over (fingers lifted, or one ⌥-scroll step done): the next zoom takes a new anchor.
+    var pinchEnded: (() -> Void)? = nil
     /// Two fingers held still: the touch tool bubble (global point).
     var touchHold: ((CGPoint) -> Void)? = nil
     /// A finger pinch started / ended (the trackpad zoom stands aside meanwhile).
@@ -151,9 +153,10 @@ struct TracksGestures: UIViewRepresentable {
                     // One-finger region drags, drag-select and the trackpad zoom stand aside.
                     parent.touchScroll?(on)
                     touchPinchActive?(on)
+                    parent.pinchEnded?()   // a new touch takes a new zoom anchor
                 case .pan(let d): parent.pan(d.x, d.y)
                 case .zoom(let scale, let horizontal, let at): parent.pinch(CGFloat(scale), horizontal, at.x)
-                case .zoomEnded: break
+                case .zoomEnded: parent.pinchEnded?()
                 }
             }
         }
@@ -174,7 +177,7 @@ struct TracksGestures: UIViewRepresentable {
                     let f = CGFloat(Trackpad.scrollZoomFactor(dy: dy))
                     let axes = Trackpad.pinchAxes(shift: mods.contains(.shift))
                     let x = g.location(in: area).x
-                    if axes.horizontal { parent.pinch(f, true, x) }
+                    if axes.horizontal { parent.pinch(f, true, x); parent.pinchEnded?() }
                     if axes.vertical { parent.pinch(f, false, x) }
                 } else {
                     lastScroll = p
