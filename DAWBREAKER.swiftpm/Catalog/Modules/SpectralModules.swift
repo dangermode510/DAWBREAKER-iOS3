@@ -6,7 +6,8 @@ import Accelerate
 //
 // IR ROOM convolves with impulse responses it synthesises at prepare (early reflections +
 // frequency-dependent decaying noise, a decorrelated pair for stereo) — four spaces, real
-// convolution through PartitionedConvolver. RESTORE learns a noise print (LEARN while only
+// convolution through ZeroLatencyConvolver (no delay: the reverb starts on the same sample as
+// the dry, so PRE is exact and nothing needs compensating). RESTORE learns a noise print (LEARN while only
 // the noise plays), then subtracts it per bin with an STFT (1024, 75 % overlap, Hann).
 
 final class IRRoomModule: ModuleBase {
@@ -18,23 +19,36 @@ final class IRRoomModule: ModuleBase {
                      .ms("irroom.predelay", "PRE", 0, 120, 10, log: false), .hz("irroom.lowcut", "LOW CUT", 20, 800, 120),
                      .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)],
         dryWetIsCorrelated: false, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
-    override var latencySamples: Int { PartitionedConvolver.partition }
-    private var convL: [PartitionedConvolver] = [], convR: [PartitionedConvolver] = []
+    override var latencySamples: Int { 0 }
+    private var convL: [ZeroLatencyConvolver] = [], convR: [ZeroLatencyConvolver] = []
     private let pre = DelayLine(), preR = DelayLine()
     private var lowcut = DAWStereoBiquad(), highcut = DAWStereoBiquad()
     private var space = 1
+    // Block scratch (allocated in setup): pre-delayed input and the convolver's output.
+    private var sendL: [Float] = [], sendR: [Float] = [], wetL: [Float] = [], wetR: [Float] = []
 
     override func setup() {
         pre.prepare(maxSeconds: 0.15, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.15, sampleRate: sampleRate)
+        let frames = max(16, maximumFrames)
+        // Four separate arrays: a shared copy would be copied on first write, on the audio thread.
+        sendL = [Float](repeating: 0, count: frames); sendR = [Float](repeating: 0, count: frames)
+        wetL = [Float](repeating: 0, count: frames); wetR = [Float](repeating: 0, count: frames)
         convL = []; convR = []
         let seconds: [Double] = [0.35, 0.9, 1.7, 3.2]
         let damp: [Double] = [0.5, 0.35, 0.25, 0.18]
         for k in 0..<4 {
-            let l = PartitionedConvolver(), r = PartitionedConvolver()
-            l.load(impulse: IRRoomModule.synthesise(seconds: seconds[k], damping: damp[k], sampleRate: sampleRate, seed: UInt64(k * 7 + 1)))
-            r.load(impulse: IRRoomModule.synthesise(seconds: seconds[k], damping: damp[k], sampleRate: sampleRate, seed: UInt64(k * 7 + 4)))
+            let l = ZeroLatencyConvolver(), r = ZeroLatencyConvolver()
+            l.load(impulse: impulse(space: k, seconds: seconds[k], damping: damp[k], seed: UInt64(k * 7 + 1)), maximumFrames: frames)
+            r.load(impulse: impulse(space: k, seconds: seconds[k], damping: damp[k], seed: UInt64(k * 7 + 4)), maximumFrames: frames)
             convL.append(l); convR.append(r)
         }
+    }
+
+    /// The impulse a space convolves with. The old convolver played every impulse at twice its
+    /// level (a vDSP scaling it never took out); the convolvers are exact now, so the impulses
+    /// carry that 2 themselves and every space sounds as loud as it did.
+    private func impulse(space k: Int, seconds: Double, damping: Double, seed: UInt64) -> [Float] {
+        IRRoomModule.synthesise(seconds: seconds, damping: damping, sampleRate: sampleRate, seed: seed).map { $0 * 2 }
     }
 
     /// Early reflections then exponentially decaying noise whose highs decay faster.
@@ -67,22 +81,42 @@ final class IRRoomModule: ModuleBase {
     }
 
     override func update() {
-        space = step(I.space)
+        let picked = max(0, min(3, step(I.space)))
+        // A space that was played before still holds that old tail: clear it as it comes in.
+        if picked != space && convL.count == 4 { convL[picked].reset(); convR[picked].reset() }
+        space = picked
         lowcut.set(.highpass, frequency: Double(p(I.lowcut)), q: 0.7, sampleRate: sampleRate)
         highcut.set(.lowpass, frequency: Double(p(I.highcut)), q: 0.7, sampleRate: sampleRate)
     }
     override func reset() { super.reset(); convL.forEach { $0.reset() }; convR.forEach { $0.reset() }; pre.reset(); preR.reset(); lowcut.reset(); highcut.reset() }
     override func render(_ b: StereoBlock) {
-        guard convL.count == 4 else { return }
+        guard convL.count == 4, !sendL.isEmpty else { return }
         let cl = convL[space], cr = convR[space]
-        let mix = p(I.mix) / 100, pd = Float(Double(p(I.predelay)) / 1000 * sampleRate)
-        for i in 0..<b.frames {
-            let l = b.left[i], r = b.right[i]
-            pre.push(l); preR.push(r)
-            let inL = pre.read(max(1, pd)), inR = preR.read(max(1, pd))
-            var wl = cl.process(inL), wr = cr.process(inR)
-            wl = highcut.l.process(lowcut.l.process(wl)); wr = highcut.r.process(lowcut.r.process(wr))
-            b.left[i] = lerp(l, wl, mix); b.right[i] = lerp(r, wr, mix)
+        let mix = p(I.mix) / 100
+        // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
+        let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1
+        let chunk = sendL.count
+        var start = 0
+        while start < b.frames {
+            let n = min(chunk, b.frames - start)
+            let l0 = b.left + start, r0 = b.right + start
+            sendL.withUnsafeMutableBufferPointer { sl in sendR.withUnsafeMutableBufferPointer { sr in
+                wetL.withUnsafeMutableBufferPointer { wl in wetR.withUnsafeMutableBufferPointer { wr in
+                    let sL = sl.baseAddress!, sR = sr.baseAddress!, wL = wl.baseAddress!, wR = wr.baseAddress!
+                    for i in 0..<n {
+                        pre.push(l0[i]); preR.push(r0[i])
+                        sL[i] = pre.read(pd); sR[i] = preR.read(pd)
+                    }
+                    cl.process(sL, wL, count: n)
+                    cr.process(sR, wR, count: n)
+                    for i in 0..<n {
+                        let wetLeft = highcut.l.process(lowcut.l.process(wL[i]))
+                        let wetRight = highcut.r.process(lowcut.r.process(wR[i]))
+                        l0[i] = lerp(l0[i], wetLeft, mix); r0[i] = lerp(r0[i], wetRight, mix)
+                    }
+                } }
+            } }
+            start += n
         }
     }
 }

@@ -484,6 +484,7 @@ enum SelfTest {
         module500Regressions(check)
         faderDockScopeRegressions(check)
         performanceRegressions(check)
+        latencyRegressions(check)
         sendModeRegressions(check)
         waveformRegressions(check)
         fileLoadingRegressions(check)

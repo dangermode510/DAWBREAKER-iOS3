@@ -105,8 +105,13 @@ final class TuneModule: ModuleBase {
                      .toggle("tune.followkey", label: "SONG KEY", defaultOn: true), .pct("tune.mix", "MIX", 100)],
         dryWetIsCorrelated: false, make: { TuneModule(descriptor: TuneModule.descriptor) })
     private var tracker = PitchTracker()
-    private var shifter = GrainShifter()
-    private var shifterR = GrainShifter()
+    // 20 ms grains (two periods of a 100 Hz voice; corrections are small shifts, so the short
+    // grain is clean): the shifter runs about 10 ms behind, half of the 40 ms grain it had.
+    private var shifter = GrainShifter(grainSeconds: TuneModule.grainSeconds)
+    private var shifterR = GrainShifter(grainSeconds: TuneModule.grainSeconds)
+    static let grainSeconds = 0.02
+    // MIX blends the input back in: delayed by the shifter's own delay so the blend never combs.
+    private let dryL = DelayLine(), dryR = DelayLine()
     private var currentShift: Float = 0          // semitones, glides toward the target
     private var mask: UInt16 = 0
     private var coef: Float = 0
@@ -115,8 +120,11 @@ final class TuneModule: ModuleBase {
     private var hopCounter = 0
     /// Set by the engine from the project's key (SONG KEY on).
     var songMask: UInt16 = 0
-    override var latencySamples: Int { 1024 }
-    override func setup() { tracker.prepare(sampleRate: sampleRate); shifter.prepare(sampleRate: sampleRate); shifterR.prepare(sampleRate: sampleRate) }
+    override var latencySamples: Int { shifter.latency }
+    override func setup() {
+        tracker.prepare(sampleRate: sampleRate); shifter.prepare(sampleRate: sampleRate); shifterR.prepare(sampleRate: sampleRate)
+        dryL.prepare(maxSeconds: TuneModule.grainSeconds, sampleRate: sampleRate); dryR.prepare(maxSeconds: TuneModule.grainSeconds, sampleRate: sampleRate)
+    }
     override func update() {
         mask = on(I.followKey) && songMask != 0 ? songMask : MusicScale.all[min(step(I.scale), MusicScale.all.count - 1)].mask(root: step(I.root))
         // SPEED 0 is hard tune: the note snaps at once (the robotic effect). Otherwise the
@@ -124,9 +132,10 @@ final class TuneModule: ModuleBase {
         let hops = Double(p(I.speed)) / 1000 * sampleRate / 256
         coef = hops < 0.5 ? 0 : Float(exp(-1 / hops))
     }
-    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); currentShift = 0; hopCounter = 0 }
+    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); dryL.reset(); dryR.reset(); currentShift = 0; hopCounter = 0 }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 100, amount = p(I.amount) / 100
+        let dryDelay = shifter.latency + 1      // read(d) after push is d − 1 back
         for i in 0..<b.frames {
             let mono = (b.left[i] + b.right[i]) * 0.5
             tracker.push(mono)
@@ -142,8 +151,9 @@ final class TuneModule: ModuleBase {
                 currentShift = target + coef * (currentShift - target)
                 shifter.set(semitones: currentShift); shifterR.set(semitones: currentShift)
             }
-            b.left[i] = lerp(b.left[i], shifter.process(b.left[i]), mix)
-            b.right[i] = lerp(b.right[i], shifterR.process(b.right[i]), mix)
+            dryL.push(b.left[i]); dryR.push(b.right[i])
+            b.left[i] = lerp(dryL.readInt(dryDelay), shifter.process(b.left[i]), mix)
+            b.right[i] = lerp(dryR.readInt(dryDelay), shifterR.process(b.right[i]), mix)
         }
         gainReductionDB = 0
         detectedHz = tracker.hz

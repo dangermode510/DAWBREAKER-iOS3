@@ -26,7 +26,18 @@ final class ReelModule: ModuleBase {
     private var head = DAWStereoBiquad(), bump = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var dc = DCBlocker(), dc2 = DCBlocker()
     private var hissLP = DAWOnePole()
-    override var latencySamples: Int { 256 }
+    /// The tape path is a delay line whose read point WOW / FLUTTER swing either side of a
+    /// centre. The centre only has to clear the widest swing (1.2 × 1.2 ms at full WOW), so
+    /// REEL delays by about 1.5 ms (it was a fixed 256 samples, 5.3 ms at 48 kHz).
+    override var latencySamples: Int { Int((sampleRate * ReelModule.maxSwingSeconds).rounded(.up)) + 2 }
+    private static let maxSwingSeconds = 0.0012 * 1.2
+    /// Hiss and crackle noise: a xorshift generator (the system random generator is slow and
+    /// not meant for the audio thread). Same white noise.
+    private var noiseState: UInt32 = 0x2545_F491
+    @inline(__always) private func noise() -> Float {
+        noiseState ^= noiseState << 13; noiseState ^= noiseState >> 17; noiseState ^= noiseState << 5
+        return Float(Int32(bitPattern: noiseState)) * (1 / 2_147_483_648)
+    }
     override func setup() {
         dl.prepare(maxSeconds: 0.02, sampleRate: sampleRate); dr.prepare(maxSeconds: 0.02, sampleRate: sampleRate)
         lfo.set(rateHz: 0.55, sampleRate: sampleRate); flutter.set(rateHz: 7.3, sampleRate: sampleRate)
@@ -54,17 +65,19 @@ final class ReelModule: ModuleBase {
     override func render(_ b: StereoBlock) {
         let drive = dbToLin(p(I.drive)), out = dbToLin(p(I.output)), wow = p(I.wow) / 100, hiss = p(I.hiss) / 100 * 0.004
         let depth = Float(sampleRate) * 0.0012 * wow
+        // `read(d)` after `push` is d − 1 samples back: centre + 1 keeps the delay at `latencySamples`.
+        let centre = Float(latencySamples + 1)
         for i in 0..<b.frames {
-            let mod = 256 + lfo.next() * depth + flutter.next() * depth * 0.2
+            let mod = centre + lfo.next() * depth + flutter.next() * depth * 0.2
             dl.push(b.left[i]); dr.push(b.right[i])
             var l = dl.read(mod) * drive, r = dr.read(mod) * drive
             l = bump.l.process(l); r = bump.r.process(r)
             l = dc.process(Shaper.tape(l)); r = dc2.process(Shaper.tape(r))
             l = head.l.process(hp.l.process(l)) / max(drive, 1); r = head.r.process(hp.r.process(r)) / max(drive, 1)
-            var n = hissLP.process(Float.random(in: -1...1)) * hiss
+            var n = hissLP.process(noise()) * hiss
             if vinyl {
                 // Crackle: sparse decaying ticks, density and level from the HISS control.
-                if Float.random(in: 0...1) < hiss * 0.12 { crackleHold = Float.random(in: -1...1) * hiss * 40 }
+                if noise() * 0.5 + 0.5 < hiss * 0.12 { crackleHold = noise() * hiss * 40 }
                 n = n * 0.3 + crackleHold
                 crackleHold *= 0.82
             }
@@ -133,20 +146,28 @@ final class VoxformModule: ModuleBase {
         dryWetIsCorrelated: false, make: { VoxformModule(descriptor: VoxformModule.descriptor) })
     private var longL = GrainShifter(), longR = GrainShifter()
     private var shortL = GrainShifter(grainSeconds: 0.006), shortR = GrainShifter(grainSeconds: 0.006)
-    override var latencySamples: Int { Int(sampleRate * 0.023) }
-    override func setup() { longL.prepare(sampleRate: sampleRate); longR.prepare(sampleRate: sampleRate); shortL.prepare(sampleRate: sampleRate); shortR.prepare(sampleRate: sampleRate) }
+    /// Both shifters in series: the exact sum of their delays (it was rounded to 23 ms).
+    override var latencySamples: Int { longL.latency + shortL.latency }
+    // MIX blends the input back in, delayed to line up with the shifted signal (no comb).
+    private let dryL = DelayLine(), dryR = DelayLine()
+    override func setup() {
+        longL.prepare(sampleRate: sampleRate); longR.prepare(sampleRate: sampleRate); shortL.prepare(sampleRate: sampleRate); shortR.prepare(sampleRate: sampleRate)
+        dryL.prepare(maxSeconds: 0.05, sampleRate: sampleRate); dryR.prepare(maxSeconds: 0.05, sampleRate: sampleRate)
+    }
     override func update() {
         let f = p(I.formant)
         // Long grains carry formants with the pitch; short grains move pitch alone. Net: formants only.
         longL.set(semitones: f); longR.set(semitones: f)
         shortL.set(semitones: -f); shortR.set(semitones: -f)
     }
-    override func reset() { super.reset(); longL.reset(); longR.reset(); shortL.reset(); shortR.reset() }
+    override func reset() { super.reset(); longL.reset(); longR.reset(); shortL.reset(); shortR.reset(); dryL.reset(); dryR.reset() }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 100
+        let dryDelay = latencySamples + 1       // read(d) after push is d − 1 back
         for i in 0..<b.frames {
-            b.left[i] = lerp(b.left[i], shortL.process(longL.process(b.left[i])), mix)
-            b.right[i] = lerp(b.right[i], shortR.process(longR.process(b.right[i])), mix)
+            dryL.push(b.left[i]); dryR.push(b.right[i])
+            b.left[i] = lerp(dryL.readInt(dryDelay), shortL.process(longL.process(b.left[i])), mix)
+            b.right[i] = lerp(dryR.readInt(dryDelay), shortR.process(longR.process(b.right[i])), mix)
         }
     }
 }

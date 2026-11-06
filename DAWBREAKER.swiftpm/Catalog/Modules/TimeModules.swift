@@ -219,6 +219,9 @@ struct GrainShifter {
     mutating func prepare(sampleRate: Double) { line.prepare(maxSeconds: 0.1, sampleRate: sampleRate); grain = Float(sampleRate * grainSeconds) }
     mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
     mutating func reset() { line.reset(); phase = 0 }
+    /// Average delay: the two read heads sit half a grain apart and swap at the crossfade, so
+    /// the output is half a grain (plus the one-sample read) behind the input.
+    var latency: Int { Int(grain / 2) + 1 }
     @inline(__always) mutating func process(_ x: Float) -> Float {
         line.push(x)
         // The read head moves at (1 - ratio): behind the write head for up-shifts, sawtooth.

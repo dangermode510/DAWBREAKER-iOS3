@@ -5,8 +5,14 @@ import Accelerate
 // MARK: - Uniformly partitioned FFT convolution (overlap-save) and a shared real FFT
 //
 // Used by IR ROOM (convolution reverb) and RESTORE (spectral noise reduction). Everything
-// is allocated in `prepare`/`load`; `process` touches fixed buffers only. Partition = 512
-// samples, FFT = 1024, so the convolver's latency is 512 samples, reported to the rack.
+// is allocated in `prepare`/`load`; `process` touches fixed buffers only.
+//
+// A PartitionedConvolver with partition B answers with a delay of B − 1 samples (the output of
+// a hop comes out on the sample that completes it). ZeroLatencyConvolver hides that delay:
+// the impulse response is cut where each stage's delay ends, the first taps run directly
+// (vDSP_conv over the block), the next stretch through a 64-sample partitioned convolver and
+// the rest through a 512-sample one. The three outputs sum to the full convolution with no
+// delay at all, so IR ROOM reports 0 latency.
 
 final class RealFFT {
     let n: Int
@@ -42,8 +48,9 @@ final class RealFFT {
 }
 
 final class PartitionedConvolver {
-    static let partition = 512
-    private let fft = RealFFT(size: PartitionedConvolver.partition * 2)
+    /// Samples per partition (FFT = twice this).
+    let partition: Int
+    private let fft: RealFFT
     private var irReal: [[Float]] = []
     private var irImag: [[Float]] = []
     private var fdlReal: [[Float]] = []
@@ -58,8 +65,10 @@ final class PartitionedConvolver {
     private var ifftOut: [Float]
     private(set) var partitions = 0
 
-    init() {
-        let b = PartitionedConvolver.partition
+    init(partition: Int = 512) {
+        self.partition = partition
+        fft = RealFFT(size: partition * 2)
+        let b = partition
         inputBlock = [Float](repeating: 0, count: 2 * b)
         inAccum = [Float](repeating: 0, count: b)
         outQueue = [Float](repeating: 0, count: 4 * b)
@@ -68,11 +77,13 @@ final class PartitionedConvolver {
         ifftOut = [Float](repeating: 0, count: 2 * b)
     }
 
-    var latency: Int { PartitionedConvolver.partition }
+    /// Samples between an input and its first output (the hop runs on the sample that fills a
+    /// partition and that same call already returns the hop's first output).
+    var latency: Int { partition - 1 }
 
     /// Main thread. Splits the impulse response into partitions and stores their spectra.
     func load(impulse: [Float]) {
-        let b = PartitionedConvolver.partition
+        let b = partition
         partitions = max(1, (impulse.count + b - 1) / b)
         irReal = []; irImag = []
         var chunk = [Float](repeating: 0, count: 2 * b)
@@ -82,6 +93,10 @@ final class PartitionedConvolver {
             var re = [Float](repeating: 0, count: b), im = [Float](repeating: 0, count: b)
             chunk.withUnsafeBufferPointer { c in re.withUnsafeMutableBufferPointer { r in im.withUnsafeMutableBufferPointer { i in
                 fft.forward(c.baseAddress!, realp: r.baseAddress!, imagp: i.baseAddress!) } } }
+            // vDSP's forward real FFT is twice the true spectrum and the input's spectrum carries
+            // the same 2, so the product is 4×; `inverse` only takes out 2. Halving the stored IR
+            // makes the convolver exact (unit gain), which the zero-latency head relies on.
+            for i in 0..<b { re[i] *= 0.5; im[i] *= 0.5 }
             irReal.append(re); irImag.append(im)
         }
         fdlReal = (0..<partitions).map { _ in [Float](repeating: 0, count: b) }
@@ -97,11 +112,11 @@ final class PartitionedConvolver {
         for i in outQueue.indices { outQueue[i] = 0 }
     }
 
-    /// Audio thread. One sample in, one sample out (latency = one partition).
+    /// Audio thread. One sample in, one sample out (`latency` samples later).
     @inline(__always) func process(_ x: Float) -> Float {
         inAccum[inCount] = x
         inCount += 1
-        if inCount == PartitionedConvolver.partition { inCount = 0; hop() }
+        if inCount == partition { inCount = 0; hop() }
         guard outCount > 0 else { return 0 }
         let y = outQueue[outRead]
         outRead += 1; if outRead >= outQueue.count { outRead = 0 }
@@ -110,7 +125,7 @@ final class PartitionedConvolver {
     }
 
     private func hop() {
-        let b = PartitionedConvolver.partition
+        let b = partition
         guard partitions > 0 else { return }
         // Slide: [old B | new B]
         for i in 0..<b { inputBlock[i] = inputBlock[i + b]; inputBlock[i + b] = inAccum[i] }
@@ -147,5 +162,78 @@ final class PartitionedConvolver {
         for i in 0..<b { outQueue[w] = ifftOut[b + i]; w += 1; if w >= outQueue.count { w = 0 } }
         outCount = min(outQueue.count, outCount + b)
         fdlIndex += 1; if fdlIndex >= partitions { fdlIndex = 0 }
+    }
+}
+
+/// Convolution with no delay (non-uniform partitioning). Head: the first `headTaps` taps as a
+/// direct FIR over each block (vDSP_conv). Middle: the taps from `headTaps` to 511 through a
+/// 64-sample partitioned convolver, whose 63-sample delay is exactly where its taps start.
+/// Tail: everything from 511 on through a 512-sample one (delay 511). Each stage is the plain
+/// convolution of its slice, so the sum is the whole impulse response from sample 0.
+/// Allocates in `load` only; `process` is audio-thread safe. `input` and `output` must not overlap.
+final class ZeroLatencyConvolver {
+    static let smallPartition = 64
+    static let largePartition = 512
+    /// Taps the direct FIR covers: up to where the small stage's delay ends.
+    static let headTaps = smallPartition - 1
+    private var headReversed: [Float] = [0]     // h[headTaps − 1] … h[0] (vDSP_conv correlates)
+    private var history: [Float] = []           // headCount − 1 older inputs, then one block
+    private var small: PartitionedConvolver?
+    private var large: PartitionedConvolver?
+    private var blockLimit = 0
+    private(set) var length = 0
+
+    /// Main thread. `maximumFrames` is the largest block `process` gets in one go (longer blocks
+    /// are split, so it is a cost bound, not a limit).
+    func load(impulse: [Float], maximumFrames: Int) {
+        length = impulse.count
+        blockLimit = max(16, maximumFrames)
+        let head = ZeroLatencyConvolver.headTaps
+        let headCount = max(1, min(head, impulse.count))
+        headReversed = [Float](repeating: 0, count: headCount)
+        for k in 0..<min(headCount, impulse.count) { headReversed[headCount - 1 - k] = impulse[k] }
+        history = [Float](repeating: 0, count: headCount - 1 + blockLimit)
+
+        let smallStage = PartitionedConvolver(partition: ZeroLatencyConvolver.smallPartition)
+        let largeStage = PartitionedConvolver(partition: ZeroLatencyConvolver.largePartition)
+        // Each stage's slice starts at its own delay, so its output lands on time.
+        let smallStart = smallStage.latency, largeStart = largeStage.latency
+        if impulse.count > smallStart {
+            smallStage.load(impulse: Array(impulse[smallStart..<min(impulse.count, largeStart)]))
+            small = smallStage
+        } else { small = nil }
+        if impulse.count > largeStart {
+            largeStage.load(impulse: Array(impulse[largeStart...]))
+            large = largeStage
+        } else { large = nil }
+    }
+
+    /// Audio thread.
+    func reset() {
+        for i in history.indices { history[i] = 0 }
+        small?.reset(); large?.reset()
+    }
+
+    /// Audio thread. `output[i]` = Σ h[k]·input[i − k], with no delay.
+    func process(_ input: UnsafePointer<Float>, _ output: UnsafeMutablePointer<Float>, count: Int) {
+        guard count > 0, blockLimit > 0 else { return }
+        let taps = headReversed.count
+        var done = 0
+        while done < count {
+            let n = min(blockLimit, count - done)
+            let x = input + done, y = output + done
+            history.withUnsafeMutableBufferPointer { hist in
+                let base = hist.baseAddress!
+                (base + (taps - 1)).update(from: x, count: n)
+                headReversed.withUnsafeBufferPointer { f in
+                    vDSP_conv(base, 1, f.baseAddress!, 1, y, 1, vDSP_Length(n), vDSP_Length(taps))
+                }
+                // Keep the newest taps − 1 inputs at the front for the next block.
+                if taps > 1 { memmove(base, base + n, (taps - 1) * MemoryLayout<Float>.stride) }
+            }
+            if let s = small { for i in 0..<n { y[i] += s.process(x[i]) } }
+            if let l = large { for i in 0..<n { y[i] += l.process(x[i]) } }
+            done += n
+        }
     }
 }
