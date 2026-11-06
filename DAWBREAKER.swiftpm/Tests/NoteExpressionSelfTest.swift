@@ -79,6 +79,22 @@ enum NoteExpressionSelfTest {
         let flam = byID(go(s))
         check(abs(flam[a[0].id]!.startBeats) < 1e-9 && abs(flam[a[1].id]!.startBeats - 0.1) < 1e-9 && abs(flam[a[3].id]!.startBeats - 0.1) < 1e-9,
               "R EXPRESSION: Flam must land every note after the first a fixed time behind it")
+        check(go(s).count == notes.count, "R EXPRESSION: Flam on chords must not add notes")
+        // A lone note gets a flam stroke: a softer grace note of the same pitch 50 ms (0.1 beat) before it.
+        let hits = [MidiNote(pitch: 36, startBeats: 1, lengthBeats: 0.5, velocity: 100),
+                    MidiNote(pitch: 38, startBeats: 2, lengthBeats: 0.5, velocity: 80)]
+        let flammed = go(s, hits)
+        let grace1 = flammed.first { $0.id == NoteExpression.graceID(hits[0].id) }
+        check(flammed.count == 4 && grace1 != nil, "R EXPRESSION: Flam must give a lone note a grace note (got \(flammed.count) notes)")
+        if let g = grace1 {
+            check(g.pitch == 36 && abs(g.startBeats - 0.9) < 1e-9 && abs(g.endBeats - 1) < 1e-9 && g.velocity == 60,
+                  "R EXPRESSION: the grace note must be the same pitch, Flam ms before, ending on the hit, softer")
+        }
+        check(byID(flammed)[hits[0].id] == hits[0], "R EXPRESSION: Flam must leave a lone note itself where it was")
+        check(flammed == go(s, hits), "R EXPRESSION: grace notes must keep the same ID on every preview")
+        s.flamVelocity = 1
+        check(go(s, hits).first { $0.id == NoteExpression.graceID(hits[1].id) }?.velocity == 80,
+              "R EXPRESSION: Flam Velocity must set the grace note's velocity")
         s = .neutral
 
         // Humanize: within ± the amount, the same every time.

@@ -8,8 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06; Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06).
 
+
+## Strum & Expression card fits on screen, clear switches, Flam on every note (2026-11-06)
+
+- **The whole card shows now.** The piano roll's ⌘S Strum & Expression card opened downwards from the roll and ran off the bottom of the screen behind the bottom bar, hiding the Expression sliders and the Reset / Accept keys. It now opens upwards from the middle of the roll and is laid out wide and short (about 330 pt tall): Start on the left, End with the option switches and Reset / Accept in the middle, Expression on the right. The lower half of the notes stays in view while you shape them. In a narrow window it stacks Start | End over Expression, and only in a window too small for either does it scroll instead of cutting off.
+- **Every knob shows its value.** Start Time, Start Velocity and End Time each have a STRENGTH and a TENSION virtual knob (slide up / down, Shift for fine, double-tap to reset) with the value printed under it.
+- **Clear on / off switches** for Start, End, Preserve end, Trigger ahead, Chop chords and Alternate direction: each is a row with its name and a switch, and the whole row is one tap target.
+- **Expression sliders, each with a typed value:** Humanize, Strum, Flam, Flam velocity and Swing.
+- **Flam works on every note.** In a chord, every note after the first lands the Flam time behind it (as before). A note on its own now gets a flam stroke: a softer grace note of the same pitch the Flam time before it, so drum hits and single-note lines flam too. **Flam velocity** (10–100 %, default 60 %) sets how loud the grace note is. Grace notes preview live, land with Accept as part of the one undo step, and ✕ takes them away again.
+- Code: `Editors/NoteExpressionWindow.swift` (wide / stacked / scrolling layouts, `ExpressionSwitch`, knob labels, Flam velocity slider), `Editors/PianoRollView.swift` (popover pinned to the middle of the roll, opening upwards), `Model/NoteExpression.swift` (`flamVelocity`, `flamStroke`, `graceID`). Self-tests R EXPRESSION (a lone note's grace note: pitch, timing, velocity, stable ID; chords add no notes) and R EXPRESSION WINDOW (Flam preview adds grace notes, ✕ removes them). The expression rules compiled and run on Linux with Swift 6.0.3: **29 passed**. The window is syntax-checked only, not compiled for iPad here; Codemagic builds from main. Manual check: select a chord and some lone notes, press ⌘S: the whole card is visible above the bottom bar; flip each switch, turn each knob, move Flam (grace notes appear before the lone notes), Accept, then Undo once.
 
 ## Changelog and notes are plain feature notes now (2026-11-06)
 

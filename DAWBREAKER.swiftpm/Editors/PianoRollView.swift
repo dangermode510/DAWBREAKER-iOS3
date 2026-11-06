@@ -98,9 +98,13 @@ struct PianoRollView: View {
                     }
                     // ⌘S: Strum & Expression (Editors/NoteExpressionWindow.swift). It stays
                     // up until Accept or ✕ (a tap outside doesn't throw the preview away).
+                    // Pinned to the middle of the roll and opening upwards: anchored to the whole
+                    // roll and opening downwards it ran off the bottom of the screen behind the
+                    // bottom bar. Upwards from the middle there is always room for the whole card
+                    // (about 330 pt), and the lower half of the notes stays in view.
                     .popover(isPresented: Binding(get: { session.expressionOpen },
                                                   set: { if !$0 && session.expressionOpen { session.cancelExpression() } }),
-                             arrowEdge: .top) {
+                             attachmentAnchor: .point(.center), arrowEdge: .bottom) {
                         NoteExpressionWindow(session: session, scope: expressionScope(region))
                             .interactiveDismissDisabled()
                             .paletteScene()

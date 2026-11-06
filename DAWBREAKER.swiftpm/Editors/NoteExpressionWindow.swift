@@ -3,13 +3,18 @@ import SwiftUI
 
 // MARK: - The piano roll's ⌘S window: strum and expression
 //
-// A small window over the piano roll (2026-11-06) that shapes the selected notes (all of
-// them when none is selected): START (strum time and velocity ramp, each with strength and
-// tension), END (the notes letting go in turn), Preserve End, Trigger Ahead, Chop Chords,
-// Alternate Direction, and the EXPRESSION sliders (Humanize, Strum, Flam in ms, Swing in %) with
-// typed values. Every move previews on the notes at once; Accept keeps them as one undo step,
-// Reset puts every control (and the notes) back, ✕ closes and puts the notes back.
+// A card over the piano roll that shapes the selected notes (all of them when none is selected):
+// START (strum time and velocity ramp, each with strength and tension knobs), END (the notes
+// letting go in turn), the option switches (Preserve End, Trigger Ahead, Chop Chords, Alternate
+// Direction) and the EXPRESSION sliders (Humanize, Strum, Flam, Flam Velocity, Swing) with typed
+// values. Every move previews on the notes at once; Accept keeps them as one undo step, Reset puts
+// every control (and the notes) back, ✕ closes and puts the notes back.
 // The rules are in Model/NoteExpression.swift; the session side is in Model/Session+Notes.swift.
+//
+// Fit: the card is laid out wide and short (Start | End + options | Expression side by side, about
+// 290 pt tall) so the whole card shows on an iPad screen. Where that is too wide it falls back to
+// Start | End over Expression, and only where neither fits (a very small window) does it scroll,
+// so no part of it is ever cut off behind the screen edge or the bottom bar.
 //
 // It does not watch the session (it would redraw on every preview): it keeps its own copy of
 // the settings and hands each change to `Session.setExpression`.
@@ -21,31 +26,18 @@ struct NoteExpressionWindow: View {
     let scope: String
     @State private var s = NoteExpressionSettings.neutral
 
+    static let gap: CGFloat = 10
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            titleRow
-            HStack(alignment: .top, spacing: 10) {
-                startPanel
-                VStack(spacing: 10) {
-                    endPanel
-                    VStack(alignment: .leading, spacing: 8) {
-                        lampToggle("Chop chords", on: s.chopChords) { s.chopChords.toggle() }
-                        lampToggle("Alternate direction", on: s.alternateDirection) { s.alternateDirection.toggle() }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                }
-            }
-            expressionPanel
-            HStack(spacing: 10) {
-                keyButton("Reset", filled: false) { s = .neutral }
-                    .accessibilityHint("Every control back to zero; the notes go back to how they were")
-                keyButton("Accept", filled: true) { session.acceptExpression() }
-                    .accessibilityHint("Keep the shaped notes as one undo step")
+        // The first layout that fits whole; the last (only in a window too small for either)
+        // scrolls up / down instead of cutting the card off.
+        ViewThatFits {
+            wide
+            stacked
+            ScrollView(.vertical) {
+                ViewThatFits(in: .horizontal) { wide; stacked }
             }
         }
-        .padding(14)
-        .frame(width: 470)
         .background(Hardware.popover.ignoresSafeArea())
         .onAppear { s = session.expressionSettings }
         // Gone without Accept (the editor closed, another track picked): the notes go back.
@@ -53,10 +45,50 @@ struct NoteExpressionWindow: View {
         .onChange(of: s) { session.setExpression($0) }
     }
 
+    // MARK: Layouts
+
+    /// Start | End + options + Reset / Accept | Expression, side by side (the iPad layout).
+    private var wide: some View {
+        VStack(alignment: .leading, spacing: Self.gap) {
+            titleRow
+            HStack(alignment: .top, spacing: Self.gap) {
+                startPanel.frame(width: 214)
+                VStack(spacing: Self.gap) {
+                    endPanel
+                    optionPanel
+                    actionRow
+                }
+                .frame(width: 214)
+                expressionPanel.frame(width: 330)
+            }
+        }
+        .padding(14)
+        .fixedSize()
+    }
+
+    /// Start | End over Expression (narrow windows).
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: Self.gap) {
+            titleRow
+            HStack(alignment: .top, spacing: Self.gap) {
+                startPanel.frame(width: 214)
+                VStack(spacing: Self.gap) {
+                    endPanel
+                    optionPanel
+                }
+                .frame(width: 214)
+            }
+            expressionPanel.frame(width: 438)
+            actionRow.frame(width: 438)
+        }
+        .padding(14)
+        .fixedSize()
+    }
+
     // MARK: Parts
 
     private var titleRow: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .center, spacing: 8) {
             Text("Strum & Expression").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Text(scope).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -74,46 +106,68 @@ struct NoteExpressionWindow: View {
 
     private var startPanel: some View {
         panel(title: "Start", on: s.startOn, toggle: { s.startOn.toggle() }) {
-            knobHeader
             knobRow("Time", strength: $s.startTimeStrength, tension: $s.startTimeTension,
                     strengthText: String(format: "%.2f beat", s.startTimeStrength * NoteExpression.maxSpreadBeats))
             knobRow("Velocity", strength: $s.velocityStrength, tension: $s.velocityTension,
                     strengthText: String(format: "−%.0f %%", s.velocityStrength * 80))
-            VStack(alignment: .leading, spacing: 8) {
-                lampToggle("Preserve end", on: s.preserveEnd) { s.preserveEnd.toggle() }
-                lampToggle("Trigger ahead", on: s.triggerAhead) { s.triggerAhead.toggle() }
-            }
-            .padding(.top, 2)
+            switchRow("Preserve end", on: $s.preserveEnd)
+            switchRow("Trigger ahead", on: $s.triggerAhead)
         }
     }
 
     private var endPanel: some View {
         panel(title: "End", on: s.endOn, toggle: { s.endOn.toggle() }) {
-            knobHeader
             knobRow("Time", strength: $s.endTimeStrength, tension: $s.endTimeTension,
                     strengthText: String(format: "%.2f beat", s.endTimeStrength * NoteExpression.maxSpreadBeats))
         }
     }
 
-    private var expressionPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("EXPRESSION").font(.system(size: 11, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.textSecondary)
-            sliderRow("Humanize", value: $s.humanizeMs, range: NoteExpressionSettings.humanizeRange, unit: "ms")
-            sliderRow("Strum", value: $s.strumMs, range: NoteExpressionSettings.strumRange, unit: "ms")
-            sliderRow("Flam", value: $s.flamMs, range: NoteExpressionSettings.flamRange, unit: "ms")
-            sliderRow("Swing", value: $s.swingPercent, range: NoteExpressionSettings.swingRange, unit: "%")
+    private var optionPanel: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            switchRow("Chop chords", on: $s.chopChords)
+            switchRow("Alternate direction", on: $s.alternateDirection)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
     }
 
-    /// A framed section with its lamp switch in the title (off dims the knobs, they still turn).
+    private var actionRow: some View {
+        HStack(spacing: Self.gap) {
+            keyButton("Reset", filled: false) { s = .neutral }
+                .accessibilityHint("Every control back to zero; the notes go back to how they were")
+            keyButton("Accept", filled: true) { session.acceptExpression() }
+                .accessibilityHint("Keep the shaped notes as one undo step")
+        }
+    }
+
+    private var expressionPanel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("EXPRESSION").font(.system(size: 11, weight: .semibold)).kerning(1.5).foregroundStyle(Hardware.textSecondary)
+                .accessibilityAddTraits(.isHeader)
+            sliderRow("Humanize", value: $s.humanizeMs, range: NoteExpressionSettings.humanizeRange, unit: "ms")
+            sliderRow("Strum", value: $s.strumMs, range: NoteExpressionSettings.strumRange, unit: "ms")
+            sliderRow("Flam", value: $s.flamMs, range: NoteExpressionSettings.flamRange, unit: "ms")
+            sliderRow("Flam vel", value: Binding(get: { s.flamVelocity * 100 }, set: { s.flamVelocity = $0 / 100 }),
+                      range: 10.0...100.0,
+                      unit: "%", name: "Flam velocity", defaultValue: 60)
+                .opacity(s.flamMs > 0 ? 1 : 0.45)
+            sliderRow("Swing", value: $s.swingPercent, range: NoteExpressionSettings.swingRange, unit: "%")
+            Text("Flam: chords trail their first note; a lone note gets a softer grace note before it.")
+                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
+    }
+
+    /// A framed section with its switch in the title (off dims the controls, they still turn).
     private func panel<Content: View>(title: String, on: Bool, toggle: @escaping () -> Void,
                                       @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            lampToggle(title, on: on, bold: true, action: toggle)
-            VStack(alignment: .leading, spacing: 8) { content() }
+        VStack(alignment: .leading, spacing: 6) {
+            switchRow(title, on: Binding(get: { on }, set: { if $0 != on { toggle() } }), bold: true)
+            VStack(alignment: .leading, spacing: 6) { content() }
                 .opacity(on ? 1 : 0.45)
         }
         .padding(10)
@@ -121,57 +175,58 @@ struct NoteExpressionWindow: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Hardware.panel))
     }
 
-    private var knobHeader: some View {
-        HStack(spacing: 0) {
-            Spacer().frame(width: 64)
-            Text("STRENGTH").frame(width: 62)
-            Text("TENSION").frame(width: 62)
-        }
-        .font(.system(size: 8, weight: .semibold)).kerning(1).foregroundStyle(Hardware.textSecondary)
-        .accessibilityHidden(true)
-    }
-
+    /// Name, then a STRENGTH and a TENSION virtual knob (slide up / down), each with its value under it.
     private func knobRow(_ name: String, strength: Binding<Double>, tension: Binding<Double>, strengthText: String) -> some View {
         HStack(spacing: 0) {
             Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 64, alignment: .leading)
+                .frame(width: 66, alignment: .leading)
             VirtualKnob(normalized: strength.wrappedValue, onChange: { strength.wrappedValue = min(1, max(0, $0)) },
-                        valueText: strengthText, name: "\(name) strength",
-                        cap: paletteWatch.control, fill: paletteWatch.accent, diameter: 40, defaultNormalized: 0)
-                .frame(width: 62)
+                        label: "STRENGTH", valueText: strengthText, name: "\(name) strength",
+                        cap: paletteWatch.control, fill: paletteWatch.accent, diameter: 36, defaultNormalized: 0)
+                .frame(width: 64)
             VirtualKnob(normalized: (tension.wrappedValue + 1) / 2, onChange: { tension.wrappedValue = min(1, max(-1, $0 * 2 - 1)) },
-                        valueText: String(format: "%+.0f", tension.wrappedValue * 100), name: "\(name) tension",
-                        cap: paletteWatch.control, fill: Hardware.capGreen, diameter: 40, origin: 0.5, defaultNormalized: 0.5)
-                .frame(width: 62)
+                        label: "TENSION", valueText: String(format: "%+.0f", tension.wrappedValue * 100), name: "\(name) tension",
+                        cap: paletteWatch.control, fill: Hardware.capGreen, diameter: 36, origin: 0.5, defaultNormalized: 0.5)
+                .frame(width: 64)
         }
     }
 
-    private func sliderRow(_ name: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String) -> some View {
+    private func sliderRow(_ label: String, value: Binding<Double>, range: ClosedRange<Double>, unit: String,
+                           name: String? = nil, defaultValue: Double? = nil) -> some View {
         let span = range.upperBound - range.lowerBound
-        return HStack(spacing: 10) {
-            Text(name).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                .frame(width: 76, alignment: .leading)
+        let voice = name ?? label
+        return HStack(spacing: 8) {
+            Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(1)
+                .frame(width: 70, alignment: .leading)
             AltHSlider(value: (value.wrappedValue - range.lowerBound) / span,
                        onChange: { value.wrappedValue = (range.lowerBound + $0 * span).rounded() },
-                       fill: paletteWatch.accent, defaultValue: 0, thumb: 18, name: name,
+                       fill: paletteWatch.accent,
+                       defaultValue: ((defaultValue ?? range.lowerBound) - range.lowerBound) / span,
+                       thumb: 18, name: voice,
                        valueText: { String(format: "%.0f \(unit)", range.lowerBound + $0 * span) })
-            ExpressionNumberField(value: value, range: range, unit: unit, name: name)
+                .frame(height: 28)
+            ExpressionNumberField(value: value, range: range, unit: unit, name: voice)
         }
     }
 
-    private func lampToggle(_ title: String, on: Bool, bold: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 7) {
-                Circle().fill(on ? paletteWatch.accent : paletteWatch.well)
-                    .overlay(Circle().strokeBorder(paletteWatch.divider, lineWidth: 1))
-                    .frame(width: 14, height: 14)
-                Text(title).font(.system(size: bold ? 13 : 12, weight: bold ? .semibold : .regular)).foregroundStyle(Hardware.textPrimary)
+    /// An option: its name and an on / off switch, the whole row one tap target.
+    private func switchRow(_ title: String, on: Binding<Bool>, bold: Bool = false) -> some View {
+        Button { on.wrappedValue.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(title).font(.system(size: bold ? 13 : 12, weight: bold ? .semibold : .regular))
+                    .foregroundStyle(Hardware.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                ExpressionSwitch(on: on.wrappedValue)
             }
+            .frame(minHeight: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityValue(on ? "On" : "Off")
+        .accessibilityValue(on.wrappedValue ? "On" : "Off")
+        .accessibilityAddTraits(.isButton)
     }
 
     private func keyButton(_ title: String, filled: Bool, action: @escaping () -> Void) -> some View {
@@ -183,6 +238,27 @@ struct NoteExpressionWindow: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// The on / off switch drawn in an option row (the row is the button).
+private struct ExpressionSwitch: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let on: Bool
+
+    var body: some View {
+        Capsule()
+            .fill(on ? paletteWatch.accent : paletteWatch.well)
+            .overlay(Capsule().strokeBorder(paletteWatch.divider, lineWidth: 1))
+            .frame(width: 36, height: 20)
+            .overlay(alignment: on ? .trailing : .leading) {
+                Circle().fill(paletteWatch.control)
+                    .overlay(Circle().strokeBorder(paletteWatch.divider, lineWidth: 1))
+                    .frame(width: 16, height: 16)
+                    .padding(2)
+            }
+            .animation(.easeOut(duration: 0.12), value: on)
+            .accessibilityHidden(true)
     }
 }
 
@@ -210,7 +286,7 @@ private struct ExpressionNumberField: View {
             Text(unit).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
         }
         .padding(.horizontal, 8)
-        .frame(width: 84, height: 30)
+        .frame(width: 76, height: 28)
         .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.well))
         .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(focused ? paletteWatch.accent : paletteWatch.divider, lineWidth: 1))
         .onAppear { text = Self.format(value) }

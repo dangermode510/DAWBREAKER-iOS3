@@ -2040,6 +2040,14 @@ enum SelfTest {
                     check(s.expressionOpen == false && previewed != beforeStrum && restored == beforeStrum,
                           "R EXPRESSION WINDOW: the controls must preview on the notes and ✕ must put them back")
                     s.openExpression(regionID: rid, trackID: tid)
+                    var flamOnly = NoteExpressionSettings.neutral
+                    flamOnly.flamMs = 30
+                    s.setExpression(flamOnly)
+                    let flamPreview = s.project.track(tid)?.region(rid)?.notes ?? []
+                    s.cancelExpression()
+                    check(flamPreview.count > beforeStrum.count && (s.project.track(tid)?.region(rid)?.notes ?? []) == beforeStrum,
+                          "R EXPRESSION WINDOW: Flam must add grace notes in the preview and ✕ must take them away again")
+                    s.openExpression(regionID: rid, trackID: tid)
                     s.setExpression(strum)
                     s.setExpression(strum)            // more moves, still one step
                     s.acceptExpression()
