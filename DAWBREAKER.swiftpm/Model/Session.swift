@@ -228,6 +228,10 @@ final class Session: ObservableObject {
     @Published var editorRowHeight: Double = 16
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
+    /// The notes the last arrow-key transpose is sounding, and which press they belong to (so a
+    /// quick run of presses never cuts the newest one short). Session+Notes.swift.
+    let transposeAudition = NoteAudition()
+    var transposeAuditionPress = 0
     @Published var recoveryOffer: Project?   // set only by Session (Model/Session*.swift)
     @Published var lastSaveError: String?   // set only by Session (Model/Session*.swift)
 

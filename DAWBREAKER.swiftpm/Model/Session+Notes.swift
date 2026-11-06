@@ -91,11 +91,45 @@ extension Session {
                 }
             }
         }
-        // Every transposed note plays at its new pitch (a chord is heard as a chord), as in Logic.
+        // Every transposed note plays at its new pitch on its own track (a chord is heard as a
+        // chord), as in Logic. The next press stops these first, so a run of presses walks.
         let moved = (project.track(trackID)?.region(regionID)?.notes ?? []).filter { ids.contains($0.id) }
-        let audition = NoteAudition()
-        audition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) }, on: { liveNoteOn($0, velocity: $1) }, off: { liveNoteOff($0) })
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in audition.stop { self?.liveNoteOff($0) } }
+        transposeAuditionPress += 1
+        let press = transposeAuditionPress
+        transposeAudition.play(moved.map { (pitch: $0.pitch, velocity: $0.velocity) },
+                               on: { auditionNoteOn($0, velocity: $1, trackID: trackID) }, off: { auditionNoteOff($0, trackID: trackID) })
+        DispatchQueue.main.asyncAfter(deadline: .now() + Session.transposeAuditionSeconds) { [weak self] in
+            guard let self, self.transposeAuditionPress == press else { return }
+            self.transposeAudition.stop { self.auditionNoteOff($0, trackID: trackID) }
+        }
+    }
+
+    /// How long an arrow-key transpose sounds (long enough to hear a sampler's attack).
+    static let transposeAuditionSeconds = 0.3
+
+    // MARK: Piano roll auditions
+
+    /// The piano roll plays a note it moves, transposes, draws, stamps or taps on the note's
+    /// OWN track, straight to its instrument (Engine/MidiTrackPlayer.swift `AuditionRing`): not to
+    /// the armed / selected track the keyboards play, not through Scale Lock, never recorded or
+    /// captured. (They used to go through the MIDI input like a keyboard, so with another track
+    /// armed, or Scale Lock mapping / rejecting keys, a dragged chord was silent or wrong.)
+    func auditionNoteOn(_ pitch: Int, velocity: Int, trackID: UUID) {
+        guard let t = project.track(trackID), t.kind == .midi, t.frozenClipID == nil else { return }
+        engine.audition(trackID: trackID, pitch: pitch, velocity: max(1, velocity))
+    }
+
+    func auditionNoteOff(_ pitch: Int, trackID: UUID) {
+        guard let t = project.track(trackID), t.kind == .midi, t.frozenClipID == nil else { return }
+        engine.audition(trackID: trackID, pitch: pitch, velocity: 0)
+    }
+
+    /// A short audition (a tap on a note, a drawn note, a stamped chord): on now, off after `seconds`.
+    func auditionBriefly(_ notes: [(pitch: Int, velocity: Int)], trackID: UUID, seconds: Double) {
+        for n in notes { auditionNoteOn(n.pitch, velocity: n.velocity, trackID: trackID) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            for n in notes { self?.auditionNoteOff(n.pitch, trackID: trackID) }
+        }
     }
 
     func selectAllNotes(regionID: UUID, trackID: UUID) {

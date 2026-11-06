@@ -261,6 +261,8 @@ final class AudioEngine {
 
     /// Main thread. The recording ring of a MIDI track (the session drains it at display rate).
     func recordRing(for trackID: UUID) -> BeatEventRing? { players[trackID]?.recordRing }
+    /// Main thread. A piano roll audition on that MIDI track's own instrument (velocity 0 = off).
+    func audition(trackID: UUID, pitch: Int, velocity: Int) { players[trackID]?.audition.push(pitch: pitch, velocity: velocity) }
 
     /// Main thread. Flashback Capture: every MIDI track's live-note history.
     var flashbackMIDI: [(trackID: UUID, ring: FlashbackMIDIRing)] { players.map { ($0.key, $0.value.flashback) } }

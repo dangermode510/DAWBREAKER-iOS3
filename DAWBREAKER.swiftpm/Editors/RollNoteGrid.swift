@@ -66,8 +66,7 @@ struct NoteGrid: View {
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
         session.selectedNoteIDs = Set(notes.map(\.id))
-        for n in notes { session.liveNoteOn(n.pitch, velocity: velocity) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { for n in notes { session.liveNoteOff(n.pitch) } }
+        session.auditionBriefly(notes.map { (pitch: $0.pitch, velocity: velocity) }, trackID: track.id, seconds: 0.35)
     }
 
     /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.
@@ -234,7 +233,7 @@ struct NoteGrid: View {
     @State private var marqueeAtStart: MarqueeRange? = nil
 
     /// Every note the move auditioned stops.
-    private func stopAudition() { audition.stop { session.liveNoteOff($0) } }
+    private func stopAudition() { audition.stop { session.auditionNoteOff($0, trackID: track.id) } }
 
     /// Two fingers came down: undo the first finger's edit (no undo step, nothing saved) and put
     /// the selection back, so the scroll never moves, adds, cuts or selects notes.
@@ -317,8 +316,7 @@ struct NoteGrid: View {
                         let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
                         session.selectedNoteIDs = [n.id]
-                        session.liveNoteOn(p, velocity: velocity)
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(p) }
+                        session.auditionBriefly([(pitch: p, velocity: velocity)], trackID: track.id, seconds: 0.15)
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(origin: g.startLocation)
@@ -349,7 +347,8 @@ struct NoteGrid: View {
                     if dPitch != heardDPitch {
                         heardDPitch = dPitch
                         audition.play(originals.values.map { (pitch: max(0, min(127, $0.pitch + dPitch)), velocity: $0.velocity) },
-                                      on: { session.liveNoteOn($0, velocity: $1) }, off: { session.liveNoteOff($0) })
+                                      on: { session.auditionNoteOn($0, velocity: $1, trackID: track.id) },
+                                      off: { session.auditionNoteOff($0, trackID: track.id) })
                     }
                 case let .resize(grab, originals):
                     // Trim: the dragged note's END lands on the grid (the snap, or the zoom's line),
@@ -465,8 +464,7 @@ struct NoteGrid: View {
                         } else {
                             session.selectedNoteIDs = [n.id]
                             lastTapNote = n.id; lastTapTime = now
-                            session.liveNoteOn(n.pitch, velocity: n.velocity)
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { session.liveNoteOff(n.pitch) }
+                            session.auditionBriefly([(pitch: n.pitch, velocity: n.velocity)], trackID: track.id, seconds: 0.15)
                         }
                         session.endGesture(label: "Select")
                     }

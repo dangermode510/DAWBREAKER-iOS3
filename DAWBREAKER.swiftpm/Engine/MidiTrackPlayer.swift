@@ -110,6 +110,49 @@ final class BeatEventRing {
     }
 }
 
+/// Fixed-size ring of piano roll auditions, main → audio (Tyrone, Nov 6). The piano roll plays
+/// a note it moves, transposes, draws or stamps on THAT note's track, straight to the instrument:
+/// not through the MIDI input ring (which goes to the armed / selected track, through Scale Lock,
+/// and into recording and Flashback Capture), so a dragged chord is heard at the pitches it lands
+/// on even when another track is armed or Scale Lock maps / rejects keys. Main pushes under the
+/// lock (a dropped note-off would hang a note); the audio thread only try-locks and picks the
+/// events up next block if it can't get it.
+final class AuditionRing {
+    struct Item { var pitch: UInt8 = 0; var velocity: UInt8 = 0 }    // velocity 0 = note off
+    private var items: [Item]
+    private var head = 0, count = 0
+    private let capacity: Int
+    private let lock = RealtimeLock()
+
+    init(capacity: Int = 256) {
+        self.capacity = capacity
+        items = Array(repeating: Item(), count: capacity)
+    }
+
+    /// Main thread.
+    func push(pitch: Int, velocity: Int) {
+        let item = Item(pitch: UInt8(max(0, min(127, pitch))), velocity: UInt8(max(0, min(127, velocity))))
+        lock.withLock {
+            guard count < capacity else { return }
+            items[(head + count) % capacity] = item
+            count += 1
+        }
+    }
+
+    /// Audio thread: try-lock; at most `limit` events (the rest wait for the next block).
+    @inline(__always) func drain(limit: Int, _ body: (Item) -> Void) {
+        guard lock.tryLock() else { return }
+        var n = 0
+        while count > 0 && n < limit {
+            body(items[head])
+            head = (head + 1) % capacity
+            count -= 1
+            n += 1
+        }
+        lock.unlock()
+    }
+}
+
 final class MidiTrackPlayer {
     /// Swapped with the snapshot (main thread writes before the snapshot is handed over).
     var plan: MidiPlan = .empty
@@ -136,6 +179,9 @@ final class MidiTrackPlayer {
     /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
     private var liveMap = [Int16](repeating: -1, count: 128)
     private static let rejected: Int16 = -2
+    /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
+    let audition = AuditionRing()
+    private var auditionHeld = [Bool](repeating: false, count: 128)
 
     @inline(__always) private func emit(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int,
                                         frame: Int, _ b0: UInt8, _ b1: UInt8, _ b2: UInt8) {
@@ -213,6 +259,20 @@ final class MidiTrackPlayer {
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
+            }
+        }
+
+        // Piano roll auditions: straight to the instrument at the note's own pitch (no Scale
+        // Lock, never recorded or captured). A pitch played again stops first, so it retriggers.
+        audition.drain(limit: max(0, (capacity - n) / 4)) { a in     // each can be 2 events; room left for the plan
+            let p = Int(a.pitch)
+            if a.velocity > 0 {
+                if auditionHeld[p] { emit(out, &n, capacity: capacity, frame: 0, 0x80, a.pitch, 0) }
+                emit(out, &n, capacity: capacity, frame: 0, 0x90, a.pitch, a.velocity)
+                auditionHeld[p] = true
+            } else if auditionHeld[p] {
+                emit(out, &n, capacity: capacity, frame: 0, 0x80, a.pitch, 0)
+                auditionHeld[p] = false
             }
         }
 
@@ -352,6 +412,10 @@ final class MidiTrackPlayer {
         var n = 0
         releasePlan(out, &n, capacity: capacity, frame: 0)
         releaseLive(out, &n, capacity: capacity, frame: 0)
+        for p in 0..<128 where auditionHeld[p] {
+            emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0)
+            auditionHeld[p] = false
+        }
         return n
     }
 

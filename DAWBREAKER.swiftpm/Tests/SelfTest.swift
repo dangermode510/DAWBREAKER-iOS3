@@ -684,6 +684,31 @@ enum SelfTest {
         }
         check(rowsOK, "R PIANO ROLL: a touch inside a note's row must find that row's pitch (grab / move / draw)")
 
+        // Piano roll auditions (Tyrone, Nov 6: moved notes / chords weren't heard): they play on the
+        // track's own player at the note's own pitch, even with Scale Lock mapping or rejecting keys,
+        // a pitch played again retriggers, they are never recorded, and a panic stops them.
+        do {
+            let aud = MidiTrackPlayer()
+            aud.scaleMask = MusicalKey(root: 2, minor: true).mask; aud.scaleRoot = 2; aud.mapToWhites = true; aud.rejectOut = true
+            let recHost = HostTiming(tempo: 120, beat: 0, playing: true, recording: true, sampleRate: 48000, valid: true, recordFromBeat: 0)
+            aud.audition.push(pitch: 61, velocity: 90); aud.audition.push(pitch: 64, velocity: 80)    // C# (out of D minor) and E
+            let on = aud.process(frames: frames, host: recHost, plan: .empty, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+            let ons = (0..<on).filter { out[$0].b0 & 0xF0 == 0x90 }.map { (Int(out[$0].b1), Int(out[$0].b2)) }
+            check(ons.map(\.0) == [61, 64] && ons.map(\.1) == [90, 80],
+                  "R ROLL AUDITION: a moved chord must sound at its own pitches and velocities on its track, Scale Lock or not (got \(ons))")
+            var recorded = 0
+            aud.recordRing.drain { _ in recorded += 1 }
+            check(recorded == 0, "R ROLL AUDITION: auditions must never be recorded")
+            aud.audition.push(pitch: 61, velocity: 0); aud.audition.push(pitch: 62, velocity: 90); aud.audition.push(pitch: 64, velocity: 90)
+            let next = aud.process(frames: frames, host: recHost, plan: .empty, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+            let events = (0..<next).map { (Int(out[$0].b0 & 0xF0), Int(out[$0].b1)) }
+            check(events.map(\.0) == [0x80, 0x90, 0x80, 0x90] && events.map(\.1) == [61, 62, 64, 64],
+                  "R ROLL AUDITION: the old pitch must stop and a pitch played again must retrigger (got \(events))")
+            let off = aud.panic(out: out, capacity: 64)
+            check(Set((0..<off).filter { out[$0].b0 & 0xF0 == 0x80 }.map { Int(out[$0].b1) }) == [62, 64],
+                  "R ROLL AUDITION: a panic must stop every audition still sounding")
+        }
+
         // Record: a note 0.1 beat before the record start is kept on the start beat.
         let rec = MidiTrackPlayer()
         inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100)
