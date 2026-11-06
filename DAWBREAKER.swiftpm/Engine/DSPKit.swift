@@ -268,6 +268,18 @@ final class AllpassFilter {
         if idx >= len { idx = 0 }
         return out
     }
+
+    /// A true (Schroeder lattice) allpass: flat magnitude, safe inside a feedback loop.
+    /// (`process` is Freeverb's diffuser: gain peaks at (1 + g) / (1 - g).)
+    @inline(__always) func processUnity(_ x: Float) -> Float {
+        let b = buf[idx]
+        let w = x + feedback * b
+        let out = b - feedback * w
+        buf[idx] = w
+        idx += 1
+        if idx >= len { idx = 0 }
+        return out
+    }
 }
 
 /// A stereo Freeverb-style tank: 8 combs + 4 allpasses per side, right side offset.

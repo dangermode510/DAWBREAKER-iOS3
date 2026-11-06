@@ -635,7 +635,7 @@ final class SpringModule: ModuleBase {
     override func setup() {
         for s in springs { s.prepare(maxSeconds: 0.1, sampleRate: sampleRate) }
         pre.prepare(maxSeconds: 0.3, sampleRate: sampleRate)
-        for (i, a) in ap.enumerated() { a.prepare(length: Int(sampleRate * (0.0017 + Double(i) * 0.0011))); a.feedback = 0.7 }
+        for (i, a) in ap.enumerated() { a.prepare(length: Int(sampleRate * (0.0017 + Double(i) * 0.0011))); a.feedback = 0.6 }   // true allpasses: the loop stays below unity
         band.set(.bandpass, frequency: 2200, q: 0.5, sampleRate: sampleRate)
         lfo.set(rateHz: 0.3, sampleRate: sampleRate)
     }
@@ -653,7 +653,7 @@ final class SpringModule: ModuleBase {
             pre.push((b.left[i] + b.right[i]) * 0.5 * inG)
             var x = pre.read(max(1, pd)) + fbL * decay
             if kick > 0.001 { x += Float.random(in: -1...1) * kick; kick *= 0.9995 }
-            for k in 0..<6 { x = ap[k].process(x) }
+            for k in 0..<6 { x = ap[k].processUnity(x) }
             let wobble = lfo.next() * 2
             springs[0].push(x); springs[1].push(x); springs[2].push(x)
             let sum = (springs[0].read(base + wobble) + springs[1].read(base * 1.13 - wobble) + springs[2].read(base * 1.27)) / 3
