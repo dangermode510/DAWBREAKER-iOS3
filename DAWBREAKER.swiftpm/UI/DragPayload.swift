@@ -12,9 +12,9 @@ import UniformTypeIdentifiers
 // Where it lands
 //   Tracks Area lane      the track under the finger (instrument / MIDI FX / Audio FX, or the
 //                         audio at that beat); empty space below the tracks = a new track.
-//   Track headers         sound(s): loaded as audio like a lane drop; an instrument: a new
-//                         track with it (Model/HeaderDrop.swift). A drop never makes a sequencer
-//                         stack: that is Create Sequencer Stack in the region / track menu.
+//   Track headers         sound(s): "Create new track with…" Quick Sampler / Sequencer Stack /
+//                         Add to SEQ n / Cancel; an instrument: a new track with it
+//                         (Model/HeaderDrop.swift). The arrangement never makes a sequencer stack.
 //   Piano Roll, Step      the editor's track, at the beat under the finger. Audio dropped on a
 //   Sequencer, Audio      MIDI track's editor goes on a new audio track at that beat.
 //   Editor

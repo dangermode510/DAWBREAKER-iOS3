@@ -7,16 +7,16 @@ import Foundation
 // stack, the sequencer routes each sound onto its own track grouped together like a summing
 // stack would be grouped letting you add audio fx" — Logic's Drum Machine Designer, built fresh.
 //
-//   Create Sequencer Stack   in an audio region's menu (the picked audio regions) or a track's
-//                      menu (every audio region on the picked tracks), once sounds are in the
-//                      Tracks area. Library drops never make one (Tyrone, 2026-11-06: a sound
-//                      dropped on the headers or the arrangement loads as audio, like usual).
+//   Sound(s) dropped on the track headers › "Create new track with…" › Sequencer Stack
+//                      (Model/HeaderDrop.swift, like Logic's Drum Machine Designer choice), or
+//                      Create Sequencer Stack in an audio region's / track's menu. The
+//                      arrangement never makes one: sounds there load as audio (Tyrone, 2026-11-06).
 //                      Each distinct sound becomes a row of a new sequencer stack: a Summing Stack main (SEQ n, an aux that hosts
 //                      Audio FX, sends and automation) and one software instrument track per
 //                      sound, each with Quick Sampler (one shot, the sound on C1) and its own
 //                      Audio FX, M / S, fader and pan. Every row gets a looping pattern region.
-//   Sound(s) or a folder dropped on the Step Sequencer grid itself
-//                      one more row per sound, at the bottom of the stack.
+//   Add to SEQ n (the header drop's menu on a stack's main or row), or sound(s) / a folder
+//                      dropped on the Step Sequencer grid: one more row per sound, at the bottom.
 //   E on the main or a row   the Step Sequencer (Editors/StepSequencerView.swift): one row per
 //                      sound, steps × rate, swing, velocity, pattern bar; PIANO ROLL opens a
 //                      row's notes in the roll.

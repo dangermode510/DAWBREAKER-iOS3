@@ -109,6 +109,7 @@ final class Session: ObservableObject {
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
     /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
+    @Published var sampleDropChoice: SampleDropChoice? = nil
     /// A sequencer stack's row is open in the piano roll instead of the Step Sequencer
     /// (Model/Session+Sequencer.swift).
     @Published var sequencerShowsRoll = false

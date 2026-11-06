@@ -345,13 +345,20 @@ struct TracksAreaView: View {
                     .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight) }
                     .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
             })
-            // Library drops on the headers (Model/HeaderDrop.swift): sounds load as audio, an
-            // instrument makes a new track.
+            // Library drops on the headers (Model/HeaderDrop.swift): sounds open "Create new
+            // track with…" (Quick Sampler / Sequencer Stack / Add to SEQ n / Cancel) at the drop
+            // point; an instrument makes a new track.
             .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
                 let id = headerTrack(atY: location.y + CGFloat(session.scrollY))
                 return DragPayload.load(from: providers) { payload in
                     session.headerDrop(payload, onTrack: id, at: location)
                 }
+            }
+            .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
+                     attachmentAnchor: .rect(.rect(CGRect(origin: session.sampleDropChoice?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
+                     arrowEdge: .leading) { choice in
+                SampleDropChoiceView(choice: choice, session: session)
+                    .paletteScene()
             }
         }
         .background(Hardware.panel)

@@ -232,24 +232,24 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - Self-test: R REELS (13 checks, `Tests/TapeReelSelfTest.swift`): packs trade tape keeping the wound area, the tape meets each pack on a true tangent, run-up and coast instead of jumps, both reels anticlockwise with the near-empty one faster, the shuttle to the top runs backwards and settles exactly, Reduce Motion shows the place without spinning. They also run on Linux: `tools/reels/check.sh` (13 passed here).
 - Checks here: every changed Swift file parses (Swift 6.0.3 on Linux) and the reel drawing's geometry was previewed in a browser port. The app itself is not compiled here (no Xcode / iOS SDK); the next Codemagic build from main is the compile test. Manual check on the iPad in Alternate: load a tape, play (reels run up, packs trade, tape moves, needles move), stop (coast), to start (shuttle back), record (reels run while it renders, lamp red), loop, search / sort / New Tape / Import / swipe to delete.
 
-## Library drops load audio again; Create Sequencer Stack moves to the region and track menus (2026-11-06, Tyrone)
+## Sequencer stack drop flow matched to Logic: headers ask "Create new track with…", the arrangement loads audio (2026-11-06, Tyrone)
 
-- Tyrone: "when i drag and drop a file from the library onto the arrangement it should not open the sequencer, the sequencer is an option in the context menu when you add it to the tracks area, track area and arrangement area are separate areas" and "dragging a sound into the tracks area should load the file as an audio file like usual".
-- **A sound dropped from the Library loads as audio everywhere, with no menu and no sequencer.** Onto the arrangement it works as before: the clip lands at the drop beat on the audio track under your finger, or on a new audio track. Onto the track headers (the Tracks area) it lands on the audio track under your finger at the playhead, or on a new audio track. Several picked sounds (Sample Folders › SELECT) land end to end on one audio track.
-- The pop-up that used to open after a header drop (Sample to Keyboard / Sequencer Stack / Cancel) is gone, along with `UI/SampleDropChoiceView.swift`.
-- **The sequencer is a context-menu choice once the sounds are in:**
-  - In an **audio region's menu** (right-click or long-press), **Create Sequencer Stack** makes SEQ n from that region's sound, or from every picked audio region's sound when several are selected. The menu item shows the count.
-  - In a **track's menu**, **Create Sequencer Stack** does the same with every audio region on the picked audio tracks.
-  - Either way, each distinct sound becomes its own Quick Sampler row track under a new Summing Stack main, the pattern starts at the first sound's bar, and the Step Sequencer opens. Your audio regions stay where they are. It is one undo step.
-- **Sample to Keyboard** moved to the audio region's menu too: it makes a new Quick Sampler track with that region's sound on C1.
-- **Adding rows** to an existing stack: drop sounds or a folder on its Step Sequencer grid. Drops on the stack's tracks in the headers or the arrangement now load audio like anywhere else.
-- Everything else about sequencer stacks and the Step Sequencer is unchanged (see the entry below).
-- Code: `Model/HeaderDrop.swift` (sound → `drop`), `UI/DragPayload.swift` and `UI/TracksAreaView.swift` (no sequencer paths, popover removed), `Model/Session+Sequencer.swift` (`audioSounds(ofRegions:)`, `createSequencerStack(fromRegions:/fromRegion:/fromTracks:)`, `sampleToKeyboard(regionID:)`, row names from the project's clips), `UI/TracksMenus.swift` (region menu and track menu items).
+- Tyrone: "when i drag and drop a file from the library onto the arrangement it should not open the sequencer, the sequencer is an option in the context menu when you add it to the tracks area, track area and arrangement area are separate areas". Then: "dragging a sound into the tracks area should load the file as an audio file like usual". Then he sent a screen recording of Logic: "this is how it should work".
+- **In the recording:** a sound dropped on the track headers opens *Create new track with…* (Sample Alchemy / Quick Sampler / Drum Machine Designer / Cancel). Dropped on the arrangement, it becomes an audio track with the clip, no question. DAWBREAKER now does the same.
+- **Arrangement (the lanes, and the empty space under them):** sounds load as audio, never a menu or the sequencer. The clip lands at the drop beat on the audio track under your finger, or on a new audio track. Several picked sounds land end to end. A sound on a sequencer stack's lane is audio too.
+- **Track headers (the Tracks area, and the empty space under them):** sounds open **Create new track with…** at the drop point. Nothing is added until you pick:
+  - **Quick Sampler:** one sound, a new track with it mapped from C1. This is the old Sample to Keyboard. It's hidden when several sounds were dragged.
+  - **Sequencer Stack:** a new SEQ n with one Quick Sampler track per sound, and the Step Sequencer opens.
+  - **Add to SEQ n:** only when dropped on a sequencer stack's main or row. Each sound becomes a new row.
+  - **Cancel**, or tap outside the menu.
+- Also: an audio region's menu has **Create Sequencer Stack** (from that region's sound, or from every picked audio region's sound) and **Sample to Keyboard**. A track's menu has **Create Sequencer Stack** (every audio region on the picked audio tracks). The audio stays where it is. Sounds or a folder dropped on the Step Sequencer grid still add rows.
+- This replaces the first version of this morning's sequencer stacks (entry below). That version made a stack straight from a drop on any empty space, the lanes included.
+- Code: `Model/HeaderDrop.swift`, `UI/SampleDropChoiceView.swift` (Create new track with…), `UI/TracksAreaView.swift`, `UI/DragPayload.swift` (no sequencer paths from the arrangement), `Model/Session+Sequencer.swift` (`createSequencerStack(fromRegions:/fromRegion:/fromTracks:)`, `audioSounds(ofRegions:)`, `sampleToKeyboard(regionID:)`), `UI/TracksMenus.swift`.
 - Self-tests:
-  - R SEQ STACK now checks that two sounds dropped on the headers load as audio on a new audio track, that a sound dropped on the arrangement loads as audio, and that neither makes a stack. It also checks that Create Sequencer Stack on two audio regions makes SEQ 1 with KICK 01 / SNARE 02 rows while the audio stays, and that a sound added through the Step Sequencer becomes a row. The other checks are as before.
-  - R DROP: a sound on an audio track's header loads on it, with no menu and no sequencer.
-  - The manual check is updated.
-- Every changed Swift file parses (Swift 6.0.3 on Linux) and R SEQ STEPS still passes 25 of 25 there. The app itself isn't compiled here, so the next Codemagic build is the test.
+  - **R SEQ STACK:** sounds on the headers open the menu and add nothing yet. Sounds on the arrangement load as audio with no stack and no menu. Sequencer Stack makes SEQ 1 with KICK 01 / SNARE 02 rows. A sound on a stack's header offers Add to it, and Add makes a third row. Create Sequencer Stack from an audio region makes SEQ 2 and leaves the audio where it is. The step, rate, Scale Lock, save and Flatten checks are as before.
+  - **R DROP:** a sound on the headers asks and adds nothing yet.
+  - The manual check is rewritten for this flow.
+- Every changed Swift file parses (Swift 6.0.3 on Linux), and R SEQ STEPS still passes 25 of 25 there. The app itself isn't compiled here, so the next Codemagic build is the test.
 
 ## Sequencer stacks: drop sounds on the Tracks area, one track per sound, a new Step Sequencer (2026-11-06, Tyrone)
 
