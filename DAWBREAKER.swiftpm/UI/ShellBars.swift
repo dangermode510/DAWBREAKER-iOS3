@@ -80,6 +80,9 @@ struct TopBar: View {
                     }
                 }.buttonStyle(.plain).accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+                CaptureKey(live: session.flashbackLive) { ready in
+                    ZStack { TransportCap(lit: false, tint: Analog.recordRed); CaptureGlyph(ready: ready, size: 20) }
+                }
                 key("forward.fill") { session.nudge(bars: 1) }
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
             }

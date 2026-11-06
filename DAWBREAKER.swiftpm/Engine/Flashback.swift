@@ -6,18 +6,21 @@ import Foundation
 // While no take is recording, everything played is kept in two rolling histories:
 //   • MIDI: every MIDI track's player keeps the live notes it received (after Scale Lock) in a
 //     `FlashbackMIDIRing`: song beat, the engine's running frame clock, the transport run.
-//   • Audio: with the input on, the engine copies every input block into one
-//     `FlashbackAudioRing` (about a minute at 48 kHz), marking where the song position jumped
-//     (stop / play, locate, cycle wrap) so each stretch of input knows where it was heard.
+//   • Audio: while the transport plays and an audio track is record-enabled, the engine copies
+//     every input block into one `FlashbackAudioRing` (64 s), marking where the song position
+//     jumped (play, locate, cycle wrap) so each stretch of input knows where it was heard.
+//     Nothing is buffered while stopped (Logic: audio needs playback).
 // Both are fixed-size and allocated off the audio thread; the audio thread only try-locks,
 // copies and moves on (it never waits, never allocates). Shift-R (or Capture as Recording on
-// the Record button's menu) turns the last performance into regions: `Session.captureRecording`.
+// the Capture key beside Record) turns the last performance into regions: `Session.captureRecording`.
 //
 // What counts as "the last performance", Logic's rules:
-//   • Played while the transport ran: everything since that play started (every cycle pass,
-//     merged), placed exactly where it was heard.
-//   • Played while stopped: the last phrase (after the last silence of `stoppedGapSeconds`),
-//     placed at the playhead with its own timing at the project tempo.
+//   • MIDI played while the transport ran: everything since that play started (every cycle
+//     pass, merged), placed exactly where it was heard.
+//   • MIDI played while stopped: the last phrase (after the last silence of
+//     `stoppedGapSeconds`), placed at the playhead with its own timing at the project tempo.
+//   • Audio: only input heard while playing, at least `audioMinimumSeconds` (4 s) of it, at
+//     most the last `audioMaximumSeconds` (1 minute), placed exactly where it was heard.
 // What was captured once is not captured again (each ring remembers how far it was taken).
 
 // MARK: MIDI history
@@ -45,6 +48,11 @@ final class FlashbackMIDIRing {
     private let lock = RealtimeLock()
     /// Main thread: the last `seq` already turned into a region.
     var capturedThrough: Int64 = 0
+    /// The `seq` of the newest note-on (written under the lock by the audio thread).
+    private var lastNoteOn: Int64 = 0
+
+    /// Main thread. A note was played that has not been captured yet (lights the Capture key).
+    var hasNew: Bool { lock.withLock { lastNoteOn > capturedThrough } }
 
     init(capacity: Int = FlashbackMIDIRing.defaultCapacity) {
         self.capacity = max(16, capacity)
@@ -55,6 +63,7 @@ final class FlashbackMIDIRing {
     @inline(__always) func push(beat: Double, clock: Int64, run: UInt32, playing: Bool, status: UInt8, pitch: UInt8, velocity: UInt8) {
         guard lock.tryLock() else { return }
         written += 1
+        if status & 0xF0 == 0x90 && velocity > 0 { lastNoteOn = written }
         items[Int((written - 1) % Int64(capacity))] =
             FlashbackMIDIEvent(seq: written, beat: beat, clock: clock, run: run, playing: playing,
                                status: status, pitch: pitch, velocity: velocity)
@@ -188,11 +197,10 @@ enum FlashbackCapture {
     static let stoppedGapSeconds = 8.0
     /// Audio quieter than this is silence (−54 dBFS).
     static let silenceLevel: Float = 0.002
-    /// Kept before the first and after the last audible frame.
-    static let audioPreRollSeconds = 0.03
-    static let audioTailSeconds = 0.4
-    /// A cycle pass shorter than this (the playhead just wrapped) gives way to the pass before.
-    static let shortPassSeconds = 1.0
+    /// Audio needs at least this much playback (a cycle pass just begun gives way to the one
+    /// before) and keeps at most this much, like Logic.
+    static let audioMinimumSeconds = 4.0
+    static let audioMaximumSeconds = 60.0
 
     struct Note: Equatable {
         var pitch: Int
@@ -279,54 +287,30 @@ enum FlashbackCapture {
     }
 
     /// The stretches of the audio history worth trying, newest first, each as history frames
-    /// [from, to) and the stretch (where its first frame was heard). A cycle pass that only just
-    /// began gives way to the pass before it. The session takes the first one with anything
-    /// audible, so stopping and then capturing still finds what was played while playing.
+    /// [from, to) and the stretch (where its first frame was heard). Only stretches heard while
+    /// playing, at least 4 s of them (a cycle pass just begun gives way to the full pass before),
+    /// cut to their last minute. The session takes the first one with any signal in it.
     static func audioCandidates(segments: [FlashbackAudioRing.Segment], written: Int64, oldest: Int64,
                                 captured: Int64, sampleRate: Double, limit: Int = 3)
         -> [(from: Int64, to: Int64, segment: FlashbackAudioRing.Segment)] {
         var out: [(from: Int64, to: Int64, segment: FlashbackAudioRing.Segment)] = []
         let floor = max(captured, oldest)
+        let minimum = Int64(audioMinimumSeconds * sampleRate), maximum = Int64(audioMaximumSeconds * sampleRate)
         var i = segments.count - 1
         while i >= 0 && out.count < limit {
             let s = segments[i]
             let end = i + 1 < segments.count ? segments[i + 1].start : written
             if end <= floor { break }                       // everything older is gone or captured
-            let from = max(s.start, floor)
-            let shortPass = s.playing && i > 0 && segments[i - 1].playing && out.isEmpty
-                && Double(end - from) < shortPassSeconds * sampleRate
-            if end > from && !shortPass { out.append((from, end, s)) }
+            let from = max(s.start, floor, end - maximum)
+            if s.playing && end - from >= minimum { out.append((from, end, s)) }
             i -= 1
         }
         return out
     }
 
-    /// The audible part of captured audio (frame indices into the arrays, [start, end)): leading
-    /// and trailing silence trimmed, with a short pre-roll and tail. `phraseGap` (stopped): only
-    /// the last phrase, after the last silence at least that long. nil = all silence.
-    static func audibleSpan(left: [Float], right: [Float], sampleRate: Double, phraseGap: Double?) -> (start: Int, end: Int)? {
-        let n = min(left.count, right.count)
-        guard n > 0, sampleRate > 0 else { return nil }
-        let window = max(1, Int(sampleRate * 0.01))                 // 10 ms windows
-        var firstLoud = -1, lastLoud = -1
-        var lastLoudEnd = -1
-        let gapFrames = phraseGap.map { Int($0 * sampleRate) }
-        var w = 0
-        while w < n {
-            let e = min(n, w + window)
-            var peak: Float = 0
-            for i in w..<e { peak = max(peak, abs(left[i]), abs(right[i])) }
-            if peak >= silenceLevel {
-                if firstLoud < 0 { firstLoud = w }
-                else if let g = gapFrames, w - lastLoudEnd >= g { firstLoud = w }   // a new phrase
-                lastLoud = w
-                lastLoudEnd = e
-            }
-            w = e
-        }
-        guard firstLoud >= 0, lastLoud >= 0 else { return nil }
-        let start = max(0, firstLoud - Int(audioPreRollSeconds * sampleRate))
-        let end = min(n, lastLoudEnd + Int(audioTailSeconds * sampleRate))
-        return end > start ? (start, end) : nil
+    /// True when any of the audio is above the silence level (the track was receiving signal).
+    static func hasSignal(left: [Float], right: [Float]) -> Bool {
+        for i in 0..<min(left.count, right.count) where abs(left[i]) >= silenceLevel || abs(right[i]) >= silenceLevel { return true }
+        return false
     }
 }

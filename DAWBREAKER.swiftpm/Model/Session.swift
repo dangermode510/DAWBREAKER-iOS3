@@ -564,6 +564,9 @@ final class Session: ObservableObject {
 
     /// Its own small object, so a pan drag redraws only the display, not the app.
     let readout = ReadoutLive()
+    /// Flashback Capture: lights the Capture key (Model/Session+Flashback.swift).
+    let flashbackLive = FlashbackLive()
+    var flashbackTimer: Timer?
 
     // MARK: Track header state (Model/Session+Tracks.swift)
 

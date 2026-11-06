@@ -64,6 +64,17 @@ enum FlashbackSelfTest {
         check(snap.count == 16 && snap.first?.seq == 5 && snap.last?.seq == 20 && snap.first?.beat == 4,
               "R FLASHBACK: the MIDI history keeps the newest events in order")
 
+        // The Capture key lights on a note played, and goes grey once it is captured.
+        let lit = FlashbackMIDIRing(capacity: 16)
+        check(!lit.hasNew, "R FLASHBACK: the Capture key is grey with nothing played")
+        lit.push(beat: 0, clock: 0, run: 0, playing: true, status: 0x90, pitch: 60, velocity: 100)
+        lit.push(beat: 1, clock: 1, run: 0, playing: true, status: 0x80, pitch: 60, velocity: 0)
+        check(lit.hasNew, "R FLASHBACK: the Capture key turns red when a note is caught")
+        lit.capturedThrough = 2
+        check(!lit.hasNew, "R FLASHBACK: the Capture key goes grey again once captured")
+        lit.push(beat: 2, clock: 2, run: 0, playing: true, status: 0x80, pitch: 61, velocity: 0)
+        check(!lit.hasNew, "R FLASHBACK: a stray note-off does not light the Capture key")
+
         // Audio history: one stretch while playing straight on; a jump starts another.
         let aring = FlashbackAudioRing()
         aring.prepare(frames: 100)
@@ -82,26 +93,27 @@ enum FlashbackSelfTest {
         ones.withUnsafeBufferPointer { o in aring.push(o.baseAddress!, o.baseAddress!, count: 10, songFrame: 10, playing: true, clock: 130) }
         check(aring.layout().segments.count == 3, "R FLASHBACK: input skipped (a take recorded it) starts a new stretch")
 
-        // Which stretch: a pass that only just began gives way to the full pass before it.
+        // Which stretch (Logic's audio rules): only playback, at least 4 s, at most the last minute;
+        // a pass that only just began gives way to the full pass before it.
         typealias Seg = FlashbackAudioRing.Segment
         let segs = [Seg(start: 0, songFrame: 0, playing: false), Seg(start: 1000, songFrame: 0, playing: true),
                     Seg(start: 1000 + 4 * 48000, songFrame: 0, playing: true)]
         let written: Int64 = 1000 + 4 * 48000 + 1000
         let cands = FlashbackCapture.audioCandidates(segments: segs, written: written, oldest: 0, captured: 0, sampleRate: sr)
-        check(cands.first?.from == 1000 && cands.first?.to == 1000 + 4 * 48000, "R FLASHBACK: a cycle pass just begun gives way to the pass before")
-        check(cands.count == 2 && cands.last?.segment.playing == false, "R FLASHBACK: older stretches are tried next")
+        check(cands.first?.from == 1000 && cands.first?.to == 1000 + 4 * 48000, "R FLASHBACK: a cycle pass just begun gives way to the 4 s pass before")
+        check(cands.count == 1, "R FLASHBACK: audio heard while stopped is never captured")
         check(FlashbackCapture.audioCandidates(segments: segs, written: written, oldest: 0, captured: written, sampleRate: sr).isEmpty,
               "R FLASHBACK: captured audio is not captured again")
+        let short = [Seg(start: 0, songFrame: 0, playing: true)]
+        check(FlashbackCapture.audioCandidates(segments: short, written: Int64(3.9 * 48000), oldest: 0, captured: 0, sampleRate: sr).isEmpty,
+              "R FLASHBACK: under 4 s of playback captures no audio")
+        let long = FlashbackCapture.audioCandidates(segments: short, written: 90 * 48000, oldest: 0, captured: 0, sampleRate: sr)
+        check(long.first?.from == 30 * 48000 && long.first?.to == 90 * 48000, "R FLASHBACK: audio keeps at most the last minute")
 
-        // Silence trimmed; stopped keeps only the last phrase.
-        var l = [Float](repeating: 0, count: 48000 * 20)
-        for i in 48000..<(48000 + 4800) { l[i] = 0.5 }                    // 1 s: a hit
-        for i in (48000 * 15)..<(48000 * 16) { l[i] = 0.3 }              // 15 s: the last phrase
-        let span = FlashbackCapture.audibleSpan(left: l, right: l, sampleRate: sr, phraseGap: nil)
-        check(span?.start == 48000 - 1440 && span?.end == 48000 * 16 + 19200, "R FLASHBACK: silence before and after is trimmed (pre-roll and tail kept)")
-        let last = FlashbackCapture.audibleSpan(left: l, right: l, sampleRate: sr, phraseGap: 8)
-        check(last?.start == 48000 * 15 - 1440, "R FLASHBACK: stopped, only the phrase after the last long silence is kept")
-        check(FlashbackCapture.audibleSpan(left: [Float](repeating: 0.0001, count: 48000), right: [Float](repeating: 0, count: 48000), sampleRate: sr, phraseGap: nil) == nil,
-              "R FLASHBACK: silence is not captured")
+        // Signal: silence (or noise under −54 dBFS) is not a performance.
+        var l = [Float](repeating: 0, count: 48000)
+        check(!FlashbackCapture.hasSignal(left: l, right: [Float](repeating: 0.0001, count: 48000)), "R FLASHBACK: silence is not captured")
+        l[30000] = 0.2
+        check(FlashbackCapture.hasSignal(left: l, right: l), "R FLASHBACK: a signal is found")
     }
 }

@@ -103,3 +103,10 @@ final class ArrangeScroll: ObservableObject {
     @Published var beats: Double = 0
     @Published var y: Double = 0
 }
+
+/// Flashback Capture: true while there is something to capture (the Capture key is red, else
+/// grey). Only the Capture key watches it; `Session.refreshFlashback` sets it when it changes.
+final class FlashbackLive: ObservableObject {
+    @Published private(set) var ready = false
+    func set(_ on: Bool) { if ready != on { ready = on } }
+}

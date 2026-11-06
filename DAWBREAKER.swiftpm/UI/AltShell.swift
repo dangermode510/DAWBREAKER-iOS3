@@ -387,6 +387,9 @@ struct AltTopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
             .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+            CaptureKey(live: session.flashbackLive) { ready in
+                AltKeyFace(width: 48, height: 40) { CaptureGlyph(ready: ready) }
+            }
             AltIconKey(icon: "forward.fill", width: compact ? 40 : 44, name: "Forward one bar") { session.nudge(bars: 1) }
             AltIconKey(icon: "repeat", lit: session.project.transport.loopEnabled, width: 48, name: "Cycle") { session.toggleLoop() }
         }

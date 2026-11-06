@@ -4,17 +4,40 @@ import Foundation
 // MARK: - Session: Flashback Capture (Shift-R, Logic's Capture Recording)
 //
 // The engine keeps what was just played while no take records it (Engine/Flashback.swift).
-// Shift-R, or Capture as Recording on the Record button's menu, turns the last performance into
+// Shift-R, or the Capture key beside Record (also on the Record button's menu), turns the last performance into
 // regions without playing it again:
 //   • MIDI → a new MIDI region on the track that heard it (the armed / selected one first),
 //     whole bars around the notes, notes where they were played.
-//   • Audio input → a new clip and audio region on every armed audio track (else the selected
-//     audio track), trimmed of the silence around it.
-// Played while the transport ran: placed where it was heard (cycle passes merged). Played while
-// stopped: the last phrase, placed at the playhead. One undo step each. A second Shift-R with
+//   • Audio input → a new clip and audio region on every record-enabled audio track. Like
+//     Logic: only input heard while playing, at least 4 s, up to the last minute.
+// Played while the transport ran: placed where it was heard (MIDI cycle passes merged). MIDI
+// played while stopped: the last phrase, placed at the playhead. One undo step each. A second Shift-R with
 // nothing played since says so instead of capturing the same notes twice.
 
 extension Session {
+    /// The Capture key appears: check the histories 4 times a second (cheap: a counter per
+    /// MIDI track, the audio stretch list) so it turns red as soon as something can be captured.
+    func startFlashbackWatch() {
+        guard flashbackTimer == nil else { return }
+        flashbackTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.refreshFlashback() }
+        refreshFlashback()
+    }
+
+    /// True when Shift-R would capture something: a MIDI track played a note not captured yet, or
+    /// a record-enabled audio track heard at least 4 s of playback not captured yet.
+    var flashbackReady: Bool {
+        if takeInProgress { return false }
+        for (id, ring) in engine.flashbackMIDI where ring.hasNew && project.track(id)?.kind == .midi { return true }
+        guard engine.inputEnabled, project.tracks.contains(where: { $0.kind == .audio && $0.recordArmed }) else { return false }
+        let ring = engine.flashbackAudio
+        let layout = ring.layout()
+        let rate = engine.publishedTransport.sampleRate > 0 ? engine.publishedTransport.sampleRate : 48000
+        return !FlashbackCapture.audioCandidates(segments: layout.segments, written: layout.written, oldest: layout.oldest,
+                                                 captured: ring.capturedThrough, sampleRate: rate, limit: 1).isEmpty
+    }
+
+    func refreshFlashback() { flashbackLive.set(flashbackReady) }
+
     func captureRecording() {
         guard !takeInProgress else { flash("CAPTURE WORKS WHEN NOT RECORDING — STOP THE TAKE FIRST"); return }
         let t = engine.publishedTransport
@@ -38,10 +61,11 @@ extension Session {
         }
         let midiCaptured = best.map { captureMIDI(trackID: $0.0, ring: $0.1, take: $0.2) } ?? false
 
-        let audioStarted = captureAudio(sampleRate: rate, playhead: playhead)
+        let audioStarted = captureAudio(sampleRate: rate)
         if !midiCaptured && !audioStarted {
             flash("NOTHING TO CAPTURE — PLAY SOMETHING FIRST")
         }
+        refreshFlashback()
     }
 
     /// The notes become a new region (whole bars) on `trackID`. One undo step.
@@ -62,13 +86,12 @@ extension Session {
         return true
     }
 
-    /// The input's last performance becomes a clip on the armed audio tracks (else the selected
-    /// audio track). Copy and silence trimming happen here; the file is written off the main
-    /// thread and the region added when it is done. False when there is nothing to capture.
-    private func captureAudio(sampleRate: Double, playhead: Double) -> Bool {
+    /// The input's last performance (heard while playing, 4 s to 1 minute) becomes a clip on
+    /// the record-enabled audio tracks, placed where it was heard. The file is written off the
+    /// main thread and the region added when it is done. False when there is nothing to capture.
+    private func captureAudio(sampleRate: Double) -> Bool {
         guard engine.inputEnabled else { return false }
-        var targets = project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map(\.id)
-        if targets.isEmpty, let id = selectedChannelID, project.track(id)?.kind == .audio { targets = [id] }
+        let targets = project.tracks.filter { $0.kind == .audio && $0.recordArmed }.map(\.id)
         guard !targets.isEmpty else { return false }
         let ring = engine.flashbackAudio
         let layout = ring.layout()
@@ -76,20 +99,12 @@ extension Session {
                                                           captured: ring.capturedThrough, sampleRate: sampleRate)
         for c in candidates {
             let copied = ring.copy(from: c.from, to: c.to)
-            guard let span = FlashbackCapture.audibleSpan(left: copied.left, right: copied.right, sampleRate: sampleRate,
-                                                          phraseGap: c.segment.playing ? nil : FlashbackCapture.stoppedGapSeconds)
-            else { continue }
+            guard copied.left.count >= Int(FlashbackCapture.audioMinimumSeconds * sampleRate),
+                  FlashbackCapture.hasSignal(left: copied.left, right: copied.right) else { continue }
             ring.capturedThrough = c.to
-            // Where it lands: played while playing → the song position it was heard at.
-            let startBeat: Double
-            if c.segment.playing {
-                let songFrame = c.segment.songFrame + (copied.start - c.segment.start) + Int64(span.start)
-                startBeat = max(0, Double(songFrame) / sampleRate * project.tempo / 60)
-            } else {
-                startBeat = playhead
-            }
-            writeCapturedAudio(left: Array(copied.left[span.start..<span.end]), right: Array(copied.right[span.start..<span.end]),
-                               sampleRate: sampleRate, startBeat: startBeat, tracks: targets)
+            let songFrame = c.segment.songFrame + (copied.start - c.segment.start)
+            let startBeat = max(0, Double(songFrame) / sampleRate * project.tempo / 60)
+            writeCapturedAudio(left: copied.left, right: copied.right, sampleRate: sampleRate, startBeat: startBeat, tracks: targets)
             return true
         }
         return false

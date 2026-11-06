@@ -554,6 +554,9 @@ private struct TransportCluster: View {
                 }
             }.buttonStyle(.plain)
             .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+            CaptureKey(live: session.flashbackLive) { ready in
+                ZStack { RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Hardware.control); CaptureGlyph(ready: ready) }.frame(width: 46, height: 40)
+            }
             key("stop.circle", lit: false, tint: Hardware.textPrimary) { session.stop() }
             key("repeat", lit: session.project.transport.loopEnabled, tint: Hardware.capAmber) { session.toggleLoop() }
         }

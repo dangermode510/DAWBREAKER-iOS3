@@ -177,7 +177,7 @@ final class AudioEngine {
     let inputRing = InputRing(capacity: 1 << 15)
     /// Recorded input while the transport records (the session drains this to a file).
     let recordRing = InputRing(capacity: 1 << 19)
-    /// Flashback Capture: the last minute or so of input, kept while no take records it
+    /// Flashback Capture: the last minute or so of input heard while playing, no take running
     /// (storage made when the input is first switched on; Engine/Flashback.swift).
     let flashbackAudio = FlashbackAudioRing()
     static let flashbackAudioSeconds = 64.0
@@ -1238,9 +1238,10 @@ final class AudioEngine {
         if shouldRecord && !recordingAudio { recordingAudio = true; recordStartFrames = positionFrames }
         if !shouldRecord { recordingAudio = false }
         if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
-        // Flashback: input while no take runs (count-in included) goes to the rolling history (per sub-block, so
+        // Flashback: while playing with an audio track record-enabled and no take running (count-in
+        // included), the input goes to the rolling history (Logic buffers no audio while stopped) (per sub-block, so
         // a cycle wrap starts a new stretch on its exact frame).
-        let flashbackInput = inputEnabled && !recording && !recordingAudio
+        let flashbackInput = inputEnabled && anyArmedAudio && playing && !recording && !recordingAudio
         if !flashbackInput { flashbackAudio.markBreak() }
         var offset = 0
         while offset < frameCount {

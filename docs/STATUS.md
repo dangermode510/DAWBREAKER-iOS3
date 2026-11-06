@@ -348,6 +348,15 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - Self-test R FOLLOW TEMPO updated: with Flex Off, Follow Tempo from the menu turns Flex on and follows. The SwiftUI menu was syntax-checked here, not compiled (no Xcode). `tools/flex/check.sh` still passes.
 - Manual check on the iPad: right-click (and two-finger tap, and touch-and-hold) an audio region in the arrangement, in both themes. Fit to Tempo and Follow Tempo / Tempo Sync should be the first rows under Cut / Copy. If they aren't, the build is older than this change.
 
+## Flashback Capture key beside Record, and Logic's audio rules (2026-11-06, Tyrone)
+
+- Tyrone (screenshot of Logic Pro for iPad's transport): "add the flashback capture button and make sure ours works like logics … it should be greyed out and come back to the red color when it has detected a recording, pressing the button adds the recorded midi a clip in the arrangement section from where ever you were recording it".
+- **The Capture key** (`UI/CaptureKey.swift`): right after Record in the transport, in both themes (Alternate `AltShell`, Classic `ShellBars` and the older `RootView` bar). Logic's glyph: a square frame with the record dot inside. **Grey** while there is nothing to capture, **red** as soon as a performance has been caught (a note played on a MIDI track and not captured yet, or at least 4 s of playback heard on a record-enabled audio track). Pressing it (or Shift-R) drops the performance onto the track as a new region where it was played, then the key goes grey again. The key watches its own small box (`FlashbackLive`, checked 4 times a second from a cheap counter per MIDI track and the audio stretch list), so nothing else redraws.
+- **Audio now follows Logic's rules** (changed from yesterday): input is buffered only while the transport plays with an audio track record-enabled (nothing while stopped), a capture needs at least 4 s of playback and keeps at most the last minute, placed exactly where it was heard, with no silence trimming (silence alone is still not captured). The selected-track fallback is gone: audio goes to the record-enabled audio tracks, like Logic.
+- **MIDI is unchanged:** works during playback (placed where you played it, cycle passes merged) and while stopped (the last phrase at the playhead).
+- Self-tests R FLASHBACK: 27 checks now (key grey / red / grey after capture / a stray note-off doesn't light it; stopped audio never captured; under 4 s captures no audio; at most the last minute). `tools/flashback/check.sh`: 27 passed on Linux. The iOS app was not compiled here (no Xcode); Codemagic builds from main.
+- Manual check on the iPad: the Capture key is grey; play a few notes on a MIDI track: it turns red; press it: a region appears where you played and the key goes grey. Arm an audio track, play the song 4 s+ while singing: red; press: a CAPTURE clip appears where you sang.
+
 ## Flashback Capture Recording (Shift-R), like Logic (2026-11-05, Tyrone)
 
 - Tyrone: "flashback capture recording needs to be built". Shift-R said NOT BUILT YET (MILESTONE 4); it now works, like Logic's Capture Recording.
