@@ -12,7 +12,7 @@ import UniformTypeIdentifiers
 // Where it lands
 //   Tracks Area lane      the track under the finger (instrument / MIDI FX / Audio FX, or the
 //                         audio at that beat); empty space below the tracks = a new track.
-//   Track headers         a sound: Sample to Keyboard / Add to BreakBoss / Cancel; an
+//   Track headers         a sound: Sample to Keyboard / Cancel; an
 //                         instrument: a new track with it (Model/HeaderDrop.swift).
 //   Piano Roll, Step      the editor's track, at the beat under the finger. Audio dropped on a
 //   Sequencer, Audio      MIDI track's editor goes on a new audio track at that beat.

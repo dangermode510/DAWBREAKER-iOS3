@@ -19,37 +19,7 @@ extension Session {
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
         select(t.id)
-        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { openStepSequencer(t.id) }
         return t.id
-    }
-
-    /// The BreakBoss instance on a track, if that is the track's instrument.
-    func breakBoss(on trackID: UUID) -> BreakBossInstance? {
-        guard let inst = project.track(trackID)?.instrument else { return nil }
-        return engine.stockInstance(for: inst.instanceID) as? BreakBossInstance
-    }
-
-    /// Which editor a MIDI track's Editor pane (E) shows: the Piano Roll or the Step Sequencer
-    /// (DAWBREAKER's own; its steps are the region's notes). BreakBoss's Face 2 is no longer an
-    /// editor tab (Tyrone, Nov 6: "i just want the sequencer we had right before face2 was made the sequencer").
-    enum MidiEditorPage: String, CaseIterable { case pianoRoll = "Piano Roll", stepSequencer = "Step Sequencer" }
-
-    func editorPage(for trackID: UUID) -> MidiEditorPage {
-        stepSequencerTracks.contains(trackID) ? .stepSequencer : .pianoRoll
-    }
-
-    func showEditorPage(_ page: MidiEditorPage, trackID: UUID) {
-        switch page {
-        case .pianoRoll: stepSequencerTracks.remove(trackID)
-        case .stepSequencer: stepSequencerTracks.insert(trackID)
-        }
-    }
-
-    /// DAWBREAKER's Step Sequencer on this track, in the Editor pane.
-    func openStepSequencer(_ trackID: UUID) {
-        stepSequencerTracks.insert(trackID)
-        select(trackID)
-        editorOpen = true
     }
 
     func addTrack(kind: TrackKind) {

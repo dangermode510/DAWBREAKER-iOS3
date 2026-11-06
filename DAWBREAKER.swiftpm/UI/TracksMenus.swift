@@ -173,8 +173,6 @@ struct ArrangementMenu: View {
         Group {
             Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: { Label("Create MIDI Region", systemImage: "pianokeys") }
                 .disabled(onAudioTrack)
-            Button { session.createPatternRegion(trackID: trackID, atBeat: beat) } label: { Label("Create Pattern Region", systemImage: "square.grid.4x3.fill") }
-                .disabled(onAudioTrack)
             Menu {
                 ForEach(Session.SessionPlayerStyle.allCases, id: \.self) { style in
                     Button(style.rawValue) { session.createSessionPlayerRegion(trackID: trackID, atBeat: beat, style: style) }

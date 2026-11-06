@@ -106,9 +106,6 @@ struct Region: Codable, Equatable, Identifiable {
     var activeTake: Int = 0
     /// Chords › Detect Chords: chord names found in the audio, in content beats (like notes).
     var chords: [ChordMark] = []
-    /// Step Sequencer SWING, 0 … 1 = BreakBoss's 50 … 72 %: how late the odd steps' notes sit
-    /// (Model/StepSequencer.swift). The notes themselves carry it; this is the knob's position.
-    var stepSwing: Double = 0
     /// Follow Tempo (audio, Model/FlexTime.swift): the region's beats are beats of the audio's own
     /// tempo `sourceTempo`, and the engine stretches it so they stay on the grid at any BPM.
     var followTempo = false
@@ -289,7 +286,6 @@ extension Region {
         takes = try c.decodeIfPresent([AudioTake].self, forKey: .takes) ?? []
         activeTake = try c.decodeIfPresent(Int.self, forKey: .activeTake) ?? 0
         chords = try c.decodeIfPresent([ChordMark].self, forKey: .chords) ?? []
-        stepSwing = try c.decodeIfPresent(Double.self, forKey: .stepSwing) ?? 0
         followTempo = try c.decodeIfPresent(Bool.self, forKey: .followTempo) ?? false
         sourceTempo = try c.decodeIfPresent(Double.self, forKey: .sourceTempo) ?? 0
         stretchMode = try c.decodeIfPresent(StretchMode.self, forKey: .stretchMode) ?? .auto

@@ -55,7 +55,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Fader (Inspector channel strip)", "v", label: "V"),
         Shortcut(.transport, "Solo (selected track)", "s", label: "S"),
         Shortcut(.transport, "Mute (selected track)", "m", label: "M"),
-        Shortcut(.transport, "Editor (Piano Roll / Step Sequencer / Audio)", "e", label: "E"),
+        Shortcut(.transport, "Editor (Piano Roll / Audio)", "e", label: "E"),
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
@@ -145,7 +145,7 @@ struct ShortcutLayer: View {
         case "Plug-in area (track quick access)": session.togglePluginArea()
         case "Fader (Inspector channel strip)": session.toggleFader()
         case "Play Surfaces (Keyboard)": session.togglePlaySurface()
-        case "Editor (Piano Roll / Step Sequencer / Audio)": session.toggleEditor()
+        case "Editor (Piano Roll / Audio)": session.toggleEditor()
         case "Save Project": session.save(); session.flash("SAVED")
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()

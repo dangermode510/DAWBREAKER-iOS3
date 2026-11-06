@@ -234,8 +234,6 @@ extension Session {
                 } catch let e as Rack.RackError { error = e } catch {}
             }
         }
-        // The Step Sequencer opens on its track as soon as it is put in front of the instrument.
-        if error == nil, source.internalTypeID == StepSequencerModule.typeID { openStepSequencer(channelID) }
         return error
     }
 
@@ -253,27 +251,12 @@ extension Session {
 
     /// Built-in instruments are `.internalModule(typeID)`; AUv3 instruments are `.auv3`.
     func setInstrument(_ source: PluginSource?, channelID: UUID) {
-        // STEP SEQUENCER picked from an instrument list: it is a MIDI FX in front of the instrument,
-        // so it goes in the green slots and BreakBoss plays it when the track has no instrument yet.
-        if source?.internalTypeID == StepSequencerModule.typeID { placeStepSequencer(channelID: channelID); return }
         edit(source == nil ? "Remove instrument" : "Load \(source!.displayName)") { p in
             p.update(channelID) { t in
                 guard t.supportsInstrument else { return }
                 if let source { t.instrument = InstrumentSlot(source: source) } else { t.instrument = nil }
             }
         }
-        // Loading BreakBoss opens the Step Sequencer on its track (its rows are BreakBoss's pads).
-        if source?.internalTypeID == BreakBossStock.descriptor.typeID, project.track(channelID)?.instrument != nil { openStepSequencer(channelID) }
     }
 
-    /// The Step Sequencer on a track: its MIDI FX (once) and, on an empty instrument slot, BreakBoss.
-    func placeStepSequencer(channelID: UUID) {
-        guard let t = project.track(channelID), t.supportsInstrument else { flash("THE STEP SEQUENCER GOES ON SOFTWARE INSTRUMENT TRACKS"); return }
-        if t.instrument == nil { setInstrument(.internalModule(typeID: BreakBossStock.descriptor.typeID), channelID: channelID) }
-        if project.track(channelID)?.midiRack.loaded.contains(where: { $0.source.internalTypeID == StepSequencerModule.typeID }) == true {
-            openStepSequencer(channelID)
-        } else if loadMidiEffect(.internalModule(typeID: StepSequencerModule.typeID), channelID: channelID, into: nil) == .full {
-            flash("MIDI FX IS FULL (8/8)"); openStepSequencer(channelID)
-        }
-    }
 }

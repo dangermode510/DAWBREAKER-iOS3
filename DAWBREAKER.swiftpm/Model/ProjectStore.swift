@@ -252,6 +252,11 @@ final class ProjectStore {
                     t.rack.slots[i] = nil
                 }
             }
+            // A built-in instrument this build doesn't have (BreakBoss, removed 2026-11-06) leaves
+            // the Instrument slot empty; the track and its MIDI regions stay. AUv3s stay MISSING.
+            if let typeID = t.instrument?.source.internalTypeID, StockCatalog.descriptor(for: typeID) == nil {
+                t.instrument = nil
+            }
             if t.midiRack.slots.count != MidiRack.slotCount {
                 var slots = Array(t.midiRack.slots.prefix(MidiRack.slotCount))
                 while slots.count < MidiRack.slotCount { slots.append(nil) }

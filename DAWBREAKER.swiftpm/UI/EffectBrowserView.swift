@@ -286,7 +286,7 @@ struct BrowserPanel: View {
     /// honestly instead of showing an empty list dressed up as content.
     enum Page: String, Identifiable {
         case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
-        case pluginPresets = "Plug-in Presets", patterns = "Patterns"
+        case pluginPresets = "Plug-in Presets"
         case instruments = "Instruments (stock + AUv3)", midiEffects = "MIDI Effects (stock + AUv3)", audioEffects = "Audio Effects (stock + AUv3)"
         case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
         case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", yourStackPatches = "Your Track Stack Patches", favorites = "Favorites"
@@ -299,7 +299,6 @@ struct BrowserPanel: View {
             case .loops: return "repeat"
             case .samples, .sampleFolders: return "folder"
             case .pluginPresets: return "slider.horizontal.3"
-            case .patterns: return "square.grid.3x3"
             case .instruments: return "music.note"
             case .auInstruments: return "pianokeys.inverse"
             case .auMidiEffects: return "arrow.triangle.branch"
@@ -322,7 +321,6 @@ struct BrowserPanel: View {
             case .instrumentPatches, .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
             case .loops, .samples: return "Loop and sample browser — Milestone 4"
             case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
-            case .patterns: return "Pattern browser — Milestone 4 (BreakBoss patterns live inside the plug-in for now)"
             case .favorites: return "Favorites — Milestone 3"
             default: return nil
             }
@@ -463,7 +461,7 @@ struct BrowserPanel: View {
     /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
     private func altInstrumentCard(_ d: StockDescriptor) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: d.typeID.contains("breakboss") ? "waveform.path" : d.typeID.contains("sampler") ? "square.grid.3x3.fill" : "pianokeys")
+            Image(systemName: d.typeID.contains("sampler") ? "square.grid.3x3.fill" : "pianokeys")
                 .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 52, height: 52)
                 .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
@@ -541,7 +539,7 @@ struct BrowserPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 sectionHeader("DANGER AUDIO SOUNDS")
-                row(.instrumentPatches); row(.audioPatches); row(.loops); row(.samples); row(.pluginPresets); row(.patterns)
+                row(.instrumentPatches); row(.audioPatches); row(.loops); row(.samples); row(.pluginPresets)
                 sectionHeader("PLUG-INS")
                 row(.instruments); row(.midiEffects); row(.audioEffects)
                 sectionHeader("AUDIO UNITS ON THIS IPAD")

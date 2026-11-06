@@ -7,8 +7,8 @@ import Foundation
 // (C1) plays it at its own pitch, an octave up doubles it, note-off releases a Classic voice,
 // One Shot plays through, loops keep sounding, slices map one key each from the start key,
 // and the patch survives a save. Then a real Session: a sound dropped on a header asks the
-// three-way choice, Sample to Keyboard makes a Quick Sampler track mapped from C1, an
-// instrument dropped on a header makes a new track, and file names pick BreakBoss pads.
+// choice, Sample to Keyboard makes a Quick Sampler track mapped from C1, an
+// instrument dropped on a header makes a new track, and file names give a loop's tempo.
 
 extension SelfTest {
     private static func qsBuffer(_ n: Int, _ f: (Int) -> Float) -> ClipBuffer {
@@ -108,14 +108,10 @@ extension SelfTest {
         let partial = try? JSONDecoder().decode(QSPatch.self, from: Data("{\"rootKey\":30}".utf8))
         check(partial?.rootKey == 30 && partial?.mods.count == QSPatch.modSlots, "R QUICK SAMPLER: a save missing fields must open with defaults")
 
-        // Names → tempo and BreakBoss pads.
+        // Names → tempo.
         check(QuickSamplerHost.tempo(fromName: "88 EBK x NorCal Drums") == 88, "R QUICK SAMPLER: a leading number is the loop's tempo")
         check(QuickSamplerHost.tempo(fromName: "Knock Bliss Drum Loop (125BPM)") == 125, "R QUICK SAMPLER: '125BPM' is the loop's tempo")
         check(QuickSamplerHost.tempo(fromName: "Fat Kick") == nil, "R QUICK SAMPLER: a hit has no tempo")
-        check(Session.padFromName("Fat Kick (1)") == Pad.kick.rawValue, "R DROP: a kick goes on the KICK pad")
-        check(Session.padFromName("Dirty 808 C") == Pad.bass808.rawValue, "R DROP: an 808 goes on the 808 pad")
-        check(Session.padFromName("Open Hat 3") == Pad.openHat.rawValue && Session.padFromName("Trap Hat") == Pad.hat.rawValue,
-              "R DROP: open and closed hats go on their own pads")
 
         // A real Session: header drops.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-QS-\(UUID().uuidString)", isDirectory: true)
@@ -131,7 +127,7 @@ extension SelfTest {
         try? QuickSamplerInstance.writeWAV(left: tone, right: tone, rate: 48_000, to: wav)
         let payload = DragPayload(kind: .sample, fileURL: wav)
         s.headerDrop(payload, onTrack: nil, at: CGPoint(x: 40, y: 300))
-        check(s.sampleDropChoice?.name == "Fat Kick", "R DROP: a sound on the track headers must ask Sample to Keyboard / Add to BreakBoss / Cancel")
+        check(s.sampleDropChoice?.name == "Fat Kick", "R DROP: a sound on the track headers must ask Sample to Keyboard / Cancel")
         s.sampleDropChoice = nil
         let before = s.project.tracks.count
         let id = s.sampleToKeyboard(payload)

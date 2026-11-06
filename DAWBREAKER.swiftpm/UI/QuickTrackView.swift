@@ -367,8 +367,6 @@ struct QuickPluginMenu: View {
             return MidiEffectCatalog.all.map { Item(name: QuickPluginMenu.logicName($0.category), detail: $0.displayName, source: .internalModule(typeID: $0.typeID)) }
         case .instrument:
             return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
-                // The Step Sequencer as an instrument pick: its MIDI FX in front of this track's instrument (BreakBoss if none).
-                + [Item(name: "STEP SEQUENCER", detail: "Steps → clip notes", source: .internalModule(typeID: StepSequencerModule.typeID))]
         case .audioEffect:
             return StockCatalog.stock(of: .audioEffect).filter { Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
                 .map { Item(name: $0.displayName, detail: "Stock", source: .internalModule(typeID: $0.typeID)) }

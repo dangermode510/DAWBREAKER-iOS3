@@ -329,7 +329,7 @@ extension Session {
         }
     }
 
-    /// A control on a plug-in's own face (Red Clip, Console E, MS26, BreakBoss, any AUv3):
+    /// A control on a plug-in's own face (Red Clip, Console E, MS26, any AUv3):
     /// "BASS · MS26 · CUTOFF" / "6.20". An AUv3 only while its window is open, so a unit that
     /// moves its own parameters (LFOs, macros) never takes over the display.
     func readoutForPluginFace(instance: UUID, name: String, value: String) {

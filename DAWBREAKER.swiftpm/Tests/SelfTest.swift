@@ -28,7 +28,7 @@ enum SelfTest {
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
         "Alternate theme speed: Settings › App › Appearance › Alternate, open the Mixer with 20+ tracks and the Console E section open, press Play: the meters, VU needles and the top bar's position move smoothly with no skipping, the DSP lamp stays where Classic has it, and scrolling the mixer sideways stays smooth; the ladders, VUs, clip lamps and position look exactly as before",
-        "Sequencers: on a MIDI track press E: Piano Roll · Step Sequencer · BreakBoss tabs; two fingers sideways on either grid slide it along the pattern (a trackpad swipe too); drag a sound from Sample Folders onto a BreakBoss track header (or a Step Sequencer row on a BreakBoss track): that track plays it and shows its name",
+        "No sequencer for now: on a MIDI track press E: the Editor shows only the Piano Roll (no Step Sequencer tab, no BreakBoss tab); BREAKBOSS and STEP SEQUENCER are gone from the Library, Quick Track (B) and the MIDI FX lists; the empty-area menu has no Create Pattern Region; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
@@ -120,9 +120,8 @@ enum SelfTest {
         "Shift-tap regions and notes: each one goes in or out of the selection; Shift-drag on empty space adds to it; move / copy / delete act on all of them",
         "Track menu › Show Patches: the Library opens on Your Patches; tap one to load it onto every selected track; Save Patch with several tracks saves one each",
         "Make a Summing Stack of two instrument tracks with plug-ins and a send to SEND 1; Track menu on SUM n › Save Patch: Library › Track Stack Patches lists it; tap it: a new SUM stack appears below the selection with the same instruments, plug-ins (same settings), send levels and sound; Undo removes it in one step",
-        "Library › Sample Folders: drag a kick onto the track headers; a box opens at the finger with Sample to Keyboard / Add to BreakBoss / Cancel; Cancel and tapping outside do nothing",
+        "Library › Sample Folders: drag a kick onto the track headers; a box opens at the finger with Sample to Keyboard / Cancel; Cancel and tapping outside do nothing",
         "Sample to Keyboard: a new green track appears with QUICK SAMPLER in its Instrument slot; open the Play Surface, go down to C1: C1 plays the kick at its own pitch, C2 an octave up",
-        "Add to BreakBoss: the pad grid lights the pad the name suggests (kick → KICK); tap it: the sound loads on that pad of the BreakBoss track (a new BREAKBOSS track when the song has none)",
         "Drag a sound onto the empty arrangement below the tracks: a new audio track appears with the clip starting on the bar under the finger",
         "Drag an AUv3 instrument (Library › AUv3) onto the track headers: a new track appears with that instrument loaded",
         "Quick Sampler window: Classic / One Shot / Slice / Recorder; drag S and E, the fade squares and (Loop on) the loop band; Snap Zero Crossing keeps clicks out; Slice mode marks the hits, double-tap adds a slice, touch-and-hold removes one; Recorder: Record, play into the mic, Stop: the take loads",
@@ -285,6 +284,20 @@ enum SelfTest {
             report.failures.append("project encode/decode threw: \(error)")
         }
 
+        // BreakBoss and the Step Sequencer were removed (2026-11-06): an old project that used
+        // them opens with its MIDI regions kept and the instrument / MIDI FX slot left empty.
+        var oldBB = Project.new(name: "OldBreakBoss")
+        oldBB.tracks = [Track(name: "BREAKBOSS", kind: .midi)]
+        oldBB.tracks[0].instrument = InstrumentSlot(source: .internalModule(typeID: "danger.breakboss"))
+        oldBB.tracks[0].midiRack.slots[0] = MidiSlot(source: .internalModule(typeID: "danger.stepseq"))
+        oldBB.tracks[0].regions = [Region(kind: .midi, name: "Pattern", startBeats: 0, lengthBeats: 4, looped: true)]
+        oldBB.tracks[0].regions[0].notes = [MidiNote(pitch: 36, startBeats: 0, lengthBeats: 0.25, velocity: 100)]
+        if let back = try? ProjectStore.migrate(oldBB) {
+            check(back.tracks[0].instrument == nil, "R BREAKBOSS REMOVED: an old project's BreakBoss instrument must be dropped on open")
+            check(back.tracks[0].midiRack.slots[0] == nil, "R BREAKBOSS REMOVED: an old project's STEP SEQUENCER MIDI FX must be dropped on open")
+            check(back.tracks[0].regions.count == 1 && back.tracks[0].regions[0].notes.count == 1, "R BREAKBOSS REMOVED: the old track's MIDI regions and notes must stay")
+        } else { check(false, "R BREAKBOSS REMOVED: an old BreakBoss project must open") }
+
         // Parameter map
         let spec = ParameterSpec(id: "t.hz", label: "HZ", minimum: 20, maximum: 20000, defaultValue: 1000, unit: .hertz, taper: .logarithmic)
         check(abs(spec.denormalized(spec.normalized(632)) - 632) < 0.01, "log taper must round-trip")
@@ -437,7 +450,6 @@ enum SelfTest {
         audioEditorRegressions(check)
         channelStripRegressions(check)
         trackStackRegressions(check)
-        stepSequencerRegressions(check)
         stackPatchRegressions(check)
         trackRoutingRegressions(check)
         quickSamplerRegressions(check)

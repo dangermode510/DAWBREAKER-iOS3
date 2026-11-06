@@ -1,6 +1,6 @@
 # DAWBREAKER Plugin Design Rules
 
-Standing rules for every plugin, instrument and effect that ships inside DAWBREAKER — stock modules (MS26, BreakBoss, Red Clip, Console E, TUNE, the step sequencer) and anything new. The goal: one family. A player should be able to pick up any Danger Audio module and already know how it works.
+Standing rules for every plugin, instrument and effect that ships inside DAWBREAKER — stock modules (MS26, Red Clip, Console E, TUNE) and anything new. The goal: one family. A player should be able to pick up any Danger Audio module and already know how it works.
 
 These rules build on the locked architecture rules in `HANDOFF_BRIEF.txt` (one parameter map; Dry/Wet on every module; animation driven by real DSP state; DSP / UI / MIDI / presets / sequencer / routing kept modular; presets restore actual state; real-time safe audio; regression-test every change). Nothing here overrides those.
 

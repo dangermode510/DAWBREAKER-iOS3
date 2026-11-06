@@ -3,7 +3,20 @@
 This is the honest state of the project. The App Store copy never claims more than what is
 marked **Working** here. Update it with every milestone.
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06).
+
+## BreakBoss and the Step Sequencer removed, to start a sequencer from scratch (2026-11-06, Tyrone)
+
+- Tyrone: "remove breakboss and all sequencer we need to start from scratch" … "bothhhhh! remove bothhhhhh".
+- **BreakBoss is gone entirely**: the instrument (`Stock/BreakBossStock.swift`), all of its ported sources (`Stock/BreakBoss/`: Face 2, engine, sampler, kits, patterns, KIT menu support, BB PATTERN), and its bundled kits / samples / pattern bank / artwork (`Resources/BreakBoss/`, about 167 MB off the app). It is no longer in the Library, the instrument lists, Quick Track (B) or the + menu.
+- **The Step Sequencer is gone entirely**: the editor tab, its grid and model (`Editors/StepSequencerView.swift`, `Model/StepSequencer*.swift`), the STEP SEQUENCER MIDI FX (`danger.stepseq`) and its category, the STEP SEQUENCER pick in Quick Track, the rack's OPEN STEP SEQUENCER face, Create Pattern Region in the empty-area menu, and the region's step SWING value. The Editor pane (E) on a MIDI track now shows only the **Piano Roll**, with no tab bar above it.
+- **Library**: the empty Patterns page (it pointed at BreakBoss's patterns) is removed.
+- **Sound dropped on the track headers**: the box now offers **Sample to Keyboard / Cancel** (Add to BreakBoss and its pad grid are gone).
+- **Scale Lock**: every MIDI track snaps now (the old skip for drum Step Sequencer tracks went with the sequencer).
+- **Old projects open cleanly**: on open, an Instrument slot holding a built-in instrument this build doesn't have (BreakBoss) is left empty, and the STEP SEQUENCER MIDI FX slot is emptied (the existing rule for missing MIDI FX). The track, its MIDI regions and notes, sends and audio FX all stay, so the drum parts can be played by another instrument. AUv3 slots still show MISSING as before.
+- Not touched: MS26's own 12-step sequencer (part of the synth's face), and the separate BreakBoss AUv3 app if it is installed on the iPad (that shows up under AUv3 like any other plug-in).
+- Self-test: R BREAKBOSS REMOVED (3 checks) opens an old project with a BreakBoss instrument, a STEP SEQUENCER MIDI FX and a MIDI region: the instrument and MIDI FX slot come back empty and the region and its note stay. The step-sequencer self-tests and the BreakBoss pad-name drop checks are removed with the code. Manual check updated ("No sequencer for now").
+- Checks here: every changed Swift file parses (Swift 6.0.3 on Linux), and no remaining file uses a name that only the deleted files declared. The app itself is not compiled here (no Xcode / iOS SDK); the next Codemagic build from main is the compile test.
 
 ## KIT menu in the Step Sequencer header (2026-11-06, Tyrone)
 

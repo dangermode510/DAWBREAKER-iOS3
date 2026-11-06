@@ -8,7 +8,7 @@ import Foundation
 // HostClockBox; a change mid-block is heard from the next note).
 //
 //   Tune     −50 … +50 cents around A = 440 Hz. The preview synth uses the table directly.
-//            Other instruments (AUv3, MS26, BreakBoss) get it as a pitch-bend offset sent ahead
+//            Other instruments (AUv3, MS26) get it as a pitch-bend offset sent ahead
 //            of their notes (`bendOffset`, assuming the usual ±2 semitone bend range); a bend
 //            from a keyboard's wheel is added to it, so the wheel's centre is the tuned pitch.
 //   Scale    Equal Tempered or a historical temperament built on the project key's root. Each

@@ -63,7 +63,7 @@ final class PluginRegistry: ObservableObject {
         }
     }
 
-    /// Danger Audio's own apps installed as AUv3s (MS26, BreakBoss, Red Clip, Console E, CPTP).
+    /// Danger Audio's own apps installed as AUv3s (MS26, Red Clip, Console E, CPTP).
     /// They are shown as stock, ahead of other companies, until each is compiled into the DAW.
     static func isDangerAudio(_ c: AUv3Component) -> Bool {
         c.manufacturerName.lowercased().contains("danger") || AUv3Component.fourCC(c.manufacturer) == "Tdgr"

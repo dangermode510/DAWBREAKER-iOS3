@@ -22,20 +22,11 @@ extension Session {
     // MARK: Scale Lock on the piano roll
 
     /// The mask the piano roll snaps a track's notes to: the key's scale while Scale Lock is on,
-    /// 0 (nothing snaps) while it is off or while the track's editor is the Step Sequencer showing
-    /// drum rows (BreakBoss pads, GM drums), whose notes are pads, not pitches.
+    /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps (Tyrone,
+    /// 2026-11-06: the highlighted rows changed but the notes stayed).
     func scaleLockMask(for trackID: UUID) -> UInt16 {
-        guard project.key.scaleLock, !scaleLockSkips(trackID) else { return 0 }
+        guard project.key.scaleLock else { return 0 }
         return project.key.mask
-    }
-
-    /// Only a drum Step Sequencer is skipped. A track shown in the piano roll always snaps, even
-    /// a BreakBoss track (Tyrone, 2026-11-06: the highlighted rows changed but the notes stayed,
-    /// because BreakBoss tracks used to be skipped while the roll still highlighted the scale).
-    func scaleLockSkips(_ trackID: UUID) -> Bool {
-        guard editorPage(for: trackID) == .stepSequencer else { return false }
-        let set = stepRowSet(for: trackID)
-        return set == .breakBoss || set == .gmDrums
     }
 
     /// Scale Lock (Tyrone, 2026-11-06: "the scale lock button doesnt just do the highlighting it
@@ -47,7 +38,7 @@ extension Session {
         guard new.scaleLock else { return }
         let mask = new.mask
         guard !(old.scaleLock && old.mask == mask) else { return }      // nothing about the scale changed
-        for t in p.tracks where !scaleLockSkips(t.id) {
+        for t in p.tracks {
             for r in t.regions where r.kind == .midi && !r.notes.isEmpty {
                 let snapped = MusicScale.snapNotes(r.notes, mask: mask)
                 if snapped != r.notes { p.update(t.id) { $0.update(region: r.id) { $0.notes = snapped } } }
@@ -84,7 +75,7 @@ extension Session {
         }
     }
 
-    /// Continuous region edits (the Step Sequencer's SWING knob moves notes and the knob together):
+    /// Continuous region edits (a knob or drag that changes a region as it moves):
     /// live while dragging, one undo step on commit, like `updateNotes`.
     func updateRegion(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit region", _ change: (inout Region) -> Void) {
         if commit {

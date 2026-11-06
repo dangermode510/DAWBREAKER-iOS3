@@ -341,7 +341,7 @@ struct TracksAreaView: View {
                     .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
             })
             // Library drops on the headers (Model/HeaderDrop.swift): a sound asks Sample to
-            // Keyboard / Add to BreakBoss / Cancel at the drop point; an instrument makes a new track.
+            // Keyboard / Cancel at the drop point; an instrument makes a new track.
             .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
                 let id = headerTrack(atY: location.y + CGFloat(session.scrollY))
                 return DragPayload.load(from: providers) { payload in

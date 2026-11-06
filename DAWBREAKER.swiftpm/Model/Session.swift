@@ -108,13 +108,7 @@ final class Session: ObservableObject {
     }
     /// Play Surfaces: the on-screen keyboard pane (P). Shares the bottom pane with the editor and mixer.
     @Published var playSurfaceOpen = false
-    /// Tracks whose editor (E) shows DAWBREAKER's Step Sequencer (steps are the region's notes,
-    /// any instrument) instead of the Piano Roll.
-    @Published var stepSequencerTracks: Set<UUID> = []
-    /// The Step Sequencer's view choices (rows, step size, lane, tool), per track; its notes live
-    /// in the regions (Model/StepSequencer.swift, Model/StepSequencerSession.swift).
-    let stepSeq = StepSequencerUIState()
-    /// A sound dropped on the track headers: Sample to Keyboard / Add to BreakBoss / Cancel (Model/HeaderDrop.swift).
+    /// A sound dropped on the track headers: Sample to Keyboard / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
     @Published var pointsPerBeat: Double = 24

@@ -116,7 +116,7 @@ struct RootView: View {
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                                     .zIndex(2)
                             } else if let win = session.openPluginWindows.last {
-                                // A plug-in's own window (AUv3, BreakBoss, MS26, a module) takes
+                                // A plug-in's own window (AUv3, MS26, a module) takes
                                 // over the Plug-ins dock, Logic-style; ‹ PLUG-INS goes back.
                                 dockBar(title: "PLUG-IN", dock: .plugins, close: { session.closePluginWindow(win) })
                                 Group {
@@ -299,10 +299,7 @@ struct RootView: View {
     private var editorTitle: String {
         guard let id = session.editorTrackID, let t = session.project.track(id) else { return "EDITOR" }
         if t.kind == .audio { return "AUDIO EDITOR" }
-        switch session.editorPage(for: id) {
-        case .stepSequencer: return "STEP SEQUENCER"
-        case .pianoRoll: return "MIDI WINDOW · PIANO ROLL"
-        }
+        return "MIDI WINDOW · PIANO ROLL"
     }
 
     /// A dock's drag bar: drag up/down to resize, double-tap or ✕ to close.

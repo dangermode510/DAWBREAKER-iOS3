@@ -34,7 +34,6 @@ enum MidiEffectCategory: String, CaseIterable, Codable {
     case scripter = "SCRIPTER"
     case transposer = "TRANSPOSER"
     case velocityProcessor = "VELOCITY PROCESSOR"
-    case stepSequencer = "STEP SEQUENCER"
 }
 
 struct ProcessorDescriptor {

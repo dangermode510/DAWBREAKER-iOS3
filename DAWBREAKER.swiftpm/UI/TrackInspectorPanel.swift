@@ -91,7 +91,7 @@ struct TrackInspectorPanel: View {
                 .frame(width: 30, height: 26)
                 .background(RoundedRectangle(cornerRadius: 5).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
         }
-        row("Default Region Type") { value(track.kind == .midi ? (session.breakBoss(on: track.id) != nil ? "Pattern" : "MIDI") : "Audio") }
+        row("Default Region Type") { value(track.kind == .midi ? "MIDI" : "Audio") }
         row("MIDI Input") { value(track.kind == .midi ? "All" : "—") }
         row("Internal MIDI In") { notBuilt("Milestone 3") }
         row("MIDI In Channel") { value(track.kind == .midi ? "All" : "—") }

@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-/// The Editors pane (E): the piano roll and the Step Sequencer for MIDI tracks, the audio editor
+/// The Editors pane (E): the piano roll for MIDI tracks, the audio editor
 /// for audio tracks.
 struct EditorPaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -12,22 +12,9 @@ struct EditorPaneView: View {
         if let id = session.editorTrackID, let track = session.project.track(id) {
             switch track.kind {
             case .midi:
-                // Every MIDI track has both editors (Logic's Piano Roll / Step Sequencer tabs). Both show
-                // the same region's notes, so an edit in one is in the other at once (the Step Sequencer
-                // is DAWBREAKER's own, for any instrument; Tyrone, Nov 6).
-                VStack(spacing: 0) {
-                    editorSwitch(id)
-                    switch session.editorPage(for: id) {
-                    case .stepSequencer:
-                        StepSequencerView(trackID: id, state: session.stepSeq)
-                            .id(id)
-                            // Library drops: onto this track, at the playhead (the step grid has no song beats).
-                            // A sound dropped on a row header swaps that row's BreakBoss pad.
-                            .libraryDrop(trackID: id) { _ in session.playheadBeats }
-                    case .pianoRoll:
-                        PianoRollView(trackID: id)
-                    }
-                }
+                // The Piano Roll is the MIDI editor (the Step Sequencer and BreakBoss were removed
+                // on Nov 6 to start a sequencer from scratch).
+                PianoRollView(trackID: id)
             case .audio:
                 // Library drops: onto this track at the beat under the finger.
                 let model = session.audioEditor
@@ -42,25 +29,6 @@ struct EditorPaneView: View {
             placeholder("EDITOR", "Select a track and press E.")
                 .libraryDrop(trackID: nil) { _ in session.playheadBeats }
         }
-    }
-
-    /// Both editors, like Logic's Piano Roll / Step Sequencer tabs.
-    private func editorSwitch(_ id: UUID) -> some View {
-        let page = session.editorPage(for: id)
-        return HStack(spacing: 3) {
-            if ShellTheme.isAlternate {
-                AltSegmented(options: Session.MidiEditorPage.allCases.map(\.rawValue), selected: page.rawValue, segmentWidth: 130, height: 26) { o in
-                    if let p = Session.MidiEditorPage(rawValue: o) { session.showEditorPage(p, trackID: id) }
-                }
-            } else {
-                SquareSwitch(title: "PIANO ROLL", isOn: page == .pianoRoll, onColor: Hardware.accent, width: 96) { session.showEditorPage(.pianoRoll, trackID: id) }
-                SquareSwitch(title: "STEP SEQUENCER", isOn: page == .stepSequencer, onColor: Hardware.capGreen, width: 124) { session.showEditorPage(.stepSequencer, trackID: id) }
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 10).frame(height: 34)
-        .background(Hardware.surround)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.seam).frame(height: 1) }
     }
 
     private func placeholder(_ title: String, _ text: String) -> some View {

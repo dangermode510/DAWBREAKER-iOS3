@@ -34,7 +34,7 @@ struct MidiProcessorDescriptor {
 enum MidiEffectCatalog {
     static let all: [MidiProcessorDescriptor] = [
         ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
-        GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor, StepSequencerModule.descriptor
+        GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor
     ]
     static let byType: [String: MidiProcessorDescriptor] = { var m = [String: MidiProcessorDescriptor](); for d in all { m[d.typeID] = d }; return m }()
     static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] }
@@ -394,28 +394,6 @@ final class VelocityModule: MidiModuleBase {
                 emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, UInt8(max(1, min(127, out))))
             } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
         }
-        return n
-    }
-}
-
-// MARK: STEP SEQUENCER
-//
-// The Step Sequencer as a MIDI FX in the green slots, so it sits in front of any instrument
-// like one of its own. Its window is the step grid (Editors/StepSequencerView.swift) for the
-// track it sits on; its steps are notes in that track's region, so on the audio thread it only
-// passes the track's MIDI (the region's notes, live keys) through to the next slot unchanged.
-
-final class StepSequencerModule: MidiModuleBase {
-    static let typeID = "danger.stepseq"
-    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
-        typeID: StepSequencerModule.typeID, displayName: "STEP SEQUENCER", subtitle: "BreakBoss's step grid, writing notes into the clip",
-        category: .stepSequencer, searchTags: ["step", "sequencer", "drum", "pattern", "breakboss", "grid", "beat"],
-        parameters: [],
-        make: { StepSequencerModule(descriptor: StepSequencerModule.descriptor) })
-    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
-                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
-        let n = min(inputCount, capacity)
-        for i in 0..<n { output[i] = input[i] }
         return n
     }
 }
