@@ -23,7 +23,10 @@ final class SlotNode {
     let instanceID: UUID
     let processor: AudioProcessor
     let correlated: Bool
-    private let dryDelay: SampleDelay
+    /// One delay line per channel (a shared one interleaved L and R: static on the dry path
+    /// of every module with latency, at any Dry/Wet below 100 % and while bypassed).
+    private let dryDelayL: SampleDelay
+    private let dryDelayR: SampleDelay
     private let dryL: SampleBuffer
     private let dryR: SampleBuffer
 
@@ -43,7 +46,8 @@ final class SlotNode {
         self.instanceID = instanceID
         self.processor = processor
         self.correlated = correlated
-        dryDelay = SampleDelay(delaySamples: processor.latencySamples)
+        dryDelayL = SampleDelay(delaySamples: processor.latencySamples)
+        dryDelayR = SampleDelay(delaySamples: processor.latencySamples)
         dryL = SampleBuffer(capacity: maximumFrames)
         dryR = SampleBuffer(capacity: maximumFrames)
     }
@@ -52,7 +56,7 @@ final class SlotNode {
     /// was built for (an AUv3 that finished loading). The engine then builds a fresh
     /// SlotNode around the same processor; the delay line is never swapped under the
     /// audio thread.
-    var latencyIsStale: Bool { dryDelay.delay != processor.latencySamples }
+    var latencyIsStale: Bool { dryDelayL.delay != max(0, processor.latencySamples) }
 
     func configureSmoothing(sampleRate: Double) {
         dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
@@ -73,17 +77,17 @@ final class SlotNode {
         // dry copy is only kept when the module has latency, so its delay line stays primed for
         // the moment Dry/Wet moves; with none there is nothing to keep.
         if !isBypassed && dryWet.isSettled && dryWet.current == 1 && inCircuit.isSettled && inCircuit.current == 1 {
-            if dryDelay.delay > 0 {
-                dryDelay.process(input: block.left, output: dryL.pointer, frames: n)
-                dryDelay.process(input: block.right, output: dryR.pointer, frames: n)
+            if dryDelayL.delay > 0 {
+                dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
+                dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
             }
             processor.process(block)
             telemetry.effectiveWet = 1
             return
         }
         // Keep the dry copy, time-aligned.
-        dryDelay.process(input: block.left, output: dryL.pointer, frames: n)
-        dryDelay.process(input: block.right, output: dryR.pointer, frames: n)
+        dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
+        dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
 
         let fullyOut = isBypassed && inCircuit.isSettled
         if fullyOut {
