@@ -134,6 +134,8 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var status: Status = .unloaded
     @Published private(set) var playing = false
     @Published private(set) var dubbing = false
+    /// LOOP on the deck: the tape goes back to the top and keeps playing when it runs out.
+    @Published var looping = false
     /// A short note under the deck (dub done, busy…), cleared after a few seconds.
     @Published private(set) var message: String? = nil
 
@@ -431,7 +433,28 @@ final class TapeDeck: NSObject, ObservableObject, AVAudioPlayerDelegate {
             guard let self, player === self.player else { return }
             self.playing = false
             self.position.seconds = player.duration
+            if self.looping && flag && player.duration > 0.05 {
+                self.seek(to: 0)
+                self.play()
+            }
         }
+    }
+
+    /// RECORD on the deck: records the song onto a fresh tape. The cached tape is thrown away
+    /// and the song is rendered again (after an AUv3 was updated, or to hear it from scratch);
+    /// the reels turn while it records. Playing carries on from the top once it is recorded.
+    func recordAgain() {
+        guard let session, !isThreading else { return }
+        guard session.songRenderSeconds() != nil else {
+            say("BLANK TAPE — NOTHING TO RECORD")
+            return
+        }
+        let wasPlaying = playing
+        unloadTape()
+        tapeKey = nil
+        removeTapes(for: session.project.id)
+        playWhenReady = wasPlaying
+        threadCurrent()
     }
 
     /// Leaving the Projects page.

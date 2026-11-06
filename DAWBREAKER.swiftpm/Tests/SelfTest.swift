@@ -460,6 +460,7 @@ enum SelfTest {
         libraryDragAndTempoRegressions(check)
         settingsRegressions(check)
         tapeDeckRegressions(check)
+        TapeReelSelfTest.run(check)
         glowRegressions(check)
         module500Regressions(check)
         faderDockScopeRegressions(check)
