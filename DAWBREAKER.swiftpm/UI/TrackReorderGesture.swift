@@ -7,9 +7,33 @@ import UIKit
 // Touch and hold a track header (Tracks area) or a mixer strip's name plate for a moment, then
 // drag: the track lifts and follows the finger, the tracks it passes slide over to make room,
 // and letting go puts it there (one undo step; Model/TrackReorder.swift). Holding still without
-// dragging still opens the track menu, as before. No overlay: the rows themselves move.
+// dragging still opens the track menu, as before. No overlay: the rows themselves move. The
+// mixer's strips and the Tracks area use the same plan and the same project order, so moving a
+// track in one moves it in the other.
 
 enum ReorderAxis { case vertical, horizontal }
+
+/// A track's hold has landed (0.3 s, still) and the finger may now drag it. In the mixer the
+/// strips sit in a ScrollView whose pan took the finger as soon as it moved sideways (Tyrone,
+/// 2026-11-06: "the same way you can hold to reorganize tracks in the arrangement i want the same
+/// thing to happen in the mixer window"), so the drag never reached the strip. While a hold is on,
+/// every scroll with the knob guard (UI/KnobScrollGuard.swift, part of `.scrollLockedToOneAxis()`,
+/// on both mixers) switches its pan off, before the finger moves. Main thread only.
+enum TrackReorderHold {
+    static let began = Notification.Name("DAWBREAKER.TrackReorderHold.began")
+    static let ended = Notification.Name("DAWBREAKER.TrackReorderHold.ended")
+    private(set) static var isHeld = false
+    static func begin() {
+        guard !isHeld else { return }
+        isHeld = true
+        NotificationCenter.default.post(name: began, object: nil)
+    }
+    static func end() {
+        guard isHeld else { return }
+        isHeld = false
+        NotificationCenter.default.post(name: ended, object: nil)
+    }
+}
 
 /// Edge auto-scroll while a track is dragged: how fast the list scrolls (screen points a second,
 /// signed: negative = towards the top / left) when the finger is near or past an edge of the
@@ -156,6 +180,8 @@ private struct TrackReorderHandle: ViewModifier {
     let rows: () -> [TrackReorderPlan.Row]
     @EnvironmentObject var session: Session
     @State private var started = false
+    /// The hold has landed; the scroll around a mixer strip keeps still from here (TrackReorderHold).
+    @State private var held = false
     @GestureState private var pressing = false
 
     func body(content: Content) -> some View {
@@ -164,7 +190,13 @@ private struct TrackReorderHandle: ViewModifier {
                 .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
                 .updating($pressing) { _, state, _ in state = true }
                 .onChanged { value in
-                    guard case .second(true, let drag?) = value else { return }
+                    guard case .second(true, let dragValue) = value else { return }
+                    if !held {
+                        // Before the finger moves: the mixer's scroll must not take the drag.
+                        held = true
+                        if axis == .horizontal { TrackReorderHold.begin() }
+                    }
+                    guard let drag = dragValue else { return }
                     let t = axis == .vertical ? drag.translation.height : drag.translation.width
                     if !started {
                         guard let plan = TrackReorderPlan(rows: rows(), moving: trackID) else { return }
@@ -177,10 +209,16 @@ private struct TrackReorderHandle: ViewModifier {
                 }
                 .onEnded { _ in finish(commit: true) })
             // A touch taken away (a sheet, a second finger's scroll) never sends its end.
-            .onChange(of: pressing) { on in if !on, started { finish(commit: false) } }
+            .onChange(of: pressing) { on in if !on, started || held { finish(commit: false) } }
+            // A strip the lazy mixer lets go of mid-hold must not leave the scroll switched off.
+            .onDisappear { if held { held = false; if axis == .horizontal { TrackReorderHold.end() } } }
     }
 
     private func finish(commit: Bool) {
+        if held {
+            held = false
+            if axis == .horizontal { TrackReorderHold.end() }
+        }
         guard started else { return }
         started = false
         DAWMenuHold.suppressed = false

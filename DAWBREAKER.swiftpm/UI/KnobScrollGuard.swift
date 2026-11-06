@@ -21,9 +21,10 @@ extension View {
     }
 }
 
-/// The rule, apart from UIKit (checked by the self-test): the scroll's pan is on unless a knob turns.
+/// The rule, apart from UIKit (checked by the self-test): the scroll's pan is on unless a knob turns
+/// or a track is held to be moved (a mixer strip's name plate or foot, UI/TrackReorderGesture.swift).
 enum KnobScrollGuard {
-    static func panEnabled(knobTurning: Bool) -> Bool { !knobTurning }
+    static func panEnabled(knobTurning: Bool, trackHeld: Bool = false) -> Bool { !knobTurning && !trackHeld }
 }
 
 private struct KnobScrollGuardProbe: UIViewRepresentable {
@@ -64,7 +65,9 @@ private struct KnobScrollGuardProbe: UIViewRepresentable {
             let center = NotificationCenter.default
             tokens = [
                 center.addObserver(forName: KnobTurnActivity.began, object: nil, queue: .main) { [weak self] _ in self?.apply() },
-                center.addObserver(forName: KnobTurnActivity.ended, object: nil, queue: .main) { [weak self] _ in self?.apply() }
+                center.addObserver(forName: KnobTurnActivity.ended, object: nil, queue: .main) { [weak self] _ in self?.apply() },
+                center.addObserver(forName: TrackReorderHold.began, object: nil, queue: .main) { [weak self] _ in self?.apply() },
+                center.addObserver(forName: TrackReorderHold.ended, object: nil, queue: .main) { [weak self] _ in self?.apply() }
             ]
             apply()
         }
@@ -78,7 +81,7 @@ private struct KnobScrollGuardProbe: UIViewRepresentable {
 
         private func apply() {
             guard let s = scroll else { return }
-            let on = KnobScrollGuard.panEnabled(knobTurning: KnobTurnActivity.isTurning)
+            let on = KnobScrollGuard.panEnabled(knobTurning: KnobTurnActivity.isTurning, trackHeld: TrackReorderHold.isHeld)
             if s.panGestureRecognizer.isEnabled != on { s.panGestureRecognizer.isEnabled = on }
         }
     }

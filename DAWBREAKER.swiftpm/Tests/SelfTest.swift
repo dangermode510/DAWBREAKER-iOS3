@@ -1600,6 +1600,12 @@ enum SelfTest {
             }
         }
 
+        // Holding a mixer strip's name plate or foot switches the mixer's scroll off before the
+        // finger moves, so the drag moves the strip, not the mixer (UI/TrackReorderGesture.swift).
+        check(!KnobScrollGuard.panEnabled(knobTurning: false, trackHeld: true)
+              && KnobScrollGuard.panEnabled(knobTurning: false, trackHeld: false),
+              "R TRACK MOVE: the mixer must keep still while a strip is held to be moved, and scroll again after")
+
         // Edge auto-scroll while a track is dragged (UI/TrackReorderGesture.swift).
         do {
             let z = ReorderAutoScroll.zone, top = ReorderAutoScroll.maxSpeed

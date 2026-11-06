@@ -6,6 +6,16 @@ marked **Working** here. Update it with every milestone.
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
 
+## Mixer: hold a strip and drag it to move the track, like the arrangement (2026-11-06, Tyrone)
+
+- Tyrone: "the same way you can hold to reorganize tracks in the arrangement i want the same thing to happen in the mixer window".
+- **Why it didn't work (the cause found in the code; not seen on a device here):** the mixer's strips sit in a scroll view. After the hold, the first sideways move was taken by the mixer's own scroll, which cancelled the strip's drag, so the mixer scrolled and the strip never moved. The old "hold the scroll still" switch only came on after the drag had started, which was too late.
+- **Fix:** the moment the hold lands (0.3 s, before the finger moves), the mixer's scroll switches off (`TrackReorderHold` in `UI/TrackReorderGesture.swift`, read by the same scroll guard that keeps the mixer still while a knob turns, `UI/KnobScrollGuard.swift`). It comes back on when you let go, when the touch is taken away, or when the track menu opens. Classic and Alternate mixers both.
+- **How it works now (same as the Tracks area):** touch and hold a track's name plate at the top of its strip, or the level readout at its foot, then drag left or right. The strip lifts and follows your finger, the strips it passes slide over, and letting go drops it there as one undo step ("Move Track"). It's the same move and the same track list as the arrangement, so the Tracks area and the mixer always show the same order. Stacks move as one block, a subtrack stays inside its stack, and dragging to the left or right edge scrolls the mixer. Returns (aux strips) aren't tracks, so they don't move. Holding still without dragging still opens the strip's menu.
+- No overlay: the strips themselves move.
+- Self-test: R TRACK MOVE (the mixer keeps still while a strip is held, and scrolls again after). The scroll rule compiled and run on Linux with Swift 6.0.3 (pass); changed files pass `swiftc -parse`. Not compiled for iPad here (no Xcode); Codemagic builds from main.
+- Manual check on the iPad, in both themes: open the Mixer, hold track 1's name plate, drag it two strips right and let go. It should become track 3, in the Tracks area too. Undo puts it back. A normal sideways swipe on the strips (no hold) still scrolls the mixer.
+
 ## DOWNSHIFT: no more loop-length limit (2026-11-06, Tyrone)
 
 - Tyrone: "one limit? why is there a limit?" There was no good reason. DOWNSHIFT kept a fixed 30 s of audio to play its slowed loops from, so 8-bar loops below about 64 BPM restarted early. That cap is gone.
