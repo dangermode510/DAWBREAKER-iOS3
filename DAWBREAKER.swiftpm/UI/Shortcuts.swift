@@ -222,17 +222,7 @@ struct ShortcutListView: View {
                         Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.textPrimary).frame(width: 100, alignment: .leading)
                         Text(s.name).font(.system(size: 11)).foregroundStyle(s.notBuiltUntil == nil ? Hardware.textPrimary : Hardware.textSecondary)
                         Spacer()
-                        // The ⌘S window is open: only the transport, ⌘S (Accept) and ⌘W (close) get through, so
-        // an Undo or a note edit can't land in the middle of its preview.
-        if session.expressionOpen {
-            switch s.name {
-            case "Play / Stop", "Go to Beginning": break
-            case "Strum & Expression (piano roll; Save elsewhere)": session.acceptExpression(); return
-            case "Close Window": session.cancelExpression(); return
-            default: return
-            }
-        }
-        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
+                        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
                     }
                 }
             }

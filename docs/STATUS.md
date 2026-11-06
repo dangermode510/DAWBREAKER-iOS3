@@ -5,6 +5,10 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06).
 
+## Build fix: Shortcuts.swift (2026-11-06)
+
+- The ⌘Q / ⌘S change broke the Codemagic build: the "⌘S window is open" key guard was pasted twice, once by mistake into the Settings shortcut list's view (`ShortcutListView`), where there is no session ("cannot find 'session' in scope", "explicit 'return' in a result builder"). Removed that stray copy; the real guard in the key handler is unchanged. The rest of the ⌘Q / ⌘S change was checked again for duplicate pastes (none). Manual check: Settings › Shortcuts lists ⌘Q and ⌘S; ⌘S in the piano roll opens Strum & Expression.
+
 ## Fit to Scale in the piano roll, and Scale Lock now works as one with it (2026-11-06, Tyrone)
 
 - Tyrone: "i only want the fit to scale feature added to our piano roll", "scale lock, scale highlighting and fit to scale", "scale lock and fit to scale need to work as one so when you press the scalelock it highlight the notes in the scale , fits incoming midi and locks the notes on the piano roll to notes in that scale only".
