@@ -312,10 +312,10 @@ struct ViewBar: View {
                 well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph())) { session.toggleInspector() }
                 well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
                 Spacer()
-                well("square.grid.2x2", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
+                well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
             }
             HStack(spacing: 4) {
-                well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
+                well("square.grid.2x2", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
                 well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins") { session.togglePluginArea() }
                 well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
             }

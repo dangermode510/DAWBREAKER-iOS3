@@ -542,10 +542,10 @@ struct AltViewBar: View {
                     key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false, width: AltViewBar.pairKeyWidth) { session.faderDockOpen.toggle() }
                 }
                 Spacer()
-                key("square.grid.2x2", lit: session.editorOpen, name: "Editors", tile: false) { session.toggleEditor() }
+                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false) { session.togglePlaySurface() }
             }
             HStack(spacing: 10) {
-                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: true) { session.togglePlaySurface() }
+                key("square.grid.2x2", lit: session.editorOpen, name: "Editors", tile: true) { session.toggleEditor() }
                 key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true) { session.togglePluginArea() }
                 key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true) { session.toggleMixerPane() }
             }

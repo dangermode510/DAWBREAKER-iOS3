@@ -5,6 +5,14 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Bottom bar fixed properly: Play Surfaces (piano) far right, Editors (4-square) centre-left (2026-11-06, Tyrone)
+
+- Tyrone: "the icon with the piano is the play surface window and it should always be on far right, the other symbol is for the editor windows and should be middle left".
+- The 2026-11-05 change ("Bottom bar: piano key opens Play Surfaces, 4-square opens the Editors", below) got this wrong. It left the keys where they were and swapped what they opened, so the far-right key opened the Editors. This puts each window's key in its right place instead.
+- **Both themes (UI/ShellBars.swift `ViewBar`, UI/AltShell.swift `AltViewBar`):** the far-right key is the piano key and opens **Play Surfaces**. The first key of the centre group (middle-left) is the 4-square and opens the **Editors**, then Plug-ins, then Mixer. Each key lights when its window is open.
+- Sizes and layout are the same as before: in Alternate the centre keys keep their tiles and the far-right key stays a bare glyph. Shortcuts unchanged: **E** = Editors, **P** = Play Surfaces.
+- Manual check on the iPad, in Classic and Alternate: the piano key at the far right opens the keyboard; the 4-square at the left of the centre group opens the Piano Roll / Step Sequencer. Not compiled here (no Swift toolchain in this environment); Codemagic builds from main.
+
 ## Scale Lock snaps the piano roll's notes, and re-snaps them when the key changes (2026-11-06, Tyrone)
 
 - Tyrone: "the notes in the piano roll also need to Snap to the scale, even when the scale is changed they resnap to the correct scale, the scale lock button doesnt just do the highlighting it should also snap the notes".
