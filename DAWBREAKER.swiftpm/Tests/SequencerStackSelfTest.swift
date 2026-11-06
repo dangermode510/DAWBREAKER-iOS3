@@ -6,9 +6,10 @@ import Foundation
 // On a throw-away session with three short WAVs: sounds on the track headers open Create new
 // track with…, sounds on the arrangement load audio (never a sequencer); Sequencer Stack makes
 // a Summing Stack main with a step sequencer and one Quick Sampler track per sound, routed into the main;
-// steps are notes in each row's region (one undo step each, a paint drag too); more sounds
-// add rows with the same pattern region; the rate keeps step numbers; Scale Lock leaves rows
-// alone; Flatten / delete end the sequencer cleanly. The pure step rules: R SEQ STEPS.
+// steps render into each lane's region (one undo step each, a paint drag too); repeats, fills,
+// the drop-down values, bars and swing; a lane exports to its own track in the Drum Buss; more
+// sounds add lanes; Scale Lock leaves lanes alone; kits and patterns load (R SEQ KITS); Flatten /
+// delete end the sequencer cleanly. The pure step rules: R SEQ STEPS.
 
 @MainActor extension SelfTest {
     static func sequencerStackRegressions(_ check: (Bool, String) -> Void) {
@@ -61,19 +62,20 @@ import Foundation
         let patch = QuickSamplerStock.patch(from: rows.first?.instrument?.auState)
         check(rows.allSatisfy { $0.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) } && patch.mode == .oneShot && patch.rootKey == 24,
               "R SEQ STACK: every row must play its sound on Quick Sampler, one shot from C1")
-        check(rows.allSatisfy { $0.regions.count == 1 && $0.regions[0].looped && $0.regions[0].loopLengthBeats == 4 },
-              "R SEQ STACK: every row must get a region looping the pattern")
+        check(rows.allSatisfy { $0.regions.count == 1 && $0.regions[0].looped && $0.regions[0].loopLengthBeats == 16 && $0.drumLane != nil },
+              "R SEQ STACK: every lane must get its steps and a region looping the 4-bar pattern")
         let routing = s.project.stackRouting()
         let mainIndex = s.project.tracks.firstIndex { $0.id == main.id } ?? -9
         check(rows.allSatisfy { r in routing.targets[s.project.tracks.firstIndex { $0.id == r.id } ?? 0] == mainIndex } && routing.targets[mainIndex] == -1,
               "R SEQ STACK: each sound must play into the stack's main, the main into the Stereo Out")
         check(s.selectedChannelID == main.id && s.editorOpen && s.project.sequencerMainID(for: rows[1].id) == main.id,
-              "R SEQ STACK: the new stack must be selected with its Step Sequencer open")
+              "R SEQ STACK: the new stack must be selected with its sequencer open")
 
         // Steps.
         let kickID = rows[0].id, snareID = rows[1].id
         s.setSequencerSteps(mainID: main.id, rowID: kickID, steps: [0, 8], on: true, velocity: 110)
-        check(s.project.track(kickID)?.regions.first?.notes.map(\.startBeats).sorted() == [0, 2], "R SEQ STACK: lit steps must be notes in the row's region")
+        check(s.project.track(kickID)?.regions.first?.notes.map(\.startBeats).sorted() == [0, 2] && s.project.track(kickID)?.drumLane?.litCount == 2,
+              "R SEQ STACK: lit steps must be notes in the lane's region")
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [4], on: true, velocity: 100, live: true)
         s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [12], on: true, velocity: 100, live: true)
         s.commitSequencerGesture("Paint steps")
@@ -81,44 +83,123 @@ import Foundation
         s.undo()
         check(s.project.track(snareID)?.regions.first?.notes.isEmpty == true && s.project.track(kickID)?.regions.first?.notes.count == 2,
               "R SEQ STACK: a paint drag must be one undo step")
-        s.setSequencerRate(mainID: main.id, .eighth)
-        check(s.project.track(kickID)?.regions.first?.notes.map(\.startBeats).sorted() == [0, 4] && s.project.track(kickID)?.regions.first?.loopLengthBeats == 8,
-              "R SEQ STACK: a new rate must keep the steps on their step numbers")
+
+        // Pull down: note repeats.
+        s.setSequencerRepeats(mainID: main.id, rowID: kickID, step: 8, repeats: 3, live: true)
+        s.commitSequencerGesture("Note repeat")
+        check(s.project.track(kickID)?.regions.first?.notes.count == 4 && s.project.track(kickID)?.drumLane?.steps[8].repeats == 3,
+              "R SEQ STACK: pulling a lit step down must make note repeats")
         s.undo()
 
-        // Add to SEQ 1 (the header menu on a stack's track, or a drop on the Step Sequencer).
+        // The lane menu's fills, and the drop-down's values.
+        s.fillSequencerLane(mainID: main.id, rowID: snareID, every: 4)
+        check(s.project.track(snareID)?.regions.first?.notes.count == 16, "R SEQ STACK: Fill Every 4 Steps must light 16 steps of 4 bars")
+        s.fillSequencerLane(mainID: main.id, rowID: snareID, every: 2)
+        check(s.project.track(snareID)?.regions.first?.notes.count == 32, "R SEQ STACK: Fill Every 2 Steps must light 32")
+        s.fillSequencerLane(mainID: main.id, rowID: snareID, every: 1)
+        check(s.project.track(snareID)?.regions.first?.notes.count == 64, "R SEQ STACK: Fill Every Step must light all 64")
+        s.setSequencerValue(mainID: main.id, rowID: snareID, steps: [0, 1, 2], param: .velocity, level: 0.5, live: true)
+        s.setSequencerValue(mainID: main.id, rowID: snareID, steps: [3], param: .chance, level: 0.25, live: true)
+        s.commitSequencerGesture("Step velocity")
+        let snareNotes = s.project.track(snareID)?.regions.first?.notes.sorted { $0.startBeats < $1.startBeats } ?? []
+        check(snareNotes.prefix(3).allSatisfy { $0.velocity == 64 } && snareNotes.count > 3 && snareNotes[3].chance == 0.25,
+              "R SEQ STACK: the VELOCITY and CHANCE lanes must reach the notes")
+        check(MidiPlan.build(regions: s.project.track(snareID)?.regions ?? []).events.contains { $0.chance == 25 },
+              "R SEQ STACK: the engine's plan must carry a step's chance")
+        s.clearSequencerRow(mainID: main.id, rowID: snareID)
+        check(s.project.track(snareID)?.regions.first?.notes.isEmpty == true, "R SEQ STACK: ✕ must clear the lane")
+
+        // Bars and swing re-render every lane.
+        s.setSequencerBars(mainID: main.id, 1)
+        check(s.project.track(kickID)?.regions.first?.loopLengthBeats == 4 && s.project.track(kickID)?.regions.first?.notes.count == 2,
+              "R SEQ STACK: a 1-bar pattern must loop one bar and keep its steps")
+        s.undo()
+        s.setSequencerSteps(mainID: main.id, rowID: kickID, steps: [1], on: true, velocity: 100)
+        s.toggleSequencerSwing(mainID: main.id)
+        let swung = s.project.track(kickID)?.regions.first?.notes.map(\.startBeats).sorted() ?? []
+        check(s.project.track(main.id)?.sequencer?.swingOn == true && swung.count == 3 && abs(swung[1] - (0.25 + 0.25 * 0.25)) < 1e-9,
+              "R SEQ STACK: SWING must push the off 16ths late")
+        s.humanizeSequencer(mainID: main.id)
+        s.quantizeSequencer(mainID: main.id)
+        check(s.project.track(kickID)?.drumLane?.steps.allSatisfy { $0.offset == 0 } == true, "R SEQ STACK: QUANTIZE must put every lane back on the grid")
+        s.toggleSequencerSwing(mainID: main.id)
+
+        // Export a lane: its own MIDI clip and track inside the Drum Buss (made once, then reused).
+        let tracksBefore = s.project.tracks.count
+        let exported = s.exportSequencerLane(mainID: main.id, rowID: kickID)
+        guard let bussID = s.project.drumBussID, let ex = exported.flatMap({ s.project.track($0) }) else {
+            check(false, "R SEQ STACK: export must make a Drum Buss with the lane's track"); return
+        }
+        check(s.project.tracks.count == tracksBefore + 2 && s.project.track(bussID)?.name == "Drum Buss" && s.project.track(bussID)?.stackKind == .summing
+              && ex.stackParentID == bussID && ex.kind == .midi && ex.regions.count == 1 && !ex.regions[0].looped && ex.regions[0].notes.count == 3
+              && ex.drumLane == nil && ex.instrument?.instanceID != s.project.track(kickID)?.instrument?.instanceID,
+              "R SEQ STACK: an export must be a new MIDI track with one clip inside the Drum Buss Summing Stack")
+        check(!s.project.isSequencerRow(ex.id) && s.project.sequencerMainID(for: ex.id) == nil && s.project.track(kickID)?.mute == true,
+              "R SEQ STACK: an exported track must open in the piano roll, and the lane switch off")
+        s.setSequencerSteps(mainID: main.id, rowID: snareID, steps: [4], on: true, velocity: 100)
+        s.exportSequencerLane(mainID: main.id, rowID: snareID)
+        check(s.project.tracks.filter { $0.name == "Drum Buss" }.count == 1 && s.project.tracks.filter { $0.stackParentID == bussID }.count == 2,
+              "R SEQ STACK: a second export must reuse the Drum Buss")
+        s.undo(); s.undo(); s.undo()
+        check(s.project.drumBussID == nil && s.project.track(kickID)?.mute == false, "R SEQ STACK: an export must be one undo step")
+
+        // Add to SEQ 1 (the header menu on a stack's track, or a drop on the sequencer).
         s.headerDrop(DragPayload(kind: .sample, fileURL: hat), onTrack: snareID, at: .zero)
         check(s.sampleDropChoice?.trackID == snareID && s.project.sequencerMainID(for: snareID) == main.id,
               "R SEQ STACK: a sound on a stack's track header must ask, offering Add to the stack")
         s.sampleDropChoice = nil
         s.addSequencerRows(DragPayload(kind: .sample, fileURL: hat), to: main.id)
         rows = s.project.sequencerRows(main.id)
-        check(rows.count == 3 && rows.last?.name == "HAT 03" && s.project.tracks.last?.id == rows.last?.id, "R SEQ STACK: Add to SEQ 1 must add a row at the stack's bottom")
+        check(rows.count == 3 && rows.last?.name == "HAT 03" && s.project.tracks.last?.id == rows.last?.id, "R SEQ STACK: Add to SEQ 1 must add a lane at the stack's bottom")
         let template = rows[0].regions[0]
-        check(rows[2].regions.count == 1 && rows[2].regions[0].startBeats == template.startBeats && rows[2].regions[0].lengthBeats == template.lengthBeats
-              && rows[2].regions[0].notes.isEmpty, "R SEQ STACK: a new row's region must match the pattern's, empty")
+        check(rows[2].regions.count == 1 && rows[2].regions[0].startBeats == template.startBeats && rows[2].regions[0].loopLengthBeats == template.loopLengthBeats
+              && rows[2].regions[0].notes.isEmpty, "R SEQ STACK: a new lane's region must match the pattern's, empty")
         s.undo()
-        check(s.project.sequencerRows(main.id).count == 2, "R SEQ STACK: adding rows must be one undo step")
+        check(s.project.sequencerRows(main.id).count == 2, "R SEQ STACK: adding lanes must be one undo step")
 
-        // Scale Lock leaves the rows' pads alone (E major has no C).
+        // Scale Lock leaves the lanes' pads alone (E major has no C).
         s.setKey(root: 4, scaleID: "major", scaleLock: true)
         check(s.project.track(kickID)?.regions.first?.notes.allSatisfy { $0.pitch == 24 } == true && s.scaleLockMask(for: kickID) == 0 && s.scaleLockMask(for: other.id) != 0,
-              "R SEQ STACK: Scale Lock must not move a sequencer row's notes")
+              "R SEQ STACK: Scale Lock must not move a sequencer lane's notes")
         s.setKey(scaleLock: false)
 
-        // Row note, clear, remove.
-        s.setSequencerRowPitch(rowID: kickID, 36)
-        check(s.project.track(kickID)?.stepPitch == 36 && s.project.track(kickID)?.regions.first?.notes.allSatisfy { $0.pitch == 36 } == true,
-              "R SEQ STACK: a row's new note must carry its steps with it")
+        // Kits and patterns (Resources/DrumKits).
+        if let kit = DrumKitLibrary.kits.first(where: { $0.sounds.count >= 6 }), let pattern = DrumKitLibrary.patterns.first(where: { $0.lanes["k"] != nil && $0.lanes["h"] != nil }) {
+            check(DrumKitLibrary.kits.count > 400 && DrumKitLibrary.patterns.count > 1000, "R SEQ KITS: the kits and patterns must load")
+            check(DrumKitLibrary.kits.allSatisfy { k in k.sounds.allSatisfy { DrumKitLibrary.sampleURL($0.file) != nil } },
+                  "R SEQ KITS: every kit sound must be in the app")
+            let names = DrumKitLibrary.kits.map(\.name) + DrumKitLibrary.kits.flatMap { $0.sounds.map(\.name) } + DrumKitLibrary.patterns.flatMap { [$0.name, $0.style] }
+            check(!names.contains { n in let u = n.uppercased(); return u.contains("BREAK BOSS") || u.contains("BREAKBOSS") || u.contains("BREAKING") || u.hasPrefix("BK ") || u.contains(" BK ") },
+                  "R SEQ KITS: no kit, sound or pattern may carry the old product's name")
+            if let seq = s.createDrumSequencer(kitID: kit.id, atBeat: 0) {
+                let lanes = s.project.sequencerRows(seq)
+                check(lanes.count == kit.sounds.count && lanes.allSatisfy { $0.drumLane?.pad != nil } && s.project.track(seq)?.sequencer?.kitID == kit.id,
+                      "R SEQ KITS: + Step Sequencer must make one lane per kit sound")
+                s.loadDrumPattern(mainID: seq, name: pattern.name)
+                let kickLane = s.project.sequencerRows(seq).first { $0.drumLane?.pad == .kick }
+                check(s.project.track(seq)?.sequencer?.patternName == pattern.name && (kickLane?.drumLane?.litCount ?? 0) > 0
+                      && (kickLane?.regions.first?.notes.count ?? 0) > 0, "R SEQ KITS: a pattern must fill the kit lanes")
+                let lit = kickLane?.drumLane?.litCount
+                if let other = DrumKitLibrary.kits.first(where: { $0.id != kit.id && $0.sounds.contains { $0.pad == DrumPad.kick.rawValue } }) {
+                    s.loadDrumKit(mainID: seq, kitID: other.id)
+                    let after = s.project.sequencerRows(seq).first { $0.drumLane?.pad == .kick }
+                    check(s.project.track(seq)?.sequencer?.kitID == other.id && after?.drumLane?.litCount == lit
+                          && after?.instrument?.auState != kickLane?.instrument?.auState, "R SEQ KITS: a new kit must swap the sounds and keep the steps")
+                }
+                s.deleteTracks([seq])
+            } else { check(false, "R SEQ KITS: + Step Sequencer must make a stack") }
+        } else { check(false, "R SEQ KITS: the kits and patterns must be in the app") }
+
+        // Clear, remove.
         s.clearSequencerPattern(mainID: main.id)
-        check(s.project.track(kickID)?.regions.first?.notes.isEmpty == true, "R SEQ STACK: CLEAR must empty every row")
+        check(s.project.track(kickID)?.regions.first?.notes.isEmpty == true, "R SEQ STACK: CLEAR must empty every lane")
         s.removeSequencerRow(snareID)
-        check(s.project.sequencerRows(main.id).map(\.id) == [kickID], "R SEQ STACK: Remove Row must delete just that row's track")
+        check(s.project.sequencerRows(main.id).map(\.id) == [kickID], "R SEQ STACK: Remove Lane must delete just that lane's track")
 
         // Save / load keeps the sequencer.
         if let data = try? JSONEncoder().encode(s.project), let back = try? JSONDecoder().decode(Project.self, from: data) {
-            check(back.track(main.id)?.sequencer == s.project.track(main.id)?.sequencer && back.track(kickID)?.stepPitch == 36,
-                  "R SEQ STACK: the sequencer and row notes must survive save and open")
+            check(back.track(main.id)?.sequencer == s.project.track(main.id)?.sequencer && back.track(kickID)?.drumLane == s.project.track(kickID)?.drumLane,
+                  "R SEQ STACK: the sequencer and its lanes must survive save and open")
         } else { check(false, "R SEQ STACK: the project must encode and decode") }
 
         // An audio region's menu › Create Sequencer Stack: its sound becomes SEQ 2's row; the audio stays.

@@ -1,35 +1,65 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - The Step Sequencer of a sequencer stack (built fresh 2026-11-06)
+// MARK: - The drum step sequencer (2026-11-06)
 //
-// The Editor pane (E) on a sequencer stack's main or any of its rows (Model/Session+Sequencer.swift).
-// One row per sound track, top to bottom in stack order, like Logic's Drum Machine Designer
-// in the Step Sequencer:
+// The Editor pane (E) on a sequencer stack's main or any of its lanes (Model/Session+Sequencer.swift),
+// FL Studio style, with the look of the reference screenshots: dark lanes of tall grey step keys whose
+// lamp lights red, beat groups shaded light / dark, a bar ruler with a red line where the song is.
 //
-//   header        the stack · STEPS · RATE · SWING · ◀ BAR n ▶ / PLAYHEAD (which bar's pattern
-//                 the grid edits) · STEPS / VELOCITY edit mode · VEL for new steps ·
-//                 PIANO ROLL (the selected row's notes) · CLEAR (every row)
-//   step lights   the step numbers; the one the song is on lights while it plays
-//   a row         name (tap: select the row's track and hear it) · its note · M · S · ⋯
-//                 (Clear Row, Piano Roll, Audio FX, Remove Row) · the steps:
-//                   STEPS mode     tap a step on / off; drag along the row to paint the same way
-//                   VELOCITY mode  drag up / down on lit steps to set their velocity
-//   the last row  drop sounds or a folder here (or anywhere on the grid) to add rows
+//   toolbar      KIT ◀ ▶ (genre tabs › genres › kits) · PATTERN ◀ ▶ (styles › patterns) ·
+//                BARS 1 / 2 / 4 · the pattern's bar (◀ BAR n ▶, to the playhead) · SWING key + knob ·
+//                HUMANIZE key + knob · QUANTIZE · VEL (new steps) · CLEAR
+//   ruler        1  1.2  1.3  1.4  2 …; the red line runs to where the song is in the pattern.
+//                Too narrow for 64 keys: BARS 1–2 / 3–4 pages the grid.
+//   a lane       ▶ / ▼ (its drop-down lane) · name (tap: select + hear) · its sound · MIDI (export
+//                the lane as a MIDI clip on its own track in the Drum Buss) · VOL and PAN knobs ·
+//                green lamp (lane on / off) · the steps · dice (a new part) · ✕ (clear)
+//   steps        tap: on / off · drag along the lane: paint · pull DOWN on a lit step: note repeats
+//                (dots in its lamp), push up: fewer. A key looks the same lit or not; only its lamp lights.
+//   drop-down    VELOCITY · PITCH · OFFSET · CHANCE tabs: drag a bar up or down (or across bars).
+//                PITCH is a little note grid with KEY, scale, SNAP and FIT; + / − move it an octave.
+//   lane menu    right-click (or hold) a lane: Fill Every Step / Every 2 Steps / Every 4 Steps,
+//                Randomize, Humanize, Quantize, Clear, Export MIDI, the drop-down, Audio FX, Remove.
 //
-// Every edit is one undo step (a paint drag too). Nothing here sits over anything else: the
-// step lights are their own row and the grid cells are drawn in one Canvas per row.
+// Every edit is one undo step (a drag too). Nothing is drawn over anything else: the ruler, each
+// lane and each drop-down are their own rows; one Canvas draws a lane's keys; only the ruler
+// follows the song position.
+
+/// The sequencer's own colours (the reference screenshots): near-black lanes, grey keys, red lamps.
+enum SeqLook {
+    static let red = Color(red: 0.90, green: 0.33, blue: 0.24)
+    static let redDeep = Color(red: 0.55, green: 0.16, blue: 0.11)
+    static let lampOff = Color(white: 0.17)
+    static let well = Color(white: 0.085)
+    static let plate = Color(white: 0.12)
+    static let lightKey = (top: Color(white: 0.66), bottom: Color(white: 0.50))
+    static let darkKey = (top: Color(white: 0.44), bottom: Color(white: 0.33))
+    static let green = Color(red: 0.62, green: 0.95, blue: 0.30)
+    static let text = Color(white: 0.92)
+    static let dim = Color(white: 0.55)
+}
 
 struct SequencerStackView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let mainID: UUID
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    @State private var velocityMode = false
+    /// Lanes with their drop-down open, and the value each shows.
+    @State private var open: [UUID: DrumLaneParam] = [:]
+    /// The PITCH grid's lowest semitone, per lane.
+    @State private var pitchFloor: [UUID: Int] = [:]
+    /// BARS 1–2 / 3–4 when the grid is too narrow for every step.
+    @State private var page = 0
 
-    static let headerWidth: CGFloat = 236
-    static let rowHeight: CGFloat = 46
-    private let lightsHeight: CGFloat = 26
+    static let headerWidth: CGFloat = 248
+    static let sideWidth: CGFloat = 44
+    static let laneHeight: CGFloat = 64
+    static let dropHeight: CGFloat = 150
+    static let pitchRows = 25
+    static let pitchRowHeight: CGFloat = 9
+    private let rulerHeight: CGFloat = 30
+    private let minKey: CGFloat = 22
 
     var body: some View {
         let _ = session.structureVersion
@@ -39,22 +69,28 @@ struct SequencerStackView: View {
             VStack(spacing: 0) {
                 toolbar(main: main, settings: s, rows: rows)
                 GeometryReader { geo in
-                    let cellWidth = max(10, (geo.size.width - Self.headerWidth - 12) / CGFloat(max(s.steps, 1)))
-                    ScrollView(.vertical) {
-                        VStack(spacing: 0) {
-                            stepLights(settings: s, rows: rows, cellWidth: cellWidth)
-                            ForEach(rows) { row in
-                                rowView(row, settings: s, cellWidth: cellWidth)
+                    let gridWidth = max(60, geo.size.width - Self.headerWidth - Self.sideWidth)
+                    let paged = gridWidth / CGFloat(s.steps) < minKey && s.steps > 32
+                    let visible = paged ? 32 : s.steps
+                    let first = paged ? min(page, s.steps / 32 - 1) * 32 : 0
+                    let cell = gridWidth / CGFloat(visible)
+                    VStack(spacing: 0) {
+                        ruler(settings: s, rows: rows, first: first, visible: visible, cell: cell, paged: paged)
+                        ScrollView(.vertical) {
+                            VStack(spacing: 0) {
+                                ForEach(rows) { row in
+                                    lane(row, settings: s, first: first, visible: visible, cell: cell)
+                                }
+                                dropRow(empty: rows.isEmpty)
                             }
-                            dropRow(empty: rows.isEmpty)
                         }
-                        .padding(.trailing, 12)
+                        .stillWhileKnobsTurn()      // the lanes' VOL / PAN knobs turn; the list doesn't scroll
                     }
                 }
-                .background(Hardware.glass)
+                .background(SeqLook.well)
             }
             .background(Hardware.surround)
-            // Library drops anywhere on the sequencer: sounds and folders add rows; plug-ins go
+            // Library drops anywhere on the sequencer: sounds and folders add lanes; plug-ins go
             // to the stack's main (Audio FX on the sum).
             .onDrop(of: DragPayload.types, isTargeted: nil) { providers, _ in
                 DragPayload.load(from: providers) { payload in
@@ -67,117 +103,161 @@ struct SequencerStackView: View {
         }
     }
 
-    // MARK: Header
+    // MARK: Toolbar
 
     private func toolbar(main: Track, settings s: SequencerSettings, rows: [Track]) -> some View {
         ViewThatFits(in: .horizontal) {
             toolbarRow(main: main, settings: s, rows: rows)
-            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(main: main, settings: s, rows: rows) }
+            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(main: main, settings: s, rows: rows) }.stillWhileKnobsTurn()
         }
-        .frame(height: 44)
+        .frame(height: 52)
         .background(Hardware.surround)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
     }
 
     private func toolbarRow(main: Track, settings s: SequencerSettings, rows: [Track]) -> some View {
         let bar = Int((s.patternStartBeat / session.beatsPerBar).rounded(.down)) + 1
-        let rowForRoll = rows.first { $0.id == session.selectedChannelID } ?? rows.first
+        let kit = DrumKitLibrary.kit(s.kitID)
         return HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "square.grid.4x3.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(main.color.color)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(main.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text("STEP SEQUENCER · \(rows.count) SOUND\(rows.count == 1 ? "" : "S")").font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(main.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text("\(rows.count) LANE\(rows.count == 1 ? "" : "S")").font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            }
+            .frame(width: 70, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { session.select(mainID) }
+            // KIT
+            stepper(name: "kit") {
+                if let k = DrumKitLibrary.kit(after: s.kitID, by: -1) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
+            } next: {
+                if let k = DrumKitLibrary.kit(after: s.kitID, by: 1) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
+            } menu: {
+                Menu {
+                    ForEach(DrumKitLibrary.tabs, id: \.self) { tab in
+                        Menu(tab) {
+                            ForEach(DrumKitLibrary.genres(inTab: tab), id: \.self) { genre in
+                                Menu(genre) {
+                                    ForEach(DrumKitLibrary.kits(inTab: tab, genre: genre)) { k in
+                                        Button { session.loadDrumKit(mainID: mainID, kitID: k.id) } label: {
+                                            if k.id == s.kitID { MenuCheckedLabel(k.name) } else { Text(k.name) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } label: { dropChip("KIT", kit?.name ?? "CHOOSE A KIT", width: 150) }
+                .accessibilityLabel("Kit, \(kit?.name ?? "none")")
+            }
+            // PATTERN
+            stepper(name: "pattern") {
+                if let p = DrumKitLibrary.pattern(after: s.patternName, by: -1) { session.loadDrumPattern(mainID: mainID, name: p.name) }
+            } next: {
+                if let p = DrumKitLibrary.pattern(after: s.patternName, by: 1) { session.loadDrumPattern(mainID: mainID, name: p.name) }
+            } menu: {
+                Menu {
+                    ForEach(DrumKitLibrary.styles, id: \.self) { style in
+                        Menu(style.uppercased()) {
+                            ForEach(DrumKitLibrary.patterns(inStyle: style), id: \.name) { p in
+                                Button { session.loadDrumPattern(mainID: mainID, name: p.name) } label: {
+                                    if p.name == s.patternName { MenuCheckedLabel(p.name) } else { Text(p.name) }
+                                }
+                            }
+                        }
+                    }
+                } label: { dropChip("PATTERN", s.patternName ?? "CHOOSE A PATTERN", width: 190) }
+                .accessibilityLabel("Pattern, \(s.patternName ?? "none")")
+            }
+            // BARS
+            HStack(spacing: 2) {
+                Text("BARS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 4)
+                ForEach(SequencerSettings.barChoices, id: \.self) { b in
+                    modeKey("\(b)", on: s.bars == b) { session.setSequencerBars(mainID: mainID, b) }
+                        .accessibilityLabel("\(b) bar\(b == 1 ? "" : "s")")
                 }
             }
-            .frame(width: 170, alignment: .leading)
-            .onTapGesture { session.select(mainID) }
-            Menu {
-                ForEach(SequencerSettings.stepChoices, id: \.self) { n in
-                    Button { session.setSequencerStepCount(mainID: mainID, n) } label: {
-                        if n == s.steps { MenuCheckedLabel("\(n) steps") } else { Text("\(n) steps") }
-                    }
-                }
-            } label: { chip("STEPS", "\(s.steps)", width: 64) }
-            .accessibilityLabel("Pattern length, \(s.steps) steps")
-            Menu {
-                ForEach(SequencerRate.allCases) { r in
-                    Button { session.setSequencerRate(mainID: mainID, r) } label: {
-                        if r == s.rate { MenuCheckedLabel(r.rawValue) } else { Text(r.rawValue) }
-                    }
-                }
-            } label: { chip("RATE", s.rate.rawValue, width: 64) }
-            .accessibilityLabel("Step rate, \(s.rate.rawValue)")
-            Menu {
-                ForEach(SequencerSettings.swingChoices, id: \.self) { w in
-                    let title = "\(Int((w * 100).rounded()))%"
-                    Button { session.setSequencerSwing(mainID: mainID, w) } label: {
-                        if abs(w - s.swing) < 0.001 { MenuCheckedLabel(title) } else { Text(title) }
-                    }
-                }
-            } label: { chip("SWING", "\(Int((s.swing * 100).rounded()))%", width: 64) }
-            .accessibilityLabel("Swing")
-            // Which bar's pattern the grid edits.
+            .padding(2)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
+            // Where the pattern sits in the song.
             HStack(spacing: 2) {
-                key(icon: "chevron.left", name: "Pattern one bar earlier", lit: false, enabled: s.patternStartBeat > 0) {
+                key(icon: "chevron.left", name: "Pattern one bar earlier", enabled: s.patternStartBeat > 0) {
                     session.moveSequencerPattern(mainID: mainID, byBars: -1)
                 }
                 VStack(spacing: 0) {
-                    Text("PATTERN").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                    Text("BAR \(bar)").font(.system(size: 12, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
+                    Text("AT").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    Text("BAR \(bar)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.textPrimary)
                 }
-                .frame(width: 58)
-                key(icon: "chevron.right", name: "Pattern one bar later", lit: false) {
-                    session.moveSequencerPattern(mainID: mainID, byBars: 1)
-                }
-                key(icon: "arrow.down.to.line", name: "Pattern at the playhead's bar", lit: false) {
-                    session.moveSequencerPatternToPlayhead(mainID: mainID)
-                }
+                .frame(width: 48)
+                key(icon: "chevron.right", name: "Pattern one bar later") { session.moveSequencerPattern(mainID: mainID, byBars: 1) }
+                key(icon: "arrow.down.to.line", name: "Pattern at the playhead's bar") { session.moveSequencerPatternToPlayhead(mainID: mainID) }
             }
             .padding(2)
             .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
-            // Edit mode.
-            HStack(spacing: 2) {
-                modeKey("STEPS", on: !velocityMode) { velocityMode = false }
-                modeKey("VELOCITY", on: velocityMode) { velocityMode = true }
+            // SWING · HUMANIZE · QUANTIZE
+            HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                textKey("SWING", lit: s.swingOn, name: "Swing on or off") { session.toggleSequencerSwing(mainID: mainID) }
+                ColorKnob(value: Binding(get: { s.swing / 0.5 }, set: { v in session.setSequencerAmountLive(mainID: mainID) { $0.swing = v * 0.5 } }),
+                          color: SeqLook.red, size: 28, bipolar: false,
+                          onBegin: { session.beginGesture() }, onEnd: { session.endSequencerAmount("Swing amount") },
+                          defaultValue: 0.5, name: "Swing amount", format: { "\(Int(($0 * 100).rounded()))%" })
             }
-            .padding(2)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
+            HStack(spacing: 6) {
+                textKey("HUMANIZE", lit: false, name: "Humanize every lane") { session.humanizeSequencer(mainID: mainID) }
+                ColorKnob(value: Binding(get: { s.humanize }, set: { v in session.setSequencerAmountLive(mainID: mainID) { $0.humanize = v } }),
+                          color: SeqLook.red, size: 28, bipolar: false,
+                          onBegin: { session.beginGesture() }, onEnd: { session.endSequencerAmount("Humanize amount") },
+                          defaultValue: 0.35, name: "Humanize amount", format: { "\(Int(($0 * 100).rounded()))%" })
+            }
+            textKey("QUANTIZE", lit: false, name: "Quantize every lane to 1/16") { session.quantizeSequencer(mainID: mainID) }
+            }
             Menu {
                 ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
                     Button { session.noteVelocity = v } label: {
                         if session.noteVelocity == v { MenuCheckedLabel("New steps: \(MIDIValueDisplay.current.text(v))") } else { Text("New steps: \(MIDIValueDisplay.current.text(v))") }
                     }
                 }
-            } label: { chip("VEL", MIDIValueDisplay.current.text(session.noteVelocity), width: 56) }
+            } label: { dropChip("VEL", MIDIValueDisplay.current.text(session.noteVelocity), width: 52) }
             .accessibilityLabel("Velocity of new steps")
-            Spacer(minLength: 8)
-            if let row = rowForRoll {
-                textKey("PIANO ROLL", name: "Open \(row.name) in the piano roll") { session.openSequencerRowInPianoRoll(row.id) }
-            }
-            textKey("CLEAR", name: "Clear every row's steps") { session.clearSequencerPattern(mainID: mainID) }
+            Spacer(minLength: 4)
+            textKey("CLEAR", lit: false, name: "Clear every lane's steps") { session.clearSequencerPattern(mainID: mainID) }
         }
         .padding(.horizontal, 10)
-        .frame(height: 44)
+        .frame(height: 52)
     }
 
-    private func chip(_ title: String, _ value: String, width: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-            Text(value).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
+    private func stepper<M: View>(name: String, previous: @escaping () -> Void, next: @escaping () -> Void, @ViewBuilder menu: () -> M) -> some View {
+        HStack(spacing: 2) {
+            key(icon: "chevron.left", name: "Previous \(name)", action: previous)
+            menu()
+            key(icon: "chevron.right", name: "Next \(name)", action: next)
         }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Hardware.shade(0.35)))
+    }
+
+    private func dropChip(_ title: String, _ value: String, width: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+        }
+        .padding(.horizontal, 7)
         .frame(width: width, height: 34)
         .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
         .contentShape(Rectangle())
     }
 
-    private func key(icon: String, name: String, lit: Bool, enabled: Bool = true, action: @escaping () -> Void) -> some View {
+    private func key(icon: String, name: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: icon).font(.system(size: 12, weight: .semibold))
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(enabled ? Hardware.textPrimary : Hardware.textDisabled)
-                .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Hardware.accent : Hardware.wash(0.06)))
+                .frame(width: 26, height: 34)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.wash(0.06)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -187,217 +267,629 @@ struct SequencerStackView: View {
 
     private func modeKey(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(on ? Hardware.accentInk : Hardware.textPrimary)
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 5).fill(on ? Hardware.accent : Hardware.wash(0.06)))
+            Text(title).font(.system(size: 11, weight: .bold))
+                .foregroundStyle(on ? .white : Hardware.textPrimary)
+                .frame(width: 26, height: 30)
+                .background(RoundedRectangle(cornerRadius: 5).fill(on ? SeqLook.red : Hardware.wash(0.06)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    private func textKey(_ title: String, name: String, action: @escaping () -> Void) -> some View {
+    private func textKey(_ title: String, lit: Bool, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                .padding(.horizontal, 12).frame(height: 32)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.control))
+            Text(title).font(.system(size: 10, weight: .bold)).kerning(0.4)
+                .foregroundStyle(lit ? .white : Hardware.textPrimary)
+                .padding(.horizontal, 10).frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 6).fill(lit ? SeqLook.red : Hardware.control))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
+        .accessibilityValue(lit ? "On" : "Off")
     }
 
-    // MARK: Step lights
+    // MARK: Ruler
 
-    /// The step numbers; while the song is inside the pattern, the step it is on lights. Only
-    /// this strip follows the song position (the rows don't redraw per frame).
-    private func stepLights(settings s: SequencerSettings, rows: [Track], cellWidth: CGFloat) -> some View {
+    /// Bar.beat numbers over the keys and a red line to where the song is in the pattern. Only
+    /// this strip follows the song position.
+    private func ruler(settings s: SequencerSettings, rows: [Track], first: Int, visible: Int, cell: CGFloat, paged: Bool) -> some View {
         let reference = rows.lazy.compactMap { SequencerSteps.patternRegion(in: $0.regions, at: s.patternStartBeat) }.first
         return HStack(spacing: 0) {
-            Text("STEP").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                .padding(.leading, 14)
-                .frame(width: Self.headerWidth, alignment: .leading)
-            TransportReader(clock.position) { t in
-                let current = reference.flatMap { SequencerSteps.currentStep(songBeat: t.positionBeats, settings: s, region: $0) }
-                Canvas { ctx, size in
-                    let h = size.height
-                    for i in 0..<s.steps {
-                        let rect = CGRect(x: CGFloat(i) * cellWidth + 1, y: 4, width: max(1, cellWidth - 2), height: h - 8)
-                        let lit = i == current
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 3),
-                                 with: .color(lit ? Hardware.accent : (i / s.rate.groupSize) % 2 == 0 ? Hardware.panelLight : Hardware.panel))
-                        let showNumber = cellWidth >= 16 || i % s.rate.groupSize == 0
-                        if showNumber {
-                            ctx.draw(Text("\(i + 1)").font(.system(size: 9, weight: .semibold, design: .monospaced))
-                                        .foregroundColor(lit ? Hardware.accentInk : Hardware.textSecondary),
-                                     at: CGPoint(x: rect.midX, y: rect.midY))
+            HStack(spacing: 4) {
+                if paged {
+                    ForEach(0..<(s.steps / 32), id: \.self) { k in
+                        Button { page = k } label: {
+                            Text("BARS \(k * 2 + 1)–\(k * 2 + 2)").font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(page == k ? .white : SeqLook.dim)
+                                .padding(.horizontal, 8).frame(height: 22)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(page == k ? SeqLook.red : SeqLook.plate))
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                    }
+                } else {
+                    Text("\(s.bars) BAR\(s.bars == 1 ? "" : "S") · 16 STEPS A BAR").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim)
+                }
+            }
+            .padding(.leading, 12)
+            .frame(width: Self.headerWidth, alignment: .leading)
+            TransportReader(clock.position) { t in
+                let at = reference.flatMap { SequencerSteps.position(songBeat: t.positionBeats, settings: s, region: $0) }
+                Canvas { ctx, size in
+                    for i in first..<(first + visible) where i % 4 == 0 {
+                        let x = CGFloat(i - first) * cell + 3
+                        let barN = i / 16 + 1, beat = (i % 16) / 4 + 1
+                        let label = beat == 1 ? "\(barN)" : "\(barN).\(beat)"
+                        ctx.draw(Text(label).font(.system(size: beat == 1 ? 13 : 11, weight: beat == 1 ? .bold : .medium))
+                                    .foregroundColor(beat == 1 ? SeqLook.text : SeqLook.dim),
+                                 at: CGPoint(x: x, y: 11), anchor: .leading)
+                    }
+                    let track = CGRect(x: 0, y: size.height - 4, width: size.width, height: 3)
+                    ctx.fill(Path(track), with: .color(SeqLook.plate))
+                    if let at, at >= Double(first), at < Double(first + visible) {
+                        let w = CGFloat(at - Double(first)) * cell
+                        ctx.fill(Path(CGRect(x: 0, y: size.height - 4, width: w, height: 3)), with: .color(SeqLook.red))
                     }
                 }
             }
-            .frame(width: cellWidth * CGFloat(s.steps), height: lightsHeight)
+            .frame(width: cell * CGFloat(visible), height: rulerHeight)
             Spacer(minLength: 0)
         }
-        .frame(height: lightsHeight)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .frame(height: rulerHeight)
+        .background(SeqLook.well)
         .accessibilityHidden(true)
     }
 
-    // MARK: Rows
+    // MARK: A lane
 
-    private func rowView(_ row: Track, settings s: SequencerSettings, cellWidth: CGFloat) -> some View {
-        let region = SequencerSteps.patternRegion(in: row.regions, at: s.patternStartBeat)
-        let cells = SequencerSteps.cells(pitch: row.stepRowPitch, settings: s, region: region)
+    @ViewBuilder
+    private func lane(_ row: Track, settings s: SequencerSettings, first: Int, visible: Int, cell: CGFloat) -> some View {
+        let laneSteps = session.drumLane(row, settings: s)
         let selected = session.selectedChannelID == row.id
-        return HStack(spacing: 0) {
-            rowHeader(row, selected: selected)
-                .frame(width: Self.headerWidth, height: Self.rowHeight)
-            SequencerRowGrid(cells: cells, color: row.color.color, cellWidth: cellWidth, height: Self.rowHeight,
-                             groupSize: s.rate.groupSize, velocityMode: velocityMode, newVelocity: session.noteVelocity,
-                             onPaint: { steps, on in
-                                 session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: steps, on: on, velocity: session.noteVelocity, live: true)
-                             },
-                             onVelocity: { step, v in
-                                 session.setSequencerVelocity(mainID: mainID, rowID: row.id, step: step, velocity: v, live: true)
-                             },
-                             onAudition: { session.auditionSequencerRow(row.id) },
-                             onEnd: { label in session.commitSequencerGesture(label) })
-                .frame(width: cellWidth * CGFloat(s.steps), height: Self.rowHeight)
+        let param = open[row.id]
+        HStack(spacing: 0) {
+            laneHeader(row, lane: laneSteps, selected: selected, open: param != nil)
+                .frame(width: Self.headerWidth, height: Self.laneHeight)
+            SequencerLaneKeys(steps: Array(laneSteps.steps[first..<(first + visible)]), first: first, cell: cell, height: Self.laneHeight,
+                              onPaint: { steps, on in
+                                  session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: steps, on: on, velocity: session.noteVelocity, live: true)
+                              },
+                              onRepeats: { step, n in session.setSequencerRepeats(mainID: mainID, rowID: row.id, step: step, repeats: n, live: true) },
+                              onAudition: { session.auditionSequencerRow(row.id) },
+                              onEnd: { label in session.commitSequencerGesture(label) })
+                .frame(width: cell * CGFloat(visible), height: Self.laneHeight)
                 .accessibilityElement()
                 .accessibilityLabel("\(row.name) steps")
-                .accessibilityValue(cells.enumerated().filter { $0.element.isOn }.map { "\($0.offset + 1)" }.joined(separator: ", "))
+                .accessibilityValue(laneSteps.steps.prefix(s.steps).enumerated().filter { $0.element.on }.map { "\($0.offset + 1)" }.joined(separator: ", "))
+            laneSide(row)
+                .frame(width: Self.sideWidth, height: Self.laneHeight)
             Spacer(minLength: 0)
         }
-        .frame(height: Self.rowHeight)
-        .background(selected ? Hardware.selection : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .frame(height: Self.laneHeight)
+        .background(selected ? SeqLook.red.opacity(0.06) : Color.clear)
+        .dawContextMenu { laneMenu(row) }
+        if let param {
+            dropDown(row, lane: laneSteps, param: param, settings: s, first: first, visible: visible, cell: cell)
+        }
     }
 
-    private func rowHeader(_ row: Track, selected: Bool) -> some View {
+    private func laneHeader(_ row: Track, lane: DrumLane, selected: Bool, open isOpen: Bool) -> some View {
         HStack(spacing: 6) {
-            Rectangle().fill(row.color.color).frame(width: 5)
+            Button {
+                if isOpen { open[row.id] = nil } else { open[row.id] = .velocity }
+            } label: {
+                Image(systemName: isOpen ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(isOpen ? SeqLook.red : SeqLook.text)
+                    .frame(width: 26, height: Self.laneHeight - 12)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(SeqLook.plate))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isOpen ? "Close \(row.name)'s drop-down lane" : "Open \(row.name)'s drop-down lane")
             Button {
                 session.select(row.id)
                 session.auditionSequencerRow(row.id)
             } label: {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text(row.rack.loadedCount > 0 ? "\(row.rack.loadedCount) AUDIO FX" : "TAP TO HEAR")
-                        .font(.system(size: 9, weight: .medium)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name).font(.system(size: 13, weight: .bold)).foregroundStyle(selected ? SeqLook.red : SeqLook.text).lineLimit(1)
+                    Text(lane.sound ?? "TAP TO HEAR").font(.system(size: 8, weight: .medium)).foregroundStyle(SeqLook.dim).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(row.name), select and hear")
-            Menu {
-                Button("Up a Semitone") { session.setSequencerRowPitch(rowID: row.id, row.stepRowPitch + 1) }
-                Button("Down a Semitone") { session.setSequencerRowPitch(rowID: row.id, row.stepRowPitch - 1) }
-                Button("Up an Octave") { session.setSequencerRowPitch(rowID: row.id, row.stepRowPitch + 12) }
-                Button("Down an Octave") { session.setSequencerRowPitch(rowID: row.id, row.stepRowPitch - 12) }
-                Button("Back to \(SequencerSteps.noteName(SequencerSteps.defaultPitch)) (the sound's own pitch)") {
-                    session.setSequencerRowPitch(rowID: row.id, SequencerSteps.defaultPitch)
+            Button { session.exportSequencerLane(mainID: mainID, rowID: row.id) } label: {
+                VStack(spacing: 1) {
+                    Image(systemName: "arrow.up.right.square").font(.system(size: 11, weight: .semibold))
+                    Text("MIDI").font(.system(size: 7, weight: .heavy))
                 }
-            } label: {
-                Text(SequencerSteps.noteName(row.stepRowPitch)).font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 36, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
-                    .contentShape(Rectangle())
+                .foregroundStyle(SeqLook.text)
+                .frame(width: 30, height: 34)
+                .background(RoundedRectangle(cornerRadius: 5).fill(SeqLook.plate))
+                .contentShape(Rectangle())
             }
-            .accessibilityLabel("Row note, \(SequencerSteps.noteName(row.stepRowPitch))")
-            switchKey("M", on: row.mute, tint: Hardware.capBlue, name: "Mute \(row.name)") { session.setMute(row.id, !row.mute) }
-            switchKey("S", on: row.solo, tint: Hardware.capAmber, name: "Solo \(row.name)") { session.setSolo(row.id, !row.solo) }
-            Menu {
-                Button { session.clearSequencerRow(mainID: mainID, rowID: row.id) } label: { Label("Clear Row", systemImage: "eraser") }
-                Button { session.openSequencerRowInPianoRoll(row.id) } label: { Label("Open in Piano Roll", systemImage: "pianokeys") }
-                Button { session.openRack(row.id) } label: { Label("Audio FX…", systemImage: "slider.horizontal.3") }
-                Divider()
-                Button(role: .destructive) { session.removeSequencerRow(row.id) } label: { Label("Remove Row", systemImage: "trash") }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 26, height: 26)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("\(row.name) row options")
+            .buttonStyle(.plain)
+            .accessibilityLabel("Export \(row.name) as a MIDI clip to the Drum Buss")
+            SequencerLaneControls(live: session.live(row.id), rowID: row.id)
         }
-        .padding(.trailing, 6)
-        .background(Hardware.panel)
+        .padding(.horizontal, 6)
+        .frame(maxHeight: .infinity)
+        .background(
+            RoundedRectangle(cornerRadius: 7).fill(SeqLook.plate)
+                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? SeqLook.red : Color.clear, lineWidth: 1.5))
+                .padding(.vertical, 3).padding(.horizontal, 4)
+        )
     }
 
-    private func switchKey(_ title: String, on: Bool, tint: Color, name: String, action: @escaping () -> Void) -> some View {
+    /// Dice (a new part for the lane) and ✕ (clear it), stacked at the lane's end.
+    private func laneSide(_ row: Track) -> some View {
+        VStack(spacing: 4) {
+            sideKey("die.face.5", name: "New random part for \(row.name)") { session.randomizeSequencerLane(mainID: mainID, rowID: row.id) }
+            sideKey("xmark", name: "Clear \(row.name)") { session.clearSequencerRow(mainID: mainID, rowID: row.id) }
+        }
+    }
+
+    private func sideKey(_ icon: String, name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 11, weight: .bold))
-                .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 4).fill(on ? tint : Hardware.control))
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(SeqLook.text)
+                .frame(width: 34, height: 26)
+                .background(RoundedRectangle(cornerRadius: 5).fill(SeqLook.plate))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
-        .accessibilityValue(on ? "On" : "Off")
+    }
+
+    @ViewBuilder
+    private func laneMenu(_ row: Track) -> some View {
+        Group {
+        Button { session.fillSequencerLane(mainID: mainID, rowID: row.id, every: 1) } label: { Label("Fill Every Step", systemImage: "square.grid.4x3.fill") }
+        Button { session.fillSequencerLane(mainID: mainID, rowID: row.id, every: 2) } label: { Label("Fill Every 2 Steps", systemImage: "square.grid.3x3") }
+        Button { session.fillSequencerLane(mainID: mainID, rowID: row.id, every: 4) } label: { Label("Fill Every 4 Steps", systemImage: "square.grid.2x2") }
+        Divider()
+        Button { session.randomizeSequencerLane(mainID: mainID, rowID: row.id) } label: { Label("Randomize Lane", systemImage: "die.face.5") }
+        Button { session.humanizeSequencer(mainID: mainID, rowID: row.id) } label: { Label("Humanize Lane", systemImage: "waveform.path") }
+        Button { session.quantizeSequencer(mainID: mainID, rowID: row.id) } label: { Label("Quantize Lane", systemImage: "metronome") }
+        Button { session.clearSequencerRow(mainID: mainID, rowID: row.id) } label: { Label("Clear Lane", systemImage: "eraser") }
+        }
+        Group {
+        Divider()
+        Button { session.exportSequencerLane(mainID: mainID, rowID: row.id) } label: { Label("Export MIDI to \(Session.drumBussName)", systemImage: "arrow.up.right.square") }
+        Button { open[row.id] = open[row.id] == nil ? .velocity : nil } label: {
+            Label(open[row.id] == nil ? "Show Drop-Down Lane" : "Hide Drop-Down Lane", systemImage: "chart.bar.fill")
+        }
+        Button { session.openRack(row.id) } label: { Label("Audio FX…", systemImage: "slider.horizontal.3") }
+        Divider()
+        Button(role: .destructive) { session.removeSequencerRow(row.id) } label: { Label("Remove Lane", systemImage: "trash") }
+        }
+    }
+
+    // MARK: Drop-down lane
+
+    @ViewBuilder
+    private func dropDown(_ row: Track, lane: DrumLane, param: DrumLaneParam, settings s: SequencerSettings, first: Int, visible: Int, cell: CGFloat) -> some View {
+        let isPitch = param == .pitch
+        let height = isPitch ? CGFloat(Self.pitchRows) * Self.pitchRowHeight + 8 : Self.dropHeight
+        let floor = pitchFloor[row.id] ?? -12
+        HStack(spacing: 0) {
+            dropPanel(row, param: param, settings: s, floor: floor, height: height)
+                .frame(width: Self.headerWidth, height: height)
+            SequencerValueLane(steps: Array(lane.steps[first..<(first + visible)]), first: first, cell: cell, height: height, param: param,
+                               pitchFloor: floor, pitchRows: Self.pitchRows, keyRoot: s.keyRoot, degrees: Session.scaleDegrees(s.scaleID),
+                               onSet: { steps, level in
+                                   session.setSequencerValue(mainID: mainID, rowID: row.id, steps: steps, param: param, level: level, live: true)
+                               },
+                               onEnd: { session.commitSequencerGesture("Step \(param.rawValue)") })
+                .frame(width: cell * CGFloat(visible), height: height)
+                .accessibilityElement()
+                .accessibilityLabel("\(row.name) \(param.rawValue)")
+            scale(param: param, floor: floor, height: height)
+                .frame(width: Self.sideWidth, height: height)
+            Spacer(minLength: 0)
+        }
+        .frame(height: height)
+        .background(SeqLook.well)
+    }
+
+    private func dropPanel(_ row: Track, param: DrumLaneParam, settings s: SequencerSettings, floor: Int, height: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 3) {
+                ForEach(DrumLaneParam.allCases) { p in
+                    Button { open[row.id] = p } label: {
+                        Text(p.title).font(.system(size: 9, weight: .bold)).kerning(0.3)
+                            .foregroundStyle(p == param ? .white : SeqLook.text)
+                            .frame(maxWidth: .infinity).frame(height: 26)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(p == param ? SeqLook.red : SeqLook.plate))
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(p == param ? [.isButton, .isSelected] : .isButton)
+                }
+            }
+            if param == .pitch {
+                HStack(spacing: 4) {
+                    Menu {
+                        ForEach(0..<12, id: \.self) { k in
+                            Button { session.setSequencerKey(mainID: mainID, root: k) } label: {
+                                if k == s.keyRoot { MenuCheckedLabel(SequencerSteps.keyNames[k]) } else { Text(SequencerSteps.keyNames[k]) }
+                            }
+                        }
+                    } label: { smallChip("KEY \(SequencerSteps.keyNames[s.keyRoot])", lit: false, width: 50) }
+                    Menu {
+                        ForEach(MusicScale.all) { sc in
+                            Button { session.setSequencerKey(mainID: mainID, scaleID: sc.id) } label: {
+                                if sc.id == s.scaleID { MenuCheckedLabel(sc.name) } else { Text(sc.name) }
+                            }
+                        }
+                    } label: { smallChip(MusicScale.all.first { $0.id == s.scaleID }?.name ?? "Chromatic", lit: false, width: 72) }
+                    Button { session.setSequencerKey(mainID: mainID, snap: !s.snap) } label: { smallChip("SNAP", lit: s.snap, width: 40) }
+                        .buttonStyle(.plain).accessibilityValue(s.snap ? "On" : "Off")
+                    Button { session.fitSequencerLane(mainID: mainID, rowID: row.id) } label: { smallChip("FIT", lit: false, width: 34) }
+                        .buttonStyle(.plain).accessibilityLabel("Fit the lane's pitches to the key")
+                }
+                HStack(spacing: 6) {
+                    roundKey("plus", name: "Pitch grid up an octave", enabled: floor < DrumStep.pitchRange.upperBound - Self.pitchRows + 1) {
+                        pitchFloor[row.id] = min(DrumStep.pitchRange.upperBound - Self.pitchRows + 1, floor + 12)
+                    }
+                    roundKey("minus", name: "Pitch grid down an octave", enabled: floor > DrumStep.pitchRange.lowerBound) {
+                        pitchFloor[row.id] = max(DrumStep.pitchRange.lowerBound, floor - 12)
+                    }
+                    Text("DRAG A NOTE UP OR DOWN").font(.system(size: 8, weight: .semibold)).foregroundStyle(SeqLook.dim)
+                    Spacer(minLength: 0)
+                    diceKey(row, param: param)
+                }
+            } else {
+                HStack {
+                    Text("DRAG A BAR UP OR DOWN").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim)
+                    Spacer(minLength: 0)
+                    diceKey(row, param: param)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color.black.opacity(0.55)).padding(.vertical, 3).padding(.horizontal, 4))
+    }
+
+    private func smallChip(_ title: String, lit: Bool, width: CGFloat) -> some View {
+        Text(title).font(.system(size: 9, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundStyle(lit ? .white : SeqLook.text)
+            .frame(width: width, height: 26)
+            .background(RoundedRectangle(cornerRadius: 5).fill(lit ? SeqLook.red : SeqLook.plate))
+            .contentShape(Rectangle())
+    }
+
+    private func roundKey(_ icon: String, name: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 11, weight: .bold))
+                .foregroundStyle(enabled ? SeqLook.text : SeqLook.dim.opacity(0.5))
+                .frame(width: 26, height: 26)
+                .background(Circle().strokeBorder(enabled ? SeqLook.text.opacity(0.7) : SeqLook.dim.opacity(0.4), lineWidth: 1.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityLabel(name)
+    }
+
+    private func diceKey(_ row: Track, param: DrumLaneParam) -> some View {
+        Button { session.randomizeSequencerValues(mainID: mainID, rowID: row.id, param: param) } label: {
+            Image(systemName: "die.face.5").font(.system(size: 13, weight: .semibold)).foregroundStyle(SeqLook.text)
+                .frame(width: 32, height: 28)
+                .background(RoundedRectangle(cornerRadius: 5).fill(SeqLook.plate))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Random \(param.rawValue) for \(row.name)")
+    }
+
+    /// The drop-down's scale at its right: 127 / 64 / 0, ±, 100 % … or the PITCH grid's notes.
+    private func scale(param: DrumLaneParam, floor: Int, height: CGFloat) -> some View {
+        Canvas { ctx, size in
+            let g = ctx
+            func label(_ text: String, _ y: CGFloat, highlight: Bool = false) {
+                g.draw(Text(text).font(.system(size: 8, weight: highlight ? .bold : .medium, design: .monospaced))
+                            .foregroundColor(highlight ? SeqLook.red : SeqLook.dim),
+                         at: CGPoint(x: 4, y: y), anchor: .leading)
+            }
+            let top: CGFloat = 8, bottom = size.height - 8
+            switch param {
+            case .velocity:
+                label("127", top); label("64", (top + bottom) / 2); label("0", bottom)
+            case .offset:
+                label("LATE", top); label("0", (top + bottom) / 2); label("EARLY", bottom)
+            case .chance:
+                label("100%", top); label("50%", (top + bottom) / 2); label("0%", bottom)
+            case .pitch:
+                let rowH = Self.pitchRowHeight
+                for k in 0..<Self.pitchRows {
+                    let semis = floor + k
+                    let y = size.height - 4 - (CGFloat(k) + 0.5) * rowH
+                    let note = SequencerSteps.defaultPitch + semis
+                    if note % 12 == 0 || semis == 0 {
+                        label(SequencerSteps.noteName(note) + (semis == 0 ? "" : " \(semis > 0 ? "+" : "")\(semis)"), y, highlight: semis == 0)
+                    }
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// The last row: where more sounds go.
     private func dropRow(empty: Bool) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "plus.square.dashed").font(.system(size: 16, weight: .medium))
-            Text(empty ? "DROP SOUNDS FROM THE LIBRARY HERE TO ADD ROWS" : "DROP MORE SOUNDS OR A FOLDER HERE TO ADD ROWS")
+            Text(empty ? "PICK A KIT ABOVE, OR DROP SOUNDS FROM THE LIBRARY HERE TO ADD LANES" : "DROP MORE SOUNDS OR A FOLDER HERE TO ADD LANES")
                 .font(.system(size: 11, weight: .semibold)).kerning(1)
         }
-        .foregroundStyle(Hardware.textSecondary)
+        .foregroundStyle(SeqLook.dim)
         .frame(maxWidth: .infinity)
         .frame(height: 44)
-        .background(RoundedRectangle(cornerRadius: 8).strokeBorder(Hardware.textSecondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
+        .background(RoundedRectangle(cornerRadius: 8).strokeBorder(SeqLook.dim.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [5, 4])))
         .padding(.horizontal, 10).padding(.vertical, 10)
     }
 }
 
-// MARK: - One row's steps
+// MARK: - A lane's VOL / PAN knobs and lamp
 
-/// A row's cells, drawn in one Canvas, with one drag for every edit: STEPS mode lights or
-/// clears the touched steps (the first decides which, like Logic's paint), VELOCITY mode sets
-/// the lit steps' velocity from the finger's height.
-struct SequencerRowGrid: View {
-    let cells: [SequencerCell]
-    let color: Color
-    let cellWidth: CGFloat
+/// Watches only the lane's channel box, so turning a knob redraws just this.
+struct SequencerLaneControls: View {
+    @ObservedObject var live: ChannelLive
+    let rowID: UUID
+    @EnvironmentObject var session: Session
+
+    /// The VOL knob's position for a level: 0.71 = 0 dB, the top = +6 dB, the bottom = silent.
+    static func knob(fromDecibels db: Double) -> Double { db <= -119 ? 0 : min(1, sqrt(pow(10, db / 20) / 2)) }
+    static func decibels(fromKnob v: Double) -> Double { v <= 0.001 ? -120 : max(-120, 20 * log10(2 * v * v)) }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ColorKnob(value: Binding(get: { Self.knob(fromDecibels: live.faderDecibels) },
+                                     set: { session.setFader(rowID, decibels: Self.decibels(fromKnob: $0)) }),
+                      color: Color(white: 0.75), size: 30, bipolar: false,
+                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") },
+                      defaultValue: Self.knob(fromDecibels: 0), name: "\(live.name) volume",
+                      format: { v in PanReadout.decibels(Self.decibels(fromKnob: v)) })
+            ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(rowID, $0 * 2 - 1) }),
+                      color: Color(white: 0.75), size: 30, bipolar: true,
+                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                      defaultValue: 0.5, name: "\(live.name) pan",
+                      format: { v in PanReadout.signed(v * 2 - 1) })
+            Button { session.toggleSequencerLane(rowID) } label: {
+                Circle().fill(live.mute ? SeqLook.lampOff : SeqLook.green)
+                    .overlay(Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 1))
+                    .frame(width: 13, height: 13)
+                    .frame(width: 24, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(live.name) on")
+            .accessibilityValue(live.mute ? "Off" : "On")
+        }
+    }
+}
+
+// MARK: - A lane's step keys
+
+/// The keys of a lane, in one Canvas, with one drag for every edit. Tap: on / off. Drag along
+/// the lane: paint (the first key decides on or off). Pull down on a lit key: note repeats,
+/// push up: fewer.
+struct SequencerLaneKeys: View {
+    let steps: [DrumStep]
+    /// The first step shown (BARS 3–4 starts at 32).
+    let first: Int
+    let cell: CGFloat
     let height: CGFloat
-    let groupSize: Int
-    let velocityMode: Bool
-    let newVelocity: Int
     let onPaint: ([Int], Bool) -> Void
-    let onVelocity: (Int, Int) -> Void
+    let onRepeats: (Int, Int) -> Void
     let onAudition: () -> Void
     let onEnd: (String) -> Void
 
-    @State private var paint: Bool? = nil
+    private enum Mode { case undecided, paint(Bool), repeats(start: Int, step: Int) }
+    @State private var mode: Mode? = nil
+    @State private var startIndex = 0
     @State private var touched: Set<Int> = []
 
     var body: some View {
         Canvas { ctx, size in
-            for (i, cell) in cells.enumerated() {
-                let rect = CGRect(x: CGFloat(i) * cellWidth + 1, y: 4, width: max(1, cellWidth - 2), height: size.height - 8)
-                let shade = (i / max(groupSize, 1)) % 2 == 0 ? Hardware.panelLight : Hardware.panel
-                switch cell {
-                case .outside:
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(Hardware.rail.opacity(0.6)))
-                case .off:
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(shade))
-                case .on(let v):
-                    let level = CGFloat(min(127, max(1, v))) / 127
-                    if velocityMode {
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(shade))
-                        let bar = CGRect(x: rect.minX, y: rect.maxY - rect.height * level, width: rect.width, height: rect.height * level)
-                        ctx.fill(Path(roundedRect: bar, cornerRadius: 3), with: .color(color))
-                        if cellWidth >= 22 {
-                            ctx.draw(Text("\(v)").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Hardware.textPrimary),
-                                     at: CGPoint(x: rect.midX, y: rect.minY + 7))
-                        }
-                    } else {
-                        ctx.fill(Path(roundedRect: rect, cornerRadius: 3), with: .color(color.opacity(0.35 + 0.65 * level)))
+            for (k, st) in steps.enumerated() {
+                let i = first + k
+                SequencerLaneKeys.drawKey(ctx, rect: CGRect(x: CGFloat(k) * cell + 2, y: 5, width: max(2, cell - 4), height: size.height - 10),
+                                          step: st, lightGroup: (i / 4) % 2 == 0)
+                if i % 16 == 0 && k > 0 {
+                    ctx.fill(Path(CGRect(x: CGFloat(k) * cell - 0.5, y: 0, width: 1, height: size.height)), with: .color(Color.white.opacity(0.25)))
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { g in changed(g) }
+                .onEnded { g in ended(g) }
+        )
+    }
+
+    /// One key: a tall grey key (light or dark by beat), its lamp at the top. Lit, the lamp is red
+    /// (dim for a step that only sometimes plays), the key takes a faint red cast; repeats show as
+    /// dots in the lamp, a pitch as +n under it. Nothing else changes.
+    static func drawKey(_ ctx: GraphicsContext, rect: CGRect, step st: DrumStep, lightGroup: Bool) {
+        let shade = lightGroup ? SeqLook.lightKey : SeqLook.darkKey
+        let body = Path(roundedRect: rect, cornerRadius: 4)
+        ctx.fill(body, with: .linearGradient(Gradient(colors: [shade.top, shade.bottom]),
+                                             startPoint: CGPoint(x: rect.midX, y: rect.minY), endPoint: CGPoint(x: rect.midX, y: rect.maxY)))
+        if st.on { ctx.fill(body, with: .color(SeqLook.red.opacity(0.16))) }
+        ctx.stroke(body, with: .color(Color.black.opacity(0.35)), lineWidth: 1)
+        let lampW = min(rect.width - 6, 24), lampH: CGFloat = 7
+        let lamp = CGRect(x: rect.midX - lampW / 2, y: rect.minY + 7, width: lampW, height: lampH)
+        if st.on {
+            ctx.fill(Path(roundedRect: lamp.insetBy(dx: -2, dy: -2), cornerRadius: 4), with: .color(SeqLook.red.opacity(0.25 * st.chance)))
+            ctx.fill(Path(roundedRect: lamp, cornerRadius: 3), with: .color(SeqLook.red.opacity(0.45 + 0.55 * st.chance)))
+        } else {
+            ctx.fill(Path(roundedRect: lamp, cornerRadius: 3), with: .color(SeqLook.lampOff))
+        }
+        ctx.stroke(Path(roundedRect: lamp, cornerRadius: 3), with: .color(Color.black.opacity(0.5)), lineWidth: 0.75)
+        if st.on && st.repeats > 1 {
+            let n = st.repeats
+            let gap = lampW / CGFloat(n + 1)
+            for d in 0..<n {
+                let c = CGPoint(x: lamp.minX + gap * CGFloat(d + 1), y: lamp.midY)
+                ctx.fill(Path(ellipseIn: CGRect(x: c.x - 1.3, y: c.y - 1.3, width: 2.6, height: 2.6)), with: .color(Color.black.opacity(0.75)))
+            }
+        }
+        if st.on && st.pitch != 0 && rect.width >= 14 {
+            ctx.draw(Text(st.pitch > 0 ? "+\(st.pitch)" : "\(st.pitch)").font(.system(size: 9, weight: .bold)).foregroundColor(Color.black.opacity(0.8)),
+                     at: CGPoint(x: rect.midX, y: lamp.maxY + 12))
+        }
+    }
+
+    private func index(_ x: CGFloat) -> Int? {
+        let k = Int(x / max(cell, 1))
+        return steps.indices.contains(k) ? k : nil
+    }
+
+    private func changed(_ g: DragGesture.Value) {
+        if mode == nil {
+            guard let k = index(g.startLocation.x) else { return }
+            startIndex = k
+            mode = .undecided
+        }
+        let dx = g.translation.width, dy = g.translation.height
+        if case .undecided? = mode {
+            guard abs(dx) > 5 || abs(dy) > 5 else { return }
+            let st = steps[startIndex]
+            if st.on && abs(dy) > abs(dx) {
+                mode = .repeats(start: st.repeats, step: first + startIndex)
+            } else {
+                let on = !st.on
+                mode = .paint(on)
+                if on { onAudition() }
+                touched.insert(startIndex)
+                onPaint([first + startIndex], on)
+            }
+        }
+        switch mode {
+        case .paint(let on)?:
+            guard let k = index(g.location.x) else { return }
+            let lo = min(k, touched.min() ?? k), hi = max(k, touched.max() ?? k)
+            let new = (lo...hi).filter { !touched.contains($0) }
+            guard !new.isEmpty else { return }
+            touched.formUnion(new)
+            onPaint(new.map { first + $0 }, on)
+        case .repeats(let start, let step)?:
+            let n = SequencerSteps.repeats(startingAt: start, pull: dy)
+            if !touched.contains(n) || touched.count != 1 { touched = [n]; onRepeats(step, n) }
+        default:
+            break
+        }
+    }
+
+    private func ended(_ g: DragGesture.Value) {
+        defer { mode = nil; touched = [] }
+        switch mode {
+        case .undecided?:
+            // A tap: the key flips.
+            let on = !steps[startIndex].on
+            if on { onAudition() }
+            onPaint([first + startIndex], on)
+            onEnd(on ? "Add step" : "Clear step")
+        case .paint(let on)?:
+            onEnd(on ? (touched.count > 1 ? "Paint steps" : "Add step") : (touched.count > 1 ? "Erase steps" : "Clear step"))
+        case .repeats?:
+            onEnd("Note repeat")
+        case nil:
+            break
+        }
+    }
+}
+
+// MARK: - A drop-down lane's values
+
+/// VELOCITY / OFFSET / CHANCE as bars (one per lit step; repeats split it), PITCH as notes on a
+/// little grid. Drag up or down on a bar, or across several, to set them from the finger's height.
+struct SequencerValueLane: View {
+    let steps: [DrumStep]
+    let first: Int
+    let cell: CGFloat
+    let height: CGFloat
+    let param: DrumLaneParam
+    let pitchFloor: Int
+    let pitchRows: Int
+    let keyRoot: Int
+    let degrees: [Int]
+    let onSet: ([Int], Double) -> Void
+    let onEnd: () -> Void
+
+    @State private var last: Int? = nil
+
+    private var top: CGFloat { param == .pitch ? 4 : 10 }
+    private var bottom: CGFloat { param == .pitch ? height - 4 : height - 10 }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let span = bottom - top
+            // Beat lines and the bar line.
+            for k in 0...steps.count where (first + k) % 4 == 0 {
+                let x = CGFloat(k) * cell
+                ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
+                         with: .color(Color.white.opacity((first + k) % 16 == 0 ? 0.22 : 0.07)))
+            }
+            if param == .pitch {
+                let rowH = span / CGFloat(pitchRows)
+                for r in 0..<pitchRows {
+                    let semis = pitchFloor + r
+                    let pc = ((SequencerSteps.defaultPitch + semis - keyRoot) % 12 + 12) % 12
+                    let inKey = degrees.count >= 12 || degrees.contains(pc)
+                    let y = bottom - CGFloat(r + 1) * rowH
+                    ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: rowH)),
+                             with: .color(semis == 0 ? SeqLook.red.opacity(0.10) : (inKey ? Color.white.opacity(0.05) : Color.black.opacity(0.25))))
+                }
+                for (k, st) in steps.enumerated() where st.on {
+                    let r = st.pitch - pitchFloor
+                    guard r >= 0, r < pitchRows else {
+                        // Off the grid: an arrow at the edge it's past.
+                        let y = r < 0 ? bottom - 4 : top + 4
+                        ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(k) * cell + cell / 2 - 2, y: y - 2, width: 4, height: 4)), with: .color(SeqLook.red))
+                        continue
                     }
+                    let y = bottom - CGFloat(r + 1) * rowH
+                    let note = CGRect(x: CGFloat(k) * cell + 2, y: y + 0.5, width: max(2, cell - 4), height: max(2, rowH - 1))
+                    ctx.fill(Path(roundedRect: note, cornerRadius: 2), with: .color(SeqLook.red.opacity(0.9)))
+                    ctx.stroke(Path(roundedRect: note, cornerRadius: 2), with: .color(Color.white.opacity(0.35)), lineWidth: 0.75)
+                }
+                return
+            }
+            // A centre line for OFFSET (on the grid).
+            if param == .offset {
+                ctx.fill(Path(CGRect(x: 0, y: top + span / 2 - 0.5, width: size.width, height: 1)), with: .color(Color.white.opacity(0.18)))
+            }
+            for (k, st) in steps.enumerated() where st.on {
+                let level = CGFloat(SequencerSteps.level(st, param))
+                let x0 = CGFloat(k) * cell
+                let n = max(1, st.repeats)
+                let w = max(2, min(8, cell / CGFloat(n) - 2))
+                for d in 0..<n {
+                    let cx = x0 + 3 + w / 2 + CGFloat(d) * (cell - 6 - w) / CGFloat(max(1, n - 1))
+                    let x = n == 1 ? x0 + 3 : cx - w / 2
+                    let bar: CGRect
+                    if param == .offset {
+                        let mid = top + span / 2
+                        let yv = bottom - level * span
+                        bar = CGRect(x: x, y: min(mid, yv), width: w, height: max(2, abs(yv - mid)))
+                    } else {
+                        bar = CGRect(x: x, y: bottom - level * span, width: w, height: max(2, level * span))
+                    }
+                    ctx.fill(Path(roundedRect: bar, cornerRadius: 1.5), with: .color(SeqLook.red))
+                }
+                if cell >= 26 {
+                    ctx.draw(Text(SequencerSteps.valueText(st, param)).font(.system(size: 8, weight: .semibold, design: .monospaced))
+                                .foregroundColor(SeqLook.dim),
+                             at: CGPoint(x: x0 + cell / 2, y: 4), anchor: .top)
                 }
             }
         }
@@ -405,29 +897,30 @@ struct SequencerRowGrid: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
-                    let i = Int(g.location.x / max(cellWidth, 1))
-                    guard cells.indices.contains(i), cells[i] != .outside else { return }
-                    if velocityMode {
-                        guard cells[i].isOn else { return }
-                        let level = 1 - min(max((g.location.y - 4) / max(height - 8, 1), 0), 1)
-                        touched.insert(i)
-                        onVelocity(i, max(1, min(127, Int((level * 127).rounded()))))
+                    guard let k = index(g.location.x) else { return }
+                    let level: Double
+                    if param == .pitch {
+                        let rowH = (bottom - top) / CGFloat(pitchRows)
+                        let r = Int(((bottom - g.location.y) / rowH).rounded(.down))
+                        let semis = pitchFloor + min(pitchRows - 1, max(0, r))
+                        level = Double(semis - DrumStep.pitchRange.lowerBound) / Double(DrumStep.pitchRange.count - 1)
                     } else {
-                        if paint == nil {
-                            paint = !cells[i].isOn
-                            if paint == true { onAudition() }
-                        }
-                        guard let on = paint, !touched.contains(i) else { return }
-                        touched.insert(i)
-                        onPaint([i], on)
+                        level = Double((bottom - g.location.y) / max(1, bottom - top))
                     }
+                    let from = last ?? k
+                    let span = Array(min(from, k)...max(from, k)).map { first + $0 }
+                    last = k
+                    onSet(span, min(1, max(0, level)))
                 }
                 .onEnded { _ in
-                    let label = velocityMode ? "Step velocity" : (paint == true ? (touched.count > 1 ? "Paint steps" : "Add step") : (touched.count > 1 ? "Erase steps" : "Clear step"))
-                    if !touched.isEmpty { onEnd(label) }
-                    paint = nil
-                    touched = []
+                    if last != nil { onEnd() }
+                    last = nil
                 }
         )
+    }
+
+    private func index(_ x: CGFloat) -> Int? {
+        let k = Int(x / max(cell, 1))
+        return steps.indices.contains(k) ? k : nil
     }
 }

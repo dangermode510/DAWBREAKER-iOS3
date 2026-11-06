@@ -38,6 +38,8 @@ final class MidiPlan {
         let beat: Double
         let pitch: UInt8
         let velocity: UInt8      // 0 = note off
+        /// How often a note-on plays, percent (the step sequencer's CHANCE); 100 = always.
+        var chance: UInt8 = 100
     }
     let events: [Event]
 
@@ -66,7 +68,8 @@ final class MidiPlan {
                     guard e > s else { continue }
                     let on = q(r.startBeats + repeatStart + s)
                     let off = q(r.startBeats + repeatStart + e)
-                    events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity)))))
+                    let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
+                    events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity))), chance: chance))
                     events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))
                 }
                 if period == .infinity { break }
@@ -178,6 +181,9 @@ final class MidiTrackPlayer {
     private var wasPlaying = false
     /// Notes the plan has sounding (so stop / seek can release them).
     private var planSounding = [UInt8](repeating: 0, count: 128)
+    /// CHANCE: note-ons the roll skipped, per pitch (their note-offs are skipped too), and the roll.
+    private var chanceSkipped = [UInt8](repeating: 0, count: 128)
+    private var chanceState: UInt64 = 0x2545_F491_4F6C_DD1D
     /// Live notes sounding, keyed by the pitch the player pressed → pitch after Scale Lock.
     /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
     private var liveMap = [Int16](repeating: -1, count: 128)
@@ -354,6 +360,21 @@ final class MidiTrackPlayer {
             let ev = events[cursor]
             if ev.beat >= b1 { break }
             let frame = max(0, min(frames - 1, Int(((ev.beat - b0) * framesPerBeat).rounded(.down))))
+            if ev.velocity > 0 && ev.chance < 100 {
+                // CHANCE: roll for this pass (xorshift, no allocation). A skipped note's note-off goes too.
+                chanceState ^= chanceState << 13
+                chanceState ^= chanceState >> 7
+                chanceState ^= chanceState << 17
+                if UInt8(chanceState % 100) >= ev.chance {
+                    chanceSkipped[Int(ev.pitch)] &+= 1
+                    cursor += 1
+                    continue
+                }
+            } else if ev.velocity == 0 && chanceSkipped[Int(ev.pitch)] > 0 {
+                chanceSkipped[Int(ev.pitch)] -= 1
+                cursor += 1
+                continue
+            }
             if ev.velocity > 0 {
                 if planSounding[Int(ev.pitch)] > 0 {        // same pitch still ringing: retrigger cleanly
                     emit(out, &n, capacity: capacity, frame: frame, 0x80, ev.pitch, 0)
@@ -440,6 +461,7 @@ final class MidiTrackPlayer {
     }
 
     @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+        for p in 0..<128 where chanceSkipped[p] > 0 { chanceSkipped[p] = 0 }
         for p in 0..<128 where planSounding[p] > 0 {
             emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
             planSounding[p] = 0

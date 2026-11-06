@@ -181,6 +181,9 @@ struct Track: Codable, Equatable, Identifiable {
     var sequencer: SequencerSettings? = nil
     /// On a sequencer stack's row: the note its steps write (nil = C1, the dropped sound's own pitch).
     var stepPitch: Int? = nil
+    /// On a sequencer stack's row: its lane's steps (Model/SequencerSteps.swift). The row's
+    /// pattern region is rendered from them. nil on rows saved before lanes (read from the notes).
+    var drumLane: DrumLane? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -490,6 +493,7 @@ extension Track {
         stereoWidth = (try? c.decodeIfPresent(Double.self, forKey: .stereoWidth)) ?? 1
         sequencer = (try? c.decodeIfPresent(SequencerSettings.self, forKey: .sequencer)) ?? nil
         stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
+        drumLane = (try? c.decodeIfPresent(DrumLane.self, forKey: .drumLane)) ?? nil
     }
 }
 

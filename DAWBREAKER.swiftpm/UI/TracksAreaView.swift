@@ -368,6 +368,7 @@ struct TracksAreaView: View {
         Menu {
             Button { session.addTrack(kind: .audio) } label: { Label("Audio track", systemImage: "waveform") }
             Button { session.addTrack(kind: .midi) } label: { Label("MIDI track (preview synth)", systemImage: "pianokeys") }
+            Button { session.createDrumSequencer() } label: { Label("Step Sequencer (drum kit)", systemImage: "square.grid.4x3.fill") }
             Button { session.showMasterTrack.toggle() } label: {
                 Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
             }

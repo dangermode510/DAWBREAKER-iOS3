@@ -152,6 +152,7 @@ struct TrackMenu: View {
         Menu {
             Button("Audio Track") { session.addTrack(kind: .audio) }
             Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+            Button("Step Sequencer") { session.createDrumSequencer() }
             Button("Aux") { session.addSendBus() }
         } label: { Label("New Track", systemImage: "plus") }
         Menu {
@@ -200,6 +201,7 @@ struct ArrangementMenu: View {
             Menu {
                 Button("Audio Track") { session.addTrack(kind: .audio) }
                 Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+                Button("Step Sequencer") { session.createDrumSequencer() }
                 Button("Aux") { session.addSendBus() }
             } label: { Label("Create Track", systemImage: "plus") }
             Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }

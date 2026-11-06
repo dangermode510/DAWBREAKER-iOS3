@@ -1,5 +1,5 @@
 #!/bin/sh
-# A sequencer stack's step rules on Linux (no Xcode): compiles Model/SequencerSteps.swift +
+# The drum step sequencer's lane / step rules on Linux (no Xcode): compiles Model/SequencerSteps.swift +
 # Tests/SequencerStepsSelfTest.swift with stand-ins for Region and MidiNote (the same fields).
 # Usage: tools/sequencer/check.sh [path/to/swiftc]
 set -e
@@ -16,6 +16,7 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var startBeats: Double
     var lengthBeats: Double
     var velocity: Int = 100
+    var chance: Double? = nil
     var endBeats: Double { startBeats + lengthBeats }
     static let minimumLengthBeats = 1.0 / 16
 }

@@ -188,6 +188,9 @@ struct MidiNote: Codable, Equatable, Identifiable, Hashable {
     var startBeats: Double
     var lengthBeats: Double
     var velocity: Int = 100
+    /// How often the note plays, 0 … 1 (nil = always): the step sequencer's CHANCE lane. The
+    /// engine rolls it each time the note comes round (MidiTrackPlayer).
+    var chance: Double? = nil
 
     var endBeats: Double { startBeats + lengthBeats }
     static let minimumLengthBeats = 1.0 / 16
