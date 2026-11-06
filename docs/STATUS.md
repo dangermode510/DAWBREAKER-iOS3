@@ -15,6 +15,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26,
   - `AltTopBar`: only the bar ViewThatFits is showing runs the live position and song time; the other two hold a still copy of the same size.
 - Follows the 100-track rules: nothing new publishes per frame; the only per-frame work is the meters' own small views.
 - Self-tests: R ALT METER (the ladder lights every segment the level reaches into, the peak hold lights exactly one, none at rest). Manual check added (Alternate mixer with 20+ tracks playing stays smooth and looks the same). Checked here with Swift 6.0.3 on Linux: every changed file parses. Not compiled with Xcode here; Codemagic builds from main.
+
 ## Removing a step removes the clip's note and stops its sound; BreakBoss's own pattern no longer plays beside the clip (2026-11-06, Tyrone)
 
 - Tyrone: "please make sure removing notes in the sequencer also removes the notes in the clips and the sound of the note that was removed stops. in this video it shows that the kick and snare are being triggered somewhere else other than the piano roll and sequencer".
