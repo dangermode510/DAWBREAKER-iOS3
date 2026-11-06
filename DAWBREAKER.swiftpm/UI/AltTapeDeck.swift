@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - The Alternate theme's tape deck (Projects page)
 //
@@ -178,23 +179,32 @@ struct AltTapeReels: View {
     }
 }
 
-/// Drawing the deck top in its own 890 × 430 design space, fitted and centred in the view.
+/// Drawing the deck top. The deck face, screws, guide rollers, head block and the tape between
+/// them are Tyrone's mockup itself (`AltDeckPlate`, cut from the picture with the reels and the
+/// climbing tape painted out); the reels, their packs and the climbing tape are drawn on it in
+/// the picture's own places, sizes and colours (864 × 416 plate points), so at rest it reads
+/// as the mockup and in motion everything that turns, turns.
 enum TapeDeckArt {
-    static let size = CGSize(width: 890, height: 430)
-    static let leftReel = CGPoint(x: 218, y: 192)
-    static let rightReel = CGPoint(x: 672, y: 192)
+    static let size = CGSize(width: 864, height: 416)
+    static let leftReel = CGPoint(x: 204, y: 171)
+    static let rightReel = CGPoint(x: 654, y: 171)
     static let reelRadius: CGFloat = 176
-    static let leftGuide = CGPoint(x: 186, y: 386)
-    static let rightGuide = CGPoint(x: 704, y: 386)
-    static let guideRadius: CGFloat = 14
-    static let headBlock = CGRect(x: 362, y: 344, width: 166, height: 62)
-    static let leftHeadRoller = CGPoint(x: 362, y: 392)
-    static let rightHeadRoller = CGPoint(x: 528, y: 392)
-    static let headRollerRadius: CGFloat = 11
+    static let leftGuide = CGPoint(x: 175.5, y: 372.5)
+    static let rightGuide = CGPoint(x: 669.5, y: 372.5)
+    static let guideRadius: CGFloat = 17
+    /// The tape that is part of the picture: guide → head roller on each side.
+    static let leftRun = (CGPoint(x: 188, y: 387.5), CGPoint(x: 308, y: 376))
+    static let rightRun = (CGPoint(x: 533, y: 376), CGPoint(x: 655.5, y: 387.5))
+    static let headLamp = CGPoint(x: 418, y: 349)
+    /// Where the windows sit at rest in the picture (radians, y down).
+    static let leftPhase = -105.0 * .pi / 180
+    static let rightPhase = -75.0 * .pi / 180
 
-    static let tapeBrown = Color(red: 0.43, green: 0.28, blue: 0.19)
-    static let tapeShine = Color(red: 0.70, green: 0.52, blue: 0.38)
-    static let packBrown = Color(red: 0.25, green: 0.16, blue: 0.11)
+    static let tapeBrown = Color(red: 0.48, green: 0.33, blue: 0.24)
+    static let tapeShine = Color(red: 0.74, green: 0.56, blue: 0.42)
+    static let packBrown = Color(red: 0.169, green: 0.133, blue: 0.118)
+
+    static let plate: UIImage? = TapeArt.image("AltDeckPlate")
 
     static func draw(in context: GraphicsContext, size: CGSize, motion: ReelMotion, recording: Bool) {
         var ctx = context
@@ -202,22 +212,23 @@ enum TapeDeckArt {
         guard s > 0, s.isFinite else { return }
         ctx.translateBy(x: (size.width - Self.size.width * s) / 2, y: (size.height - Self.size.height * s) / 2)
         ctx.scaleBy(x: s, y: s)
-
-        for p in [CGPoint(x: 26, y: 26), CGPoint(x: 864, y: 26), CGPoint(x: 26, y: 404), CGPoint(x: 864, y: 404)] {
-            screw(ctx, p)
+        let frame = CGRect(origin: .zero, size: Self.size)
+        if let plate {
+            ctx.draw(Image(uiImage: plate), in: frame)
+        } else {
+            ctx.fill(Path(frame), with: .linearGradient(Gradient(colors: [Color(white: 0.19), Color(white: 0.14)]),
+                                                        startPoint: .zero, endPoint: CGPoint(x: 0, y: Self.size.height)))
         }
-        let left = TapeReelMath.packRadius(1 - motion.shown) * Double(reelRadius)
-        let right = TapeReelMath.packRadius(motion.shown) * Double(reelRadius)
-        pack(ctx, center: leftReel, radius: CGFloat(left), angle: motion.leftAngle)
-        pack(ctx, center: rightReel, radius: CGFloat(right), angle: motion.rightAngle)
-        tape(ctx, leftPack: CGFloat(left), rightPack: CGFloat(right), phase: motion.tapePhase)
-        flange(ctx, center: leftReel, angle: motion.leftAngle)
-        flange(ctx, center: rightReel, angle: motion.rightAngle)
-        roller(ctx, leftGuide, radius: guideRadius, angle: motion.rollerAngle)
-        roller(ctx, rightGuide, radius: guideRadius, angle: motion.rollerAngle)
-        head(ctx, recording: recording)
-        roller(ctx, leftHeadRoller, radius: headRollerRadius, angle: motion.rollerAngle * 1.27)
-        roller(ctx, rightHeadRoller, radius: headRollerRadius, angle: motion.rollerAngle * 1.27)
+        let left = CGFloat(TapeReelMath.packRadius(1 - motion.shown)) * reelRadius
+        let right = CGFloat(TapeReelMath.packRadius(motion.shown)) * reelRadius
+        reel(ctx, center: leftReel, pack: left, angle: leftPhase + motion.leftAngle)
+        reel(ctx, center: rightReel, pack: right, angle: rightPhase + motion.rightAngle)
+        tape(ctx, leftPack: left, rightPack: right, phase: motion.tapePhase)
+        if recording {
+            ctx.fill(circle(headLamp, 4), with: .color(AltShell.meterRed))
+            ctx.fill(circle(headLamp, 9), with: .radialGradient(Gradient(colors: [AltShell.meterRed.opacity(0.45), .clear]),
+                                                                center: headLamp, startRadius: 3, endRadius: 9))
+        }
     }
 
     private static func circle(_ c: CGPoint, _ r: CGFloat) -> Path {
@@ -228,126 +239,101 @@ enum TapeDeckArt {
         CGPoint(x: c.x + r * CGFloat(cos(a)), y: c.y + r * CGFloat(sin(a)))
     }
 
-    private static func screw(_ ctx: GraphicsContext, _ p: CGPoint) {
-        ctx.fill(circle(p, 7), with: .color(Color(white: 0.20)))
-        ctx.stroke(circle(p, 7), with: .color(Color.black.opacity(0.6)), lineWidth: 1.2)
-        var slot = Path()
-        slot.move(to: polar(p, 4.5, 2.4)); slot.addLine(to: polar(p, 4.5, 2.4 + .pi))
-        ctx.stroke(slot, with: .color(Color.black.opacity(0.75)), lineWidth: 1.6)
-    }
-
-    /// The wound tape: dark brown, fine rings, a few streaks that turn with the reel.
-    private static func pack(_ ctx: GraphicsContext, center c: CGPoint, radius r: CGFloat, angle: Double) {
-        let hub = CGFloat(TapeReelMath.hub) * reelRadius
-        ctx.fill(circle(c, r), with: .color(packBrown))
-        var ring = hub + 2
-        var odd = false
-        while ring < r - 1 {
-            ctx.stroke(circle(c, ring), with: .color(odd ? Color.white.opacity(0.035) : Color.black.opacity(0.12)), lineWidth: 1)
-            ring += 3
-            odd.toggle()
+    /// Corner rounding (Chaikin) for a closed outline.
+    private static func rounded(_ points: [CGPoint], passes: Int) -> [CGPoint] {
+        var pts = points
+        for _ in 0..<passes {
+            var out: [CGPoint] = []
+            out.reserveCapacity(pts.count * 2)
+            for i in 0..<pts.count {
+                let p = pts[i], q = pts[(i + 1) % pts.count]
+                out.append(CGPoint(x: 0.75 * p.x + 0.25 * q.x, y: 0.75 * p.y + 0.25 * q.y))
+                out.append(CGPoint(x: 0.25 * p.x + 0.75 * q.x, y: 0.25 * p.y + 0.75 * q.y))
+            }
+            pts = out
         }
-        for k in 0..<5 {
-            let a = angle + Double(k) * 2 * .pi / 5 + 0.3
-            var streak = Path()
-            streak.move(to: polar(c, hub + 4, a))
-            streak.addLine(to: polar(c, max(hub + 4, r - 2), a + 0.06))
-            ctx.stroke(streak, with: .color(Color.white.opacity(0.05)), lineWidth: 2.5)
-        }
-        ctx.stroke(circle(c, r), with: .color(Color(red: 0.52, green: 0.36, blue: 0.25)), lineWidth: 1.5)
+        return pts
     }
 
-    /// The tape from the supply pack round the guide, under the heads, round the other guide
-    /// and up onto the take-up pack; its highlights run in the direction the tape moves.
-    private static func tape(_ ctx: GraphicsContext, leftPack: CGFloat, rightPack: CGFloat, phase: Double) {
-        let g = guideRadius, h = headRollerRadius
-        let leftOff = CGPoint(x: leftGuide.x - g, y: leftGuide.y)
-        let rightOn = CGPoint(x: rightGuide.x + g, y: rightGuide.y)
-        var path = Path()
-        path.move(to: TapeReelMath.tangent(from: leftOff, circle: leftReel, radius: leftPack, leftSide: true))
-        path.addLine(to: leftOff)
-        path.addQuadCurve(to: CGPoint(x: leftGuide.x, y: leftGuide.y + g), control: CGPoint(x: leftGuide.x - g, y: leftGuide.y + g))
-        path.addLine(to: CGPoint(x: leftHeadRoller.x, y: leftHeadRoller.y + h))
-        path.addLine(to: CGPoint(x: rightHeadRoller.x, y: rightHeadRoller.y + h))
-        path.addLine(to: CGPoint(x: rightGuide.x, y: rightGuide.y + g))
-        path.addQuadCurve(to: rightOn, control: CGPoint(x: rightGuide.x + g, y: rightGuide.y + g))
-        path.addLine(to: TapeReelMath.tangent(from: rightOn, circle: rightReel, radius: rightPack, leftSide: false))
-        ctx.stroke(path, with: .color(tapeBrown), style: StrokeStyle(lineWidth: 3.2, lineCap: .round, lineJoin: .round))
-        let period: CGFloat = 18
-        ctx.stroke(path, with: .color(tapeShine.opacity(0.75)),
-                   style: StrokeStyle(lineWidth: 2, lineCap: .butt, dash: [4, period - 4], dashPhase: -CGFloat(phase) * period))
-    }
-
-    /// One window of a reel: the ring segment between `inner` and `outer` around angle `a`.
-    private static func window(_ c: CGPoint, inner: CGFloat, outer: CGFloat, a: Double, half: Double) -> Path {
+    /// One of a reel's three windows: wide at the rim, narrower at the hub, rounded corners.
+    private static func window(_ c: CGPoint, a: Double) -> Path {
+        let ri = reelRadius * 0.36, ro = reelRadius * 0.85
+        let outerHalf = 0.58, innerHalf = 0.50, n = 10
+        var pts: [CGPoint] = []
+        for i in 0...n { pts.append(polar(c, ro, a - outerHalf + 2 * outerHalf * Double(i) / Double(n))) }
+        for i in 0...n { pts.append(polar(c, ri, a + innerHalf - 2 * innerHalf * Double(i) / Double(n))) }
         var p = Path()
-        let n = 14
-        for i in 0...n {
-            let t = a - half + 2 * half * Double(i) / Double(n)
-            let pt = polar(c, outer, t)
-            if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
-        }
-        let innerHalf = half * 0.78
-        for i in 0...n {
-            let t = a + innerHalf - 2 * innerHalf * Double(i) / Double(n)
-            p.addLine(to: polar(c, inner, t))
-        }
+        p.addLines(rounded(pts, passes: 3))
         p.closeSubpath()
         return p
     }
 
-    /// The smoked flange with its three windows, the hub and the spindle. The flange and hub
-    /// turn; the spindle cap and the studio light's reflection stay put.
-    private static func flange(_ ctx: GraphicsContext, center c: CGPoint, angle: Double) {
+    /// A smoked reel: its shadow on the deck, the tape pack, the translucent flange with three
+    /// windows (the pack shows through the smoke and clearly through the windows), the hub
+    /// and its silver spindle.
+    private static func reel(_ ctx: GraphicsContext, center c: CGPoint, pack: CGFloat, angle: Double) {
         let R = reelRadius
+        let shadowCentre = CGPoint(x: c.x, y: c.y + 4)
+        ctx.fill(circle(shadowCentre, R + 14), with: .radialGradient(Gradient(colors: [Color.black.opacity(0.45), .clear]),
+                                                                    center: shadowCentre, startRadius: R - 6, endRadius: R + 14))
+        ctx.fill(circle(c, R * 0.9), with: .color(Color.black.opacity(0.2)))
+        // The pack: dark brown with fine winding rings.
+        let hub = CGFloat(TapeReelMath.hub) * R
+        ctx.fill(circle(c, pack), with: .color(packBrown))
+        var ring = hub + 2
+        var odd = false
+        while ring < pack - 1 {
+            ctx.stroke(circle(c, ring), with: .color(odd ? Color(red: 1, green: 0.86, blue: 0.78).opacity(0.045) : Color.black.opacity(0.18)), lineWidth: 1)
+            ring += 2.2
+            odd.toggle()
+        }
+        ctx.stroke(circle(c, pack), with: .color(Color(red: 0.47, green: 0.35, blue: 0.29).opacity(0.55)), lineWidth: 1.2)
+        // Flange.
         var face = circle(c, R)
         var windows = Path()
         for k in 0..<3 {
-            let w = window(c, inner: R * 0.36, outer: R * 0.88, a: angle + Double(k) * 2 * .pi / 3 - .pi / 2, half: 0.62)
+            let w = window(c, a: angle + Double(k) * 2 * .pi / 3)
             face.addPath(w)
             windows.addPath(w)
         }
-        ctx.fill(face, with: .color(Color(white: 0.27).opacity(0.78)), style: FillStyle(eoFill: true))
-        ctx.stroke(windows, with: .color(Color.black.opacity(0.45)), style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
-        ctx.stroke(circle(c, R), with: .color(Color.white.opacity(0.20)), lineWidth: 2)
-        ctx.stroke(circle(c, R - 7), with: .color(Color.white.opacity(0.06)), lineWidth: 1)
-        ctx.fill(circle(c, R), with: .linearGradient(Gradient(colors: [Color.white.opacity(0.07), Color.clear, Color.black.opacity(0.08)]),
-                                                     startPoint: CGPoint(x: c.x - R, y: c.y - R), endPoint: CGPoint(x: c.x + R, y: c.y + R)))
-        // Hub: the NAB centre with three drive slots that turn with the reel.
-        ctx.fill(circle(c, R * 0.25), with: .color(Color(white: 0.11)))
-        ctx.stroke(circle(c, R * 0.25), with: .color(Color.white.opacity(0.14)), lineWidth: 2)
-        ctx.fill(circle(c, R * 0.16), with: .color(Color(white: 0.17)))
-        ctx.stroke(circle(c, R * 0.16), with: .color(Color.black.opacity(0.6)), lineWidth: 1.5)
-        for k in 0..<3 {
-            let a = angle + Double(k) * 2 * .pi / 3
-            var slot = Path()
-            slot.move(to: polar(c, R * 0.075, a))
-            slot.addLine(to: polar(c, R * 0.14, a))
-            ctx.stroke(slot, with: .color(Color.black.opacity(0.8)), style: StrokeStyle(lineWidth: 5, lineCap: .round))
-        }
-        ctx.fill(circle(c, R * 0.05), with: .color(Color(white: 0.72)))
-        ctx.fill(circle(CGPoint(x: c.x - R * 0.015, y: c.y - R * 0.015), R * 0.02), with: .color(Color.white.opacity(0.6)))
+        ctx.fill(face, with: .linearGradient(Gradient(colors: [Color(red: 0.345, green: 0.345, blue: 0.36).opacity(0.8),
+                                                               Color(red: 0.26, green: 0.26, blue: 0.275).opacity(0.8)]),
+                                             startPoint: CGPoint(x: c.x, y: c.y - R), endPoint: CGPoint(x: c.x, y: c.y + R)),
+                 style: FillStyle(eoFill: true))
+        ctx.stroke(windows, with: .color(Color.black.opacity(0.35)), lineWidth: 1.5)
+        ctx.stroke(windows, with: .color(Color.white.opacity(0.05)), lineWidth: 0.8)
+        ctx.stroke(circle(c, R - 1), with: .color(Color.white.opacity(0.16)), lineWidth: 2)
+        ctx.stroke(circle(c, R * 0.92), with: .color(Color.white.opacity(0.04)), lineWidth: 1)
+        // Hub and spindle.
+        ctx.fill(circle(CGPoint(x: c.x, y: c.y + 3), R * 0.30 + 4), with: .color(Color.black.opacity(0.45)))
+        ctx.fill(circle(c, R * 0.30), with: .color(Color(red: 0.11, green: 0.11, blue: 0.118)))
+        ctx.fill(circle(c, R * 0.245), with: .linearGradient(Gradient(colors: [Color(red: 0.19, green: 0.19, blue: 0.2), Color(red: 0.133, green: 0.133, blue: 0.145)]),
+                                                             startPoint: CGPoint(x: c.x, y: c.y - R * 0.245), endPoint: CGPoint(x: c.x, y: c.y + R * 0.245)))
+        ctx.stroke(circle(c, R * 0.245), with: .color(Color.white.opacity(0.08)), lineWidth: 1)
+        ctx.fill(circle(c, 8), with: .color(Color(red: 0.56, green: 0.56, blue: 0.57)))
+        ctx.fill(circle(CGPoint(x: c.x - 2, y: c.y - 2), 3.5), with: .color(Color.white.opacity(0.55)))
     }
 
-    private static func roller(_ ctx: GraphicsContext, _ c: CGPoint, radius r: CGFloat, angle: Double) {
-        ctx.fill(circle(c, r), with: .color(Color(white: 0.58)))
-        ctx.stroke(circle(c, r), with: .color(Color.black.opacity(0.55)), lineWidth: 1.2)
-        ctx.fill(circle(c, r * 0.55), with: .color(Color(white: 0.34)))
-        ctx.fill(circle(polar(c, r * 0.78, angle), r * 0.12), with: .color(Color(white: 0.25)))
-        ctx.fill(circle(c, r * 0.2), with: .color(Color(white: 0.78)))
-    }
-
-    /// The head block; its lamp lights red while the song is being recorded onto the tape.
-    private static func head(_ ctx: GraphicsContext, recording: Bool) {
-        let block = Path(roundedRect: headBlock, cornerRadius: 8, style: .continuous)
-        ctx.fill(block, with: .color(Color(white: 0.12)))
-        ctx.stroke(block, with: .color(Color.white.opacity(0.10)), lineWidth: 1.2)
-        var top = Path()
-        top.move(to: CGPoint(x: headBlock.minX + 8, y: headBlock.minY + 1.5))
-        top.addLine(to: CGPoint(x: headBlock.maxX - 8, y: headBlock.minY + 1.5))
-        ctx.stroke(top, with: .color(Color.white.opacity(0.10)), lineWidth: 1)
-        let lamp = CGPoint(x: headBlock.midX, y: headBlock.minY + 16)
-        ctx.fill(circle(lamp, 4), with: .color(recording ? AltShell.meterRed : Color(white: 0.22)))
+    /// The tape climbing from each guide to its pack (drawn, since its angle follows the pack),
+    /// and the moving highlights along the whole path, the picture's guide-to-head runs included.
+    private static func tape(_ ctx: GraphicsContext, leftPack: CGFloat, rightPack: CGFloat, phase: Double) {
+        let leftOff = CGPoint(x: leftGuide.x - guideRadius, y: leftGuide.y)
+        let rightOn = CGPoint(x: rightGuide.x + guideRadius, y: rightGuide.y)
+        let leftTouch = TapeReelMath.tangent(from: leftOff, circle: leftReel, radius: leftPack, leftSide: true)
+        let rightTouch = TapeReelMath.tangent(from: rightOn, circle: rightReel, radius: rightPack, leftSide: false)
+        var climb = Path()
+        climb.move(to: leftTouch); climb.addLine(to: leftOff)
+        climb.move(to: rightOn); climb.addLine(to: rightTouch)
+        ctx.stroke(climb, with: .color(tapeBrown.opacity(0.9)), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
+        // Highlights, in the direction the tape runs (supply → heads → take-up).
+        var path = Path()
+        path.move(to: leftTouch); path.addLine(to: leftOff)
+        path.addLine(to: leftRun.0); path.addLine(to: leftRun.1)
+        path.move(to: rightRun.0); path.addLine(to: rightRun.1)
+        path.addLine(to: rightOn); path.addLine(to: rightTouch)
+        let period: CGFloat = 18
+        ctx.stroke(path, with: .color(tapeShine.opacity(0.7)),
+                   style: StrokeStyle(lineWidth: 1.6, lineCap: .butt, lineJoin: .round, dash: [4, period - 4], dashPhase: -CGFloat(phase) * period))
     }
 }
 
@@ -441,11 +427,11 @@ struct AltTapeCounter: View {
 
     var body: some View {
         Text(AltTapeCounter.clock(position.seconds))
-            .font(.system(size: 28, weight: .medium, design: .monospaced))
-            .foregroundStyle(DeckLook.text)
+            .font(.system(size: 24, weight: .regular, design: .monospaced)).italic()
+            .foregroundStyle(Color(red: 0.81, green: 0.82, blue: 0.82))
             .lineLimit(1).minimumScaleFactor(0.6)
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity).frame(height: 56)
+            .frame(maxWidth: .infinity).frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DeckLook.well))
             .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
             .accessibilityLabel("Tape counter")
@@ -467,7 +453,8 @@ struct AltReelGlyph: View {
                 disc.addEllipse(in: CGRect(x: h.x - r * 0.27, y: h.y - r * 0.27, width: r * 0.54, height: r * 0.54))
             }
             disc.addEllipse(in: CGRect(x: c.x - r * 0.16, y: c.y - r * 0.16, width: r * 0.32, height: r * 0.32))
-            ctx.fill(disc, with: .color(color), style: FillStyle(eoFill: true))
+            ctx.fill(disc, with: .color(color.opacity(0.85)), style: FillStyle(eoFill: true))
+            ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r + 1, y: c.y - r + 1, width: 2 * r - 2, height: 2 * r - 2)), with: .color(color), lineWidth: 2)
             ctx.fill(Path(ellipseIn: CGRect(x: c.x - r * 0.07, y: c.y - r * 0.07, width: r * 0.14, height: r * 0.14)), with: .color(color))
         }
         .accessibilityHidden(true)
@@ -485,16 +472,32 @@ enum DeckLook {
     private static func hex(_ v: UInt32) -> Color {
         Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: 1)
     }
-    static let canvas = hex(0x161618)
-    static let bar = hex(0x121214)
-    static let panel = hex(0x1C1C1F)
-    static let raised = hex(0x26262A)
-    static let control = hex(0x303035)
-    static let well = hex(0x0B0B0D)
+    // Sampled from the mockup.
+    static let header = hex(0x101012)
+    static let toolbar = hex(0x1C1D20)
+    static let canvas = hex(0x1B1B1D)      // the deck column
+    static let listColumn = hex(0x141317)
+    static let bar = hex(0x1E1E21)          // bottom bar
+    static let panel = hex(0x1B1B1D)
+    static let raised = hex(0x242426)       // tape cards
+    static let selectedCard = hex(0x272C36)
+    static let deckTop = hex(0x2F3032)      // deck box, top to bottom
+    static let deckBottom = hex(0x1F2022)
+    static let deckLine = hex(0x444446)     // the light line under the reels
+    static let field = hex(0x202124)        // search box
+    static let control = hex(0x303032)
+    static let controlTop = hex(0x3A3A3D)
+    static let controlBottom = hex(0x2B2B2E)
+    static let well = hex(0x0A0B0C)
     static let divider = Color.black.opacity(0.55)
+    static let separator = hex(0x2E2F32)
     static let text = hex(0xF3F4F6)
     static let textDim = hex(0xB6BAC3)
-    static let accent = hex(0x2E8BFF)
+    static let accent = hex(0x2E9EF1)       // selected tape outline
+    static let openTop = hex(0x279BFB)      // OPEN PROJECT
+    static let openBottom = hex(0x1B8BFA)
+    static let playTop = hex(0x55F07A)
+    static let playBottom = hex(0x32D65F)
 }
 
 /// A flat rounded key in the deck's colours: the control fill, or lit in `tint` (blue by default).
@@ -517,7 +520,8 @@ struct DeckKeyFace<Label: View>: View {
             .foregroundStyle(lit && whiteInk ? Color.white : DeckLook.text)
             .padding(.horizontal, width == nil ? 14 : 0)
             .frame(width: width, height: height)
-            .background(shape.fill(lit ? (tint ?? DeckLook.accent) : DeckLook.control))
+            .background(shape.fill(lit ? AnyShapeStyle(tint ?? DeckLook.accent)
+                                       : AnyShapeStyle(LinearGradient(colors: [DeckLook.controlTop, DeckLook.controlBottom], startPoint: .top, endPoint: .bottom))))
             .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
             .contentShape(shape)
     }

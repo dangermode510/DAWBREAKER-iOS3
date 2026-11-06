@@ -72,11 +72,20 @@ struct ProjectsView: View {
                 altToolbar
             } else { header }
             GeometryReader { geo in
-                HStack(spacing: ShellTheme.isAlternate ? 14 : 10) {
-                    tapeList.frame(width: ShellTheme.isAlternate ? min(540, max(340, geo.size.width * 0.36)) : max(300, geo.size.width * 0.32))
-                    if ShellTheme.isAlternate { altDeckPanel } else { deckPanel }
+                if ShellTheme.isAlternate {
+                    // The mockup: the tape column and the deck column edge to edge, a hairline between.
+                    HStack(spacing: 0) {
+                        tapeList.frame(width: min(520, max(340, geo.size.width * 0.36)))
+                        Rectangle().fill(DeckLook.separator).frame(width: 1)
+                        altDeckPanel
+                    }
+                } else {
+                    HStack(spacing: 10) {
+                        tapeList.frame(width: max(300, geo.size.width * 0.32))
+                        deckPanel
+                    }
+                    .padding(10)
                 }
-                .padding(ShellTheme.isAlternate ? 14 : 10)
             }
             // The app's bottom bar, as in the mockup: a key opens its view and leaves Projects.
             if ShellTheme.isAlternate { AltViewBar(deckLook: true, onPick: { isPresented = false }) }
@@ -191,11 +200,9 @@ struct ProjectsView: View {
             }
         }
         .frame(maxWidth: ShellTheme.isAlternate ? .infinity : nil, maxHeight: ShellTheme.isAlternate ? .infinity : nil, alignment: .top)
-        .padding(10)
+        .padding(ShellTheme.isAlternate ? 12 : 10)
         .background {
-            if ShellTheme.isAlternate {
-                RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous).fill(DeckLook.panel)
-            } else { GraphitePanel() }
+            if ShellTheme.isAlternate { DeckLook.listColumn } else { GraphitePanel() }
         }
     }
 
@@ -250,77 +257,77 @@ struct ProjectsView: View {
         }
     }
 
-    // MARK: Alternate theme (Tyrone, 2026-11-06: the tape-deck Projects mockup)
+    // MARK: Alternate theme (Tyrone, 2026-11-06: 1:1 with the tape-deck Projects mockup)
     //
-    // Header: ‹, // DAWBREAKER | Projects. Toolbar: search, Sort, then New Tape and Import on the
-    // right. Left: the tapes (reel mark | name, BPM | key, date; the one on the deck outlined in
-    // the accent; ⋯ menu, tap, double-tap and swipe to delete as in Classic, through swipeRow).
-    // Right: the song's name, BPM | metre | key, then the deck (UI/AltTapeDeck.swift): animated
-    // reels and tape, the counter, L / R VU meters, and to start · stop · play · record · loop.
-    // Under it: OPEN PROJECT, DUB, Rename. Nothing is drawn over anything else; the reels are a
-    // Canvas in their own row of the deck.
+    // Laid out from the mockup's own measurements (1448 × 1086 px picture ≈ 1.21 px per point)
+    // and coloured with colours sampled from it (`DeckLook`), the same in every palette and tone:
+    // header // DAWBREAKER | Projects; toolbar with Search Projects, Sort, New Tape and Import;
+    // the tape column (reel mark | name, BPM | key, date; the tape on the deck outlined in blue;
+    // tap loads, double-tap opens, swipe left deletes, long-press for Open / Dub / Rename /
+    // Duplicate / Delete); the deck column with the name, BPM | metre | key, the deck (the
+    // mockup's own deck face with the drawn, animated reels: UI/AltTapeDeck.swift), counter,
+    // L / R VU meters, to start · stop · play · record · loop, then OPEN PROJECT, DUB, Rename;
+    // the bottom bar under both. Nothing is drawn over anything else.
 
     private var altHeader: some View {
-        HStack(spacing: 14) {
-            DeckIconKey(icon: "chevron.left", width: 48, height: 44, iconSize: 20, name: "Back to the arrangement") { isPresented = false }
-            DeckWordmark(size: 24)
-            Rectangle().fill(DeckLook.divider).frame(width: 1, height: 30)
-            Text("Projects").font(.system(size: 24, weight: .semibold)).foregroundStyle(DeckLook.text)
+        HStack(spacing: 16) {
+            DeckWordmark(size: 25)
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 26)
+            Text("Projects").font(.system(size: 24, weight: .regular)).foregroundStyle(DeckLook.text)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
         }
-        .padding(.horizontal, 14).frame(height: 60)
-        .background(DeckLook.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(DeckLook.divider).frame(height: 1) }
+        .padding(.horizontal, 20).frame(height: 51)
+        .background(DeckLook.header)
     }
 
     private var altToolbar: some View {
         HStack(spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(DeckLook.textDim)
-                TextField("Search Projects", text: $query).foregroundStyle(DeckLook.text)
+                Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .medium)).foregroundStyle(DeckLook.textDim)
+                TextField("Search Projects", text: $query).font(.system(size: 17)).foregroundStyle(DeckLook.text)
                 if !query.isEmpty {
                     Button { query = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(DeckLook.textDim).frame(width: 28, height: 28)
                     }.buttonStyle(.plain).accessibilityLabel("Clear search")
                 }
             }
-            .padding(.horizontal, 12).frame(minWidth: 180, maxWidth: 300).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(DeckLook.control))
-            .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
-            Rectangle().fill(DeckLook.divider).frame(width: 1, height: 30)
-            Text("Sort").font(.system(size: 16, weight: .medium)).foregroundStyle(DeckLook.textDim)
+            .padding(.horizontal, 12).frame(minWidth: 170, maxWidth: 242).frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(DeckLook.field))
+            .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).strokeBorder(DeckLook.separator, lineWidth: 1).allowsHitTesting(false))
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 26)
+            Text("Sort").font(.system(size: 17)).foregroundStyle(DeckLook.textDim)
             Menu {
                 ForEach(Sort.allCases, id: \.self) { s in
                     Button { sort = s } label: { MenuCheckedRowLabel(checked: sort == s) { Text(s.altTitle) } }
                 }
             } label: {
-                DeckDropdownFace(text: sort.altTitle, width: 150, height: 46)
+                DeckDropdownFace(text: sort.altTitle, width: 153, height: 38)
             }
             .accessibilityLabel("Sort by \(sort.altTitle)")
             Spacer(minLength: 8)
             Button { newTape() } label: {
-                DeckKeyFace(height: 46) {
+                DeckKeyFace(height: 40) {
                     HStack(spacing: 10) {
-                        AltReelGlyph(color: DeckLook.text).frame(width: 24, height: 24)
-                        Text("New Tape").font(.system(size: 17, weight: .semibold))
+                        AltReelGlyph(color: DeckLook.text).frame(width: 22, height: 22)
+                        Text("New Tape").font(.system(size: 18, weight: .medium))
                     }
                     .padding(.horizontal, 6)
                 }
             }.buttonStyle(.plain).accessibilityLabel("New tape")
             Button { showImporter = true } label: {
-                DeckKeyFace(height: 46) {
+                DeckKeyFace(height: 40) {
                     HStack(spacing: 10) {
-                        Image(systemName: "square.and.arrow.down").font(.system(size: 18, weight: .semibold))
-                        Text("Import").font(.system(size: 17, weight: .semibold))
+                        Image(systemName: "square.and.arrow.down").font(.system(size: 18, weight: .medium))
+                        Text("Import").font(.system(size: 18, weight: .medium))
                     }
                     .padding(.horizontal, 6)
                 }
             }.buttonStyle(.plain).accessibilityLabel("Import a project")
         }
-        .padding(.horizontal, 14).frame(height: 70)
-        .background(DeckLook.canvas)
-        .overlay(alignment: .bottom) { Rectangle().fill(DeckLook.divider).frame(height: 1) }
+        .padding(.horizontal, 20).frame(height: 74)
+        .background(DeckLook.toolbar)
+        .overlay(alignment: .bottom) { Rectangle().fill(DeckLook.separator).frame(height: 1) }
     }
 
     private func altDate(_ d: Date?) -> String {
@@ -333,148 +340,143 @@ struct ProjectsView: View {
 
     private func altTapeCard(_ s: ProjectSummary) -> some View {
         let selected = loadedURL?.standardizedFileURL == s.url.standardizedFileURL
-        return HStack(spacing: 14) {
-            AltReelGlyph(color: DeckLook.text).frame(width: 46, height: 46).padding(.leading, 6)
-            Rectangle().fill(DeckLook.divider).frame(width: 1, height: 50)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text(s.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(1)
-                    Spacer(minLength: 4)
-                    Menu { tapeMenu(s) } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(DeckLook.textDim)
-                            .frame(width: 36, height: 28).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("More for \(s.name)")
-                }
+        let shape = RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous)
+        return HStack(spacing: 16) {
+            AltReelGlyph(color: DeckLook.text).frame(width: 42, height: 42).padding(.leading, 8)
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 42)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(s.name).font(.system(size: 20, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(1)
                 HStack(spacing: 10) {
                     Text("\(Int(s.tempo.rounded())) BPM").lineLimit(1)
-                    Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 16)
+                    Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 15)
                     Text(s.keyLabel).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(altDate(s.modified)).lineLimit(1)
                 }
-                .font(.system(size: 15, weight: .regular))
+                .font(.system(size: 15))
                 .minimumScaleFactor(0.8)
                 .foregroundStyle(DeckLook.textDim)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 12).padding(.vertical, 12)
-        .frame(height: 96)
-        .background(RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous).fill(selected ? DeckLook.accent.opacity(0.10) : DeckLook.raised))
-        .overlay(RoundedRectangle(cornerRadius: AltShell.corner + 2, style: .continuous)
-            .strokeBorder(selected ? DeckLook.accent : DeckLook.divider, lineWidth: selected ? 2.5 : 1).allowsHitTesting(false))
+        .padding(.horizontal, 12)
+        .frame(height: 82)
+        .background(shape.fill(selected ? DeckLook.selectedCard : DeckLook.raised))
+        .overlay(shape.strokeBorder(selected ? DeckLook.accent : DeckLook.divider, lineWidth: selected ? 2.5 : 1).allowsHitTesting(false))
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { closeSwipe(); open(s.url) }
         .onTapGesture {
             if swipedURL != nil { closeSwipe(); return }
             load(s.url)
         }
+        .contextMenu { tapeMenu(s) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction(named: "Open") { open(s.url) }
     }
 
     private var altDeckPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(session.project.name).font(.system(size: 30, weight: .bold)).foregroundStyle(DeckLook.text).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
-                }
-                HStack(spacing: 12) {
-                    Text("\(Int(session.project.tempo.rounded())) BPM")
-                    Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 18)
-                    Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
-                    Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 18)
-                    Text(AltShell.keyName(session.project.key))
-                }
-                .font(.system(size: 18, weight: .regular)).foregroundStyle(DeckLook.textDim).lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(session.project.name).font(.system(size: 30, weight: .semibold)).foregroundStyle(DeckLook.text).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(tapeStatus).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(DeckLook.textDim).lineLimit(1)
             }
-            .padding(.horizontal, 4)
-            altDeck
-            altDeckActions
+            .padding(.horizontal, 8)
+            HStack(spacing: 12) {
+                Text("\(Int(session.project.tempo.rounded())) BPM")
+                Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
+                Text("\(session.project.timeSignature.beatsPerBar)/\(session.project.timeSignature.beatUnit)")
+                Rectangle().fill(DeckLook.textDim.opacity(0.6)).frame(width: 1, height: 17)
+                Text(AltShell.keyName(session.project.key))
+            }
+            .font(.system(size: 17)).foregroundStyle(DeckLook.textDim).lineLimit(1)
+            .padding(.horizontal, 8).padding(.top, 4)
+            altDeck.padding(.top, 14)
+            altDeckActions.padding(.top, 24)
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: AltShell.corner + 4, style: .continuous).fill(DeckLook.panel))
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(DeckLook.canvas)
     }
 
-    /// The deck: reels, then counter and meters, then the transport, in one rounded box.
+    /// The deck box: reels, the light line, counter and meters, a hairline, the transport.
     private var altDeck: some View {
-        VStack(spacing: 0) {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return VStack(spacing: 0) {
             AltTapeReels(deck: deck, position: deck.position, isVisible: isPresented)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 4)
+                .padding(.horizontal, 9).padding(.top, 9).padding(.bottom, 3)
                 .allowsHitTesting(false)
-            Rectangle().fill(DeckLook.divider).frame(height: 1)
-            HStack(spacing: 16) {
-                AltTapeCounter(position: deck.position).frame(maxWidth: 240)
-                Rectangle().fill(DeckLook.divider).frame(width: 1, height: 56)
-                AltDeckVU(meter: deck.meter, caption: "L").frame(maxWidth: 230).frame(height: 72)
-                AltDeckVU(meter: deck.meter, caption: "R").frame(maxWidth: 230).frame(height: 72)
-                Rectangle().fill(DeckLook.divider).frame(width: 1, height: 56)
+            Rectangle().fill(DeckLook.deckLine).frame(height: 1)
+            HStack(spacing: 0) {
+                AltTapeCounter(position: deck.position).frame(maxWidth: 175)
+                Rectangle().fill(DeckLook.separator).frame(width: 1, height: 60).padding(.horizontal, 32)
+                AltDeckVU(meter: deck.meter, caption: "L").frame(maxWidth: 163).frame(height: 60)
+                Spacer().frame(width: 18)
+                AltDeckVU(meter: deck.meter, caption: "R").frame(maxWidth: 163).frame(height: 60)
+                Rectangle().fill(DeckLook.separator).frame(width: 1, height: 60).padding(.leading, 32)
             }
-            .padding(.horizontal, 18).padding(.vertical, 12)
-            .frame(maxWidth: .infinity)
-            Rectangle().fill(DeckLook.divider).frame(height: 1).padding(.horizontal, 18)
-            HStack(spacing: 12) {
-                DeckIconKey(icon: "backward.end.fill", width: 76, height: 54, iconSize: 22, name: "Back to the start of the tape") { deck.rewind() }
-                DeckIconKey(icon: "stop.fill", width: 76, height: 54, iconSize: 22, name: "Stop the tape") { deck.stop(rewind: false) }
-                DeckIconKey(icon: "play.fill", lit: deck.playing, tint: AltShell.playGreen, width: 76, height: 54, iconSize: 24, whiteInk: true,
-                           name: deck.playing ? "Pause the tape" : "Play the tape") { deck.togglePlay(); clock.wake() }
+            .padding(.horizontal, 22)
+            .frame(maxWidth: .infinity).frame(height: 82)
+            Rectangle().fill(DeckLook.separator).frame(height: 1).padding(.horizontal, 22)
+            HStack(spacing: 10) {
+                DeckIconKey(icon: "backward.end.fill", width: 68, height: 45, iconSize: 20, name: "Back to the start of the tape") { deck.rewind() }
+                DeckIconKey(icon: "stop.fill", width: 68, height: 45, iconSize: 19, name: "Stop the tape") { deck.stop(rewind: false) }
+                DeckIconKey(icon: "play.fill", lit: deck.playing, tint: DeckLook.playBottom, width: 68, height: 45, iconSize: 21,
+                            name: deck.playing ? "Pause the tape" : "Play the tape") { deck.togglePlay(); clock.wake() }
                 Button { deck.recordAgain(); clock.wake() } label: {
-                    DeckKeyFace(lit: deck.isThreading, tint: Analog.recordRed.opacity(0.35), width: 76, height: 54, whiteInk: true) {
-                        Circle().fill(Analog.recordRed).frame(width: 20, height: 20)
+                    DeckKeyFace(lit: deck.isThreading, tint: Analog.recordRed.opacity(0.35), width: 68, height: 45) {
+                        Circle().fill(Analog.recordRed).frame(width: 18, height: 18)
                     }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Record the tape again")
                 .accessibilityAddTraits(deck.isThreading ? [.isButton, .isSelected] : .isButton)
-                DeckIconKey(icon: "repeat", lit: deck.looping, width: 76, height: 54, iconSize: 22,
-                           name: deck.looping ? "Loop the tape, on" : "Loop the tape, off") { deck.looping.toggle() }
+                DeckIconKey(icon: "repeat", lit: deck.looping, width: 68, height: 45, iconSize: 19,
+                            name: deck.looping ? "Loop the tape, on" : "Loop the tape, off") { deck.looping.toggle() }
             }
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity).frame(height: 72)
         }
-        .background(RoundedRectangle(cornerRadius: AltShell.corner + 6, style: .continuous).fill(DeckLook.raised))
-        .overlay(RoundedRectangle(cornerRadius: AltShell.corner + 6, style: .continuous).strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
-        .clipShape(RoundedRectangle(cornerRadius: AltShell.corner + 6, style: .continuous))
+        .background(shape.fill(LinearGradient(colors: [DeckLook.deckTop, DeckLook.deckBottom], startPoint: .top, endPoint: .bottom)))
+        .overlay(shape.strokeBorder(DeckLook.divider, lineWidth: 1).allowsHitTesting(false))
+        .clipShape(shape)
     }
 
     private var altDeckActions: some View {
-        HStack(spacing: 14) {
+        let open = RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
+        return HStack(spacing: 20) {
             Button { isPresented = false } label: {
-                DeckKeyFace(lit: true, height: 60) {
-                    Text("OPEN PROJECT").font(.system(size: 22, weight: .bold)).kerning(0.5)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(maxWidth: .infinity)
-                }
+                Text("OPEN PROJECT").font(.system(size: 22, weight: .bold)).kerning(0.3)
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity).frame(height: 51)
+                    .background(open.fill(LinearGradient(colors: [DeckLook.openTop, DeckLook.openBottom], startPoint: .top, endPoint: .bottom)))
+                    .contentShape(open)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Open project")
-            Rectangle().fill(DeckLook.divider).frame(width: 1, height: 40)
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 34)
             Menu { dubMenu(for: nil) } label: {
-                DeckKeyFace(height: 60) {
-                    HStack(spacing: 8) {
-                        if deck.dubbing { Image(systemName: "hourglass").font(.system(size: 16, weight: .semibold)) }
-                        Text("DUB").font(.system(size: 18, weight: .semibold))
+                DeckKeyFace(width: 98, height: 51) {
+                    HStack(spacing: 6) {
+                        if deck.dubbing { Image(systemName: "hourglass").font(.system(size: 15, weight: .semibold)) }
+                        Text("DUB").font(.system(size: 18, weight: .medium))
                     }
-                    .padding(.horizontal, 16)
                 }
             }
             .accessibilityLabel("Dub, export audio")
-            Rectangle().fill(DeckLook.divider).frame(width: 1, height: 40)
+            Rectangle().fill(DeckLook.separator).frame(width: 1, height: 34)
             Button {
                 if let s = summaries.first(where: { $0.url.standardizedFileURL == loadedURL?.standardizedFileURL }) {
                     renameText = s.name; renameTarget = s
                 }
             } label: {
-                DeckKeyFace(height: 60) {
+                DeckKeyFace(width: 140, height: 51) {
                     HStack(spacing: 10) {
-                        Image(systemName: "pencil").font(.system(size: 19, weight: .semibold))
-                        Text("Rename").font(.system(size: 18, weight: .semibold))
+                        Image(systemName: "pencil").font(.system(size: 18, weight: .medium))
+                        Text("Rename").font(.system(size: 18, weight: .medium))
                     }
-                    .padding(.horizontal, 10)
                 }
             }
             .buttonStyle(.plain)
