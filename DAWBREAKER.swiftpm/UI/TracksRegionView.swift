@@ -147,7 +147,7 @@ struct RegionView: View {
                 if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
                 } else {
-                    session.selectedRegionID = region.id
+                    session.selectRegionStack(region.id, trackID: track.id)
                 }
                 session.tracksMarquee = nil
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
@@ -281,7 +281,7 @@ struct RegionView: View {
                         // they all move (or, with ⌥, copy) together.
                         session.toggleRegionInSelection(region.id)
                     } else {
-                        session.selectedRegionID = region.id
+                        session.selectRegionStack(region.id, trackID: track.id)
                     }
                     dragStartBeat = region.startBeats
                     // Where on the clip the drag began (points from its left edge).

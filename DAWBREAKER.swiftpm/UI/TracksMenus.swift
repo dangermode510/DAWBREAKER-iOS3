@@ -52,9 +52,9 @@ struct RegionMenu: View {
         }
         Menu {
             Button { session.bounceInPlace(region.id, trackID: track.id) } label: { Label("Bounce in Place", systemImage: "waveform.badge.plus") }
-            let joinCount = session.joinCandidates(trackID: track.id).count
-            Button { session.joinRegions(trackID: track.id) } label: {
-                Label(joinCount >= 2 ? "Join \(joinCount) Regions" : "Join (select with the Marquee)", systemImage: "rectangle.compress.vertical")
+            let joinCount = session.joinCandidates(trackID: track.id, regionID: region.id).count
+            Button { session.joinRegions(trackID: track.id, regionID: region.id) } label: {
+                Label(joinCount >= 2 ? "Join \(joinCount) Regions" : "Join (select two or more regions)", systemImage: "rectangle.compress.vertical")
             }
             .disabled(joinCount < 2)
         } label: { Label("Bounce and Join", systemImage: "square.stack.3d.down.right") }

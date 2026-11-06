@@ -98,6 +98,36 @@ extension Session {
         selectedRegionID = base.first
     }
 
+    /// Clips stacked on each other on one track (two Flashback captures over the same bars):
+    /// `id` and every region overlapping it in time, and the ones overlapping those, and so on.
+    static func overlapStack(_ id: UUID, in regions: [Region]) -> Set<UUID> {
+        guard regions.contains(where: { $0.id == id }) else { return [] }
+        var stack: Set<UUID> = [id]
+        var grew = true
+        while grew {
+            grew = false
+            let members = regions.filter { stack.contains($0.id) }
+            for r in regions where !stack.contains(r.id) {
+                if members.contains(where: { r.startBeats < $0.endBeats && r.endBeats > $0.startBeats }) { stack.insert(r.id); grew = true }
+            }
+        }
+        return stack
+    }
+
+    /// A plain click or drag on a region picks it, and every clip stacked with it, so clips
+    /// lying on top of each other select (and move, copy, join) together. A region already in a
+    /// multi-selection keeps that selection.
+    func selectRegionStack(_ id: UUID, trackID: UUID) {
+        if selectedRegionIDs.count > 1 && selectedRegionIDs.contains(id) { selectedRegionID = id; return }
+        let stack = project.track(trackID).map { Session.overlapStack(id, in: $0.regions) } ?? []
+        if stack.count > 1 {
+            selectedRegionIDs = stack           // the set first: picking one keeps a set that holds it
+            selectedRegionID = id
+        } else {
+            selectedRegionID = id
+        }
+    }
+
     /// Shift-click on a region: add it to the selection, or take it out.
     func toggleRegionInSelection(_ id: UUID) {
         var set = selectedRegionIDs

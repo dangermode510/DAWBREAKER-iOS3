@@ -1996,6 +1996,26 @@ enum SelfTest {
             check(j.startBeats == 0 && j.lengthBeats == 12 && j.notes.map(\.startBeats) == [0, 2, 9] && j.notes.map(\.pitch) == [60, 60, 64] && !j.looped,
                   "R JOIN: joined MIDI must hold every note exactly where it played")
         }
+        // Two Flashback captures stacked on one track (Tyrone, 2026-11-06): a click picks both,
+        // Join makes one clip with every note and the overlap removed.
+        do {
+            var c1 = Region(kind: .midi, name: "CAP 1", startBeats: 0, lengthBeats: 8)
+            c1.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 2, velocity: 80), MidiNote(pitch: 64, startBeats: 4, lengthBeats: 1)]
+            var c2 = Region(kind: .midi, name: "CAP 2", startBeats: 4, lengthBeats: 8)
+            c2.notes = [MidiNote(pitch: 64, startBeats: 0.5, lengthBeats: 1, velocity: 120), MidiNote(pitch: 67, startBeats: 2, lengthBeats: 1)]
+            let far = Region(kind: .midi, name: "FAR", startBeats: 20, lengthBeats: 4)
+            check(Session.overlapStack(c1.id, in: [c1, c2, far]) == [c1.id, c2.id], "R CAPTURE STACK: clips on top of each other select together, a clip apart does not")
+            check(Session.overlapStack(far.id, in: [c1, c2, far]) == [far.id], "R CAPTURE STACK: a clip on its own selects alone")
+            let j = Session.joinedMidiRegion([c2, c1])
+            check(j.startBeats == 0 && j.lengthBeats == 12, "R CAPTURE STACK: the joined clip runs from the first start to the last end")
+            check(j.notes.count == 3 && j.notes.map(\.pitch) == [60, 64, 67], "R CAPTURE STACK: overlapping notes of one pitch become one note")
+            check(j.notes[1].startBeats == 4 && j.notes[1].lengthBeats == 1.5 && j.notes[1].velocity == 120,
+                  "R CAPTURE STACK: the merged note spans both, at the louder velocity")
+            let touching = Session.mergedOverlaps([MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1)])
+            check(touching.count == 2, "R CAPTURE STACK: notes that only touch stay two notes")
+            let same = Session.mergedOverlaps([MidiNote(pitch: 62, startBeats: 2, lengthBeats: 1), MidiNote(pitch: 62, startBeats: 2, lengthBeats: 1)])
+            check(same.count == 1, "R CAPTURE STACK: the same note captured twice is kept once")
+        }
         // Insert Silence / Delete Section: later regions and automation move; crossing regions are cut.
         do {
             var t = Track(name: "SEC", kind: .midi)

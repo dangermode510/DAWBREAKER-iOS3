@@ -43,25 +43,38 @@ extension Session {
         }
     }
 
-    /// The regions Join would merge on a track: every region the Marquee selection touches.
-    func joinCandidates(trackID: UUID) -> [Region] {
-        guard let m = tracksMarquee, m.tracks.contains(trackID), let t = project.track(trackID) else { return [] }
-        return t.sortedRegions.filter { $0.endBeats > m.start && $0.startBeats < m.end }
+    /// The regions Join would merge on a track: every region the Marquee selection touches; else
+    /// the selected regions on that track (drag-select, Shift-click, a tapped stack); else the
+    /// clips stacked on top of `regionID` (two Flashback captures over each other).
+    func joinCandidates(trackID: UUID, regionID: UUID? = nil) -> [Region] {
+        guard let t = project.track(trackID) else { return [] }
+        if let m = tracksMarquee, m.tracks.contains(trackID) {
+            return t.sortedRegions.filter { $0.endBeats > m.start && $0.startBeats < m.end }
+        }
+        let picked = t.sortedRegions.filter { selectedRegionIDs.contains($0.id) }
+        if picked.count >= 2 { return picked }
+        if let regionID {
+            let stack = Session.overlapStack(regionID, in: t.regions)
+            if stack.count >= 2 { return t.sortedRegions.filter { stack.contains($0.id) } }
+        }
+        return []
     }
 
     /// Join: the regions in the Marquee selection become one. MIDI notes merge exactly as they
     /// play (loops unrolled); audio is rendered (the regions alone, before the plug-ins).
-    func joinRegions(trackID: UUID) {
-        let parts = joinCandidates(trackID: trackID)
-        guard parts.count >= 2, let t = project.track(trackID) else { flash("SELECT TWO OR MORE REGIONS WITH THE MARQUEE TOOL"); return }
+    func joinRegions(trackID: UUID, regionID: UUID? = nil) {
+        let parts = joinCandidates(trackID: trackID, regionID: regionID)
+        guard parts.count >= 2, let t = project.track(trackID) else { flash("SELECT TWO OR MORE REGIONS ON ONE TRACK TO JOIN"); return }
         guard Set(parts.map(\.kind)).count == 1 else { flash("JOIN: ALL MIDI OR ALL AUDIO"); return }
         let start = parts.map(\.startBeats).min() ?? 0, end = parts.map(\.endBeats).max() ?? 0
         let ids = Set(parts.map(\.id))
         if parts[0].kind == .midi {
             let joined = Session.joinedMidiRegion(parts)
             edit("Join") { p in p.update(trackID) { tt in tt.regions.removeAll { ids.contains($0.id) }; tt.regions.append(joined) } }
+            selectedRegionIDs = []
             selectedRegionID = joined.id
             tracksMarquee = nil
+            flash("JOINED \(parts.count) REGIONS: \(joined.notes.count) NOTES ON ONE CLIP")
             return
         }
         let frames = Int64((end - start) * 60 / max(project.tempo, 1) * engine.sampleRate)
@@ -90,13 +103,40 @@ extension Session {
     }
 
     /// MIDI Join: one region from the first start to the last end holding every note as heard.
+    /// Where clips overlapped, the overlap is removed: notes of one pitch that overlap (the same
+    /// note in two stacked captures, or one ringing into another) become one note from the first
+    /// start to the last end at the louder velocity. Notes that only touch stay two notes.
     static func joinedMidiRegion(_ parts: [Region]) -> Region {
         let start = parts.map(\.startBeats).min() ?? 0, end = parts.map(\.endBeats).max() ?? 0
         var r = Region(kind: .midi, name: parts.sorted { $0.startBeats < $1.startBeats }.first?.name ?? "MIDI", startBeats: start, lengthBeats: end - start)
-        r.notes = parts.filter { !$0.muted }.flatMap { $0.playedNotes() }.map { n in
+        let played = parts.filter { !$0.muted }.flatMap { $0.playedNotes() }.map { n in
             var m = n; m.id = UUID(); m.startBeats = n.startBeats - start; return m
-        }.sorted { $0.startBeats < $1.startBeats }
+        }
+        r.notes = mergedOverlaps(played)
         return r
+    }
+
+    /// Same-pitch notes that overlap become one (first start → last end, louder velocity).
+    /// Sorted by start, then pitch.
+    static func mergedOverlaps(_ notes: [MidiNote]) -> [MidiNote] {
+        let eps = 1e-9
+        var out: [MidiNote] = []
+        for pitch in Set(notes.map(\.pitch)) {
+            var run: MidiNote?
+            for n in notes.filter({ $0.pitch == pitch }).sorted(by: { $0.startBeats < $1.startBeats }) {
+                if var cur = run, n.startBeats < cur.endBeats - eps || abs(n.startBeats - cur.startBeats) < eps {
+                    let e = max(cur.endBeats, n.endBeats)
+                    cur.velocity = max(cur.velocity, n.velocity)
+                    cur.lengthBeats = e - cur.startBeats
+                    run = cur
+                } else {
+                    if let cur = run { out.append(cur) }
+                    run = n
+                }
+            }
+            if let cur = run { out.append(cur) }
+        }
+        return out.sorted { $0.startBeats < $1.startBeats || ($0.startBeats == $1.startBeats && $0.pitch < $1.pitch) }
     }
 
     // MARK: Workspace menu: Insert Silence, Delete Section
