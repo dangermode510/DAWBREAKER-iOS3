@@ -117,8 +117,6 @@ final class Session: ObservableObject {
     /// The Step Sequencer's view choices (rows, step size, lane, tool), per track; its notes live
     /// in the regions (Model/StepSequencer.swift, Model/StepSequencerSession.swift).
     let stepSeq = StepSequencerUIState()
-    /// BreakBoss edits waiting to be written into their track's clip (one write per pause).
-    var breakBossMirrorWork: [UUID: DispatchWorkItem] = [:]
     /// A sound dropped on the track headers: Sample to Keyboard / Add to BreakBoss / Cancel (Model/HeaderDrop.swift).
     @Published var sampleDropChoice: SampleDropChoice? = nil
     /// Tracks Area view: horizontal zoom (points per beat) and scroll (beats), vertical scroll (points).
@@ -280,7 +278,6 @@ final class Session: ObservableObject {
         rebuildLives()
         pushMIDITarget()
         wireSettings()
-        wireBreakBossClips()
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
@@ -415,7 +412,6 @@ final class Session: ObservableObject {
         rebuildLives()
         structureVersion += 1
         pushMIDITarget()
-        wireBreakBossClips()
     }
 
     func select(_ channelID: UUID?) {

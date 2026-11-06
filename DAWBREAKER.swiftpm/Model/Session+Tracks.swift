@@ -19,40 +19,14 @@ extension Session {
         t.instrument = InstrumentSlot(source: source)
         edit("Add \(source.displayName)") { $0.tracks.append(t) }
         select(t.id)
-        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { handBreakBossToClip(t.id, quiet: true); openBreakBossSequencer(t.id) }
+        if case .internalModule(let typeID) = source, typeID == BreakBossStock.descriptor.typeID { openBreakBossSequencer(t.id) }
         return t.id
     }
 
     /// The BreakBoss instance on a track, if that is the track's instrument.
     func breakBoss(on trackID: UUID) -> BreakBossInstance? {
-        guard let inst = project.track(trackID)?.instrument,
-              let bb = engine.stockInstance(for: inst.instanceID) as? BreakBossInstance else { return nil }
-        if bb.controller.onPatternEdited == nil { wireBreakBossClip(bb, trackID: trackID) }
-        return bb
-    }
-
-    /// Every BreakBoss on a track writes its hand edits into that track's clip.
-    func wireBreakBossClips() {
-        for t in project.tracks where t.instrument?.source.internalTypeID == BreakBossStock.descriptor.typeID {
-            if let inst = t.instrument, let bb = engine.stockInstance(for: inst.instanceID) as? BreakBossInstance {
-                wireBreakBossClip(bb, trackID: t.id)
-            }
-        }
-    }
-
-    private func wireBreakBossClip(_ bb: BreakBossInstance, trackID: UUID) {
-        bb.controller.onPatternEdited = { [weak self] in self?.scheduleBreakBossMirror(trackID) }
-    }
-
-    /// A pause after the last edit, then one write (a drag or a slider is one undo step, not dozens).
-    func scheduleBreakBossMirror(_ trackID: UUID) {
-        breakBossMirrorWork[trackID]?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.breakBossMirrorWork[trackID] = nil
-            self?.mirrorBreakBossPattern(trackID)
-        }
-        breakBossMirrorWork[trackID] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        guard let inst = project.track(trackID)?.instrument else { return nil }
+        return engine.stockInstance(for: inst.instanceID) as? BreakBossInstance
     }
 
     /// Which editor a MIDI track's Editor pane (E) shows. Both sequencers work side by side

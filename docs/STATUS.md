@@ -5,6 +5,12 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## BreakBoss's sequencer back to how it was before 0bb128c (2026-11-06, Tyrone)
+
+- Tyrone: "i actually like the sequencer how it was before", then picked "Before the last fix".
+- Undone: BreakBoss's sequencer (Face 2) no longer writes its edits into the track's clip, and loading BreakBoss no longer turns its own pattern off. BreakBoss plays its own pattern with the song again (FOLLOW DAW), as before; BB PATTERN on the Step Sequencer's BreakBoss bar still turns it off so only the clip plays.
+- Kept: a note deleted from a clip while it sounds stops at once (`MidiTrackPlayer.releaseDropped`, R MIDI self-test), two-finger scrolling, and the sound-name drops and Import from Files….
+
 ## Sound names in the sequencers: drop Library sounds or files on them, right-click › Import from Files… (2026-11-06, Tyrone)
 
 - Tyrone: "please keep the 2 finger scrolling and let me drag and drop from the library section onto the sounds header in the sequencer, each sound header (clap, kick etc) can have samples dragged and dropped onto it also create a context menu when you right click on the sound name you can import from files or drag and drop from files directly onto it".
