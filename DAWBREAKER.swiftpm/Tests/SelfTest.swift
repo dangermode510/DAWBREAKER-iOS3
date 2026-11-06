@@ -1920,6 +1920,40 @@ enum SelfTest {
                     let v = s.project.track(tid)?.region(rid)?.notes.first?.velocity ?? -1
                     check(abs(q - 1.0) < 1e-9 && abs(n - 1.25) < 1e-9 && v == 33,
                           "R ROLL MENU: Quantize, Nudge and Velocity must change the notes (got \(q), \(n), \(v))")
+                    // ⌘Q: the roll's Snap (1/4 = one beat here), all notes when none is selected.
+                    let snap0 = s.editorSnap
+                    s.editorSnap = .beat
+                    s.addNote(MidiNote(pitch: 64, startBeats: 2.3, lengthBeats: 0.5), regionID: rid, trackID: tid)
+                    s.selectedNoteIDs = []
+                    s.quantizeRoll(regionID: rid, trackID: tid)
+                    let qs = (s.project.track(tid)?.region(rid)?.notes ?? []).map(\.startBeats).sorted()
+                    check(abs(s.rollSnapBeats - 1) < 1e-9 && qs.count == 2 && abs(qs[0] - 1) < 1e-9 && abs(qs[1] - 2) < 1e-9,
+                          "R QUANTIZE KEY: ⌘Q must quantize every note to the roll's Snap when none is selected (got \(qs))")
+                    s.editorSnap = snap0
+                    // ⌘S: preview while the controls move, Accept = one undo step, ✕ puts the notes back.
+                    s.addNote(MidiNote(pitch: 67, startBeats: 2, lengthBeats: 0.5), regionID: rid, trackID: tid)
+                    s.selectedNoteIDs = []
+                    let beforeStrum = s.project.track(tid)?.region(rid)?.notes ?? []
+                    s.openExpression(regionID: rid, trackID: tid)
+                    var strum = NoteExpressionSettings.neutral
+                    strum.startTimeStrength = 0.5
+                    s.setExpression(strum)
+                    let previewed = s.project.track(tid)?.region(rid)?.notes ?? []
+                    s.cancelExpression()
+                    let restored = s.project.track(tid)?.region(rid)?.notes ?? []
+                    check(s.expressionOpen == false && previewed != beforeStrum && restored == beforeStrum,
+                          "R EXPRESSION WINDOW: the controls must preview on the notes and ✕ must put them back")
+                    s.openExpression(regionID: rid, trackID: tid)
+                    s.setExpression(strum)
+                    s.setExpression(strum)            // more moves, still one step
+                    s.acceptExpression()
+                    let accepted = s.project.track(tid)?.region(rid)?.notes ?? []
+                    let label = s.history.undoLabel
+                    s.undo()
+                    let undone = s.project.track(tid)?.region(rid)?.notes ?? []
+                    check(accepted != beforeStrum && label == "Strum / Expression" && undone == beforeStrum,
+                          "R EXPRESSION WINDOW: Accept must keep the notes as one undo step (got \(label))")
+                    NoteExpressionSelfTest.run(check)
                     // Control bar readout: pan shows the track, Pan and Logic's value.
                     s.setPan(tid, 0.5)
                     check((s.readout.title ?? "").contains("Pan") && s.readout.value == "+32", "R READOUT: the control bar must show the value being changed (pan +32)")

@@ -56,14 +56,14 @@ extension Session {
     }
 
     /// Continuous note edits (drag): the project updates live, the undo entry lands on commit.
-    func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, _ change: (inout [MidiNote]) -> Void) {
+    func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit notes", _ change: (inout [MidiNote]) -> Void) {
         if commit {
             let before = gestureBefore ?? project
             gestureBefore = nil
             var copy = project
             copy.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
             if copy != before {
-                history.push(before, label: "Edit notes")
+                history.push(before, label: label)
                 self.commit(copy)
             } else {
                 project = copy
@@ -266,6 +266,30 @@ extension Session {
         }
     }
 
+    // MARK: Piano roll snap (the Snap menu in the roll's header)
+
+    /// The grid line the roll draws at its zoom: finer as you zoom in, down to 1/128 beat.
+    var rollLineBeats: Double { ZoomGrid.lineBeats(pointsPerBeat: editorPointsPerBeat, beatsPerBar: beatsPerBar) }
+
+    /// The roll's snap in beats: its own setting, or the arrangement's when set to Main.
+    var rollSnapBeats: Double {
+        let v = editorSnap == .main ? arrangeSnap : editorSnap
+        return v.beats(beatsPerBar: beatsPerBar, lineBeats: rollLineBeats)
+    }
+
+    /// Quantize / Nudge / Swing step: the snap, or the grid line when the snap is None.
+    var rollCommandStep: Double { rollSnapBeats < 1.0 / 96 ? rollLineBeats : rollSnapBeats }
+
+    /// ⌘Q in the piano roll: the selected notes (all of them when none is selected) to the Snap
+    /// setting, and say so on the control bar.
+    func quantizeRoll(regionID: UUID, trackID: UUID) {
+        guard let r = project.track(trackID)?.region(regionID), !r.notes.isEmpty else { flash("NO NOTES TO QUANTIZE"); return }
+        let count = selectedNoteIDs.isEmpty ? r.notes.count : selectedNoteIDs.count
+        let step = rollCommandStep
+        quantizeNotes(regionID: regionID, trackID: trackID, step: step)
+        flash("QUANTIZED \(count) NOTE\(count == 1 ? "" : "S") TO \(ZoomGrid.label(step, beatsPerBar: beatsPerBar).uppercased())")
+    }
+
     /// Nudge: the notes move by `beats` (one grid step left or right).
     func nudgeNotes(regionID: UUID, trackID: UUID, by beats: Double) {
         guard let r = project.track(trackID)?.region(regionID) else { return }
@@ -338,4 +362,60 @@ extension Session {
         }
         rollMarquee = nil
     }
+
+    // MARK: ⌘S: the expression window (strum, flam, humanize, swing)
+
+    /// Opens the window on the selected notes (all of them when none is selected). The notes as
+    /// they are now are kept: every control change previews from them, Accept is one undo step,
+    /// closing without Accept puts them back.
+    func openExpression(regionID: UUID, trackID: UUID) {
+        guard !expressionOpen else { acceptExpression(); return }        // ⌘S again: accept and close
+        guard let r = project.track(trackID)?.region(regionID), !r.notes.isEmpty else { flash("NO NOTES TO STRUM"); return }
+        expressionBase = ExpressionBase(regionID: regionID, trackID: trackID, notes: r.notes, targets: rollTargets(r),
+                                        swingGrid: rollCommandStep, songOffset: r.startBeats - r.offsetBeats)
+        expressionSettings = .neutral
+        expressionOpen = true
+    }
+
+    /// A control moved: the notes become the kept ones with the new settings (live, no undo yet).
+    func setExpression(_ settings: NoteExpressionSettings) {
+        expressionSettings = settings
+        guard let b = expressionBase else { return }
+        let out = NoteExpression.apply(settings, to: b.notes, targets: b.targets, beatsPerSecond: project.tempo / 60,
+                                       swingGrid: b.swingGrid, songOffset: b.songOffset)
+        updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = out }
+    }
+
+    /// Reset: every control back to its start; the notes go back to how they were.
+    func resetExpression() { setExpression(.neutral) }
+
+    /// Accept: the previewed notes stay, as one undo step ("Strum / Expression").
+    func acceptExpression() {
+        if let b = expressionBase, gestureBefore != nil {
+            updateNotes(regionID: b.regionID, trackID: b.trackID, commit: true, label: "Strum / Expression") { _ in }
+        }
+        expressionBase = nil
+        expressionOpen = false
+    }
+
+    /// Close (✕) without Accept: the notes go back, nothing lands in Undo.
+    func cancelExpression() {
+        if let b = expressionBase, gestureBefore != nil {
+            updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = b.notes }
+            updateNotes(regionID: b.regionID, trackID: b.trackID, commit: true) { _ in }
+        }
+        expressionBase = nil
+        expressionOpen = false
+    }
+}
+
+/// What the expression window previews from: the region's notes when it opened and which of
+/// them it works on, the snap step Swing uses, and content → song beats.
+struct ExpressionBase {
+    let regionID: UUID
+    let trackID: UUID
+    let notes: [MidiNote]
+    let targets: Set<UUID>
+    let swingGrid: Double
+    let songOffset: Double
 }

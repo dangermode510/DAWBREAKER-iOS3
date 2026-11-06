@@ -223,6 +223,11 @@ final class Session: ObservableObject {
     @Published var ghostNotesOn = true
     @Published var editorPointsPerBeat: Double = 48
     @Published var editorRowHeight: Double = 16
+    /// The piano roll's ⌘S expression window (Editors/NoteExpressionWindow.swift): open, its
+    /// controls (kept for the next open), and the notes it previews from (Session+Notes.swift).
+    @Published var expressionOpen = false
+    @Published var expressionSettings = NoteExpressionSettings.neutral
+    var expressionBase: ExpressionBase?
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
     /// The notes the last arrow-key transpose is sounding, and which press they belong to (so a

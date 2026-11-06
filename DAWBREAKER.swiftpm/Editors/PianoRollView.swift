@@ -96,6 +96,15 @@ struct PianoRollView: View {
                                 else { session.pointerLeft(.pianoRoll) }
                             }
                     }
+                    // ⌘S: Strum & Expression (Editors/NoteExpressionWindow.swift). It stays
+                    // up until Accept or ✕ (a tap outside doesn't throw the preview away).
+                    .popover(isPresented: Binding(get: { session.expressionOpen },
+                                                  set: { if !$0 && session.expressionOpen { session.cancelExpression() } }),
+                             arrowEdge: .top) {
+                        NoteExpressionWindow(session: session, scope: expressionScope(region))
+                            .interactiveDismissDisabled()
+                            .paletteScene()
+                    }
                     // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
                     // pitches, sideways through time) or pinch zoom, never both at once. The keyboard
                     // and the grid read the same scrollRows / row height, so they move together.
@@ -218,13 +227,22 @@ struct PianoRollView: View {
     }
 
     /// Quantize / Nudge step: the snap, or the grid line when the snap is off.
-    private var commandStep: Double { snapStep < 1.0 / 96 ? lineStep : snapStep }
+    private var commandStep: Double { session.rollCommandStep }
+
+    /// The ⌘S window's subtitle: which notes it shapes.
+    private func expressionScope(_ region: Region) -> String {
+        let n = session.expressionBase?.targets.count ?? 0
+        return n == region.notes.count ? "All \(n) notes" : "\(n) selected note\(n == 1 ? "" : "s")"
+    }
 
     @ViewBuilder private func rollMenu(track: Track, region: Region) -> some View {
         let scope = session.selectedNoteIDs.isEmpty ? "All Notes" : "\(session.selectedNoteIDs.count) Selected"
         Text(scope)
         Button { session.quantizeNotes(regionID: region.id, trackID: track.id, step: commandStep) } label: {
-            Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))", systemImage: "square.grid.3x3")
+            Label("Quantize to \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))  ⌘Q", systemImage: "square.grid.3x3")
+        }
+        Button { session.openExpression(regionID: region.id, trackID: track.id) } label: {
+            Label("Strum & Expression…  ⌘S", systemImage: "guitars")
         }
         Button {
             let ids = session.selectedNoteIDs.isEmpty ? Set(region.notes.map(\.id)) : session.selectedNoteIDs
@@ -571,14 +589,10 @@ struct PianoRollView: View {
         return v.followsZoom ? base + " · " + ZoomGrid.label(snapStep, beatsPerBar: session.beatsPerBar) : base
     }
 
-    /// The grid line the roll draws at its zoom: finer as you zoom in, down to 1/128 note.
-    private var lineStep: Double { ZoomGrid.lineBeats(pointsPerBeat: session.editorPointsPerBeat, beatsPerBar: session.beatsPerBar) }
-
-    /// Snap in beats: the roll's own setting, or the arrangement's when set to Main.
-    private var snapStep: Double {
-        let v = session.editorSnap == .main ? session.arrangeSnap : session.editorSnap
-        return v.beats(beatsPerBar: session.beatsPerBar, lineBeats: lineStep)
-    }
+    /// The grid line the roll draws at its zoom, and the snap in beats (Session+Notes.swift, so
+    /// ⌘Q and the ⌘S window use the same snap).
+    private var lineStep: Double { session.rollLineBeats }
+    private var snapStep: Double { session.rollSnapBeats }
 
     private func chip(_ text: String, width: CGFloat) -> some View {
         HStack(spacing: 3) {

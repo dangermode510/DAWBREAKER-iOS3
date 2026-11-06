@@ -75,6 +75,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Transpose notes up an octave", .upArrow, .shift, label: "Shift-↑"),
         Shortcut(.editing, "Transpose notes down an octave", .downArrow, .shift, label: "Shift-↓"),
         Shortcut(.editing, "Select all notes", "a", .command, label: "Cmd-A"),
+        Shortcut(.editing, "Quantize notes to Snap (piano roll)", "q", .command, label: "Cmd-Q"),
+        Shortcut(.editing, "Strum & Expression (piano roll; Save elsewhere)", "s", .command, label: "Cmd-S"),
         Shortcut(.editing, "Save Project", "s", [.command, .shift], label: "Shift-Cmd-S"),
         Shortcut(.editing, "New Project", "n", .command, label: "Cmd-N"),
         Shortcut(.editing, "Open Project", "o", .command, label: "Cmd-O"),
@@ -127,6 +129,16 @@ struct ShortcutLayer: View {
         }
         // A Freeze / Bounce / Join renders in the background; keys wait until it is done.
         if session.renderJob != nil { return }
+        // The ⌘S window is open: only the transport, ⌘S (Accept) and ⌘W (close) get through, so
+        // an Undo or a note edit can't land in the middle of its preview.
+        if session.expressionOpen {
+            switch s.name {
+            case "Play / Stop", "Go to Beginning": break
+            case "Strum & Expression (piano roll; Save elsewhere)": session.acceptExpression(); return
+            case "Close Window": session.cancelExpression(); return
+            default: return
+            }
+        }
         if let when = s.notBuiltUntil {
             session.flash("\(s.name.uppercased()) — NOT BUILT YET (\(when.uppercased()))")
             return
@@ -176,6 +188,13 @@ struct ShortcutLayer: View {
         case "Transpose notes up an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 12) }
         case "Transpose notes down an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -12) }
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
+        case "Quantize notes to Snap (piano roll)":
+            if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }
+            else { session.flash("OPEN THE PIANO ROLL (E) TO QUANTIZE") }
+        case "Strum & Expression (piano roll; Save elsewhere)":
+            // The piano roll has focus: the Strum & Expression window. Anywhere else ⌘S saves.
+            if let (rid, tid) = editingRegion { session.openExpression(regionID: rid, trackID: tid) }
+            else { session.save(); session.flash("SAVED") }
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":
@@ -203,7 +222,17 @@ struct ShortcutListView: View {
                         Text(s.keyLabel).font(Hardware.readout(11)).foregroundStyle(Hardware.textPrimary).frame(width: 100, alignment: .leading)
                         Text(s.name).font(.system(size: 11)).foregroundStyle(s.notBuiltUntil == nil ? Hardware.textPrimary : Hardware.textSecondary)
                         Spacer()
-                        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
+                        // The ⌘S window is open: only the transport, ⌘S (Accept) and ⌘W (close) get through, so
+        // an Undo or a note edit can't land in the middle of its preview.
+        if session.expressionOpen {
+            switch s.name {
+            case "Play / Stop", "Go to Beginning": break
+            case "Strum & Expression (piano roll; Save elsewhere)": session.acceptExpression(); return
+            case "Close Window": session.cancelExpression(); return
+            default: return
+            }
+        }
+        if let when = s.notBuiltUntil { EngravedLabel(text: when.uppercased(), size: 7, color: Hardware.textSecondary) }
                     }
                 }
             }
