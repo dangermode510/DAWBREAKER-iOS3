@@ -1138,6 +1138,7 @@ final class KnockController: ObservableObject {
         rebuildLoops()
         revertPad(pad)
         scheduleSave()
+        onPatternEdited?()
     }
 
     /// Back to the kit's own 12 channels.
@@ -1184,7 +1185,13 @@ final class KnockController: ObservableObject {
         guard index >= 0 && index < Pad.count else { return }
         screenPattern = index
         storeLoop(index, data)
+        onPatternEdited?()
     }
+
+    /// Inside DAWBREAKER: the pattern on screen was edited by hand (a step, a preset, undo, a
+    /// cleared track). The DAW writes it into the track's clip, so Face 2's steps are the clip's
+    /// notes (Session.mirrorBreakBossPattern; Tyrone, Nov 6). Nil in the standalone app.
+    var onPatternEdited: (() -> Void)?
 
     /// setLoop without making it the pattern on screen (recording, rack changes across every pattern).
     private func storeLoop(_ index: Int, _ data: PatternData?) {
@@ -1263,6 +1270,7 @@ final class KnockController: ObservableObject {
         let playingLoop = Int(meters.status[1])
         restore(preset.applying(to: state, hosted: isPlugin), keepPlaying: true)   // the beat carries on with the new pattern
         screenPattern = 0
+        onPatternEdited?()
         if !isPlaying { engine.send(KEvent(kind: .cue, a: 0)) }
         else if playingLoop != 0 { engine.send(KEvent(kind: .loopPad, a: 0)) }   // over to MAIN A at the bar
         readout = Readout(title: "PATTERN", value: preset.name, time: Date())

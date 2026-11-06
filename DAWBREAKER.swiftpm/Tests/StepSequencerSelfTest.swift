@@ -150,6 +150,33 @@ import Foundation
         s.showEditorPage(.pianoRoll, trackID: both.id)
         check(s.editorPage(for: both.id) == .pianoRoll, "R STEP SEQ: the Piano Roll tab must close both sequencers")
 
+        // BreakBoss's own sequencer edits the clip (Tyrone, Nov 6): a step removed there is gone from
+        // the clip, and BreakBoss's own pattern never plays the kit beside it.
+        if let bb = s.breakBoss(on: both.id) {
+            let c = bb.controller
+            check(c.value(.followDAW) < 0.5 && c.value(.playMode) < 0.5,
+                  "R STEP SEQ: BreakBoss loaded on a track must leave its own pattern off (only the clip plays its pads)")
+            check(c.onPatternEdited != nil, "R STEP SEQ: BreakBoss on a track must write its edits into the clip")
+            let full = PatternData(name: "MIRROR", lengthTicks: 384, events: [GrooveEvent(tick: 0, pad: Int8(Pad.kick.rawValue), velocity: 1),
+                                                                            GrooveEvent(tick: 96, pad: Int8(Pad.snare.rawValue), velocity: 1),
+                                                                            GrooveEvent(tick: 192, pad: Int8(Pad.kick.rawValue), velocity: 1)])
+            c.setLoop(0, full)
+            s.mirrorBreakBossPattern(both.id)
+            let clip = s.stepRegion(for: both.id)
+            check(clip?.notes.filter { $0.pitch == Pad.kick.midiNote }.count == 2 && clip?.notes.filter { $0.pitch == Pad.snare.midiNote }.count == 1,
+                  "R STEP SEQ: steps drawn in BreakBoss's sequencer must be notes in the clip")
+            var cut = full; cut.events.removeAll { Int($0.pad) == Pad.snare.rawValue }
+            c.setLoop(0, cut)
+            s.mirrorBreakBossPattern(both.id)
+            let after = s.stepRegion(for: both.id)
+            check(after?.id == clip?.id && after?.notes.contains { $0.pitch == Pad.snare.midiNote } == false && after?.notes.count == 2,
+                  "R STEP SEQ: a step removed in BreakBoss's sequencer must be removed from the same clip")
+            s.undo()
+            check(s.stepRegion(for: both.id)?.notes.contains { $0.pitch == Pad.snare.midiNote } == true, "R STEP SEQ: one Undo brings the removed step back to the clip")
+        } else {
+            check(false, "R STEP SEQ: the BreakBoss tab must leave a running BreakBoss on the track")
+        }
+
         // A Library sound dropped on a row header (or a Face 2 track header) becomes a sound of its own.
         let wav = folder.appendingPathComponent("Snare Crack.wav")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -236,6 +236,10 @@ final class MidiTrackPlayer {
             // our place in it BY BEAT. Keeping the old index replayed notes already played — a
             // just-recorded note fired again behind the playhead and choked the one being held.
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+            // A note taken out of the clip while it sounds (a step cleared in a sequencer, a note
+            // deleted in the piano roll) stops now (Tyrone, Nov 6): its note-off left with it, so
+            // it used to ring until the next stop.
+            releaseDropped(plan.events, upTo: cursor, out, &n, capacity: capacity)
         }
         lastPlan = ObjectIdentifier(plan)
         wasPlaying = true
@@ -307,6 +311,26 @@ final class MidiTrackPlayer {
             pickupOn[p] = 0
         }
         for i in first..<cursor { pickupOn[Int(events[i].pitch)] = 0 }
+    }
+
+    /// Per pitch: how many notes the new plan holds at the playhead (scratch, never reallocated).
+    private var heldInPlan = [UInt8](repeating: 0, count: 128)
+
+    /// Audio thread, on a new plan while playing. Every pitch the player has sounding that the new
+    /// plan does not hold at the playhead (its note-on before `cursor` with no note-off yet) is
+    /// turned off at frame 0. Notes the plan still holds keep sounding untouched.
+    @inline(__always) private func releaseDropped(_ events: [MidiPlan.Event], upTo cursor: Int,
+                                                  _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int) {
+        guard planSounding.contains(where: { $0 > 0 }) else { return }
+        for p in 0..<128 { heldInPlan[p] = 0 }
+        for i in 0..<min(cursor, events.count) {
+            let p = Int(events[i].pitch)
+            if events[i].velocity > 0 { heldInPlan[p] &+= 1 } else if heldInPlan[p] > 0 { heldInPlan[p] -= 1 }
+        }
+        for p in 0..<128 where planSounding[p] > heldInPlan[p] {
+            emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0)
+            planSounding[p] = heldInPlan[p]
+        }
     }
 
     @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {

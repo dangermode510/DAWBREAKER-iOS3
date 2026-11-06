@@ -175,13 +175,13 @@ extension Session {
 
     /// BreakBoss on this track: PADS mode, FOLLOW DAW off, so the clip's notes play its pads and
     /// its own sequencer stays quiet. Said once, on the control bar.
-    func handBreakBossToClip(_ trackID: UUID) {
+    func handBreakBossToClip(_ trackID: UUID, quiet: Bool = false) {
         guard let bb = breakBoss(on: trackID) else { return }
         let c = bb.controller
         guard c.value(.followDAW) > 0.5 || c.value(.playMode) > 0.5 else { return }
         c.set(.followDAW, 0, show: false)
         c.set(.playMode, 0, show: false)
-        flash("BREAKBOSS: THE CLIP PLAYS ITS PADS · ITS OWN PATTERN IS OFF")
+        if !quiet { flash("BREAKBOSS: THE CLIP PLAYS ITS PADS · ITS OWN PATTERN IS OFF") }
     }
 
     /// BB PATTERN switch: BreakBoss's own sequencer back on with the song (LOOP mode, FOLLOW DAW),
@@ -270,7 +270,7 @@ extension Session {
 
     /// Write a BreakBoss pattern into the clip: its notes replace the clip's, the region loops
     /// the pattern's length, and SWING takes the pattern's swing. One undo step.
-    func writePattern(_ pattern: PatternData, swing: Double, name: String, trackID: UUID) {
+    func writePattern(_ pattern: PatternData, swing: Double, name: String, trackID: UUID, quiet: Bool = false) {
         let set = stepRowSet(for: trackID)
         guard set == .breakBoss || set == .gmDrums else { flash("PATTERNS NEED BREAKBOSS PADS OR GM DRUMS ROWS"); return }
         guard let regionID = patternTarget(trackID: trackID, name: name) else { return }
@@ -297,7 +297,18 @@ extension Session {
         stepSeq.stepBeats[trackID] = step
         if let r = project.track(trackID)?.region(regionID) { growSong(to: r.endBeats) }
         handBreakBossToClip(trackID)
-        flash("\(name) → CLIP · \(notes.count) NOTES")
+        if !quiet { flash("\(name) → CLIP · \(notes.count) NOTES") }
+    }
+
+    /// BreakBoss's own sequencer (Face 2) inside DAWBREAKER edits the clip (Tyrone, Nov 6): a hand
+    /// edit there (a step drawn or cleared, a preset, undo) writes the pattern on its screen into the
+    /// track's clip, and BreakBoss's own playback stays off (the clip plays its pads). So a step
+    /// removed in either sequencer is gone from the clip, and nothing else triggers the kit.
+    func mirrorBreakBossPattern(_ trackID: UUID) {
+        guard let c = breakBoss(on: trackID)?.controller, c.loops.indices.contains(c.screenPattern) else { return }
+        stepSeq.rowSets[trackID] = .breakBoss
+        let p = c.loops[c.screenPattern]
+        writePattern(p, swing: Double(c.value(.bounce)), name: p.name.isEmpty ? "BreakBoss" : p.name, trackID: trackID, quiet: true)
     }
 
     /// PATTERNS menu: one of BreakBoss's presets (every genre) into the clip.

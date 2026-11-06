@@ -547,6 +547,15 @@ enum SelfTest {
         let second = player.process(frames: frames, host: host, plan: planB, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
         check(noteOns(second) == 0, "R MIDI: a rebuilt plan must not replay notes behind the playhead (got \(noteOns(second)) note-ons)")
         check((0..<second).allSatisfy { out[$0].b0 & 0xF0 != 0x80 }, "R MIDI: a rebuilt plan must not cut sounding notes")
+        // The sounding note is deleted (a step cleared in the sequencer): it must stop at once (Tyrone, Nov 6).
+        let planC = MidiPlan(events: [.init(beat: 2, pitch: 62, velocity: 100), .init(beat: 2.5, pitch: 62, velocity: 0)])
+        host.beat = 0.04; host.frame = 960
+        let third = player.process(frames: frames, host: host, plan: planC, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+        check(third == 1 && out[0].b0 & 0xF0 == 0x80 && out[0].b1 == 60 && out[0].sampleOffset == 0,
+              "R MIDI: a note deleted from the clip while it sounds must stop at once (got \(third) events)")
+        host.beat = 0.06; host.frame = 1440
+        let fourth = player.process(frames: frames, host: host, plan: planC, incoming: inbox, incomingCount: 0, out: out, capacity: 64)
+        check(fourth == 0, "R MIDI: the deleted note must not be turned off twice")
 
         // A long recorded note must sound to its end. The engine works the block's beat out from
         // its frame; that rounds differently from adding the block length, and the player took

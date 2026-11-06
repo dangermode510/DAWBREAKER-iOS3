@@ -5,6 +5,15 @@ marked **Working** here. Update it with every milestone.
 
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26, BreakBoss).
 
+## Removing a step removes the clip's note and stops its sound; BreakBoss's own pattern no longer plays beside the clip (2026-11-06, Tyrone)
+
+- Tyrone: "please make sure removing notes in the sequencer also removes the notes in the clips and the sound of the note that was removed stops. in this video it shows that the kick and snare are being triggered somewhere else other than the piano roll and sequencer".
+- **The sound stops (`Engine/MidiTrackPlayer.swift`):** when a clip changes while the song plays (a step cleared in either sequencer, a note deleted in the piano roll), every note the player has sounding that the new clip no longer holds at the playhead gets its note-off at once. Its note-off used to leave with the deleted note, so the sound rang on (a held Quick Sampler note until Stop). Notes still in the clip keep sounding untouched.
+- **Where the extra kick and snare came from:** BreakBoss's own sequencer (FOLLOW DAW, on by default) played its pattern with the song alongside the clip, and edits in the BreakBoss tab only changed that hidden pattern, never the clip. Now:
+  - **BreakBoss's sequencer edits the clip.** A step drawn or removed, a preset, a cleared track or Undo in the BreakBoss tab (or BreakBoss's plug-in window) writes the pattern on its screen into the track's clip a quarter second after the last change, as one undo step (`KnockController.onPatternEdited` → `Session.mirrorBreakBossPattern`). So a step removed there is removed from the clip, and the piano roll and Step Sequencer show it.
+  - **Loading BreakBoss leaves its own pattern off** (clip plays its pads), so only clips trigger the kit. BB PATTERN on the Step Sequencer's BreakBoss bar still turns BreakBoss's own pattern on for anyone who wants it, and says that it then plays on top.
+- Self-tests: R MIDI (a note deleted while it sounds gets one note-off at once, and only once; run here on Linux with Swift 6.0.3: all 6 player checks pass) and R STEP SEQ (BreakBoss loads with its own pattern off; steps drawn in BreakBoss's sequencer are clip notes; a step removed there is removed from the same clip; one Undo brings it back). Everything else checked by parsing only; Codemagic builds from main.
+
 ## Both step sequencers work: DAWBREAKER's Step Sequencer is back next to BreakBoss's, two-finger scrolling, Library sounds onto track headers (2026-11-05, Tyrone)
 
 - Tyrone: "keep the sequencer we have now im starting to like it but please add 2 finger horizontal scrolling to it and the ability to drag and drop sounds from the library section onto whatever track header in the sequencer to change the sound on that pattern, keep breaking kits and patterns as well", then "i want both sequencers to work natively the one you made and breakings".
