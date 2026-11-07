@@ -1,0 +1,241 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Library search: the field and the results (Model/LibrarySearch.swift)
+//
+// One search field sits at the top of the Library in both shell themes, on the list of pages
+// and on every page. While something is typed the results take the page's place (the page
+// comes back when the field is cleared); the group for the page you searched from is listed
+// first. Each result works the way it does on its own page:
+//   plug-in        tap = add to the selected track (an instrument makes a new track when no
+//                  MIDI track is selected); drag onto a lane, a header, an editor
+//   sound          tap = hear it in the preview player under the results; drag to add
+//   folder         tap = open it in Sample Folders; drag = every sound in it
+//   drum kit       tap = onto the selected sequencer stack, else a new Step Sequencer;
+//                  drag = its sounds (a header makes a Sequencer Stack of them)
+//   drum pattern   tap = onto the selected sequencer stack, else a new Step Sequencer
+//   patch          tap = load (onto the selected tracks / a stack below the selection)
+//   preset         tap = onto that plug-in on the selected track (added first if missing)
+// The preview player sits under the list in its own box; nothing covers a row.
+
+/// The search field, in the look of the shell theme.
+struct LibrarySearchField: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @Binding var query: String
+
+    var body: some View {
+        if ShellTheme.isAlternate {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Hardware.textSecondary)
+                TextField("Search the Library", text: $query).font(.system(size: 17)).foregroundStyle(Hardware.textPrimary)
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 30, height: 30).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 46)
+            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+        } else {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
+                TextField("Search the Library", text: $query).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
+                    .textFieldStyle(.plain).autocorrectionDisabled().textInputAutocapitalization(.never)
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.horizontal, 10).frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.glass))
+        }
+    }
+}
+
+struct LibrarySearchView: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject var index: LibraryIndex = .shared
+    /// The group of the page the search was typed on (listed first).
+    var firstGroup: LibraryItem.Group? = nil
+    /// A folder result was tapped: open it in Sample Folders.
+    let openFolder: (SampleFolders.Folder) -> Void
+    @StateObject private var preview = SamplePreview()
+    /// Groups showing every result (the rest show `LibraryIndex.groupPreview`).
+    @State private var expanded: Set<Int> = []
+
+    private var alt: Bool { ShellTheme.isAlternate }
+
+    private var groups: [LibraryResultGroup] {
+        guard let firstGroup, let i = index.results.firstIndex(where: { $0.group == firstGroup }) else { return index.results }
+        var g = index.results
+        let first = g.remove(at: i)
+        return [first] + g
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(targetLine).font(.system(size: alt ? 12 : 10)).foregroundStyle(Hardware.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, alt ? 14 : 12).padding(.bottom, 6)
+            if index.results.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
+                    Text("Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”")
+                        .font(.system(size: alt ? 15 : 13)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
+                    Text(index.scanningFolders ? "Still looking through your Sample Folders…"
+                         : "Searches plug-ins, sounds, folders, kits, patterns, patches and presets.")
+                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(groups) { g in
+                            header(g)
+                            let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
+                            ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
+                            if !showAll {
+                                Button { _ = expanded.insert(g.id) } label: {
+                                    Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: alt ? 15 : 12, weight: .semibold))
+                                        .foregroundStyle(alt ? Hardware.accent : Hardware.amberInk)
+                                        .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: alt ? 44 : 34, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        if index.scanningFolders {
+                            Text("Still looking through your Sample Folders…").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
+            }
+            // The preview player sits under the results in its own box (it never covers a row).
+            if preview.fileURL != nil {
+                Rectangle().fill(Hardware.hairline).frame(height: 1)
+                SamplePreviewPanel(preview: preview)
+            }
+        }
+        .onDisappear { preview.unload() }
+        .onChange(of: index.query) { _ in expanded = [] }
+    }
+
+    private var targetLine: String {
+        if let id = session.selectedChannelID, let t = session.project.track(id) {
+            return "Tap to add or load on \(t.name) · tap a sound to hear it · drag to add"
+        }
+        return "Select a track to add to · tap a sound to hear it · drag to add"
+    }
+
+    private func header(_ g: LibraryResultGroup) -> some View {
+        HStack(spacing: 8) {
+            Text(alt ? g.group.title : g.group.title.uppercased())
+                .font(.system(size: alt ? 15 : 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            Text("\(g.items.count)").font(.system(size: alt ? 13 : 10, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+            Spacer()
+        }
+        .padding(.horizontal, 14).padding(.top, alt ? 14 : 12).padding(.bottom, 6)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder
+    private func row(_ item: LibraryItem) -> some View {
+        let base = Button { use(item) } label: { rowLabel(item) }
+            .buttonStyle(.plain)
+            .accessibilityHint(hint(item))
+            .dawContextMenu { menu(item) }
+        if item.dragPayload != nil {
+            base.onDrag { item.dragPayload?.itemProvider ?? NSItemProvider() }
+        } else {
+            base
+        }
+    }
+
+    private func rowLabel(_ item: LibraryItem) -> some View {
+        let playingURL: URL? = { if case .sound(let url, _) = item.action { return url } else { return nil } }()
+        let selected = playingURL != nil && preview.fileURL == playingURL
+        let icon = selected ? SamplePreviewPanel.rowIcon(preview.phase, playing: preview.isPlaying) : item.icon
+        return HStack(spacing: alt ? 12 : 10) {
+            Image(systemName: icon).font(.system(size: alt ? 17 : 13))
+                .foregroundStyle(selected ? Hardware.accent : (alt ? Hardware.textPrimary : Hardware.amberInk))
+                .frame(width: alt ? 28 : 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.system(size: alt ? 17 : 14, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(item.subtitle).font(.system(size: alt ? 12 : 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            if case .folder = item.action {
+                Image(systemName: "chevron.right").font(.system(size: alt ? 14 : 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            }
+        }
+        .padding(.horizontal, 14).frame(height: alt ? 56 : 46)
+        .background(selected ? Hardware.accent.opacity(0.18) : (alt ? Color.clear : Hardware.panel))
+        .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, alt ? 54 : 46) }
+        .contentShape(Rectangle())
+    }
+
+    private func hint(_ item: LibraryItem) -> String {
+        switch item.action {
+        case .plugin: return "Tap to add. Drag onto a track or an editor."
+        case .sound: return "Tap to preview. Drag onto a track or an editor to add it."
+        case .folder: return "Tap to open. Drag onto a track or an editor to add every sound in it."
+        case .kit: return "Tap to load on the selected sequencer, or a new Step Sequencer. Drag onto a track header for a Sequencer Stack."
+        case .pattern: return "Tap to load on the selected sequencer, or a new Step Sequencer."
+        case .channelPatch: return "Tap to load onto the selected tracks."
+        case .stackPatch: return "Tap to add the stack below the selected track."
+        case .chain: return "Tap to load the chain onto the selected track's Efx Rack."
+        case .ms26Preset, .redClipPreset, .consoleEPreset: return "Tap to load onto the plug-in on the selected track."
+        }
+    }
+
+    private func use(_ item: LibraryItem) {
+        switch item.action {
+        case .plugin(let source, let kind): session.libraryAddPlugin(source, kind: kind)
+        case .sound(let url, let scope): preview.select(url, scope: scope)
+        case .folder(let f): openFolder(f)
+        case .kit(let id): session.libraryLoadKit(id)
+        case .pattern(let name): session.libraryLoadPattern(name)
+        case .channelPatch(let patch): session.loadPatchOntoSelectedTracks(patch)
+        case .stackPatch(let patch): _ = session.loadStackPatch(patch)
+        case .chain(let chain): session.libraryRecallChain(chain)
+        case .ms26Preset, .redClipPreset, .consoleEPreset: session.libraryLoadPreset(item.action)
+        }
+    }
+
+    @ViewBuilder
+    private func menu(_ item: LibraryItem) -> some View {
+        switch item.action {
+        case .plugin(let source, let kind):
+            if kind == .instrument {
+                Button("New track with \(source.displayName)") { _ = session.addInstrumentTrack(source); session.flash("\(source.displayName) → NEW TRACK") }
+                Button("Load on selected track") { session.flash(session.addToSelectedTrack(source, kind: .instrument)) }
+            } else {
+                Button("Add to selected track") { session.flash(session.addToSelectedTrack(source, kind: kind)) }
+            }
+        case .sound(let url, let scope):
+            Button("Preview") { preview.select(url, scope: scope) }
+        case .folder(let f):
+            Button("Open in Sample Folders") { openFolder(f) }
+        case .kit(let id):
+            if let main = session.selectedSequencerMainID {
+                Button("Load on \(session.project.track(main)?.name ?? "selected sequencer")") { session.libraryLoadKit(id) }
+            }
+            Button("New Step Sequencer with this kit") { _ = session.createDrumSequencer(kitID: id) }
+        case .pattern(let name):
+            if let main = session.selectedSequencerMainID {
+                Button("Load on \(session.project.track(main)?.name ?? "selected sequencer")") { session.libraryLoadPattern(name) }
+            }
+            Button("New Step Sequencer with this pattern") {
+                if let main = session.createDrumSequencer() {
+                    session.loadDrumPattern(mainID: main, name: name)
+                }
+            }
+        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset:
+            Button("Load") { use(item) }
+        }
+    }
+}

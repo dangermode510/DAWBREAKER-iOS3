@@ -13,6 +13,8 @@ struct AUv3FolderView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
     @ObservedObject var registry: PluginRegistry
+    /// Its own name filter (off in the Library, whose search field covers every page).
+    var showsSearch = true
     @EnvironmentObject var session: Session
     @State private var openCompany: String? = nil
     @State private var query = ""
@@ -20,7 +22,7 @@ struct AUv3FolderView: View {
     var body: some View {
         let companies = registry.companies(for: kind)
         VStack(spacing: 0) {
-            SearchField(query: $query).padding(10)
+            if showsSearch { SearchField(query: $query).padding(10) }
             if companies.isEmpty {
                 VStack(spacing: 10) {
                     Image(systemName: "puzzlepiece.extension").font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)

@@ -84,6 +84,7 @@ DAWBREAKER is an iPad DAW written in Swift and SwiftUI. Each file does one job.
 | `UI/GestureShield.swift` | `.shieldsGestures()`: a window drawn over the workspace (floating FX rack, Settings, menus, modal cards) keeps its own scrolls; the window-level Tracks / piano roll recognizers skip points it covers, and points under a UIKit presentation (`RollGestures.covers`). Any new floating window or overlay panel must use it. |
 | `UI/RackDrawerView.swift` | The per-track rack drawer, module frame, TRIM face. |
 | `UI/EffectBrowserView.swift` | The plug-in lists (INTERNAL / EXTERNAL by company), the slot browser sheet and the left BROWSER panel. |
+| `Model/LibrarySearchRank.swift`, `Model/LibrarySearch.swift`, `UI/LibrarySearchView.swift` | Library search: one field at the top of the Library (both themes, every page) over everything it holds: plug-ins, Sample Folder sounds and folders (walked in the background, names only), kits, kit sounds, patterns, patches, MS26 / Red Clip / Console E presets, Efx Rack chains. `LibraryIndex` builds the lists and matches off the main thread; each result does what it does on its own page (tap / drag / preview). Self-test R LIBRARY SEARCH. |
 | `UI/PluginWindowView.swift` | An AUv3's own view, in a sheet. |
 | `UI/Shortcuts.swift` | The keyboard-shortcut table, the hidden key layer, the list in Settings. |
 | `Stock/StockPlugins.swift` | The built-in plug-in layer: `StockInstance`, `StockInstrument`, the catalog. |

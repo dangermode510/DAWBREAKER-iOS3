@@ -1,0 +1,569 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Library search: everything the Library holds, in one list
+//
+// The search field at the top of the Library (both shell themes, every page) looks through:
+//   Instruments / Audio FX / MIDI FX   stock plug-ins, Danger Audio modules, AUv3s on this iPad
+//   Drum Kits, Drum Patterns           the step sequencer's kits and patterns
+//   Sounds                             every sound in the Sample Folders (all their subfolders)
+//                                      and every kit sound that ships with the app
+//   Folders                            every Sample Folder and subfolder
+//   Patches                            saved instrument / audio patches and track stack patches
+//   Presets                            MS26, Red Clip and Console E presets (factory + saved),
+//                                      Efx Rack chains (factory + saved)
+//
+// What each kind does when it is used from the results (UI/LibrarySearchView.swift) is the
+// same as on its own page: plug-ins tap to add / drag onto a track, sounds tap to preview /
+// drag onto a track or an editor, folders open in Sample Folders / drag in whole, patches and
+// presets tap to load onto the selected track.
+//
+// Sample Folders are walked once in the background (never on the main thread: a cloud folder
+// can wait on its provider) and again when a folder is added or removed or the Library opens.
+// Nothing reads a sound's bytes here: only names.
+
+struct LibraryItem: Identifiable {
+    enum Group: Int, CaseIterable, Identifiable {
+        case instruments, audioEffects, midiEffects, kits, patterns, sounds, folders, patches, presets
+        var id: Int { rawValue }
+        var title: String {
+            switch self {
+            case .instruments: return "Instruments"
+            case .audioEffects: return "Audio FX"
+            case .midiEffects: return "MIDI FX"
+            case .kits: return "Drum Kits"
+            case .patterns: return "Drum Patterns"
+            case .sounds: return "Sounds"
+            case .folders: return "Folders"
+            case .patches: return "Patches"
+            case .presets: return "Presets"
+            }
+        }
+    }
+
+    enum Action {
+        case plugin(PluginSource, PluginKind)
+        /// A sound file; `scope` is its Sample Folder's bookmark (nil for the app's own kit sounds).
+        case sound(URL, scope: Data?)
+        case folder(SampleFolders.Folder)
+        case kit(String)
+        case pattern(String)
+        case channelPatch(ChannelStripSetting)
+        case stackPatch(TrackStackPatch)
+        case chain(ChainPreset)
+        case ms26Preset(MS26Preset)
+        case redClipPreset(Int)
+        case consoleEPreset(StripPreset)
+    }
+
+    let id: String
+    let group: Group
+    let title: String
+    let subtitle: String
+    let icon: String
+    let action: Action
+    /// Folded (LibrarySearchRank.fold) for matching.
+    let foldedTitle: String
+    let foldedKeywords: String
+
+    init(id: String, group: Group, title: String, subtitle: String, icon: String, keywords: [String] = [], action: Action) {
+        self.id = id
+        self.group = group
+        self.title = title
+        self.subtitle = subtitle
+        self.icon = icon
+        self.action = action
+        foldedTitle = LibrarySearchRank.fold(title)
+        foldedKeywords = LibrarySearchRank.fold(([subtitle] + keywords).joined(separator: " "))
+    }
+
+    /// What a drag of this item carries (nil = it doesn't drag: patterns, patches, presets).
+    var dragPayload: DragPayload? {
+        switch action {
+        case .plugin(let source, let kind):
+            return DragPayload(kind: .plugin, source: source, pluginKind: kind)
+        case .sound(let url, let scope):
+            return DragPayload(kind: .sample, fileURL: url, scopeBookmark: scope)
+        case .folder(let f):
+            return DragPayload(kind: .folder, fileURL: f.url, scopeBookmark: f.scope)
+        case .kit(let id):
+            // The kit's sounds, in pad order: on a header they make a Sequencer Stack (or join
+            // SEQ n); on the tracks they load as audio end to end.
+            guard let kit = DrumKitLibrary.kit(id) else { return nil }
+            let urls = kit.sounds.sorted { $0.pad < $1.pad }.compactMap { DrumKitLibrary.sampleURL($0.file) }
+            guard let first = urls.first else { return nil }
+            return DragPayload(kind: .sample, fileURL: first, fileURLs: urls.count > 1 ? urls : nil)
+        default:
+            return nil
+        }
+    }
+}
+
+/// One group of results, best first.
+struct LibraryResultGroup: Identifiable {
+    let group: LibraryItem.Group
+    let items: [LibraryItem]
+    var id: Int { group.rawValue }
+}
+
+final class LibraryIndex: ObservableObject {
+    static let shared = LibraryIndex()
+
+    /// The newest results (main thread), for `query`.
+    @Published private(set) var results: [LibraryResultGroup] = []
+    @Published private(set) var query = ""
+    /// Sample Folders are being walked.
+    @Published private(set) var scanningFolders = false
+    /// Sounds found in the Sample Folders (for the "N sounds" line).
+    @Published private(set) var folderSoundCount = 0
+
+    /// Kits, patterns, kit sounds, factory presets and chains: built once.
+    private var builtIn: [LibraryItem] = []
+    private var builtInReady = false
+    private var buildingBuiltIn = false
+    /// Saved patches, saved presets and chains (refreshed when the Library opens / saves).
+    private var saved: [LibraryItem] = []
+    /// Plug-ins (refreshed when the plug-in list changes).
+    private var plugins: [LibraryItem] = []
+    /// Every sound and folder in the Sample Folders.
+    private var folderItems: [LibraryItem] = []
+
+    private let work = DispatchQueue(label: "DAWBREAKER.LibrarySearch", qos: .userInitiated)
+    private var generation = 0
+    private var scanTicket: LoadTicket?
+
+    /// The most sounds + folders one walk lists (a whole sample drive can be huge).
+    static let folderItemLimit = 40_000
+    /// Results shown per group before "Show all".
+    static let groupPreview = 40
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: SampleFolders.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.scanFolders()
+        }
+    }
+
+    // MARK: Keeping the index up to date (main thread)
+
+    /// The Library opened (or a page changed): bring every part of the index up to date.
+    func prepare(session: Session) {
+        refreshPlugins(session.plugins)
+        refreshSaved(session: session)
+        buildBuiltInIfNeeded()
+        scanFolders()
+    }
+
+    func refreshPlugins(_ registry: PluginRegistry) {
+        plugins = LibraryIndex.pluginItems(registry)
+        rerun()
+    }
+
+    func refreshSaved(session: Session) {
+        let patches = session.savedPatches
+        let stacks = session.savedStackPatches
+        let chains = session.store.listChains()
+        // Saved MS26 / Console E presets live in their own files / settings: read off main.
+        work.async { [weak self] in
+            let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: chains)
+            DispatchQueue.main.async {
+                self?.saved = items
+                self?.rerun()
+            }
+        }
+    }
+
+    private func buildBuiltInIfNeeded() {
+        guard !builtInReady, !buildingBuiltIn else { return }
+        buildingBuiltIn = true
+        work.async { [weak self] in
+            let items = LibraryIndex.builtInItems()
+            DispatchQueue.main.async {
+                self?.builtIn = items
+                self?.builtInReady = true
+                self?.buildingBuiltIn = false
+                self?.rerun()
+            }
+        }
+    }
+
+    /// Walks every Sample Folder in the background (a newer walk cancels an older one).
+    func scanFolders() {
+        scanTicket?.cancel()
+        let ticket = LoadTicket()
+        scanTicket = ticket
+        let tops = SampleFolders.bookmarkedFolders()
+        scanningFolders = !tops.isEmpty
+        FileLoading.queue.async { [weak self] in
+            let items = LibraryIndex.folderItems(tops, ticket: ticket)
+            DispatchQueue.main.async {
+                guard let self, self.scanTicket === ticket, !ticket.isCancelled else { return }
+                self.folderItems = items
+                self.folderSoundCount = items.filter { if case .sound = $0.action { return true } else { return false } }.count
+                self.scanningFolders = false
+                self.scanTicket = nil
+                self.rerun()
+            }
+        }
+    }
+
+    // MARK: Searching
+
+    func search(_ text: String) {
+        guard text != query else { return }
+        query = text
+        rerun()
+    }
+
+    /// Matches every item against `query` off the main thread; the newest search wins.
+    private func rerun() {
+        generation += 1
+        let mine = generation
+        let terms = LibrarySearchRank.terms(query)
+        guard !terms.isEmpty else { results = []; return }
+        let all = [plugins, saved, builtIn, folderItems]
+        work.async { [weak self] in
+            let groups = LibraryIndex.match(all, terms: terms)
+            DispatchQueue.main.async {
+                guard let self, self.generation == mine else { return }
+                self.results = groups
+            }
+        }
+    }
+
+    /// Every item that matches, grouped, best first in each group.
+    static func match(_ lists: [[LibraryItem]], terms: [String]) -> [LibraryResultGroup] {
+        var found: [LibraryItem.Group: [(score: Int, item: LibraryItem)]] = [:]
+        for list in lists {
+            for item in list {
+                guard let s = LibrarySearchRank.score(title: item.foldedTitle, keywords: item.foldedKeywords, terms: terms) else { continue }
+                found[item.group, default: []].append((s, item))
+            }
+        }
+        return LibraryItem.Group.allCases.compactMap { (g: LibraryItem.Group) -> LibraryResultGroup? in
+            guard let hits = found[g], !hits.isEmpty else { return nil }
+            let sorted = hits.sorted { LibrarySearchRank.better(($0.score, $0.item.title), than: ($1.score, $1.item.title)) }
+            return LibraryResultGroup(group: g, items: sorted.map { $0.item })
+        }
+    }
+
+    // MARK: Building the lists
+
+    static func pluginItems(_ registry: PluginRegistry) -> [LibraryItem] {
+        var items: [LibraryItem] = []
+        var stockNames = Set<String>()
+        for d in StockCatalog.all {
+            stockNames.insert(d.displayName.lowercased())
+            let g = LibraryIndex.group(for: d.kind)
+            let series500 = d.kind == .audioEffect && Rack.isSeries500(.internalModule(typeID: d.typeID))
+            items.append(LibraryItem(id: "stock." + d.typeID, group: g, title: d.displayName,
+                                     subtitle: (series500 ? "500 Series · " : "Stock · ") + d.subtitle,
+                                     icon: icon(for: d.kind), keywords: d.searchTags + [d.category?.rawValue ?? "", "danger audio", "stock"],
+                                     action: .plugin(.internalModule(typeID: d.typeID), d.kind)))
+        }
+        for d in EffectCatalog.all {
+            items.append(LibraryItem(id: "module." + d.typeID, group: .audioEffects, title: d.displayName,
+                                     subtitle: "500 Series · " + d.subtitle, icon: icon(for: .audioEffect),
+                                     keywords: d.searchTags + [d.category.rawValue, "danger audio", "500 series", "efx rack"],
+                                     action: .plugin(.internalModule(typeID: d.typeID), .audioEffect)))
+        }
+        for d in MidiEffectCatalog.all {
+            items.append(LibraryItem(id: "midi." + d.typeID, group: .midiEffects, title: d.displayName,
+                                     subtitle: "Stock · " + d.subtitle, icon: icon(for: .midiEffect),
+                                     keywords: d.searchTags + [d.category.rawValue, "danger audio", "midi fx"],
+                                     action: .plugin(.internalModule(typeID: d.typeID), .midiEffect)))
+        }
+        for kind in PluginKind.allCases {
+            for company in registry.companies(for: kind) {
+                for plugin in company.plugins {
+                    let danger = PluginRegistry.isDangerAudio(plugin.component)
+                    if danger && stockNames.contains(plugin.component.name.lowercased()) { continue }   // built in already
+                    items.append(LibraryItem(id: "au.\(kind.rawValue).\(plugin.id)", group: LibraryIndex.group(for: kind), title: plugin.component.name,
+                                             subtitle: "AUv3 · " + company.name, icon: icon(for: kind),
+                                             keywords: [company.name, plugin.component.manufacturerName, "auv3", "audio unit", kind.rawValue],
+                                             action: .plugin(.auv3(plugin.component), kind)))
+                }
+            }
+        }
+        return items
+    }
+
+    /// Kits, patterns, the kits' sounds, factory presets and chains (any thread).
+    static func builtInItems() -> [LibraryItem] {
+        var items: [LibraryItem] = []
+        var seenSounds = Set<String>()
+        for kit in DrumKitLibrary.kits {
+            let names = kit.sounds.map(\.name)
+            items.append(LibraryItem(id: "kit." + kit.id, group: .kits, title: kit.name,
+                                     subtitle: "\(kit.tab.capitalized) · \(kit.genre) · \(kit.sounds.count) sounds",
+                                     icon: "square.grid.3x3.fill", keywords: [kit.tab, kit.genre, "drum kit", "kit"] + names,
+                                     action: .kit(kit.id)))
+            for sound in kit.sounds where seenSounds.insert(sound.file).inserted {
+                guard let url = DrumKitLibrary.sampleURL(sound.file) else { continue }
+                let pad = DrumPad(rawValue: sound.pad)?.title ?? ""
+                items.append(LibraryItem(id: "kitsound." + sound.file, group: .sounds, title: sound.name,
+                                         subtitle: "Kit sound · \(kit.name)" + (pad.isEmpty ? "" : " · \(pad)"),
+                                         icon: "waveform", keywords: [pad, kit.genre, kit.tab, sound.file, "drum", "one shot"],
+                                         action: .sound(url, scope: nil)))
+            }
+        }
+        for (i, p) in DrumKitLibrary.patterns.enumerated() {
+            items.append(LibraryItem(id: "pattern.\(i)." + p.name, group: .patterns, title: p.name,
+                                     subtitle: "\(p.style) · \(Int(p.bpm.rounded())) BPM", icon: "square.grid.4x3.fill",
+                                     keywords: [p.style, "drum pattern", "beat", "groove"], action: .pattern(p.name)))
+        }
+        for chain in FactoryChains.all {
+            items.append(LibraryItem(id: "chain.factory." + chain.id, group: .presets, title: chain.name,
+                                     subtitle: "Efx Rack chain · \(chain.folder.capitalized)", icon: "rectangle.stack",
+                                     keywords: [chain.folder, chain.notes, "chain", "efx rack", "factory"], action: .chain(chain.preset)))
+        }
+        for (i, preset) in MS26FactoryBank.makeAll().enumerated() {
+            items.append(ms26Item(preset, id: "ms26.f\(i)"))
+        }
+        for (i, preset) in Preset.factory.enumerated() {
+            items.append(LibraryItem(id: "redclip.\(preset.id)", group: .presets, title: preset.name,
+                                     subtitle: "Red Clip preset · \(preset.bank.capitalized)", icon: "slider.horizontal.3",
+                                     keywords: [preset.bank, "red clip", "clipper", "preset", "factory"], action: .redClipPreset(i)))
+        }
+        for (i, preset) in StripPreset.factory.enumerated() {
+            items.append(consoleEItem(preset, factory: true, index: i))
+        }
+        return items
+    }
+
+    /// Saved patches, chains and the MS26 / Console E presets you saved (any thread).
+    static func savedItems(patches: [ChannelStripSetting], stacks: [TrackStackPatch], chains: [ChainPreset]) -> [LibraryItem] {
+        var items: [LibraryItem] = []
+        for (i, patch) in patches.enumerated() {
+            let instrument = patch.instrument != nil
+            var parts: [String] = [instrument ? "Instrument patch" : "Audio patch"]
+            if let i = patch.instrument { parts.append(i.displayName) }
+            let fx = patch.rack.loaded.count, midi = patch.midiRack.loadedCount
+            if fx > 0 { parts.append("\(fx) Audio FX") }
+            if midi > 0 { parts.append("\(midi) MIDI FX") }
+            items.append(LibraryItem(id: "patch.\(i)", group: .patches, title: patch.name,
+                                     subtitle: parts.joined(separator: " · "), icon: instrument ? "pianokeys" : "waveform",
+                                     keywords: ["patch", "your patches", "channel strip"], action: .channelPatch(patch)))
+        }
+        for (i, patch) in stacks.enumerated() {
+            items.append(LibraryItem(id: "stackpatch.\(i)", group: .patches, title: patch.name,
+                                     subtitle: "Track stack patch · " + patch.summary, icon: patch.kind == .folder ? "folder" : "sum",
+                                     keywords: ["patch", "track stack", "stack"], action: .stackPatch(patch)))
+        }
+        for (i, chain) in chains.enumerated() {
+            items.append(LibraryItem(id: "chain.user.\(i)", group: .presets, title: chain.name,
+                                     subtitle: "Efx Rack chain · yours", icon: "rectangle.stack",
+                                     keywords: ["chain", "efx rack", "your chains"], action: .chain(chain)))
+        }
+        for (i, preset) in savedMS26Presets().enumerated() { items.append(ms26Item(preset, id: "ms26.u\(i)")) }
+        for (i, preset) in savedConsoleEPresets().enumerated() { items.append(consoleEItem(preset, factory: false, index: i)) }
+        return items
+    }
+
+    private static func ms26Item(_ p: MS26Preset, id: String) -> LibraryItem {
+        LibraryItem(id: id, group: .presets, title: p.name,
+                    subtitle: "MS26 preset · \(p.bankName.capitalized) · \(p.category.capitalized)", icon: "pianokeys",
+                    keywords: [p.bankName, p.category, "ms26", "synth", "preset", p.isFactory ? "factory" : "yours", p.author ?? ""],
+                    action: .ms26Preset(p))
+    }
+
+    private static func consoleEItem(_ p: StripPreset, factory: Bool, index: Int) -> LibraryItem {
+        LibraryItem(id: "consolee.\(factory ? "f" : "u")\(index)", group: .presets, title: p.name,
+                    subtitle: "Console E preset" + (factory ? "" : " · yours"), icon: "slider.vertical.3",
+                    keywords: ["console e", "channel strip", "preset", factory ? "factory" : "yours"], action: .consoleEPreset(p))
+    }
+
+    /// The MS26 presets you saved: where MS26 keeps them (its archive, then the older
+    /// settings key). Read only; MS26's own store stays in charge of them.
+    static func savedMS26Presets() -> [MS26Preset] {
+        var data: Data?
+        if let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
+            for folder in ["MS26", "MS20K"] where data == nil {
+                data = try? Data(contentsOf: base.appendingPathComponent(folder, isDirectory: true).appendingPathComponent("UserPresets.json"))
+            }
+        }
+        for key in ["MS26.UserPresets.v1", "MS20K.UserPresets.v2", "MS20EmulationPRO.UserPresets.v1"] where data == nil {
+            data = UserDefaults.standard.data(forKey: key)
+        }
+        guard let data, let list = try? JSONDecoder().decode([MS26Preset].self, from: data) else { return [] }
+        return list.filter { PresetStore.acceptedValueCounts.contains($0.values.count) }
+    }
+
+    /// The Console E presets you saved (the key its strip model keeps them under).
+    static func savedConsoleEPresets() -> [StripPreset] {
+        guard let data = UserDefaults.standard.data(forKey: "ConsoleE.UserPresets.v1"),
+              let list = try? JSONDecoder().decode([StripPreset].self, from: data) else { return [] }
+        return list.filter { $0.values.count == StripPreset.factory.first?.values.count }
+    }
+
+    /// Every folder and sound under the Sample Folders (background; opens each top folder).
+    static func folderItems(_ tops: [SampleFolders.Folder], ticket: LoadTicket) -> [LibraryItem] {
+        var items: [LibraryItem] = []
+        let keys: [URLResourceKey] = [.isDirectoryKey]
+        for top in tops {
+            if ticket.isCancelled || items.count >= folderItemLimit { break }
+            SampleFolders.withAccess(bookmark: top.scope) { () -> Void in
+                items.append(LibraryItem(id: "folder." + top.id, group: .folders, title: top.name, subtitle: "Sample Folder",
+                                         icon: "folder", keywords: ["sample folder"], action: .folder(top)))
+                guard let walker = FileManager.default.enumerator(at: top.url, includingPropertiesForKeys: keys,
+                                                                  options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return }
+                let rootPath = top.url.standardizedFileURL.path
+                for case let url as URL in walker {
+                    if ticket.isCancelled || items.count >= folderItemLimit { return }
+                    let path = url.standardizedFileURL.path
+                    let relative = path.hasPrefix(rootPath) ? String(path.dropFirst(rootPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : url.lastPathComponent
+                    let parentRelative = (relative as NSString).deletingLastPathComponent
+                    let where_ = parentRelative.isEmpty ? top.name : top.name + " / " + parentRelative.replacingOccurrences(of: "/", with: " / ")
+                    if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
+                        // The same id Sample Folders gives a subfolder (top id / name / name …).
+                        let folder = SampleFolders.Folder(id: top.id + "/" + relative, name: url.lastPathComponent, url: url, scope: top.scope)
+                        items.append(LibraryItem(id: "folder." + folder.id, group: .folders, title: folder.name, subtitle: "In " + where_,
+                                                 icon: "folder", keywords: [where_, "folder"], action: .folder(folder)))
+                    } else if SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) {
+                        items.append(LibraryItem(id: "sound." + top.id + "/" + relative, group: .sounds, title: url.deletingPathExtension().lastPathComponent,
+                                                 subtitle: "\(url.pathExtension.uppercased()) · " + where_, icon: "waveform",
+                                                 keywords: [where_, url.lastPathComponent], action: .sound(url, scope: top.scope)))
+                    }
+                }
+            }
+        }
+        return items
+    }
+
+    static func group(for kind: PluginKind) -> LibraryItem.Group {
+        switch kind {
+        case .instrument: return .instruments
+        case .audioEffect: return .audioEffects
+        case .midiEffect: return .midiEffects
+        }
+    }
+
+    static func icon(for kind: PluginKind) -> String {
+        switch kind {
+        case .instrument: return "pianokeys"
+        case .audioEffect: return "dial.medium"
+        case .midiEffect: return "arrow.triangle.branch"
+        }
+    }
+}
+
+// MARK: - Using a result (the same as on the item's own page)
+
+extension Session {
+    /// The sequencer stack the selected track belongs to (its main, or one of its lanes).
+    var selectedSequencerMainID: UUID? {
+        guard let id = selectedChannelID, let t = project.track(id) else { return nil }
+        if t.sequencer != nil { return t.id }
+        if let p = t.stackParentID, project.track(p)?.sequencer != nil { return p }
+        return nil
+    }
+
+    /// An instrument: onto the selected MIDI track, else a new track with it (like the AUv3
+    /// pages). Effects: into the selected track's next free slot.
+    func libraryAddPlugin(_ source: PluginSource, kind: PluginKind) {
+        if kind == .instrument {
+            if let id = selectedChannelID, project.track(id)?.kind == .midi, project.track(id)?.sequencer == nil {
+                flash(addToSelectedTrack(source, kind: .instrument))
+            } else {
+                addInstrumentTrack(source)
+                flash("\(source.displayName) → NEW TRACK")
+            }
+        } else {
+            flash(addToSelectedTrack(source, kind: kind))
+        }
+    }
+
+    /// A kit: onto the selected sequencer stack, else a new Step Sequencer with it.
+    func libraryLoadKit(_ kitID: String) {
+        if let main = selectedSequencerMainID {
+            loadDrumKit(mainID: main, kitID: kitID)
+            openSequencerWindow(main)
+        } else {
+            createDrumSequencer(kitID: kitID)
+        }
+    }
+
+    /// A pattern: onto the selected sequencer stack, else a new Step Sequencer playing it.
+    func libraryLoadPattern(_ name: String) {
+        guard let main = selectedSequencerMainID ?? createDrumSequencer() else { return }
+        loadDrumPattern(mainID: main, name: name)
+        openSequencerWindow(main)
+    }
+
+    /// An Efx Rack chain onto the selected track.
+    func libraryRecallChain(_ chain: ChainPreset) {
+        guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK FOR THE CHAIN"); return }
+        guard t.canHostPlugins else { flash("SELECT A TRACK WHICH CAN HOST PLUG-INS"); return }
+        recallChain(chain, channelID: id)
+        flash("\(chain.name) → \(t.name)")
+    }
+
+    /// A plug-in preset: onto that plug-in on the selected track; when the track has none, the
+    /// plug-in is added first (an instrument on a new track if the selected one can't hold it).
+    func libraryLoadPreset(_ action: LibraryItem.Action) {
+        switch action {
+        case .ms26Preset(let preset):
+            withStockInstance(typeID: MS26Stock.descriptor.typeID, kind: .instrument) { (inst: MS26Instance, track: String) in
+                inst.presets.load(preset)
+                self.flash("\(preset.name) → \(track) MS26")
+            }
+        case .redClipPreset(let index):
+            withStockInstance(typeID: RedClipStock.descriptor.typeID, kind: .audioEffect) { (inst: RedClipInstance, track: String) in
+                MainActor.assumeIsolated { inst.face.params.apply(index) }
+                self.flash("\(Preset.factory.indices.contains(index) ? Preset.factory[index].name : "Preset") → \(track) RED CLIP")
+            }
+        case .consoleEPreset(let preset):
+            withStockInstance(typeID: ConsoleEStock.descriptor.typeID, kind: .audioEffect) { (inst: ConsoleEInstance, track: String) in
+                MainActor.assumeIsolated { inst.model.load(preset) }
+                self.flash("\(preset.name) → \(track) CONSOLE E")
+            }
+        default:
+            break
+        }
+    }
+
+    /// Finds (or adds) a stock plug-in on the selected track and hands its live instance over
+    /// once the engine has made it.
+    private func withStockInstance<T: StockInstance>(typeID: String, kind: PluginKind, _ body: @escaping (T, String) -> Void) {
+        let source = PluginSource.internalModule(typeID: typeID)
+        var trackID = selectedChannelID
+        if let id = trackID, let found = stockInstanceID(typeID: typeID, kind: kind, on: id) {
+            deliver(found, track: id, attempts: 20, body)
+            return
+        }
+        if kind == .instrument {
+            if let id = trackID, let t = project.track(id), t.kind == .midi, t.supportsInstrument, t.sequencer == nil {
+                setInstrument(source, channelID: id)
+            } else {
+                trackID = addInstrumentTrack(source)
+            }
+        } else {
+            guard let id = trackID, let t = project.track(id), t.canHostPlugins else { flash("SELECT A TRACK FOR THE PRESET"); return }
+            let message = addToSelectedTrack(source, kind: kind)
+            guard stockInstanceID(typeID: typeID, kind: kind, on: id) != nil else { flash(message); return }
+        }
+        guard let id = trackID, let found = stockInstanceID(typeID: typeID, kind: kind, on: id) else { return }
+        deliver(found, track: id, attempts: 20, body)
+    }
+
+    private func stockInstanceID(typeID: String, kind: PluginKind, on trackID: UUID) -> UUID? {
+        guard let t = project.track(trackID) else { return nil }
+        if kind == .instrument {
+            guard let inst = t.instrument, inst.source.internalTypeID == typeID else { return nil }
+            return inst.instanceID
+        }
+        return t.rack.slots.compactMap { $0 }.first { $0.source.internalTypeID == typeID }?.instanceID
+    }
+
+    /// The engine makes a new plug-in when the project is applied (a track that waited for
+    /// content loads its plug-ins when selected): wait a moment for it if it isn't there yet.
+    private func deliver<T: StockInstance>(_ instanceID: UUID, track: UUID, attempts: Int, _ body: @escaping (T, String) -> Void) {
+        if let inst = engine.stockInstance(for: instanceID) as? T {
+            body(inst, project.track(track)?.name ?? "TRACK")
+            return
+        }
+        guard attempts > 0 else { flash("THE PLUG-IN ISN'T READY YET — TRY AGAIN"); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.deliver(instanceID, track: track, attempts: attempts - 1, body)
+        }
+    }
+}

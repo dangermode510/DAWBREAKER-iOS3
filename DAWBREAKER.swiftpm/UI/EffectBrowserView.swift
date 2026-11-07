@@ -316,6 +316,18 @@ struct BrowserPanel: View {
             default: return nil
             }
         }
+        /// The search results group listed first while searching from this page.
+        var searchGroup: LibraryItem.Group? {
+            switch self {
+            case .instruments, .auInstruments, .instrumentPatches: return .instruments
+            case .audioEffects, .auAudioEffects: return .audioEffects
+            case .midiEffects, .auMidiEffects: return .midiEffects
+            case .samples, .loops, .sampleFolders: return .sounds
+            case .yourInstrumentPatches, .yourAudioPatches, .yourStackPatches, .audioPatches: return .patches
+            case .pluginPresets: return .presets
+            case .favorites: return nil
+            }
+        }
         var notBuilt: String? {
             switch self {
             case .instrumentPatches, .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
@@ -329,15 +341,36 @@ struct BrowserPanel: View {
 
     @State private var internalOpen = true
     @State private var externalOpen = false
-    @State private var searchKind: PluginKind = .instrument
+    /// A folder picked in the search results: Sample Folders opens on it.
+    @State private var folderStart: SampleFolders.Folder? = nil
+
+    private var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
-        if ShellTheme.isAlternate && page == nil {
-            altRoot
-                .onAppear { takeRequestedPage() }
-                .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
-        } else {
-            classicBody
+        Group {
+            if ShellTheme.isAlternate && page == nil {
+                altRoot
+                    .onAppear { takeRequestedPage() }
+                    .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
+            } else {
+                classicBody
+            }
+        }
+        // Library search (Model/LibrarySearch.swift): one index for every page.
+        .onAppear { LibraryIndex.shared.prepare(session: session); LibraryIndex.shared.search(query) }
+        .onChange(of: query) { q in LibraryIndex.shared.search(q) }
+        .onChange(of: registry.totalCount) { _ in LibraryIndex.shared.refreshPlugins(registry) }
+        .onChange(of: registry.lastScan) { _ in LibraryIndex.shared.refreshPlugins(registry) }
+        .onChange(of: session.patchListVersion) { _ in LibraryIndex.shared.refreshSaved(session: session) }
+        .onChange(of: page) { p in if p != .sampleFolders { folderStart = nil } }
+    }
+
+    /// The results, in place of the page while something is typed.
+    private var searchResults: some View {
+        LibrarySearchView(firstGroup: page?.searchGroup) { folder in
+            folderStart = folder
+            query = ""
+            withAnimation(.easeOut(duration: 0.15)) { page = .sampleFolders }
         }
     }
 
@@ -363,18 +396,9 @@ struct BrowserPanel: View {
                 .accessibilityLabel("Close library")
             }
             .padding(.horizontal, 14).frame(height: 58)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 17)).foregroundStyle(Hardware.textSecondary)
-                TextField("Search", text: $query).font(.system(size: 17)).foregroundStyle(Hardware.textPrimary)
-                if !query.isEmpty {
-                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Hardware.textSecondary) }
-                        .buttonStyle(.plain).accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.horizontal, 14).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
-            .padding(.horizontal, 12).padding(.bottom, 10)
-            if query.trimmingCharacters(in: .whitespaces).isEmpty {
+            LibrarySearchField(query: $query)
+                .padding(.horizontal, 12).padding(.bottom, 10)
+            if !searching {
                 ScrollView {
                     VStack(spacing: 8) {
                         VStack(spacing: 0) {
@@ -408,18 +432,8 @@ struct BrowserPanel: View {
                     .padding(.horizontal, 12).padding(.bottom, 12)
                 }
             } else {
-                // Search: every instrument / effect whose name or tags match, by kind.
-                AltSegmented(options: ["Instruments", "Audio FX", "MIDI FX"],
-                             selected: searchKind == .instrument ? "Instruments" : searchKind == .audioEffect ? "Audio FX" : "MIDI FX",
-                             segmentWidth: 104, height: 34) { o in
-                    searchKind = o == "Instruments" ? .instrument : o == "Audio FX" ? .audioEffect : .midiEffect
-                }
-                .padding(.bottom, 6)
-                Text(targetLine).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                PluginListView(kind: searchKind, query: query, registry: registry) { source in
-                    session.flash(session.addToSelectedTrack(source, kind: searchKind))
-                }
+                // Search: everything in the Library (UI/LibrarySearchView.swift).
+                searchResults
             }
         }
         .background(Hardware.panel)
@@ -516,7 +530,12 @@ struct BrowserPanel: View {
             }
             .padding(.horizontal, 12).frame(height: 44)
             Rectangle().fill(Hardware.hairline).frame(height: 1)
-            if let page {
+            // The Library's search field, on the list of pages and on every page.
+            LibrarySearchField(query: $query)
+                .padding(.horizontal, ShellTheme.isAlternate ? 12 : 10).padding(.vertical, 8)
+            if searching {
+                searchResults
+            } else if let page {
                 pageView(page)
             } else {
                 sections
@@ -574,17 +593,16 @@ struct BrowserPanel: View {
     @ViewBuilder
     private func pageView(_ p: Page) -> some View {
         if p == .sampleFolders {
-            SampleFoldersView()
+            SampleFoldersView(startAt: folderStart)
         } else if p == .yourInstrumentPatches || p == .yourAudioPatches {
             SavedPatchesView(instrument: p == .yourInstrumentPatches)
         } else if p == .yourStackPatches {
             SavedStackPatchesView()
         } else if p == .auInstruments || p == .auMidiEffects || p == .auAudioEffects, let kind = p.kind {
-            AUv3FolderView(kind: kind, registry: registry)
+            AUv3FolderView(kind: kind, registry: registry, showsSearch: false)
         } else if let kind = p.kind {
-            SearchField(query: $query).padding(12)
             Text(targetLine).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(.horizontal, 12).padding(.bottom, 6)
-            PluginListView(kind: kind, query: query, registry: registry) { source in
+            PluginListView(kind: kind, query: "", registry: registry) { source in
                 session.flash(session.addToSelectedTrack(source, kind: kind))
             }
         } else {

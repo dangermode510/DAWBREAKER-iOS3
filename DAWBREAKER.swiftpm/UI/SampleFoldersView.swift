@@ -41,6 +41,7 @@ final class SampleFolders: ObservableObject {
         list.append(bookmark)
         UserDefaults.standard.set(list, forKey: key)
         reload()
+        NotificationCenter.default.post(name: SampleFolders.changed, object: nil)
     }
 
     func remove(_ folder: Folder) {
@@ -48,11 +49,20 @@ final class SampleFolders: ObservableObject {
         list.removeAll { $0 == folder.scope }
         UserDefaults.standard.set(list, forKey: key)
         reload()
+        NotificationCenter.default.post(name: SampleFolders.changed, object: nil)
     }
 
     private func reload() {
-        let list = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
-        folders = list.compactMap { data in
+        folders = SampleFolders.bookmarkedFolders()
+    }
+
+    /// Posted (main thread) when a folder is added or removed: the Library search walks them again.
+    static let changed = Notification.Name("DAWBREAKER.SampleFoldersChanged")
+
+    /// The top folders the user added, from their saved bookmarks (no file is opened).
+    static func bookmarkedFolders() -> [Folder] {
+        let list = UserDefaults.standard.array(forKey: "DAWBREAKER.SampleFolders") as? [Data] ?? []
+        return list.compactMap { data in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
             return Folder(id: data.base64EncodedString(), name: url.lastPathComponent, url: url, scope: data)
@@ -95,6 +105,8 @@ final class SampleFolders: ObservableObject {
 struct SampleFoldersView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    /// A folder to open straight away (a folder picked in the Library's search results).
+    var startAt: SampleFolders.Folder? = nil
     @StateObject private var store = SampleFolders()
     @StateObject private var preview = SamplePreview()
     @State private var open: SampleFolders.Folder? = nil
@@ -170,6 +182,7 @@ struct SampleFoldersView: View {
         .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
             if case .success(let urls) = result, let url = urls.first { store.add(url) }
         }
+        .onAppear { if let startAt, open == nil { open = startAt } }
         .onDisappear { preview.unload() }
         // Picks belong to one folder.
         .onChange(of: open?.id) { _ in picking = false; picked = [] }
