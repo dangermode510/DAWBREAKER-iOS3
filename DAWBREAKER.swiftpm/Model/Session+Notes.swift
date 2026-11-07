@@ -216,6 +216,9 @@ extension Session {
         if let rid = selectedRegionID, let t = project.tracks.first(where: { $0.region(rid) != nil }) {
             deleteRegion(rid, trackID: t.id); flash("REGION DELETED"); return
         }
+        // Several tracks selected: all of them go, as one undo step, as the track menu's Delete (a stack main takes its stack; the master stays).
+        let picked = selectedTrackList.filter { project.track($0)?.kind != .master }
+        if selectedTrackIDs.count > 1, !picked.isEmpty { deleteTracks(picked); return }
         if let id = selectedChannelID, project.track(id) != nil, project.track(id)?.kind != .master, project.track(id)?.kind != .bus {
             let name = project.track(id)?.name ?? ""
             removeTrack(id); flash("\(name) DELETED")

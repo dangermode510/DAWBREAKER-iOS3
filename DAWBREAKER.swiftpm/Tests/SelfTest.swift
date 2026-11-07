@@ -1737,6 +1737,9 @@ enum SelfTest {
               "R COUNT IN: None, 1–4 bars or 1/4 … 16/4; tapping off and on keeps the length")
         s.setCountIn(.none)
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
+        check(KeyHost.liveWithPlaySurface.contains("Delete selection") && KeyHost.liveWithPlaySurface.isSuperset(of: KeyHost.transportNames)
+              && ShortcutTable.all.contains { $0.name == "Delete selection" && KeyHost.input(for: $0.key) == "\u{8}" && !$0.isPlainLetter },
+              "R KEYS: Delete must still delete the selection while the Play Surface is open")
 
         // Fader dock pan ring: centred = no arc; hard left / right = the knob's full ±135°.
         check(PanArc.sweepDegrees(pan: 0) == 0 && PanArc.sweepDegrees(pan: -1) == -135 && PanArc.sweepDegrees(pan: 0.5) == 67.5 && PanArc.sweepDegrees(pan: 3) == 135,

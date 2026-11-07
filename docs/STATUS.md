@@ -8,8 +8,15 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07).
 
+
+## Delete works while the Play Surface is open (2026-11-07)
+
+- **Delete deletes whatever is selected even with the Play Surface open**: selected notes in the editor, automation points, clips, or tracks. Before, opening the Play Surface switched off every key except Space, Return, R and P, so Delete did nothing until it was closed.
+- Both Delete keys work (Delete / Backspace and forward delete), from a hardware keyboard or the iPad's keyboard cover, and still work if a pad on the Play Surface has just been touched.
+- With several tracks selected, Delete removes all of them as one undo step (the same as Delete in the track menu; the master stays).
+- Code: `KeyHost.liveWithPlaySurface` in `UI/KeyHost.swift` (keys left on while the Play Surface is open; the raw Delete press is a fallback when a control swallows the key command), `Session.deleteSelection` in `Model/Session+Notes.swift` (multi-track selection). Self-test R KEYS. Not compiled for iPad here; Codemagic builds from main. Manual check: open the Play Surface (P), select a clip and press Delete (it goes), select notes in the piano roll and press Delete, select two tracks and press Delete, play a few notes on the typing keys to confirm they still play.
 
 ## Step Sequencer window: keys keep their size, two-finger sideways scrolling (2026-11-07)
 

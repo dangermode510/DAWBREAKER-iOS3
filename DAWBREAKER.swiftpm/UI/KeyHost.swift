@@ -111,10 +111,10 @@ struct KeyHost: UIViewRepresentable {
 
         override var keyCommands: [UIKeyCommand]? {
             var out: [UIKeyCommand] = []
-            // Space (play/stop) and Return (to start) always work, even while the Play Surface
-            // has suspended every other shortcut.
+            // Space (play/stop), Return (to start) and Delete always work, even while the Play
+            // Surface has suspended every other shortcut.
             for s in ShortcutTable.all where !(typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name))
-                && (!suspendAll || KeyHost.transportNames.contains(s.name)) {
+                && (!suspendAll || KeyHost.liveWithPlaySurface.contains(s.name)) {
                 guard let input = KeyHost.input(for: s.key) else { continue }
                 var flags: UIKeyModifierFlags = []
                 if s.modifiers.contains(.command) { flags.insert(.command) }
@@ -205,7 +205,7 @@ struct KeyHost: UIViewRepresentable {
                 KeyHost.input(for: sc.key)?.lowercased() == input && sc.modifiers == mods
             }) else { return }
             if typingActive && s.isPlainLetter && !KeyHost.transportNames.contains(s.name) { return }   // piano keys now (P stays the Play Surface key)
-            if suspendAll && !KeyHost.transportNames.contains(s.name) { return }
+            if suspendAll && !KeyHost.liveWithPlaySurface.contains(s.name) { return }
             fireOnce(s, source: .gameController)
         }
 
@@ -236,14 +236,15 @@ struct KeyHost: UIViewRepresentable {
             trackModifiers(presses, down: true)
             // A background render (Freeze / Bounce / Join) owns the transport and the graph.
             if session?.renderJob != nil { super.pressesBegan(presses, with: event); return }
-            // Fallback for Space and Return/Enter: if a focused control swallowed the key command,
-            // the raw key still drives the transport.
+            // Fallback for Space, Return/Enter and Delete: if a focused control (a Play Surface
+            // pad, a menu) swallowed the key command, the raw key still does its job.
             for press in presses {
                 guard let key = press.key, key.modifierFlags.intersection([.command, .control, .alternate, .shift]).isEmpty else { continue }
                 let name: String?
                 switch key.keyCode {
                 case .keyboardSpacebar: name = "Play / Stop"
                 case .keyboardReturnOrEnter, .keypadEnter: name = "Go to Beginning"
+                case .keyboardDeleteOrBackspace, .keyboardDeleteForward: name = "Delete selection"
                 default: name = nil
                 }
                 if let name, let s = ShortcutTable.all.first(where: { $0.name == name }) {
@@ -296,6 +297,11 @@ struct KeyHost: UIViewRepresentable {
     /// Space, Return, R (record, with its count-in) and P (the Play Surface itself, so P always
     /// opens AND closes it). R is not a typing note, so it is free to stay the Record key.
     static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Record", "Play Surfaces (Keyboard)"]
+
+    /// Live while the Play Surface is open: the transport keys plus Delete, so whatever is
+    /// selected (notes, clips, automation points, tracks) can still be deleted with the keyboard
+    /// on screen. Delete is never a typing note, so it can't clash with musical typing.
+    static let liveWithPlaySurface: Set<String> = transportNames.union(["Delete selection"])
 
     /// HID usage → the same input string the shortcut table uses (letters lower-case).
     static let gcInput: [Int: String] = {
