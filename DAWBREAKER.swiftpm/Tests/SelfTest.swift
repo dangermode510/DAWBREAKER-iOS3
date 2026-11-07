@@ -1993,6 +1993,10 @@ enum SelfTest {
             check(abs(Double(m.x(beatStill) - still.x)) < 0.01 && abs(Double(m.x(beatMoving) - moving.x)) < 0.01,
                   "R TRACKS PINCH: a pinch with the fingers at a slant must keep the clip under each finger (off by \(m.x(beatStill) - still.x), \(m.x(beatMoving) - moving.x))")
         }
+        // A trackpad / mouse two-finger scroll reaches SwiftUI drags with nothing pressed: such a
+        // drag must never edit (clips, notes, audio regions, drag-select, automation).
+        check(!PressDown.dragIsEdit(pressed: false) && PressDown.dragIsEdit(pressed: true),
+              "R PRESS DOWN: a drag with nothing pressed (a trackpad scroll) must never move or trim anything")
         // Region grabbers read the lane's space: a clip moved by a zoom / scroll is still trimmed
         // from its edges, not dragged (the grab point is the lane x less the clip's x).
         do {

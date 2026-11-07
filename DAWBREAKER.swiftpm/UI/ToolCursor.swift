@@ -1,6 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // MARK: - The pointer takes the tool's shape (trackpad / mouse)
 //
@@ -22,6 +23,7 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
     private weak var interaction: UIPointerInteraction?
     private weak var window: UIWindow?
     private weak var pressWatcher: PressWatcher?
+    private weak var pressDown: PressDownTracker?
 
     /// Put the interaction on `window` (once per window).
     func attach(to window: UIWindow, session: Session) {
@@ -33,6 +35,10 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         watcher.onPress = { [weak self] in self?.session?.pointerPressed() }
         window.addGestureRecognizer(watcher)
         pressWatcher = watcher
+        if let old = pressDown, let v = old.view { v.removeGestureRecognizer(old) }
+        let down = PressDownTracker(target: nil, action: nil)
+        window.addGestureRecognizer(down)
+        pressDown = down
         let i = UIPointerInteraction(delegate: self)
         window.addInteraction(i)
         interaction = i
@@ -65,6 +71,48 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         guard let t = shownTool, let path = ToolCursorShape.path(t) else { return nil }
         return UIPointerStyle(shape: .path(path), constrainedAxes: [])
     }
+}
+
+/// Whether a finger, pencil or click is down on the screen right now (main thread). A trackpad or
+/// mouse two-finger SCROLL puts nothing down, but iPadOS still hands it to SwiftUI drags under the
+/// pointer, which moved clips and notes along with the scroll. Every drag that edits (clips,
+/// notes, audio regions) checks this when it starts: no press down = a scroll, never an edit.
+enum PressDown {
+    static private(set) var count = 0
+    static var isDown: Bool { count > 0 }
+    /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
+    static func dragIsEdit(pressed: Bool) -> Bool { pressed }
+    fileprivate static func set(_ n: Int) { count = max(0, n) }
+}
+
+/// Counts the touches (fingers, Pencil, trackpad / mouse clicks) down on the window. Never claims
+/// a touch and never stops another gesture; it stays possible while anything is down, so it sees
+/// every touch end, then fails and resets.
+final class PressDownTracker: UIGestureRecognizer {
+    private var touches: Set<UITouch> = []
+
+    override init(target: Any?, action: Selector?) {
+        super.init(target: target, action: action)
+        cancelsTouchesInView = false
+        delaysTouchesBegan = false
+        delaysTouchesEnded = false
+        allowedTouchTypes = [UITouch.TouchType.direct, .indirect, .pencil, .indirectPointer].map { NSNumber(value: $0.rawValue) }
+    }
+    override func touchesBegan(_ t: Set<UITouch>, with event: UIEvent) { touches.formUnion(t); PressDown.set(touches.count) }
+    override func touchesEnded(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
+    override func touchesCancelled(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
+    private func lift(_ t: Set<UITouch>) {
+        touches.subtract(t)
+        PressDown.set(touches.count)
+        if touches.isEmpty { state = .failed }
+    }
+    override func reset() {
+        super.reset()
+        touches.removeAll()
+        PressDown.set(0)
+    }
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
 }
 
 /// Sees every click and touch go down on the window without claiming any (it fails at once, so

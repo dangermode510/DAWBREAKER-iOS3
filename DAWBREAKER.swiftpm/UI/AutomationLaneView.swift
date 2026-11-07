@@ -188,7 +188,8 @@ struct AutomationLaneView: View {
 
     private func changed(_ g: DragGesture.Value, _ pts: [AutomationPoint], _ h: CGFloat) {
         let moved = abs(g.translation.width) > 3 || abs(g.translation.height) > 3
-        if twoFingers {
+        // Nothing pressed = a trackpad / mouse scroll reaching this drag (PressDown): no edit.
+        if twoFingers || !PressDown.isDown {
             // A scroll or zoom took over: put back whatever the pointer had started.
             if case .draw = drag { session.cancelLiveEdit() }
             if case .point(_, _, let copy, _) = drag, !copy { session.cancelLiveEdit() }

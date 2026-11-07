@@ -27,6 +27,8 @@ struct TrackLaneView: View {
     private var emptyLaneDrag: some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
             .onChanged { g in
+                // Nothing pressed = a trackpad / mouse scroll reaching this drag: no box, no region.
+                guard PressDown.isDown || session.activeTool(.tracks) == .pointer else { return }
                 let a = beat(at: g.startLocation.x), b = beat(at: g.location.x)
                 switch session.activeTool(.tracks) {
                 case .pointer:
@@ -166,8 +168,8 @@ enum RubberBandDrag {
 
     static func changed(_ g: DragGesture.Value, session: Session, startBeat: Double, pointsPerBeat: Double) {
         if session.rubberBandCancelled { return }
-        if session.touchScrollActive {
-            // Two fingers: this is a scroll, not a selection.
+        if session.touchScrollActive || !PressDown.isDown {
+            // Two fingers, or a trackpad / mouse scroll (nothing pressed): a scroll, not a selection.
             if let base = session.rubberBandBase { session.cancelRubberBand(restoring: base) }
             session.rubberBandCancelled = true
             return

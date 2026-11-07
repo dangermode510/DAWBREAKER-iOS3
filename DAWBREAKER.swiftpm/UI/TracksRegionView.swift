@@ -17,9 +17,14 @@ struct RegionView: View {
     @State private var dragMode: Mode = .none
     /// The drag the first finger started was taken back when a second finger landed (a scroll).
     @State private var takenBack = false
-    /// Where that drag began: a drag from anywhere else is a new touch (if a cancelled touch never
-    /// sent its end, the take-back doesn't block the next drag).
+    /// Where that drag began (kept for the take-back bookkeeping).
     @State private var takenBackStart: CGPoint = .zero
+    /// True while this region's drag gesture is alive. It drops back to false by itself when the
+    /// gesture ends OR is cancelled, so a taken-back drag stays ignored until it is really over,
+    /// and a drag cut off without an end never leaves a half-moved clip behind.
+    @GestureState private var dragLive = false
+    /// Counts drags, so a late clean-up never touches a newer drag.
+    @State private var dragSerial = 0
     @State private var dragDY: CGFloat = 0
 
     private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
@@ -144,6 +149,19 @@ struct RegionView: View {
             .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
+            // The drag is over (ended or cancelled): anything it left half done is put back, and
+            // the next drag starts fresh.
+            .onChange(of: dragLive) { live in
+                guard !live else { return }
+                // A moment later, after the end's own step (which commits and clears dragMode); only
+                // if no new drag has begun since.
+                let serial = dragSerial
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                    guard serial == dragSerial, !dragLive else { return }
+                    if dragMode != .none { takeBackDrag(from: .zero) }
+                    takenBack = false
+                }
+            }
             // Shift going down or up mid-drag: the drawing turns into a copy outline or back
             // into a move at once (the drop decides at release, Model/CopyDrag.swift).
             .onReceive(session.copyKey.$held) { _ in
@@ -305,14 +323,16 @@ struct RegionView: View {
     /// a grab on an edge moved the clip instead of trimming it.)
     private func regionDrag(height: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(TrackLaneView.space))
+            .updating($dragLive) { _, live, _ in live = true }
             .onChanged { g in
+                if dragMode == .none && !takenBack { dragSerial &+= 1 }
                 // Two fingers on the screen are a scroll, not a region drag. A drag the first finger
                 // already started is taken back (no undo step) the moment the second lands.
-                if takenBack {
-                    if g.startLocation == takenBackStart { return }
-                    takenBack = false
-                }
-                if session.touchScrollActive || session.touchPinchActive {
+                if takenBack { return }
+                // A trackpad / mouse two-finger scroll reaches this drag too, with nothing pressed:
+                // that is a scroll, never a move or trim (PressDown, UI/ToolCursor.swift).
+                if dragMode == .none, !PressDown.dragIsEdit(pressed: PressDown.isDown) { return }
+                if session.touchScrollActive || session.touchPinchActive || PressDown.count >= 2 {
                     // A scroll or pinch (fingers, trackpad or mouse wheel): this drag is never a
                     // move or trim, not even after the scroll stops (momentum, the last finger).
                     takeBackDrag(from: g.startLocation)

@@ -529,6 +529,8 @@ private struct AELane: View {
     @State private var lastDelta: Double? = nil
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
+    /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
+    @State private var pressedAtStart = true
     /// The selection when the one-finger touch began (put back on take-back).
     @State private var selectionAtStart: Set<UUID> = []
     @State private var regionAtStart: UUID? = nil
@@ -695,7 +697,13 @@ private struct AELane: View {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
                 if takenBack { return }
-                if model.twoFingers { takeBack(); return }
+                if model.twoFingers || PressDown.count >= 2 { takeBack(); return }
+                // A trackpad / mouse two-finger scroll reaches this drag with nothing pressed: a
+                // scroll, never an edit (PressDown, UI/ToolCursor.swift).
+                if mode == .none {
+                    pressedAtStart = PressDown.isDown
+                    if !PressDown.dragIsEdit(pressed: pressedAtStart) { return }
+                }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 if mode == .none {
                     guard moved || model.tool == .split && !model.selectMode else { return }
@@ -713,6 +721,8 @@ private struct AELane: View {
                     reset()
                     return
                 }
+                // A scroll's drag (nothing was pressed): no tap, no locate, no edit.
+                if mode == .none && !pressedAtStart { reset(); return }
                 let moved = abs(g.translation.width) > 4 || abs(g.translation.height) > 4
                 if mode == .none || (mode == .split && !moved) {
                     tap(at: g.location)

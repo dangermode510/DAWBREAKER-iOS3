@@ -238,6 +238,8 @@ struct NoteGrid: View {
     @State private var shiftAtStart = false
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
+    /// Something (finger, Pencil, click) was down when this drag began; false = a trackpad scroll.
+    @State private var pressedAtStart = true
     /// Notes sounding while a move is dragged up / down (Logic retriggers them at each new pitch).
     @State private var audition = NoteAudition()
     /// The pitches the move last played, so a sideways drag (or, with Scale Lock, a drag that
@@ -283,7 +285,13 @@ struct NoteGrid: View {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
                 if takenBack { return }
-                if twoFingers { takeBack(); return }
+                if twoFingers || PressDown.count >= 2 { takeBack(); return }
+                // A trackpad / mouse two-finger scroll reaches this drag with nothing pressed: a
+                // scroll, never a note edit (PressDown, UI/ToolCursor.swift).
+                if case .none = drag {
+                    pressedAtStart = PressDown.isDown
+                    if !PressDown.dragIsEdit(pressed: pressedAtStart) { return }
+                }
                 switch drag {
                 case .none:
                     guard g.startLocation.y >= rulerHeight else { return }
@@ -441,6 +449,8 @@ struct NoteGrid: View {
                     drag = .none; lassoRect = nil; stampAt = nil; copyIDs = [:]; lastMoved = [:]
                     return
                 }
+                // A scroll's drag (nothing was pressed, nothing started): no tap, no edit.
+                if case .none = drag, !pressedAtStart { return }
                 if case .stamp = drag {
                     // Stamp Chord: place it where the finger lifted (the Marquee's tap rules don't apply).
                     if let spot = stampSpot(g.location) { placeStamp(spot) } else { session.endGesture(label: "Stamp Chord") }
