@@ -17,6 +17,24 @@ import Foundation
         displayPublishRegressions(check)
         let r = EngineStressTest.run(tracks: 8, withPlugins: true, seconds: 0.25)
         check(r.audioSeconds > 0.2 && r.cpuSeconds >= 0 && r.load.isFinite, "R PERF: the stress test must render and time a mix")
+        multiCoreRegressions(check)
+    }
+
+    /// Multi-core rendering (Engine/RenderWorkers.swift): the same mix on every core must be the
+    /// same sound, sample for sample, as on one; and the pool must run each task exactly once.
+    static func multiCoreRegressions(_ check: (Bool, String) -> Void) {
+        for plugins in [false, true] {
+            var one: [Float] = [], all: [Float] = []
+            _ = EngineStressTest.run(tracks: 24, withPlugins: plugins, seconds: 0.3) { l, r, n in
+                one.append(contentsOf: UnsafeBufferPointer(start: l, count: n)); one.append(contentsOf: UnsafeBufferPointer(start: r, count: n))
+            }
+            let multi = EngineStressTest.run(tracks: 24, withPlugins: plugins, seconds: 0.3, allCores: true) { l, r, n in
+                all.append(contentsOf: UnsafeBufferPointer(start: l, count: n)); all.append(contentsOf: UnsafeBufferPointer(start: r, count: n))
+            }
+            let loud = one.reduce(Float(0)) { max($0, abs($1)) }
+            check(!one.isEmpty && one == all && loud > 0.001,
+                  "R PERF: all cores (\(multi.cores)) must sound exactly like one core\(plugins ? " with plug-ins" : "")")
+        }
     }
 
     /// The per-sample region loop the vector runs replaced (kept here as the reference).

@@ -132,6 +132,8 @@ struct EngineHealth: Equatable {
     var dspPeak: Double = 0
     var dspOverloads: Int = 0
     var snapshotGeneration: Int = 0
+    /// Cores the mix renders on (1 = the audio thread alone; Engine/RenderWorkers.swift).
+    var renderCores: Int = 1
     var running = false
     var statusText = "Audio stopped"
 }

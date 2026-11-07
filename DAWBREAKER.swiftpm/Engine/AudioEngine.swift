@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import AVFoundation
+import Atomics
 import Foundation
 
 // MARK: - AudioEngine: iOS audio, the snapshot hand-over, the mailbox and the transport
@@ -163,6 +164,16 @@ final class AudioEngine {
     /// Main thread. Feedback protection is holding monitoring (the speaker, or a howl): the
     /// session sets it; Low Latency Mode bypasses nothing while monitoring is held.
     var monitorHeld = false
+    /// Multi-core rendering (Engine/RenderWorkers.swift): made with the audio device's node,
+    /// before its first render, and kept for the engine's life. Settings › Audio › General ›
+    /// Use All CPU Cores switches it (`useAllCores`); off, every track renders on the audio thread.
+    private(set) var renderWorkers: RenderWorkers?
+    private let multiCore = ManagedAtomic<Bool>(true)
+    /// Main thread.
+    var useAllCores: Bool {
+        get { multiCore.load(ordering: .relaxed) }
+        set { multiCore.store(newValue, ordering: .relaxed) }
+    }
     /// Main thread. Settings › Audio › Low Latency Mode and its limit (ms).
     var lowLatencyMode = true
     var lowLatencyLimitMilliseconds = LowLatency.defaultLimitMilliseconds
@@ -627,6 +638,7 @@ final class AudioEngine {
 
     private func installSourceNodeIfNeeded() {
         guard sourceNode == nil else { return }
+        if renderWorkers == nil { renderWorkers = RenderWorkers() }
         let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
         let node = AVAudioSourceNode(format: format) { [unowned self] _, timestamp, frameCount, bufferList -> OSStatus in
             self.render(frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
@@ -730,6 +742,8 @@ final class AudioEngine {
         let frames = Int((session.ioBufferDuration * sampleRate).rounded())
         health.bufferFrames = frames
         health.bufferMilliseconds = session.ioBufferDuration * 1000
+        renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
+        health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
         health.renderOverruns = overruns
         health.dspLoad = Double(dspLoadAverage)
@@ -1430,7 +1444,8 @@ final class AudioEngine {
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
-                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on)
+                        outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on,
+                        workers: multiCore.load(ordering: .relaxed) ? renderWorkers : nil)
             renderMetronome(frames: n, buffers: buffers, offset: offset)
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)

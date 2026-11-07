@@ -1,0 +1,172 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+import Atomics
+#if canImport(Darwin)
+import Darwin
+#endif
+
+// MARK: - Multi-core rendering (Settings › Audio › General › Use All CPU Cores)
+//
+// The expensive part of a track is its own: the regions or instrument that make its sound and
+// the plug-ins on it. Nothing else reads or writes that track's buffers until it mixes into a
+// bus or the master. So each block, GraphSnapshot hands every track's "front" (automation,
+// source, plug-ins) to this pool as one task; the audio thread and the workers claim tasks
+// one at a time until none are left, then the audio thread does the rest of the mix (sends,
+// faders, stack mains, auxes, master) in the usual order. The sound is identical to one core:
+// every track runs the same code on the same input and the mix order never changes.
+//
+// Realtime rules (CODE_GUIDE rule 1): no allocation and no locks on the audio thread. A
+// task is claimed with one compare-and-swap on a word that carries the block's generation,
+// so a worker that wakes late can never run a task of a block that has already finished.
+// The audio thread only waits for tasks already running (busy-wait, they are realtime too).
+// The workers are time-constraint (realtime) threads, sized to the I/O buffer.
+
+/// One block's inputs every track front needs. Plain values and pointers (no references), so
+/// copying it on the audio thread never retains or releases anything.
+struct TrackBlockArgs {
+    var frames: Int
+    var playing: Bool
+    var host: HostTiming
+    var positionFrames: Int64
+    var midi: UnsafePointer<AUv3Unit.MIDIEventBytes>
+    var midiCount: Int
+    var midiTarget: UUID?
+    var inputL: UnsafePointer<Float>
+    var inputR: UnsafePointer<Float>
+    var capture: CaptureTap?
+    var monitorInput: Bool
+}
+
+final class RenderWorkers {
+    /// Worker threads (the audio thread works too): one fewer than the cores, at most 7.
+    let workerCount: Int
+    /// Packed claim word: generation (bits 32…62) | task count (bits 16…31) | next task (bits 0…15).
+    private let claim = ManagedAtomic<Int>(0)
+    /// Tasks claimed but not finished, plus tasks not yet claimed.
+    private let remaining = ManagedAtomic<Int>(0)
+    /// One caller at a time (the live engine); anyone else renders on one core.
+    private let busy = ManagedAtomic<Bool>(false)
+    private let alive = ManagedAtomic<Bool>(true)
+    private let wake = DispatchSemaphore(value: 0)
+    private var generation = 0
+    /// The block in flight. Written by the caller before the claim word is published, read by
+    /// a worker only after it has claimed a task of that block (and the block cannot end until
+    /// that task is done), so it never changes under a reader. Unowned: the audio thread never
+    /// retains or frees a snapshot.
+    private unowned(unsafe) var snapshot: GraphSnapshot? = nil
+    private var args: TrackBlockArgs? = nil
+    private var threads: [Thread] = []
+    #if canImport(Darwin)
+    private let portsLock = NSLock()
+    private var ports: [mach_port_t] = []
+    private var bufferSeconds = 256.0 / 48_000      // under portsLock
+    #endif
+
+    /// Main thread. `workers` nil = the device's cores − 1.
+    init(workers: Int? = nil) {
+        let cores = ProcessInfo.processInfo.activeProcessorCount
+        workerCount = max(0, min(7, workers ?? (cores - 1)))
+        for k in 0..<workerCount {
+            // Strong: the pool lives until its threads have seen `stop()` and returned.
+            let t = Thread { self.workerLoop() }
+            t.name = "DAWBREAKER render \(k + 1)"
+            t.qualityOfService = .userInteractive
+            t.stackSize = 512 * 1024
+            threads.append(t)
+            t.start()
+        }
+    }
+
+    /// Main thread. Ends the workers (they finish the task they hold first).
+    func stop() {
+        guard alive.exchange(false, ordering: .acquiringAndReleasing) else { return }
+        for _ in threads { wake.signal() }
+    }
+
+    /// Main thread. The I/O buffer the workers must keep up with (their realtime deadline).
+    func setBuffer(seconds: Double) {
+        #if canImport(Darwin)
+        portsLock.lock()
+        guard seconds > 0, abs(seconds - bufferSeconds) > 1e-6 else { portsLock.unlock(); return }
+        bufferSeconds = seconds
+        let all = ports
+        portsLock.unlock()
+        for p in all { RenderWorkers.makeRealtime(port: p, bufferSeconds: seconds) }
+        #endif
+    }
+
+    /// Audio thread (or the stress test's thread). Runs tasks 0..<count of `snap` on the workers
+    /// and the calling thread; returns once all have finished. false = nothing ran (no workers,
+    /// or another caller holds them): the caller renders those tracks itself.
+    func run(_ snap: GraphSnapshot, _ blockArgs: TrackBlockArgs, count: Int) -> Bool {
+        guard count > 1, count < 0xFFFF, workerCount > 0, alive.load(ordering: .relaxed) else { return false }
+        guard busy.compareExchange(expected: false, desired: true, ordering: .acquiring).exchanged else { return false }
+        snapshot = snap
+        args = blockArgs
+        generation = generation >= 0x7FFF_FFFF ? 1 : generation + 1
+        remaining.store(count, ordering: .relaxed)
+        claim.store(generation << 32 | count << 16, ordering: .releasing)
+        for _ in 0..<min(workerCount, count - 1) { wake.signal() }
+        drain()
+        // Everything is claimed; wait for the tasks still running on the workers.
+        var spins = 0
+        while remaining.load(ordering: .acquiring) > 0 {
+            spins += 1
+            if spins & 1023 == 0 { sched_yield() }
+        }
+        snapshot = nil
+        args = nil
+        busy.store(false, ordering: .releasing)
+        return true
+    }
+
+    /// Claims and runs tasks of the current block until none are left.
+    private func drain() {
+        while true {
+            let word = claim.load(ordering: .acquiring)
+            let count = (word >> 16) & 0xFFFF, next = word & 0xFFFF
+            guard next < count else { return }
+            guard claim.compareExchange(expected: word, desired: word + 1, ordering: .acquiringAndReleasing).exchanged else { continue }
+            if let snap = snapshot, let a = args { snap.renderTrackFront(task: next, a) }
+            remaining.wrappingDecrement(ordering: .releasing)
+        }
+    }
+
+    private func workerLoop() {
+        #if canImport(Darwin)
+        let port = pthread_mach_thread_np(pthread_self())
+        portsLock.lock()
+        ports.append(port)
+        let seconds = bufferSeconds
+        portsLock.unlock()
+        RenderWorkers.makeRealtime(port: port, bufferSeconds: seconds)
+        #endif
+        while true {
+            wake.wait()
+            guard alive.load(ordering: .acquiring) else { return }
+            drain()
+        }
+    }
+
+    #if canImport(Darwin)
+    /// A time-constraint (realtime) thread: every buffer period it needs up to most of the
+    /// period, finished within the period, like the audio device's own thread.
+    private static func makeRealtime(port: mach_port_t, bufferSeconds: Double) {
+        var timebase = mach_timebase_info_data_t()
+        mach_timebase_info(&timebase)
+        guard timebase.numer > 0 else { return }
+        let ticksPerSecond = 1e9 * Double(timebase.denom) / Double(timebase.numer)
+        let period = UInt32(min(Double(UInt32.max), max(1, bufferSeconds * ticksPerSecond)))
+        var policy = thread_time_constraint_policy_data_t(period: period,
+                                                          computation: max(1, UInt32(Double(period) * 0.75)),
+                                                          constraint: period,
+                                                          preemptible: 1)
+        let count = mach_msg_type_number_t(MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size)
+        _ = withUnsafeMutablePointer(to: &policy) { p in
+            p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { q in
+                thread_policy_set(port, thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY), q, count)
+            }
+        }
+    }
+    #endif
+}

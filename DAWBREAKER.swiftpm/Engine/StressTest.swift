@@ -13,7 +13,9 @@ import Foundation
 // It renders `seconds` of audio in 256-frame blocks on a background thread and times it with
 // the thread's own CPU clock (so the UI, the live engine and other apps don't skew it). The
 // result is the share of ONE core the mixer needs to keep up in real time; the live DSP lamp
-// in the top bar measures the same thing while a project plays.
+// in the top bar measures the same thing while a project plays. The "all cores" variant
+// renders the tracks on its own worker pool (Engine/RenderWorkers.swift) and times the wall
+// clock instead: the share of each block's time the mix needs when every core helps.
 
 enum EngineStressTest {
     struct Result: Equatable {
@@ -23,7 +25,10 @@ enum EngineStressTest {
         var cpuSeconds: Double
         var sampleRate: Double
         var blockFrames: Int
-        /// CPU seconds per second of audio: 0.05 = 5 % of one core.
+        /// Cores that rendered (1 = this thread alone; more = timed by the wall clock).
+        var cores: Int = 1
+        /// One core: CPU seconds per second of audio (0.05 = 5 % of one core). All cores: wall
+        /// seconds per second of audio (the share of each block's time the mix needs).
         var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
         /// Microseconds of CPU per track per block.
         var microsecondsPerTrackBlock: Double {
@@ -31,8 +36,11 @@ enum EngineStressTest {
             return blocks > 0 && tracks > 0 ? cpuSeconds * 1e6 / blocks / Double(tracks) : 0
         }
         var summary: String {
-            String(format: "%d tracks%@: %.1f %% of one core (%.1f µs per track per block)",
-                   tracks, withPlugins ? " + plug-ins" : "", load * 100, microsecondsPerTrackBlock)
+            cores > 1
+                ? String(format: "%d tracks%@ on %d cores: %.1f %% of the block's time (%.1f µs per track per block)",
+                         tracks, withPlugins ? " + plug-ins" : "", cores, load * 100, microsecondsPerTrackBlock)
+                : String(format: "%d tracks%@: %.1f %% of one core (%.1f µs per track per block)",
+                         tracks, withPlugins ? " + plug-ins" : "", load * 100, microsecondsPerTrackBlock)
         }
     }
 
@@ -42,7 +50,8 @@ enum EngineStressTest {
     /// Background thread. Builds the graph, renders, measures. Allocates (it is not the audio
     /// thread); the render loop itself is the engine's own, allocation-free.
     static func run(tracks trackCount: Int = 100, withPlugins: Bool = false, seconds: Double = 10,
-                    sampleRate: Double = 48000, blockFrames: Int = 256) -> Result {
+                    sampleRate: Double = 48000, blockFrames: Int = 256, allCores: Bool = false,
+                    onBlock: ((UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void)? = nil) -> Result {
         let maxFrames = max(blockFrames, 16)
         let clipFrames = Int(sampleRate * 2)            // a two-second clip per track, looped
 
@@ -120,6 +129,10 @@ enum EngineStressTest {
         midi.initialize(to: AUv3Unit.MIDIEventBytes())
         defer { outL.deallocate(); outR.deallocate(); silence.deallocate(); midi.deallocate() }
         var monitor = SmoothedValue(1)
+        let workers = allCores ? RenderWorkers() : nil
+        defer { workers?.stop() }
+        workers?.setBuffer(seconds: Double(blockFrames) / sampleRate)
+        let timer: () -> Double = workers == nil ? threadCPUSeconds : wallSeconds
 
         let totalBlocks = Int(seconds * sampleRate) / blockFrames
         var host = HostTiming(tempo: 120, beat: 0, playing: true, recording: false, sampleRate: sampleRate, valid: true)
@@ -130,16 +143,26 @@ enum EngineStressTest {
             host.beat = Double(position) / sampleRate * 2
             snap.render(frames: blockFrames, playing: true, host: host, positionFrames: position, monitorLevel: &monitor,
                         midi: UnsafePointer(midi), midiCount: 0, midiTarget: nil,
-                        inputL: UnsafePointer(silence), inputR: UnsafePointer(silence), outL: outL, outR: outR)
+                        inputL: UnsafePointer(silence), inputR: UnsafePointer(silence), outL: outL, outR: outR, workers: workers)
             position += Int64(blockFrames)
         }
         for _ in 0..<Int(sampleRate) / blockFrames { renderBlock() }
         position = 0
-        let start = threadCPUSeconds()
-        for _ in 0..<totalBlocks { renderBlock() }
-        let cpu = threadCPUSeconds() - start
+        let start = timer()
+        for _ in 0..<totalBlocks {
+            renderBlock()
+            onBlock?(UnsafePointer(outL), UnsafePointer(outR), blockFrames)
+        }
+        let cpu = timer() - start
         return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
-                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames)
+                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0))
+    }
+
+    /// Wall-clock seconds (monotonic).
+    static func wallSeconds() -> Double {
+        var ts = timespec()
+        clock_gettime(CLOCK_MONOTONIC, &ts)
+        return Double(ts.tv_sec) + Double(ts.tv_nsec) / 1e9
     }
 
     /// CPU time this thread has used, in seconds.

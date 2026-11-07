@@ -817,6 +817,11 @@ final class GraphSnapshot {
     /// find their module). Dictionaries, so building a 100-track graph isn't 100 × 100 searches.
     private let channelsByID: [UUID: ChannelNode]
     private let slotsByID: [UUID: SlotNode]
+    /// Multi-core rendering (Engine/RenderWorkers.swift): the tracks whose front (automation,
+    /// source, plug-ins) can run on any core, one task each. Every track but a stack main (its
+    /// input is what its subtracks mix into it). Likely-heaviest first, so a big instrument or
+    /// a full rack starts early and the block doesn't end waiting on it.
+    let parallelTracks: [Int]
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = []) {
@@ -854,9 +859,43 @@ final class GraphSnapshot {
         }
         channelsByID = channels
         slotsByID = slots
+        let mains = self.stackMains
+        func cost(_ e: ChannelEntry) -> Int {
+            (e.frozen ? 0 : e.slots.reduce(0) { $0 + ($1 == nil ? 0 : 2) })
+                + (e.instrument != nil || e.stockInstrument != nil ? 4 : 0) + (e.midiStages.isEmpty ? 0 : 1) + 1
+        }
+        let costs = tracks.map(cost)
+        parallelTracks = tracks.indices.filter { !mains[$0] }.sorted { costs[$0] != costs[$1] ? costs[$0] > costs[$1] : $0 < $1 }
     }
 
     func channel(_ id: UUID) -> ChannelNode? { channelsByID[id] }
+
+    /// Any core (RenderWorkers). Task `task` of a block: one track's front.
+    @inline(__always) func renderTrackFront(task: Int, _ a: TrackBlockArgs) {
+        renderFront(parallelTracks[task], a)
+    }
+
+    /// One track's own part of a block, everything before it meets another channel: its
+    /// automation, its source (a stack main's input is already mixed in), the capture taps
+    /// and its plug-ins. Touches only this track's node, entry and slots.
+    @inline(__always) private func renderFront(_ ti: Int, _ a: TrackBlockArgs) {
+        let t = tracks[ti]
+        let n = t.node
+        let frames = a.frames
+        if a.playing, let auto = t.automation { auto.apply(node: n, beat: a.host.beat) }
+        if !stackMains[ti] {
+            n.renderSource(entry: t, frames: frames, playing: a.playing, host: a.host, positionFrames: a.positionFrames,
+                           midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: a.midiTarget == n.id,
+                           inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput)
+        }
+        if let c = a.capture, c.channelID == n.id, c.preRack {
+            c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
+        }
+        if !t.frozen { n.renderRack(slots: t.slots, frames: frames) }
+        if let c = a.capture, c.channelID == n.id, !c.preRack {
+            c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
+        }
+    }
 
     func slot(_ instanceID: UUID) -> SlotNode? { slotsByID[instanceID] }
 
@@ -867,7 +906,12 @@ final class GraphSnapshot {
                 midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int, midiTarget: UUID?,
                 inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>,
                 outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
-                monoMonitor: Bool = false, monitorInput: Bool = true) {
+                monoMonitor: Bool = false, monitorInput: Bool = true, workers: RenderWorkers? = nil) {
+        let args = TrackBlockArgs(frames: frames, playing: playing, host: host, positionFrames: positionFrames,
+                                  midi: midi, midiCount: midiCount, midiTarget: midiTarget, inputL: inputL, inputR: inputR,
+                                  capture: capture, monitorInput: monitorInput)
+        // Every track's front on all cores at once (or none: then each runs in the loop below).
+        let frontsDone = workers?.run(self, args, count: parallelTracks.count) ?? false
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }
@@ -899,19 +943,7 @@ final class GraphSnapshot {
             let ti = ci
             let t = tracks[ti]
             let n = t.node
-            if playing, let auto = t.automation { auto.apply(node: n, beat: host.beat) }
-            if !stackMains[ti] {
-                n.renderSource(entry: t, frames: frames, playing: playing, host: host, positionFrames: positionFrames,
-                               midi: midi, midiCount: midiCount, midiIsForThisTrack: midiTarget == n.id,
-                               inputL: inputL, inputR: inputR, monitorInput: monitorInput)
-            }
-            if let c = capture, c.channelID == n.id, c.preRack {
-                c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
-            }
-            if !t.frozen { n.renderRack(slots: t.slots, frames: frames) }
-            if let c = capture, c.channelID == n.id, !c.preRack {
-                c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
-            }
+            if !(frontsDone && !stackMains[ti]) { renderFront(ti, args) }
             // The channel strip's order (Logic's): Audio FX inserts (above), then the send taps,
             // fader, pan and the output.
             let sendCount = min(buses.count, ChannelNode.maxSends)

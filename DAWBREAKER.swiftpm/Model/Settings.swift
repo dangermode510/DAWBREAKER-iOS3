@@ -369,6 +369,8 @@ final class AppSettings: ObservableObject {
     @Published var lowLatencyMode: Bool { didSet { save("lowLatencyMode", lowLatencyMode) } }
     /// Low Latency Mode's limit, ms (Logic's default 5).
     @Published var lowLatencyLimitMilliseconds: Double { didSet { save("lowLatencyLimitMilliseconds", lowLatencyLimitMilliseconds) } }
+    /// Render tracks on every CPU core (Engine/RenderWorkers.swift); off = the audio thread alone.
+    @Published var useAllCores: Bool { didSet { save("useAllCores", useAllCores) } }
     /// Move takes earlier by the round trip iOS reports.
     @Published var compensateRecordingLatency: Bool { didSet { save("compensateRecordingLatency", compensateRecordingLatency) } }
     /// Extra recording offset, ms (positive = takes land earlier).
@@ -416,6 +418,7 @@ final class AppSettings: ObservableObject {
         feedbackProtection = bool("feedbackProtection", true)
         lowLatencyMode = bool("lowLatencyMode", true)
         lowLatencyLimitMilliseconds = min(max(double("lowLatencyLimitMilliseconds", LowLatency.defaultLimitMilliseconds), 0), 50)
+        useAllCores = bool("useAllCores", true)
         compensateRecordingLatency = bool("compensateRecordingLatency", true)
         recordingOffsetMilliseconds = min(max(double("recordingOffsetMilliseconds", 0), -200), 200)
         recordingFileType = RecordingFileType(rawValue: string("recordingFileType", "")) ?? .wave

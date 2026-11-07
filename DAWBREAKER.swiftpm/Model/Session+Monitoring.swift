@@ -42,6 +42,7 @@ extension Session {
             needsApply = true
         }
         engine.setFeedbackDetection(app.feedbackProtection)
+        if engine.useAllCores != app.useAllCores { engine.useAllCores = app.useAllCores; engine.refreshHealth() }
         let wanted = engine.monitoringWanted
 
         // A mic or interface plugged in (or out): say what the I keys now hear.
