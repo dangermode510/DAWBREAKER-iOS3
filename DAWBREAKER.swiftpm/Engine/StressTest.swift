@@ -27,6 +27,9 @@ enum EngineStressTest {
         var blockFrames: Int
         /// Cores that rendered (1 = this thread alone; more = timed by the wall clock).
         var cores: Int = 1
+        /// The big-session mix: a quarter of the tracks are MIDI (notes through a synth), the
+        /// rest audio clips, and one plug-in on every fourth track.
+        var mixed = false
         /// One core: CPU seconds per second of audio (0.05 = 5 % of one core). All cores: wall
         /// seconds per second of audio (the share of each block's time the mix needs).
         var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
@@ -36,7 +39,13 @@ enum EngineStressTest {
             return blocks > 0 && tracks > 0 ? cpuSeconds * 1e6 / blocks / Double(tracks) : 0
         }
         var summary: String {
-            cores > 1
+            let what = mixed ? String(format: "%d tracks (%d MIDI) + %d plug-ins", tracks, tracks / 4, tracks / 4) : nil
+            if let what {
+                return cores > 1
+                    ? String(format: "%@ on %d cores: %.1f %% of the block's time", what, cores, load * 100)
+                    : String(format: "%@: %.1f %% of one core", what, load * 100)
+            }
+            return cores > 1
                 ? String(format: "%d tracks%@ on %d cores: %.1f %% of the block's time (%.1f µs per track per block)",
                          tracks, withPlugins ? " + plug-ins" : "", cores, load * 100, microsecondsPerTrackBlock)
                 : String(format: "%d tracks%@: %.1f %% of one core (%.1f µs per track per block)",
@@ -50,7 +59,7 @@ enum EngineStressTest {
     /// Background thread. Builds the graph, renders, measures. Allocates (it is not the audio
     /// thread); the render loop itself is the engine's own, allocation-free.
     static func run(tracks trackCount: Int = 100, withPlugins: Bool = false, seconds: Double = 10,
-                    sampleRate: Double = 48000, blockFrames: Int = 256, allCores: Bool = false,
+                    sampleRate: Double = 48000, blockFrames: Int = 256, allCores: Bool = false, mixed: Bool = false,
                     onBlock: ((UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void)? = nil) -> Result {
         let maxFrames = max(blockFrames, 16)
         let clipFrames = Int(sampleRate * 2)            // a two-second clip per track, looped
@@ -89,7 +98,36 @@ enum EngineStressTest {
 
         let songFrames = Int64(seconds * sampleRate) + Int64(maxFrames)
         var tracks: [ChannelEntry] = []
+        // The big session's MIDI part: a busy one-bar groove (16ths, chords on the beat), looped
+        // over the whole test, played by the built-in preview synth.
+        let midiPlan: MidiPlan = {
+            var events: [MidiPlan.Event] = []
+            let beats = seconds * 2 + 4
+            var b = 0.0
+            var step = 0
+            while b < beats {
+                let pitches: [UInt8] = step % 4 == 0 ? [48, 55, 60, 64] : [UInt8(60 + (step * 5) % 12)]
+                for p in pitches {
+                    events.append(MidiPlan.Event(beat: b, pitch: p, velocity: 96))
+                    events.append(MidiPlan.Event(beat: b + 0.2, pitch: p, velocity: 0))
+                }
+                b += 0.25; step += 1
+            }
+            return MidiPlan(events: events)
+        }()
         for k in 0..<trackCount {
+            if mixed && k % 4 == 3 {
+                let n = ChannelNode(id: UUID(), kind: .midi, maximumFrames: maxFrames)
+                n.configureSmoothing(sampleRate: sampleRate)
+                n.fader.set(Gain.linear(fromDecibels: -18 - Double(k % 5))); n.fader.snap()
+                n.pan.set(Double(k % 9) / 4 - 1); n.pan.snap()
+                let synth = PreviewSynth()
+                synth.prepare(sampleRate: sampleRate)
+                tracks.append(ChannelEntry(node: n, slots: [SlotNode?](repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil,
+                                           stockInstrument: nil, inputMonitor: false, automation: nil, player: MidiTrackPlayer(),
+                                           plan: midiPlan, preview: synth, regions: []))
+                continue
+            }
             let n = ChannelNode(id: UUID(), kind: .audio, maximumFrames: maxFrames)
             n.configureSmoothing(sampleRate: sampleRate)
             n.fader.set(Gain.linear(fromDecibels: -12 - Double(k % 7)))
@@ -102,7 +140,9 @@ enum EngineStressTest {
                                     gain: 1, buffer: buffer, contentFrames: Int64(clipFrames),
                                     startBeats: 0, offsetBeats: 0, lengthBeats: 0)
             var slots = [SlotNode?](repeating: nil, count: Rack.totalSlots)
-            if withPlugins {
+            if mixed {
+                if k % 4 == 1 { slots[0] = slot(k % 8 == 1 ? "danger.sculpt" : "danger.press") }   // 50 plug-ins in 200 tracks
+            } else if withPlugins {
                 slots[0] = slot("danger.sculpt")
                 slots[1] = slot("danger.press")
             }
@@ -113,7 +153,7 @@ enum EngineStressTest {
             let n = ChannelNode(id: UUID(), kind: .bus, maximumFrames: maxFrames)
             n.configureSmoothing(sampleRate: sampleRate)
             var slots = [SlotNode?](repeating: nil, count: Rack.totalSlots)
-            if withPlugins && b == 0 { slots[0] = slot("danger.space") }
+            if (withPlugins || mixed) && b == 0 { slots[0] = slot("danger.space") }
             buses.append(entry(n, slots: slots, regions: []))
         }
         let masterNode = ChannelNode(id: UUID(), kind: .master, maximumFrames: maxFrames)
@@ -155,7 +195,7 @@ enum EngineStressTest {
         }
         let cpu = timer() - start
         return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
-                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0))
+                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0), mixed: mixed)
     }
 
     /// Wall-clock seconds (monotonic).

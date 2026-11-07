@@ -192,9 +192,9 @@ struct AppAudioPane: View {
         }
         inputMonitoringRows
         recordingLatencyRows
-        SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad (the sound is the same); turn it off to render on one core.") {
+        SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad once the mix gets heavy (a light mix stays on one core; the sound is the same either way); turn it off to always render on one core.") {
             SettingsRow(title: "Use All CPU Cores") { SettingsSwitch(isOn: session.appBinding(\.useAllCores)) }
-            statusRow("Rendering On", h.renderCores == 1 ? "1 core" : "\(h.renderCores) cores")
+            statusRow("Rendering On", h.renderCores == 1 ? "1 core" : (h.renderSpread ? "\(h.renderCores) cores (heavy mix)" : "1 core (light mix) · up to \(h.renderCores)"))
             statusRow("Status", h.statusText)
             statusRow("Sample Rate", String(format: "%.0f Hz", h.sampleRate))
             statusRow("Buffer (Actual)", "\(h.bufferFrames) samples · \(String(format: "%.2f", h.bufferMilliseconds)) ms")
@@ -280,7 +280,9 @@ struct StressTestSection: View {
             row("100 Tracks", tracks: 100, plugins: false)
             row("100 Tracks + Plug-ins", subtitle: "SCULPT and PRESS on every track, SPACE on a return", tracks: 100, plugins: true)
             row("200 Tracks", tracks: 200, plugins: false)
-            row("100 Tracks + Plug-ins, All Cores", subtitle: "The same mix rendered on every core", tracks: 100, plugins: true, allCores: true,
+            row("100 Tracks + Plug-ins, All Cores", subtitle: "The same mix rendered on every core", tracks: 100, plugins: true, allCores: true)
+            row("Big Session", subtitle: "200 tracks: 150 audio clips, 50 MIDI tracks playing notes, 50 plug-ins", tracks: 200, plugins: false, mixed: true)
+            row("Big Session, All Cores", subtitle: "The big session rendered on every core", tracks: 200, plugins: false, allCores: true, mixed: true,
                 last: results.isEmpty)
             ForEach(Array(results.enumerated()), id: \.offset) { i, r in
                 SettingsRow(title: r.load <= EngineStressTest.targetLoad ? "Under target" : "Over target", last: i == results.count - 1) {
@@ -292,13 +294,13 @@ struct StressTestSection: View {
         }
     }
 
-    private func row(_ title: String, subtitle: String? = nil, tracks: Int, plugins: Bool, allCores: Bool = false, last: Bool = false) -> some View {
+    private func row(_ title: String, subtitle: String? = nil, tracks: Int, plugins: Bool, allCores: Bool = false, mixed: Bool = false, last: Bool = false) -> some View {
         SettingsRow(title: title, subtitle: subtitle, last: last) {
             Button {
                 guard running == nil else { return }
                 running = title
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins, allCores: allCores)
+                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins, allCores: allCores, mixed: mixed)
                     DispatchQueue.main.async {
                         results.insert(r, at: 0)
                         if results.count > 4 { results.removeLast() }

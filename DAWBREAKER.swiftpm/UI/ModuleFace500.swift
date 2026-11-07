@@ -276,12 +276,15 @@ struct ScopeFace: View {
     let module: ScopeModule
     let mode: Int
     @EnvironmentObject var clock: DisplayClock
-    @State private var a = [Float](repeating: 0, count: ScopeBuffer.size)
-    @State private var spectrum = [Float](repeating: 0, count: 64)
+    /// Refilled inside the Canvas each drawn frame (a reference: no view state changes, so
+    /// nothing but this Canvas redraws). 30 frames a second is a steady scope.
+    @State private var scratch = ScopeScratch()
 
     var body: some View {
-        TimelineView(.animation) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
             Canvas { ctx, size in
+                let a = scratch.refresh(from: module)
+                let spectrum = mode == 1 ? ScopeFace.bands(a, sampleRate: clock.transport.sampleRate) : []
                 ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Hardware.Art.glass))
                 // Graticule
                 for k in 1..<4 {
@@ -314,14 +317,7 @@ struct ScopeFace: View {
                 }
             }
             .frame(width: 260, height: 90)
-            .onAppear { refresh() }
         }
-        .onReceive(clock.position.$value) { _ in refresh() }
-    }
-
-    private func refresh() {
-        module.bufferA.copy(into: &a)
-        if mode == 1 { spectrum = ScopeFace.bands(a, sampleRate: clock.transport.sampleRate) }
     }
 
     /// Rising zero crossing in the first quarter so the wave holds still.

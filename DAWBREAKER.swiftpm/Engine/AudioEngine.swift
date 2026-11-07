@@ -169,6 +169,20 @@ final class AudioEngine {
     /// Use All CPU Cores switches it (`useAllCores`); off, every track renders on the audio thread.
     private(set) var renderWorkers: RenderWorkers?
     private let multiCore = ManagedAtomic<Bool>(true)
+    /// Audio thread. The other cores join in only when the mix needs them: a light session
+    /// renders on the audio thread alone (waking worker threads every buffer for a few tracks
+    /// costs more than it saves and adds jitter). On above 35 % of the buffer's time, back to
+    /// one core below 12 % (a third of that, since the cores share it).
+    private var spreading = false
+    static let spreadAbove: Float = 0.35, spreadBelow: Float = 0.12
+    @inline(__always) private var spreadAcrossCores: Bool {
+        guard multiCore.load(ordering: .relaxed), renderWorkers != nil else { spreading = false; return false }
+        if spreading { if dspLoadAverage < AudioEngine.spreadBelow { spreading = false } }
+        else if dspLoadAverage > AudioEngine.spreadAbove || dspLoadPeak > 0.7 { spreading = true }
+        return spreading
+    }
+    /// Main thread: the mix is using the other cores right now (Settings › Engine shows it).
+    var isSpreading: Bool { spreading }
     /// Main thread.
     var useAllCores: Bool {
         get { multiCore.load(ordering: .relaxed) }
@@ -744,6 +758,7 @@ final class AudioEngine {
         health.bufferMilliseconds = session.ioBufferDuration * 1000
         renderWorkers?.setBuffer(seconds: session.ioBufferDuration)
         health.renderCores = useAllCores ? 1 + (renderWorkers?.workerCount ?? 0) : 1
+        health.renderSpread = isSpreading
         health.requestedBufferFrames = monitoringBufferFrames ?? preferredBufferFrames
         health.renderOverruns = overruns
         health.dspLoad = Double(dspLoadAverage)
@@ -1445,7 +1460,7 @@ final class AudioEngine {
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
                         outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on,
-                        workers: multiCore.load(ordering: .relaxed) ? renderWorkers : nil)
+                        workers: spreadAcrossCores ? renderWorkers : nil)
             renderMetronome(frames: n, buffers: buffers, offset: offset)
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)

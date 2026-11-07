@@ -238,7 +238,8 @@ struct RotorsView500: View {
         // The machine runs while the song plays or audio is passing through the module.
         let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
         let speeds = rotors.map { speed(for: $0.kind) }
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+        MotionGate(running: running, reduce: clock.reduceMotion) { paused in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
             let now = tl.date.timeIntervalSinceReferenceDate
             ZStack(alignment: .topLeading) {
                 ForEach(Array(rotors.enumerated()), id: \.offset) { i, r in
@@ -251,6 +252,7 @@ struct RotorsView500: View {
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
         }
         .allowsHitTesting(false)
     }
@@ -295,7 +297,8 @@ struct VinylView500: View {
         let running = (clock.transport.playing || meter.outputDecibels > -70) && !clock.reduceMotion
         // SPEED keeps its own 7.5 / 15 / 30 choices; in VINYL mode they play the disc at 33⅓ / 45 / 78.
         let rpm = [33.333, 45, 78][max(0, min(2, Int(session.live(instance: instanceID, parameter: "reel.speed").value.rounded())))]
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: clock.reduceMotion)) { tl in
+        MotionGate(running: running, reduce: clock.reduceMotion) { paused in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
             let angle = MotionPhase.of(instanceID, "vinyl").advance(now: tl.date.timeIntervalSinceReferenceDate, speed: rpm * 6, target: running ? 1 : 0, tau: 0.7)
             ZStack(alignment: .topLeading) {
                 Image(uiImage: image).resizable().frame(width: size.width, height: size.height)
@@ -309,6 +312,7 @@ struct VinylView500: View {
                     .rotationEffect(.degrees(angle), anchor: UnitPoint(x: center.x / size.width, y: center.y / size.height))
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
+        }
         }
         .allowsHitTesting(false)
     }

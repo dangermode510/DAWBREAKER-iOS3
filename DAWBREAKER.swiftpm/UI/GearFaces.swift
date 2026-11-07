@@ -166,6 +166,33 @@ final class MotionPhase {
     }
 }
 
+/// A machine face's animation (reels, rotors, discs, tape) runs while the machine runs and
+/// for `runDown` seconds after it stops (the motor easing to rest), then pauses: a stopped,
+/// silent machine costs nothing per display frame. `paused` goes to the face's TimelineView.
+struct MotionGate<Content: View>: View {
+    let running: Bool
+    let reduce: Bool
+    let runDown: Double
+    let content: (Bool) -> Content
+    @State private var coasting = false
+    @State private var changes = 0
+
+    init(running: Bool, reduce: Bool, runDown: Double = 3, @ViewBuilder content: @escaping (_ paused: Bool) -> Content) {
+        self.running = running; self.reduce = reduce; self.runDown = runDown; self.content = content
+    }
+
+    var body: some View {
+        content(reduce || (!running && !coasting))
+            .onChange(of: running) { now in
+                changes += 1
+                guard !now else { coasting = false; return }
+                coasting = true
+                let mine = changes
+                DispatchQueue.main.asyncAfter(deadline: .now() + runDown) { if changes == mine { coasting = false } }
+            }
+    }
+}
+
 // MARK: The faceplate
 
 struct GearFaceView: View {
@@ -591,7 +618,8 @@ struct ReelDeckView: View {
         // Machine runs while the transport rolls or audio is actually passing through it.
         let running = clock.transport.playing || meter.outputDecibels > -70
         let reduce = clock.reduceMotion
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduce)) { tl in
+        MotionGate(running: running, reduce: reduce) { paused in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
             let now = tl.date.timeIntervalSinceReferenceDate
             let idx = max(0, min(2, speedIndex))
             let wowMod = 1 + wow * 0.03 * sin(now * 2 * .pi * 0.55)
@@ -617,6 +645,7 @@ struct ReelDeckView: View {
                     reel(angle: b, pack: 0.50)
                 }
             }
+        }
         }
         .padding(.horizontal, 6)
     }
@@ -683,16 +712,22 @@ struct TapeLoopView: View {
     let feedback: Double
     @EnvironmentObject var clock: DisplayClock
 
-    var body: some View {
+    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
+    var body: some View { PlayStateReader(clock.state) { _ in clockedBody } }
+
+    @ViewBuilder private var clockedBody: some View {
         // Fixed record→playback head spacing (1.6 in): shorter delay = faster tape.
         let ips = 1.6 / max(timeMs / 1000, 0.02)
         let capstanDeg = ips / 0.12 * 180 / .pi            // 0.12 in capstan radius
         let reelDeg = ips / 1.1 * 180 / .pi
         let reduce = clock.reduceMotion
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: reduce)) { tl in
+        // The tape runs while the song plays or echoes are sounding, and rests otherwise.
+        let running = clock.transport.playing || meter.outputDecibels > -70
+        MotionGate(running: running, reduce: reduce) { paused in
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: paused)) { tl in
             let now = tl.date.timeIntervalSinceReferenceDate
             let box = MotionPhase.of(instanceID, "loop")
-            let a = box.advance(now: now, speed: reelDeg, target: reduce ? 0 : 1, tau: 0.8)
+            let a = box.advance(now: now, speed: reelDeg, target: running && !reduce ? 1 : 0, tau: 0.8)
             let cap = (a * capstanDeg / max(reelDeg, 0.001)).truncatingRemainder(dividingBy: 360)
             let lit = max(0, min(1, (meter.outputDecibels + 50) / 44))
             ZStack {
@@ -719,6 +754,7 @@ struct TapeLoopView: View {
                 Text(String(format: "%.0f ms · %.1f IPS", timeMs, ips)).font(.system(size: 7, weight: .bold, design: .monospaced))
                     .foregroundStyle(Hardware.amber).offset(y: -38)
             }
+        }
         }
     }
 

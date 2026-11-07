@@ -134,6 +134,8 @@ struct EngineHealth: Equatable {
     var snapshotGeneration: Int = 0
     /// Cores the mix renders on (1 = the audio thread alone; Engine/RenderWorkers.swift).
     var renderCores: Int = 1
+    /// The other cores are helping right now (they join only when the mix is heavy).
+    var renderSpread = false
     var running = false
     var statusText = "Audio stopped"
 }

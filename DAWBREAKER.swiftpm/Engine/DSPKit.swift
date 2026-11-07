@@ -159,6 +159,22 @@ final class DelayLine {
     }
 }
 
+// MARK: Random numbers on the audio thread
+
+/// A fast random generator for the audio thread (xorshift64*). `Float.random(in:)` without a
+/// generator asks the system's secure generator every call, which takes a lock and now and then
+/// a system call: too slow per sample and a source of clicks. Use `Float.random(in: r, using: &rng)`
+/// with one of these per instance. Seeded from the system generator when made (main thread).
+struct AudioRandom: RandomNumberGenerator {
+    private var state: UInt64
+    init() { state = UInt64.random(in: 1...UInt64.max) }
+    init(seed: UInt64) { state = seed == 0 ? 0x9E37_79B9_7F4A_7C15 : seed }
+    @inline(__always) mutating func next() -> UInt64 {
+        state ^= state >> 12; state ^= state << 25; state ^= state >> 27
+        return state &* 0x2545_F491_4F6C_DD1D
+    }
+}
+
 // MARK: LFO
 
 struct LFO {
@@ -167,13 +183,14 @@ struct LFO {
     private var phase: Float = 0
     private var increment: Float = 0
     private var held: Float = 0
+    private var rng = AudioRandom()
     mutating func set(rateHz: Double, sampleRate: Double) { increment = Float(rateHz / sampleRate) }
     mutating func reset(phase p: Float = 0) { phase = p }
     /// -1 … 1
     @inline(__always) mutating func next() -> Float {
         let p = phase
         phase += increment
-        if phase >= 1 { phase -= 1; held = Float.random(in: -1...1) }
+        if phase >= 1 { phase -= 1; held = Float.random(in: -1...1, using: &rng) }
         switch shape {
         case .sine: return sinf(p * 2 * .pi)
         case .triangle: return p < 0.5 ? (p * 4 - 1) : (3 - p * 4)

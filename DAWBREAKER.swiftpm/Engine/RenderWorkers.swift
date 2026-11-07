@@ -38,7 +38,8 @@ struct TrackBlockArgs {
 }
 
 final class RenderWorkers {
-    /// Worker threads (the audio thread works too): one fewer than the cores, at most 7.
+    /// Worker threads (the audio thread works too): one fewer than the cores, at most 5 (more
+    /// would mostly land on the efficiency cores, where a late task holds up the block).
     let workerCount: Int
     /// Packed claim word: generation (bits 32…62) | task count (bits 16…31) | next task (bits 0…15).
     private let claim = ManagedAtomic<Int>(0)
@@ -65,7 +66,7 @@ final class RenderWorkers {
     /// Main thread. `workers` nil = the device's cores − 1.
     init(workers: Int? = nil) {
         let cores = ProcessInfo.processInfo.activeProcessorCount
-        workerCount = max(0, min(7, workers ?? (cores - 1)))
+        workerCount = max(0, min(5, workers ?? (cores - 1)))
         for k in 0..<workerCount {
             // Strong: the pool lives until its threads have seen `stop()` and returned.
             let t = Thread { self.workerLoop() }

@@ -84,6 +84,7 @@ final class ArpModule: MidiModuleBase {
         make: { ArpModule(descriptor: ArpModule.descriptor) })
     private var held = [UInt8](repeating: 0, count: 32)      // in play order
     private var heldCount = 0
+    private var rng = AudioRandom()
     private var heldVel = [UInt8](repeating: 100, count: 32)
     private var stepIndex = 0
     private var direction = 1
@@ -153,7 +154,7 @@ final class ArpModule: MidiModuleBase {
                 case 2:
                     let span = max(1, total * 2 - 2); let s = stepIndex % span
                     k = s < total ? s : span - s
-                case 3: k = Int.random(in: 0..<total)
+                case 3: k = Int.random(in: 0..<total, using: &rng)
                 case 4: k = stepIndex % total
                 default: k = stepIndex % total
                 }
@@ -311,6 +312,7 @@ final class GrooveModule: MidiModuleBase {
         parameters: [.ms("groove.timing", "TIMING", 0, 60, 8, log: false), .pct("groove.velocity", "VELOCITY", 15), .pct("groove.chance", "CHANCE", 100), .num("groove.pitch", "PITCH ±", 0, 12, 0)],
         make: { GrooveModule(descriptor: GrooveModule.descriptor) })
     private var map = [Int16](repeating: -1, count: 128)     // played pitch → sounded pitch (or -1 = dropped)
+    private var rng = AudioRandom()
     override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
                           output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
         var n = 0
@@ -319,10 +321,10 @@ final class GrooveModule: MidiModuleBase {
             let e = input[i]
             var f = Int(e.sampleOffset)
             if isNoteOn(e) {
-                if Float.random(in: 0..<100) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
-                f = min(frames - 1, f + Int.random(in: 0...max(0, jitter)))
-                let v = max(1, min(127, Int(e.b2) + Int(Float.random(in: -1...1) * p(I.velocity) / 100 * 64)))
-                let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch)) : 0
+                if Float.random(in: 0..<100, using: &rng) >= p(I.chance) { map[Int(e.b1)] = -1; continue }
+                f = min(frames - 1, f + Int.random(in: 0...max(0, jitter), using: &rng))
+                let v = max(1, min(127, Int(e.b2) + Int(Float.random(in: -1...1, using: &rng) * p(I.velocity) / 100 * 64)))
+                let shift = step(I.pitch) > 0 ? Int.random(in: -step(I.pitch)...step(I.pitch), using: &rng) : 0
                 let pitch = max(0, min(127, Int(e.b1) + shift))
                 map[Int(e.b1)] = Int16(pitch)
                 emit(output, &n, capacity: capacity, frame: f, 0x90, UInt8(pitch), UInt8(v))

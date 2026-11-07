@@ -627,6 +627,7 @@ final class SpringModule: ModuleBase {
     private let springs = (0..<3).map { _ in DelayLine() }
     private var ap = (0..<6).map { _ in AllpassFilter() }
     private var band = DAWBiquad(), lp = DAWBiquad()
+    private var rng = AudioRandom()
     private let pre = DelayLine()
     private var fbL: Float = 0
     private var lfo = LFO()
@@ -652,7 +653,7 @@ final class SpringModule: ModuleBase {
         for i in 0..<b.frames {
             pre.push((b.left[i] + b.right[i]) * 0.5 * inG)
             var x = pre.read(max(1, pd)) + fbL * decay
-            if kick > 0.001 { x += Float.random(in: -1...1) * kick; kick *= 0.9995 }
+            if kick > 0.001 { x += Float.random(in: -1...1, using: &rng) * kick; kick *= 0.9995 }
             for k in 0..<6 { x = ap[k].processUnity(x) }
             let wobble = lfo.next() * 2
             springs[0].push(x); springs[1].push(x); springs[2].push(x)

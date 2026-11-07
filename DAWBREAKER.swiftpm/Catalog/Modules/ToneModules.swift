@@ -190,15 +190,16 @@ final class TestModule: ModuleBase {
         dryWetIsCorrelated: false, make: { TestModule(descriptor: TestModule.descriptor) })
     private var phase: Double = 0
     private var pink: [Float] = [0, 0, 0, 0, 0, 0, 0]
+    private var rng = AudioRandom()
     override func render(_ b: StereoBlock) {
         let shape = step(I.shape), inc = Double(p(I.frequency)) / sampleRate, lvl = dbToLin(p(I.level)), replace = on(I.replace)
         for i in 0..<b.frames {
             var s: Float
             switch shape {
             case 1: s = phase < 0.5 ? 1 : -1
-            case 2: s = Float.random(in: -1...1)
+            case 2: s = Float.random(in: -1...1, using: &rng)
             case 3:
-                let w = Float.random(in: -1...1)
+                let w = Float.random(in: -1...1, using: &rng)
                 pink[0] = 0.99886 * pink[0] + w * 0.0555179; pink[1] = 0.99332 * pink[1] + w * 0.0750759
                 pink[2] = 0.96900 * pink[2] + w * 0.1538520; pink[3] = 0.86650 * pink[3] + w * 0.3104856
                 pink[4] = 0.55000 * pink[4] + w * 0.5329522; pink[5] = -0.7616 * pink[5] - w * 0.0168980

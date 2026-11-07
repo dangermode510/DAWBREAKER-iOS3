@@ -179,6 +179,7 @@ final class PulseModule: ModuleBase {
     private var coef: Float = 0
     private var lastStep = -1
     private var randomHeld: Float = 1
+    private var rng = AudioRandom()
     /// With the transport stopped the gate keeps running at the song tempo from its own
     /// clock, as a hardware tempo gate does (it never freezes on a closed step).
     private var freeBeat: Double = 0
@@ -193,7 +194,7 @@ final class PulseModule: ModuleBase {
         for i in 0..<b.frames {
             let pos = beat + Double(i) / framesPerBeat
             let stepIndex = Int(floor(pos / div))
-            if stepIndex != lastStep { lastStep = stepIndex; randomHeld = Float.random(in: 0...1) < 0.6 ? 1 : 0 }
+            if stepIndex != lastStep { lastStep = stepIndex; randomHeld = Float.random(in: 0...1, using: &rng) < 0.6 ? 1 : 0 }
             let open: Float
             if pat == 5 { open = randomHeld } else { open = PulseModule.patterns[pat][((stepIndex % 4) + 4) % 4] ? 1 : 0 }
             let target = 1 - depth * (1 - open)
