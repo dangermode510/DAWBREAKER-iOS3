@@ -118,6 +118,8 @@ final class Session: ObservableObject {
     /// it every frame, and every view that watches the session (the mixer's strips, the top bar,
     /// the inspector, the racks) would redraw with it. Only the Tracks area watches this box.
     let arrangeScroll = ArrangeScroll()
+    /// Drag steps and drag feedback (Model/GestureBox.swift): never published by the session.
+    let gesture = GestureBox()
     /// The playhead while it is dragged (Tracks area ruler / playhead). Only the playhead watches it.
     let playheadScrub = PlayheadScrub()
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
@@ -433,10 +435,12 @@ final class Session: ObservableObject {
     }
 
     /// A live, screen-only change during a drag; the drag's last step goes through `edit`.
-    func liveEdit(_ change: (inout Project) -> Void) {
+    /// Redraws only the views that watch `gesture` (the editors); `wide` (a live tempo change,
+    /// which moves every bar line and readout) redraws everything that watches the session.
+    func liveEdit(wide: Bool = false, _ change: (inout Project) -> Void) {
         if liveEditBase == nil { liveEditBase = project }
         change(&project)
-        structureVersion += 1
+        if wide { structureVersion += 1 } else { gesture.touched() }
     }
 
     func commit(_ newProject: Project) {
@@ -587,7 +591,10 @@ final class Session: ObservableObject {
         didSet { if toolBubble != oldValue { toolPieHover = nil; ToolCursor.refresh() } }
     }
     /// The slice the pointer (or finger) is pointing at in the pie; letting go of ⌥ picks it.
-    @Published var toolPieHover: EditTool? = nil
+    var toolPieHover: EditTool? {
+        get { gesture.toolPieHover }
+        set { if newValue != gesture.toolPieHover { gesture.toolPieHover = newValue } }
+    }
     /// Which editing window the pointer is over (nil = none of them); not published. The
     /// pointer takes the tool's shape only over these, and the ⌥ pie opens only over them.
     var pointerWindow: ToolWindow? = nil { didSet { if pointerWindow != oldValue { ToolCursor.refresh() } } }
@@ -597,18 +604,29 @@ final class Session: ObservableObject {
     var optionDownAt: TimeInterval = 0
     var optionDownPoint: CGPoint = .zero
 
-    // Marquee selections.
-    @Published var tracksMarquee: MarqueeRange? = nil
-    /// Pointer drag on empty lanes: the drag-select box (Model/RegionSelection.swift).
-    @Published var rubberBand: RubberBand? = nil
-    /// Dragging one region of a multi-selection: how far the others follow on screen.
-    @Published var regionGroupDrag: RegionGroupDrag? = nil
+    // Marquee selections and drag feedback: they change on every step of a drag, so they live
+    // in `gesture` (Model/GestureBox.swift) and redraw only the views that draw them.
+    var tracksMarquee: MarqueeRange? {
+        get { gesture.tracksMarquee }
+        set { if newValue != gesture.tracksMarquee { gesture.tracksMarquee = newValue } }
+    }
+    var rubberBand: RubberBand? {
+        get { gesture.rubberBand }
+        set { if newValue != gesture.rubberBand { gesture.rubberBand = newValue } }
+    }
+    var regionGroupDrag: RegionGroupDrag? {
+        get { gesture.regionGroupDrag }
+        set { if newValue != gesture.regionGroupDrag { gesture.regionGroupDrag = newValue } }
+    }
     /// Two fingers are scrolling the Tracks area: a one-finger drag-select stands aside.
     var touchScrollActive = false
     /// The selection a drag-select started from (Shift keeps it), and whether a scroll took over.
     var rubberBandBase: Set<UUID>? = nil
     var rubberBandCancelled = false
-    @Published var rollMarquee: MarqueeRange? = nil
+    var rollMarquee: MarqueeRange? {
+        get { gesture.rollMarquee }
+        set { if newValue != gesture.rollMarquee { gesture.rollMarquee = newValue } }
+    }
     var rangePlayToken = 0
 
     // MARK: Plug-in window state (Model/Session+PluginWindows.swift)

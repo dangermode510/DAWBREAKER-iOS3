@@ -34,8 +34,9 @@ struct TracksAreaView: View {
     private var rulerHeight: CGFloat { RulerView.height(punch: session.project.transport.punchEnabled) }
 
     // Watches the scroll box as well as the session: scrolling redraws the Tracks area, not every
-    // view that watches the session (Model/Session.swift, `arrangeScroll`).
-    var body: some View { Watching(session.arrangeScroll) { scrolledBody } }
+    // view that watches the session (Model/Session.swift, `arrangeScroll`); drag steps the same
+    // way (Model/GestureBox.swift).
+    var body: some View { Watching(session.arrangeScroll) { Watching(session.gesture) { scrolledBody } } }
 
     @ViewBuilder private var scrolledBody: some View {
         let _ = session.structureVersion

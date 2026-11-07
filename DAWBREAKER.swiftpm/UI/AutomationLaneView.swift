@@ -19,7 +19,10 @@ struct AutomationHeaderCell: View {
     let track: Track
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let target = session.shownAutomationTarget(track.id)
         HStack(spacing: 6) {
             Rectangle().fill(track.color.color.opacity(0.5)).frame(width: 34)
@@ -128,7 +131,10 @@ struct AutomationLaneView: View {
         session.touchScrollActive || session.touchPinchActive || session.audioEditor.twoFingers
     }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         GeometryReader { geo in
             let h = geo.size.height
             let pts = lane?.sorted ?? []
@@ -306,7 +312,10 @@ struct AutomationLaneMenu: View {
     let target: AutomationTarget
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let lanePoints = Set(track.lane(for: target)?.points.map(\.id) ?? [])
         let picked = session.selectedAutomationPoints
         Button(role: .destructive) { session.deleteSelectedAutomationPoints() } label: {
@@ -336,7 +345,10 @@ struct AutomationCopyMenu: View {
     let from: AutomationTarget
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let others = track.automationTargets.filter { $0 != from }
         Menu {
             ForEach(Array(others.enumerated()), id: \.offset) { _, t in

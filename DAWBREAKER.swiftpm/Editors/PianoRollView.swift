@@ -58,7 +58,10 @@ struct PianoRollView: View {
     /// The grid's width, for the zoom keys (they zoom around the playhead or the middle).
     @State private var gridWidth: CGFloat = 0
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         let track = session.project.track(trackID)
         let region = session.editingRegion(for: trackID, atBeat: regionBeat)
@@ -682,7 +685,10 @@ private struct RollFollower: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var catcher = PlayheadCatch()
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         Color.clear
             .allowsHitTesting(false)
             .onReceive(clock.position.$value) { t in

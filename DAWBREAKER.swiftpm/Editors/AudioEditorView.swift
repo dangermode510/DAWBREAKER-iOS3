@@ -50,7 +50,10 @@ struct AudioEditorView: View {
     static let scaleWidth: CGFloat = 46
     static let nameBand: CGFloat = 18
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         VStack(spacing: 0) {
             toolbar
@@ -431,7 +434,10 @@ private struct AERuler: View {
     let width: CGFloat
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let tr = session.project.transport
         let bpb = session.beatsPerBar
         Canvas { ctx, size in
@@ -540,7 +546,10 @@ private struct AELane: View {
     private func beat(_ x: CGFloat) -> Double { model.scrollBeats + Double(x) / ppb }
     private func x(_ beat: Double) -> CGFloat { CGFloat((beat - model.scrollBeats) * ppb) }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
             AEGrid(model: model, beatsPerBar: session.beatsPerBar)
             ForEach(track.sortedRegions) { r in

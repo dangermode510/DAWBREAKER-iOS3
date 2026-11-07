@@ -57,7 +57,10 @@ struct FloatingSequencerLayer: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         GeometryReader { geo in
             if let id = session.floatingSequencerID {
@@ -88,7 +91,10 @@ private struct FloatingSequencerWindow: View {
         G.clamp(session.sequencerWindowFrame ?? G.defaultFrame(in: bounds), in: bounds)
     }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let f = live ?? saved
         let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
         VStack(spacing: 0) {

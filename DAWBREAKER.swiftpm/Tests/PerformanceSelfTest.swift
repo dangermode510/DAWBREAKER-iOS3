@@ -15,6 +15,7 @@ import Foundation
         faderBlockRegressions(check)
         graphLookupRegressions(check)
         displayPublishRegressions(check)
+        gesturePublishRegressions(check)
         let r = EngineStressTest.run(tracks: 8, withPlugins: true, seconds: 0.25)
         check(r.audioSeconds > 0.2 && r.cpuSeconds >= 0 && r.load.isFinite, "R PERF: the stress test must render and time a mix")
         multiCoreRegressions(check)
@@ -220,5 +221,35 @@ import Foundation
         }
         check(positionSends == 10 && stateSends == 1, "R PERF: the position box must publish per move and the state box once per change")
         s1.cancel(); s2.cancel()
+    }
+
+    /// Drag steps redraw only the editors: a live edit, a drag-select box, a group drag or a
+    /// marquee step publishes from the gesture box, never from the session (which every view
+    /// watches); the drag's last step publishes from the session once.
+    static func gesturePublishRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-GESTURE-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        var t = Track(name: "G", kind: .midi)
+        let r = Region(kind: .midi, name: "G", startBeats: 0, lengthBeats: 4)
+        t.regions = [r]
+        s.edit("Gesture setup") { $0.tracks.append(t) }
+        var sessionSends = 0, gestureSends = 0
+        let a = s.objectWillChange.sink { _ in sessionSends += 1 }
+        let b = s.gesture.objectWillChange.sink { _ in gestureSends += 1 }
+        for k in 1...8 { s.moveRegion(r.id, trackID: t.id, toBeat: Double(k) * 0.5, commit: false) }
+        s.updateNotes(regionID: r.id, trackID: t.id, commit: false) { $0 = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1)] }
+        s.tracksMarquee = MarqueeRange(tracks: [t.id], start: 0, end: 2)
+        s.tracksMarquee = MarqueeRange(tracks: [t.id], start: 0, end: 2)       // the same again: no publish
+        s.rollMarquee = MarqueeRange(tracks: [], start: 1, end: 2)
+        s.regionGroupDrag = RegionGroupDrag(ids: [r.id], dx: 4, dy: 0, copy: false)
+        check(sessionSends == 0 && gestureSends == 12,
+              "R GESTURE: drag steps must publish from the gesture box only (session \(sessionSends), box \(gestureSends))")
+        check(s.project.track(t.id)?.region(r.id)?.startBeats == 4 && s.tracksMarquee?.end == 2,
+              "R GESTURE: a live step must still change what the editors draw")
+        s.moveRegion(r.id, trackID: t.id, toBeat: 4, commit: true)
+        check(sessionSends > 0 && s.history.undoLabel.hasPrefix("Move"), "R GESTURE: the drag's last step must publish from the session once, as one undo step")
+        s.tracksMarquee = nil; s.rollMarquee = nil; s.regionGroupDrag = nil
+        a.cancel(); b.cancel()
     }
 }

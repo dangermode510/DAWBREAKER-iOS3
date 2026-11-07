@@ -88,7 +88,10 @@ struct NoteGrid: View {
         return out
     }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         // Scale highlighting follows Scale Lock (2026-11-04): lit rows only while it is on.
         let mask = session.project.key.highlightMask
         let root = session.project.key.root
@@ -430,10 +433,12 @@ struct NoteGrid: View {
                     let m = MarqueeRange(tracks: [], start: max(0, a), end: b)
                     session.rollMarquee = m
                     // Every note that overlaps the range is selected.
-                    session.selectedNoteIDs = Set(region.notes.filter { n in
+                    let hit = Set(region.notes.filter { n in
                         let s = region.startBeats + n.startBeats - region.offsetBeats
                         return s < m.end && s + n.lengthBeats > m.start
                     }.map(\.id))
+                    // Only a real change publishes (the whole app watches the session).
+                    if hit != session.selectedNoteIDs { session.selectedNoteIDs = hit }
                 case .stamp:
                     stampAt = stampSpot(g.location)
                 case .done:

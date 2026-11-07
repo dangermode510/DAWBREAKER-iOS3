@@ -67,7 +67,10 @@ struct SequencerStackView: View {
     static let pitchRowHeight: CGFloat = 9
     private let rulerHeight: CGFloat = 30
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         let p = session.project
         if let main = p.track(mainID), let s = main.sequencer {
@@ -657,7 +660,10 @@ struct SequencerLaneControls: View {
     static func knob(fromDecibels db: Double) -> Double { db <= -119 ? 0 : min(1, sqrt(pow(10, db / 20) / 2)) }
     static func decibels(fromKnob v: Double) -> Double { v <= 0.001 ? -120 : max(-120, 20 * log10(2 * v * v)) }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         HStack(spacing: 4) {
             ColorKnob(value: Binding(get: { Self.knob(fromDecibels: live.faderDecibels) },
                                      set: { session.setFader(rowID, decibels: Self.decibels(fromKnob: $0)) }),

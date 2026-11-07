@@ -135,7 +135,7 @@ extension Session {
                 track.automation.append(lane)
             }
         }
-        structureVersion += 1
+        gesture.touched()       // only the lanes that draw it redraw while the knob turns
         automationDirty = true
     }
 
@@ -174,7 +174,7 @@ extension Session {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             project.update(trackID, apply)
-            structureVersion += 1
+            gesture.touched()
         }
     }
 

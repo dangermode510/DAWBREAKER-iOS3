@@ -35,7 +35,10 @@ struct RulerView: View {
     static let baseHeight: CGFloat = 36
     static func height(punch: Bool) -> CGFloat { baseHeight + (punch ? punchStripHeight : 0) }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let ppb = CGFloat(map.pointsPerBeat)
         let startBeat = map.startBeat
         let punchH: CGFloat = loop.punchEnabled ? RulerView.punchStripHeight : 0

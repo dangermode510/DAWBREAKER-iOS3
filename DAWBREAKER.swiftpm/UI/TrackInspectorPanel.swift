@@ -12,7 +12,10 @@ struct TrackInspectorPanel: View {
     @State private var nameDraft = ""
     @State private var editingName = false
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(Hardware.hairline).frame(height: 1)

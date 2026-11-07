@@ -86,7 +86,7 @@ extension Session {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             project.update(trackID) { $0.update(region: regionID) { change(&$0.notes) } }
-            structureVersion += 1
+            gesture.touched()
         }
     }
 
@@ -108,7 +108,7 @@ extension Session {
         } else {
             if gestureBefore == nil { gestureBefore = project }
             project.update(trackID) { $0.update(region: regionID) { change(&$0) } }
-            structureVersion += 1
+            gesture.touched()
         }
     }
 

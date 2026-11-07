@@ -221,7 +221,7 @@ extension Session {
         let t = (min(max(tempo, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10
         if announce { showReadout(nil, "Tempo", Self.tempoText(t)) }
         if commit { edit("Tempo") { $0.tempo = t }; return }
-        liveEdit { $0.tempo = t }
+        liveEdit(wide: true) { $0.tempo = t }
         engine.post(.transportSettings(tempo: t, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
     }
 

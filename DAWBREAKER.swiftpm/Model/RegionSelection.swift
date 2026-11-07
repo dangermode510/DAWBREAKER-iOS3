@@ -99,9 +99,13 @@ extension Session {
         tracksMarquee = nil
         let hits = Session.regionsTouched(by: band, lanes: laneLayout())
         let all = base.union(hits)
-        selectedRegionIDs = all
+        // Called on every step of the drag: the session publishes (and the whole app redraws)
+        // only when the selection really changes, not on each step.
         // The single selection must be one of the set, or setting it would clear the set.
-        selectedRegionID = hits.first ?? base.first
+        let single = hits.first ?? base.first
+        guard all != selectedRegionIDs || single != selectedRegionID else { return }
+        selectedRegionIDs = all
+        selectedRegionID = single
         if let first = hits.first, let t = project.tracks.first(where: { $0.region(first) != nil }) {
             selectTrackForRegion(t.id)      // Settings › App › General › Select Track on Region Selection
         }

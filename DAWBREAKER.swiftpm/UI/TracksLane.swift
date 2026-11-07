@@ -76,7 +76,10 @@ struct TrackLaneView: View {
         }
     }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(session.isTrackSelected(track.id) ? Hardware.accent.opacity(0.08) : Color.clear)
                 .contentShape(Rectangle())
@@ -138,7 +141,10 @@ struct StackLaneBand: View {
     let pointsPerBeat: Double
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let p = session.project
         if track.isStackMain {
             ZStack(alignment: .topLeading) {
@@ -201,7 +207,10 @@ struct RubberBandBox: View {
     let pointsPerBeat: Double
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         if let b = session.rubberBand {
             Rectangle().fill(Hardware.accent.opacity(0.14))
                 .overlay(Rectangle().strokeBorder(Hardware.accent, lineWidth: 1))

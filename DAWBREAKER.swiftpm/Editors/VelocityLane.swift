@@ -38,7 +38,10 @@ struct VelocityLane: View {
     static func value(forY y: CGFloat, height h: CGFloat, pad: CGFloat) -> Int { Int((max(0, min(1, 1 - (y - pad) / (h - 2 * pad))) * 127).rounded()) }
     private func y(forValue v: Int, height h: CGFloat) -> CGFloat { pad + CGFloat(1 - Double(v) / 127) * (h - 2 * pad) }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    private var gestureBody: some View {
         let folded = session.velocityLaneFolded
         return VStack(spacing: 0) {
             HStack(spacing: 2) {

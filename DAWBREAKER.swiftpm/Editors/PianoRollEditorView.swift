@@ -8,7 +8,10 @@ struct EditorPaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
         if let id = session.editorTrackID, session.project.track(id) != nil, let mainID = session.project.sequencerMainID(for: id) {
             // A sequencer stack's main or lane: its steps are edited in the Step Sequencer window

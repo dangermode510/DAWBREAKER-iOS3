@@ -12,8 +12,9 @@ import UIKit
 // `ChannelMeter` per channel and one `ModuleMeter` per module. A strip's meter view watches
 // only its own `ChannelMeter`, so a tick redraws meters and nothing else.
 //
-// 60 Hz when the UI keeps up, 30 Hz when it does not (measured by late ticks, counted as
-// render drops, separately from audio underruns). It stops ticking when nothing is audible
+// The screen's own rate when the UI keeps up (120 Hz on a ProMotion iPad, so the playhead and
+// meters move in step with scrolling instead of every other frame), half of it when it does not
+// (measured by late ticks, counted as render drops, separately from audio underruns). It stops ticking when nothing is audible
 // and no window wants it, and the engine keeps running regardless.
 
 final class DisplayClock: ObservableObject {
@@ -52,6 +53,16 @@ final class DisplayClock: ObservableObject {
 
     var reduceMotion: Bool { UIAccessibility.isReduceMotionEnabled }
 
+    /// The screen's top rate (120 on ProMotion, else 60).
+    static let screenHz: Float = {
+        let hz = Float(UIScreen.main.maximumFramesPerSecond)
+        return hz >= 100 ? 120 : 60
+    }()
+    /// Full rate: the screen's own. Reduced: half of it (60 on ProMotion, 30 elsewhere).
+    private static let fullRange = CAFrameRateRange(minimum: screenHz / 2, maximum: screenHz, preferred: screenHz)
+    private static let reducedRange = CAFrameRateRange(minimum: screenHz / 2, maximum: screenHz / 2, preferred: screenHz / 2)
+    private static let idleRange = CAFrameRateRange(minimum: 8, maximum: 10, preferred: 10)
+
     init(engine: AudioEngine) {
         self.engine = engine
         let center = NotificationCenter.default
@@ -81,7 +92,7 @@ final class DisplayClock: ObservableObject {
     func start() {
         guard link == nil else { return }
         let l = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        l.preferredFrameRateRange = Self.fullRange
         l.add(to: .main, forMode: .common)
         link = l
         lastTick = 0
@@ -102,7 +113,7 @@ final class DisplayClock: ObservableObject {
         else if idling {
             idling = false
             lastTick = 0
-            link?.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            link?.preferredFrameRateRange = Self.fullRange
         }
     }
 
@@ -110,8 +121,8 @@ final class DisplayClock: ObservableObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
-        let dt = lastTick == 0 ? 1.0 / 60.0 : min(max(now - lastTick, 1.0 / 240.0), 0.25)
-        let expected = reducedRate ? 1.0 / 30.0 : 1.0 / 60.0
+        let dt = lastTick == 0 ? 1.0 / Double(Self.screenHz) : min(max(now - lastTick, 1.0 / 240.0), 0.25)
+        let expected = 1.0 / Double(reducedRate ? Self.screenHz / 2 : Self.screenHz)
         if !idling, lastTick != 0, now - lastTick > expected * 1.8 {
             engineHealth.renderDrops += 1
             lateTicks += 1
@@ -120,13 +131,11 @@ final class DisplayClock: ObservableObject {
         }
         lastTick = now
 
-        // Drop to 30 Hz when frames keep arriving late; back to 60 when they stop.
+        // Drop to half rate when frames keep arriving late; back to full when they stop.
         let wantReduced = lateTicks > 10
         if wantReduced != reducedRate && !idling {
             engineHealth.reducedRate = wantReduced
-            link.preferredFrameRateRange = wantReduced
-                ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
-                : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+            link.preferredFrameRateRange = wantReduced ? Self.reducedRange : Self.fullRange
         }
 
         let fresh = engine.fetchTelemetry()
@@ -163,7 +172,7 @@ final class DisplayClock: ObservableObject {
 
         healthCountdown -= 1
         if healthCountdown <= 0 {
-            healthCountdown = 60
+            healthCountdown = Int(Self.screenHz)        // about once a second
             engine.refreshHealth()
             engine.drainRetired()
             if engine.health != engineHealth.health { engineHealth.health = engine.health }
@@ -175,18 +184,16 @@ final class DisplayClock: ObservableObject {
         // playback or signal goes straight back to full rate.
         if !anyActive && !newTransport.playing {
             idleTicks += 1
-            if idleTicks > 180 && !idling {
+            if idleTicks > 3 * Int(Self.screenHz) && !idling {     // 3 s
                 idling = true
-                link.preferredFrameRateRange = CAFrameRateRange(minimum: 8, maximum: 10, preferred: 10)
+                link.preferredFrameRateRange = Self.idleRange
             }
         } else {
             idleTicks = 0
             if idling {
                 idling = false
                 lastTick = 0
-                link.preferredFrameRateRange = reducedRate
-                    ? CAFrameRateRange(minimum: 30, maximum: 30, preferred: 30)
-                    : CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+                link.preferredFrameRateRange = reducedRate ? Self.reducedRange : Self.fullRange
             }
         }
     }

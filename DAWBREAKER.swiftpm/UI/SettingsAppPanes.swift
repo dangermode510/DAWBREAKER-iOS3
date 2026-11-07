@@ -202,7 +202,7 @@ struct AppAudioPane: View {
             statusRow("Render Overruns", "\(h.renderOverruns)")
             statusRow("DSP Load", String(format: "%.1f %% (peak %.1f %%)", h.dspLoad * 100, h.dspPeak * 100))
             statusRow("Missed Buffers", "\(h.dspOverloads)\(h.dspOverloads > 0 ? " · heard as clicks" : "")")
-            statusRow("Display Drops", "\(clock.renderDrops)\(clock.reducedRate ? " · 30 Hz" : "")")
+            statusRow("Display Drops", "\(clock.renderDrops)\(clock.reducedRate ? " · \(Int(DisplayClock.screenHz / 2)) Hz" : "")")
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
         StressTestSection()

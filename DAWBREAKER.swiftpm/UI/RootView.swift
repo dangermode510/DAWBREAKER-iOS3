@@ -851,7 +851,10 @@ struct ToolPieView: View {
     /// The window's pointer tool (ringed in the pie).
     private var current: EditTool { session.tool(bubble.window) }
 
-    var body: some View {
+    // The hovered slice lives in the gesture box (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         let R = ToolPieGeometry.outerRadius
         let n = tools.count
         let hover = session.toolPieHover

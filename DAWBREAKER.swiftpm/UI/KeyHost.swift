@@ -346,12 +346,26 @@ struct KeyHost: UIViewRepresentable {
 }
 
 private extension UIWindow {
-    var firstResponderView: UIView? { UIWindow.find(in: self) }
-    static func find(in view: UIView) -> UIView? {
-        if view.isFirstResponder { return view }
-        for sub in view.subviews { if let f = find(in: sub) { return f } }
-        return nil
+    /// The view holding the keyboard. Asked of UIKit directly (one message to the first
+    /// responder) instead of walking every view in the window: the walk visited thousands of
+    /// views with a big session and ran every 0.3 s, a regular hitch in scrolling and meters.
+    var firstResponderView: UIView? {
+        FirstResponderProbe.found = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.dawbreakerReportFirstResponder), to: nil, from: nil, for: nil)
+        defer { FirstResponderProbe.found = nil }
+        guard let v = FirstResponderProbe.found as? UIView, v.window === self else { return nil }
+        return v
     }
+}
+
+private enum FirstResponderProbe {
+    /// Main thread only. Weak, so a probe never keeps a responder alive.
+    static weak var found: UIResponder?
+}
+
+extension UIResponder {
+    /// Sent with a nil target, so UIKit delivers it to the first responder (`firstResponderView`).
+    @objc fileprivate func dawbreakerReportFirstResponder() { FirstResponderProbe.found = self }
 }
 
 /// One key press, one action. A press can reach the app as a UIKit key command, a raw press and

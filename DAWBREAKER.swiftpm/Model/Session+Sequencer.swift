@@ -574,7 +574,7 @@ extension Session {
         let lanes = rerender ? project.sequencerRows(mainID).map { ($0.id, drumLane($0, settings: old)) } : []
         project.update(mainID) { $0.sequencer = new }
         for (id, lane) in lanes { project.update(id) { Session.renderLane(&$0, lane: lane, settings: new, beatsPerBar: bpb) } }
-        structureVersion += 1
+        gesture.touched()
     }
 
     /// The end of a SWING turn: the engine gets the re-rendered lanes with the undo step.

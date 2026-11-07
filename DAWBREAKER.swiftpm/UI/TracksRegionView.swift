@@ -74,7 +74,10 @@ struct RegionView: View {
         AppSettings.shared.regionColor == .asTrackColor ? track.color.color : (region.color ?? track.color).color
     }
 
-    var body: some View {
+    // Redraws on drag steps too (Model/GestureBox.swift).
+    var body: some View { Watching(session.gesture) { gestureBody } }
+
+    @ViewBuilder private var gestureBody: some View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
