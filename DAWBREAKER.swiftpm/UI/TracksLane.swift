@@ -37,7 +37,9 @@ struct TrackLaneView: View {
                     let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
                     pencilPreview = (s, e)
                 case .marquee:
-                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height, laneHeight: track.laneHeight, a: a, b: b)
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id,
+                                                                  y: Double(g.location.y) - (session.laneLayout().first { $0.track.id == track.id }?.top ?? 0),
+                                                                  a: a, b: b)
                 default: break
                 }
             }
@@ -50,10 +52,11 @@ struct TrackLaneView: View {
 
     /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
     /// finger has passed (rows by the lane height).
-    static func marquee(session: Session, from trackID: UUID, rows dy: CGFloat, laneHeight: Double, a: Double, b: Double) -> MarqueeRange {
+    /// `y`: the finger, in points from the top of `trackID`'s lane (negative above it).
+    static func marquee(session: Session, from trackID: UUID, y: Double, a: Double, b: Double) -> MarqueeRange {
         let tracks = session.project.arrangeTracks
         let i0 = tracks.firstIndex { $0.id == trackID } ?? 0
-        let rows = Int((Double(dy) / max(laneHeight + 2, 24)).rounded())
+        let rows = session.laneRows(from: trackID, y: y)
         let lo = max(0, min(i0, i0 + rows)), hi = min(tracks.count - 1, max(i0, i0 + rows))
         let ids = lo <= hi ? tracks[lo...hi].map(\.id) : [trackID]
         return MarqueeRange(tracks: ids, start: max(0, session.snapBeat(min(a, b))), end: session.snapBeat(max(a, b)))

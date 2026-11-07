@@ -58,6 +58,28 @@ extension Session {
         return out
     }
 
+    /// How many lanes away from `trackID`'s lane the point `y` is (points from the top of that
+    /// lane, negative above it), counted with each lane's own height and the automation lanes
+    /// between them: where a clip dragged by the finger lands (Model/ClipPaste.swift).
+    func laneRows(from trackID: UUID, y: Double) -> Int {
+        let lanes = laneLayout()
+        guard let i = lanes.firstIndex(where: { $0.track.id == trackID }) else { return 0 }
+        let extra: Double = automationView ? automationLaneHeight + 2 : 0
+        let pitches: [Double] = lanes.map { $0.height + 2 + extra }
+        return ClipPaste.rowOffset(from: i, y: y, pitches: pitches)
+    }
+
+    /// How far (points) a clip dragged from `trackID`'s lane is drawn up or down while the finger
+    /// is at `y`: snapped to the top of the lane it would land on, so the copy is seen sitting
+    /// in that lane; nil past the last lane or above the first (it then follows the finger).
+    func laneShift(from trackID: UUID, y: Double) -> Double? {
+        let lanes = laneLayout()
+        guard let i = lanes.firstIndex(where: { $0.track.id == trackID }) else { return nil }
+        let j = i + laneRows(from: trackID, y: y)
+        guard lanes.indices.contains(j) else { return nil }
+        return lanes[j].top - lanes[i].top
+    }
+
     /// The regions a box touches: on a lane the box overlaps, and overlapping its time span.
     static func regionsTouched(by band: RubberBand, lanes: [(track: Track, top: Double, height: Double)]) -> [UUID] {
         guard band.highBeat > band.lowBeat || band.bottom > band.top else { return [] }
@@ -263,7 +285,9 @@ extension Session {
     /// tracks, starting where the earliest one goes.
     func copySelectedRegions() {
         let origins = regionOrigins(selectedRegionIDs)
-        let rowOf: (UUID) -> Int = { tid in self.project.tracks.firstIndex { $0.id == tid } ?? 0 }
+        // Rows count the tracks on screen, the same rows a paste counts.
+        let shown = project.arrangeTracks
+        let rowOf: (UUID) -> Int = { tid in shown.firstIndex { $0.id == tid } ?? 0 }
         let sorted = origins.values.sorted {
             $0.region.startBeats != $1.region.startBeats ? $0.region.startBeats < $1.region.startBeats : rowOf($0.track) < rowOf($1.track)
         }
@@ -274,6 +298,7 @@ extension Session {
             return (o.region, k, rowOf(o.track) - row0)
         }
         regionClipboard = ClipboardRegion(region: first.region, kind: firstKind, others: others)
+        lastCopySource = .regions
         flash("COPIED \(sorted.count) REGIONS")
     }
 

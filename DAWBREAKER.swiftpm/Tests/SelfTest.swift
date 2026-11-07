@@ -68,6 +68,7 @@ enum SelfTest {
         "Drag-select (Pointer): click-drag, trackpad drag or one-finger drag on empty lane space (or the empty area under the tracks, even with no tracks) draws a box and selects every region it touches, live; Shift adds; click empty space clears; two-finger scroll never draws a box",
         "Drag-select then: drag one of the selected regions → all move (across tracks when all fit); ⌥-drag copies all; trim an edge → all trim; right-click › Cut / Copy / Paste / Delete and the Delete key act on all; ⌘Z undoes each in one step",
         "Right-click / two-finger click / touch-and-hold: region menu on clips, track menu on headers, Paste / new track on empty space",
+        "Clips onto another track: pick a clip, ⌘C (or touch-and-hold › Copy); tap another track of the same kind (audio or MIDI), ⌘V (or touch-and-hold its empty lane › Paste) → the copy lands there at the playhead; on a track of the other kind it says so and nothing moves. Shift-drag a clip up / down onto a taller or shorter lane → the copy sits in the lane under the finger and lands there",
         "Space plays / pauses on every screen (Projects, plug-in full screen, Settings, mixer…); Cycle on → restarts at the cycle start; Return → 1 1 1 1",
         "Mixer: every strip is as wide as an effect slot and readable; drag the mixer shorter and it scrolls up and down (master too); B strip: Track/Sends/Output tabs always on top, cards never cut",
         "Piano roll VELOCITY lane (CPTP look): Draw drags stems up/down, Ramp slopes them; selected notes white; VELOCITY in the header shows/hides it",
@@ -493,6 +494,7 @@ enum SelfTest {
         waveformRegressions(check)
         fileLoadingRegressions(check)
         copyDragRegressions(check)
+        clipPasteRegressions(check)
     }
 
     /// The Fader window's moving waveform and peak / clip light (2026-11-04).

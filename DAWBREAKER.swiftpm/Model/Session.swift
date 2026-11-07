@@ -243,6 +243,10 @@ final class Session: ObservableObject {
     var expressionBase: ExpressionBase?
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
+    /// What the last Cut / Copy took, so ⌘V pastes that: clips in the Tracks area, notes in the
+    /// piano roll, or regions in the audio Editor.
+    enum CopySource { case regions, notes, audioEditor }
+    var lastCopySource: CopySource = .regions
     /// The notes the last arrow-key transpose is sounding, and which press they belong to (so a
     /// quick run of presses never cuts the newest one short). Session+Notes.swift.
     let transposeAudition = NoteAudition()

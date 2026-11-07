@@ -339,6 +339,7 @@ extension Session {
         if selectedRegionIDs.count > 1, selectedRegionIDs.contains(id) { copySelectedRegions(); return }
         guard let t = project.track(trackID), let r = t.region(id) else { return }
         regionClipboard = ClipboardRegion(region: r, kind: t.kind)
+        lastCopySource = .regions
         flash("COPIED \(r.name.uppercased())")
     }
 
@@ -348,44 +349,44 @@ extension Session {
         deleteRegion(id, trackID: trackID)
     }
 
-    /// Paste onto `trackID` if it is the right kind, else the selected track, else the first
-    /// track of that kind; at `atBeat` (snapped).
+    /// Paste at `atBeat` (snapped) onto `trackID` (a menu's own track), else the selected track,
+    /// like Logic: copy a clip, pick another track, paste, and the copy lands there. Audio clips
+    /// land only on audio tracks and MIDI clips only on MIDI tracks. Several copied clips keep
+    /// their spacing in time and across tracks, counted from the target track; one that would
+    /// land past the last track or on a track of the other kind is left out.
     func pasteRegion(onTrack trackID: UUID?, atBeat: Double) {
         guard let clip = regionClipboard else { flash("NOTHING TO PASTE"); return }
-        let candidates = [trackID, selectedChannelID].compactMap { $0 }
-        guard let target = candidates.first(where: { project.track($0)?.kind == clip.kind })
-                ?? project.tracks.first(where: { $0.kind == clip.kind })?.id else {
+        let shown = project.arrangeTracks
+        let kinds = shown.map(\.kind)
+        let rowOf: (UUID?) -> Int? = { id in id.flatMap { id in shown.firstIndex { $0.id == id } } }
+        guard let row0 = ClipPaste.targetRow(asked: rowOf(trackID), selected: rowOf(selectedChannelID),
+                                             firstKind: clip.kind, trackKinds: kinds) else {
             flash("NO \(clip.kind == .midi ? "MIDI" : "AUDIO") TRACK TO PASTE ONTO"); return
         }
-        var r = clip.region
-        r.id = UUID()
-        r.startBeats = snapBeat(atBeat)
-        for i in r.notes.indices { r.notes[i].id = UUID() }
-        guard !clip.others.isEmpty else {
-            edit("Paste region") { $0.update(target) { $0.regions.append(r) } }
-            selectedRegionID = r.id
-            growSong(to: r.endBeats)
-            return
-        }
-        // A multi-region paste keeps the regions' spacing in time and across tracks; one that
-        // would land past the last track, or on a track of the other kind, is left out.
-        let row0 = project.tracks.firstIndex { $0.id == target } ?? 0
-        var placed: [(UUID, Region)] = [(target, r)]
-        for o in clip.others {
-            let row = row0 + o.rows
-            guard project.tracks.indices.contains(row), project.tracks[row].kind == o.kind else { continue }
+        let all: [(region: Region, kind: TrackKind, rows: Int)] = [(clip.region, clip.kind, 0)] + clip.others
+        let rows = ClipPaste.placements(target: row0, clips: all.map { (kind: $0.kind, rows: $0.rows) }, trackKinds: kinds)
+        let start = snapBeat(atBeat)
+        var placed: [(UUID, Region)] = []
+        for (k, o) in all.enumerated() {
+            guard let row = rows[k] else { continue }
             var c = o.region
             c.id = UUID()
-            c.startBeats = max(0, r.startBeats + (o.region.startBeats - clip.region.startBeats))
+            c.startBeats = max(0, start + (o.region.startBeats - clip.region.startBeats))
             for i in c.notes.indices { c.notes[i].id = UUID() }
-            placed.append((project.tracks[row].id, c))
+            placed.append((shown[row].id, c))
         }
-        edit("Paste regions") { p in for (tid, reg) in placed { p.update(tid) { $0.regions.append(reg) } } }
-        selectedRegionIDs = Set(placed.map { $0.1.id })
-        selectedRegionID = r.id
-        growSong(to: placed.map { $0.1.endBeats }.max() ?? r.endBeats)
-        let skipped = 1 + clip.others.count - placed.count
-        flash("PASTED \(placed.count) REGIONS" + (skipped > 0 ? " (\(skipped) HAD NO TRACK)" : ""))
+        guard let first = placed.first else {
+            let want = clip.kind == .midi ? "MIDI" : "AUDIO"
+            flash(all.count == 1 ? "\(want) CLIPS PASTE ONTO \(want) TRACKS: SELECT ONE FIRST" : "NO TRACK OF THE RIGHT KIND THERE TO PASTE ONTO")
+            return
+        }
+        edit(placed.count == 1 ? "Paste region" : "Paste regions") { p in for (tid, reg) in placed { p.update(tid) { $0.regions.append(reg) } } }
+        if placed.count > 1 { selectedRegionIDs = Set(placed.map { $0.1.id }) }
+        selectedRegionID = first.1.id
+        growSong(to: placed.map { $0.1.endBeats }.max() ?? first.1.endBeats)
+        let skipped = all.count - placed.count
+        let name = project.track(first.0)?.name.uppercased() ?? ""
+        flash((placed.count == 1 ? "PASTED ON \(name)" : "PASTED \(placed.count) REGIONS") + (skipped > 0 ? " (\(skipped) HAD NO TRACK OF THEIR KIND)" : ""))
     }
 
     /// A copy placed straight after the region.

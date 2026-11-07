@@ -297,20 +297,26 @@ struct RegionView: View {
 
     /// One step of a middle drag: the copy's outline goes where it will land (on the snap), or
     /// the region (and the selection with it) moves there.
+    /// Up / down offset of a dragged clip: snapped into the lane under the finger (tall and short
+    /// lanes alike); past the first or last lane it follows the finger.
+    private func laneDY(_ g: DragGesture.Value) -> CGFloat {
+        session.laneShift(from: track.id, y: Double(g.location.y)).map { CGFloat($0) } ?? g.translation.height
+    }
+
     private func stepMoveOrCopy(_ g: DragGesture.Value) {
         let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
         if dragMode == .copy {
             dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
-            dragDY = g.translation.height
+            dragDY = laneDY(g)
             if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
         } else if dragMode == .move {
             if let group {
                 session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: 0, commit: false)
-                session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: g.translation.height)
+                session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: laneDY(g))
             } else {
                 session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
             }
-            dragDY = g.translation.height     // follows the finger up/down to another track
+            dragDY = laneDY(g)     // follows the finger up/down to another track, sitting in its lane
         }
     }
 
@@ -392,8 +398,8 @@ struct RegionView: View {
                     stepMoveOrCopy(g)
                 case .marquee:
                     let a = map.beat(at: g.startLocation.x)
-                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
-                                                                  laneHeight: track.laneHeight, a: a, b: beatAtFinger)
+                    session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, y: Double(g.location.y),
+                                                                  a: a, b: beatAtFinger)
                 case .fadeIn:
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
                 case .fadeOut:
@@ -427,7 +433,7 @@ struct RegionView: View {
                 switch dragMode {
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    let rows = session.laneRows(from: track.id, y: Double(g.location.y))
                     if let group {
                         session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: rows, commit: true)
                     } else if rows != 0 {
@@ -437,7 +443,7 @@ struct RegionView: View {
                     }
                 case .copy:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    let rows = Int((Double(g.translation.height) / max(track.laneHeight + 2, 24)).rounded())
+                    let rows = session.laneRows(from: track.id, y: Double(g.location.y))
                     if let group { session.copyRegionGroup(group, anchor: region.id, toBeat: target, rows: rows) }
                     else { session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target) }
                 case .trimLeft:

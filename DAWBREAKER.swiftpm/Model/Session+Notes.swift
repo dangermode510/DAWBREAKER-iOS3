@@ -191,6 +191,7 @@ extension Session {
         let picked = r.notes.filter { selectedNoteIDs.contains($0.id) }
         guard let first = picked.map(\.startBeats).min() else { return }
         noteClipboard = picked.map { var n = $0; n.startBeats -= first; return n }
+        lastCopySource = .notes
         flash("\(picked.count) NOTES COPIED")
     }
 

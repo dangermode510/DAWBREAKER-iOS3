@@ -67,9 +67,9 @@ enum ShortcutTable {
         Shortcut(.navigation, "Fast Rewind 8 bars", ",", .shift, label: "Shift-,"),
         Shortcut(.editing, "Undo", "z", .command, label: "Cmd-Z"),
         Shortcut(.editing, "Redo", "z", [.command, .shift], label: "Shift-Cmd-Z"),
-        Shortcut(.editing, "Cut selected notes (editor)", "x", .command, label: "Cmd-X"),
-        Shortcut(.editing, "Copy selected notes (editor)", "c", .command, label: "Cmd-C"),
-        Shortcut(.editing, "Paste notes (editor)", "v", .command, label: "Cmd-V"),
+        Shortcut(.editing, "Cut (clips, or notes in the editor)", "x", .command, label: "Cmd-X"),
+        Shortcut(.editing, "Copy (clips, or notes in the editor)", "c", .command, label: "Cmd-C"),
+        Shortcut(.editing, "Paste (clips on the selected track at the playhead)", "v", .command, label: "Cmd-V"),
         Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
         Shortcut(.editing, "Transpose notes up a semitone", .upArrow, label: "↑"),
         Shortcut(.editing, "Transpose notes down a semitone", .downArrow, label: "↓"),
@@ -117,6 +117,20 @@ struct ShortcutLayer: View {
     private var audioEditorTrack: UUID? {
         guard editorHasFocus, let id = session.selectedChannelID, session.project.track(id)?.kind == .audio else { return nil }
         return id
+    }
+
+    /// The audio Editor has regions or a range picked (⌘X / ⌘C act on those).
+    private var audioEditorPicked: Bool {
+        !session.audioEditor.selection.isEmpty || session.audioEditor.range != nil
+    }
+
+    /// The clip picked in the Tracks area, with its track (⌘X / ⌘C; a multi-selection goes
+    /// along, since Copy on one picked clip copies them all).
+    private var pickedClip: (UUID, UUID)? {
+        let ids = session.selectedRegionIDs.isEmpty ? Set(session.selectedRegionID.map { [$0] } ?? []) : session.selectedRegionIDs
+        let anchor = session.selectedRegionID.flatMap { ids.contains($0) ? $0 : nil } ?? ids.first
+        guard let rid = anchor, let t = session.project.tracks.first(where: { $0.region(rid) != nil }) else { return nil }
+        return (rid, t.id)
     }
 
     private func perform(_ s: Shortcut) {
@@ -170,17 +184,35 @@ struct ShortcutLayer: View {
         case "Fast Rewind 8 bars": session.nudge(bars: -8)
         case "Undo": session.undo()
         case "Redo": session.redo()
-        case "Cut selected notes (editor)" where audioEditorTrack != nil: session.audioCut(audioEditorTrack!)
-        case "Copy selected notes (editor)" where audioEditorTrack != nil: session.audioCopy(audioEditorTrack!)
-        case "Paste notes (editor)" where audioEditorTrack != nil: session.audioPaste(audioEditorTrack!)
-        case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
-        case "Cut selected notes (editor)":
-            if let (rid, tid) = editingRegion { session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid) }
-        case "Copy selected notes (editor)":
-            if let (rid, tid) = editingRegion { session.copySelectedNotes(regionID: rid, trackID: tid) }
-        case "Paste notes (editor)":
-            if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
-                session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
+        // ⌘X / ⌘C act on what is picked: notes in the open piano roll, regions in the open audio
+        // Editor, else the clips picked in the Tracks area. ⌘V pastes whatever was copied last;
+        // clips go on the selected track at the playhead (pick another track first to copy a
+        // clip onto it, audio on audio and MIDI on MIDI).
+        case "Cut (clips, or notes in the editor)":
+            if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty {
+                session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid)
+            } else if let id = audioEditorTrack, audioEditorPicked { session.audioCut(id) }
+            else if let (rid, tid) = pickedClip { session.cutRegion(rid, trackID: tid) }
+            else { session.flash("PICK A CLIP OR NOTES TO CUT") }
+        case "Copy (clips, or notes in the editor)":
+            if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty { session.copySelectedNotes(regionID: rid, trackID: tid) }
+            else if let id = audioEditorTrack, audioEditorPicked { session.audioCopy(id) }
+            else if let (rid, tid) = pickedClip { session.copyRegionToClipboard(rid, trackID: tid) }
+            else { session.flash("PICK A CLIP OR NOTES TO COPY") }
+        case "Paste (clips on the selected track at the playhead)":
+            switch session.lastCopySource {
+            case .notes where editingRegion != nil:
+                if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
+                    session.pasteNotes(regionID: rid, trackID: tid, atBeat: max(0, clock.transport.positionBeats - r.startBeats + r.offsetBeats))
+                }
+            case .audioEditor where audioEditorTrack != nil:
+                session.audioPaste(audioEditorTrack!)
+            default:
+                if session.regionClipboard != nil {
+                    session.pasteRegion(onTrack: nil, atBeat: clock.transport.positionBeats)
+                } else if session.lastCopySource == .notes {
+                    session.flash("OPEN THE PIANO ROLL (E) TO PASTE NOTES")
+                } else { session.flash("NOTHING TO PASTE") }
             }
         case "Delete selection" where audioEditorTrack != nil && (!session.audioEditor.selection.isEmpty || session.audioEditor.range != nil):
             session.audioDelete(audioEditorTrack!)
@@ -189,6 +221,7 @@ struct ShortcutLayer: View {
         case "Transpose notes down a semitone": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -1) }
         case "Transpose notes up an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: 12) }
         case "Transpose notes down an octave": if let (rid, tid) = editingRegion { session.transposeSelectedNotes(regionID: rid, trackID: tid, by: -12) }
+        case "Select all notes" where audioEditorTrack != nil: session.audioSelectAll(audioEditorTrack!)
         case "Select all notes": if let (rid, tid) = editingRegion { session.selectAllNotes(regionID: rid, trackID: tid) }
         case "Quantize notes to Snap (piano roll)":
             if let (rid, tid) = editingRegion { session.quantizeRoll(regionID: rid, trackID: tid) }

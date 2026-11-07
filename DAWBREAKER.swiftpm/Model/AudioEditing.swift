@@ -203,6 +203,7 @@ extension Session {
         guard let first = parts.first else { flash("NOTHING SELECTED"); return }
         audioEditor.clipboard = parts.map { var r = $0; r.startBeats -= first.startBeats; return r }
         if parts.count == 1 { copyRegionToClipboard(parts[0].id, trackID: trackID) }      // the Tracks area pastes it too
+        lastCopySource = .audioEditor
         flash(parts.count == 1 ? "COPIED \(parts[0].name.uppercased())" : "COPIED \(parts.count) REGIONS")
     }
 
@@ -210,6 +211,7 @@ extension Session {
         let parts = audioOperands(trackID, mutate: true)
         guard let first = parts.first else { flash("NOTHING SELECTED"); return }
         audioEditor.clipboard = parts.map { var r = $0; r.startBeats -= first.startBeats; return r }
+        lastCopySource = .audioEditor
         let ids = Set(parts.map(\.id))
         edit(parts.count == 1 ? "Cut region" : "Cut \(parts.count) regions") { $0.update(trackID) { $0.regions.removeAll { ids.contains($0.id) } } }
         audioEditor.selection = []
