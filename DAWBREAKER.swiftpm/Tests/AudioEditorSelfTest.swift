@@ -62,17 +62,18 @@ import Foundation
         m.range = 2...4
         s.audioDelete(id)
         let afterRange = regions()
-        check(afterRange.map(\.startBeats) == [0, 4, 8, 16] && afterRange.first?.lengthBeats == 2 && afterRange[1].offsetBeats == 4,
+        check(afterRange.map(\.startBeats) == [0, 4, 8, 16] && afterRange.first?.lengthBeats == 2 && afterRange[test: 1]?.offsetBeats == 4,
               "R AUDIO EDITOR: deleting a range must cut the region at its edges and remove the middle (got \(afterRange.map(\.startBeats)))")
         check(m.range == nil, "R AUDIO EDITOR: the range must clear after Delete")
         s.undo()
         check(regions().count == 3 && regions().first?.lengthBeats == 8, "R AUDIO EDITOR: one undo must restore a range delete")
 
         // Trim: an untrimmed region cannot start before its audio does.
+        guard regions().count == 3 else { check(false, "R AUDIO EDITOR: undo must leave three regions to trim, move and loop"); return }
         s.audioTrim(regions()[1], trackID: id, leftTo: 6, commit: true)
         let trimmed = s.project.track(id)?.region(b.id)
         check(trimmed?.startBeats == 8 && trimmed?.offsetBeats == 0, "R AUDIO EDITOR: trimming must not reach before the file's start")
-        s.audioTrim(regions()[1], trackID: id, leftTo: 9, commit: true)
+        if let r = regions()[test: 1] { s.audioTrim(r, trackID: id, leftTo: 9, commit: true) }
         let t2 = s.project.track(id)?.region(b.id)
         check(t2?.startBeats == 9 && t2?.lengthBeats == 3 && t2?.offsetBeats == 1, "R AUDIO EDITOR: trimming the start must keep the audio in place")
         s.undo()
@@ -85,7 +86,7 @@ import Foundation
         s.undo()
 
         // Loop tool.
-        s.audioLoop(regions()[1], trackID: id, rightTo: 16, commit: true)
+        if let r = regions()[test: 1] { s.audioLoop(r, trackID: id, rightTo: 16, commit: true) }
         let looped = s.project.track(id)?.region(b.id)
         check(looped?.looped == true && looped?.lengthBeats == 8 && looped?.loopLengthBeats == 4, "R AUDIO EDITOR: the Loop tool must repeat the region to the finger")
         s.undo()
@@ -102,7 +103,7 @@ import Foundation
         s.audioRemoveOverlaps(id)
         check(s.project.track(id)?.region(a.id)?.lengthBeats == 7, "R AUDIO EDITOR: Remove Overlaps must end a region where the next starts")
         s.undo(); s.undo()
-        s.audioCopyDrag([regions()[1]], trackID: id, by: 16)
+        s.audioCopyDrag(regions()[test: 1].map { [$0] } ?? [], trackID: id, by: 16)
         check(regions().count == 4 && regions().contains { $0.startBeats == 24 && $0.name == "B" } && s.project.track(id)?.region(b.id)?.startBeats == 8,
               "R AUDIO EDITOR: the Copy tool must leave the original and add a copy where dropped")
         s.undo()

@@ -69,7 +69,7 @@ import Foundation
         check(before.count == 3, "R MIXER SLOTS: the strip lists three Audio FX slots")
         s.moveAudioFX(channelID: t.id, from: 0, to: 2)
         let after = audioIDs()
-        check(after == [before[1], before[2], before[0]], "R MIXER SLOTS: dragging the first Audio FX to the bottom moves it there")
+        check(before.count == 3 && after == [before[test: 1], before[test: 2], before[test: 0]].compactMap { $0 }, "R MIXER SLOTS: dragging the first Audio FX to the bottom moves it there")
         check(s.project.track(t.id)?.rack.loadedIndices(in: .quick) == [Rack.slotCount, Rack.slotCount + 1, Rack.slotCount + 2],
               "R MIXER SLOTS: the moved chain is packed (the slots are the chain order)")
         // The engine's chain: Audio FX in slot order, then the Efx Rack (Rack.processingOrder).
@@ -83,7 +83,7 @@ import Foundation
         s.removeEffect(channelID: t.id, at: Rack.slotCount)
         let gapped = audioIDs()
         s.moveAudioFX(channelID: t.id, from: 1, to: 0)
-        check(audioIDs() == [gapped[1], gapped[0]] && s.project.track(t.id)?.rack.loadedIndices(in: .quick) == [Rack.slotCount, Rack.slotCount + 1],
+        check(gapped.count == 2 && audioIDs() == [gapped[test: 1], gapped[test: 0]].compactMap { $0 } && s.project.track(t.id)?.rack.loadedIndices(in: .quick) == [Rack.slotCount, Rack.slotCount + 1],
               "R MIXER SLOTS: slots count loaded plug-ins only, never a gap")
         // Replace keeps the place.
         let firstIndex = s.project.track(t.id)?.rack.loadedIndices(in: .quick).first ?? Rack.slotCount

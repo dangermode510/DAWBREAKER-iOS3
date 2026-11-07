@@ -20,7 +20,7 @@ import Foundation
             p.buses = [Track(name: "AUX 1", kind: .bus), Track(name: "AUX 2", kind: .bus)]
         }
         let ids = tracks.map(\.id)
-        let aux1 = s.project.buses[0].id
+        guard let aux1 = s.project.buses.first?.id else { check(false, "R ROUTING: two auxes are needed for the test"); return }
         s.createTrackStack(.summing, from: [ids[1]])
         guard let sum = s.project.tracks.first(where: { $0.stackKind == .summing })?.id else { check(false, "R ROUTING: a Summing Stack is needed for the test"); return }
 
@@ -28,7 +28,7 @@ import Foundation
         check(s.project.outputDestination(of: ids[0]) == .stereo, "R ROUTING: a new track must play to the Stereo Output")
         check(s.project.outputDestination(of: ids[1]) == .channel(sum), "R ROUTING: a summing subtrack must play into its sum by default")
         let buses = s.project.routingBuses
-        check(buses.map(\.number) == [1, 2, 3] && buses[0].channelID == aux1 && buses[2].channelID == sum,
+        check(buses.map(\.number) == [1, 2, 3] && buses[test: 0]?.channelID == aux1 && buses[test: 2]?.channelID == sum,
               "R ROUTING: Bus 1, 2 must be the auxes and Bus 3 the Summing Stack main")
 
         // Output › Bus 1.
@@ -36,8 +36,8 @@ import Foundation
         check(s.project.outputDestination(of: ids[0]) == .channel(aux1), "R ROUTING: Bus 1 must route the track into Aux 1")
         var r = s.project.signalRouting()
         let nt = s.project.tracks.count
-        let t0 = s.project.tracks.firstIndex { $0.id == ids[0] }!
-        check(r.targets[t0] == nt, "R ROUTING: the engine must send the track into Aux 1")
+        let t0 = s.project.tracks.firstIndex { $0.id == ids[0] } ?? -1
+        check(r.targets[test: t0] == nt, "R ROUTING: the engine must send the track into Aux 1")
         check((r.order.firstIndex(of: t0) ?? 99) < (r.order.firstIndex(of: nt) ?? -1), "R ROUTING: a track must render before the aux it plays into")
         s.undo()
         check(s.project.outputDestination(of: ids[0]) == .stereo, "R ROUTING: undo must put the output back")
@@ -48,8 +48,8 @@ import Foundation
         check(s.project.outputDestination(of: ids[1]) == .stereo, "R ROUTING: Stereo Output must take a summing subtrack past its sum")
         s.removeOutputAssignment(ids[2])
         r = s.project.signalRouting()
-        let t2 = s.project.tracks.firstIndex { $0.id == ids[2] }!
-        check(r.targets[t2] == -2, "R ROUTING: Remove Output Assignment must leave the track playing nowhere")
+        let t2 = s.project.tracks.firstIndex { $0.id == ids[2] } ?? -1
+        check(r.targets[test: t2] == -2, "R ROUTING: Remove Output Assignment must leave the track playing nowhere")
 
         // A loop is refused: the sum sends into Aux 1, so Aux 1 can't play into the sum.
         s.edit("RT send") { $0.update(sum) { t in t.sendLevels = [0.5, 0, 0]; t.sendSlots = [0] } }
@@ -59,14 +59,14 @@ import Foundation
         var p = s.project
         p.update(aux1) { $0.output = .bus(sum) }           // forced in (an old file): the engine breaks it
         r = p.signalRouting()
-        check(r.targets[p.tracks.count] == -1 && Set(r.order) == Set(0..<(p.tracks.count + p.buses.count)),
+        check(r.targets[test: p.tracks.count] == -1 && Set(r.order) == Set(0..<(p.tracks.count + p.buses.count)),
               "R ROUTING: a loop in a saved file must fall back to the Stereo Output")
 
         // Create New Bus, and removing an aux hands its channels back.
         let before = s.project.buses.count
         s.setOutputNewAux(ids[3])
         check(s.project.buses.count == before + 1, "R ROUTING: Create New Bus must add an aux")
-        let newAux = s.project.buses.last!.id
+        guard let newAux = s.project.buses.last?.id else { check(false, "R ROUTING: Create New Bus must add an aux"); return }
         check(s.project.outputDestination(of: ids[3]) == .channel(newAux), "R ROUTING: the track must play into the new aux")
         s.removeSendBus(newAux)
         check(s.project.track(ids[3])?.output == .automatic && s.project.outputDestination(of: ids[3]) == .stereo,

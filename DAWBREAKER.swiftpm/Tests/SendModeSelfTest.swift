@@ -165,7 +165,7 @@ private final class SendTestGain: AudioProcessor {
         check(s.project.track(b.id)?.sendMode(1) == .preFader, "R SEND MODES: a pasted send must keep its mode")
         // Removing the first aux shifts every send down, modes too.
         s.setSendMode(a.id, index: 2, .postFader)
-        s.removeSendBus(s.project.buses[0].id)
+        if let first = s.project.buses.first?.id { s.removeSendBus(first) }
         check(s.project.track(a.id)?.sendMode(0) == .preFader && s.project.track(a.id)?.sendMode(1) == .postFader,
               "R SEND MODES: removing an aux must keep each send's mode with its aux")
         s.removeAllSends(a.id)

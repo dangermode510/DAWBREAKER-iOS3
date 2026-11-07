@@ -271,7 +271,9 @@ enum SelfTest {
         check(recalled.slots[0]?.parameters[TrimProcessor.P.input] == -6, "chain recall must keep parameter values")
 
         // Project save / restore round-trip
+        // A new project starts with no tracks, so the test makes its own two.
         var project = Project.new(name: "SelfTest")
+        project.tracks = [Track(name: "AUDIO 1", kind: .audio), Track(name: "MIDI 1", kind: .midi)]
         project.tracks[0].rack = dupeRack
         project.tracks[0].faderDecibels = -3.5
         project.tracks[1].testSignal = TestSignal(frequencyHz: 440, levelDecibels: -12)
@@ -295,9 +297,9 @@ enum SelfTest {
         oldBB.tracks[0].regions = [Region(kind: .midi, name: "Pattern", startBeats: 0, lengthBeats: 4, looped: true)]
         oldBB.tracks[0].regions[0].notes = [MidiNote(pitch: 36, startBeats: 0, lengthBeats: 0.25, velocity: 100)]
         if let back = try? ProjectStore.migrate(oldBB) {
-            check(back.tracks[0].instrument == nil, "R BREAKBOSS REMOVED: an old project's BreakBoss instrument must be dropped on open")
-            check(back.tracks[0].midiRack.slots[0] == nil, "R BREAKBOSS REMOVED: an old project's STEP SEQUENCER MIDI FX must be dropped on open")
-            check(back.tracks[0].regions.count == 1 && back.tracks[0].regions[0].notes.count == 1, "R BREAKBOSS REMOVED: the old track's MIDI regions and notes must stay")
+            check(back.tracks[test: 0].map { $0.instrument == nil } == true, "R BREAKBOSS REMOVED: an old project's BreakBoss instrument must be dropped on open")
+            check(back.tracks[test: 0].map { $0.midiRack.slots[0] == nil } == true, "R BREAKBOSS REMOVED: an old project's STEP SEQUENCER MIDI FX must be dropped on open")
+            check(back.tracks[test: 0]?.regions.count == 1 && back.tracks[test: 0]?.regions[test: 0]?.notes.count == 1, "R BREAKBOSS REMOVED: the old track's MIDI regions and notes must stay")
         } else { check(false, "R BREAKBOSS REMOVED: an old BreakBoss project must open") }
         let bbAU = AUv3Component(type: 0x61756d75, subType: 0x6262_6f73, manufacturer: 0x54646772, name: "BreakBoss", manufacturerName: "Danger Audio")
         let otherAU = AUv3Component(type: 0x61756d75, subType: 0x6d733236, manufacturer: 0x54646772, name: "MS26", manufacturerName: "Danger Audio")
@@ -305,7 +307,7 @@ enum SelfTest {
         var oldAU = Project.new(name: "OldBreakBossAU")
         oldAU.tracks = [Track(name: "BB AU", kind: .midi)]
         oldAU.tracks[0].instrument = InstrumentSlot(source: .auv3(bbAU))
-        check((try? ProjectStore.migrate(oldAU))?.tracks[0].instrument == nil, "R BREAKBOSS REMOVED: an old project's BreakBoss AUv3 instrument must be dropped on open")
+        check((try? ProjectStore.migrate(oldAU)).map { $0.tracks.count == 1 && $0.tracks[0].instrument == nil } == true, "R BREAKBOSS REMOVED: an old project's BreakBoss AUv3 instrument must be dropped on open")
 
         // Parameter map
         let spec = ParameterSpec(id: "t.hz", label: "HZ", minimum: 20, maximum: 20000, defaultValue: 1000, unit: .hertz, taper: .logarithmic)
@@ -782,12 +784,12 @@ enum SelfTest {
         check(c.notes.map(\.pitch).sorted() == [60, 62, 65] && c.merged == 0, "R FIT TO SCALE: C# in a chord with C must go up to D (got \(c.notes.map(\.pitch)))")
         // Melody direction: A → C# rises to D; E → C# falls to C.
         let rising = [n(57, 0), n(61, 0.5)]
-        check(ScaleFit.fit(rising, targets: all(rising), mask: dMin).notes[1].pitch == 62, "R FIT TO SCALE: a rising C# must go up to D")
+        check(ScaleFit.fit(rising, targets: all(rising), mask: dMin).notes[test: 1]?.pitch == 62, "R FIT TO SCALE: a rising C# must go up to D")
         let falling = [n(64, 0), n(61, 0.5)]
-        check(ScaleFit.fit(falling, targets: all(falling), mask: dMin).notes[1].pitch == 60, "R FIT TO SCALE: a falling C# must go down to C")
+        check(ScaleFit.fit(falling, targets: all(falling), mask: dMin).notes[test: 1]?.pitch == 60, "R FIT TO SCALE: a falling C# must go down to C")
         // No neighbour, no direction: down.
         let alone = [n(61, 0)]
-        check(ScaleFit.fit(alone, targets: all(alone), mask: dMin).notes[0].pitch == 60, "R FIT TO SCALE: a lone tie must go down")
+        check(ScaleFit.fit(alone, targets: all(alone), mask: dMin).notes[test: 0]?.pitch == 60, "R FIT TO SCALE: a lone tie must go down")
         let inKey = [n(62, 0), n(65, 0)]
         let k = ScaleFit.fit(inKey, targets: all(inKey), mask: dMin)
         check(k.moved == 0 && k.notes == inKey && ScaleFit.notice(k) == "Everything is already in key", "R FIT TO SCALE: in-key notes must not move, notice says so")
@@ -801,7 +803,7 @@ enum SelfTest {
         // Only the targets move; timing and length never change.
         let mixed = [n(61, 0), n(66, 1, len: 0.75)]
         let only = ScaleFit.fit(mixed, targets: [mixed[1].id], mask: dMin)
-        check(only.notes[0].pitch == 61 && only.notes[1].pitch != 66 && only.notes[1].startBeats == 1 && only.notes[1].lengthBeats == 0.75,
+        check(only.notes[test: 0]?.pitch == 61 && only.notes[test: 1].map { $0.pitch != 66 && $0.startBeats == 1 && $0.lengthBeats == 0.75 } == true,
               "R FIT TO SCALE: only selected notes move, and only their pitch")
         // CPTP's extra scales are in the list with distinct LCD names.
         let shorts = MusicScale.all.map(\.shortName)
@@ -823,7 +825,7 @@ enum SelfTest {
         check(inC.map(\.pitch) == [60, 64, 67], "R SCALE SNAP: C# E F# in C major must become C E G (got \(inC.map(\.pitch)))")
         check(inC.map(\.id) == notes.map(\.id), "R SCALE SNAP: fitted notes must keep their ids (selection survives)")
         let toMinor = fitAll(inC, cMin)
-        check(toMinor.allSatisfy { MusicScale.inScale($0.pitch, mask: cMin) } && toMinor[1].pitch != 64,
+        check(toMinor.allSatisfy { MusicScale.inScale($0.pitch, mask: cMin) } && toMinor[test: 1].map { $0.pitch != 64 } == true,
               "R SCALE SNAP: changing to C minor must re-fit E into the new scale (got \(toMinor.map(\.pitch)))")
         check(fitAll(notes, 0) == notes, "R SCALE SNAP: Scale Lock off must change nothing")
         // A chord C + C#: C# goes up to D (C is sounding), so the chord never doubles.
@@ -1327,7 +1329,7 @@ enum SelfTest {
               "R TOOLS: cutting must keep the fade-in on the first piece and the fade-out on the last")
         let countBefore = s.project.track(tt.id)?.regions.count ?? 0
         if let first = pieces.first { s.copyRegion(first.id, fromTrack: tt.id, rows: 0, toBeat: 12) }
-        check((s.project.track(tt.id)?.regions.count ?? 0) == countBefore + 1 && s.project.track(tt.id)?.region(pieces[0].id)?.startBeats == 0,
+        check((s.project.track(tt.id)?.regions.count ?? 0) == countBefore + 1 && pieces.first.flatMap { s.project.track(tt.id)?.region($0.id) }?.startBeats == 0,
               "R TOOLS: ⌥-drag must add a copy and leave the original where it was")
         s.addEmptyRegion(trackID: tt.id, startBeat: 20, lengthBeats: 4)
         check(s.project.track(tt.id)?.regions.contains { $0.startBeats == 20 && $0.kind == .audio && $0.audioClipID == nil } == true,
@@ -2102,7 +2104,7 @@ enum SelfTest {
             let j = Session.joinedMidiRegion([c2, c1])
             check(j.startBeats == 0 && j.lengthBeats == 12, "R CAPTURE STACK: the joined clip runs from the first start to the last end")
             check(j.notes.count == 3 && j.notes.map(\.pitch) == [60, 64, 67], "R CAPTURE STACK: overlapping notes of one pitch become one note")
-            check(j.notes[1].startBeats == 4 && j.notes[1].lengthBeats == 1.5 && j.notes[1].velocity == 120,
+            check(j.notes[test: 1]?.startBeats == 4 && j.notes[test: 1]?.lengthBeats == 1.5 && j.notes[test: 1]?.velocity == 120,
                   "R CAPTURE STACK: the merged note spans both, at the louder velocity")
             let touching = Session.mergedOverlaps([MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1), MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1)])
             check(touching.count == 2, "R CAPTURE STACK: notes that only touch stay two notes")
@@ -2117,11 +2119,11 @@ enum SelfTest {
             var ins = t
             Session.insertSilence(&ins, at: 4, length: 4)
             let starts = ins.sortedRegions.map(\.startBeats)
-            check(starts == [0, 8, 16] && ins.automation[0].points.map(\.beat) == [2, 17],
+            check(starts == [0, 8, 16] && ins.automation[test: 0]?.points.map(\.beat) == [2, 17],
                   "R SECTION: Insert Silence must cut at the start and push everything after it later")
             var del = t
             Session.deleteSection(&del, from: 4, to: 12)
-            check(del.sortedRegions.map(\.startBeats) == [0, 4] && del.sortedRegions.first?.lengthBeats == 4 && del.automation[0].points.map(\.beat) == [2, 5],
+            check(del.sortedRegions.map(\.startBeats) == [0, 4] && del.sortedRegions.first?.lengthBeats == 4 && del.automation[test: 0]?.points.map(\.beat) == [2, 5],
                   "R SECTION: Delete Section must remove what is inside and pull everything after it back")
         }
         // Region color: its own color, saved and loaded; nil = the track's.
@@ -2453,7 +2455,7 @@ enum SelfTest {
             var r = Region(kind: .midi, name: "s", startBeats: 4, lengthBeats: 4)
             r.notes = [MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1), MidiNote(pitch: 62, startBeats: 3, lengthBeats: 0.5)]
             let st = r.stretched(toStart: 4, end: 12)
-            check(st.lengthBeats == 8 && st.notes[0].startBeats == 2 && st.notes[0].lengthBeats == 2 && st.notes[1].startBeats == 6 && st.notes[1].lengthBeats == 1,
+            check(st.lengthBeats == 8 && st.notes[test: 0]?.startBeats == 2 && st.notes[test: 0]?.lengthBeats == 2 && st.notes[test: 1]?.startBeats == 6 && st.notes[test: 1]?.lengthBeats == 1,
                   "R CLIP EDGES: ⌥-stretching a clip to twice its length must double its notes' places and lengths")
         }
 

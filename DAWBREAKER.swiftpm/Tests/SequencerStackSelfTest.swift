@@ -64,9 +64,14 @@ import Foundation
               "R SEQ STACK: every row must play its sound on Quick Sampler, one shot from C1")
         check(rows.allSatisfy { $0.regions.count == 1 && $0.regions[0].looped && $0.regions[0].loopLengthBeats == 16 && $0.drumLane != nil },
               "R SEQ STACK: every lane must get its steps and a region looping the 4-bar pattern")
+        guard rows.count == 2, rows.allSatisfy({ $0.regions.count == 1 }) else {
+            check(false, "R SEQ STACK: two dropped sounds must make two lanes with a region each (got \(rows.count))"); return
+        }
         let routing = s.project.stackRouting()
-        let mainIndex = s.project.tracks.firstIndex { $0.id == main.id } ?? -9
-        check(rows.allSatisfy { r in routing.targets[s.project.tracks.firstIndex { $0.id == r.id } ?? 0] == mainIndex } && routing.targets[mainIndex] == -1,
+        guard let mainIndex = s.project.tracks.firstIndex(where: { $0.id == main.id }), routing.targets.count == s.project.tracks.count else {
+            check(false, "R SEQ STACK: the stack's main must be in the routing table"); return
+        }
+        check(rows.allSatisfy { r in (s.project.tracks.firstIndex { $0.id == r.id }).map { routing.targets[$0] } == mainIndex } && routing.targets[mainIndex] == -1,
               "R SEQ STACK: each sound must play into the stack's main, the main into the Stereo Out")
         check(s.selectedChannelID == main.id && s.floatingSequencerID == main.id && s.project.sequencerMainID(for: rows[1].id) == main.id,
               "R SEQ STACK: the new stack must be selected with its Step Sequencer window open")
@@ -197,7 +202,9 @@ import Foundation
         s.addSequencerRows(DragPayload(kind: .sample, fileURL: hat), to: main.id)
         rows = s.project.sequencerRows(main.id)
         check(rows.count == 3 && rows.last?.name == "HAT 03" && s.project.tracks.last?.id == rows.last?.id, "R SEQ STACK: Add to SEQ 1 must add a lane at the stack's bottom")
-        let template = rows[0].regions[0]
+        guard rows.count == 3, let template = rows[0].regions.first, rows[2].regions.count == 1 else {
+            check(false, "R SEQ STACK: Add to SEQ 1 must leave three lanes with a region each"); return
+        }
         check(rows[2].regions.count == 1 && rows[2].regions[0].startBeats == template.startBeats && rows[2].regions[0].loopLengthBeats == template.loopLengthBeats
               && rows[2].regions[0].notes.isEmpty, "R SEQ STACK: a new lane's region must match the pattern's, empty")
         s.undo()

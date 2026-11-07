@@ -135,7 +135,7 @@ import Foundation
             var after = p
             after.tracks[0].regions[0].startBeats = 8
             let moved = Session.automationFollowingRegions(from: p, to: after)
-            let beats = moved?.tracks[0].automation[0].points.map(\.beat) ?? []
+            let beats = moved?.tracks[test: 0]?.automation[test: 0]?.points.map(\.beat) ?? []
             check(beats == [9, 20], "SETTINGS AUTOMATION: a moved region takes its automation (5 → 9) and replaces what was in its new span")
             var trimmed = p
             trimmed.tracks[0].regions[0].lengthBeats = 2
@@ -149,8 +149,8 @@ import Foundation
             let region = across.tracks[0].regions.removeFirst()
             across.tracks[1].regions = [region]
             let cross = Session.automationFollowingRegions(from: p, to: across)
-            let bLanes = cross?.tracks[1].automation ?? []
-            check(bLanes.count == 1 && bLanes[0].target == .volume && bLanes[0].points.map(\.beat) == [5]
+            let bLanes = cross?.tracks[test: 1]?.automation ?? []
+            check(bLanes.count == 1 && bLanes[test: 0]?.target == .volume && bLanes[test: 0]?.points.map(\.beat) == [5]
                   && cross?.tracks[0].automation[1].points.count == 1,
                   "SETTINGS AUTOMATION: moving to another track takes volume / pan / send lanes, plug-in lanes stay")
         }
