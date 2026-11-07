@@ -379,7 +379,10 @@ struct RollGestures: UIViewRepresentable {
         @objc func scroll(_ g: UIPanGestureRecognizer) {
             guard let v = g.view else { return }
             let t = g.translation(in: v)
-            if g.state == .began { lastScroll = .zero; scrollLock.begin() }
+            // A trackpad / mouse scroll reaches SwiftUI's drags too (iPadOS): while it runs, note
+            // and region drags stand aside and take back anything they started, as for two fingers.
+            if g.state == .began { lastScroll = .zero; scrollLock.begin(); parent.onTwoFingers?(true) }
+            if g.state == .ended || g.state == .cancelled || g.state == .failed { parent.onTwoFingers?(false) }
             guard g.state == .changed else { return }
             let mods = g.modifierFlags
             if mods.contains(.alternate) { parent.onOptionScroll?() }

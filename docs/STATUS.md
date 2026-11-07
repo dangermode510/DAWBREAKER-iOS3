@@ -11,6 +11,12 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07).
 
 
+## Tracks area and editors: a trackpad or mouse scroll never drags a clip (2026-11-07)
+
+- **Clips stay on their bars while you scroll with a trackpad or mouse.** iPadOS hands a two-finger trackpad scroll to the clip under the pointer as a drag as well as to the scroll, so the clip moved along with the scroll and seemed to stay on screen while the bars went by, then jumped back to its real place afterwards. While a trackpad or mouse scroll runs, clip moves and trims, drag-select and automation drags now stand aside, and a drag the scroll had already started is taken back with no undo step, exactly as for two fingers on the screen. Clips only move when you drag them yourself.
+- The piano roll and the audio editor do the same for notes and audio regions.
+- Code: `UI/TracksGestures.swift` (the trackpad scroll marks a scroll running), `UI/TracksRegionView.swift` (a drag that met a scroll is taken back for good), `Editors/TwoFingerGestures.swift` (roll and audio editor). Not compiled for iPad here; Codemagic builds from main. Manual check: zoom in, put the pointer over a clip and two-finger scroll left and right on the trackpad (also during playback): the clip scrolls with its bars; then click-drag the clip to check it still moves.
+
 ## Piano roll: fold and unfold the velocity lane (2026-11-07)
 
 - The velocity lane under the piano roll now has a **›** key at the left of its top row, next to the Velocity tab, in both themes (Classic and Alternate). Tap it (or the Velocity tab) to fold the lane shut: only its top row stays, and the notes get the rest of the height. The › points right while folded and turns down when open. Tap again to unfold it.

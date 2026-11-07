@@ -313,7 +313,9 @@ struct RegionView: View {
                     takenBack = false
                 }
                 if session.touchScrollActive || session.touchPinchActive {
-                    if dragMode != .none { takeBackDrag(from: g.startLocation) }
+                    // A scroll or pinch (fingers, trackpad or mouse wheel): this drag is never a
+                    // move or trim, not even after the scroll stops (momentum, the last finger).
+                    takeBackDrag(from: g.startLocation)
                     return
                 }
                 let beatAtFinger = map.beat(at: g.location.x)

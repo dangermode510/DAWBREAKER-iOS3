@@ -167,8 +167,15 @@ struct TracksGestures: UIViewRepresentable {
             guard let area else { return }
             let p = g.translation(in: area)
             switch g.state {
-            case .began: lastScroll = .zero; scrollLock.begin()
+            case .began:
+                lastScroll = .zero; scrollLock.begin()
+                // iPadOS also feeds a trackpad / mouse two-finger scroll to SwiftUI drags: the clip
+                // under the pointer took it as a move and slid along with the scroll. While the
+                // scroll runs, clip drags, drag-select and automation drags stand aside (and a clip
+                // drag it already started is taken back), exactly as for two fingers on the glass.
+                parent.touchScroll?(true)
             case .changed:
+                parent.touchScroll?(true)
                 let mods = g.modifierFlags
                 if mods.contains(.alternate) { parent.optionScroll?() }
                 if Trackpad.scrollZooms(mods) {
@@ -184,7 +191,8 @@ struct TracksGestures: UIViewRepresentable {
                     let d = scrollLock.step(translation: p, command: mods.contains(.command))
                     if d != .zero { parent.pan(d.x, d.y) }
                 }
-            default: break
+            default:
+                parent.touchScroll?(false)
             }
         }
 
