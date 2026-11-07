@@ -278,7 +278,7 @@ extension Session {
 
     var scrollBeats: Double {
         get { arrangeScroll.beats }
-        set { if newValue != arrangeScroll.beats { arrangeScroll.beats = newValue } }
+        set { let v = max(0, newValue); if v != arrangeScroll.beats { arrangeScroll.beats = v } }
     }
 
     /// Tracks area horizontal zoom (points per beat). Kept in `arrangeScroll`, so a zoom

@@ -92,7 +92,10 @@ struct TrackLaneView: View {
             // main's lane, and (collapsed) where the subtracks' regions are. Decoration only.
             StackLaneBand(track: track, width: width, startBeat: startBeat, pointsPerBeat: pointsPerBeat)
                 .allowsHitTesting(false)
-            ForEach(track.regions) { region in
+            // Earliest clip first, so a later clip is drawn (and takes touches) over the one before
+            // it: where two clips touch or overlap, the right clip's left grabber is on top and
+            // trims the right clip, and the left clip's right grabber still has its own side.
+            ForEach(RegionEdge.layered(track.regions)) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
             }
             marqueeOverlay

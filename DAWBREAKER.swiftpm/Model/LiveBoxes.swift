@@ -105,11 +105,12 @@ final class ArrangeScroll: ObservableObject {
     @Published var y: Double = 0
     @Published var pointsPerBeat: Double = 24
     /// The beat ↔ x mapping every part of the Tracks area draws with (Model/Timeline.swift).
-    var map: BeatMap { BeatMap(startBeat: beats, pointsPerBeat: pointsPerBeat) }
+    var map: BeatMap { BeatMap(startBeat: max(0, beats), pointsPerBeat: pointsPerBeat) }
     /// Zoom and scroll together (one zoom step).
     func set(_ m: BeatMap) {
         if m.pointsPerBeat != pointsPerBeat { pointsPerBeat = m.pointsPerBeat }
-        if m.startBeat != beats { beats = m.startBeat }
+        let start = max(0, m.startBeat)   // never any space before bar 1
+        if start != beats { beats = start }
     }
     /// The pinch that is running (Model/Timeline.swift › ZoomLock). Not published.
     var zoomLock = ZoomLock()

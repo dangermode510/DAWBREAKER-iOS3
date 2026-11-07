@@ -315,7 +315,10 @@ struct RegionView: View {
                         }
                     }
                     // Part of a multi-selection: moves, copies and trims carry the others along.
-                    if [.move, .copy, .trimLeft, .trimRight].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
+                    // Trims never carry other clips along: a clip's left grabber moves only its own
+                    // left edge and its right grabber only its own right edge, even when the clip
+                    // next to it is selected too (a clip touching it trimmed with it before).
+                    if [.move, .copy].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
                         group = session.regionOrigins(ids)
                     }
                 }
@@ -344,11 +347,9 @@ struct RegionView: View {
                     }
                     dragDY = g.translation.height     // follows the finger up/down to another track
                 case .trimLeft:
-                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: false) }
-                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false) }
+                    session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false)
                 case .trimRight:
-                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: false) }
-                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false) }
+                    session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
                 case .loop:
                     session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: false)
                 case .stretchLeft:
@@ -385,11 +386,9 @@ struct RegionView: View {
                     if let group { session.copyRegionGroup(group, anchor: region.id, toBeat: target, rows: rows) }
                     else { session.copyRegion(region.id, fromTrack: track.id, rows: rows, toBeat: target) }
                 case .trimLeft:
-                    if let group { session.trimRegionGroup(group, anchor: region.id, leftEdgeTo: beatAtFinger, commit: true) }
-                    else { session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true) }
+                    session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: true)
                 case .trimRight:
-                    if let group { session.trimRegionGroup(group, anchor: region.id, rightEdgeTo: beatAtFinger, commit: true) }
-                    else { session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true) }
+                    session.trimRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .loop: session.loopRegion(region.id, trackID: track.id, rightEdgeTo: beatAtFinger, commit: true)
                 case .stretchLeft:
                     if let o = stretchOriginal { session.stretchRegion(region.id, trackID: track.id, original: o, leftEdgeTo: beatAtFinger, commit: true) }

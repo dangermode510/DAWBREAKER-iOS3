@@ -178,6 +178,14 @@ enum RegionEdge {
         if x >= w - z { return .end }
         return .middle
     }
+
+    /// The order a lane draws (and hit-tests) its clips: by start, the later clip on top; clips
+    /// starting together keep their order. Pure; checked by the self-test (R TRACKS TRIM).
+    static func layered(_ regions: [Region]) -> [Region] {
+        regions.enumerated().sorted { a, b in
+            a.element.startBeats != b.element.startBeats ? a.element.startBeats < b.element.startBeats : a.offset < b.offset
+        }.map(\.element)
+    }
 }
 
 /// One note in a MIDI region. `startBeats` is from the region's content start (offsetBeats

@@ -1941,6 +1941,30 @@ enum SelfTest {
                   && RegionEdge.hit(x: middleLaneX - clipX, width: clipW) == .middle
                   && abs(zoomed.beat(at: CGFloat(rightEdgeLaneX)) - (8 - 4.0 / 300)) < 1e-9,
                   "R TRACKS TRIM: zoomed in, a grab on a clip's edge must trim it and land on the beat under the finger")
+            // Two clips side by side (the right one listed first, as captures can be): the lane
+            // draws the later clip on top, so its left grabber is the one under the pointer.
+            let right = Region(kind: .midi, name: "B", startBeats: 4, lengthBeats: 4)
+            let left = Region(kind: .midi, name: "A", startBeats: 0, lengthBeats: 4.1)
+            check(RegionEdge.layered([right, left]).map(\.name) == ["A", "B"],
+                  "R TRACKS TRIM: a lane must draw the later clip over the earlier one (its grabbers on top)")
+        }
+        // A trim moves only the grabbed clip's own edge, even with the clip next to it selected.
+        do {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-TRIM-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+            s.addTrack(kind: .midi)
+            let tid = s.project.tracks.last { $0.kind == .midi }?.id ?? UUID()
+            let a = Region(kind: .midi, name: "A", startBeats: 0, lengthBeats: 4), b = Region(kind: .midi, name: "B", startBeats: 4, lengthBeats: 4)
+            s.project.update(tid) { $0.regions = [a, b] }
+            s.selectedRegionIDs = [a.id, b.id]
+            s.arrangeSnap = .none
+            s.trimRegion(b.id, trackID: tid, leftEdgeTo: 5, commit: true)
+            s.trimRegion(b.id, trackID: tid, rightEdgeTo: 7, commit: true)
+            let t = s.project.track(tid)
+            let ra = t?.region(a.id), rb = t?.region(b.id)
+            check(ra?.startBeats == 0 && ra?.lengthBeats == 4 && abs((rb?.startBeats ?? 0) - 5) < 0.01 && abs((rb?.endBeats ?? 0) - 7) < 0.01,
+                  "R TRACKS TRIM: the right clip's grabbers must trim only the right clip (A \(String(describing: ra?.startBeats))…, B \(String(describing: rb?.startBeats)) to \(String(describing: rb?.endBeats)))")
         }
         // Mixer: a two-way scroll keeps to one axis (no diagonal scrolling).
         check(ScrollAxisLock.axis(for: CGPoint(x: 1, y: 1)) == nil
