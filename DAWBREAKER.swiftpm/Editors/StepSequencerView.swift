@@ -3,15 +3,17 @@ import SwiftUI
 
 // MARK: - The drum step sequencer (2026-11-06)
 //
-// The Editor pane (E) on a sequencer stack's main or any of its lanes (Model/Session+Sequencer.swift),
-// FL Studio style, with the look of the reference screenshots: dark lanes of tall grey step keys whose
-// lamp lights red, beat groups shaded light / dark, a bar ruler with a red line where the song is.
+// The Step Sequencer window (UI/FloatingSequencerWindow.swift; E on a sequencer stack's main, any of
+// its lanes or any of their clips, Model/Session+Sequencer.swift), FL Studio style, with the look of
+// the reference screenshots: dark lanes of tall grey step keys whose lamp lights red, beat groups shaded light / dark, a bar ruler with a red line where the song is.
 //
 //   toolbar      KIT ◀ ▶ (genre tabs › genres › kits) · PATTERN ◀ ▶ (styles › patterns) ·
 //                BARS 1 / 2 / 4 · the pattern's bar (◀ BAR n ▶, to the playhead) · SWING key + knob ·
 //                HUMANIZE key + knob · QUANTIZE · VEL (new steps) · CLEAR
 //   ruler        1  1.2  1.3  1.4  2 …; the red line runs to where the song is in the pattern.
-//                Too narrow for 64 keys: BARS 1–2 / 3–4 pages the grid.
+//                The window shows 2 bars; stretched wide enough it shows all 4 (`visibleBars`). At 2 bars
+//                BARS 1–2 / 3–4 pages the grid. Bars past the pattern's length show empty (dimmed);
+//                lighting a step there makes the pattern long enough to hold it.
 //   a lane       ▶ / ▼ (its drop-down lane) · name (tap: select + hear) · its sound · MIDI (export
 //                the lane as a MIDI clip on its own track in the Drum Buss) · VOL and PAN knobs ·
 //                green lamp (lane on / off) · the steps · dice (a new part) · ✕ (clear)
@@ -43,13 +45,15 @@ enum SeqLook {
 struct SequencerStackView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let mainID: UUID
+    /// Bars of steps across the window: 2, or 4 once the window is stretched wide enough.
+    var visibleBars: Int = 2
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     /// Lanes with their drop-down open, and the value each shows.
     @State private var open: [UUID: DrumLaneParam] = [:]
     /// The PITCH grid's lowest semitone, per lane.
     @State private var pitchFloor: [UUID: Int] = [:]
-    /// BARS 1–2 / 3–4 when the grid is too narrow for every step.
+    /// BARS 1–2 / 3–4 while the window shows 2 bars.
     @State private var page = 0
 
     static let headerWidth: CGFloat = 248
@@ -59,7 +63,6 @@ struct SequencerStackView: View {
     static let pitchRows = 25
     static let pitchRowHeight: CGFloat = 9
     private let rulerHeight: CGFloat = 30
-    private let minKey: CGFloat = 22
 
     var body: some View {
         let _ = session.structureVersion
@@ -70,9 +73,10 @@ struct SequencerStackView: View {
                 toolbar(main: main, settings: s, rows: rows)
                 GeometryReader { geo in
                     let gridWidth = max(60, geo.size.width - Self.headerWidth - Self.sideWidth)
-                    let paged = gridWidth / CGFloat(s.steps) < minKey && s.steps > 32
-                    let visible = paged ? 32 : s.steps
-                    let first = paged ? min(page, s.steps / 32 - 1) * 32 : 0
+                    let visible = (visibleBars >= 4 ? 4 : 2) * SequencerSettings.stepsPerBar
+                    let pages = DrumLane.maxSteps / visible
+                    let paged = pages > 1
+                    let first = min(page, pages - 1) * visible
                     let cell = gridWidth / CGFloat(visible)
                     VStack(spacing: 0) {
                         ruler(settings: s, rows: rows, first: first, visible: visible, cell: cell, paged: paged)
@@ -299,7 +303,7 @@ struct SequencerStackView: View {
         return HStack(spacing: 0) {
             HStack(spacing: 4) {
                 if paged {
-                    ForEach(0..<(s.steps / 32), id: \.self) { k in
+                    ForEach(0..<(DrumLane.maxSteps / 32), id: \.self) { k in
                         Button { page = k } label: {
                             Text("BARS \(k * 2 + 1)–\(k * 2 + 2)").font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(page == k ? .white : SeqLook.dim)
@@ -308,9 +312,11 @@ struct SequencerStackView: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Show bars \(k * 2 + 1) and \(k * 2 + 2)")
                     }
+                    Text("\(s.bars) BAR\(s.bars == 1 ? "" : "S")").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim).lineLimit(1)
                 } else {
-                    Text("\(s.bars) BAR\(s.bars == 1 ? "" : "S") · 16 STEPS A BAR").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim)
+                    Text("PATTERN \(s.bars) BAR\(s.bars == 1 ? "" : "S") · 16 STEPS A BAR").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim)
                 }
             }
             .padding(.leading, 12)
@@ -322,8 +328,10 @@ struct SequencerStackView: View {
                         let x = CGFloat(i - first) * cell + 3
                         let barN = i / 16 + 1, beat = (i % 16) / 4 + 1
                         let label = beat == 1 ? "\(barN)" : "\(barN).\(beat)"
+                        // Past the pattern's end the numbers are dimmed (those bars show empty).
+                        let past = i >= s.steps
                         ctx.draw(Text(label).font(.system(size: beat == 1 ? 13 : 11, weight: beat == 1 ? .bold : .medium))
-                                    .foregroundColor(beat == 1 ? SeqLook.text : SeqLook.dim),
+                                    .foregroundColor(past ? SeqLook.dim.opacity(0.5) : (beat == 1 ? SeqLook.text : SeqLook.dim)),
                                  at: CGPoint(x: x, y: 11), anchor: .leading)
                     }
                     let track = CGRect(x: 0, y: size.height - 4, width: size.width, height: 3)
@@ -352,7 +360,8 @@ struct SequencerStackView: View {
         HStack(spacing: 0) {
             laneHeader(row, lane: laneSteps, selected: selected, open: param != nil)
                 .frame(width: Self.headerWidth, height: Self.laneHeight)
-            SequencerLaneKeys(steps: Array(laneSteps.steps[first..<(first + visible)]), first: first, cell: cell, height: Self.laneHeight,
+            SequencerLaneKeys(steps: SequencerSteps.shown(laneSteps, patternSteps: s.steps, first: first, count: visible), first: first,
+                              patternSteps: s.steps, cell: cell, height: Self.laneHeight,
                               onPaint: { steps, on in
                                   session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: steps, on: on, velocity: session.noteVelocity, live: true)
                               },
@@ -478,7 +487,7 @@ struct SequencerStackView: View {
         HStack(spacing: 0) {
             dropPanel(row, param: param, settings: s, floor: floor, height: height)
                 .frame(width: Self.headerWidth, height: height)
-            SequencerValueLane(steps: Array(lane.steps[first..<(first + visible)]), first: first, cell: cell, height: height, param: param,
+            SequencerValueLane(steps: SequencerSteps.shown(lane, patternSteps: s.steps, first: first, count: visible), first: first, cell: cell, height: height, param: param,
                                pitchFloor: floor, pitchRows: Self.pitchRows, keyRoot: s.keyRoot, degrees: Session.scaleDegrees(s.scaleID),
                                onSet: { steps, level in
                                    session.setSequencerValue(mainID: mainID, rowID: row.id, steps: steps, param: param, level: level, live: true)
@@ -684,6 +693,8 @@ struct SequencerLaneKeys: View {
     let steps: [DrumStep]
     /// The first step shown (BARS 3–4 starts at 32).
     let first: Int
+    /// The pattern's length in steps: keys past it draw dimmed (they show empty).
+    var patternSteps: Int = DrumLane.maxSteps
     let cell: CGFloat
     let height: CGFloat
     let onPaint: ([Int], Bool) -> Void
@@ -700,6 +711,8 @@ struct SequencerLaneKeys: View {
         Canvas { ctx, size in
             for (k, st) in steps.enumerated() {
                 let i = first + k
+                var ctx = ctx
+                if i >= patternSteps { ctx.opacity = 0.45 }
                 SequencerLaneKeys.drawKey(ctx, rect: CGRect(x: CGFloat(k) * cell + 2, y: 5, width: max(2, cell - 4), height: size.height - 10),
                                           step: st, lightGroup: (i / 4) % 2 == 0)
                 if i % 16 == 0 && k > 0 {

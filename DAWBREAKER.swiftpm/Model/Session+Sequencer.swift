@@ -157,7 +157,7 @@ extension Session {
         }
         select(main.id)
         trackSelectionAnchor = main.id
-        editorOpen = true
+        openSequencerWindow(main.id)
         if let end = rendered.first?.regions.first?.endBeats { growSong(to: end) }
     }
 
@@ -337,6 +337,20 @@ extension Session {
     /// Lights or clears steps (a tap, or a paint drag along the lane). A step lit again starts
     /// fresh at the New Steps velocity.
     func setSequencerSteps(mainID: UUID, rowID: UUID, steps: [Int], on: Bool, velocity: Int, live: Bool = false) {
+        // A step lit past the pattern's end (the window's bars 3–4 of a 2-bar pattern) makes the
+        // pattern long enough to hold it: 2 bars for bar 2, 4 bars for bar 3 or 4.
+        if on, let s = project.track(mainID)?.sequencer,
+           let last = steps.filter({ $0 >= 0 && $0 < DrumLane.maxSteps }).max(), last >= s.steps {
+            growSequencerPattern(mainID: mainID, toBars: SequencerSteps.barsToFit(step: last), label: "Add steps", live: live) { id, lane, new in
+                guard id == rowID else { return lane }
+                var l = lane
+                for i in steps where i >= 0 && i < min(new.steps, l.steps.count) && !l.steps[i].on {
+                    l.steps[i] = DrumStep(on: true, velocity: velocity)
+                }
+                return l
+            }
+            return
+        }
         changeLane(mainID: mainID, rowID: rowID, label: on ? "Add steps" : "Clear steps", live: live) { lane, s in
             var l = lane
             for i in steps where i >= 0 && i < min(s.steps, l.steps.count) {
@@ -451,6 +465,79 @@ extension Session {
             changeAllLanes(mainID: mainID, label: "Quantize") { lane, _ in SequencerSteps.quantized(lane) }
         }
         flash("QUANTIZED TO 1/16")
+    }
+
+    /// The pattern made longer (every lane re-rendered in one change): the steps that were past
+    /// its end start empty, then `change` edits each lane. `live`: part of a drag.
+    private func growSequencerPattern(mainID: UUID, toBars bars: Int, label: String, live: Bool,
+                                      _ change: (UUID, DrumLane, SequencerSettings) -> DrumLane) {
+        guard let old = project.track(mainID)?.sequencer else { return }
+        var new = old
+        new.bars = SequencerSettings.fitBars(max(bars, old.bars))
+        let bpb = beatsPerBar
+        let lanes = project.sequencerRows(mainID).map { row -> (UUID, DrumLane) in
+            (row.id, change(row.id, SequencerSteps.grown(drumLane(row, settings: old), from: old.steps, to: new.steps), new))
+        }
+        let apply: (inout Project) -> Void = { p in
+            p.update(mainID) { $0.sequencer = new }
+            for (id, lane) in lanes { p.update(id) { Session.renderLane(&$0, lane: lane, settings: new, beatsPerBar: bpb) } }
+        }
+        if live { liveEdit(apply) } else { edit(label, apply) }
+        for row in project.sequencerRows(mainID) {
+            if let r = SequencerSteps.patternRegion(in: row.regions, at: new.patternStartBeat) { growSong(to: r.endBeats) }
+        }
+    }
+
+    /// COPY 1–2 → 3–4 (the window's title bar): what plays in bars 1–2 of every lane is copied
+    /// onto bars 3–4 and the pattern becomes 4 bars. One undo step.
+    func copySequencerBarsForward(mainID: UUID) {
+        guard let old = project.track(mainID)?.sequencer else { return }
+        growSequencerPattern(mainID: mainID, toBars: 4, label: "Copy bars 1–2 to 3–4", live: false) { id, _, _ in
+            guard let row = project.track(id) else { return DrumLane() }
+            return SequencerSteps.copiedForward(drumLane(row, settings: old), patternSteps: old.steps)
+        }
+        flash("BARS 1–2 COPIED TO 3–4")
+    }
+
+    // MARK: The Step Sequencer window (2026-11-07)
+
+    static let sequencerFrameKey = "DAWBREAKER.SequencerWindowFrame.v1"
+
+    static func loadSequencerFrame() -> CGRect? {
+        guard let s = UserDefaults.standard.string(forKey: sequencerFrameKey) else { return nil }
+        let r = NSCoder.cgRect(for: s)
+        return r.width > 0 && r.height > 0 ? r : nil
+    }
+
+    /// The sequencer stack the editor key is about: the stack of the picked clip's track, else
+    /// of the selected track (its main or one of its lanes). nil = E opens the Editors pane.
+    var editorSequencerID: UUID? {
+        editorTrackID.flatMap { project.sequencerMainID(for: $0) }
+    }
+
+    /// The stack whose window is showing (nil = closed). Like the FX rack it follows the
+    /// selection: picking another stack's track or clip shows that stack.
+    var floatingSequencerID: UUID? {
+        guard let open = sequencerWindowMainID else { return nil }
+        if let m = editorSequencerID { return m }
+        return project.track(open)?.sequencer != nil ? open : nil
+    }
+
+    func openSequencerWindow(_ mainID: UUID) {
+        guard project.track(mainID)?.sequencer != nil else { return }
+        sequencerWindowMainID = mainID
+    }
+
+    func closeSequencerWindow() { sequencerWindowMainID = nil }
+
+    /// Whether the Editors key is lit: the Step Sequencer window for a sequencer stack, the
+    /// Editors pane for everything else.
+    var editorKeyLit: Bool { editorSequencerID != nil ? floatingSequencerID != nil : editorOpen }
+
+    /// A clip tile (mixer) or anything else that shows a track's editor: the Step Sequencer
+    /// window for a sequencer stack's track or clip, the Editors pane otherwise.
+    func showEditor() {
+        if let m = editorSequencerID { openSequencerWindow(m) } else { editorOpen = true }
     }
 
     // MARK: Pattern settings

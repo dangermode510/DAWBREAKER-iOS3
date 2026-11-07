@@ -520,6 +520,21 @@ final class Session: ObservableObject {
     /// window opens over it; closing that window shows the rack again).
     @Published var rackInFront = false
 
+    // MARK: The Step Sequencer window's state (2026-11-07)
+
+    /// The sequencer stack whose Step Sequencer window is open (nil = closed). E with the stack,
+    /// one of its lanes or one of its clips selected opens it (Model/Session+Sequencer.swift).
+    @Published var sequencerWindowMainID: UUID? = nil
+
+    /// Where the Step Sequencer window sits in the workspace (nil = not placed yet). Saved when a
+    /// move or resize ends; kept on this iPad for every project.
+    @Published var sequencerWindowFrame: CGRect? = Session.loadSequencerFrame() {
+        didSet {
+            if let f = sequencerWindowFrame { UserDefaults.standard.set(NSCoder.string(for: f), forKey: Session.sequencerFrameKey) }
+            else { UserDefaults.standard.removeObject(forKey: Session.sequencerFrameKey) }
+        }
+    }
+
     // MARK: The floating FX rack's state (2026-11-04)
 
     /// The FX rack opens as a movable, resizable floating window (true, the default) or docks in

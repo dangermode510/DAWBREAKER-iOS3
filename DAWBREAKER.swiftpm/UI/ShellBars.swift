@@ -315,7 +315,7 @@ struct ViewBar: View {
                 well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
             }
             HStack(spacing: 4) {
-                well("square.grid.2x2", lit: session.editorOpen, name: "Editors") { session.toggleEditor() }
+                well("square.grid.2x2", lit: session.editorKeyLit, name: "Editors") { session.toggleEditor() }
                 well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins") { session.togglePluginArea() }
                 well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
             }

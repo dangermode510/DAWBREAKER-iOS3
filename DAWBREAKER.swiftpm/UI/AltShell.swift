@@ -554,7 +554,7 @@ struct AltViewBar: View {
                 key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false) { session.togglePlaySurface() }
             }
             HStack(spacing: 10) {
-                key("square.grid.2x2", lit: session.editorOpen, name: "Editors", tile: true) { session.toggleEditor() }
+                key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", tile: true) { session.toggleEditor() }
                 key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true) { session.togglePluginArea() }
                 key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true) { session.toggleMixerPane() }
             }

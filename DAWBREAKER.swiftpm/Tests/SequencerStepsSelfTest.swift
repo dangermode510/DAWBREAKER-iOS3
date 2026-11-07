@@ -146,6 +146,28 @@ enum SequencerStepsSelfTest {
         if let data = try? JSONEncoder().encode(lane), let back = try? JSONDecoder().decode(DrumLane.self, from: data) {
             check(back == lane, "R SEQ STEPS: a lane must survive save and open")
         } else { check(false, "R SEQ STEPS: a lane must encode") }
+        // The Step Sequencer window: bars past the pattern, growing it, copying bars 1–2 forward.
+        var two = DrumLane(pad: .snare)
+        two.steps[4] = DrumStep(on: true, velocity: 90)
+        two.steps[20] = DrumStep(on: true, velocity: 80, pitch: 3)
+        two.steps[40] = DrumStep(on: true)              // stale, past a 2-bar pattern
+        let shownTwo = SequencerSteps.shown(two, patternSteps: 32, first: 0, count: 64)
+        check(shownTwo.count == 64 && shownTwo[4].on && shownTwo[20].on && !shownTwo[40].on,
+              "R SEQ WINDOW: bars 3–4 of a 2-bar pattern must show empty")
+        check(SequencerSteps.shown(two, patternSteps: 64, first: 32, count: 32)[8].on, "R SEQ WINDOW: a 4-bar pattern's bars 3–4 must show its notes")
+        check(SequencerSteps.barsToFit(step: 3) == 1 && SequencerSteps.barsToFit(step: 17) == 2 && SequencerSteps.barsToFit(step: 33) == 4 && SequencerSteps.barsToFit(step: 63) == 4,
+              "R SEQ WINDOW: a step in bar 2 makes 2 bars, in bar 3 or 4 makes 4 bars")
+        let grownTwo = SequencerSteps.grown(two, from: 32, to: 64)
+        check(grownTwo.steps[4].on && grownTwo.steps[20].on && !grownTwo.steps[40].on, "R SEQ WINDOW: growing the pattern must clear what was past it")
+        let copied = SequencerSteps.copiedForward(two, patternSteps: 32)
+        check(copied.steps[36] == two.steps[4] && copied.steps[52] == two.steps[20] && !copied.steps[40].on && copied.steps[4] == two.steps[4],
+              "R SEQ WINDOW: COPY must put bars 1–2 on bars 3–4 exactly")
+        var oneBar = DrumLane()
+        oneBar.steps[0] = DrumStep(on: true)
+        oneBar.steps[20] = DrumStep(on: true)                // stale, past a 1-bar pattern
+        let copiedOne = SequencerSteps.copiedForward(oneBar, patternSteps: 16)
+        check(copiedOne.steps[16].on && copiedOne.steps[32].on && copiedOne.steps[48].on && copiedOne.litCount == 4,
+              "R SEQ WINDOW: COPY on a 1-bar pattern must repeat its bar through bars 2–4")
         let partial = Data(#"{"steps":[{"on":true,"velocity":300}],"pad":6}"#.utf8)
         let pl = try? JSONDecoder().decode(DrumLane.self, from: partial)
         check(pl?.steps.count == 64 && pl?.steps[0].velocity == 127 && pl?.pad == .bass808, "R SEQ STEPS: a short or out-of-range lane must open padded and clamped")

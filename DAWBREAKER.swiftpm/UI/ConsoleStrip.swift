@@ -333,7 +333,7 @@ struct ClipTile: View {
         Button {
             guard !MixerClipDrag.shared.tapBlocked, let t = track, let r = region else { return }
             session.select(t.id); session.selectedRegionID = r.id
-            session.editorOpen = true
+            session.showEditor()
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))

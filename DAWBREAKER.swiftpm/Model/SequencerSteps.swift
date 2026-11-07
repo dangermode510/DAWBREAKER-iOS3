@@ -312,6 +312,44 @@ enum SequencerSteps {
     }
 
     /// Clear: every step off and back to its defaults.
+    // MARK: The Step Sequencer window: bars past the pattern, growing it, copying bars forward
+
+    /// The steps the window draws from `first` (`count` of them): steps past the pattern's
+    /// length show empty (a 2-bar pattern's bars 3–4 stay blank until something is lit there).
+    static func shown(_ lane: DrumLane, patternSteps: Int, first: Int, count: Int) -> [DrumStep] {
+        (first..<(first + count)).map { i in
+            i < patternSteps && lane.steps.indices.contains(i) ? lane.steps[i] : DrumStep()
+        }
+    }
+
+    /// The pattern length (1, 2 or 4 bars) that holds step `i` (a step in bar 3 makes it 4 bars).
+    static func barsToFit(step i: Int) -> Int {
+        let b = max(0, i) / SequencerSettings.stepsPerBar + 1
+        return b > 2 ? 4 : b
+    }
+
+    /// The lane as the pattern grows from `old` to `new` steps: the steps that were past the
+    /// pattern (shown empty) really are empty, so nothing old comes back.
+    static func grown(_ lane: DrumLane, from old: Int, to new: Int) -> DrumLane {
+        var l = lane
+        for i in max(0, old)..<min(new, l.steps.count) { l.steps[i] = DrumStep() }
+        return l
+    }
+
+    /// COPY 1–2 → 3–4: what plays in bars 1–2 is copied onto bars 3–4 (a 1-bar pattern plays its
+    /// bar twice, so it fills bars 2, 3 and 4 too). The pattern is then 4 bars.
+    static func copiedForward(_ lane: DrumLane, patternSteps: Int) -> DrumLane {
+        var l = lane
+        let half = 2 * SequencerSettings.stepsPerBar
+        if patternSteps <= SequencerSettings.stepsPerBar {
+            let bar = SequencerSettings.stepsPerBar
+            for i in bar..<min(DrumLane.maxSteps, l.steps.count) { l.steps[i] = l.steps[i % bar] }
+        } else {
+            for i in half..<min(DrumLane.maxSteps, l.steps.count) { l.steps[i] = l.steps[i - half] }
+        }
+        return l
+    }
+
     static func cleared(_ lane: DrumLane) -> DrumLane {
         var l = lane
         l.steps = Array(repeating: DrumStep(), count: DrumLane.maxSteps)

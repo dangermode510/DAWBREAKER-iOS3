@@ -28,7 +28,8 @@ enum FloatingRackGeometry {
     }
 
     /// The frame kept inside `bounds` and at least the minimum size (as much of it as fits).
-    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
+    /// `minimum`: another floating window's own smallest size (the Step Sequencer window).
+    static func clamp(_ r: CGRect, in bounds: CGSize, minimum minimumSize: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
         guard bounds.width > 0, bounds.height > 0 else { return r }
         let w = min(max(r.width, minimumSize.width), bounds.width)
         let h = min(max(r.height, minimumSize.height), bounds.height)
@@ -40,13 +41,13 @@ enum FloatingRackGeometry {
     enum Handle { case move, left, right, bottom, corner }
 
     /// A drag of `d` on `handle`, from the frame `r`, kept inside `bounds`.
-    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, minimum minimumSize: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
         var out = r
         switch handle {
         case .move:
             out.origin.x += d.width
             out.origin.y += d.height
-            return clamp(out, in: bounds)
+            return clamp(out, in: bounds, minimum: minimumSize)
         case .right:
             out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
         case .bottom:
@@ -61,7 +62,7 @@ enum FloatingRackGeometry {
             out.origin.x = x
             out.size.width = right - x
         }
-        return clamp(out, in: bounds)
+        return clamp(out, in: bounds, minimum: minimumSize)
     }
 }
 

@@ -169,6 +169,9 @@ struct RootView: View {
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
             // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
+            // The Step Sequencer window (2026-11-07, UI/FloatingSequencerWindow.swift): the same kind
+            // of window, under the rack so a lane's Audio FX… shows over it.
+            .overlay { FloatingSequencerLayer() }
             .overlay { FloatingRackLayer() }
             if ShellTheme.isAlternate { AltViewBar() } else { ViewBar() }
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
@@ -740,7 +743,7 @@ private struct BottomToolbar: View {
                 session.editorOpen = false; session.mixerPaneOpen = false; session.playSurfaceOpen = false; session.pluginAreaOpen.toggle()
             }
             Spacer()
-            tool("pencil", lit: session.editorOpen, tint: Hardware.capGreen) { session.toggleEditor() }
+            tool("pencil", lit: session.editorKeyLit, tint: Hardware.capGreen) { session.toggleEditor() }
             tool("pianokeys", lit: session.playSurfaceOpen, tint: Hardware.capGreen) { session.togglePlaySurface() }
             tool("slider.vertical.3", lit: session.mixerPaneOpen, tint: Hardware.capBlue) { session.toggleMixerPane() }
             Spacer()

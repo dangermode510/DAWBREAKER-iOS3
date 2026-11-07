@@ -68,8 +68,8 @@ import Foundation
         let mainIndex = s.project.tracks.firstIndex { $0.id == main.id } ?? -9
         check(rows.allSatisfy { r in routing.targets[s.project.tracks.firstIndex { $0.id == r.id } ?? 0] == mainIndex } && routing.targets[mainIndex] == -1,
               "R SEQ STACK: each sound must play into the stack's main, the main into the Stereo Out")
-        check(s.selectedChannelID == main.id && s.editorOpen && s.project.sequencerMainID(for: rows[1].id) == main.id,
-              "R SEQ STACK: the new stack must be selected with its sequencer open")
+        check(s.selectedChannelID == main.id && s.floatingSequencerID == main.id && s.project.sequencerMainID(for: rows[1].id) == main.id,
+              "R SEQ STACK: the new stack must be selected with its Step Sequencer window open")
 
         // Steps.
         let kickID = rows[0].id, snareID = rows[1].id
@@ -123,6 +123,51 @@ import Foundation
         s.quantizeSequencer(mainID: main.id)
         check(s.project.track(kickID)?.drumLane?.steps.allSatisfy { $0.offset == 0 } == true, "R SEQ STACK: QUANTIZE must put every lane back on the grid")
         s.toggleSequencerSwing(mainID: main.id)
+
+        // The Step Sequencer window: E opens it only for the stack, a lane or one of their clips.
+        s.closeSequencerWindow(); s.editorOpen = false
+        s.selectedRegionID = nil; s.selectedChannelID = kickID
+        s.toggleEditor()
+        check(s.floatingSequencerID == main.id && !s.editorOpen && s.editorKeyLit, "R SEQ WINDOW: E on a lane must open the Step Sequencer window, not the Editors pane")
+        s.toggleEditor()
+        check(s.floatingSequencerID == nil && !s.editorOpen, "R SEQ WINDOW: E again must close the window")
+        s.selectedChannelID = main.id
+        s.toggleEditor()
+        check(s.floatingSequencerID == main.id && !s.editorOpen, "R SEQ WINDOW: E on the stack's main must open the window")
+        s.closeSequencerWindow()
+        s.selectedChannelID = other.id
+        s.selectedRegionID = s.project.track(snareID)?.regions.first?.id
+        s.toggleEditor()
+        check(s.floatingSequencerID == main.id && !s.editorOpen, "R SEQ WINDOW: E with a lane's clip picked must open the window")
+        s.closeSequencerWindow()
+        s.selectedRegionID = nil
+        s.toggleEditor()
+        check(s.editorOpen && s.floatingSequencerID == nil, "R SEQ WINDOW: E on any other track must open the Editors pane as before")
+        s.editorOpen = false
+        s.selectedChannelID = kickID
+        check(SequencerWindowGeometry.visibleBars(forWidth: SequencerWindowGeometry.defaultFrame(in: CGSize(width: 1366, height: 900)).width) == 2
+              && SequencerWindowGeometry.visibleBars(forWidth: 1366) == 4 && SequencerWindowGeometry.visibleBars(forWidth: SequencerWindowGeometry.minimumSize.width) == 2,
+              "R SEQ WINDOW: the window must open at 2 bars and show 4 once stretched wide")
+        let tiny = SequencerWindowGeometry.dragged(CGRect(x: 10, y: 10, width: 900, height: 500), handle: .corner, by: CGSize(width: -3000, height: -3000),
+                                                   in: CGSize(width: 1366, height: 900))
+        check(tiny.size == SequencerWindowGeometry.minimumSize, "R SEQ WINDOW: the window must never shrink below its minimum size")
+
+        // Bars past the pattern: lighting one makes the pattern longer; COPY 1–2 → 3–4.
+        s.setSequencerBars(mainID: main.id, 2)
+        s.setSequencerSteps(mainID: main.id, rowID: kickID, steps: [40], on: true, velocity: 100)
+        let grownLane = s.project.track(kickID)?.drumLane
+        check(s.project.track(main.id)?.sequencer?.bars == 4 && grownLane?.steps[40].on == true && grownLane?.litCount == 4
+              && s.project.track(kickID)?.regions.first?.loopLengthBeats == 16 && s.project.track(snareID)?.regions.first?.loopLengthBeats == 16,
+              "R SEQ WINDOW: a step lit in bar 3 of a 2-bar pattern must make every lane 4 bars")
+        s.undo()
+        check(s.project.track(main.id)?.sequencer?.bars == 2 && s.project.track(kickID)?.drumLane?.litCount == 3, "R SEQ WINDOW: growing the pattern must be one undo step")
+        s.copySequencerBarsForward(mainID: main.id)
+        let copiedLane = s.project.track(kickID)?.drumLane
+        check(s.project.track(main.id)?.sequencer?.bars == 4 && copiedLane?.steps[32].on == true && copiedLane?.steps[33].on == true
+              && copiedLane?.steps[40].on == true && copiedLane?.litCount == 6 && s.project.track(kickID)?.regions.first?.notes.count == 6,
+              "R SEQ WINDOW: COPY 1–2 → 3–4 must copy every lane's bars 1–2 onto bars 3–4")
+        s.undo(); s.undo()
+        check(s.project.track(main.id)?.sequencer?.bars == 4 && s.project.track(kickID)?.drumLane?.litCount == 3, "R SEQ WINDOW: COPY must be one undo step")
 
         // Export a lane: its own MIDI clip and track inside the Drum Buss (made once, then reused).
         let tracksBefore = s.project.tracks.count
