@@ -1,5 +1,6 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
+import UIKit
 
 // MARK: - Quick Track (B) — Logic for iPad's Plug-ins area, 1:1
 //
@@ -175,7 +176,9 @@ private struct QuickChainRow: View {
                                   onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } },
                                   onCopy: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(channelID: id, at: i) } },
                                   onPaste: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } } },
-                                  pasteKind: .midiEffect)
+                                  pasteKind: .midiEffect,
+                                  channelID: id,
+                                  onCopyToTrack: { to in if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(from: id, at: i, toTrack: to) } })
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
                     }
                     if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
@@ -201,7 +204,9 @@ private struct QuickChainRow: View {
                                   onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
                                   onCopy: { session.copyAudioEffect(channelID: id, at: i) },
                                   onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
-                                  pasteKind: .audioEffect)
+                                  pasteKind: .audioEffect,
+                                  channelID: id,
+                                  onCopyToTrack: { to in session.copyAudioEffect(from: id, at: i, toTrack: to) })
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
                     }
                 }
@@ -229,7 +234,11 @@ private struct QuickChainRow: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: chainSignature)
+            // A card held to be Shift-dragged onto another track: the row keeps still.
+            .stillWhileKnobsTurn()
         }
+        // A plug-in Shift-dragged from elsewhere (the Efx Rack) and let go here lands on this track.
+        .trackDropTarget(channel.id, in: session.trackTargets)
     }
 
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
@@ -428,8 +437,15 @@ private struct QuickCard: View {
     var pasteKind: PluginKind? = nil
     var replaceKind: PluginKind? = nil
     var channelID: UUID? = nil
+    /// Shift-drag the card onto another track (Model/CopyDrag.swift): a copy goes there.
+    var onCopyToTrack: ((UUID) -> Void)? = nil
     @EnvironmentObject var session: Session
     @State private var replacing = false
+    /// Hold-then-drag: how far the card is lifted from its place, and where the finger is.
+    @State private var lift: CGSize = .zero
+    @State private var held = false
+    @State private var finger: CGPoint? = nil
+    @GestureState private var pressing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -477,7 +493,11 @@ private struct QuickCard: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
+        .offset(lift)
+        .zIndex(held ? 10 : 0)
         .onTapGesture { onOpen() }
+        .simultaneousGesture(copyDrag)
+        .onChange(of: pressing) { on in if !on, held { endCopyDrag(commit: false) } }
         .dawContextMenu {
             // Logic's row across the top: Copy · Paste · Remove.
             ControlGroup {
@@ -502,6 +522,46 @@ private struct QuickCard: View {
                 .paletteScene()
             }
         }
+    }
+}
+
+extension QuickCard {
+    /// Hold the card (0.3 s), then drag it with Shift down onto another track's header, lane or
+    /// mixer strip and let go: a copy of the plug-in with its settings goes onto that track.
+    /// Without Shift at the release nothing changes (Quick Track's order is the slots' order).
+    var copyDrag: some Gesture {
+        LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
+            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
+            .updating($pressing) { _, state, _ in state = true }
+            .onChanged { value in
+                guard onCopyToTrack != nil, case .second(true, let drag) = value else { return }
+                if !held {
+                    held = true
+                    TrackReorderHold.begin()          // the row's scroll lets go of the finger
+                    DAWMenuHold.suppressed = true     // no card menu while it is dragged
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                }
+                guard let drag else { return }
+                finger = drag.location
+                lift = drag.translation
+            }
+            .onEnded { _ in endCopyDrag(commit: true) }
+    }
+
+    func endCopyDrag(commit: Bool) {
+        guard held else { return }
+        held = false
+        TrackReorderHold.end()
+        DAWMenuHold.suppressed = false
+        withAnimation(.easeOut(duration: 0.15)) { lift = .zero }
+        let at = finger
+        finger = nil
+        guard commit, let at, let onCopyToTrack else { return }
+        guard session.copyHeld else { session.flash("HOLD SHIFT TO COPY \(name.uppercased()) ONTO ANOTHER TRACK"); return }
+        guard let to = session.trackTargets.track(at: at, excluding: channelID) else {
+            session.flash("LET GO ON ANOTHER TRACK TO COPY \(name.uppercased())"); return
+        }
+        onCopyToTrack(to)
     }
 }
 

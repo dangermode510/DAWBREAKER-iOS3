@@ -123,7 +123,8 @@ extension Track {
 //   Click a point             selects it (only it). Click empty lane: adds a point there.
 //   Shift-click a point       adds it to the selection or takes it out.
 //   Drag a point              moves it; a selected point carries every selected point in the lane.
-//   ⌥-drag a point            copies (the selection, or the point) to where the drag ends.
+//   Shift-drag a point        copies (the selection, or the point) to where the drag ends, if
+//                             Shift is still down then (⌥-drag too).
 //   Drag on empty lane        draws: a point at each snap step the drag passes, replacing the
 //                             points it crosses.
 //   Double-click a point      deletes it. Delete deletes the selected points.
@@ -187,7 +188,7 @@ extension Session {
         if commit { edit(originals.count == 1 ? "Move automation" : "Move automation points", change) } else { liveEdit(change) }
     }
 
-    /// ⌥-drag: copies of `originals` moved by `dBeat` / `dValue`; the copies become the selection.
+    /// Shift-drag: copies of `originals` moved by `dBeat` / `dValue`; the copies become the selection.
     func copyAutomationPoints(trackID: UUID, target: AutomationTarget, originals: [AutomationPoint], dBeat: Double, dValue: Double) {
         guard let track = project.track(trackID) else { return }
         let copies = AutomationEdit.moved(originals, dBeat: dBeat, dValue: dValue, range: target.range(in: track))

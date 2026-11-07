@@ -11,8 +11,9 @@ import UIKit.UIGestureRecognizerSubclass
 // Scale Lock read the project's key; ghost notes are the other regions on this track and the
 // other MIDI tracks, drawn faint and never editable from here.
 //
-//   Pointer (primary): drag a note to move it (or the selection; ⌥-drag copies); dragged up or
-//   down, the moved notes (a chord too) play again at each new pitch, like Logic. Drag its tail
+//   Pointer (primary): drag a note to move it (or the selection; Shift-drag copies when Shift
+//   is still down at the release); dragged up or down, the moved notes (a chord too) play
+//   again at each new pitch, like Logic. Drag its tail
 //   for length, drag empty grid to box-select, tap a note to select, double-tap to delete.
 //   ⌘ tool (bubble while ⌘ is held; two-finger touch-and-hold for touch): Pencil draws notes
 //   (drag for length), Scissors cuts a note where tapped, Marquee selects a time range —

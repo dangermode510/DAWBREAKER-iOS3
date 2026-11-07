@@ -295,6 +295,8 @@ struct TracksAreaView: View {
                             .frame(height: track.laneHeight)
                             // Touch and hold, then drag up / down: the track moves (Logic).
                             .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
+                            // A Shift-dragged plug-in or channel strip let go here lands on this track.
+                            .trackDropTarget(track.id, in: session.trackTargets)
                             .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                         if session.automationView {
                             AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
@@ -463,6 +465,7 @@ struct TracksAreaView: View {
                                          showRename = true
                                      })
                                 .frame(height: track.laneHeight)
+                                .trackDropTarget(track.id, in: session.trackTargets)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             if session.automationView {
                                 AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)

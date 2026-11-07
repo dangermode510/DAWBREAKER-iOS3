@@ -523,6 +523,10 @@ private struct AELane: View {
     @State private var target: Region? = nil
     @State private var previewBeat: Double? = nil
     @State private var ghostDelta: Double = 0
+    /// A middle drag with the Pointer / Trim: Shift (or ⌥) decides move or copy, read again at
+    /// every step and when the drag ends (Model/CopyDrag.swift). The Copy tool always copies.
+    @State private var keyDecides = false
+    @State private var lastDelta: Double? = nil
     /// The one-finger edit was taken back by a two-finger scroll / zoom; its end does nothing.
     @State private var takenBack = false
     /// The selection when the one-finger touch began (put back on take-back).
@@ -548,6 +552,12 @@ private struct AELane: View {
         .frame(width: width, height: height)
         .contentShape(Rectangle())
         .gesture(drag)
+        // Shift going down or up mid-drag: ghosts or the regions themselves follow at once.
+        .onReceive(session.copyKey.$held) { _ in
+            guard keyDecides, let d = lastDelta else { return }
+            followCopyKey()
+            if mode == .move { session.audioMove(originals, trackID: track.id, by: d, commit: false) } else if mode == .copy { ghostDelta = d }
+        }
         .onChange(of: model.twoFingers) { on in
             if on { takeBack(); return }
             // Every finger is up. A cancelled touch never sends its end: clear the take-back here
@@ -572,7 +582,18 @@ private struct AELane: View {
         reset()
     }
 
-    private func reset() { mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0 }
+    private func reset() { mode = .none; originals = []; target = nil; previewBeat = nil; ghostDelta = 0; keyDecides = false; lastDelta = nil }
+
+    /// A middle drag follows the copy key: down = a copy (the live move is taken back and ghosts
+    /// show where the copies land), up = a move again.
+    private func followCopyKey() {
+        guard keyDecides, mode == .move || mode == .copy else { return }
+        let want: Mode = session.copyHeld ? .copy : .move
+        guard want != mode else { return }
+        if mode == .move { session.cancelLiveEdit() }
+        ghostDelta = 0
+        mode = want
+    }
 
     private func regionView(_ r: Region) -> some View {
         let selected = model.selection.contains(r.id) || (!model.selectMode && model.selection.isEmpty && session.selectedRegionID == r.id)
@@ -716,10 +737,10 @@ private struct AELane: View {
             case .start: mode = .trimLeft; originals = [r]
             case .end: mode = .trimRight; originals = [r]
             case .middle:
-                // Shift-drag on a region that isn't selected: it joins the selection and they
-                // all go together. ⌥-drag copies (the originals stay put).
-                if session.shiftHeld, !model.selection.contains(r.id) { toggle(r) }
-                mode = session.optionHeld ? .copy : .move
+                // Shift-drag (or ⌥-drag) copies, the originals staying put; Shift let go before
+                // the drag ends makes it a move. The selection goes along when the region is in it.
+                mode = session.copyHeld ? .copy : .move
+                keyDecides = true
                 originals = carried(r)
             }
             if !model.selection.contains(r.id) { pick(r) }
@@ -744,6 +765,7 @@ private struct AELane: View {
     private func update(_ g: DragGesture.Value) {
         let b = beat(g.location.x)
         let d = Double(g.translation.width) / ppb
+        if keyDecides { followCopyKey(); lastDelta = d }
         switch mode {
         case .move: session.audioMove(originals, trackID: track.id, by: d, commit: false)
         case .trimLeft: if let o = originals.first { session.audioTrim(o, trackID: track.id, leftTo: b, commit: false) }
@@ -763,6 +785,7 @@ private struct AELane: View {
     private func finish(_ g: DragGesture.Value) {
         let b = beat(g.location.x)
         let d = Double(g.translation.width) / ppb
+        followCopyKey()   // release order: Shift still down = a copy, let go of first = a move
         switch mode {
         case .move: session.audioMove(originals, trackID: track.id, by: d, commit: true)
         case .trimLeft: if let o = originals.first { session.audioTrim(o, trackID: track.id, leftTo: b, commit: true) }
@@ -798,7 +821,7 @@ private struct AELane: View {
             return
         }
         // Shift-click adds the region to the selection or takes it out (Logic).
-        if session.shiftHeld, let r = hit { toggle(r); return }
+        if session.shiftDown, let r = hit { toggle(r); return }
         pick(hit)
         if hit == nil { session.locate(beats: beat(p.x)) }
     }

@@ -264,7 +264,7 @@ extension Session {
         tracksMarquee = nil
     }
 
-    /// Option-drag (Pointer): a copy of the region lands where it was dropped; the original stays.
+    /// Shift-drag (or ⌥-drag) by the middle with the Pointer: a copy of the region lands where it was dropped; the original stays.
     func copyRegion(_ id: UUID, fromTrack trackID: UUID, rows: Int, toBeat: Double) {
         let shown = project.arrangeTracks
         guard let from = shown.firstIndex(where: { $0.id == trackID }),

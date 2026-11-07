@@ -240,6 +240,8 @@ struct RackDrawerView: View {
                 }
                 .scrollHeldDuringTrackReorder(unitReorder)
                 .background(Rectangle().fill(Hardware.rail))
+                // A unit Shift-dragged and let go inside the rack stays in the rack (no track).
+                .trackDropShield(in: session.trackTargets)
                 .onChange(of: selectedSlot) { s in
                     if let s { withAnimation { proxy.scrollTo(s, anchor: .leading) } }
                 }
@@ -263,9 +265,18 @@ struct RackDrawerView: View {
                              moving: index)
     }
 
-    /// Where a drag ended: a move (or, ⌥ held, a copy) to the place it was dropped.
+    /// Where a drag ended: a move, or with Shift (or ⌥) still down a copy, to the place it was dropped.
     private func finishReorder(from index: Int, to target: Int) {
-        if session.optionHeld { copy(from: index, to: target) } else { move(from: index, to: target) }
+        if session.copyHeld { copy(from: index, to: target) } else { move(from: index, to: target) }
+    }
+
+    /// A unit Shift-dragged out of the rack and let go over another track (its header, lane,
+    /// mixer strip or Quick Track row): a copy with its settings goes onto that track. True when
+    /// the drop was taken here (the rack's own order is left alone).
+    private func dropOnTrack(from index: Int, at point: CGPoint) -> Bool {
+        guard session.copyHeld, let to = session.trackTargets.track(at: point, excluding: channelID) else { return false }
+        session.copyAudioEffect(from: channelID, at: index, toTrack: to)
+        return true
     }
 
     /// The mixer's channel strips are this wide.
@@ -277,7 +288,9 @@ struct RackDrawerView: View {
             ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index,
                            grip: RackUnitGrip(box: unitReorder,
                                               plan: { reorderPlan(from: index) },
-                                              onDrop: { target in finishReorder(from: index, to: target) }))
+                                              onDrop: { target in finishReorder(from: index, to: target) },
+                                              onTrackDrop: { point in dropOnTrack(from: index, at: point) },
+                                              copyKey: session.copyKey))
                 .onTapGesture { selectedSlot = index }
         } else {
             EmptyBay(number: index + 1, color: sectionColor) { openBrowser(slot: index) }
@@ -324,8 +337,13 @@ struct RackUnitGrip: ViewModifier {
     let box: TrackReorderBox
     let plan: () -> TrackReorderPlan?
     let onDrop: (Int) -> Void
+    /// Shift-drag let go outside the rack, over another track: true when it was copied there.
+    var onTrackDrop: ((CGPoint) -> Bool)? = nil
+    /// The copy key (Shift): while it is down the other units stay put (a copy, not a move).
+    let copyKey: CopyKeyLive
     @State private var active: TrackReorderPlan? = nil
     @State private var held = false
+    @State private var finger: CGPoint? = nil
     @GestureState private var pressing = false
 
     func body(content: Content) -> some View {
@@ -341,15 +359,18 @@ struct RackUnitGrip: ViewModifier {
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
                     guard let drag = dragValue else { return }
+                    finger = drag.location
                     if active == nil {
                         guard let p = plan() else { return }
                         active = p
                         DAWMenuHold.suppressed = true
                         box.begin(p, axis: .horizontal)
                     }
+                    box.copying = copyKey.held
                     box.move(travel: Double(drag.translation.width), finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
+            .onReceive(copyKey.$held) { on in if active != nil { box.copying = on } }
             .onChange(of: pressing) { on in if !on, active != nil || held { finish(commit: false) } }
             .onDisappear { if held { held = false; TrackReorderHold.end() } }
     }
@@ -359,6 +380,10 @@ struct RackUnitGrip: ViewModifier {
         guard let p = active else { return }
         active = nil
         DAWMenuHold.suppressed = false
+        let at = finger
+        finger = nil
+        // Shift still down and let go over another track: copied there, the rack left as it was.
+        if commit, let at, let onTrackDrop, onTrackDrop(at) { box.cancel(); return }
         // The box knows how far the rack auto-scrolled; its `before` names the unit it lands in front of.
         guard let r = box.end() else { return }
         guard commit, r.moved else { return }

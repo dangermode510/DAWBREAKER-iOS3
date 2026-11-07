@@ -49,6 +49,8 @@ struct MixerView: View {
                                 HStack(alignment: .bottom, spacing: 3) {
                                     ForEach(session.project.tracks) { track in
                                         ConsoleStripView(channelID: track.id)
+                                            // A Shift-dragged plug-in or channel strip let go here lands on it.
+                                            .trackDropTarget(track.id, in: session.trackTargets)
                                             // Hold a track's strip, then drag sideways: it moves (Logic).
                                             .trackReorderRow(track.id, axis: .horizontal, box: session.trackReorder)
                                     }
@@ -56,6 +58,7 @@ struct MixerView: View {
                                     Rectangle().fill(Hardware.edge).frame(width: 3)
                                     ForEach(session.project.buses) { bus in
                                         ConsoleStripView(channelID: bus.id)
+                                            .trackDropTarget(bus.id, in: session.trackTargets)
                                     }
                                     AddTrackStrip()
                                 }

@@ -131,6 +131,12 @@ final class Session: ObservableObject {
     /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
     /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
     let trackReorder = TrackReorderBox()
+    /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥, or
+    /// the on-screen Shift key) in its own box, so only the views that draw a copy watch it.
+    let copyKey = CopyKeyLive()
+    /// Where each track sits on screen (track headers, mixer strips, Quick Track rows), for a
+    /// plug-in or a channel strip Shift-dragged onto another track.
+    let trackTargets = TrackDropTargets()
 
     @Published var selectedRegionID: UUID? = nil {
         didSet {
@@ -286,7 +292,7 @@ final class Session: ObservableObject {
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; KnobTurn.fineKeyDown = false
+            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; self?.copyKey.reset(); self?.syncCopyKey(); KnobTurn.fineKeyDown = false
         }
         // Sounds coming down from iCloud for a drop / import say so in the control bar (Model/FileLoading.swift).
         fileLoadingWatch = NotificationCenter.default.addObserver(forName: FileLoading.message, object: nil, queue: .main) { [weak self] note in
@@ -530,9 +536,10 @@ final class Session: ObservableObject {
 
     /// ⌘ / ⌥ held on a hardware keyboard (KeyHost tracks them on every screen).
     @Published var cmdHeld = false { didSet { if cmdHeld != oldValue { ToolCursor.refresh() } } }   // set only by Session (Model/Session*.swift)
-    @Published var optionHeld = false   // set only by Session.setOptionHeld
-    /// Shift held (not published: read by the trackpad zoom, Shift-pinch = track height).
-    var shiftHeld = false
+    @Published var optionHeld = false { didSet { if optionHeld != oldValue { syncCopyKey() } } }   // set only by Session.setOptionHeld
+    /// Shift held on a hardware keyboard (not published: read by the trackpad zoom, Shift-pinch =
+    /// track height). Shift is also the copy key (Model/CopyDrag.swift): `copyKey` follows it.
+    var shiftHeld = false { didSet { if shiftHeld != oldValue { syncCopyKey() } } }
     /// A finger pinch is zooming the Tracks area; the trackpad pinch path stands aside.
     var touchPinchActive = false
     /// The pointer's x in the Tracks lanes (trackpad zoom anchors there); nil when it is elsewhere.

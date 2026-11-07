@@ -174,6 +174,12 @@ struct NoteGrid: View {
                                   color: Hardware.textPrimary))
             .contentShape(Rectangle())
             .gesture(mainGesture)
+            // Shift going down or up while notes are dragged: copies appear (originals back in
+            // place) or go away (the notes themselves move) at once; the release decides.
+            .onReceive(session.copyKey.$held) { _ in
+                guard case let .move(_, originals) = drag, !lastMoved.isEmpty else { return }
+                placeMove(originals: originals, moved: lastMoved, commit: false)
+            }
             // Right-click / Control-click on a note that isn't selected selects it first, so the
             // menu works on that note (Logic).
             .onDAWContextMenuOpen { p in
@@ -220,7 +226,10 @@ struct NoteGrid: View {
 
     @State private var lastTapTime: TimeInterval = 0
     @State private var lastMarqueeTap: TimeInterval = 0
-    @State private var pendingCopy = false
+    /// A note drag: each grabbed note's copy id (used while Shift is down) and where the notes
+    /// were last dragged to (Model/CopyDrag.swift, `NoteCopyDrag`).
+    @State private var copyIDs: [UUID: UUID] = [:]
+    @State private var lastMoved: [UUID: MidiNote] = [:]
     @State private var lastTapNote: UUID? = nil
     /// The note the finger came down on (a tap acts on it, not on the whole selection).
     @State private var pressedNote: UUID? = nil
@@ -254,7 +263,20 @@ struct NoteGrid: View {
         drag = .done
         lassoRect = nil
         stampAt = nil
-        pendingCopy = false
+        copyIDs = [:]; lastMoved = [:]
+    }
+
+    /// The dragged notes where they go now: a move (the notes themselves) or, with Shift (or ⌥)
+    /// down, a copy (the originals back in place, copies at the new pitch / time, the copies
+    /// selected). `commit` makes it one undo step.
+    private func placeMove(originals: [UUID: MidiNote], moved: [UUID: MidiNote], commit: Bool) {
+        let copy = session.copyHeld
+        let ids = copyIDs
+        session.updateNotes(regionID: region.id, trackID: track.id, commit: commit, label: copy ? "Copy notes" : "Move notes") { notes in
+            notes = NoteCopyDrag.notes(notes, originals: originals, moved: moved, copyIDs: ids, copy: copy)
+        }
+        let picked = copy ? Set(originals.keys.compactMap { ids[$0] }) : Set(originals.keys)
+        if session.selectedNoteIDs != picked { session.selectedNoteIDs = picked }
     }
 
     private var mainGesture: some Gesture {
@@ -267,7 +289,7 @@ struct NoteGrid: View {
                     guard g.startLocation.y >= rulerHeight else { return }
                     let tool = session.activeTool(.pianoRoll)
                     selectionAtStart = session.selectedNoteIDs
-                    shiftAtStart = session.shiftHeld
+                    shiftAtStart = session.shiftDown
                     pressedNote = nil
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()
@@ -309,7 +331,9 @@ struct NoteGrid: View {
                             pressedNote = n.id
                             var originals: [UUID: MidiNote] = [:]
                             for m in region.notes where ids.contains(m.id) { originals[m.id] = m }
-                            pendingCopy = session.optionHeld      // ⌥-drag: copies, made once the drag moves
+                            // Shift-drag (or ⌥-drag) copies: decided by the key when the drag ends.
+                            copyIDs = Dictionary(uniqueKeysWithValues: originals.keys.map { ($0, UUID()) })
+                            lastMoved = [:]
                             heardPitches = Array(originals.values.map(\.pitch))
                             drag = .move(ids: Array(ids), originals: originals)
                         }
@@ -328,18 +352,9 @@ struct NoteGrid: View {
                     } else {
                         drag = .lasso(origin: g.startLocation)
                     }
-                case let .move(ids, originals):
-                    if pendingCopy && (abs(g.translation.width) > 4 || abs(g.translation.height) > 4) {
-                        // ⌥-drag: leave the originals where they are and move copies of them.
-                        pendingCopy = false
-                        var copies: [UUID: MidiNote] = [:]
-                        for (_, m) in originals { var c = m; c.id = UUID(); copies[c.id] = c }
-                        let added = Array(copies.values)
-                        session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(contentsOf: added) }
-                        session.selectedNoteIDs = Set(copies.keys)
-                        drag = .move(ids: Array(copies.keys), originals: copies)
-                        return
-                    }
+                case let .move(_, originals):
+                    // Nothing changes until the drag really moves (a tap stays a tap).
+                    guard abs(g.translation.width) > 4 || abs(g.translation.height) > 4 || !lastMoved.isEmpty else { break }
                     let dBeats = snap(Double(g.translation.width) / ppb + (ppb > 0 ? 0 : 0))
                     let dPitch = -Int((Double(g.translation.height) / rowH).rounded())
                     // Scale Lock: moved notes land on the scale's notes (they skip the rows
@@ -347,15 +362,15 @@ struct NoteGrid: View {
                     let mask = session.scaleLockMask(for: track.id)
                     let moved = Array(originals.values)
                     let pitches = MusicScale.movedPitches(moved.map(\.pitch), by: dPitch, mask: mask)
-                    var target: [UUID: Int] = [:]
-                    for (n, p) in zip(moved, pitches) { target[n.id] = p }
-                    session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
-                        for i in notes.indices where ids.contains(notes[i].id) {
-                            guard let o = originals[notes[i].id] else { continue }
-                            notes[i].startBeats = max(0, snap(o.startBeats + dBeats))
-                            notes[i].pitch = target[o.id] ?? max(0, min(127, o.pitch + dPitch))
-                        }
+                    var placed: [UUID: MidiNote] = [:]
+                    for (o, p) in zip(moved, pitches) {
+                        var m = o
+                        m.startBeats = max(0, snap(o.startBeats + dBeats))
+                        m.pitch = p
+                        placed[o.id] = m
                     }
+                    lastMoved = placed
+                    placeMove(originals: originals, moved: placed, commit: false)
                     // Up / down onto a new pitch: the moved notes play again there (the last
                     // pitch stops first), so you hear the note or chord where it now sits.
                     if pitches != heardPitches {
@@ -423,7 +438,7 @@ struct NoteGrid: View {
                     // The touch became a two-finger scroll / zoom: no tap, no locate, no edit.
                     if !takenBack { takeBack() }
                     takenBack = false
-                    drag = .none; lassoRect = nil; stampAt = nil; pendingCopy = false
+                    drag = .none; lassoRect = nil; stampAt = nil; copyIDs = [:]; lastMoved = [:]
                     return
                 }
                 if case .stamp = drag {
@@ -459,9 +474,11 @@ struct NoteGrid: View {
                 case .marquee:
                     if !moved { session.rollMarquee = nil }
                     session.endGesture(label: "Select")
-                case .move(let ids, _):
-                    if moved {
-                        session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in }
+                case .move(let ids, let originals):
+                    if moved || !lastMoved.isEmpty {
+                        // Release order: Shift still down = copies; let go of first = a move.
+                        if lastMoved.isEmpty { session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { _ in } }
+                        else { placeMove(originals: originals, moved: lastMoved, commit: true) }
                     } else if shiftAtStart, let id = pressedNote ?? ids.first {
                         // Shift-tap: that note in or out of the selection, the rest kept.
                         if selectionAtStart.contains(id) { session.selectedNoteIDs = selectionAtStart.subtracting([id]) }
@@ -508,7 +525,7 @@ struct NoteGrid: View {
                 }
                 drag = .none
                 lassoRect = nil
-                pendingCopy = false
+                copyIDs = [:]; lastMoved = [:]
             }
     }
 }

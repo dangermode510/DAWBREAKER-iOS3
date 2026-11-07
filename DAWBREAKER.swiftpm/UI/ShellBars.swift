@@ -60,6 +60,16 @@ struct TopBar: View {
             HStack(spacing: 3) {
                 historyKey("arrow.uturn.backward", enabled: history.canUndo, label: "Undo", detail: history.undoLabel) { session.undo() }
                 historyKey("arrow.uturn.forward", enabled: history.canRedo, label: "Redo", detail: history.redoLabel) { session.redo() }
+                // Shift (UI/CopyKey.swift): hold while dragging to copy; double-tap to latch.
+                CopyKey(live: session.copyKey) { lit, latched in
+                    ZStack {
+                        TransportCap(lit: lit, tint: Analog.vocalAmber)
+                        ShiftGlyph(lit: lit, latched: latched, size: 18)
+                            .foregroundStyle(Hardware.textPrimary)
+                            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+                    }
+                    .frame(width: TransportCap.width, height: 44)
+                }
             }
             .padding(5).background(GraphitePanel())
 

@@ -20,7 +20,11 @@ import UIKit.UIGestureRecognizerSubclass
 //   ⌥ + two-finger scroll      zooms (time; with Shift, time and height together).
 //   Pinch                      zooms time only. Shift + pinch zooms time and height together
 //                              (track height, piano roll rows, waveform height).
-//   ⌥-drag                     copies (regions, notes, automation points, plug-ins in the rack).
+//   Shift-drag                 copies (regions by the middle, notes, automation points, plug-ins
+//                              and channel strips onto other tracks): Shift still down when the
+//                              drag ends = a copy, let go of first = a move. ⌥-drag copies too.
+//                              The control bar's Shift key does the same by touch
+//                              (Model/CopyDrag.swift).
 //   Shift-click                adds to or takes out of the selection.
 //
 // The pure rules are here so the self-test checks them; each window's recognizers call them.

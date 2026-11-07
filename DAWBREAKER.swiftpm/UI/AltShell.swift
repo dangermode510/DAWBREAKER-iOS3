@@ -323,6 +323,10 @@ struct AltTopBar: View {
                     .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
                 AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
                     .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
+                // Shift (UI/CopyKey.swift): hold while dragging to copy; double-tap to latch.
+                CopyKey(live: session.copyKey) { lit, latched in
+                    AltKeyFace(lit: lit, width: 40, height: 40) { ShiftGlyph(lit: lit, latched: latched) }
+                }
                 metronome
                 AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
                     .accessibilityValue(session.editorTypingOn ? "On" : "Off")

@@ -36,6 +36,8 @@ struct AltMixerView: View {
                                 ForEach(channels) { t in
                                     AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
                                         .frame(height: max(AltStrip.minimumHeight(console: consoleOpen), viewport.size.height - 12))
+                                        // A Shift-dragged plug-in or channel strip let go here lands on it.
+                                        .trackDropTarget(t.id, in: session.trackTargets)
                                         // Hold a track's name plate, then drag sideways: it moves (Logic).
                                         .trackReorderRow(t.id, axis: .horizontal, box: session.trackReorder)
                                 }

@@ -30,6 +30,9 @@ struct RegionView: View {
     @State private var cutPreviewBeat: Double? = nil
     /// Dragging one region of a multi-selection: every selected region as it was at the start.
     @State private var group: [UUID: (track: UUID, region: Region)]? = nil
+    /// The last step of a middle drag, so the drawing can follow the copy key (Shift) going
+    /// down or up while the finger keeps still.
+    @State private var lastDrag: DragGesture.Value? = nil
 
     /// Another selected region is being dragged: how far this one is drawn from where it sits.
     private var follow: CGSize {
@@ -37,7 +40,7 @@ struct RegionView: View {
         return CGSize(width: g.dx, height: g.dy)
     }
 
-    /// ⌥-drag: where this region's copy is drawn (the original stays where it is), or nil.
+    /// Shift-drag (or ⌥-drag): where this region's copy is drawn (the original stays where it is), or nil.
     private var copyGhost: CGSize? {
         if dragMode == .copy { return CGSize(width: dragDX, height: dragDY) }
         guard let g = session.regionGroupDrag, g.copy, g.ids.contains(region.id) else { return nil }
@@ -123,7 +126,7 @@ struct RegionView: View {
             .onDAWContextMenuOpen { _ in
                 if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }
             }
-            // ⌥-drag copy: an outline of the copy where it will land, the original stays put
+            // Shift-drag copy: an outline of the copy where it will land, the original stays put
             // (a drag preview, takes no touches).
             .overlay(alignment: .topLeading) {
                 if let ghost = copyGhost {
@@ -141,10 +144,17 @@ struct RegionView: View {
             .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
+            // Shift going down or up mid-drag: the drawing turns into a copy outline or back
+            // into a move at once (the drop decides at release, Model/CopyDrag.swift).
+            .onReceive(session.copyKey.$held) { _ in
+                guard dragMode == .move || dragMode == .copy, let g = lastDrag else { return }
+                followCopyKey()
+                stepMoveOrCopy(g)
+            }
             .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(TrackLaneView.space)).onEnded { e in
                 session.selectTrackForRegion(track.id)
                 // Shift-click adds the region to the selection or takes it out.
-                if session.shiftHeld, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
+                if session.shiftDown, session.trackTool == .pointer, session.activeTool(.tracks) == .pointer {
                     session.toggleRegionInSelection(region.id)
                 } else {
                     session.selectRegionStack(region.id, trackID: track.id)
@@ -251,6 +261,39 @@ struct RegionView: View {
         dragDX = 0
         takenBack = true
         takenBackStart = start
+        lastDrag = nil
+    }
+
+    /// A middle drag follows the copy key: Shift (or ⌥) down makes it a copy (the region goes
+    /// back where it was and an outline shows where the copy lands), up makes it a move again.
+    private func followCopyKey() {
+        guard dragMode == .move || dragMode == .copy else { return }
+        let want: Mode = session.copyHeld ? .copy : .move
+        guard want != dragMode else { return }
+        if dragMode == .move { session.cancelLiveEdit() }   // the live move is taken back
+        if group != nil { session.regionGroupDrag = nil }
+        dragDX = 0
+        dragDY = 0
+        dragMode = want
+    }
+
+    /// One step of a middle drag: the copy's outline goes where it will land (on the snap), or
+    /// the region (and the selection with it) moves there.
+    private func stepMoveOrCopy(_ g: DragGesture.Value) {
+        let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
+        if dragMode == .copy {
+            dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
+            dragDY = g.translation.height
+            if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
+        } else if dragMode == .move {
+            if let group {
+                session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: 0, commit: false)
+                session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: g.translation.height)
+            } else {
+                session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
+            }
+            dragDY = g.translation.height     // follows the finger up/down to another track
+        }
     }
 
     /// Every region gesture reads the lane's own coordinate space (`TrackLaneView.space`, x from
@@ -276,13 +319,10 @@ struct RegionView: View {
                 let beatAtFinger = map.beat(at: g.location.x)
                 if dragMode == .none {
                     session.selectTrackForRegion(track.id)
-                    if session.shiftHeld && !isSelected && session.activeTool(.tracks) == .pointer {
-                        // Shift-drag on a region that isn't picked: it joins the selection and
-                        // they all move (or, with ⌥, copy) together.
-                        session.toggleRegionInSelection(region.id)
-                    } else {
-                        session.selectRegionStack(region.id, trackID: track.id)
-                    }
+                    // A drag picks the region (or keeps the selection it is in): a Shift-drag on a
+                    // region that isn't picked copies that region, not the old selection with it.
+                    // A Shift-click (no drag) still adds it to the selection or takes it out.
+                    session.selectRegionStack(region.id, trackID: track.id)
                     dragStartBeat = region.startBeats
                     // Where on the clip the drag began (points from its left edge).
                     let start = CGPoint(x: g.startLocation.x - x, y: g.startLocation.y)
@@ -309,7 +349,9 @@ struct RegionView: View {
                             switch RegionEdge.hit(x: Double(start.x), width: Double(w)) {
                             case .start: dragMode = stretch ? .stretchLeft : .trimLeft
                             case .end: dragMode = stretch ? .stretchRight : .trimRight
-                            case .middle: dragMode = session.optionHeld ? .copy : .move   // ⌥-drag copies
+                            // The middle moves; with Shift (or ⌥) down it copies. Let go of
+                            // Shift before the drag ends and it is a move again.
+                            case .middle: dragMode = session.copyHeld ? .copy : .move
                             }
                             if stretch { stretchOriginal = region }
                         }
@@ -322,13 +364,10 @@ struct RegionView: View {
                         group = session.regionOrigins(ids)
                     }
                 }
+                if dragMode == .move || dragMode == .copy { followCopyKey(); lastDrag = g }
                 switch dragMode {
-                case .copy:
-                    // The copy is drawn where it will land: on the snap, like a move.
-                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    dragDX = CGFloat((session.snapBeat(target) - region.startBeats) * pointsPerBeat)
-                    dragDY = g.translation.height
-                    if let group { session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: dragDX, dy: dragDY, copy: true) }
+                case .copy, .move:
+                    stepMoveOrCopy(g)
                 case .marquee:
                     let a = map.beat(at: g.startLocation.x)
                     session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id, rows: g.translation.height,
@@ -337,15 +376,6 @@ struct RegionView: View {
                     session.setFade(region.id, trackID: track.id, fadeIn: session.snapBeat(beatAtFinger) - region.startBeats, commit: false)
                 case .fadeOut:
                     session.setFade(region.id, trackID: track.id, fadeOut: region.endBeats - session.snapBeat(beatAtFinger), commit: false)
-                case .move:
-                    let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))
-                    if let group {
-                        session.moveRegionGroup(group, anchor: region.id, toBeat: target, rows: 0, commit: false)
-                        session.regionGroupDrag = RegionGroupDrag(ids: Set(group.keys), dx: 0, dy: g.translation.height)
-                    } else {
-                        session.moveRegion(region.id, trackID: track.id, toBeat: target, commit: false)
-                    }
-                    dragDY = g.translation.height     // follows the finger up/down to another track
                 case .trimLeft:
                     session.trimRegion(region.id, trackID: track.id, leftEdgeTo: beatAtFinger, commit: false)
                 case .trimRight:
@@ -369,6 +399,9 @@ struct RegionView: View {
                     return
                 }
                 let beatAtFinger = map.beat(at: g.location.x)
+                // Release order: Shift still down now = a copy; let go of first = a move.
+                if dragMode == .move || dragMode == .copy { followCopyKey() }
+                lastDrag = nil
                 switch dragMode {
                 case .move:
                     let target = (dragStartBeat ?? region.startBeats) + Double(g.translation.width / CGFloat(pointsPerBeat))

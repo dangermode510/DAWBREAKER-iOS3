@@ -79,10 +79,20 @@ final class TrackReorderBox: ObservableObject {
     private var link: CADisplayLink? = nil
     private var lastTick: CFTimeInterval = 0
     private var delta: Double { travel + scrolled }
+    /// Shift (the copy key) is down: the drag will copy, not move (Model/CopyDrag.swift), so
+    /// only the dragged row follows the finger and the others stay where they are.
+    var copying = false {
+        didSet { if copying != oldValue, let plan { motion.set(shown(plan.offsets(delta)), moving: motion.moving, axis: motion.axis) } }
+    }
+
+    private func shown(_ offsets: [UUID: Double]) -> [UUID: Double] {
+        copying ? offsets.filter { motion.moving.contains($0.key) } : offsets
+    }
 
     func begin(_ plan: TrackReorderPlan, axis: ReorderAxis, scale: CGFloat = 1) {
         self.plan = plan
         travel = 0; scrolled = 0; self.scale = scale
+        copying = false
         motion.set(plan.offsets(0), moving: Set(plan.units[plan.movingIndex].ids), axis: axis)
         active = true
         let l = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick(_:)))
@@ -96,7 +106,7 @@ final class TrackReorderBox: ObservableObject {
         guard let plan else { return }
         self.travel = travel
         self.finger = finger
-        motion.set(plan.offsets(delta), moving: motion.moving, axis: motion.axis)
+        motion.set(shown(plan.offsets(delta)), moving: motion.moving, axis: motion.axis)
     }
 
     fileprivate func tick(_ l: CADisplayLink) {
@@ -111,7 +121,7 @@ final class TrackReorderBox: ObservableObject {
         let went = host.scrollBy(v * dt / Double(max(scale, 0.0001)))
         guard went != 0 else { return }
         scrolled += went
-        motion.set(plan.offsets(delta), moving: motion.moving, axis: motion.axis)
+        motion.set(shown(plan.offsets(delta)), moving: motion.moving, axis: motion.axis)
     }
 
     /// Ends the drag; returns where it lands (nil: no drag).
@@ -124,7 +134,7 @@ final class TrackReorderBox: ObservableObject {
 
     func cancel() {
         link?.invalidate(); link = nil
-        plan = nil; travel = 0; scrolled = 0
+        plan = nil; travel = 0; scrolled = 0; copying = false
         motion.set([:], moving: [], axis: motion.axis)
         if active { active = false }
     }
@@ -181,6 +191,8 @@ private struct TrackReorderHandle: ViewModifier {
     @State private var started = false
     /// The hold has landed; the scroll around a mixer strip keeps still from here (TrackReorderHold).
     @State private var held = false
+    /// Where the finger is (window points), for a Shift-drag let go over another track.
+    @State private var finger: CGPoint? = nil
     @GestureState private var pressing = false
 
     func body(content: Content) -> some View {
@@ -196,6 +208,7 @@ private struct TrackReorderHandle: ViewModifier {
                         if axis == .horizontal { TrackReorderHold.begin() }
                     }
                     guard let drag = dragValue else { return }
+                    finger = drag.location
                     let t = axis == .vertical ? drag.translation.height : drag.translation.width
                     if !started {
                         guard let plan = TrackReorderPlan(rows: rows(), moving: trackID) else { return }
@@ -204,9 +217,12 @@ private struct TrackReorderHandle: ViewModifier {
                         session.trackReorder.begin(plan, axis: axis, scale: scale)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
+                    session.trackReorder.copying = session.copyHeld
                     session.trackReorder.move(travel: Double(t / max(scale, 0.0001)), finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
+            // Shift down / up mid-drag: the other rows stay put / make room again.
+            .onReceive(session.copyKey.$held) { on in if started { session.trackReorder.copying = on } }
             // A touch taken away (a sheet, a second finger's scroll) never sends its end.
             .onChange(of: pressing) { on in if !on, started || held { finish(commit: false) } }
             // A strip the lazy mixer lets go of mid-hold must not leave the scroll switched off.
@@ -217,6 +233,20 @@ private struct TrackReorderHandle: ViewModifier {
         if held {
             held = false
             if axis == .horizontal { TrackReorderHold.end() }
+        }
+        let at = finger
+        finger = nil
+        // Shift still down when it is let go: the channel strip setting is copied onto the
+        // track under the finger and the order stays as it was (Model/CopyDrag.swift).
+        if commit, let at, session.copyHeld {
+            if started { started = false; DAWMenuHold.suppressed = false; session.trackReorder.cancel() }
+            if let to = session.trackTargets.track(at: at, excluding: trackID) {
+                session.copyChannelStrip(from: trackID, to: to)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } else {
+                session.flash("LET GO ON ANOTHER TRACK TO COPY ITS CHANNEL STRIP")
+            }
+            return
         }
         guard started else { return }
         started = false

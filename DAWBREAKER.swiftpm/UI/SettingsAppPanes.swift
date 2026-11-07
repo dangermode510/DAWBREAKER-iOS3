@@ -665,7 +665,7 @@ struct AppAppearancePane: View {
 struct AppShortcutsPane: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var body: some View {
-        SettingsSection(header: "Keyboard Shortcuts", footer: "With a hardware keyboard attached. Hold or tap ⌥ for the tool pie and pick a tool; hold ⌘ to use it, let go to return to the Pointer. ⌥-drag still copies and ⌥-scroll still zooms.") {
+        SettingsSection(header: "Keyboard Shortcuts", footer: "With a hardware keyboard attached. Hold or tap ⌥ for the tool pie and pick a tool; hold ⌘ to use it, let go to return to the Pointer. Shift-drag copies (regions, notes, automation points, plug-ins and channel strips onto other tracks; keep Shift down until the drag ends), as ⌥-drag does; Shift-click another automation parameter copies the curve onto it. The Shift key in the control bar does the same by touch: hold it, or double-tap to latch it. ⌥-scroll still zooms.") {
             ShortcutListView().padding(14).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

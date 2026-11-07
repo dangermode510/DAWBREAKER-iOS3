@@ -108,7 +108,7 @@ extension Session {
         flash("DELETED PATCH \(patch.name.uppercased())")
     }
 
-    private func applyChannelStrip(_ setting: ChannelStripSetting, to channelID: UUID, label: String) {
+    func applyChannelStrip(_ setting: ChannelStripSetting, to channelID: UUID, label: String) {
         guard project.track(channelID) != nil else { return }
         edit(label) { p in p.update(channelID) { setting.apply(to: &$0) } }
     }

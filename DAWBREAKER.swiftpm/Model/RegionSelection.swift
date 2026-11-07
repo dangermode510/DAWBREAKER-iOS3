@@ -8,7 +8,7 @@ import CoreGraphics
 //                 empty lane space draws a box; every region it touches is selected, live, as
 //                 the box grows. Shift-drag adds to the regions already selected.
 //   Group edits   drag one region of the selection and they all move together (across tracks
-//                 too, when every one lands on a track of its kind); ⌥-drag copies them all;
+//                 too, when every one lands on a track of its kind); Shift-drag copies them all;
 //                 trim one edge and every selected region's same edge moves by as much.
 //                 Cut / Copy / Paste / Delete from the region menu (and the Delete key) act on
 //                 the whole selection. Each of these is one undo step.
@@ -33,7 +33,7 @@ struct RegionGroupDrag: Equatable {
     var ids: Set<UUID>
     var dx: CGFloat
     var dy: CGFloat
-    /// ⌥-drag: the originals stay put and a copy of each is drawn at the offset.
+    /// Shift-drag (or ⌥-drag): the originals stay put and a copy of each is drawn at the offset.
     var copy: Bool = false
 }
 
@@ -199,7 +199,7 @@ extension Session {
         growSong(to: origins.values.map { $0.region.endBeats + delta }.max() ?? 0)
     }
 
-    /// ⌥-drag of a selected region: a copy of every selected region, the same distance away.
+    /// Shift-drag of a selected region: a copy of every selected region, the same distance away.
     func copyRegionGroup(_ origins: [UUID: (track: UUID, region: Region)], anchor: UUID, toBeat: Double, rows: Int) {
         let delta = groupDelta(origins, anchor: anchor, toBeat: toBeat)
         let targets = rows == 0 ? nil : groupTargets(origins, rows: rows)

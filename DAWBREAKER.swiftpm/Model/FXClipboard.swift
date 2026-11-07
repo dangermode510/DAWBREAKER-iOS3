@@ -71,7 +71,7 @@ extension Session {
         flash("COPIED SEND → \(project.buses.indices.contains(bus) ? project.buses[bus].name : "BUS \(bus + 1)")")
     }
 
-    // MARK: ⌥-drag in the rack (Logic: Option-drag copies a plug-in)
+    // MARK: Shift-drag in the rack (⌥-drag too): a copy of a plug-in on another slot
 
     /// A copy of slot `from` (with its running state, a fresh instance) onto slot `to` of the
     /// same rack, replacing what is there. Never across zones (Efx Rack / Quick Track Audio FX).
