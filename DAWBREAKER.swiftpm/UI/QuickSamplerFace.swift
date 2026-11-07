@@ -16,21 +16,36 @@ import UniformTypeIdentifiers
 // Every knob is a virtual knob (VirtualKnob + KnobTurn). Drag a marker to move it (Snap keeps
 // it on a zero crossing); in Slice mode double-tap the waveform to add a slice and
 // touch-and-hold a slice marker to remove it. Drop a sound from the Library on the waveform
-// to replace the sample. Nothing here sits over anything else: the playhead line and the
+// to replace the sample. Nothing here sits over anything else: the playheads and the
 // marker labels are drawn inside the waveform and take no touches.
+//
+// The waveform is drawn the way audio clips are (UI/WaveformPainter.swift, from the sample's
+// peak cache): one min / max / RMS column per device pixel, the samples joined by a line once
+// zoomed past one sample per pixel, a dot on every sample further in; a stereo sample whose
+// sides differ shows a left and a right lane. Pinch the waveform to zoom (what is under the
+// fingers stays put), drag empty waveform to move through it, or use the zoom bar under it
+// (the whole sample with the shown part framed: drag or tap to move, − / + / Fit). Every
+// sounding voice has its own playhead, newest brightest, fading with its release.
 
 struct QuickSamplerFace: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
     @State private var lowerTab = 0
     @State private var showImporter = false
+    /// The part of the sample the waveform shows (zoom), shared with the zoom bar.
+    @State private var window = QSWaveWindow()
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(spacing: 10) {
                 QSHeader(sampler: sampler, showImporter: $showImporter)
-                QSWaveform(sampler: sampler)
-                    .frame(height: 190)
+                VStack(spacing: 4) {
+                    QSWaveform(sampler: sampler, window: $window)
+                        .frame(height: 190)
+                    QSZoomBar(sampler: sampler, window: $window)
+                        .frame(height: 28)
+                }
+                .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow() }
                 QSRegionRow(sampler: sampler)
                 HStack(alignment: .top, spacing: 10) {
                     QSModulationPanel(sampler: sampler, tab: $lowerTab)
@@ -316,8 +331,19 @@ private struct QSHeader: View {
 private struct QSWaveform: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
+    @Binding var window: QSWaveWindow
     @State private var dragging: Handle? = nil
     @State private var dropTargeted = false
+    /// A drag on empty waveform moves through the sample: the window when it began.
+    @State private var panFrom: QSWaveWindow? = nil
+    /// The patch when a marker drag began (a pinch that starts mid-drag puts it back).
+    @State private var dragStartPatch: QSPatch? = nil
+    /// A pinch is zooming: the last scale it reported, and where it is anchored (0 … 1 across).
+    @State private var pinchLast: CGFloat? = nil
+    @State private var pinchAnchor: Double = 0.5
+    /// This touch has pinched: its fingers move nothing else until they all lift.
+    @State private var touchPinched = false
+    @State private var dragActive = false
 
     enum Handle: Equatable { case start, end, fadeIn, fadeOut, loopStart, loopEnd, slice(Int) }
 
@@ -327,9 +353,9 @@ private struct QSWaveform: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
-                    QSPeaks(sample: sample).allowsHitTesting(false)
-                    QSMarkersLayer(patch: sampler.patch, dragging: dragging).allowsHitTesting(false)
-                    QSPlayhead(sampler: sampler).allowsHitTesting(false)
+                    QSWave(sample: sample, window: window).allowsHitTesting(false)
+                    QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
+                    QSPlayhead(heads: sampler.playheads, window: window).allowsHitTesting(false)
                 } else {
                     VStack(spacing: 6) {
                         Image(systemName: "waveform").font(.system(size: 28, weight: .light)).foregroundStyle(Hardware.Face.textSecondary)
@@ -347,6 +373,7 @@ private struct QSWaveform: View {
                         .allowsHitTesting(false)
                 }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropTargeted ? Hardware.Face.accent : Color.clear, lineWidth: 2).allowsHitTesting(false))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2)
@@ -354,8 +381,15 @@ private struct QSWaveform: View {
                 .onEnded { _ in
                     if let h = dragging { report(h) }
                     dragging = nil
+                    dragStartPatch = nil
+                    panFrom = nil
+                    dragActive = false
+                    touchPinched = false
                     sampler.endGesture()
                 })
+            .modifier(QSPinch(onStart: { at in pinchStart(at, width: size.width) },
+                              onChange: { scale in pinch(scale) },
+                              onEnd: { pinchLast = nil; if !dragActive { touchPinched = false } }))
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in addSlice(at: e.location.x, width: size.width) })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).sequenced(before: DragGesture(minimumDistance: 0))
                 .onEnded { value in
@@ -370,7 +404,26 @@ private struct QSWaveform: View {
         }
     }
 
-    private func x(_ f: Double, _ w: CGFloat) -> CGFloat { CGFloat(f) * w }
+    private func x(_ f: Double, _ w: CGFloat) -> CGFloat { window.x(f, width: w) }
+    private func fraction(_ x: CGFloat, _ w: CGFloat) -> Double { min(max(window.fraction(x, width: w), 0), 1) }
+
+    private func pinchStart(_ at: CGPoint?, width: CGFloat) {
+        pinchAnchor = at.map { width > 0 ? Double($0.x / width) : 0.5 } ?? 0.5
+        pinchLast = 1
+        touchPinched = true
+        // Two fingers: whatever the first finger began is taken back.
+        if dragging != nil, let old = dragStartPatch { sampler.update { $0 = old } }
+        dragging = nil
+        dragStartPatch = nil
+        panFrom = nil
+    }
+
+    private func pinch(_ scale: CGFloat) {
+        let last = pinchLast ?? 1
+        pinchLast = scale
+        guard last > 0, scale > 0 else { return }
+        window.zoom(by: Double(scale / last), around: pinchAnchor, frames: sampler.sample?.frames ?? 0)
+    }
 
     /// The handle nearest the finger (within reach), picked when a drag starts.
     private func pick(_ p: CGPoint, size: CGSize) -> Handle? {
@@ -398,13 +451,25 @@ private struct QSWaveform: View {
     }
 
     private func drag(_ g: DragGesture.Value, size: CGSize) {
-        guard sampler.sample != nil, size.width > 0 else { return }
-        if dragging == nil {
+        dragActive = true
+        guard sampler.sample != nil, size.width > 0, !touchPinched else { return }
+        if dragging == nil && panFrom == nil {
             dragging = pick(g.startLocation, size: size)
-            if dragging != nil { sampler.beginGesture() }     // the whole drag is one undo step
+            if dragging != nil {
+                dragStartPatch = sampler.patch
+                sampler.beginGesture()     // the whole drag is one undo step
+            } else if window.isZoomed {
+                panFrom = window
+            }
+        }
+        if let from = panFrom {
+            var w = from
+            w.pan(byViewFraction: -Double(g.translation.width / size.width))
+            window = w
+            return
         }
         guard let h = dragging else { return }
-        let f = min(max(Double(g.location.x / size.width), 0), 1)
+        let f = fraction(g.location.x, size.width)
         sampler.update { p in
             let region = max(p.end - p.start, 0.0005)
             switch h {
@@ -440,7 +505,7 @@ private struct QSWaveform: View {
 
     private func addSlice(at px: CGFloat, width: CGFloat) {
         guard sampler.patch.mode == .slice, sampler.sample != nil, width > 0 else { return }
-        let f = sampler.snapped(min(max(Double(px / width), 0), 1))
+        let f = sampler.snapped(fraction(px, width))
         guard f > sampler.patch.start, f < sampler.patch.end, sampler.patch.slices.count < QSPatch.maxSlices else { return }
         sampler.update("Slices", { "\($0.sliceStarts.count)" }) { p in
             if !p.slices.contains(where: { abs($0 - f) < 0.001 }) { p.slices.append(f); p.slices.sort() }
@@ -457,28 +522,38 @@ private struct QSWaveform: View {
     }
 }
 
-/// The sample's peaks, mirrored round the centre line.
-private struct QSPeaks: View {
+/// The sample's waveform over the shown window, drawn like an audio clip's (one min / max /
+/// RMS column per device pixel from the peak cache, single samples and dots when zoomed in).
+private struct QSWave: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.displayScale) private var displayScale
     let sample: ClipBuffer
+    let window: QSWaveWindow
 
     var body: some View {
         Canvas { ctx, size in
-            let peaks = sample.peaks
-            guard !peaks.isEmpty, size.width > 0 else { return }
-            let mid = size.height / 2
-            let columns = Int(size.width)
-            var path = Path()
-            for c in 0..<columns {
-                let a = c * peaks.count / columns, b = max(a + 1, (c + 1) * peaks.count / columns)
-                var m: Float = 0
-                for i in a..<min(b, peaks.count) where peaks[i] > m { m = peaks[i] }
-                let h = CGFloat(min(m, 1)) * (mid - 6)
-                path.addRect(CGRect(x: CGFloat(c), y: mid - h, width: 1, height: max(h * 2, 0.5)))
+            guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
+            let lanes = QSWave.lanes(stereo: sample.wave.stereo, height: size.height)
+            let px = 1 / max(displayScale, 1)
+            for lane in lanes {
+                ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
             }
-            ctx.fill(path, with: .color(Hardware.Face.accent.opacity(0.85)))
-            ctx.fill(Path(CGRect(x: 0, y: mid, width: size.width, height: 0.5)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
+            WaveformPainter.draw(&ctx, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
+                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent)
         }
+    }
+
+    /// A stereo sample whose sides differ gets a left and a right lane (as audio clips do once
+    /// tall enough); a mono one, one lane. Room is kept at the top for the fade handles.
+    static func lanes(stereo: Bool, height: CGFloat) -> [WaveLane] {
+        let top: CGFloat = 16, bottom: CGFloat = 4
+        let h = max(height - top - bottom, 2)
+        if stereo && h >= RegionWaveformView.splitHeight {
+            let lane = h / 2
+            return [WaveLane(channel: 0, mid: top + lane / 2, half: lane / 2 - 1),
+                    WaveLane(channel: 1, mid: top + lane * 1.5, half: lane / 2 - 1)]
+        }
+        return [WaveLane(channel: -1, mid: top + h / 2, half: h / 2 - 1)]
     }
 }
 
@@ -487,18 +562,19 @@ private struct QSMarkersLayer: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let patch: QSPatch
     let dragging: QSWaveform.Handle?
+    let window: QSWaveWindow
 
     var body: some View {
         Canvas { ctx, size in
             let w = size.width, h = size.height
             let p = patch
-            let sx = CGFloat(p.start) * w, ex = CGFloat(p.end) * w
+            let sx = window.x(p.start, width: w), ex = window.x(p.end, width: w)
             let shade = GraphicsContext.Shading.color(Color.black.opacity(0.55))
-            ctx.fill(Path(CGRect(x: 0, y: 0, width: sx, height: h)), with: shade)
-            ctx.fill(Path(CGRect(x: ex, y: 0, width: w - ex, height: h)), with: shade)
+            if sx > 0 { ctx.fill(Path(CGRect(x: 0, y: 0, width: min(sx, w), height: h)), with: shade) }
+            if ex < w { ctx.fill(Path(CGRect(x: max(ex, 0), y: 0, width: w - max(ex, 0), height: h)), with: shade) }
             // Loop band along the bottom.
             if p.loop != .off && (p.mode == .classic || p.mode == .recorder) {
-                let lx = CGFloat(p.loopStart) * w, rx = CGFloat(p.loopEnd) * w
+                let lx = window.x(p.loopStart, width: w), rx = window.x(p.loopEnd, width: w)
                 ctx.fill(Path(CGRect(x: lx, y: h - 14, width: max(rx - lx, 1), height: 14)), with: .color(Hardware.amber.opacity(0.35)))
                 for x in [lx, rx] {
                     ctx.fill(Path(CGRect(x: x - 1, y: 0, width: 2, height: h)), with: .color(Hardware.amber.opacity(0.9)))
@@ -520,7 +596,7 @@ private struct QSMarkersLayer: View {
             if p.mode == .slice {
                 let starts = p.sliceStarts
                 for (i, s) in starts.enumerated() {
-                    let x = CGFloat(s) * w
+                    let x = window.x(s, width: w)
                     ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: h)), with: .color(Hardware.Face.textPrimary.opacity(0.85)))
                     ctx.draw(Text("\(i + 1)").font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.Face.textPrimary),
                              at: CGPoint(x: x + 8, y: 22))
@@ -537,20 +613,185 @@ private struct QSMarkersLayer: View {
     }
 }
 
-/// Where the newest voice is playing (the engine's own position, read each frame).
+/// One playhead per sounding voice, read from the engine each frame (only this layer redraws
+/// while notes play). Each line follows its voice's own speed (pitch, Follow Tempo, reverse),
+/// runs on smoothly between audio blocks, stops at the sample's end and fades with the release.
+/// The newest voice is the brightest and has a small flag at the top.
 private struct QSPlayhead: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    let sampler: QuickSamplerInstance
+    let heads: QSPlayheads
+    let window: QSWaveWindow
+
+    /// Heads older than this (no block rendered since) are not drawn.
+    static let stale = 0.25
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+        TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
             Canvas { ctx, size in
-                let f = sampler.playheadFraction
-                guard f >= 0 else { return }
-                let x = CGFloat(min(f, 1)) * size.width
-                ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(Hardware.amber))
+                let live = heads.read()
+                guard !live.isEmpty, size.width > 0 else { return }
+                let dt = QSPlayheads.now() - heads.stamp
+                guard dt < QSPlayhead.stale else { return }
+                let limit = heads.blockSeconds * 2
+                for (i, head) in live.enumerated().reversed() {
+                    let f = head.at(dt, limit: limit)
+                    let x = window.x(f, width: size.width)
+                    guard x >= -2, x <= size.width + 2 else { continue }
+                    let alpha = (i == 0 ? 1 : 0.6) * max(0.15, min(head.brightness, 1))
+                    let color = Hardware.amber.opacity(alpha)
+                    ctx.fill(Path(CGRect(x: x - 0.75, y: 0, width: 1.5, height: size.height)), with: .color(color))
+                    if i == 0 {
+                        var flag = Path()
+                        flag.move(to: CGPoint(x: x - 5, y: 0)); flag.addLine(to: CGPoint(x: x + 5, y: 0)); flag.addLine(to: CGPoint(x: x, y: 7))
+                        flag.closeSubpath()
+                        ctx.fill(flag, with: .color(color))
+                    }
+                }
             }
         }
+    }
+}
+
+/// The whole sample under the waveform, with the shown part framed: drag or tap to move the
+/// frame, − / + zoom around the middle (or a playhead when one is in view), Fit shows it all.
+private struct QSZoomBar: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @Environment(\.displayScale) private var displayScale
+    @ObservedObject var sampler: QuickSamplerInstance
+    @Binding var window: QSWaveWindow
+    @State private var grab: Double? = nil
+
+    var body: some View {
+        HStack(spacing: 4) {
+            zoomKey("minus.magnifyingglass", "Zoom Out") { zoom(0.5) }
+            zoomKey("plus.magnifyingglass", "Zoom In") { zoom(2) }
+            GeometryReader { geo in
+                let w = geo.size.width
+                Canvas { ctx, size in
+                    ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 4), with: .color(Hardware.Face.glass))
+                    if let sample = sampler.sample, sample.frames > 0 {
+                        let lane = WaveLane(channel: -1, mid: size.height / 2, half: size.height / 2 - 3)
+                        WaveformPainter.draw(&ctx, buffer: sample, segments: QSWaveWindow().segments(width: Double(size.width), frames: sample.frames),
+                                             lanes: [lane], scale: displayScale, color: Hardware.Face.textSecondary)
+                        let box = CGRect(x: CGFloat(window.lo) * size.width, y: 1,
+                                         width: max(CGFloat(window.span) * size.width, 3), height: size.height - 2)
+                        ctx.fill(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent.opacity(0.22)))
+                        ctx.stroke(Path(roundedRect: box, cornerRadius: 3), with: .color(Hardware.Face.accent), lineWidth: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        guard w > 0, sampler.sample != nil else { return }
+                        let f = Double(g.location.x / w)
+                        if grab == nil {
+                            let start = Double(g.startLocation.x / w)
+                            // On the frame: keep where it was grabbed. Off it: centre it there.
+                            grab = start >= window.lo && start <= window.hi ? start - window.lo : window.span / 2
+                        }
+                        window.move(lo: f - (grab ?? 0))
+                    }
+                    .onEnded { _ in grab = nil })
+            }
+            Text(window.isZoomed ? String(format: "×%.0f", 1 / window.span) : "×1")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Hardware.Face.textSecondary)
+                .frame(width: 52)
+            QSKey(title: "Fit", on: false) { window = QSWaveWindow() }
+        }
+    }
+
+    private func zoomKey(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Hardware.Face.textPrimary)
+                .frame(width: 32, height: 28)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Face.control))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+
+    /// Zoom keys anchor at the newest playhead when it is in view, else the middle.
+    private func zoom(_ scale: Double) {
+        let frames = sampler.sample?.frames ?? 0
+        var anchor = 0.5
+        if let head = sampler.playheads.read().first, QSPlayheads.now() - sampler.playheads.stamp < QSPlayhead.stale,
+           head.fraction >= window.lo, head.fraction <= window.hi {
+            anchor = (head.fraction - window.lo) / window.span
+        }
+        window.zoom(by: scale, around: anchor, frames: frames)
+    }
+}
+
+/// Pinch on the waveform. iPadOS 17 reports where the fingers are (the zoom stays anchored
+/// there); iPadOS 16 anchors at the middle.
+private struct QSPinch: ViewModifier {
+    let onStart: (CGPoint?) -> Void
+    let onChange: (CGFloat) -> Void
+    let onEnd: () -> Void
+    @State private var active = false
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            content.simultaneousGesture(MagnifyGesture()
+                .onChanged { v in
+                    if !active { active = true; onStart(v.startLocation) }
+                    onChange(v.magnification)
+                }
+                .onEnded { _ in active = false; onEnd() })
+        } else {
+            content.simultaneousGesture(MagnificationGesture()
+                .onChanged { v in
+                    if !active { active = true; onStart(nil) }
+                    onChange(v)
+                }
+                .onEnded { _ in active = false; onEnd() })
+        }
+    }
+}
+
+/// Which part of the sample the Quick Sampler's waveform shows, as fractions of the sample
+/// (0 … 1). Pure, checked by the self-test.
+struct QSWaveWindow: Equatable {
+    var lo = 0.0
+    var hi = 1.0
+
+    var span: Double { hi - lo }
+    var isZoomed: Bool { span < 0.999_999 }
+
+    /// Closest zoom: this many samples across the waveform (each one a dot, a few points apart).
+    static let fewestFrames = 24.0
+
+    @inline(__always) func x(_ f: Double, width: CGFloat) -> CGFloat { CGFloat((f - lo) / max(span, 1e-12)) * width }
+    @inline(__always) func fraction(_ x: CGFloat, width: CGFloat) -> Double { lo + Double(x / max(width, 1e-9)) * span }
+
+    /// Zoom by `scale` (> 1 in) keeping the point `around` (0 … 1 across the view) where it is.
+    mutating func zoom(by scale: Double, around: Double, frames: Int) {
+        guard scale.isFinite, scale > 0 else { return }
+        let minSpan = frames > 0 ? min(1, QSWaveWindow.fewestFrames / Double(frames)) : 1
+        let a = min(max(around, 0), 1)
+        let pivot = lo + a * span
+        let newSpan = min(max(span / scale, minSpan), 1)
+        move(lo: pivot - a * newSpan, span: newSpan)
+    }
+
+    /// Slide by part of the view (1 = a whole view to the right).
+    mutating func pan(byViewFraction d: Double) { move(lo: lo + d * span) }
+
+    /// Put the window's left edge at `lo` (kept inside the sample).
+    mutating func move(lo newLo: Double, span newSpan: Double? = nil) {
+        let s = min(max(newSpan ?? span, 1e-9), 1)
+        let l = min(max(newLo, 0), 1 - s)
+        lo = l; hi = l + s
+    }
+
+    /// The painter's segment for a view `width` points wide over a sample of `frames`.
+    func segments(width: Double, frames: Int) -> [WaveSegment] {
+        guard width > 0, frames > 0, span > 0 else { return [] }
+        let n = Double(frames)
+        return [WaveSegment(x0: 0, x1: width, frame0: lo * n, framesPerPoint: span * n / width)]
     }
 }
 

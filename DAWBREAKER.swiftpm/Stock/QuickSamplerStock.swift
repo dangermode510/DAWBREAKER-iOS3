@@ -527,6 +527,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
 
     /// Where the newest voice is in the sample (0 … 1), -1 when silent.
     var playheadFraction: Double { engine.playheadFraction }
+    /// One playhead per sounding voice (read each frame by the waveform's playhead layer).
+    var playheads: QSPlayheads { engine.heads }
 
     func isSounding(_ note: Int) -> Bool {
         note < 64 ? engine.activeLow & (1 << UInt64(note)) != 0 : (note < 128 && engine.activeHigh & (1 << UInt64(note - 64)) != 0)

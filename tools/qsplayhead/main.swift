@@ -1,0 +1,65 @@
+// Quick Sampler playheads + waveform zoom (see check.sh).
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String) { print(ok ? "ok   " : "FAIL ", what); if !ok { failures += 1 } }
+
+let n = 48_000
+let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+for i in 0..<n { let v = Float(0.5 * sin(2 * Double.pi * 220 * Double(i) / 48_000)); l[i] = v; r[i] = v }
+let sine = ClipBuffer(frames: n, left: l, right: r)
+
+let e = QuickSamplerEngine()
+e.prepare(sampleRate: 48_000, maximumFrames: 128, clock: HostClockBox())
+var hp = QSPatch(); hp.mode = .oneShot
+e.publish(QSParams(hp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+let bl = UnsafeMutablePointer<Float>.allocate(capacity: 128), br = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+func run(_ blocks: Int, _ notes: [UInt8] = []) {
+    for k in 0..<blocks {
+        var ev = k == 0 ? notes.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: 100) } : []
+        ev.append(AUv3Unit.MIDIEventBytes())
+        ev.withUnsafeBufferPointer { e.render(StereoBlock(left: bl, right: br, frames: 128), midi: $0.baseAddress!, midiCount: ev.count - 1) }
+    }
+}
+check(e.heads.read().isEmpty, "no playhead before a note")
+run(10, [24])
+let one = e.heads.read()
+check(one.count == 1 && abs(one[0].fraction - 1280.0 / 48_000) < 0.001, "root key: playhead where the voice is (\(one.first?.fraction ?? -1))")
+check(abs((one.first?.perSecond ?? 0) - 1) < 0.001, "root key: crosses a 1 s sample in 1 s (\(one.first?.perSecond ?? 0))")
+run(1, [36])
+let two = e.heads.read()
+check(two.count == 2 && abs(two[0].perSecond - 2) < 0.01 && two[0].fraction < two[1].fraction, "two voices, newest first, octave up 2× speed")
+check(abs(two[1].at(1, limit: 0.01) - (two[1].fraction + 0.01)) < 1e-6 && two[1].at(100, limit: 100) <= two[1].hi, "runs on for at most the limit, never past the end")
+var many: [UInt8] = []; for k in 0..<12 { many.append(UInt8(30 + k)) }
+run(1, many)
+check(e.heads.read().count == QSPlayheads.slots, "at most \(QSPlayheads.slots) playheads")
+run(400)
+check(e.heads.read().isEmpty, "playheads stop at the sample's end")
+var rp = hp; rp.reverse = true
+e.publish(QSParams(rp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+run(10, [24])
+let rev = e.heads.read()
+check(rev.count == 1 && rev[0].perSecond < 0 && rev[0].fraction > 0.9, "reverse: the playhead runs backwards from the end")
+e.allNotesOff()
+check(e.heads.read().isEmpty, "all notes off clears the playheads")
+
+let t0 = Date()
+for _ in 0..<100_000 { _ = e.heads.read() }
+let us = Date().timeIntervalSince(t0) / 100_000 * 1e6
+check(us < 20, String(format: "reading the heads costs %.2f µs a frame", us))
+
+var w = QSWaveWindow()
+w.zoom(by: 4, around: 0.25, frames: n)
+check(abs(w.span - 0.25) < 1e-9 && abs((w.lo + 0.25 * w.span) - 0.25) < 1e-9, "pinch keeps the point under the fingers")
+w.zoom(by: 1e9, around: 0.5, frames: n)
+check(abs(w.span * Double(n) - QSWaveWindow.fewestFrames) < 1e-6, "closest zoom shows single samples")
+let segs = w.segments(width: 400, frames: n)
+check(segs.count == 1 && WaveLayout.mode(framesPerPoint: segs[0].framesPerPoint, scale: 2) == .dots, "zoomed in: a dot on every sample")
+w.pan(byViewFraction: 1e9)
+check(abs(w.hi - 1) < 1e-9 && w.lo >= 0, "panning stops at the end")
+w.zoom(by: 1e-9, around: 0.5, frames: n)
+check(w == QSWaveWindow() && !w.isZoomed, "zoom all the way out shows the whole sample")
+check(abs(Double(w.x(0.5, width: 200)) - 100) < 1e-9 && abs(w.fraction(50, width: 200) - 0.25) < 1e-9, "markers and touches map through the window")
+
+print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

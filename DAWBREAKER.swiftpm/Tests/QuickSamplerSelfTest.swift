@@ -56,6 +56,55 @@ extension SelfTest {
 
     @MainActor static func quickSamplerRegressions(_ check: (Bool, String) -> Void) {
         let sine = qsBuffer(48_000) { Float(0.5 * sin(2 * Double.pi * 220 * Double($0) / 48_000)) }
+        // Playheads: one per sounding voice, newest first, following each voice's speed.
+        do {
+            let e = QuickSamplerEngine()
+            e.prepare(sampleRate: 48_000, maximumFrames: 128, clock: HostClockBox())
+            var hp = QSPatch(); hp.mode = .oneShot
+            e.publish(QSParams(hp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: 128), r = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+            defer { l.deallocate(); r.deallocate() }
+            func run(_ blocks: Int, _ notes: [UInt8] = []) {
+                for k in 0..<blocks {
+                    var ev = notes.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: 100) }
+                    if k > 0 { ev = [] }
+                    ev.append(AUv3Unit.MIDIEventBytes())
+                    ev.withUnsafeBufferPointer { e.render(StereoBlock(left: l, right: r, frames: 128), midi: $0.baseAddress!, midiCount: ev.count - 1) }
+                }
+            }
+            check(e.heads.read().isEmpty, "R QS PLAYHEAD: no playhead before a note")
+            run(10, [24])                                       // root key: 1280 frames in
+            let one = e.heads.read()
+            check(one.count == 1 && abs(one[0].fraction - 1280.0 / 48_000) < 0.001,
+                  "R QS PLAYHEAD: the root key's playhead must sit where the voice is in the sample")
+            check(abs((one.first?.perSecond ?? 0) - 1) < 0.001, "R QS PLAYHEAD: at the root key the playhead must cross a one-second sample in one second")
+            run(1, [36])                                        // an octave up starts a second voice
+            let two = e.heads.read()
+            check(two.count == 2 && abs(two[0].perSecond - 2) < 0.01 && two[0].fraction < two[1].fraction,
+                  "R QS PLAYHEAD: each voice must have its own playhead, newest first, an octave up running twice as fast")
+            check(abs(two[1].at(1, limit: 0.01) - (two[1].fraction + 0.01)) < 1e-6 && two[1].at(100, limit: 100) <= two[1].hi,
+                  "R QS PLAYHEAD: a line runs on at its voice's speed for at most the limit and never past the sample's end")
+            run(400)                                            // past the end of the sample
+            check(e.heads.read().isEmpty, "R QS PLAYHEAD: a playhead must stop when its voice reaches the sample's end")
+        }
+        // Waveform zoom window: anchored zoom, closest zoom, panning stays inside the sample.
+        do {
+            var w = QSWaveWindow()
+            w.zoom(by: 4, around: 0.25, frames: 48_000)
+            check(abs(w.span - 0.25) < 1e-9 && abs((w.lo + 0.25 * w.span) - 0.25) < 1e-9,
+                  "R QS ZOOM: a pinch must keep the point under the fingers where it was")
+            w.zoom(by: 1e9, around: 0.5, frames: 48_000)
+            check(abs(w.span * 48_000 - QSWaveWindow.fewestFrames) < 1e-6, "R QS ZOOM: the closest zoom shows single samples")
+            let segs = w.segments(width: 400, frames: 48_000)
+            check(segs.count == 1 && WaveLayout.mode(framesPerPoint: segs[0].framesPerPoint, scale: 2) == .dots,
+                  "R QS ZOOM: zoomed all the way in, the waveform draws a dot on every sample")
+            w.pan(byViewFraction: 1e9)
+            check(abs(w.hi - 1) < 1e-9 && w.lo >= 0, "R QS ZOOM: moving through the sample stops at its end")
+            w.zoom(by: 1e-9, around: 0.5, frames: 48_000)
+            check(w == QSWaveWindow() && !w.isZoomed, "R QS ZOOM: zooming all the way out shows the whole sample")
+            check(abs(Double(w.x(0.5, width: 200)) - 100) < 1e-9 && abs(w.fraction(50, width: 200) - 0.25) < 1e-9,
+                  "R QS ZOOM: markers and touches map through the shown window")
+        }
         var p = QSPatch()
         check(p.rootKey == 24 && QSPatch.noteName(p.rootKey) == "C1", "R QUICK SAMPLER: a new sample must be mapped from C1")
 

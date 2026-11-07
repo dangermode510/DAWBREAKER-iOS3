@@ -552,6 +552,69 @@ private struct QSVoice {
     var fadeFrames = 0            // slice declick fade
 }
 
+/// The playheads the Quick Sampler's face draws over its waveform: one per sounding voice.
+/// The audio thread writes plain words at the end of each block; the face reads them each frame
+/// (a torn read only shifts a line by one block for one frame). Positions are fractions of the
+/// playing buffer, which the waveform's sample matches (Follow Tempo's copy is the same length
+/// in fractions). Between blocks the face runs each line on at its voice's speed, never past
+/// one block or out of the stretch the voice plays (its region, or the loop it is in).
+final class QSPlayheads {
+    static let slots = 8
+    private static let stride = 5
+    private let data: UnsafeMutablePointer<Double>
+    /// How many slots are live, when they were written (seconds, monotonic), one block's length.
+    private(set) var count = 0
+    private(set) var stamp = 0.0
+    private(set) var blockSeconds = 0.0
+
+    struct Head: Equatable {
+        var fraction: Double
+        var perSecond: Double
+        var lo: Double
+        var hi: Double
+        var brightness: Double
+
+        /// Where the line is `dt` seconds after the block was written.
+        func at(_ dt: Double, limit: Double) -> Double {
+            let t = min(max(dt, 0), max(limit, 0))
+            return min(max(fraction + perSecond * t, min(lo, fraction)), max(hi, fraction))
+        }
+    }
+
+    init() {
+        data = .allocate(capacity: QSPlayheads.slots * QSPlayheads.stride)
+        data.initialize(repeating: 0, count: QSPlayheads.slots * QSPlayheads.stride)
+    }
+    deinit { data.deallocate() }
+
+    static func now() -> Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
+
+    /// Audio thread.
+    @inline(__always) func write(_ i: Int, fraction: Double, perSecond: Double, lo: Double, hi: Double, brightness: Double) {
+        let o = i * QSPlayheads.stride
+        data[o] = fraction; data[o + 1] = perSecond; data[o + 2] = lo; data[o + 3] = hi; data[o + 4] = brightness
+    }
+    /// Audio thread.
+    func finish(count: Int, now: Double, blockSeconds: Double) {
+        self.stamp = now
+        self.blockSeconds = blockSeconds
+        self.count = count
+    }
+    func clear() { count = 0 }
+
+    /// Main thread: the live heads, newest first.
+    func read() -> [Head] {
+        let n = min(max(count, 0), QSPlayheads.slots)
+        var out: [Head] = []
+        out.reserveCapacity(n)
+        for i in 0..<n {
+            let o = i * QSPlayheads.stride
+            out.append(Head(fraction: data[o], perSecond: data[o + 1], lo: data[o + 2], hi: data[o + 3], brightness: data[o + 4]))
+        }
+        return out
+    }
+}
+
 /// The engine-side instrument: MIDI in, stereo out.
 final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     static let maxVoices = 32
@@ -593,10 +656,15 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
     private var monoHold1 = 0.0, monoHold2 = 0.0
     private var monoTime = 0.0
     private var rng: UInt64 = 0x9E37_79B9_7F4A_7C15
+    private var lastBlockFrames = 256
 
     /// Read by the face (whole words, no lock): where the newest voice is in the playing
     /// buffer (0 … 1), or -1 when nothing plays.
     private(set) var playheadFraction: Double = -1
+    /// Read by the face each frame (whole words, no lock): one playhead per sounding voice,
+    /// newest first, up to `QSPlayheads.slots` (Engine/QuickSamplerDSP.swift, `QSPlayheads`).
+    /// Written only at the end of a block, never published, never allocated on the audio thread.
+    let heads = QSPlayheads()
     /// Notes sounding right now (bit per MIDI note, two words), for the face's keyboard.
     private(set) var activeLow: UInt64 = 0
     private(set) var activeHigh: UInt64 = 0
@@ -655,12 +723,14 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         sustainPedal = false
         activeLow = 0; activeHigh = 0
         playheadFraction = -1
+        heads.clear()
     }
 
     // MARK: Render
 
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
         let n = block.frames
+        lastBlockFrames = n
         for i in 0..<n { block.left[i] = 0; block.right[i] = 0 }
         if lock.tryLock() {
             if pendingVersion != version {
@@ -711,6 +781,39 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         }
         playheadFraction = fraction
         activeLow = low; activeHigh = high
+        publishHeads(frames: frames)
+    }
+
+    /// Up to `QSPlayheads.slots` voices, newest first: where each is, how fast it moves (so the
+    /// face can run the line on between blocks), the stretch it stays inside, and how bright it
+    /// is (fading with the release). A voice that ends drops out at the next block.
+    private func publishHeads(frames: Int) {
+        var count = 0
+        var below = UInt64.max      // next voice must be older than this one
+        let p = params
+        let looping = p.loop != .off && p.mode != .slice && p.mode != .oneShot
+        while count < QSPlayheads.slots, frames > 0 {
+            var pick = -1
+            var best: UInt64 = 0
+            for i in 0..<voiceCount where voices[i].active && voices[i].age < below {
+                if pick < 0 || voices[i].age > best { pick = i; best = voices[i].age }
+            }
+            guard pick >= 0 else { break }
+            below = best
+            let v = voices[pick]
+            let n = Double(frames)
+            var lo = Double(v.regionStart), hi = Double(v.regionEnd)
+            if looping, v.pos >= Double(p.loopStartFrame), v.pos <= Double(p.loopEndFrame) {
+                lo = Double(p.loopStartFrame); hi = Double(p.loopEndFrame)
+            }
+            var bright = 1.0
+            if v.kill > 0 { bright = Double(v.kill) / Double(max(v.killLength, 1)) }
+            else if v.amp.stage == 4 { bright = min(1, max(0.2, v.amp.level)) }
+            heads.write(count, fraction: v.pos / n, perSecond: v.increment * v.dir * sampleRate / n,
+                        lo: lo / n, hi: hi / n, brightness: bright)
+            count += 1
+        }
+        heads.finish(count: count, now: QSPlayheads.now(), blockSeconds: Double(lastBlockFrames) / sampleRate)
     }
 
     // MARK: MIDI
