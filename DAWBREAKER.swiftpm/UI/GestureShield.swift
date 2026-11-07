@@ -45,8 +45,10 @@ enum GestureShields {
 
     /// Something sits over `p` (window coordinates) in `window`: a marked window, or a view that
     /// UIKit presented over the app's own screen.
-    static func blocks(_ p: CGPoint, in window: UIWindow) -> Bool {
-        if GestureShieldRule.blocks(p, shields: Array(frames.values)) { return true }
+    /// `except`: the shield of the window the asking lanes are in (the Step Sequencer window's
+    /// own grid scrolls inside it; other windows over it still block).
+    static func blocks(_ p: CGPoint, in window: UIWindow, except: UUID? = nil) -> Bool {
+        if GestureShieldRule.blocks(p, shields: frames.filter { $0.key != except }.map(\.value)) { return true }
         guard let root = window.rootViewController?.view,
               let hit = window.hitTest(p, with: nil) else { return false }
         return !hit.isDescendant(of: root)
@@ -57,14 +59,18 @@ extension View {
     /// Put on a window drawn over the workspace: two-finger scroll, pinch and trackpad / mouse
     /// scrolls inside it stay with it and never move the lanes behind it. `active` = false
     /// (a closed menu layer) takes the mark off.
-    func shieldsGestures(_ active: Bool = true) -> some View {
-        background(GestureShieldMark(active: active))
+    /// `id`: a fixed id, so lanes inside this window can leave its own shield out
+    /// (`RollGestures(shieldID:)`).
+    func shieldsGestures(_ active: Bool = true, id: UUID? = nil) -> some View {
+        background(GestureShieldMark(active: active, fixedID: id))
     }
 }
 
 private struct GestureShieldMark: View {
     let active: Bool
-    @State private var id = UUID()
+    var fixedID: UUID? = nil
+    @State private var ownID = UUID()
+    private var id: UUID { fixedID ?? ownID }
 
     var body: some View {
         GeometryReader { g in

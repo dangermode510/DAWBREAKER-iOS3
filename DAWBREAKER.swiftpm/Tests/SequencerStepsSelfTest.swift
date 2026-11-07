@@ -168,6 +168,19 @@ enum SequencerStepsSelfTest {
         let copiedOne = SequencerSteps.copiedForward(oneBar, patternSteps: 16)
         check(copiedOne.steps[16].on && copiedOne.steps[32].on && copiedOne.steps[48].on && copiedOne.litCount == 4,
               "R SEQ WINDOW: COPY on a 1-bar pattern must repeat its bar through bars 2–4")
+        // The window's sideways view: keys keep their size; the view scrolls through the bars.
+        let two2 = SequencerViewport(available: 32 * SequencerViewport.keyWidth, scroll: 0)
+        check(two2.visibleSteps == 0..<32 && two2.barsText == "BARS 1–2" && two2.step(at: 23) == 1 && two2.x(ofStep: 2) == 44,
+              "R SEQ WINDOW: a 2-bar wide grid must show steps 1–32 at the key size")
+        let far = two2.scrolled(by: -10_000)
+        check(far.scroll == 32 * SequencerViewport.keyWidth && far.visibleSteps == 32..<64 && far.barsText == "BARS 3–4" && far.step(at: 0) == 32,
+              "R SEQ WINDOW: scrolling must stop with step 64 at the right edge")
+        check(far.scrolled(by: 10_000).scroll == 0, "R SEQ WINDOW: scrolling back must stop at step 1")
+        let wide = SequencerViewport(available: 5000, scroll: 300)
+        check(wide.width == SequencerViewport.contentWidth && wide.scroll == 0 && wide.visibleSteps == 0..<64,
+              "R SEQ WINDOW: a window wider than 4 bars must show all of them at the same key size, unscrolled")
+        let narrow = SequencerViewport(available: 10 * SequencerViewport.keyWidth, scroll: 0)
+        check(narrow.visibleSteps.count == 10 && narrow.step(at: narrow.width) == nil, "R SEQ WINDOW: a narrow window must show fewer keys, not smaller ones")
         let partial = Data(#"{"steps":[{"on":true,"velocity":300}],"pad":6}"#.utf8)
         let pl = try? JSONDecoder().decode(DrumLane.self, from: partial)
         check(pl?.steps.count == 64 && pl?.steps[0].velocity == 127 && pl?.pad == .bass808, "R SEQ STEPS: a short or out-of-range lane must open padded and clamped")

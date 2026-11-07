@@ -222,6 +222,56 @@ struct DrumKit: Decodable, Equatable, Identifiable {
     let sounds: [Sound]
 }
 
+/// The Step Sequencer window's sideways view of a lane's 64 steps. Keys keep one size
+/// (`keyWidth`) however the window is resized: a wider window shows more of them, a narrower one
+/// fewer, and two fingers (or a trackpad / mouse scroll) move the view sideways through the bars.
+struct SequencerViewport: Equatable {
+    static let keyWidth: CGFloat = 22
+    static var contentWidth: CGFloat { CGFloat(DrumLane.maxSteps) * keyWidth }
+    /// The grid's width on screen (never wider than all 64 keys).
+    let width: CGFloat
+    /// How far the view is scrolled from step 1 (points).
+    let scroll: CGFloat
+
+    init(available: CGFloat, scroll: CGFloat) {
+        width = max(0, min(available, SequencerViewport.contentWidth))
+        self.scroll = SequencerViewport.clamped(scroll, width: width)
+    }
+
+    /// A scroll kept between step 1 at the left and step 64 at the right edge.
+    static func clamped(_ x: CGFloat, width: CGFloat) -> CGFloat {
+        min(max(0, x), max(0, contentWidth - width))
+    }
+
+    /// Two fingers moved `dx` sideways: the keys follow the fingers.
+    func scrolled(by dx: CGFloat) -> SequencerViewport { SequencerViewport(available: width, scroll: scroll - dx) }
+
+    /// Where step `i`'s left edge is drawn.
+    func x(ofStep i: Int) -> CGFloat { CGFloat(i) * SequencerViewport.keyWidth - scroll }
+
+    /// The step under a point `x` across the grid.
+    func step(at x: CGFloat) -> Int? {
+        guard x >= 0, x < width else { return nil }
+        let k = Int(((x + scroll) / SequencerViewport.keyWidth).rounded(.down))
+        return k >= 0 && k < DrumLane.maxSteps ? k : nil
+    }
+
+    /// The steps at least partly on screen.
+    var visibleSteps: Range<Int> {
+        let lo = max(0, Int((scroll / SequencerViewport.keyWidth).rounded(.down)))
+        let hi = min(DrumLane.maxSteps, Int(((scroll + width) / SequencerViewport.keyWidth).rounded(.up)))
+        return lo..<max(lo, hi)
+    }
+
+    /// The bars at least partly on screen ("1–2", "2–4"…), for the ruler.
+    var barsText: String {
+        let r = visibleSteps
+        guard !r.isEmpty else { return "" }
+        let a = r.lowerBound / SequencerSettings.stepsPerBar + 1, b = (r.upperBound - 1) / SequencerSettings.stepsPerBar + 1
+        return a == b ? "BAR \(a)" : "BARS \(a)–\(b)"
+    }
+}
+
 enum SequencerSteps {
     /// The lane pitch new sounds get: Quick Sampler maps a dropped sound from C1 (QSPatch.defaultRootKey),
     /// so this note plays it at its own pitch. Checked against QSPatch in the self-test.

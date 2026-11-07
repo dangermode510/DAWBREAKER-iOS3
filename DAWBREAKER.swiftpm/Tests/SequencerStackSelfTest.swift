@@ -145,9 +145,10 @@ import Foundation
         check(s.editorOpen && s.floatingSequencerID == nil, "R SEQ WINDOW: E on any other track must open the Editors pane as before")
         s.editorOpen = false
         s.selectedChannelID = kickID
-        check(SequencerWindowGeometry.visibleBars(forWidth: SequencerWindowGeometry.defaultFrame(in: CGSize(width: 1366, height: 900)).width) == 2
-              && SequencerWindowGeometry.visibleBars(forWidth: 1366) == 4 && SequencerWindowGeometry.visibleBars(forWidth: SequencerWindowGeometry.minimumSize.width) == 2,
-              "R SEQ WINDOW: the window must open at 2 bars and show 4 once stretched wide")
+        check(SequencerWindowGeometry.defaultFrame(in: CGSize(width: 1366, height: 900)).width == SequencerWindowGeometry.twoBarWidth
+              && SequencerWindowGeometry.twoBarWidth - SequencerWindowGeometry.chromeWidth == 32 * SequencerViewport.keyWidth
+              && SequencerWindowGeometry.fourBarWidth - SequencerWindowGeometry.chromeWidth == SequencerViewport.contentWidth,
+              "R SEQ WINDOW: the window must open 2 bars wide at the key size; 4 bars need twice the keys, never smaller keys")
         let tiny = SequencerWindowGeometry.dragged(CGRect(x: 10, y: 10, width: 900, height: 500), handle: .corner, by: CGSize(width: -3000, height: -3000),
                                                    in: CGSize(width: 1366, height: 900))
         check(tiny.size == SequencerWindowGeometry.minimumSize, "R SEQ WINDOW: the window must never shrink below its minimum size")

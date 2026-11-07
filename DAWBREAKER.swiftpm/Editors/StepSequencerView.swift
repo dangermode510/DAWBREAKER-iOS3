@@ -11,8 +11,9 @@ import SwiftUI
 //                BARS 1 / 2 / 4 · the pattern's bar (◀ BAR n ▶, to the playhead) · SWING key + knob ·
 //                HUMANIZE key + knob · QUANTIZE · VEL (new steps) · CLEAR
 //   ruler        1  1.2  1.3  1.4  2 …; the red line runs to where the song is in the pattern.
-//                The window shows 2 bars; stretched wide enough it shows all 4 (`visibleBars`). At 2 bars
-//                BARS 1–2 / 3–4 pages the grid. Bars past the pattern's length show empty (dimmed);
+//                Keys keep one size (SequencerViewport.keyWidth) however the window is resized: a
+//                wider window shows more bars, and two fingers sideways (or a trackpad / mouse
+//                scroll) move through all 4. Bars past the pattern's length show empty (dimmed);
 //                lighting a step there makes the pattern long enough to hold it.
 //   a lane       ▶ / ▼ (its drop-down lane) · name (tap: select + hear) · its sound · MIDI (export
 //                the lane as a MIDI clip on its own track in the Drum Buss) · VOL and PAN knobs ·
@@ -45,16 +46,18 @@ enum SeqLook {
 struct SequencerStackView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let mainID: UUID
-    /// Bars of steps across the window: 2, or 4 once the window is stretched wide enough.
-    var visibleBars: Int = 2
+    /// The floating window's gesture shield (its own two-finger scroll isn't blocked by it).
+    var shieldID: UUID? = nil
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     /// Lanes with their drop-down open, and the value each shows.
     @State private var open: [UUID: DrumLaneParam] = [:]
     /// The PITCH grid's lowest semitone, per lane.
     @State private var pitchFloor: [UUID: Int] = [:]
-    /// BARS 1–2 / 3–4 while the window shows 2 bars.
-    @State private var page = 0
+    /// How far the grid is scrolled sideways (points; SequencerViewport keeps it in range).
+    @State private var scrollX: CGFloat = 0
+    /// Two fingers are on the grid (or a trackpad scroll runs): key and bar drags stand aside.
+    @State private var twoFingers = false
 
     static let headerWidth: CGFloat = 248
     static let sideWidth: CGFloat = 44
@@ -72,24 +75,26 @@ struct SequencerStackView: View {
             VStack(spacing: 0) {
                 toolbar(main: main, settings: s, rows: rows)
                 GeometryReader { geo in
-                    let gridWidth = max(60, geo.size.width - Self.headerWidth - Self.sideWidth)
-                    let visible = (visibleBars >= 4 ? 4 : 2) * SequencerSettings.stepsPerBar
-                    let pages = DrumLane.maxSteps / visible
-                    let paged = pages > 1
-                    let first = min(page, pages - 1) * visible
-                    let cell = gridWidth / CGFloat(visible)
+                    let available = max(60, geo.size.width - Self.headerWidth - Self.sideWidth)
+                    let view = SequencerViewport(available: available, scroll: scrollX)
                     VStack(spacing: 0) {
-                        ruler(settings: s, rows: rows, first: first, visible: visible, cell: cell, paged: paged)
+                        ruler(settings: s, rows: rows, view: view)
                         ScrollView(.vertical) {
                             VStack(spacing: 0) {
                                 ForEach(rows) { row in
-                                    lane(row, settings: s, first: first, visible: visible, cell: cell)
+                                    lane(row, settings: s, view: view)
                                 }
                                 dropRow(empty: rows.isEmpty)
                             }
                         }
                         .stillWhileKnobsTurn()      // the lanes' VOL / PAN knobs turn; the list doesn't scroll
                     }
+                    // Two fingers sideways (or a trackpad / mouse scroll) move the grid through the
+                    // bars; the keys never change size. Up / down stays with the lane list.
+                    .overlay(RollGestures(onPinch: { _, _, _ in }, onPan: { dx, _ in
+                        guard dx != 0 else { return }
+                        scrollX = SequencerViewport(available: available, scroll: scrollX).scrolled(by: dx).scroll
+                    }, onTwoFingers: { on in twoFingers = on }, shieldID: shieldID))
                 }
                 .background(SeqLook.well)
             }
@@ -298,25 +303,15 @@ struct SequencerStackView: View {
 
     /// Bar.beat numbers over the keys and a red line to where the song is in the pattern. Only
     /// this strip follows the song position.
-    private func ruler(settings s: SequencerSettings, rows: [Track], first: Int, visible: Int, cell: CGFloat, paged: Bool) -> some View {
+    private func ruler(settings s: SequencerSettings, rows: [Track], view: SequencerViewport) -> some View {
         let reference = rows.lazy.compactMap { SequencerSteps.patternRegion(in: $0.regions, at: s.patternStartBeat) }.first
+        let all = view.width >= SequencerViewport.contentWidth - 0.5
         return HStack(spacing: 0) {
-            HStack(spacing: 4) {
-                if paged {
-                    ForEach(0..<(DrumLane.maxSteps / 32), id: \.self) { k in
-                        Button { page = k } label: {
-                            Text("BARS \(k * 2 + 1)–\(k * 2 + 2)").font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(page == k ? .white : SeqLook.dim)
-                                .padding(.horizontal, 8).frame(height: 22)
-                                .background(RoundedRectangle(cornerRadius: 5).fill(page == k ? SeqLook.red : SeqLook.plate))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Show bars \(k * 2 + 1) and \(k * 2 + 2)")
-                    }
-                    Text("\(s.bars) BAR\(s.bars == 1 ? "" : "S")").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim).lineLimit(1)
-                } else {
-                    Text("PATTERN \(s.bars) BAR\(s.bars == 1 ? "" : "S") · 16 STEPS A BAR").font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("PATTERN \(s.bars) BAR\(s.bars == 1 ? "" : "S") · \(all ? "ALL 4 BARS SHOWN" : view.barsText + " SHOWN")")
+                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(SeqLook.dim).lineLimit(1)
+                if !all {
+                    Text("2 FINGERS SIDEWAYS FOR MORE BARS").font(.system(size: 8, weight: .medium)).foregroundStyle(SeqLook.dim.opacity(0.7)).lineLimit(1)
                 }
             }
             .padding(.leading, 12)
@@ -324,8 +319,8 @@ struct SequencerStackView: View {
             TransportReader(clock.position) { t in
                 let at = reference.flatMap { SequencerSteps.position(songBeat: t.positionBeats, settings: s, region: $0) }
                 Canvas { ctx, size in
-                    for i in first..<(first + visible) where i % 4 == 0 {
-                        let x = CGFloat(i - first) * cell + 3
+                    for i in view.visibleSteps where i % 4 == 0 {
+                        let x = view.x(ofStep: i) + 3
                         let barN = i / 16 + 1, beat = (i % 16) / 4 + 1
                         let label = beat == 1 ? "\(barN)" : "\(barN).\(beat)"
                         // Past the pattern's end the numbers are dimmed (those bars show empty).
@@ -336,13 +331,14 @@ struct SequencerStackView: View {
                     }
                     let track = CGRect(x: 0, y: size.height - 4, width: size.width, height: 3)
                     ctx.fill(Path(track), with: .color(SeqLook.plate))
-                    if let at, at >= Double(first), at < Double(first + visible) {
-                        let w = CGFloat(at - Double(first)) * cell
-                        ctx.fill(Path(CGRect(x: 0, y: size.height - 4, width: w, height: 3)), with: .color(SeqLook.red))
+                    if let at {
+                        let w = min(size.width, CGFloat(at) * SequencerViewport.keyWidth - view.scroll)
+                        if w > 0 { ctx.fill(Path(CGRect(x: 0, y: size.height - 4, width: w, height: 3)), with: .color(SeqLook.red)) }
                     }
                 }
+                .clipped()
             }
-            .frame(width: cell * CGFloat(visible), height: rulerHeight)
+            .frame(width: view.width, height: rulerHeight)
             Spacer(minLength: 0)
         }
         .frame(height: rulerHeight)
@@ -353,22 +349,24 @@ struct SequencerStackView: View {
     // MARK: A lane
 
     @ViewBuilder
-    private func lane(_ row: Track, settings s: SequencerSettings, first: Int, visible: Int, cell: CGFloat) -> some View {
+    private func lane(_ row: Track, settings s: SequencerSettings, view: SequencerViewport) -> some View {
         let laneSteps = session.drumLane(row, settings: s)
         let selected = session.selectedChannelID == row.id
         let param = open[row.id]
         HStack(spacing: 0) {
             laneHeader(row, lane: laneSteps, selected: selected, open: param != nil)
                 .frame(width: Self.headerWidth, height: Self.laneHeight)
-            SequencerLaneKeys(steps: SequencerSteps.shown(laneSteps, patternSteps: s.steps, first: first, count: visible), first: first,
-                              patternSteps: s.steps, cell: cell, height: Self.laneHeight,
+            SequencerLaneKeys(steps: SequencerSteps.shown(laneSteps, patternSteps: s.steps, first: 0, count: DrumLane.maxSteps),
+                              view: view, patternSteps: s.steps, height: Self.laneHeight, twoFingers: twoFingers,
                               onPaint: { steps, on in
                                   session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: steps, on: on, velocity: session.noteVelocity, live: true)
                               },
                               onRepeats: { step, n in session.setSequencerRepeats(mainID: mainID, rowID: row.id, step: step, repeats: n, live: true) },
                               onAudition: { session.auditionSequencerRow(row.id) },
-                              onEnd: { label in session.commitSequencerGesture(label) })
-                .frame(width: cell * CGFloat(visible), height: Self.laneHeight)
+                              onEnd: { label in session.commitSequencerGesture(label) },
+                              onTakeBack: { session.cancelLiveEdit() })
+                .frame(width: view.width, height: Self.laneHeight)
+                .clipped()
                 .accessibilityElement()
                 .accessibilityLabel("\(row.name) steps")
                 .accessibilityValue(laneSteps.steps.prefix(s.steps).enumerated().filter { $0.element.on }.map { "\($0.offset + 1)" }.joined(separator: ", "))
@@ -380,7 +378,7 @@ struct SequencerStackView: View {
         .background(selected ? SeqLook.red.opacity(0.06) : Color.clear)
         .dawContextMenu { laneMenu(row) }
         if let param {
-            dropDown(row, lane: laneSteps, param: param, settings: s, first: first, visible: visible, cell: cell)
+            dropDown(row, lane: laneSteps, param: param, settings: s, view: view)
         }
     }
 
@@ -480,20 +478,22 @@ struct SequencerStackView: View {
     // MARK: Drop-down lane
 
     @ViewBuilder
-    private func dropDown(_ row: Track, lane: DrumLane, param: DrumLaneParam, settings s: SequencerSettings, first: Int, visible: Int, cell: CGFloat) -> some View {
+    private func dropDown(_ row: Track, lane: DrumLane, param: DrumLaneParam, settings s: SequencerSettings, view: SequencerViewport) -> some View {
         let isPitch = param == .pitch
         let height = isPitch ? CGFloat(Self.pitchRows) * Self.pitchRowHeight + 8 : Self.dropHeight
         let floor = pitchFloor[row.id] ?? -12
         HStack(spacing: 0) {
             dropPanel(row, param: param, settings: s, floor: floor, height: height)
                 .frame(width: Self.headerWidth, height: height)
-            SequencerValueLane(steps: SequencerSteps.shown(lane, patternSteps: s.steps, first: first, count: visible), first: first, cell: cell, height: height, param: param,
+            SequencerValueLane(steps: SequencerSteps.shown(lane, patternSteps: s.steps, first: 0, count: DrumLane.maxSteps), view: view, height: height, param: param,
                                pitchFloor: floor, pitchRows: Self.pitchRows, keyRoot: s.keyRoot, degrees: Session.scaleDegrees(s.scaleID),
                                onSet: { steps, level in
                                    session.setSequencerValue(mainID: mainID, rowID: row.id, steps: steps, param: param, level: level, live: true)
                                },
-                               onEnd: { session.commitSequencerGesture("Step \(param.rawValue)") })
-                .frame(width: cell * CGFloat(visible), height: height)
+                               onEnd: { session.commitSequencerGesture("Step \(param.rawValue)") },
+                               twoFingers: twoFingers, onTakeBack: { session.cancelLiveEdit() })
+                .frame(width: view.width, height: height)
+                .clipped()
                 .accessibilityElement()
                 .accessibilityLabel("\(row.name) \(param.rawValue)")
             scale(param: param, floor: floor, height: height)
@@ -691,41 +691,65 @@ struct SequencerLaneControls: View {
 /// push up: fewer.
 struct SequencerLaneKeys: View {
     let steps: [DrumStep]
-    /// The first step shown (BARS 3–4 starts at 32).
-    let first: Int
+    /// The sideways view: which steps are on screen, at the one key size.
+    let view: SequencerViewport
     /// The pattern's length in steps: keys past it draw dimmed (they show empty).
     var patternSteps: Int = DrumLane.maxSteps
-    let cell: CGFloat
     let height: CGFloat
+    /// Two fingers on the grid: a drag in progress is taken back and nothing new starts.
+    var twoFingers = false
     let onPaint: ([Int], Bool) -> Void
     let onRepeats: (Int, Int) -> Void
     let onAudition: () -> Void
     let onEnd: (String) -> Void
+    /// Put back what a drag changed (it turned into a two-finger scroll).
+    var onTakeBack: () -> Void = {}
+
+    private var cell: CGFloat { SequencerViewport.keyWidth }
 
     private enum Mode { case undecided, paint(Bool), repeats(start: Int, step: Int) }
     @State private var mode: Mode? = nil
     @State private var startIndex = 0
     @State private var touched: Set<Int> = []
+    /// This drag met two fingers: it was taken back and does nothing more until it ends.
+    @State private var takenBack = false
 
     var body: some View {
         Canvas { ctx, size in
-            for (k, st) in steps.enumerated() {
-                let i = first + k
+            for i in view.visibleSteps where steps.indices.contains(i) {
+                let x = view.x(ofStep: i)
                 var ctx = ctx
                 if i >= patternSteps { ctx.opacity = 0.45 }
-                SequencerLaneKeys.drawKey(ctx, rect: CGRect(x: CGFloat(k) * cell + 2, y: 5, width: max(2, cell - 4), height: size.height - 10),
-                                          step: st, lightGroup: (i / 4) % 2 == 0)
-                if i % 16 == 0 && k > 0 {
-                    ctx.fill(Path(CGRect(x: CGFloat(k) * cell - 0.5, y: 0, width: 1, height: size.height)), with: .color(Color.white.opacity(0.25)))
+                SequencerLaneKeys.drawKey(ctx, rect: CGRect(x: x + 2, y: 5, width: max(2, cell - 4), height: size.height - 10),
+                                          step: steps[i], lightGroup: (i / 4) % 2 == 0)
+                if i % 16 == 0 && i > 0 {
+                    ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)), with: .color(Color.white.opacity(0.25)))
                 }
             }
         }
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { g in changed(g) }
-                .onEnded { g in ended(g) }
+                .onChanged { g in
+                    guard !takenBack else { return }
+                    if twoFingers { takeBack(); return }
+                    changed(g)
+                }
+                .onEnded { g in
+                    if takenBack || twoFingers { takenBack = false; mode = nil; touched = []; return }
+                    ended(g)
+                }
         )
+        .onChange(of: twoFingers) { on in if on && mode != nil { takeBack() } }
+    }
+
+    /// A key drag that turned into a two-finger scroll: what it changed goes back, no undo step.
+    private func takeBack() {
+        if case .paint? = mode { onTakeBack() }
+        if case .repeats? = mode { onTakeBack() }
+        mode = nil
+        touched = []
+        takenBack = true
     }
 
     /// One key: a tall grey key (light or dark by beat), its lamp at the top. Lit, the lamp is red
@@ -762,7 +786,7 @@ struct SequencerLaneKeys: View {
     }
 
     private func index(_ x: CGFloat) -> Int? {
-        let k = Int(x / max(cell, 1))
+        guard let k = view.step(at: x) else { return nil }
         return steps.indices.contains(k) ? k : nil
     }
 
@@ -777,13 +801,13 @@ struct SequencerLaneKeys: View {
             guard abs(dx) > 5 || abs(dy) > 5 else { return }
             let st = steps[startIndex]
             if st.on && abs(dy) > abs(dx) {
-                mode = .repeats(start: st.repeats, step: first + startIndex)
+                mode = .repeats(start: st.repeats, step: startIndex)
             } else {
                 let on = !st.on
                 mode = .paint(on)
                 if on { onAudition() }
                 touched.insert(startIndex)
-                onPaint([first + startIndex], on)
+                onPaint([startIndex], on)
             }
         }
         switch mode {
@@ -793,7 +817,7 @@ struct SequencerLaneKeys: View {
             let new = (lo...hi).filter { !touched.contains($0) }
             guard !new.isEmpty else { return }
             touched.formUnion(new)
-            onPaint(new.map { first + $0 }, on)
+            onPaint(new, on)
         case .repeats(let start, let step)?:
             let n = SequencerSteps.repeats(startingAt: start, pull: dy)
             if !touched.contains(n) || touched.count != 1 { touched = [n]; onRepeats(step, n) }
@@ -809,7 +833,7 @@ struct SequencerLaneKeys: View {
             // A tap: the key flips.
             let on = !steps[startIndex].on
             if on { onAudition() }
-            onPaint([first + startIndex], on)
+            onPaint([startIndex], on)
             onEnd(on ? "Add step" : "Clear step")
         case .paint(let on)?:
             onEnd(on ? (touched.count > 1 ? "Paint steps" : "Add step") : (touched.count > 1 ? "Erase steps" : "Clear step"))
@@ -827,8 +851,8 @@ struct SequencerLaneKeys: View {
 /// little grid. Drag up or down on a bar, or across several, to set them from the finger's height.
 struct SequencerValueLane: View {
     let steps: [DrumStep]
-    let first: Int
-    let cell: CGFloat
+    /// The sideways view: which steps are on screen, at the one key size.
+    let view: SequencerViewport
     let height: CGFloat
     let param: DrumLaneParam
     let pitchFloor: Int
@@ -837,8 +861,16 @@ struct SequencerValueLane: View {
     let degrees: [Int]
     let onSet: ([Int], Double) -> Void
     let onEnd: () -> Void
+    /// Two fingers on the grid: a drag in progress is taken back and nothing new starts.
+    var twoFingers = false
+    var onTakeBack: () -> Void = {}
 
     @State private var last: Int? = nil
+    @State private var takenBack = false
+
+    private var cell: CGFloat { SequencerViewport.keyWidth }
+    /// The lit steps on screen.
+    private var shownLit: [(Int, DrumStep)] { view.visibleSteps.filter { steps.indices.contains($0) && steps[$0].on }.map { ($0, steps[$0]) } }
 
     private var top: CGFloat { param == .pitch ? 4 : 10 }
     private var bottom: CGFloat { param == .pitch ? height - 4 : height - 10 }
@@ -847,10 +879,10 @@ struct SequencerValueLane: View {
         Canvas { ctx, size in
             let span = bottom - top
             // Beat lines and the bar line.
-            for k in 0...steps.count where (first + k) % 4 == 0 {
-                let x = CGFloat(k) * cell
+            for k in view.visibleSteps.lowerBound...view.visibleSteps.upperBound where k % 4 == 0 {
+                let x = view.x(ofStep: k)
                 ctx.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
-                         with: .color(Color.white.opacity((first + k) % 16 == 0 ? 0.22 : 0.07)))
+                         with: .color(Color.white.opacity(k % 16 == 0 ? 0.22 : 0.07)))
             }
             if param == .pitch {
                 let rowH = span / CGFloat(pitchRows)
@@ -862,16 +894,16 @@ struct SequencerValueLane: View {
                     ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: rowH)),
                              with: .color(semis == 0 ? SeqLook.red.opacity(0.10) : (inKey ? Color.white.opacity(0.05) : Color.black.opacity(0.25))))
                 }
-                for (k, st) in steps.enumerated() where st.on {
+                for (k, st) in shownLit {
                     let r = st.pitch - pitchFloor
                     guard r >= 0, r < pitchRows else {
                         // Off the grid: an arrow at the edge it's past.
                         let y = r < 0 ? bottom - 4 : top + 4
-                        ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(k) * cell + cell / 2 - 2, y: y - 2, width: 4, height: 4)), with: .color(SeqLook.red))
+                        ctx.fill(Path(ellipseIn: CGRect(x: view.x(ofStep: k) + cell / 2 - 2, y: y - 2, width: 4, height: 4)), with: .color(SeqLook.red))
                         continue
                     }
                     let y = bottom - CGFloat(r + 1) * rowH
-                    let note = CGRect(x: CGFloat(k) * cell + 2, y: y + 0.5, width: max(2, cell - 4), height: max(2, rowH - 1))
+                    let note = CGRect(x: view.x(ofStep: k) + 2, y: y + 0.5, width: max(2, cell - 4), height: max(2, rowH - 1))
                     ctx.fill(Path(roundedRect: note, cornerRadius: 2), with: .color(SeqLook.red.opacity(0.9)))
                     ctx.stroke(Path(roundedRect: note, cornerRadius: 2), with: .color(Color.white.opacity(0.35)), lineWidth: 0.75)
                 }
@@ -881,9 +913,9 @@ struct SequencerValueLane: View {
             if param == .offset {
                 ctx.fill(Path(CGRect(x: 0, y: top + span / 2 - 0.5, width: size.width, height: 1)), with: .color(Color.white.opacity(0.18)))
             }
-            for (k, st) in steps.enumerated() where st.on {
+            for (k, st) in shownLit {
                 let level = CGFloat(SequencerSteps.level(st, param))
-                let x0 = CGFloat(k) * cell
+                let x0 = view.x(ofStep: k)
                 let n = max(1, st.repeats)
                 let w = max(2, min(8, cell / CGFloat(n) - 2))
                 for d in 0..<n {
@@ -910,6 +942,12 @@ struct SequencerValueLane: View {
         .gesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { g in
+                    guard !takenBack else { return }
+                    if twoFingers {
+                        if last != nil { onTakeBack() }
+                        last = nil; takenBack = true
+                        return
+                    }
                     guard let k = index(g.location.x) else { return }
                     let level: Double
                     if param == .pitch {
@@ -921,19 +959,23 @@ struct SequencerValueLane: View {
                         level = Double((bottom - g.location.y) / max(1, bottom - top))
                     }
                     let from = last ?? k
-                    let span = Array(min(from, k)...max(from, k)).map { first + $0 }
+                    let span = Array(min(from, k)...max(from, k))
                     last = k
                     onSet(span, min(1, max(0, level)))
                 }
                 .onEnded { _ in
-                    if last != nil { onEnd() }
+                    if last != nil && !takenBack && !twoFingers { onEnd() } else if last != nil { onTakeBack() }
                     last = nil
+                    takenBack = false
                 }
         )
+        .onChange(of: twoFingers) { on in
+            if on && last != nil { onTakeBack(); last = nil; takenBack = true }
+        }
     }
 
     private func index(_ x: CGFloat) -> Int? {
-        let k = Int(x / max(cell, 1))
+        guard let k = view.step(at: x) else { return nil }
         return steps.indices.contains(k) ? k : nil
     }
 }

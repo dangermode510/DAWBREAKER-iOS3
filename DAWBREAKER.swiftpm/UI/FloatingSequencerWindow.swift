@@ -10,9 +10,11 @@ import SwiftUI
 // corner, to resize it. It stays inside the workspace and never gets smaller than `minimumSize`.
 // Where it was left is remembered (Session.sequencerWindowFrame). E again or ✕ closes it.
 //
-//   2 bars    the window's size when it first opens: bars 1–2 across, BARS 1–2 / 3–4 pages the grid
-//   4 bars    stretched to `fourBarWidth` or wider, all four bars show side by side. Bars past the
-//             pattern's length are empty (dimmed); lighting a step there makes the pattern longer.
+//   keys      always one size (SequencerViewport.keyWidth): resizing never shrinks or stretches them.
+//             The window first opens 2 bars wide (`twoBarWidth`); wider shows more bars, all 4 from
+//             `fourBarWidth`. Two fingers sideways (or a trackpad / mouse scroll) move the grid
+//             through the bars. Bars past the pattern's length are empty (dimmed); lighting a step
+//             there makes the pattern longer.
 //   COPY 1–2 → 3–4   (title bar) copies what plays in bars 1–2 of every lane onto bars 3–4 and
 //             makes the pattern 4 bars (Session.copySequencerBarsForward).
 //
@@ -26,15 +28,16 @@ enum SequencerWindowGeometry {
     static let edge: CGFloat = 14
     /// The bottom margin: the bottom edge handle and the corner grip live in it.
     static let bottomMargin: CGFloat = 24
-    /// From this width the window shows 4 bars (64 keys of at least 10.5 pt beside the lane
-    /// headers); narrower, 2 bars.
-    static let fourBarWidth: CGFloat = 1000
+    /// Everything across the window that isn't keys: lane headers, the dice / ✕ column and the
+    /// resize margins.
+    static let chromeWidth: CGFloat = SequencerStackView.headerWidth + SequencerStackView.sideWidth + 2 * edge
+    /// Wide enough for bars 1–2 at the key size (the window's first size) / for all 4 bars.
+    static let twoBarWidth: CGFloat = chromeWidth + 32 * SequencerViewport.keyWidth
+    static let fourBarWidth: CGFloat = chromeWidth + SequencerViewport.contentWidth
 
-    static func visibleBars(forWidth w: CGFloat) -> Int { w >= fourBarWidth ? 4 : 2 }
-
-    /// Where the window opens the first time: 2 bars wide, centred across, near the bottom.
+    /// Where the window opens the first time: 2 bars wide (as much as fits), centred, near the bottom.
     static func defaultFrame(in bounds: CGSize) -> CGRect {
-        let w = min(max(minimumSize.width, min(900, bounds.width - 40)), fourBarWidth - 40)
+        let w = max(minimumSize.width, min(twoBarWidth, bounds.width))
         let h = min(max(minimumSize.height, bounds.height * 0.7), 640)
         return clamp(CGRect(x: (bounds.width - w) / 2, y: bounds.height - h - 16, width: w, height: h), in: bounds)
     }
@@ -76,6 +79,8 @@ private struct FloatingSequencerWindow: View {
     @State private var startFrame: CGRect? = nil
     /// Where the window was before ⤢ filled the workspace (nil = not filling it).
     @State private var beforeFill: CGRect? = nil
+    /// This window's gesture shield: the grid inside it may two-finger scroll; the lanes behind may not.
+    @State private var shieldID = UUID()
 
     private typealias G = SequencerWindowGeometry
 
@@ -85,11 +90,10 @@ private struct FloatingSequencerWindow: View {
 
     var body: some View {
         let f = live ?? saved
-        let bars = G.visibleBars(forWidth: f.width)
         let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
         VStack(spacing: 0) {
-            titleBar(bars: bars)
-            SequencerStackView(mainID: mainID, visibleBars: bars)
+            titleBar
+            SequencerStackView(mainID: mainID, shieldID: shieldID)
                 .id(mainID)          // fresh lane drop-downs and page per stack
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped().dawMenuClip().contentShape(Rectangle())
@@ -106,7 +110,7 @@ private struct FloatingSequencerWindow: View {
         .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: G.bottomMargin).padding(.horizontal, 30) }
         .overlay(alignment: .bottomTrailing) { cornerGrip }
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here.
-        .shieldsGestures()
+        .shieldsGestures(id: shieldID)
         .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)
         .position(x: f.midX, y: f.midY)
         .onChange(of: bounds) { _ in
@@ -121,12 +125,10 @@ private struct FloatingSequencerWindow: View {
         "STEP SEQUENCER · \(session.project.track(mainID)?.name ?? "SEQ")"
     }
 
-    private func titleBar(bars: Int) -> some View {
+    private var titleBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
-            Text(bars == 4 ? "BARS 1–4" : "2 BARS · STRETCH FOR 4")
-                .font(.system(size: 9, weight: .semibold)).foregroundStyle(paletteWatch.textSecondary).lineLimit(1)
             Spacer(minLength: 8)
             // COPY 1–2 → 3–4: bars 1–2 of every lane onto bars 3–4 (the pattern becomes 4 bars).
             Button { session.copySequencerBarsForward(mainID: mainID) } label: {

@@ -207,6 +207,9 @@ struct RollGestures: UIViewRepresentable {
     var pinchOwner: PinchOwner? = nil
     /// A trackpad scroll with ⌥ held (⌥-scroll zoom): the ⌥ tool pie stays shut.
     var onOptionScroll: (() -> Void)? = nil
+    /// The shield of the floating window these lanes are drawn in (the Step Sequencer window):
+    /// it doesn't block them; any other window over them still does.
+    var shieldID: UUID? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -406,19 +409,19 @@ struct RollGestures: UIViewRepresentable {
         /// On the window these see every touch: only fingers that land on the roll count.
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             guard let area, area.window != nil else { return false }
-            return RollGestures.covers(area, touch.location(in: area))
+            return RollGestures.covers(area, touch.location(in: area), except: parent.shieldID)
         }
 
         /// A trackpad scroll or pinch (no touches) counts only with the pointer over the roll.
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let area, area.window != nil else { return false }
-            return RollGestures.covers(area, g.location(in: area))
+            return RollGestures.covers(area, g.location(in: area), except: parent.shieldID)
         }
     }
 
     /// The point is on the roll and the roll is on screen there (not clipped away by its window,
     /// and no window drawn or presented over it there: UI/GestureShield.swift).
-    static func covers(_ area: UIView, _ p: CGPoint) -> Bool {
+    static func covers(_ area: UIView, _ p: CGPoint, except: UUID? = nil) -> Bool {
         guard !area.isHidden, area.alpha > 0.01, area.bounds.contains(p), let window = area.window else { return false }
         let inWindow = area.convert(p, to: window)
         var v: UIView? = area.superview
@@ -426,6 +429,6 @@ struct RollGestures: UIViewRepresentable {
             if s.clipsToBounds, !s.bounds.contains(s.convert(inWindow, from: window)) { return false }
             v = s.superview
         }
-        return window.bounds.contains(inWindow) && !GestureShields.blocks(inWindow, in: window)
+        return window.bounds.contains(inWindow) && !GestureShields.blocks(inWindow, in: window, except: except)
     }
 }
