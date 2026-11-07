@@ -11,6 +11,11 @@ prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07; count-in on by default 2026-11-07; Quick Sampler playheads, waveform and zoom 2026-11-07; Library search 2026-11-07).
 
 
+## Crash reports name the code that crashed (2026-11-07)
+
+- TestFlight builds now keep the app's function names inside the app, so a crash report saved on the iPad (Settings › Privacy & Security › Analytics Data) says which part of DAWBREAKER stopped, instead of bare numbers. Nothing changes in how the app runs.
+- Code: `codemagic.yaml` (archive with `STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO`; symbols are still uploaded to App Store Connect as before). Manual check: the next crash report from a TestFlight build shows DAWBREAKER function names on its frames.
+
 ## Smoother playback: lighter on the CPU with any number of tracks (2026-11-07)
 
 - **Plug-in faces rest when the machine stops.** Reels, discs, rotors and the tape echo's loop used to redraw 60 times a second even with the song stopped and nothing playing. They now run while the song plays or sound passes through, coast to a stop like a motor, and then cost nothing until they move again. The SCOPE face on the 500-series rack redraws 30 times a second straight from its capture, instead of every display frame plus a second refresh per tick.

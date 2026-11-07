@@ -196,6 +196,7 @@ workflows:
             -derivedDataPath "$RUNNER_TEMP/dd" \
             MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            STRIP_INSTALLED_PRODUCT=NO STRIP_SWIFT_SYMBOLS=NO \
             archive > "$RUNNER_TEMP/archive.log" 2>&1 || true
           python3 codemagic/scripts/annotate.py "$RUNNER_TEMP/archive.log" "Archive"
           if ! grep -q "ARCHIVE SUCCEEDED" "$RUNNER_TEMP/archive.log"; then grep -E "error:" "$RUNNER_TEMP/archive.log" | head -40; tail -30 "$RUNNER_TEMP/archive.log"; exit 1; fi
