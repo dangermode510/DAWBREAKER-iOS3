@@ -4,8 +4,8 @@ import SwiftUI
 // MARK: - The Alternate theme's mixer (UI/ShellTheme.swift)
 //
 // Header: Mixer · Tracks / Returns · + Add Track. One rounded strip per channel: the track's
-// icon and name on a plate edged in its colour (hold it for the strip menu), FX (tap: the Efx
-// Rack; hold: MIDI FX / Audio FX), S1 / S2 sends, pan (a virtual knob), M S, the long fader beside
+// icon and name on a plate edged in its colour (hold it for the strip menu), the plug-in slots
+// (MIDI FX, instrument, Audio FX), Efx Rack (tap: the 500-series bays; hold: Efx Rack / MIDI FX), S1 / S2 sends, pan (a virtual knob), M S, the long fader beside
 // a segmented meter with its scale, and the level. The master section on the right: L and R arc
 // VUs with PRE / POST, MASTER (fader, meter, level), MON (MONO, DIM, the monitor level).
 // Every control writes the same channel state as the Classic strips and the track headers.
@@ -31,11 +31,14 @@ struct AltMixerView: View {
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
                             // Lazy: only the strips on screen are built and metered (each strip
                             // carries a full Console E section), so 100 tracks cost what 8 do.
+                            let channels = tab == "Returns" ? session.project.buses : session.project.tracks
+                            // Every strip gets the same plug-in slot rows, so the faders line up.
+                            let slotRows = session.pluginSlotRows(for: channels.map(\.id))
+                            let slotHeight = CGFloat(PluginSlotMetrics.alternate.totalHeight(slotRows)) + 10
                             LazyHStack(alignment: .top, spacing: 0) {
-                                let channels = tab == "Returns" ? session.project.buses : session.project.tracks
                                 ForEach(channels) { t in
-                                    AltStrip(channelID: t.id, live: session.live(t.id), meter: clock.meter(t.id))
-                                        .frame(height: max(AltStrip.minimumHeight(console: consoleOpen), viewport.size.height - 12))
+                                    AltStrip(channelID: t.id, slotRows: slotRows, live: session.live(t.id), meter: clock.meter(t.id))
+                                        .frame(height: max(AltStrip.minimumHeight(console: consoleOpen) + slotHeight, viewport.size.height - 12))
                                         // A Shift-dragged plug-in or channel strip let go here lands on it.
                                         .trackDropTarget(t.id, in: session.trackTargets)
                                         // Hold a track's name plate, then drag sideways: it moves (Logic).
@@ -57,9 +60,10 @@ struct AltMixerView: View {
                         .scrollHeldDuringTrackReorder(session.trackReorder)
                     }
                     ScrollView(.vertical, showsIndicators: true) {
-                        AltMasterSection(channelID: session.project.master.id, live: session.live(session.project.master.id),
+                        let masterRows = AltMasterSection.rows(for: session.project.master)
+                        AltMasterSection(channelID: session.project.master.id, slotRows: masterRows, live: session.live(session.project.master.id),
                                          meter: clock.meter(session.project.master.id))
-                            .frame(height: max(AltMasterSection.minimumHeight, geo.size.height - 12))
+                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12))
                             .padding(6)
                             .stillWhileKnobsTurn()
                     }
@@ -104,6 +108,8 @@ private struct AltStrip: View {
     static let keyWidth: CGFloat = 32
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
+    /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
+    let slotRows: PluginSlotRows
     @ObservedObject var live: ChannelLive
     /// Not observed here (the Alternate lag, 2026-11-06): the meter ticks every frame, and
     /// observing it rebuilt the whole strip (name plate, sends, every Console E knob) per tick.
@@ -128,6 +134,9 @@ private struct AltStrip: View {
                 ClipTile(track: track).frame(height: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
+            // Logic's plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift),
+            // then the 500-series Efx Rack key (those bays play after the Audio FX).
+            MixerPluginSlots(channelID: channelID, rows: slotRows, theme: .alternate)
             fxKey
             sends
             HStack(spacing: 6) {
@@ -273,24 +282,25 @@ private struct AltStrip: View {
         .accessibilityLabel(live.name)
     }
 
-    /// FX: tap opens the Efx Rack (Audio FX only); hold picks Audio FX or MIDI FX (tracks that
-    /// take an instrument; MIDI FX show in Quick Track, never in the FX rack).
+    /// Efx Rack: tap opens the 500-series bays; hold picks the Efx Rack or MIDI FX in Quick Track
+    /// (tracks that take an instrument; MIDI FX never go in the FX rack). The regular Audio FX
+    /// and MIDI FX are the slots above it.
     @ViewBuilder private var fxKey: some View {
         if track?.canHostPlugins == false {
             Text("No Plug-ins").font(.system(size: 13)).foregroundStyle(paletteWatch.textSecondary).frame(height: 36)
         } else {
             let open = session.openRackChannelID == channelID
             Menu {
-                Button { session.openRack(channelID) } label: { Label("Audio FX (\(live.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
+                Button { session.openRack(channelID) } label: { Label("Efx Rack (\(live.rackCount)/\(Rack.slotCount))", systemImage: "dial.medium") }
                 if live.kind == .audio || live.kind == .midi {
                     Button { session.showMidiFX(channelID) } label: { Label("MIDI FX (\(live.midiCount)/\(MidiRack.slotCount))", systemImage: "arrow.triangle.branch") }
                 }
             } label: {
-                AltKeyFace(lit: open, width: 96, height: 36) {
-                    Text("FX").font(.system(size: 17, weight: .medium))
+                AltKeyFace(lit: open, width: 144, height: 36) {
+                    Text("Efx Rack \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 15, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                 }
             } primaryAction: { session.toggleRack(channelID) }
-            .accessibilityLabel("FX, \(live.rackCount) of 8 effects")
+            .accessibilityLabel("Efx Rack, \(live.rackCount) of 8 modules")
         }
     }
 
@@ -347,6 +357,8 @@ private struct AltStrip: View {
 private struct AltMasterSection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
+    /// The Stereo Out's Audio FX slot rows.
+    let slotRows: PluginSlotRows
     @ObservedObject var live: ChannelLive
     /// Not observed here: only the VUs and ladders redraw with it, never the faders and keys.
     let meter: ChannelMeter
@@ -357,6 +369,8 @@ private struct AltMasterSection: View {
 
     static let width: CGFloat = 380
     static let minimumHeight: CGFloat = 620
+    /// The master takes Audio FX only (no MIDI FX or instrument).
+    static func rows(for master: Track) -> PluginSlotRows { PluginSlotRows(midi: nil, audio: master.rack.quickLoaded.count + 1) }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -400,6 +414,9 @@ private struct AltMasterSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Master FX, \(live.rackCount) of 8")
+            // The Stereo Out's Audio FX slots.
+            MixerPluginSlots(channelID: channelID, rows: slotRows, theme: .alternate)
+                .padding(.horizontal, 6)
             HStack(alignment: .top, spacing: 8) {
                 AltFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") }, name: "Master volume")

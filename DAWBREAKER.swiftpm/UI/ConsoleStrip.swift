@@ -3,7 +3,8 @@ import SwiftUI
 
 // MARK: - Slim E-series console strip (handoff state 04)
 //
-// Name plate · clip preview tile (tap = open that region's editor) · RACK / AUDIO EFX n/8 ·
+// Name plate · clip preview tile (tap = open that region's editor) · plug-in slots (MIDI FX,
+// instrument, Audio FX: UI/MixerPluginSlots.swift) · RACK / EFX RACK n/8 ·
 // input trim · HPF · dynamics (COMP knob, COMP/GATE lamps; DYN opens the full DESK face bound
 // to this channel's console) · HF/HMF/LMF/LF gain (red/green/blue/copper) with frequency knobs ·
 // AUX 1 / AUX 2 · pan · automation mode · M S R · long fader with meter and the exact level.
@@ -26,11 +27,13 @@ struct ConsoleStripView: View {
     static let collapsedFaderHeight: CGFloat = 530
     static func faderHeight(collapsed: Bool) -> CGFloat { collapsed ? collapsedFaderHeight : openFaderHeight }
     let channelID: UUID
+    /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
+    var slotRows: PluginSlotRows = PluginSlotRows(midi: nil, audio: 1)
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     var body: some View {
         if session.project.track(channelID) != nil {
-            ConsoleStripBody(channelID: channelID, live: session.live(channelID), meter: clock.meter(channelID))
+            ConsoleStripBody(channelID: channelID, slotRows: slotRows, live: session.live(channelID), meter: clock.meter(channelID))
         }
     }
 }
@@ -38,6 +41,7 @@ struct ConsoleStripView: View {
 private struct ConsoleStripBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
+    let slotRows: PluginSlotRows
     @ObservedObject var live: ChannelLive
     @ObservedObject var meter: ChannelMeter
     @EnvironmentObject var session: Session
@@ -83,7 +87,10 @@ private struct ConsoleStripBody: View {
             } else {
                 ClipTile(track: track).frame(height: 34)
             }
-            // RACK / AUDIO EFX n/8 (a Folder Stack's main hosts no plug-ins: same-size plate)
+            // Logic's plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift).
+            MixerPluginSlots(channelID: channelID, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
+            // RACK / EFX RACK n/8: the 500-series bays, after the Audio FX (a Folder Stack's
+            // main hosts no plug-ins: same-size plate)
             if track?.canHostPlugins == false {
                 Text("NO PLUG-INS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                     .frame(maxWidth: .infinity).frame(height: 30)
@@ -553,6 +560,9 @@ private struct MasterConsoleBody: View {
                 .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
+            // The Stereo Out's Audio FX slots, then its 500-series Efx Rack.
+            MixerPluginSlots(channelID: channelID, rows: PluginSlotRows(midi: nil, audio: (session.project.master.rack.quickLoaded.count) + 1),
+                             theme: .classic, scale: ConsoleStripView.mixerScale)
             Button { session.toggleRack(channelID) } label: {
                 Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(maxWidth: .infinity).frame(height: 26)

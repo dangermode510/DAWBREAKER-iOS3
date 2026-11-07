@@ -20,6 +20,9 @@ struct MixerView: View {
         // Watching `structureVersion` (via the session) lays out strips again only when a
         // track is added, removed or renamed; fader moves never reach this view.
         let _ = session.structureVersion
+        // Every strip gets the same plug-in slot rows (the most any strip needs), so the
+        // faders and keys under them line up across the mixer.
+        let slotRows = session.pluginSlotRows(for: session.project.tracks.map(\.id) + session.project.buses.map(\.id))
         VStack(spacing: 0) {
             // Tracks and faders only (user): each strip's RACK key docks that track's Efx Rack
             // in the Plug-ins window directly above the Mixer (no floating window).
@@ -48,7 +51,7 @@ struct MixerView: View {
                             FixedScale(scale: ConsoleStripView.mixerScale) {
                                 HStack(alignment: .bottom, spacing: 3) {
                                     ForEach(session.project.tracks) { track in
-                                        ConsoleStripView(channelID: track.id)
+                                        ConsoleStripView(channelID: track.id, slotRows: slotRows)
                                             // A Shift-dragged plug-in or channel strip let go here lands on it.
                                             .trackDropTarget(track.id, in: session.trackTargets)
                                             // Hold a track's strip, then drag sideways: it moves (Logic).
@@ -57,7 +60,7 @@ struct MixerView: View {
                                     // SEND 1 / SEND 2 … aux returns, immediately left of the master.
                                     Rectangle().fill(Hardware.edge).frame(width: 3)
                                     ForEach(session.project.buses) { bus in
-                                        ConsoleStripView(channelID: bus.id)
+                                        ConsoleStripView(channelID: bus.id, slotRows: slotRows)
                                             .trackDropTarget(bus.id, in: session.trackTargets)
                                     }
                                     AddTrackStrip()
