@@ -8,7 +8,14 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07; count-in on by default 2026-11-07).
+
+
+## Count-in is on by default (2026-11-07)
+
+- **New projects start with COUNT IN switched on at 1 Bar**, so pressing Record clicks one bar (1-2-3-4) before the take starts. The COUNT IN key's lamp is lit in a new project; tap it to turn the count-in off, hold it to pick 2 or 4 bars, or change it in Settings › Project › Recording › Count-in.
+- Projects that were saved with the count-in off keep it off; the setting is still saved with each project.
+- Code: `ProjectSettings.countIn` default in `Model/Settings.swift`. Self-test SETTINGS COUNT-IN in `Tests/SettingsSelfTest.swift`. Manual check: make a new project, see the COUNT IN lamp lit, press Record at bar 1 and hear a full bar counted in before recording starts.
 
 
 ## Delete works while the Play Surface is open (2026-11-07)

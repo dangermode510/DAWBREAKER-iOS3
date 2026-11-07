@@ -198,8 +198,8 @@ struct ProjectSettings: Codable, Equatable {
     var onlyLoadNeededPlugins = true
     // Audio
     var sampleRate: SampleRateChoice = .r48000
-    // Recording
-    var countIn = CountIn.none
+    // Recording: new projects start with a 1-bar count-in switched on.
+    var countIn = CountIn(bars: 1, beats: 0)
     // Flex
     var flexMode: FlexMode = .flexOnSmartTempoOff
     var trimStartOfNewRegions = false

@@ -18,6 +18,8 @@ import Foundation
               && CountIn.none.lengthBeats(beatsPerBar: 4) == 0 && CountIn.barChoices.count == 4 && CountIn.beatChoices.count == 16
               && CountIn(bars: 0, beats: 3).label == "3/4" && CountIn(bars: 1, beats: 0).label == "1 Bar" && CountIn.none.label == "None",
               "SETTINGS COUNT-IN: None, 1–4 bars and 1/4 … 16/4 with the right lengths and names")
+        check(ProjectSettings().countIn == CountIn(bars: 1, beats: 0) && Project.new().settings.countIn == CountIn(bars: 1, beats: 0),
+              "SETTINGS COUNT-IN: new projects start with COUNT IN on at 1 Bar")
 
         // Metronome: groups (4/4 → beat 3; 6/8 → beat 4; 7/8 → 3+2+2) and which event clicks.
         check(MetronomeConfig.groupStarts(beatsPerBar: 4) == [2] && MetronomeConfig.groupStarts(beatsPerBar: 6) == [3]
