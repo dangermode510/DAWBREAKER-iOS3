@@ -8,8 +8,17 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07).
 
+
+## Piano roll: fold and unfold the velocity lane (2026-11-07)
+
+- The velocity lane under the piano roll now has a **›** key at the left of its top row, next to the Velocity tab, in both themes (Classic and Alternate). Tap it (or the Velocity tab) to fold the lane shut: only its top row stays, and the notes get the rest of the height. The › points right while folded and turns down when open. Tap again to unfold it.
+- Folded, the Draw and Ramp keys hide with the lane; unfolding brings them back as they were.
+- The lane remembers whether it was folded or open, on this iPad, for every project, including after the app is closed.
+- The Alternate header's Velocity menu also has **Fold Velocity Lane** (greyed out while the lane is hidden). Hiding the lane altogether still works as before (VELOCITY in the Classic header, Velocity Lane in the Alternate menu).
+- No overlays: folding changes the lane's own height (176 pt open, 38 pt folded), the notes area above shrinks or grows to match, and the lane clips to its box.
+- Code: `Editors/VelocityLane.swift` (the › key, `VelocityLane.height(folded:)`), `Editors/PianoRollView.swift`, `Session.velocityLaneFolded` in `Model/Session.swift`. Self-test R VELOCITY FOLD in `Tests/SelfTest.swift`. Not compiled for iPad here; Codemagic builds from main. Manual check: open a MIDI region in the piano roll, tap › (the lane folds to one row and the notes grow), close and reopen the app (still folded), tap › again (the lane and its Draw / Ramp keys return), in both themes.
 
 ## Mixer strips: MIDI FX, Instrument and Audio FX plug-in slots, hold and drag to reorder (2026-11-07)
 

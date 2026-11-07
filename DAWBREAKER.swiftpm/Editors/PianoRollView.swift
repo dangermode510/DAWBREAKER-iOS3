@@ -142,8 +142,9 @@ struct PianoRollView: View {
                 }
                 .background(Hardware.glass)
                 if session.velocityLaneOpen {
+                    // Folded (its › key): only the lane's top row, the notes take the rest.
                     VelocityLane(track: track, region: region, scrollBeats: scrollBeats, labelWidth: keyWidth)
-                        .frame(height: 176)
+                        .frame(height: VelocityLane.height(folded: session.velocityLaneFolded))
                 }
             } else {
                 VStack(spacing: 10) {
@@ -346,6 +347,8 @@ struct PianoRollView: View {
             AltRule(height: 26)
             Menu {
                 Toggle("Velocity Lane", isOn: $session.velocityLaneOpen)
+                Toggle("Fold Velocity Lane", isOn: $session.velocityLaneFolded)
+                    .disabled(!session.velocityLaneOpen)
                 Divider()
                 ForEach([127, 110, 100, 80, 64, 40], id: \.self) { v in
                     Button { session.noteVelocity = v } label: {

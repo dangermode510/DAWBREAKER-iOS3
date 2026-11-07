@@ -223,6 +223,12 @@ final class Session: ObservableObject {
     @Published var noteVelocity = 100
     /// The piano roll's velocity lane (CPTP-style), under the notes.
     @Published var velocityLaneOpen = true
+    /// The velocity lane folded shut (its › key): only the lane's top row shows, the notes get the
+    /// room. Kept on this iPad for every project, like the FX rack's float / dock.
+    @Published var velocityLaneFolded: Bool = UserDefaults.standard.bool(forKey: Session.velocityLaneFoldedKey) {
+        didSet { if velocityLaneFolded != oldValue { UserDefaults.standard.set(velocityLaneFolded, forKey: Session.velocityLaneFoldedKey) } }
+    }
+    static let velocityLaneFoldedKey = "DAWBREAKER.VelocityLaneFolded.v1"
 
     /// Musical typing inside the editor. Off by default so E / X / B / P and the other view keys
     /// keep opening and closing windows; turn TYPING on in the piano roll header to play notes.

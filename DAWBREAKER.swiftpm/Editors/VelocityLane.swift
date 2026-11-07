@@ -23,6 +23,11 @@ struct VelocityLane: View {
     @State private var groupGrab = 0
     @State private var drawStarted = false
 
+    /// The lane's height open, and folded (the top row only: 30 pt keys + 4 pt above and below).
+    static let openHeight: CGFloat = 176
+    static let foldedHeight: CGFloat = 38
+    static func height(folded: Bool) -> CGFloat { folded ? foldedHeight : openHeight }
+
     static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
     static let redMuted = Color(red: 0.93, green: 0.16, blue: 0.20).opacity(0.35)
     private let pad: CGFloat = 8
@@ -34,32 +39,55 @@ struct VelocityLane: View {
     private func y(forValue v: Int, height h: CGFloat) -> CGFloat { pad + CGFloat(1 - Double(v) / 127) * (h - 2 * pad) }
 
     var body: some View {
-        VStack(spacing: 0) {
+        let folded = session.velocityLaneFolded
+        return VStack(spacing: 0) {
             HStack(spacing: 2) {
-                Text("Velocity").font(.system(size: 13, weight: .medium)).foregroundStyle(Hardware.textPrimary)
-                    .padding(.horizontal, 14).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
-                Spacer()
-                laneTool("Draw", icon: "pencil", on: !ramp) { ramp = false }
-                laneTool("Ramp", icon: "line.diagonal", on: ramp) { ramp = true }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Hardware.surround)
-            HStack(spacing: 0) {
-                VStack(spacing: 0) {
-                    Text("127").frame(maxHeight: .infinity, alignment: .top)
-                    Text("64").frame(maxHeight: .infinity, alignment: .center)
-                    Text("0").frame(maxHeight: .infinity, alignment: .bottom)
+                // The › key (and the Velocity tab with it): fold the lane shut / open it again.
+                // Points right when folded, down when open, like a disclosure triangle.
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { session.velocityLaneFolded.toggle() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
+                            .rotationEffect(.degrees(folded ? 0 : 90))
+                            .frame(width: 30, height: 30)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.wash(0.05)))
+                        Text("Velocity").font(.system(size: 13, weight: .medium))
+                            .padding(.horizontal, 14).frame(height: 30)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(Self.red.opacity(0.22)))
+                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Self.red, lineWidth: 1.2))
+                    }
+                    .foregroundStyle(Hardware.textPrimary)
+                    .contentShape(Rectangle())
                 }
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                .padding(.vertical, pad - 6)
-                .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
-                GeometryReader { g in lane(size: g.size) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(folded ? "Unfold velocity lane" : "Fold velocity lane")
+                Spacer()
+                if !folded {
+                    laneTool("Draw", icon: "pencil", on: !ramp) { ramp = false }
+                    laneTool("Ramp", icon: "line.diagonal", on: ramp) { ramp = true }
+                }
+            }
+            .padding(.horizontal, 10).frame(height: Self.foldedHeight)
+            .background(Hardware.surround)
+            if !folded {
+                HStack(spacing: 0) {
+                    VStack(spacing: 0) {
+                        Text("127").frame(maxHeight: .infinity, alignment: .top)
+                        Text("64").frame(maxHeight: .infinity, alignment: .center)
+                        Text("0").frame(maxHeight: .infinity, alignment: .bottom)
+                    }
+                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+                    .padding(.vertical, pad - 6)
+                    .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
+                    GeometryReader { g in lane(size: g.size) }
+                }
             }
         }
         .background(Hardware.surround)
-        .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+        .clipped()
+        .contentShape(Rectangle())
+        .overlay(alignment: .top) { Rectangle().fill(Hardware.hairline).frame(height: 1).allowsHitTesting(false) }
     }
 
     private func laneTool(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
