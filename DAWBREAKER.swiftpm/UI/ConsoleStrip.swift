@@ -312,21 +312,36 @@ private struct ConsoleKnob: View {
     }
 }
 
-/// The selected / last region's preview; tap opens it in the matching editor.
+/// The selected / last region's preview; tap opens it in the matching editor. Hold, then drag
+/// it onto another strip's tile to copy the clip to that track (UI/MixerClipDrag.swift).
 struct ClipTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let track: Track?
     @EnvironmentObject var session: Session
+    @ObservedObject private var drag = MixerClipDrag.shared
     var body: some View {
         let region = track.flatMap { t in t.region(session.selectedRegionID ?? UUID()) ?? t.sortedRegions.last }
+        let state = MixerClipTileState.of(track: track?.id, kind: track?.kind, source: drag.sourceTrack,
+                                          sourceKind: drag.sourceKind, target: drag.targetTrack)
         Button {
-            guard let t = track, let r = region else { return }
+            guard !MixerClipDrag.shared.tapBlocked, let t = track, let r = region else { return }
             session.select(t.id); session.selectedRegionID = r.id
             session.editorOpen = true
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))
-                if let r = region, let t = track {
+                // A clip drag: the held tile and the tile under the finger show it on their own edge.
+                switch state {
+                case .idle: EmptyView()
+                case .lifted: RoundedRectangle(cornerRadius: 2).strokeBorder(Hardware.accent, lineWidth: 2)
+                case .accepts: RoundedRectangle(cornerRadius: 2).strokeBorder(Analog.midiGreen, lineWidth: 2)
+                case .refuses: RoundedRectangle(cornerRadius: 2).strokeBorder(Analog.recordRed, lineWidth: 2)
+                }
+                if case .refuses(let why) = state {
+                    Text(why).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.recordRed)
+                } else if state == .accepts && region == nil {
+                    Text("COPY HERE").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.midiGreen)
+                } else if let r = region, let t = track {
                     Canvas { ctx, size in
                         let c = t.color.color
                         if r.kind == .midi {
@@ -362,7 +377,10 @@ struct ClipTile: View {
             }
         }
         .buttonStyle(.plain)
+        .opacity(state == .lifted ? 0.7 : 1)
+        .mixerClipDrag(track: track, region: region)
         .accessibilityLabel(region.map { "Open \($0.name) in its editor" } ?? "No clip on this track")
+        .accessibilityHint(region == nil ? "" : "Touch and hold, then drag onto another track's clip to copy it there")
     }
 }
 

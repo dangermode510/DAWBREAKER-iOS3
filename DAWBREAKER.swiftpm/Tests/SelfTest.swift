@@ -1632,6 +1632,42 @@ enum SelfTest {
                   "R TRACK MOVE: a view too small for two edge zones must not auto-scroll")
         }
 
+        // Mixer clip drag (UI/MixerClipDrag.swift, Model/MixerClipCopy.swift): hold a strip's clip,
+        // drop it on another strip's tile, a copy lands on that track; kinds never cross.
+        do {
+            check(MixerClipDrop.accepts(source: .audio, target: .audio) && MixerClipDrop.accepts(source: .midi, target: .midi)
+                  && !MixerClipDrop.accepts(source: .audio, target: .midi) && !MixerClipDrop.accepts(source: .midi, target: .audio)
+                  && !MixerClipDrop.accepts(source: .midi, target: .bus),
+                  "R MIXER CLIP COPY: audio clips go only on audio tracks, MIDI clips only on MIDI tracks")
+            let a = UUID(), b = UUID()
+            check(MixerClipTileState.of(track: a, kind: .midi, source: a, sourceKind: .midi, target: nil) == .lifted
+                  && MixerClipTileState.of(track: b, kind: .midi, source: a, sourceKind: .midi, target: b) == .accepts
+                  && MixerClipTileState.of(track: b, kind: .audio, source: a, sourceKind: .midi, target: b) == .refuses("MIDI ONLY")
+                  && MixerClipTileState.of(track: b, kind: .audio, source: nil, sourceKind: .audio, target: nil) == .idle,
+                  "R MIXER CLIP COPY: the held tile lifts; the tile under the finger shows if the clip can go there")
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-CLIPCOPY-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let cs = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+            cs.addTrack(kind: .midi); cs.addTrack(kind: .midi); cs.addTrack(kind: .audio)
+            let ids = cs.project.tracks.suffix(3).map(\.id)
+            if ids.count == 3 {
+                var r = Region(kind: .midi, name: "Clip", startBeats: 8, lengthBeats: 4)
+                r.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: 100)]
+                cs.edit("Seed") { $0.update(ids[0]) { $0.regions.append(r) } }
+                let refused = cs.copyClip(r.id, fromTrack: ids[0], toTrack: ids[2])
+                let copied = cs.copyClip(r.id, fromTrack: ids[0], toTrack: ids[1])
+                let c = cs.project.track(ids[1])?.regions.first
+                check(!refused && copied && cs.project.track(ids[0])?.regions.count == 1
+                      && cs.project.track(ids[2])?.regions.isEmpty == true
+                      && c?.startBeats == 8 && c?.lengthBeats == 4 && c?.id != r.id && c?.notes.count == 1
+                      && c?.notes.first?.id != r.notes.first?.id && c?.notes.first?.pitch == 60,
+                      "R MIXER CLIP COPY: the copy lands on the target at the same place with new IDs; the original stays; MIDI never lands on audio")
+                cs.undo()
+                check(cs.project.track(ids[1])?.regions.isEmpty == true && cs.project.track(ids[0])?.regions.count == 1,
+                      "R MIXER CLIP COPY: the copy must be one undo step")
+            }
+        }
+
         // Space: a quick second press pauses (decided from what was just sent, not the display clock).
         s.play()
         s.togglePlay()
