@@ -380,12 +380,24 @@ struct RegionView: View {
                 // Pencil press, or a finger held a moment first (touch, hold, then drag). A trackpad
                 // two-finger scroll (nothing pressed) or a finger swipe is never a move or trim
                 // (EditDragRule, Model/Timeline.swift; PressDown, UI/ToolCursor.swift).
-                if dragMode == .none, !PressDown.clipDragMayStart { return }
+                // Nor right after a scroll (its glide, or a scroll that ends with one finger
+                // still down), nor once a second finger has touched during this touch.
+                let sinceScroll = session.arrangeScroll.secondsSinceHandMove
+                if dragMode == .none, !PressDown.clipDragMayStart(sinceHandScroll: sinceScroll) {
+                    // Refused because it is (or just was) a scroll: refused for the whole drag, so
+                    // it can't turn into a move once the scroll has stopped. (A finger that hasn't
+                    // held long enough yet may still hold and drag.)
+                    if !PressDown.isDown || PressDown.multiTouched || sinceScroll < EditDragRule.scrollQuietSeconds {
+                        takenBack = true
+                    }
+                    return
+                }
                 // The view was scrolled or zoomed by hand since this drag began: the drag is that
                 // scroll (a trackpad scroll moved the clip along with the view), so it is taken back.
                 let viewMoved = dragMode != .none
                     && !ScrollEditRule.editStands(handMovesAtStart: handMovesAtStart, now: session.arrangeScroll.handMoves)
-                if viewMoved || session.touchScrollActive || session.touchPinchActive || PressDown.count >= 2 {
+                if viewMoved || session.touchScrollActive || session.touchPinchActive
+                    || EditDragRule.takeBack(multiTouched: PressDown.multiTouched, touches: PressDown.count) {
                     // A scroll or pinch (fingers, trackpad or mouse wheel): this drag is never a
                     // move or trim, not even after the scroll stops (momentum, the last finger).
                     takeBackDrag(from: g.startLocation)

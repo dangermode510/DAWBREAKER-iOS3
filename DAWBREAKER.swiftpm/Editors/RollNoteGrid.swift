@@ -288,7 +288,7 @@ struct NoteGrid: View {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
                 if takenBack { return }
-                if twoFingers || PressDown.count >= 2 { takeBack(); return }
+                if twoFingers || PressDown.count >= 2 || PressDown.multiTouched { takeBack(); return }
                 // A trackpad / mouse two-finger scroll reaches this drag with nothing pressed: a
                 // scroll, never a note edit (PressDown, UI/ToolCursor.swift).
                 if case .none = drag {

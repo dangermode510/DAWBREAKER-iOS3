@@ -120,6 +120,16 @@ enum TimelineSelfTest {
             check(EditDragRule.isSwipe(heldFor: 0.1, moved: 20) && !EditDragRule.isSwipe(heldFor: 0.1, moved: 4)
                   && !EditDragRule.isSwipe(heldFor: 0.4, moved: 40), "R DRAG START: only a move past the slop before the hold is a swipe")
             check(EditDragRule.fingerHoldSeconds < 0.5, "R DRAG START: the hold to drag is shorter than the hold that opens the clip menu")
+            check(!EditDragRule.mayStart(kind: .finger, heldFor: 3, swiped: false, multiTouched: true),
+                  "R DRAG START: a two-finger scroll whose first finger lifts first never drags the clip under the other")
+            check(!EditDragRule.mayStart(kind: .pointer, heldFor: 0, swiped: false, sinceHandScroll: 0.1)
+                  && !EditDragRule.mayStart(kind: .finger, heldFor: 1, swiped: false, sinceHandScroll: 0.2),
+                  "R DRAG START: no clip drag starts while a scroll or its glide is still moving the view")
+            check(EditDragRule.mayStart(kind: .pointer, heldFor: 0, swiped: false, sinceHandScroll: 1),
+                  "R DRAG START: a click and drag works again once the scroll has stopped")
+            check(EditDragRule.takeBack(multiTouched: true, touches: 1) && EditDragRule.takeBack(multiTouched: false, touches: 2)
+                  && !EditDragRule.takeBack(multiTouched: false, touches: 1),
+                  "R DRAG START: a clip drag is taken back when a second finger joins, even after it lifts")
         }
 
         // Zoomed in close only the part of a clip on screen is drawn (never a view many screens wide).

@@ -137,15 +137,28 @@ enum EditDragRule {
     /// How far (points) a finger may wander while holding.
     static let fingerHoldSlop: Double = 10
 
+    /// After a hand scroll step (two fingers, trackpad, mouse wheel, or the glide after a flick)
+    /// no clip drag may start for this long.
+    static let scrollQuietSeconds: Double = 0.35
+
     /// `kind`: what is pressed (nil: nothing, e.g. a trackpad two-finger scroll). `heldFor`:
     /// seconds since it went down. `swiped`: the finger moved past the slop before the hold.
-    static func mayStart(kind: Kind?, heldFor: Double, swiped: Bool) -> Bool {
+    /// `multiTouched`: a second finger has been down at any time since the first went down (a
+    /// two-finger scroll stays a scroll when one finger lifts first). `sinceHandScroll`: seconds
+    /// since the view was last scrolled or zoomed by hand.
+    static func mayStart(kind: Kind?, heldFor: Double, swiped: Bool,
+                         multiTouched: Bool = false, sinceHandScroll: Double = .infinity) -> Bool {
+        if multiTouched || sinceHandScroll < scrollQuietSeconds { return false }
         switch kind {
         case nil: return false
         case .pointer?, .pencil?: return true
         case .finger?: return !swiped && heldFor >= fingerHoldSeconds
         }
     }
+
+    /// A clip drag already running is taken back (never kept) when a second finger joins or has
+    /// joined during this touch.
+    static func takeBack(multiTouched: Bool, touches: Int) -> Bool { multiTouched || touches >= 2 }
 
     /// While the finger is holding: has it moved far enough (before the hold ended) to be a swipe?
     static func isSwipe(heldFor: Double, moved: Double) -> Bool {
@@ -154,10 +167,6 @@ enum EditDragRule {
 }
 
 
-/// The part of a clip that is drawn in the Tracks area: what is on screen plus a margin each
-/// side, never the whole clip. Zoomed in close a clip can be many screens wide; drawn whole (a
-/// rounded clip, an outline, a drawing) it went past the GPU's size limit and was drawn out of
-/// place (clips seemed to slide with a zoom or scroll, then jump back).
 /// The Tracks area's scroll in pages. The lanes are drawn from the page's start (`anchorBeat`,
 /// `anchorY`), not from the exact scroll, and the whole stack is shifted by what is left over
 /// (`shiftX`, `shiftY`, always 0 ≤ shift < `quantum`). A scroll step then only moves the drawn
@@ -189,6 +198,10 @@ struct ArrangePage: Equatable {
     static func laneWidth(screen width: Double) -> Double { width + quantum }
 }
 
+/// The part of a clip that is drawn in the Tracks area: what is on screen plus a margin each
+/// side, never the whole clip. Zoomed in close a clip can be many screens wide; drawn whole (a
+/// rounded clip, an outline, a drawing) it went past the GPU's size limit and was drawn out of
+/// place (clips seemed to slide with a zoom or scroll, then jump back).
 enum ClipSlice {
     static let margin = 64.0
     /// `left`: the clip's left edge, points from the lane's left edge; `width`: the clip's width;

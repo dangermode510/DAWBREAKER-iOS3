@@ -82,7 +82,10 @@ enum PressDown {
     static var isDown: Bool { count > 0 }
     /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
     static func dragIsEdit(pressed: Bool) -> Bool { pressed }
-    fileprivate static func set(_ n: Int) { count = max(0, n) }
+    fileprivate static func set(_ n: Int) { count = max(0, n); if n >= 2 { multiTouched = true } }
+    /// A second touch has been down at some point since the first went down (cleared only when
+    /// every touch is up): a two-finger scroll whose first finger lifts first is still a scroll.
+    static private(set) var multiTouched = false
 
     /// What the first press of the current touch sequence is (nil: nothing down), when it went
     /// down, and whether a finger slid off before holding (a swipe).
@@ -91,12 +94,16 @@ enum PressDown {
     static private(set) var swiped = false
     fileprivate static func begin(_ k: EditDragRule.Kind) { kind = k; downAt = ProcessInfo.processInfo.systemUptime; swiped = false }
     fileprivate static func markSwiped() { swiped = true }
-    fileprivate static func clear() { kind = nil; swiped = false }
+    fileprivate static func clear() { kind = nil; swiped = false; multiTouched = false }
     static var heldFor: Double { ProcessInfo.processInfo.systemUptime - downAt }
 
     /// May a clip drag start now? Click and drag (trackpad / mouse), Pencil press and drag, or a
     /// finger that was held a moment first (EditDragRule, Model/Timeline.swift).
-    static var clipDragMayStart: Bool { isDown && EditDragRule.mayStart(kind: kind, heldFor: heldFor, swiped: swiped) }
+    /// `sinceHandScroll`: seconds since the view under the drag was last scrolled or zoomed by hand.
+    static func clipDragMayStart(sinceHandScroll: Double) -> Bool {
+        isDown && EditDragRule.mayStart(kind: kind, heldFor: heldFor, swiped: swiped,
+                                        multiTouched: multiTouched, sinceHandScroll: sinceHandScroll)
+    }
 
     static func kind(of t: UITouch) -> EditDragRule.Kind {
         switch t.type {

@@ -88,7 +88,10 @@ struct TracksAreaView: View {
                         // and a pinch one above the other sets the track height; one-finger taps
                         // and drags on the headers are untouched.
                         .overlay(TracksGestures(
-                            pan: { _, dy in scrollTracks(dy: dy, areaHeight: geo.size.height) },
+                            pan: { _, dy in
+                                if dy != 0 { session.arrangeScroll.handMoved() }   // no clip drag starts mid-scroll
+                                scrollTracks(dy: dy, areaHeight: geo.size.height)
+                            },
                             // A pinch over the track headers (any direction, fingers or trackpad)
                             // resizes every track evenly; over the lanes it zooms time (Logic).
                             pinch: { scale, _, _ in
@@ -117,10 +120,10 @@ struct TracksAreaView: View {
             HStack(spacing: 2) {
                 iconKey("rectangle.dashed", lit: session.trackTool == .pointer) { session.trackTool = .pointer }
                 Button { session.trackTool = .pointer } label: {
-                    GlyphKey(lit: session.trackTool == .pointer, width: 62, height: TracksAreaView.toolbarHeight) {
+                    GlyphKey(lit: session.trackTool == .pointer, width: 71, height: TracksAreaView.toolbarHeight) {
                         HStack(spacing: 4) {
-                            Image(systemName: "arrow.left.and.right.square").font(.system(size: 13, weight: .regular))
-                            Text("Trim").font(.system(size: 12, weight: .medium))
+                            Image(systemName: "arrow.left.and.right.square").font(.system(size: TracksAreaView.toolbarIconSize, weight: .regular))
+                            Text("Trim").font(.system(size: 14, weight: .medium))
                         }
                     }
                 }.buttonStyle(.plain)
@@ -144,7 +147,7 @@ struct TracksAreaView: View {
                     }
                 }
             } label: {
-                GlyphKey(icon: "doc.on.doc", lit: false, width: 34, height: TracksAreaView.toolbarHeight, iconSize: 13)
+                GlyphKey(icon: "doc.on.doc", lit: false, width: TracksAreaView.toolbarKeyWidth, height: TracksAreaView.toolbarHeight, iconSize: TracksAreaView.toolbarIconSize)
             }
             Spacer()
             // Snap
@@ -157,14 +160,14 @@ struct TracksAreaView: View {
                 // or spread on the trackpad: Bar, 1/2, 1/4, 1/8, 1/16 … (Logic's Smart snap).
                 // Fixed width so the readout changing never shifts the keys beside it.
                 VStack(spacing: 0) {
-                    Text("Snap").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                    Text("Snap").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                     HStack(spacing: 3) {
-                        Text(snapLabel).font(.system(size: 12, weight: .medium)).foregroundStyle(Hardware.textPrimary)
+                        Text(snapLabel).font(.system(size: 14, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                             .lineLimit(1).minimumScaleFactor(0.8)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
                     }
                 }
-                .frame(width: 92)
+                .frame(width: 106)
             }
             // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
             iconKey("arrow.right.to.line", lit: session.followArrange) { session.followArrange.toggle() }
@@ -176,8 +179,11 @@ struct TracksAreaView: View {
         .background(BrushedMetal(dark: true))
     }
 
-    /// Slim edit bar (was 44 pt); its keys are bare glyphs, each the full bar height to touch.
-    static let toolbarHeight: CGFloat = 32
+    /// Slim edit bar (was 44 pt, then 32; now 37 with glyphs about 15 % bigger); its keys are
+    /// bare glyphs, each the full bar height to touch.
+    static let toolbarHeight: CGFloat = 37
+    static let toolbarIconSize: CGFloat = 15
+    static let toolbarKeyWidth: CGFloat = 39
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
@@ -262,7 +268,7 @@ struct TracksAreaView: View {
 
     private func iconKey(_ icon: String, lit: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            GlyphKey(icon: icon, lit: lit, width: 34, height: TracksAreaView.toolbarHeight, iconSize: 13)
+            GlyphKey(icon: icon, lit: lit, width: TracksAreaView.toolbarKeyWidth, height: TracksAreaView.toolbarHeight, iconSize: TracksAreaView.toolbarIconSize)
         }
         .buttonStyle(.plain)
     }

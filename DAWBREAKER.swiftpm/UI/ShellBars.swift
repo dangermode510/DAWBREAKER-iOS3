@@ -282,12 +282,14 @@ struct TransportCap: View {
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Flush on the screen's bottom edge. The keys are bare glyphs (no tiles), each half the
-    /// height of the old 36 pt tiles (2026-11-05); each touch area is the full bar
-    /// height and 48 pt wide.
-    static let height: CGFloat = 32
-    static let keyWidth: CGFloat = 48
-    static let iconSize: CGFloat = 18
+    /// Flush on the screen's bottom edge. The keys are bare glyphs (no tiles); each touch area
+    /// is the full bar height. 37 pt tall with 21 pt glyphs (about 15 % bigger than the 32 / 18
+    /// of 2026-11-05).
+    static let height: CGFloat = 37
+    static let keyWidth: CGFloat = 55
+    static let iconSize: CGFloat = 21
+    /// The drawn glyphs (Inspector, Fader) grow with the symbols.
+    static let glyphScale: CGFloat = 1.15
 
     var body: some View {
         ZStack {
@@ -313,7 +315,7 @@ struct ViewBar: View {
     private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             if let custom {
-                GlyphKey(lit: lit, width: ViewBar.keyWidth, height: ViewBar.height) { custom }
+                GlyphKey(lit: lit, width: ViewBar.keyWidth, height: ViewBar.height) { custom.scaleEffect(ViewBar.glyphScale) }
             } else {
                 GlyphKey(icon: icon, lit: lit, width: ViewBar.keyWidth, height: ViewBar.height, iconSize: ViewBar.iconSize)
             }

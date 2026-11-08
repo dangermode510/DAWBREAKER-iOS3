@@ -128,7 +128,10 @@ final class ArrangeScroll: ObservableObject {
     /// published. A clip drag notes it when it begins; if it has changed by the next step, the
     /// view moved under the drag, so the drag was a scroll and is taken back (ScrollEditRule).
     private(set) var handMoves = 0
-    func handMoved() { handMoves &+= 1 }
+    /// When the last hand scroll / zoom step landed (system uptime), glides included.
+    private(set) var lastHandMoveAt: TimeInterval = 0
+    func handMoved() { handMoves &+= 1; lastHandMoveAt = ProcessInfo.processInfo.systemUptime }
+    var secondsSinceHandMove: Double { ProcessInfo.processInfo.systemUptime - lastHandMoveAt }
 }
 
 /// The Tracks area's scroll rounded to pages (Model/Timeline.swift › ArrangePage). Published
