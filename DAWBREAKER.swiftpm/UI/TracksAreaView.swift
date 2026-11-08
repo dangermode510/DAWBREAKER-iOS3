@@ -466,7 +466,7 @@ struct TracksAreaView: View {
     private func lanes(size: CGSize) -> some View {
         // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
         // (Model/Timeline.swift), so they line up at every zoom.
-        // The lanes are drawn from the page's start (`anchor`) and `laneWidth` wide, and moved by
+        // The lanes are drawn from the page's start (`anchor`) and `pageWidth` wide, and moved by
         // the rest of the scroll as one piece (ArrangeShift). The ruler, the grids and the
         // playhead are drawn on the screen with the live scroll (`ArrangeLive`).
         let page = session.arrangeScroll.page.value
@@ -475,7 +475,7 @@ struct TracksAreaView: View {
         let ppb = map.pointsPerBeat
         let bpb = session.beatsPerBar
         let visibleBeats = map.visibleBeats(width: size.width)
-        let laneWidth = CGFloat(ArrangePage.laneWidth(screen: Double(size.width)))
+        let pageWidth = CGFloat(ArrangePage.laneWidth(screen: Double(size.width)))
         let scroll = session.arrangeScroll
         // Zoom: horizontal keeps the beat under the fingers / pointer (`anchorX`, points from the
         // lanes' left edge) under them for the whole pinch (ZoomLock: the beat is taken when the
@@ -509,7 +509,7 @@ struct TracksAreaView: View {
                         ForEach(session.project.arrangeTracks) { track in
                             Group {
                                 if shown.contains(track.id) {
-                                    TrackLaneView(track: track, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb,
+                                    TrackLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb,
                                              onRename: { region in
                                                  renameTarget = (region.id, track.id, region.name)
                                                  renameText = region.name
@@ -528,7 +528,7 @@ struct TracksAreaView: View {
                             if session.automationView {
                                 Group {
                                     if shown.contains(track.id) {
-                                        AutomationLaneView(track: track, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb)
+                                        AutomationLaneView(track: track, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb)
                                     } else { Color.clear }
                                 }
                                     .frame(height: automationLaneHeight)
@@ -545,16 +545,16 @@ struct TracksAreaView: View {
                                     .foregroundStyle(Hardware.textSecondary).padding(.leading, 10)
                                     .modifier(ArrangePin(scroll: scroll, anchorBeat: anchor))
                             }
-                            .frame(width: laneWidth, height: master.laneHeight)
+                            .frame(width: pageWidth, height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
                             if session.automationView {
-                                AutomationLaneView(track: master, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb)
+                                AutomationLaneView(track: master, width: pageWidth, startBeat: anchor, pointsPerBeat: ppb)
                                     .frame(height: automationLaneHeight)
                             }
                         }
                         // Empty space under the last track (a drop target); a fixed height so the
                         // stack keeps its natural size (see below).
-                        Rectangle().fill(Color.clear).frame(width: laneWidth).frame(height: max(120, size.height)).contentShape(Rectangle())
+                        Rectangle().fill(Color.clear).frame(width: pageWidth).frame(height: max(120, size.height)).contentShape(Rectangle())
                             // Pointer drag here draws the drag-select box too (an empty song
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
