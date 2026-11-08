@@ -50,7 +50,7 @@ struct AltMixerView: View {
                                         .padding(30)
                                 }
                             }
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.panel))
+                            .neuRaised(paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
                             .scrollLockedToOneAxis()
@@ -253,7 +253,7 @@ private struct AltStrip: View {
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 10).frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.control))
+            .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -270,7 +270,7 @@ private struct AltStrip: View {
         }
         .foregroundStyle(live.testSignalOn ? Hardware.amberInk : paletteWatch.textPrimary)
         .frame(height: 56)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(isSelected ? paletteWatch.control : paletteWatch.panelRaised))
+        .neuKey(on: isSelected, fill: paletteWatch.panelRaised, onFill: paletteWatch.control, corner: 8, depth: 2)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .contentShape(Rectangle())
         // Touch and hold, then drag sideways to move the track (returns aren't in the track list).
@@ -385,7 +385,7 @@ private struct AltMasterSection: View {
                 .padding(.bottom, 4)
             }
             .padding(10)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.well))
+            .neuInset(paletteWatch.well, corner: 12)
             Rectangle().fill(paletteWatch.divider).frame(height: 1)
             HStack(alignment: .top, spacing: 0) {
                 masterColumn
@@ -396,7 +396,7 @@ private struct AltMasterSection: View {
         }
         .padding(10)
         .frame(width: AltMasterSection.width)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(paletteWatch.panel))
+        .neuRaised(paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
         .mixerStripPrompts($stripPrompt, channelID: channelID)
         .onAppear { monitor = session.project.monitorLevel }
     }
@@ -472,7 +472,7 @@ private struct AltMasterSection: View {
             Text(t).font(.system(size: 16, weight: .medium))
                 .foregroundStyle(on ? Color.white : paletteWatch.textPrimary)
                 .frame(width: 104, height: 34)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? paletteWatch.accent : paletteWatch.control))
+                .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: 7, depth: 2)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

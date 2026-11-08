@@ -33,23 +33,21 @@ enum Analog {
     static let aux = Color(red: 0.18, green: 0.45, blue: 0.90)
 }
 
-/// A flat strip plate (track headers, console strips): the raised-panel fill and a 1 pt
-/// divider edge. No grain, bevel, screws or shadow.
+/// A strip plate (track headers, console strips): the raised-panel fill as a soft raised plate.
 struct DAWPlatinumPlate: View {
     var corner: CGFloat = 3
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
-        RoundedRectangle(cornerRadius: corner).fill(palette.panelRaised)
-            .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(palette.divider, lineWidth: 1))
+        // A soft raised plate (UI/Neumorphism.swift).
+        NeuSurface(style: .raised, fill: palette.panelRaised, corner: max(corner, 5), depth: Neu.panelDepth)
     }
 }
 
-/// A flat frame panel (bars, docks, toolbars): the bar fill and a 1 pt divider edge.
+/// A frame panel (bars, docks, toolbars): the bar fill as a soft raised plate.
 struct GraphitePanel: View {
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
-        RoundedRectangle(cornerRadius: 3).fill(palette.barBottom)
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1))
+        NeuSurface(style: .raised, fill: palette.barBottom, corner: 6, depth: Neu.panelDepth)
     }
 }
 
@@ -67,8 +65,7 @@ struct MetalWell: View {
         let tint = self.tint ?? palette.accent
         let h = height ?? size * 0.82
         ZStack {
-            RoundedRectangle(cornerRadius: 4).fill(lit ? tint : palette.control)
-            RoundedRectangle(cornerRadius: 4).strokeBorder(palette.divider, lineWidth: 1)
+            NeuSurface(style: lit ? .inset : .raised, fill: lit ? tint : palette.control, corner: 7)
             Image(systemName: icon).font(.system(size: min(size * 0.4, h * 0.55), weight: .regular))
                 .foregroundStyle(lit ? palette.accentInk : palette.textPrimary)
         }
@@ -88,8 +85,7 @@ struct IlluminatedKey: View {
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 3).fill(lit ? litColor : palette.control)
-            RoundedRectangle(cornerRadius: 3).strokeBorder(palette.divider, lineWidth: 1)
+            NeuSurface(style: lit ? .inset : .raised, fill: lit ? litColor : palette.control, corner: 5, depth: 1.5)
             Text(title).font(.system(size: height * 0.5, weight: .semibold))
                 .foregroundStyle(lit ? .white : palette.textPrimary)
         }

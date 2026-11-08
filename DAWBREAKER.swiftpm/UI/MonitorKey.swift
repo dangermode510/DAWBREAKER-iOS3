@@ -51,7 +51,7 @@ struct MonitorKeyClassic: View {
         let state = session.monitorKeyState(channelID: channelID, live: live)
         Button { session.toggleInputMonitoring(channelID) } label: {
             IlluminatedKey(title: "I", lit: MonitorKeyLook.lit(state), litColor: MonitorKeyLook.color(state), width: width, height: height)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Input monitoring, \(live.name)")

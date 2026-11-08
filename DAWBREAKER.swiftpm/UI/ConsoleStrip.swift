@@ -198,7 +198,7 @@ private struct ConsoleStripBody: View {
                 if !isBus {
                     Button { session.select(channelID); session.toggleRecord() } label: {
                         IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 21, height: 22, dark: false)
-                            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7)))
+                            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.7)))
                     }.buttonStyle(.plain)
                 } else {
                     Color.clear.frame(width: 21, height: 22)

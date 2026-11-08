@@ -134,16 +134,21 @@ struct EngravedLabel: View {
     }
 }
 
-/// A flat panel in the palette: one fill and a 1 pt divider edge. No bevel, gradient or shadow.
+/// A panel in the palette. In the shell it is a soft raised plate (UI/Neumorphism.swift); on a
+/// plug-in face it stays flat: one fill and a 1 pt divider edge.
 struct PanelBackground: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.pluginFace) private var onFace
     var fill: Color = Hardware.panel
     var corner: CGFloat = 3
     var body: some View {
-        RoundedRectangle(cornerRadius: corner, style: .continuous)
-            .fill(fill)
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(ColorPalette.forControl(onFace: onFace, shell: paletteWatch).divider, lineWidth: 1))
+        if onFace {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(fill)
+                .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(ColorPalette.forControl(onFace: onFace, shell: paletteWatch).divider, lineWidth: 1))
+        } else {
+            NeuSurface(style: .raised, fill: fill, corner: max(corner, 6), depth: Neu.panelDepth)
+        }
     }
 }
 
@@ -526,11 +531,15 @@ struct SquareSwitch: View {
                 .font(Hardware.label(9))
                 .foregroundStyle(isOn ? Color.black.opacity(0.85) : pal.textPrimary.opacity(0.8))
                 .frame(width: width, height: height)
-                .background(
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(isOn ? onColor : pal.control)
-                        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
-                )
+                .background {
+                    if onFace {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(isOn ? onColor : pal.control)
+                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
+                    } else {
+                        NeuSurface(style: isOn ? .inset : .raised, fill: isOn ? onColor : pal.control, corner: 4, depth: 1.5)
+                    }
+                }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -579,11 +588,7 @@ struct HardwareKeyLabel: View {
         .foregroundStyle(highlighted ? (lightText ? Hardware.accentInk : Color.white) : Hardware.textPrimary)
         .padding(.horizontal, 10)
         .frame(width: width, height: height)
-        .background(
-            RoundedRectangle(cornerRadius: 3)
-                .fill(highlighted ? tint : Hardware.panelLight)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.shade(0.6), lineWidth: 1))
-        )
+        .neuKey(on: highlighted, fill: Hardware.panelLight, onFill: tint, corner: 5, depth: 2)
     }
 }
 
@@ -636,21 +641,18 @@ struct DryWetSlider: View {
 
 // MARK: - Analog materials (console surfaces)
 
-/// A flat bar surface (top bar, bottom bar, header rail): the palette's bar colour and a 1 pt
-/// divider on its bottom edge. (Kept under its old name so every call site follows; the
-/// brushed grain, highlights and screws are gone.)
+/// A bar surface (top bar, bottom bar, header rail): the palette's bar colour with a soft light
+/// top edge and a soft shade at the bottom (`NeuBar`). (Kept under its old name so every call
+/// site follows.)
 struct BrushedMetal: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     var dark = false
     var body: some View {
-        VStack(spacing: 0) {
-            (dark ? paletteWatch.barBottom : paletteWatch.panel)
-            paletteWatch.divider.frame(height: 1)
-        }
+        NeuBar(fill: dark ? paletteWatch.barBottom : paletteWatch.panel)
     }
 }
 
-/// A flat console key: control fill, or filled with its colour when on. No bevel, glow or shadow.
+/// A soft console key: raised in the control fill, pressed in and filled with its colour when on.
 struct ConsoleKeyCap: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let icon: String
@@ -661,8 +663,7 @@ struct ConsoleKeyCap: View {
     var iconSize: CGFloat = 17
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous).fill(lit ? tint : paletteWatch.control)
-            RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1)
+            NeuSurface(style: lit ? .inset : .raised, fill: lit ? tint : paletteWatch.control, corner: 7)
             Image(systemName: icon).font(.system(size: iconSize, weight: .bold))
                 .foregroundStyle(lit ? Color.black.opacity(0.85) : Hardware.textPrimary)
         }
@@ -711,10 +712,7 @@ struct LCDGlass<Content: View>: View {
         content
             .foregroundStyle(Hardware.amber)
             .background(
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6).fill(Hardware.glass)
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(paletteWatch.divider, lineWidth: 1)
-                }
+                NeuSurface(style: .inset, fill: Hardware.glass, corner: 6, depth: 2)
             )
     }
 }

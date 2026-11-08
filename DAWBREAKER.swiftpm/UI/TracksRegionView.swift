@@ -77,16 +77,27 @@ struct RegionView: View {
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
 
+    /// Clips have slightly rounded corners (fill, outline, contents, grabbers and fades all
+    /// follow the same shape). Very short clips round less, so they never turn into pills.
+    static let cornerRadius: CGFloat = 5
+    private var corner: CGFloat { min(RegionView.cornerRadius, w / 4) }
+    private var clipShapeRounded: RoundedRectangle { RoundedRectangle(cornerRadius: corner, style: .continuous) }
+
     @ViewBuilder private var gestureBody: some View {
         GeometryReader { geo in
             let h = geo.size.height
             ZStack(alignment: .topLeading) {
-                // Flat and square-cornered (2026-11-04): one fill, one outline, no gradient.
-                Rectangle()
+                // One fill and one outline with slightly rounded corners; a faint light edge
+                // along the top gives it the shell's soft raised look (no shadow, so it costs
+                // nothing extra to draw with hundreds of clips on screen).
+                clipShapeRounded
                     .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
-                    .overlay(Rectangle().strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
+                    .overlay(clipShapeRounded.strokeBorder(
+                        LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
+                        lineWidth: 1).padding(1))
+                    .overlay(clipShapeRounded.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
                 content(height: h)
-                    .clipShape(Rectangle())
+                    .clipShape(clipShapeRounded)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(region.name + (region.looped ? " ⟳" : ""))
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white).shadow(color: .black.opacity(0.5), radius: 1)
@@ -106,7 +117,7 @@ struct RegionView: View {
                 edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))))
                 // Top-right handle (shown on the selected region).
                 if isSelected {
-                    handle.offset(x: w - 10, y: 0)
+                    handle.offset(x: w - 10 - corner * 0.3, y: corner * 0.3)
                 }
                 // A region-menu job on this clip (Tempo Detect, Pitch Detection, Stem
                 // Separation, MIDI Extraction…): its progress bar, inside the region's bottom edge.
@@ -117,6 +128,8 @@ struct RegionView: View {
                 }
             }
             .overlay(alignment: .topLeading) { fades(height: h) }
+            // Grabbers, fades and the progress bar stay inside the rounded corners.
+            .clipShape(clipShapeRounded)
             .overlay(alignment: .topLeading) { cutLine(height: h) }
             // A frozen track plays its render: its regions show dimmed with a snowflake.
             .overlay(alignment: .topTrailing) {
@@ -138,8 +151,8 @@ struct RegionView: View {
             // (a drag preview, takes no touches).
             .overlay(alignment: .topLeading) {
                 if let ghost = copyGhost {
-                    Rectangle().fill(tint.opacity(0.45))
-                        .overlay(Rectangle().strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                    clipShapeRounded.fill(tint.opacity(0.45))
+                        .overlay(clipShapeRounded.strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
                         .overlay(alignment: .topLeading) {
                             Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)

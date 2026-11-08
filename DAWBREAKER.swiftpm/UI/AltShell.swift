@@ -113,13 +113,12 @@ struct AltKeyFace<Label: View>: View {
     }
 
     var body: some View {
-        let fill = lit ? (tint ?? paletteWatch.accent) : paletteWatch.control
+        // Soft key (UI/Neumorphism.swift): raised off, pressed in and filled when lit.
         label
             .foregroundStyle(lit ? (whiteInk ? Color.white : paletteWatch.accentInk) : paletteWatch.textPrimary)
             .padding(.horizontal, width == nil ? 14 : 0)
             .frame(width: width, height: height)
-            .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
+            .neuKey(on: lit, fill: paletteWatch.control, onFill: tint ?? paletteWatch.accent, corner: corner)
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
     }
 }
@@ -166,7 +165,7 @@ struct AltSegmented: View {
                     Text(o).font(.system(size: 16, weight: .medium)).lineLimit(1).minimumScaleFactor(0.75)
                         .foregroundStyle(on ? Color.white : paletteWatch.textPrimary)
                         .frame(width: segmentWidth, height: height)
-                        .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(on ? paletteWatch.accent : paletteWatch.control))
+                        .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -191,8 +190,7 @@ struct AltDropdownFace: View {
         }
         .padding(.horizontal, 14)
         .frame(width: width, height: height)
-        .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(paletteWatch.control))
-        .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
+        .neuRaised(paletteWatch.control, corner: AltShell.corner)
         .contentShape(Rectangle())
     }
 }
@@ -261,8 +259,7 @@ struct AltTopBar: View {
             ScrollView(.horizontal, showsIndicators: false) { bar(compact: true, live: shown == 2) }.onAppear { shown = 2 }
         }
         .frame(height: 62)
-        .background(paletteWatch.canvas)
-        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+        .background(NeuBar(fill: paletteWatch.canvas))
     }
 
     /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
@@ -561,8 +558,8 @@ struct AltViewBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: AltViewBar.height)
-        .background(barFill)
-        .overlay(alignment: .top) { Rectangle().fill(lineColor).frame(height: 1) }
+        .background { if deckLook { barFill } else { NeuBar(fill: barFill) } }
+        .overlay(alignment: .top) { if deckLook { Rectangle().fill(lineColor).frame(height: 1) } }
     }
 
     /// Side keys are bare glyphs that get a tile when lit; the middle three always sit on tiles.
@@ -574,10 +571,11 @@ struct AltViewBar: View {
             Image(systemName: icon).font(.system(size: 22, weight: .regular))
                 .foregroundStyle(lit ? litInk : ink)
                 .frame(width: width ?? (tile ? 104 : 84), height: 46)
-                .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
-                    .fill(tile || lit ? keyFill : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous)
-                    .strokeBorder(tile || lit ? lineColor : Color.clear, lineWidth: 1))
+                .background {
+                    // Soft keys: tiles stand out, a lit key is pressed in; bare glyphs stay bare.
+                    if lit { NeuSurface(style: .inset, fill: keyFill, corner: AltShell.corner) }
+                    else if tile { NeuSurface(style: .raised, fill: keyFill, corner: AltShell.corner) }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -608,14 +606,12 @@ struct AltFader: View {
             let travel = max(1, h - AltFader.capHeight)
             let pos = CGFloat(LongFader.position(forDecibels: decibels))
             ZStack(alignment: .top) {
-                Capsule().fill(paletteWatch.well)
-                    .frame(width: 6)
+                NeuCapsule(style: .inset, fill: paletteWatch.well)
+                    .frame(width: 8)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity)
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(paletteWatch.control)
+                NeuSurface(style: .raised, fill: paletteWatch.control, corner: 9)
                     .overlay(Capsule().fill(paletteWatch.textPrimary).frame(width: AltFader.capWidth * 0.56, height: 3))
-                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(paletteWatch.divider, lineWidth: 1))
                     .frame(width: AltFader.capWidth, height: AltFader.capHeight)
                     .offset(y: travel * (1 - pos))
             }
@@ -660,10 +656,9 @@ struct AltHSlider: View {
             let run = max(1, w - thumb)
             let v = CGFloat(min(max(value, 0), 1))
             ZStack(alignment: .leading) {
-                Capsule().fill(paletteWatch.well).frame(height: 5)
+                NeuCapsule(style: .inset, fill: paletteWatch.well, depth: 1).frame(height: 6)
                 Capsule().fill(fill).frame(width: thumb / 2 + run * v, height: 5)
-                Circle().fill(paletteWatch.control)
-                    .overlay(Circle().strokeBorder(paletteWatch.divider, lineWidth: 1))
+                NeuCircle(style: .raised, fill: paletteWatch.control, depth: 1.5)
                     .frame(width: thumb, height: thumb)
                     .offset(x: run * v)
             }
@@ -719,7 +714,7 @@ struct AltSegmentMeter: View {
             }
         }
         .padding(.horizontal, 6).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(paletteWatch.well))
+        .neuInset(paletteWatch.well, corner: 6, depth: 2)
         .overlay(alignment: .top) { AltClipLamp(meter: meter) }
         .accessibilityElement(children: .contain)
     }

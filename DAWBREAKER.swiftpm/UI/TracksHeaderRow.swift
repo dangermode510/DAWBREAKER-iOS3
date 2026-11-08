@@ -66,7 +66,7 @@ struct TrackHeaderRow: View {
                             Button { session.select(track.id); session.toggleRecord() } label: {
                                 IlluminatedKey(title: "R", lit: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id),
                                                litColor: Analog.recordRed, width: 32, height: 28)
-                                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
+                                    .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
                             }.buttonStyle(.plain)
                         }
                         if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 32, h: 28) }
@@ -135,8 +135,7 @@ struct TrackHeaderRow: View {
                 Text("\(live.rackCount)/\(Rack.slotCount)").font(.system(size: 12, weight: .semibold, design: .monospaced))
             }
             .foregroundStyle(Hardware.textPrimary).frame(width: 56, height: 50)
-            .background(RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Hardware.panel, Hardware.surround], startPoint: .top, endPoint: .bottom)))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.edge))
+            .neuRaised(Hardware.panel, corner: 6, depth: 2)
         }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
     }
 
@@ -206,8 +205,7 @@ struct TrackHeaderRow: View {
             Text(t).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(on ? Color.white : Hardware.textPrimary)
                 .frame(width: 26, height: 26)
-                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(on ? color : Hardware.control))
-                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1))
+                .neuKey(on: on, fill: Hardware.control, onFill: color, corner: 5, depth: 1.5)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -239,7 +237,7 @@ struct TrackHeaderRow: View {
     private func stackArmKey(w: CGFloat, h: CGFloat) -> some View {
         Button { session.toggleStackArm(track.id) } label: {
             IlluminatedKey(title: "R", lit: session.stackArmed(track.id), litColor: Analog.recordRed, width: w, height: h)
-                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
+                .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.8), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Arm every track in \(track.name)")
@@ -272,7 +270,7 @@ struct TrackHeaderRow: View {
                             if track.kind != .bus && session.headerButtons.contains(.record) {
                                 Button { session.select(track.id); session.toggleRecord() } label: {
                                     IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 24, height: 24, dark: false)
-                                        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
+                                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
                                 }.buttonStyle(.plain)
                             }
                             if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 24, h: 24) }

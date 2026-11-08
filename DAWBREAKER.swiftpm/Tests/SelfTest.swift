@@ -57,6 +57,8 @@ enum SelfTest {
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: in Settings switch every palette with the keyboard shown and hidden; the app recolours in place and never goes blank; scroll Settings top to bottom, no label overlaps, the three preview cards are flat with outlines matching their content",
         "Colour palette: dB scales, waveforms, selected rows, keyboard focus ring and disabled controls readable in every palette; device Light/Dark switch keeps the chosen palette",
+        "Soft surfaces: in Classic and in Alternate Dark / Grey / White, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
+        "Rounded clips: audio and MIDI clips have slightly rounded corners at every zoom; the outline, edge grabbers, fades and waveform / notes stay inside the corners; a very short clip stays a small rounded box; the Shift-drag copy outline is rounded too",
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
         "Launch opens on the Projects page (tapes); Start fresh after a recovery prompt goes there too",
