@@ -168,7 +168,7 @@ private struct QuickTrackHeader: View {
                     if let t = track {
                         Button { session.openEfxRack(t.id) } label: { Label("Open Efx Rack (500 Series)", systemImage: "rectangle.split.3x1") }
                     }
-                    Button { withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { session.pluginAreaOpen = false } } label: {
+                    Button { Motion.run(.dock) { session.pluginAreaOpen = false } } label: {
                         Label("Hide Quick Track", systemImage: "chevron.down")
                     }
                 } label: {
@@ -192,7 +192,7 @@ private struct QuickTrackHeader: View {
             .onChanged { g in pull = g.translation.height }
             .onEnded { g in
                 if g.translation.height > 34 || g.predictedEndTranslation.height > 90 {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { session.pluginAreaOpen = false }
+                    Motion.run(.dock) { session.pluginAreaOpen = false }
                 }
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { pull = 0 }
             })

@@ -79,6 +79,7 @@ struct SettingsWindow: View {
                     .contentShape(Rectangle())
                     .onTapGesture { isPresented = false }
                     .accessibilityLabel("Close Settings")
+                    .modalScrimFade()
                 VStack(spacing: 0) {
                     header
                     Rectangle().fill(Hardware.hairline).frame(height: 1)
@@ -93,6 +94,8 @@ struct SettingsWindow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(Rectangle())
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Hardware.hairline, lineWidth: 1).allowsHitTesting(false))
+                // Opens sliding up over its fading scrim, closes sliding down (UI/Motion.swift).
+                .modalCardLift()
             }
             .frame(width: g.size.width, height: g.size.height)
             // Its scrim and window keep every scroll: nothing behind moves (UI/GestureShield.swift).
@@ -112,7 +115,7 @@ struct SettingsWindow: View {
                 Spacer(minLength: 0)
             }
             SettingsSegments(options: SettingsTab.allCases.map(\.rawValue), selected: tab.rawValue, width: 360) { t in
-                tab = SettingsTab(rawValue: t) ?? .app
+                Motion.run(.page) { tab = SettingsTab(rawValue: t) ?? .app }
             }
             Spacer(minLength: 0)
             Button { isPresented = false } label: {
@@ -131,27 +134,36 @@ struct SettingsWindow: View {
 
     private var sidebar: some View {
         ScrollView(.vertical) {
+            ZStack(alignment: .top) {
             VStack(spacing: 4) {
                 switch tab {
                 case .app:
                     ForEach(AppSettingsPage.allCases) { p in
-                        SidebarRow(title: p.rawValue, icon: p.icon, selected: appPage == p) { appPage = p }
+                        SidebarRow(title: p.rawValue, icon: p.icon, selected: appPage == p) { Motion.run(.page) { appPage = p } }
                     }
                 case .project:
                     ForEach(ProjectSettingsPage.allCases) { p in
-                        SidebarRow(title: p.rawValue, icon: p.icon, selected: projectPage == p) { projectPage = p }
+                        SidebarRow(title: p.rawValue, icon: p.icon, selected: projectPage == p) { Motion.run(.page) { projectPage = p } }
                     }
                 }
             }
             .padding(10)
+            // App ↔ Project: the other list slides in as this one fades (UI/Motion.swift).
+            .id(tab)
+            .transition(.paneSwap)
+            }
         }
         .background(Hardware.panel)
         .clipped()
         .contentShape(Rectangle())
     }
 
+    /// The page on show, so a new pick swaps the detail pane.
+    private var paneKey: String { tab == .app ? "app." + appPage.rawValue : "project." + projectPage.rawValue }
+
     private var detail: some View {
         ScrollView(.vertical) {
+            ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: 22) {
                 Text(tab == .app ? appPage.rawValue : projectPage.rawValue)
                     .font(.system(size: 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
@@ -183,6 +195,10 @@ struct SettingsWindow: View {
             }
             .padding(.horizontal, 26).padding(.vertical, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Each page slides in as the last one fades (UI/Motion.swift).
+            .id(paneKey)
+            .transition(.paneSwap)
+            }
         }
         .clipped()
         .contentShape(Rectangle())

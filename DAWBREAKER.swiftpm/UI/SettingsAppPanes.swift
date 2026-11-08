@@ -22,14 +22,17 @@ struct AppGeneralPane: View {
                 : "Running from Swift Playgrounds: these are Package.swift's numbers. TestFlight builds carry the real build number and their What's New.") {
                 SettingsRow(title: BuildInfo.label, last: BuildInfo.whatsNew.isEmpty) { EmptyView() }
                 if !BuildInfo.whatsNew.isEmpty {
-                    Button { showWhatsNew.toggle() } label: {
+                    // A folder: the list drops down under its row and slides back up (UI/Motion.swift).
+                    Button { Motion.run(.folder) { showWhatsNew.toggle() } } label: {
                         SettingsRow(title: showWhatsNew ? "Hide What's New" : "What's New (\(BuildInfo.whatsNew.count))", last: !showWhatsNew) {
-                            Image(systemName: showWhatsNew ? "chevron.up" : "chevron.down").foregroundStyle(Hardware.textSecondary)
+                            Image(systemName: "chevron.down").foregroundStyle(Hardware.textSecondary)
+                                .rotationEffect(.degrees(showWhatsNew ? 180 : 0))
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if showWhatsNew { WhatsNewList(entries: BuildInfo.whatsNew).padding(14) }
+                    .zIndex(1)
+                    DropDown(open: showWhatsNew) { WhatsNewList(entries: BuildInfo.whatsNew).padding(14) }
                 }
             }
             SettingsSection(footer: "Keeps audio running while DAWBREAKER is in the background, so playback and recording carry on when you switch apps. Off: the audio stops when you leave (a take that is recording finishes first).") {
@@ -64,14 +67,16 @@ struct AppGeneralPane: View {
                 }
             }
             SettingsSection(header: "Keyboard Shortcuts") {
-                Button { showShortcuts.toggle() } label: {
+                Button { Motion.run(.folder) { showShortcuts.toggle() } } label: {
                     SettingsRow(title: showShortcuts ? "Hide the List" : "Show the List", last: !showShortcuts) {
-                        Image(systemName: showShortcuts ? "chevron.up" : "chevron.down").foregroundStyle(Hardware.textSecondary)
+                        Image(systemName: "chevron.down").foregroundStyle(Hardware.textSecondary)
+                            .rotationEffect(.degrees(showShortcuts ? 180 : 0))
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                if showShortcuts { ShortcutListView().padding(14) }
+                .zIndex(1)
+                DropDown(open: showShortcuts) { ShortcutListView().padding(14) }
             }
         }
     }
@@ -632,15 +637,17 @@ struct AppAIModelsPane: View {
                     .buttonStyle(.plain).foregroundStyle(Hardware.accent)
                 }
                 SettingsRow(title: "Licence", subtitle: "Apache License 2.0 · Copyright 2022 Spotify AB", last: true) {
-                    Button(showLicense ? "Hide" : "Show") { showLicense.toggle() }.buttonStyle(.plain).foregroundStyle(Hardware.accent)
+                    Button(showLicense ? "Hide" : "Show") { Motion.run(.folder) { showLicense.toggle() } }.buttonStyle(.plain).foregroundStyle(Hardware.accent)
                 }
             }
+            // Drops down under the section and slides back up (UI/Motion.swift).
             if showLicense {
                 Text(Self.licenseText).font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
                     .textSelection(.enabled)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Hardware.control))
+                    .transition(.folderDrop)
             }
         }
         .onAppear { status = NeuralNotes.statusText; demucsStatus = DemucsStems.loader.statusText }

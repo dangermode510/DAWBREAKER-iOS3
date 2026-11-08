@@ -123,7 +123,7 @@ struct TracksAreaView: View {
         HStack(spacing: 8) {
             // Tracks (header density) · regions · automation (connected nodes).
             HStack(spacing: 2) {
-                iconKey("list.bullet", lit: session.headerWidth >= 300) { withAnimation(.easeOut(duration: 0.15)) { session.toggleHeaderWidth() } }
+                iconKey("list.bullet", lit: session.headerWidth >= 300) { Motion.run(.panel) { session.toggleHeaderWidth() } }
                 iconKey("rectangle", lit: !session.automationView) { session.automationView = false }
                 iconKey("point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView) { session.automationView.toggle() }
             }
@@ -227,7 +227,7 @@ struct TracksAreaView: View {
             AltRule()
             HStack(spacing: 4) {
                 AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, name: "Wide track headers") {
-                    withAnimation(.easeOut(duration: 0.15)) { session.toggleHeaderWidth() }
+                    Motion.run(.panel) { session.toggleHeaderWidth() }
                 }
                 AltIconKey(icon: "rectangle", lit: !session.automationView, width: k, height: 40, name: "Regions") { session.automationView = false }
                 AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: k, height: 40, name: "Automation") { session.automationView.toggle() }
@@ -336,12 +336,17 @@ struct TracksAreaView: View {
                             // A Shift-dragged plug-in or channel strip let go here lands on this track.
                             .trackDropTarget(track.id, in: session.trackTargets)
                             .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
+                            // A stack's subtracks drop down from under its main and slide back up
+                            // into it (UI/Motion.swift); the main stays on top while they move.
+                            .zIndex(track.isStackMain ? 0.5 : 0)
+                            .transition(.folderDrop)
                         if session.automationView {
                             Group {
                                 if shown.contains(track.id) { AutomationHeaderCell(track: track) } else { Color.clear }
                             }
                                 .frame(height: automationLaneHeight)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
+                                .transition(.folderDrop)
                         }
                     }
                     // Stereo Out: the master channel as a track (added from +), for its fader,
@@ -550,7 +555,10 @@ struct TracksAreaView: View {
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                                 // The lane a clip is dragged out of sits over the others, so the
                                 // clip is seen landing on the track above or below.
-                                .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : 0)
+                                // A stack's main stays over its subtracks while they drop down
+                                // from under it or slide back up into it (UI/Motion.swift).
+                                .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : (track.isStackMain ? 0.5 : 0))
+                                .transition(.folderDrop)
                             if session.automationView {
                                 Group {
                                     if shown.contains(track.id) {
@@ -559,6 +567,7 @@ struct TracksAreaView: View {
                                 }
                                     .frame(height: automationLaneHeight)
                                     .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
+                                    .transition(.folderDrop)
                             }
                         }
                         if session.showMasterTrack {
@@ -734,19 +743,19 @@ private struct HeaderWidthToggle: View {
                     guard !handled, abs(g.translation.width) > 12 else { return }
                     handled = true
                     let open = Session.headerExpandedAfterDrag(Double(g.translation.width), wasExpanded: session.headerExpanded)
-                    withAnimation(.easeOut(duration: 0.18)) { session.setHeaderExpanded(open) }
+                    Motion.run(.panel) { session.setHeaderExpanded(open) }
                 }
                 .onEnded { g in
                     defer { handled = false }
                     guard !handled else { return }
                     // A tap (or a drag too small to count): toggle.
                     let open = Session.headerExpandedAfterDrag(Double(g.translation.width), wasExpanded: session.headerExpanded)
-                    withAnimation(.easeOut(duration: 0.18)) { session.setHeaderExpanded(open) }
+                    Motion.run(.panel) { session.setHeaderExpanded(open) }
                 })
         .accessibilityElement()
         .accessibilityLabel(session.headerExpanded ? "Narrow the track headers" : "Widen the track headers")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { withAnimation(.easeOut(duration: 0.18)) { session.toggleHeaderWidth() } }
+        .accessibilityAction { Motion.run(.panel) { session.toggleHeaderWidth() } }
     }
 }
 

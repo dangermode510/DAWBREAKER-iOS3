@@ -75,11 +75,12 @@ struct FloatingRackLayer: View {
     var body: some View {
         GeometryReader { geo in
             if let id = session.floatingRackID {
+                // Rises into place and sinks away (UI/Motion.swift).
                 FloatingRackWindow(channelID: id, bounds: geo.size)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(.floatingWindow)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: session.floatingRackID)
+        .animation(Motion.window, value: session.floatingRackID)
     }
 }
 

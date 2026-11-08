@@ -51,6 +51,9 @@ final class DAWMenuPresenter: ObservableObject {
 
     @Published private(set) var pages: [Page] = []
     @Published private(set) var anchor: CGRect = .zero
+    /// The last page change went deeper (a submenu opened) rather than back: a page that
+    /// slides in over its parent comes from the right going deeper, from the left going back.
+    private(set) var wentDeeper = true
     var isOpen: Bool { !pages.isEmpty }
 
     /// Called when the menu closes (used by the popover fallback).
@@ -79,6 +82,7 @@ final class DAWMenuPresenter: ObservableObject {
     }
 
     func push(title: AnyView, content: AnyView) {
+        wentDeeper = true
         pages.append(Page(title: title, content: content))
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
@@ -89,6 +93,7 @@ final class DAWMenuPresenter: ObservableObject {
     func push(title: AnyView, content: AnyView, fromDepth depth: Int, rowY: CGFloat, rowID: UUID) {
         guard depth >= 0, depth < pages.count else { return }
         let wasOpen = pages.count > depth + 1 && pages[depth + 1].sourceRow == rowID
+        wentDeeper = !wasOpen
         pages = Array(pages.prefix(depth + 1))
         if !wasOpen { pages.append(Page(title: title, content: content, rowY: rowY, sourceRow: rowID)) }
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
@@ -100,6 +105,7 @@ final class DAWMenuPresenter: ObservableObject {
     }
 
     func pop() {
+        wentDeeper = false
         if pages.count > 1 { pages.removeLast() } else { close() }
     }
 
@@ -451,6 +457,13 @@ struct DAWMenuPanel: View {
     var depth: Int? = nil
     @PaletteWatch() private var palette: ColorPalette
 
+    /// One panel: a page deeper in slides in from the right, ‹ back from the left (the page left
+    /// fades under it). Cascading panels each hold one page and never slide inside.
+    private var pageTransition: AnyTransition {
+        guard depth == nil else { return .identity }
+        return .asymmetric(insertion: presenter.wentDeeper ? .pageForward : .pageBack, removal: .opacity)
+    }
+
     private var page: DAWMenuPresenter.Page? {
         if let depth { return presenter.pages.indices.contains(depth) ? presenter.pages[depth] : nil }
         return presenter.pages.last
@@ -478,6 +491,9 @@ struct DAWMenuPanel: View {
                     ScrollView { list(page) }
                 }
                 .id(page.id)
+                // One panel (Classic, narrow screens): a submenu slides in over its parent from
+                // the right, ‹ back slides the parent in from the left (UI/Motion.swift).
+                .transition(pageTransition)
             }
         }
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(palette.popover))
@@ -508,7 +524,6 @@ struct DAWMenuPanel: View {
 /// Draws the open menu over its scene's content, next to its anchor, inside the safe area.
 struct DAWMenuOverlay: View {
     @ObservedObject var presenter: DAWMenuPresenter
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -531,34 +546,40 @@ struct DAWMenuOverlay: View {
                     let cascade = ShellTheme.isAlternate
                         ? DAWMenuOverlay.cascade(first: x, width: width, rowTops: presenter.pages.dropFirst().map { $0.rowY ?? 0 }, in: size)
                         : nil
-                    if let cascade, presenter.pages.count > 1 {
+                    if let cascade {
                         // Alternate theme: the first page where it always opens, each submenu beside
                         // its parent, its top level with the row that opened it. Side by side, never
                         // on top of each other (cascade() returns nil when they would not fit).
+                        // The first page is the same panel whether or not a submenu is open, so
+                        // opening one never redraws (or re-animates) it.
                         DAWMenuPanel(presenter: presenter, depth: 0)
                             .frame(width: width)
                             .frame(width: width, height: room, alignment: placeBelow ? .top : .bottom)
                             .offset(x: x, y: placeBelow ? a.maxY + 4 : a.minY - 4 - room)
+                            .transition(.menuDrop(below: placeBelow))
                         ForEach(Array(cascade.enumerated()), id: \.offset) { i, spot in
                             DAWMenuPanel(presenter: presenter, depth: i + 1)
                                 .frame(width: width)
                                 .frame(width: width, height: spot.height, alignment: .top)
                                 .offset(x: spot.minX, y: spot.minY)
                                 .id(presenter.pages.indices.contains(i + 1) ? presenter.pages[i + 1].id : UUID())
-                                .transition(reduceMotion ? .identity : .opacity)
+                                // Slides out of its parent's side (UI/Motion.swift).
+                                .transition(.submenu(fromLeft: spot.minX < (i == 0 ? x : cascade[i - 1].minX)))
                         }
                     } else {
                     DAWMenuPanel(presenter: presenter)
                         .frame(width: width)
                         .frame(width: width, height: room, alignment: placeBelow ? .top : .bottom)
                         .offset(x: x, y: placeBelow ? a.maxY + 4 : a.minY - 4 - room)
-                        .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.97, anchor: placeBelow ? .top : .bottom)))
+                        // Drops down from its anchor, or rises when it opens upwards (UI/Motion.swift).
+                        .transition(.menuDrop(below: placeBelow))
                     }
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
             }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: presenter.isOpen)
+        .animation(Motion.menu, value: presenter.isOpen)
+        .animation(Motion.submenu, value: presenter.pages.count)
         .allowsHitTesting(presenter.isOpen)
         // While a menu is open its catch layer takes the touches, scrolls too (UI/GestureShield.swift).
         .shieldsGestures(presenter.isOpen)

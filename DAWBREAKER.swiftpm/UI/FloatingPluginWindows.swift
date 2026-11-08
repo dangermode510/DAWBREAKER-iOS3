@@ -42,7 +42,7 @@ struct FloatingPluginLayer: View {
                 ForEach(layout.order, id: \.self) { id in
                     if let r = left[id] ?? right[id], let kind = session.pluginWindowKind(id) {
                         PluginWindowTab(instanceID: id, kind: kind, rect: r)
-                            .transition(.move(edge: kind.side == .left ? .leading : .trailing).combined(with: .opacity))
+                            .transition(.panel(from: kind.side == .left ? .leading : .trailing).combined(with: .opacity))
                     }
                 }
             } else {
@@ -51,15 +51,17 @@ struct FloatingPluginLayer: View {
                     if let f = layout.frames[id], let kind = session.pluginWindowKind(id) {
                         FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: geo.size,
                                              front: id == session.openPluginWindows.last)
-                            .transition(.asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97)),
-                                                    removal: .move(edge: kind.side == .left ? .leading : .trailing).combined(with: .opacity)))
+                            // Rises into place on open (UI/Motion.swift); slides off to its side
+                            // (where its tab goes) on close or tuck.
+                            .transition(.asymmetric(insertion: .floatingWindow,
+                                                    removal: Motion.reduced ? .opacity : .move(edge: kind.side == .left ? .leading : .trailing).combined(with: .opacity)))
                     }
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: session.pluginWindowsTucked)
-        .animation(.easeOut(duration: 0.18), value: session.openPluginWindows)
-        .animation(.easeOut(duration: 0.18), value: session.pluginWindowFrames)
+        .animation(Motion.window, value: session.pluginWindowsTucked)
+        .animation(Motion.window, value: session.openPluginWindows)
+        .animation(Motion.window, value: session.pluginWindowFrames)
     }
 }
 

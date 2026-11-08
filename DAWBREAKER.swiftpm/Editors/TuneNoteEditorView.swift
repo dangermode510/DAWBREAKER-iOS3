@@ -163,10 +163,11 @@ struct TuneNoteEditorView: View {
                 }
                 .accessibilityLabel("Pitch snap: \(snap.rawValue)")
                 key("CORRECT", icon: "tuningfork", on: correctOpen, label: "Correct the pitch of the selected notes") {
-                    correctOpen.toggle(); if correctOpen { quantizeOpen = false }
+                    // The panel drops down under the toolbar and slides back up (UI/Motion.swift).
+                    Motion.run(.folder) { correctOpen.toggle(); if correctOpen { quantizeOpen = false } }
                 }
                 key("QUANTIZE", icon: "metronome", on: quantizeOpen, label: "Quantize the selected notes' timing") {
-                    quantizeOpen.toggle(); if quantizeOpen { correctOpen = false }
+                    Motion.run(.folder) { quantizeOpen.toggle(); if quantizeOpen { correctOpen = false } }
                 }
                 key("JOIN", icon: "link", on: false, label: "Join the selected notes") { join() }
                 key("RESET", icon: "arrow.uturn.backward", on: false, label: "Take every edit off the selected notes") { resetSelected() }
@@ -266,7 +267,9 @@ struct TuneNoteEditorView: View {
 
     private func roll(channel: Track, regions: [Region]) -> some View {
         VStack(spacing: 0) {
-            actionRow
+            // CORRECT / QUANTIZE drop down under the toolbar and slide back up (UI/Motion.swift).
+            DropDown(open: correctOpen || quantizeOpen) { actionRow }
+                .zIndex(1)
             GeometryReader { geo in
                 let gridW = max(10, geo.size.width - Self.keyboardWidth)
                 let gridH = max(10, geo.size.height - Self.rulerHeight)

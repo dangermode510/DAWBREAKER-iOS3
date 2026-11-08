@@ -387,15 +387,18 @@ struct SequencerStackView: View {
         .frame(height: Self.laneHeight)
         .background(selected ? SeqLook.red.opacity(0.06) : Color.clear)
         .dawContextMenu { laneMenu(row) }
-        if let param {
-            dropDown(row, lane: laneSteps, param: param, settings: s, view: view)
+        // The lane's drop-down drops from under the lane and slides back up into it (UI/Motion.swift).
+        DropDown(open: param != nil, alignment: .leading) {
+            if let param {
+                dropDown(row, lane: laneSteps, param: param, settings: s, view: view)
+            }
         }
     }
 
     private func laneHeader(_ row: Track, lane: DrumLane, selected: Bool, open isOpen: Bool) -> some View {
         HStack(spacing: 6) {
             Button {
-                if isOpen { open[row.id] = nil } else { open[row.id] = .velocity }
+                Motion.run(.folder) { if isOpen { open[row.id] = nil } else { open[row.id] = .velocity } }
             } label: {
                 Image(systemName: isOpen ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
                     .font(.system(size: 12, weight: .bold))
@@ -476,7 +479,7 @@ struct SequencerStackView: View {
         Group {
         Divider()
         Button { session.exportSequencerLane(mainID: mainID, rowID: row.id) } label: { Label("Export MIDI to \(Session.drumBussName)", systemImage: "arrow.up.right.square") }
-        Button { open[row.id] = open[row.id] == nil ? .velocity : nil } label: {
+        Button { Motion.run(.folder) { open[row.id] = open[row.id] == nil ? .velocity : nil } } label: {
             Label(open[row.id] == nil ? "Show Drop-Down Lane" : "Hide Drop-Down Lane", systemImage: "chart.bar.fill")
         }
         Button { session.openRack(row.id) } label: { Label("Audio FX…", systemImage: "slider.horizontal.3") }

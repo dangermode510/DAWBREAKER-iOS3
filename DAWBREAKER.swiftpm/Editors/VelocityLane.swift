@@ -48,7 +48,8 @@ struct VelocityLane: View {
                 // The › key (and the Velocity tab with it): fold the lane shut / open it again.
                 // Points right when folded, down when open, like a disclosure triangle.
                 Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { session.velocityLaneFolded.toggle() }
+                    // The lane drops down under its tab and slides back up into it (UI/Motion.swift).
+                    Motion.run(.folder) { session.velocityLaneFolded.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold))
@@ -85,6 +86,7 @@ struct VelocityLane: View {
                     .frame(width: labelWidth - 8, alignment: .trailing).padding(.trailing, 8)
                     GeometryReader { g in lane(size: g.size) }
                 }
+                .transition(.folderDrop)
             }
         }
         .background(Hardware.surround)

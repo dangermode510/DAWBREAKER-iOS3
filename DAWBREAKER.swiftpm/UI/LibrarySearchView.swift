@@ -107,7 +107,7 @@ struct LibrarySearchView: View {
                             let showAll = showsEverything || expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
                             ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
                             if !showAll {
-                                Button { _ = expanded.insert(g.id) } label: {
+                                Button { Motion.run(.folder) { _ = expanded.insert(g.id) } } label: {
                                     Text("Show all \(g.items.count) \(g.group.title)").font(.system(size: alt ? 15 : 12, weight: .semibold))
                                         .foregroundStyle(alt ? Hardware.accent : Hardware.amberInk)
                                         .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: alt ? 44 : 34, alignment: .leading)

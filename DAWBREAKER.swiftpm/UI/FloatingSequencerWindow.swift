@@ -64,11 +64,12 @@ struct FloatingSequencerLayer: View {
         let _ = session.structureVersion
         GeometryReader { geo in
             if let id = session.floatingSequencerID {
+                // Rises into place and sinks away (UI/Motion.swift).
                 FloatingSequencerWindow(mainID: id, bounds: geo.size)
-                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                    .transition(.floatingWindow)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: session.floatingSequencerID)
+        .animation(Motion.window, value: session.floatingSequencerID)
     }
 }
 

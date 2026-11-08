@@ -512,15 +512,19 @@ struct PaletteModalCard<Content: View>: View {
 
     var body: some View {
         ZStack {
+            // Shown with `.transition(.modalCard)` (UI/Motion.swift): the scrim fades while the
+            // card slides up, and the other way on close.
             palette.backdrop.ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture {}
                 .allowsHitTesting(blocksTouches)
+                .modalScrimFade()
             content()
                 .padding(.horizontal, 24).padding(.vertical, 18)
                 .background(RoundedRectangle(cornerRadius: 8).fill(palette.popover))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(palette.highlight))
                 .shadow(color: .black.opacity(0.55), radius: 14, y: 6)
+                .modalCardLift()
         }
         // A card that takes the touches takes the scrolls too (UI/GestureShield.swift).
         .shieldsGestures(blocksTouches)

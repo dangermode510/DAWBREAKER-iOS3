@@ -233,13 +233,28 @@ struct PluginPresetsPage: View {
         let presets = session.savedPluginPresets
         VStack(spacing: 0) {
             LibraryImportBar(note: "Presets from every plug-in: the built-in ones, every AUv3's own presets, and yours (PRESET › Save Preset…).") { picking = true }
+            // A folder opens as a page sliding in from the right; ‹ back slides the list back
+            // in from the left (UI/Motion.swift).
+            ZStack(alignment: .top) {
             if let open, open == PluginPresetsPage.yours {
-                backBar("Your Presets")
-                yoursList(presets)
+                VStack(spacing: 0) {
+                    backBar("Your Presets")
+                    yoursList(presets)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(LibraryPageFill())
+                .transition(.pageForward)
             } else if let open, let folder = folders.first(where: { $0.id == open }) {
-                backBar(folder.title)
-                LibrarySearchView(fixed: [LibraryResultGroup(group: .presets, items: folder.items)], showsEverything: true) { _ in }
+                VStack(spacing: 0) {
+                    backBar(folder.title)
+                    LibrarySearchView(fixed: [LibraryResultGroup(group: .presets, items: folder.items)], showsEverything: true) { _ in }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(LibraryPageFill())
+                .id(open)
+                .transition(.pageForward)
             } else {
+                VStack(spacing: 0) {
                 scanLine
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -271,7 +286,14 @@ struct PluginPresetsPage: View {
                     }
                     .padding(.bottom, 12)
                 }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .background(LibraryPageFill())
+                .transition(.pageBack)
             }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped().contentShape(Rectangle())
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { session.importLibraryFiles(urls) }
@@ -334,7 +356,7 @@ struct PluginPresetsPage: View {
     }
 
     private func backBar(_ title: String) -> some View {
-        Button { open = nil } label: {
+        Button { Motion.run(.page) { open = nil } } label: {
             HStack(spacing: 4) {
                 Image(systemName: "chevron.left")
                 Text("Plug-in Presets")
@@ -348,7 +370,7 @@ struct PluginPresetsPage: View {
     }
 
     private func folderRow(id: String, title: String, subtitle: String, icon: String, count: Int? = nil, appIcon: UIImage? = nil) -> some View {
-        Button { open = id } label: {
+        Button { Motion.run(.page) { open = id } } label: {
             if ShellTheme.isAlternate {
                 // The Library's rounded folder header (UI/LibraryLook.swift).
                 LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: Hardware.accent, count: count, goes: true, height: 44)

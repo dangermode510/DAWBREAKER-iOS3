@@ -229,9 +229,12 @@ struct TrackHeaderRow: View {
 
     /// The chevron on a stack's main: collapse / expand its subtracks.
     private var stackChevron: some View {
-        Button { session.toggleStackCollapsed(track.id) } label: {
-            Image(systemName: track.stackCollapsed ? "chevron.right" : "chevron.down")
+        // The subtracks drop down from under the main and slide back up into it, the chevron
+        // turning with them (UI/Motion.swift).
+        Button { Motion.run(.folder) { session.toggleStackCollapsed(track.id) } } label: {
+            Image(systemName: "chevron.right")
                 .font(.system(size: 14, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                .rotationEffect(.degrees(track.stackCollapsed ? 0 : 90))
                 .frame(width: 32, height: 32)
                 .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.panel))
         }

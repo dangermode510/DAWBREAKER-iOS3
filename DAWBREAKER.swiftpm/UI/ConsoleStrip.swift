@@ -70,6 +70,75 @@ private struct ConsoleStripBody: View {
             Spacer(minLength: 0)
         }
     }
+    /// The channel section (trim → automation mode) under COLLAPSE / CHANNEL. Its own view so
+    /// the strip's body type-checks quickly and the whole section drops down as one.
+    @ViewBuilder private var channelSection: some View {
+        VStack(spacing: 5) {
+            // Input trim
+            VStack(spacing: 1) {
+                HStack(spacing: 2) {
+                    Text("-20").font(.system(size: 6)); Spacer()
+                    ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
+                              color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
+                              name: "Trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
+                    Spacer(); Text("+20").font(.system(size: 6))
+                }.foregroundStyle(Analog.engraving)
+                ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
+            }
+            // The console section (HPF → LF) dims while the console ON key is off.
+            VStack(spacing: 5) {
+                row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
+                // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
+                HStack(spacing: 4) {
+                    VStack(spacing: 0) {
+                        Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
+                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
+                    }
+                    ConsoleGRLamp(label: "COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, meter: meter)
+                    ConsoleGRLamp(label: "GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, meter: meter)
+                    Button { showDynamics = true } label: {
+                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
+                            .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
+                    }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
+                }
+                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
+                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
+                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
+                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
+            }
+            .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
+            // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
+            if !isBus || track?.stackKind == .summing {
+                ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
+            }
+            HStack(spacing: 2) {
+                Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                if live.immersivePlaced {
+                    ImmersivePuck(channelID: channelID, live: live, size: 24)
+                    Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Analog.engraving).frame(minWidth: 24)
+                } else {
+                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                    PanValueText(pan: live.pan, size: 8)
+                }
+                Spacer(minLength: 0)
+            }
+            // Automation mode
+            if let t = track, live.kind != .master {
+                Menu {
+                    ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
+                } label: {
+                    HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
+                        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
+                        .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
+                }
+            }
+        }
+    }
+
     private var isSelected: Bool { session.isTrackSelected(channelID) }
     private var isBus: Bool { live.kind == .bus }
     private var busIndex: Int? { session.project.buses.firstIndex { $0.id == channelID } }
@@ -130,81 +199,24 @@ private struct ConsoleStripBody: View {
             // Collapse / expand the channel section (trim → automation mode) on every strip, and
             // the console ON key beside it (Model/ChannelConsole.swift): off skips the built-in
             // DESK and Console E DSP, open or collapsed.
-            HStack(spacing: 2) {
-                Button { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } } label: {
-                    HStack(spacing: 3) {
-                        Image(systemName: collapsed ? "chevron.down" : "chevron.up").font(.system(size: 7, weight: .bold))
-                        Text(collapsed ? "CHANNEL" : "COLLAPSE").font(.system(size: 7, weight: .bold))
-                    }
-                    .foregroundStyle(Analog.engraving)
-                    .frame(maxWidth: .infinity).frame(height: 16)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
-                }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
-                ConsolePowerKeyClassic(channelID: channelID, width: 30, height: 16)
-            }
-            if !collapsed {
-                // Input trim
-                VStack(spacing: 1) {
-                    HStack(spacing: 2) {
-                        Text("-20").font(.system(size: 6)); Spacer()
-                        ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
-                                  color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
-                                  name: "Trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
-                        Spacer(); Text("+20").font(.system(size: 6))
-                    }.foregroundStyle(Analog.engraving)
-                    ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
-                }
-                // The console section (HPF → LF) dims while the console ON key is off.
-                VStack(spacing: 5) {
-                    row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
-                    // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
-                    HStack(spacing: 4) {
-                        VStack(spacing: 0) {
-                            Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
-                            ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
-                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
-                        }
-                        ConsoleGRLamp(label: "COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, meter: meter)
-                        ConsoleGRLamp(label: "GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, meter: meter)
-                        Button { showDynamics = true } label: {
-                            Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
-                                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
-                        }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
-                    }
-                    eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
-                    eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
-                    eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
-                    eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
-                }
-                .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
-                // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
-                if !isBus || track?.stackKind == .summing {
-                    ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
-                }
+            // The channel section is a folder: it drops down under its key and slides back up
+            // into it (UI/Motion.swift); the 5 pt gap rides inside, so closed adds nothing.
+            VStack(spacing: 0) {
                 HStack(spacing: 2) {
-                    Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                    if live.immersivePlaced {
-                        ImmersivePuck(channelID: channelID, live: live, size: 24)
-                        Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Analog.engraving).frame(minWidth: 24)
-                    } else {
-                        ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                                  color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                                  name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-                        PanValueText(pan: live.pan, size: 8)
-                    }
-                    Spacer(minLength: 0)
+                    Button { Motion.run(.folder) { collapsed.toggle() } } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                                .rotationEffect(.degrees(collapsed ? 0 : 180))
+                            Text(collapsed ? "CHANNEL" : "COLLAPSE").font(.system(size: 7, weight: .bold))
+                        }
+                        .foregroundStyle(Analog.engraving)
+                        .frame(maxWidth: .infinity).frame(height: 16)
+                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
+                    }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
+                    ConsolePowerKeyClassic(channelID: channelID, width: 30, height: 16)
                 }
-                // Automation mode
-                if let t = track, live.kind != .master {
-                    Menu {
-                        ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
-                    } label: {
-                        HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
-                            .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
-                            .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
-                    }
-                }
+                .zIndex(1)
+                DropDown(open: !collapsed) { channelSection.padding(.top, 5) }
             }
             // M S I R: four equal places on every strip (an empty place where a channel has no I
             // or R), so the keys line up across the mixer.

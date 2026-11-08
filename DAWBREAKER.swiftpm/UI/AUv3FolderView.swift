@@ -39,7 +39,9 @@ struct AUv3FolderView: View {
                         ForEach(companies) { company in
                             let plugins = company.plugins.filter { needle.isEmpty || $0.component.name.lowercased().contains(needle) || company.name.lowercased().contains(needle) }
                             if !plugins.isEmpty {
-                                Button { withAnimation(.easeOut(duration: 0.15)) { openCompany = openCompany == company.name ? nil : company.name } } label: {
+                                // A company folder: its plug-ins drop down from under the header and
+                                // slide back up into it (UI/Motion.swift).
+                                Button { Motion.run(.folder) { openCompany = openCompany == company.name ? nil : company.name } } label: {
                                     if alt {
                                         // The Library's rounded folder header (UI/LibraryLook.swift).
                                         LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
@@ -52,13 +54,14 @@ struct AUv3FolderView: View {
                                         Text(company.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                                         Spacer()
                                         Text("\(plugins.count)").font(.system(size: 11, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
-                                        Image(systemName: openCompany == company.name ? "chevron.down" : "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                                        FolderChevron(open: openCompany == company.name || !needle.isEmpty, size: 10)
                                     }
                                     .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
                                     .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
                                     }
                                 }.buttonStyle(.plain)
-                                if openCompany == company.name || !needle.isEmpty {
+                                .zIndex(1)
+                                DropDown(open: openCompany == company.name || !needle.isEmpty, alignment: .leading) {
                                     ForEach(plugins) { plugin in pluginRow(plugin) }
                                 }
                             }

@@ -140,13 +140,19 @@ private struct AltStrip: View {
             sends
             // CONSOLE E (show / fold the section) and the console ON / OFF key beside it
             // (Model/ChannelConsole.swift): off skips the console's DSP entirely.
-            HStack(spacing: 6) {
-                consoleToggle
-                ConsolePowerKeyAlt(channelID: channelID, width: 46, height: 28)
-            }
-            if consoleOpen && track?.stackKind != .folder {
-                AltConsoleESection(channelID: channelID, live: live, meter: meter)
-                    .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
+            // The section is a folder: it drops down under its key and slides back up into it
+            // (UI/Motion.swift); the 10 pt gap rides inside, so closed adds nothing.
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    consoleToggle
+                    ConsolePowerKeyAlt(channelID: channelID, width: 46, height: 28)
+                }
+                .zIndex(1)
+                DropDown(open: consoleOpen && track?.stackKind != .folder) {
+                    AltConsoleESection(channelID: channelID, live: live, meter: meter)
+                        .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
+                        .padding(.top, 10)
+                }
             }
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             VStack(spacing: 2) {
@@ -229,9 +235,10 @@ private struct AltStrip: View {
 
     /// Shows or folds the Console E channel section on every strip.
     private var consoleToggle: some View {
-        Button { withAnimation(.easeInOut(duration: 0.2)) { consoleOpen.toggle() } } label: {
+        Button { Motion.run(.folder) { consoleOpen.toggle() } } label: {
             HStack(spacing: 6) {
-                Image(systemName: consoleOpen ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .bold))
+                Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    .rotationEffect(.degrees(consoleOpen ? 180 : 0))
                 Text("CONSOLE E").font(.system(size: 12, weight: .bold)).kerning(0.5)
                 Spacer(minLength: 0)
             }

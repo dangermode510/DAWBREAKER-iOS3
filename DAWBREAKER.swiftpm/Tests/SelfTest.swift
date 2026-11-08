@@ -376,6 +376,9 @@ enum SelfTest {
         // R GLASS: the Glass theme's caps (UI/Glass.swift).
         let glassFailures = GlassSelfTest.failures()
         check(glassFailures.isEmpty, "R GLASS: " + glassFailures.joined(separator: "; "))
+        // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
+        let motionFailures = MotionSelfTest.failures()
+        check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
         // The channel's built-in Console E strip (the Alternate mixer's channel section) is Console
         // E's own DSP: neutral at its defaults, the high-pass really cuts the lows.
         do {

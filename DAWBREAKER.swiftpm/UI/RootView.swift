@@ -42,47 +42,56 @@ struct RootView: View {
                 if ShellTheme.isAlternate {
                     // Alternate theme, Logic Pro for iPad's way: Library and Inspector are two
                     // pages of ONE fixed-width slot. Switching pages cross-fades inside the slot
-                    // (for those 0.2 s both pages are drawn in it, fading, then only one is left),
-                    // so nothing else on screen moves or resizes. Opening or closing the slot is
-                    // instant, with no slide, like Logic.
+                    // (for those moments both pages are drawn in it, fading, then only one is
+                    // left). Opening or closing the slot slides it in from the left edge and back
+                    // out (UI/Motion.swift), its border with it.
                     if (session.browserOpen || session.inspectorOpen) && full == nil {
-                        ZStack {
-                            if session.browserOpen {
-                                BrowserPanel(registry: session.plugins).transition(.opacity)
+                        HStack(spacing: 0) {
+                            ZStack {
+                                if session.browserOpen {
+                                    BrowserPanel(registry: session.plugins).transition(.opacity)
+                                }
+                                if session.inspectorOpen {
+                                    TrackInspectorPanel().transition(.opacity)
+                                }
                             }
-                            if session.inspectorOpen {
-                                TrackInspectorPanel().transition(.opacity)
-                            }
+                            .frame(width: side.browser)
+                            .animation(Motion.panel, value: session.leftPanel)
+                            .clipped().contentShape(Rectangle()).dawMenuClip()
+                            Grabber(axis: .vertical,
+                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                    onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
                         }
-                        .frame(width: side.browser)
-                        .animation(.easeInOut(duration: 0.2), value: session.leftPanel)
-                        .clipped().contentShape(Rectangle()).dawMenuClip()
-                        Grabber(axis: .vertical,
-                                onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
-                                onDoubleTap: { session.browserOpen = false; session.inspectorOpen = false })
+                        .transition(.panel(from: .leading))
                     }
                 } else {
+                    // Classic: each panel slides in from the left edge with its border, and back
+                    // out (UI/Motion.swift).
                     if session.browserOpen && full == nil {
-                        BrowserPanel(registry: session.plugins)
-                            .frame(width: side.browser)
-                            .clipped().contentShape(Rectangle()).dawMenuClip()
-                            .transition(.move(edge: .leading))
-                        Grabber(axis: .vertical,
-                                onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
-                                onDoubleTap: { session.browserOpen = false })
+                        HStack(spacing: 0) {
+                            BrowserPanel(registry: session.plugins)
+                                .frame(width: side.browser)
+                                .clipped().contentShape(Rectangle()).dawMenuClip()
+                            Grabber(axis: .vertical,
+                                    onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
+                                    onDoubleTap: { session.browserOpen = false })
+                        }
+                        .transition(.panel(from: .leading))
                     }
                     if session.inspectorOpen && full == nil {
-                        TrackInspectorPanel()
-                            .frame(width: side.inspector)
-                            .clipped().contentShape(Rectangle()).dawMenuClip()
-                            .transition(.move(edge: .leading))
-                        Grabber(axis: .vertical,
-                                onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
-                                onDoubleTap: { session.inspectorOpen = false })
+                        HStack(spacing: 0) {
+                            TrackInspectorPanel()
+                                .frame(width: side.inspector)
+                                .clipped().contentShape(Rectangle()).dawMenuClip()
+                            Grabber(axis: .vertical,
+                                    onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
+                                    onDoubleTap: { session.inspectorOpen = false })
+                        }
+                        .transition(.panel(from: .leading))
                     }
                 }
                 if session.faderDockOpen && full == nil {
-                    FaderDock().frame(width: side.fader).transition(.move(edge: .leading))
+                    FaderDock().frame(width: side.fader).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest (never less than 150 pt, so the
@@ -96,31 +105,37 @@ struct RootView: View {
                             TracksAreaView()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
+                        // Each window slides up from the bottom edge with its bar, and back down
+                        // behind the ones below it (UI/Motion.swift).
                         if session.editorOpen && (full == nil || full == .editor) {
-                            dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
-                            EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                                .zIndex(1)
+                            VStack(spacing: 0) {
+                                dockBar(title: editorTitle, dock: .editor, close: { session.editorOpen = false }, grabber: true)
+                                EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
+                            }
+                            .transition(.dockWindow)
+                            .zIndex(1)
                         }
                         if session.pluginAreaOpen && (full == nil || (full == .plugins && session.pluginDockShowsRack)) {
                             if let rackID = session.dockedRackID {
                                 // The track's Efx Rack / MIDI FX rack, docked here (no
                                 // overlays). Its bar resizes it like any window, ≡ fills the
                                 // screen, ✕ closes it; it follows the selected track.
-                                dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true,
-                                        float: { session.setRackFloating(true) })
-                                RackDrawerView(channelID: rackID)
-                                    .id(rackID)        // fresh drawer state per track; each track's chain is its own
-                                    .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
-                                    .clipped().dawMenuClip().contentShape(Rectangle())
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                                    .zIndex(2)
+                                VStack(spacing: 0) {
+                                    dockBar(title: rackTitle(rackID), dock: .plugins, close: { session.closeRack() }, grabber: true,
+                                            float: { session.setRackFloating(true) })
+                                    RackDrawerView(channelID: rackID)
+                                        .id(rackID)        // fresh drawer state per track; each track's chain is its own
+                                        .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
+                                        .clipped().dawMenuClip().contentShape(Rectangle())
+                                }
+                                .transition(.dockWindow)
+                                .zIndex(2)
                             } else {
                                 // Quick Track (B): one size, no drag bar (Logic); swipe its header
                                 // down to hide it. It slides away behind the windows below it.
                                 QuickTrackArea()
                                     .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().dawMenuClip().contentShape(Rectangle())
-                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                    .transition(.dockWindow)
                                     .zIndex(2)
                             }
                         }
@@ -128,20 +143,27 @@ struct RootView: View {
                         // faders sit at the bottom of the screen; the Plug-ins window (Quick
                         // Track or the docked Efx Rack) always sits directly above it.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
-                            dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
-                            Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
-                                .zIndex(3)
+                            VStack(spacing: 0) {
+                                dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
+                                Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
+                            }
+                            .transition(.dockWindow)
+                            .zIndex(3)
                         }
                     }
                     // Windows slide up from the bottom edge and back down behind the ones below.
-                    .animation(.easeInOut(duration: 0.25), value: session.openDocks)
-                    .animation(.easeInOut(duration: 0.25), value: session.fullScreenDock)
-                    .animation(.easeInOut(duration: 0.25), value: session.pluginDockContent)
+                    .animation(Motion.dock, value: session.openDocks)
+                    .animation(Motion.dock, value: session.fullScreenDock)
+                    .animation(Motion.dock, value: session.pluginDockContent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Side panels slide in from the left and back out; the Tracks area glides to make room.
+            .animation(Motion.panel, value: session.browserOpen)
+            .animation(Motion.panel, value: session.inspectorOpen)
+            .animation(Motion.panel, value: session.faderDockOpen)
+            .animation(Motion.panel, value: session.fullScreenDock)
             }
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
@@ -159,12 +181,14 @@ struct RootView: View {
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
-                dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
-                PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().dawMenuClip().contentShape(Rectangle())
-                    .transition(.move(edge: .bottom))
+                VStack(spacing: 0) {
+                    dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
+                    PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().dawMenuClip().contentShape(Rectangle())
+                }
+                .transition(.dockWindow)
             }
         }
-        .animation(.easeInOut(duration: 0.25), value: session.playSurfaceOpen)
+        .animation(Motion.dock, value: session.playSurfaceOpen)
         // The bottom bar (or Play Surfaces) sits flush on the screen's bottom edge: no empty
         // home-indicator strip under it (2026-11-04). The keyboard inset still applies.
         .ignoresSafeArea(.container, edges: .bottom)
@@ -179,7 +203,10 @@ struct RootView: View {
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.
         .overlay {
-            if let job = session.renderJob { RenderProgressCard(job: job) }
+            ZStack {
+                if let job = session.renderJob { RenderProgressCard(job: job) }
+            }
+            .animation(Motion.modal, value: session.renderJob == nil)
         }
         .overlay(alignment: .bottom) {
             // Learn MIDI keeps its line up while it listens (⌘L ends it).
@@ -213,27 +240,27 @@ struct RootView: View {
         .overlay {
             if session.exportWindowOpen {
                 ExportMixWindow(isPresented: $session.exportWindowOpen)
-                    .transition(.opacity)
+                    .transition(.modalCard)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: session.exportWindowOpen)
+        .animation(Motion.modal, value: session.exportWindowOpen)
         // The Immersive panner (UI/ImmersiveWindow.swift): the room, the selected channel's place,
         // monitoring and the immersive meters, on the same scrim as every modal card.
         .overlay {
             if session.immersiveWindowOpen && session.project.immersive.enabled {
-                ImmersiveWindow().transition(.opacity)
+                ImmersiveWindow().transition(.modalCard)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: session.immersiveWindowOpen)
+        .animation(Motion.modal, value: session.immersiveWindowOpen)
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {
             if showSettings {
                 SettingsWindow(isPresented: $showSettings)
-                    .transition(.opacity)
+                    .transition(.modalCard)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: showSettings)
+        .animation(Motion.modal, value: showSettings)
         // Settings › App › Automation › Move Track Automation with Regions = Ask.
         .confirmationDialog("Move the track automation too?",
                             isPresented: Binding(get: { session.automationMoveOffer != nil }, set: { if !$0 { session.declineAutomationMove() } }),
@@ -938,6 +965,6 @@ struct RenderProgressCard: View {
             }
             .accessibilityElement(children: .combine)
         }
-        .transition(.opacity)
+        .transition(.modalCard)
     }
 }

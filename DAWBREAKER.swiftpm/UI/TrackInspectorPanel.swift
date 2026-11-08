@@ -252,33 +252,37 @@ struct TrackInspectorPanel: View {
     // MARK: Pieces
 
     private func section<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+        // Every section is a folder: its rows drop down from under the header and slide back
+        // up into it, the chevron turning with them (UI/Motion.swift).
         VStack(spacing: 0) {
             if ShellTheme.isAlternate {
                 // The Library's look (UI/LibraryLook.swift): a rounded folder header, the rows
                 // on a soft plate under it.
-                Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+                Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
                     LibraryFolderHeader(title: title, open: open.wrappedValue)
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 8)
-                if open.wrappedValue {
+                .zIndex(1)
+                DropDown(open: open.wrappedValue) {
                     VStack(spacing: 0) { content() }
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
                         .padding(.top, 8)
                 }
             } else {
-            Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+            Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
                 HStack {
                     Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                     Spacer()
-                    Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    FolderChevron(open: open.wrappedValue)
                 }
                 .padding(.horizontal, 4).frame(height: 48)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            if open.wrappedValue {
+            .zIndex(1)
+            DropDown(open: open.wrappedValue) {
                 VStack(spacing: 0) { content() }
                     .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.panel))
             }

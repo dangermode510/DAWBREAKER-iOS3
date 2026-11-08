@@ -35,7 +35,7 @@ struct LibraryFolderHeader: View {
     var appIcon: UIImage? = nil
     var iconTint: Color? = nil
     var count: Int? = nil
-    /// Expandable: chevron down when open, right when closed.
+    /// Expandable: the chevron turns down when open, right when closed.
     var open: Bool? = nil
     /// Opens a folder / page: a chevron right.
     var goes = false
@@ -56,8 +56,8 @@ struct LibraryFolderHeader: View {
                 Text("\(count)").font(.system(size: 13, design: .monospaced)).foregroundStyle(paletteWatch.textSecondary)
             }
             if let open {
-                Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(paletteWatch.textPrimary).frame(width: 16)
+                // Turns with the folder as it drops down / slides up (UI/Motion.swift).
+                FolderChevron(open: open, color: paletteWatch.textPrimary).frame(width: 16)
             } else if goes {
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(paletteWatch.textPrimary).frame(width: 16)
@@ -91,5 +91,14 @@ struct LibraryChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// What a Library page sits on while it slides (UI/Motion.swift): the rail in Classic; in the
+/// Alternate layout nothing, so the slot's own pane (or glass) shows through and only one pane
+/// is ever drawn.
+struct LibraryPageFill: View {
+    var body: some View {
+        if ShellTheme.isAlternate { Color.clear } else { Hardware.rail }
     }
 }

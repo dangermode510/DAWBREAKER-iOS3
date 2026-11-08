@@ -383,8 +383,10 @@ struct BrowserPanel: View {
             if ShellTheme.isAlternate {
                 // Alternate / Glass: the list of pages and every page share one look
                 // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
-                Group {
-                    if let page { altPage(page) } else { altRoot }
+                // A page slides in from the right over the list, ‹ back slides it out again
+                // and the list back in from the left (UI/Motion.swift).
+                ZStack {
+                    if let page { altPage(page).id(page).transition(.pageForward) } else { altRoot.transition(.pageBack) }
                 }
                 .onAppear { takeRequestedPage() }
                 .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
@@ -406,7 +408,7 @@ struct BrowserPanel: View {
         LibrarySearchView(firstGroup: page?.searchGroup) { folder in
             folderStart = folder
             query = ""
-            withAnimation(.easeOut(duration: 0.15)) { page = .sampleFolders }
+            Motion.run(.page) { page = .sampleFolders }
         }
     }
 
@@ -434,21 +436,29 @@ struct BrowserPanel: View {
                             altRow("Plug-in Presets", icon: "slider.horizontal.3", page: .pluginPresets)
                             altRow("Favorites", icon: "star", page: .favorites, last: true)
                         }
-                        altSection("INTERNAL", open: $internalOpen)
-                        if internalOpen {
-                            VStack(spacing: 8) {
-                                ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in altInstrumentCard(d) }
+                        // INTERNAL / EXTERNAL are folders: their cards drop down from under the
+                        // header and slide back up into it (UI/Motion.swift).
+                        VStack(spacing: 0) {
+                            altSection("INTERNAL", open: $internalOpen).zIndex(1)
+                            DropDown(open: internalOpen) {
+                                VStack(spacing: 8) {
+                                    ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in altInstrumentCard(d) }
+                                }
+                                .padding(.top, 8)
                             }
                         }
-                        altSection("EXTERNAL", open: $externalOpen)
-                        if externalOpen {
-                            VStack(spacing: 8) {
-                                altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
-                                altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
-                                altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
+                        VStack(spacing: 0) {
+                            altSection("EXTERNAL", open: $externalOpen).zIndex(1)
+                            DropDown(open: externalOpen) {
+                                VStack(spacing: 8) {
+                                    altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
+                                    altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
+                                    altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
+                                    Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                                }
+                                .padding(.top, 8)
                             }
-                            Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                         }
                     }
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
@@ -466,7 +476,7 @@ struct BrowserPanel: View {
     private func altTitleBar(_ title: String, back: Bool) -> some View {
         HStack(spacing: 4) {
             if back {
-                Button { withAnimation(.easeOut(duration: 0.15)) { page = nil } } label: {
+                Button { Motion.run(.page) { page = nil } } label: {
                     Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                         .frame(width: 40, height: 44).contentShape(Rectangle())
                 }
@@ -513,7 +523,7 @@ struct BrowserPanel: View {
 
     /// A page of the Library: a rounded folder header that opens it.
     private func altRow(_ title: String, icon: String, page p: Page, last: Bool = false) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
+        Button { Motion.run(.page) { page = p } } label: {
             LibraryFolderHeader(title: title, icon: icon, goes: true, height: 50)
         }
         .buttonStyle(.plain)
@@ -521,7 +531,7 @@ struct BrowserPanel: View {
 
     /// INTERNAL / EXTERNAL: a rounded folder header that opens and closes its group.
     private func altSection(_ title: String, open: Binding<Bool>) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+        Button { Motion.run(.folder) { open.wrappedValue.toggle() } } label: {
             LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension", open: open.wrappedValue)
         }
         .buttonStyle(.plain)
@@ -557,7 +567,7 @@ struct BrowserPanel: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 if let page {
-                    Button { withAnimation(.easeOut(duration: 0.15)) { self.page = nil } } label: {
+                    Button { Motion.run(.page) { self.page = nil } } label: {
                         HStack(spacing: 4) {
                             Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
                             Text("Browser").font(.system(size: 14))
@@ -591,10 +601,25 @@ struct BrowserPanel: View {
                 .padding(.horizontal, ShellTheme.isAlternate ? 12 : 10).padding(.vertical, 8)
             if searching {
                 searchResults
-            } else if let page {
-                pageView(page)
             } else {
-                sections
+                // A page slides in from the right over the list, ‹ Browser slides it out again
+                // and the list back in from the left (UI/Motion.swift).
+                ZStack(alignment: .top) {
+                    if let page {
+                        VStack(spacing: 0) { pageView(page) }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .background(Hardware.rail)
+                            .id(page)
+                            .transition(.pageForward)
+                    } else {
+                        sections
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .background(Hardware.rail)
+                            .transition(.pageBack)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .clipped().contentShape(Rectangle())
             }
         }
         .background(Hardware.rail)
@@ -607,7 +632,7 @@ struct BrowserPanel: View {
     private func takeRequestedPage() {
         guard let name = session.browserRequestedPage else { return }
         session.browserRequestedPage = nil
-        if let p = Page(rawValue: name) { page = p }
+        if let p = Page(rawValue: name) { Motion.run(.page) { page = p } }
     }
 
     private var sections: some View {
@@ -632,7 +657,7 @@ struct BrowserPanel: View {
     }
 
     private func row(_ p: Page) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
+        Button { Motion.run(.page) { page = p } } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 14)).foregroundStyle(Hardware.amberInk).frame(width: 22)
                 Text(p.rawValue).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary)
@@ -672,7 +697,7 @@ struct BrowserPanel: View {
         } else {
             FavoritesPage { folder in
                 folderStart = folder
-                withAnimation(.easeOut(duration: 0.15)) { page = .sampleFolders }
+                Motion.run(.page) { page = .sampleFolders }
             }
         }
     }

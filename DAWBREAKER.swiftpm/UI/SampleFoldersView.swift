@@ -110,6 +110,8 @@ struct SampleFoldersView: View {
     @StateObject private var store = SampleFolders()
     @StateObject private var preview = SamplePreview()
     @State private var open: SampleFolders.Folder? = nil
+    /// The last move went into a folder (not ‹ back): which side the next page slides in from.
+    @State private var deeper = true
     @State private var showPicker = false
     /// SELECT is on: taps pick sounds (several drag together).
     @State private var picking = false
@@ -119,7 +121,7 @@ struct SampleFoldersView: View {
         VStack(spacing: 0) {
             HStack {
                 if let open {
-                    Button { withAnimation { self.open = nil } } label: {
+                    Button { deeper = false; Motion.run(.page) { self.open = nil } } label: {
                         HStack(spacing: 4) { Image(systemName: "chevron.left"); Text("Folders") }.font(.system(size: 13)).foregroundStyle(Hardware.accent)
                     }.buttonStyle(.plain)
                     Spacer()
@@ -150,6 +152,9 @@ struct SampleFoldersView: View {
             }
             .padding(10)
             Rectangle().fill(Hardware.hairline).frame(height: 1)
+            // Opening a folder slides its page in from the right; ‹ Folders slides the list
+            // back in from the left (UI/Motion.swift).
+            ZStack(alignment: .top) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let open {
@@ -179,6 +184,12 @@ struct SampleFoldersView: View {
                     }
                 }
             }
+            .background(LibraryPageFill())
+            .id(open?.id ?? "")
+            .transition(.pageSwap(deeper: deeper))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped().contentShape(Rectangle())
             // The preview player sits under the list in its own box (it never covers a row).
             if preview.fileURL != nil {
                 Rectangle().fill(Hardware.hairline).frame(height: 1)
@@ -195,7 +206,7 @@ struct SampleFoldersView: View {
     }
 
     private func folderRow(_ f: SampleFolders.Folder) -> some View {
-        Button { withAnimation { open = f } } label: {
+        Button { deeper = true; Motion.run(.page) { open = f } } label: {
             if ShellTheme.isAlternate {
                 // The Library's rounded folder header (UI/LibraryLook.swift).
                 LibraryFolderHeader(title: f.name, icon: "folder", iconTint: Hardware.accent, goes: true, height: 44)

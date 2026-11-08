@@ -1,0 +1,335 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+import UIKit
+
+// MARK: - Open and close motion (every theme)
+//
+// One set of moves for everything that opens and closes, so the whole app moves the same way
+// in Classic, Alternate and Glass:
+//
+//   panel      the Library, Inspector and Fader slide in from the left edge and back out
+//   dock       Editor / piano roll, Plug-ins, Mixer and Play Surfaces (bar and window
+//              together) slide up from the bottom and back down
+//   window     floating windows (Efx Rack, Step Sequencer, plug-in windows) rise into place
+//              and sink away
+//   modal      Settings, Export Mix, Immersive and progress cards: the scrim fades while the
+//              card slides up, and down again on close
+//   page       Library pages, Settings panes and other lists that open a page: the page
+//              slides in from the right, ‹ back slides it out to the right again
+//   folder     folders and folder headers (Library groups, Inspector sections, track stacks,
+//              mixer sections, editor panels): the contents drop down from under the header
+//              and slide back up into it; the chevron turns with it
+//   menu       app menus drop down from their anchor (or rise when they open upwards);
+//   submenu    cascading submenus slide out of their parent's side
+//
+// Cost: every move is a transition or an implicit layout animation, drawn by the render
+// server; nothing here runs per frame while the transport plays, and nothing is animated
+// unless something opened or closed. The modal card is the one move that re-evaluates a body
+// per frame, and only the card's own small wrapper, for the length of the slide.
+// Reduce Motion (Settings › Accessibility): every move becomes a short cross-fade.
+
+/// The pure timing table (no SwiftUI), checked on Linux by tools/motion/check.sh.
+enum MotionSpec {
+    enum Kind: String, CaseIterable {
+        case panel, dock, window, modal, page, folder, menu, submenu
+    }
+
+    /// A cubic timing curve (the two control points of a CSS-style bezier) and its length.
+    struct Curve: Equatable {
+        let c0x: Double, c0y: Double, c1x: Double, c1y: Double
+        let duration: Double
+    }
+
+    /// Decelerating: moves off quickly and settles softly, with no overshoot (nothing bounces
+    /// past its place, so docks and lists never overlap what is next to them).
+    static let settle = (c0x: 0.2, c0y: 0.85, c1x: 0.25, c1y: 1.0)
+
+    static func duration(_ k: Kind) -> Double {
+        switch k {
+        case .panel: return 0.30
+        case .dock: return 0.30
+        case .window: return 0.26
+        case .modal: return 0.28
+        case .page: return 0.30
+        case .folder: return 0.24
+        case .menu: return 0.18
+        case .submenu: return 0.16
+        }
+    }
+
+    /// Reduce Motion: a plain cross-fade this long, whatever opened.
+    static let reducedDuration = 0.15
+
+    static func curve(_ k: Kind, reduced: Bool) -> Curve {
+        if reduced { return Curve(c0x: 0.42, c0y: 0, c1x: 0.58, c1y: 1, duration: reducedDuration) }
+        return Curve(c0x: settle.c0x, c0y: settle.c0y, c1x: settle.c1x, c1y: settle.c1y, duration: duration(k))
+    }
+
+    /// How far a floating window rises while it opens (and sinks while it closes), in points.
+    static let windowRise: Double = 44
+    static let windowSink: Double = 30
+    /// How far a modal card slides up from below while its scrim fades in.
+    static let cardRise: Double = 80
+    /// How far a menu drops from its anchor, and a submenu slides out of its parent.
+    static let menuDrop: Double = 10
+    static let submenuSlide: Double = 16
+    /// How far a pane picked from a sidebar slides in while the old one fades.
+    static let paneSlide: Double = 28
+    /// How far past the folder's sides and bottom its contents may draw while dropping (the soft
+    /// plates' shadows), so the clip never cuts them.
+    static let folderSpill: Double = 10
+
+    /// Where a curve is at time fraction `t` (0…1): the eased progress 0…1. Used by the checks
+    /// to prove each curve starts at 0, ends at 1 and never overshoots.
+    static func progress(_ c: Curve, at t: Double) -> Double {
+        let t = min(max(t, 0), 1)
+        // Solve x(s) = t for the bezier parameter s (Newton, then bisection), return y(s).
+        func bez(_ a: Double, _ b: Double, _ s: Double) -> Double {
+            let u = 1 - s
+            return 3 * u * u * s * a + 3 * u * s * s * b + s * s * s
+        }
+        var lo = 0.0, hi = 1.0, s = t
+        for _ in 0..<40 {
+            let x = bez(c.c0x, c.c1x, s)
+            if abs(x - t) < 1e-7 { break }
+            if x < t { lo = s } else { hi = s }
+            s = (lo + hi) / 2
+        }
+        return bez(c.c0y, c.c1y, s)
+    }
+}
+
+/// R MOTION (Settings › General › Self-Test, and tools/motion/check.sh on Linux): the timing
+/// table's rules.
+enum MotionSelfTest {
+    static func failures() -> [String] {
+        var f: [String] = []
+        for k in MotionSpec.Kind.allCases {
+            let d = MotionSpec.duration(k)
+            if !(d >= 0.12 && d <= 0.4) { f.append("Motion: \(k.rawValue) lasts \(d) s (keep 0.12…0.4 s: seen, never in the way)") }
+            for reduced in [false, true] {
+                let c = MotionSpec.curve(k, reduced: reduced)
+                var last = -1.0
+                for i in 0...50 {
+                    let y = MotionSpec.progress(c, at: Double(i) / 50)
+                    if y < -1e-6 || y > 1 + 1e-6 { f.append("Motion: \(k.rawValue) overshoots (\(y))"); break }
+                    if y < last - 1e-6 { f.append("Motion: \(k.rawValue) runs backwards"); break }
+                    last = y
+                }
+                if abs(MotionSpec.progress(c, at: 0)) > 1e-6 || abs(MotionSpec.progress(c, at: 1) - 1) > 1e-6 {
+                    f.append("Motion: \(k.rawValue) must start at 0 and end at 1")
+                }
+            }
+            if MotionSpec.curve(k, reduced: true).duration != MotionSpec.reducedDuration {
+                f.append("Motion: Reduce Motion must be one short fade for \(k.rawValue)")
+            }
+        }
+        // Decelerating: most of the way there in the first half (snappy to open, soft to land).
+        if MotionSpec.progress(MotionSpec.curve(.panel, reduced: false), at: 0.5) < 0.8 {
+            f.append("Motion: panels must settle (≥ 80 % of the way at half time)")
+        }
+        // Smaller things move faster than bigger ones.
+        if !(MotionSpec.duration(.submenu) <= MotionSpec.duration(.menu)
+             && MotionSpec.duration(.menu) < MotionSpec.duration(.folder)
+             && MotionSpec.duration(.folder) <= MotionSpec.duration(.window)
+             && MotionSpec.duration(.window) <= MotionSpec.duration(.panel)) {
+            f.append("Motion: menus faster than folders, folders no slower than windows, windows no slower than panels")
+        }
+        if !(MotionSpec.windowSink < MotionSpec.windowRise && MotionSpec.cardRise > MotionSpec.windowRise) {
+            f.append("Motion: a window sinks less than it rises; a modal card travels further than a window")
+        }
+        if !(MotionSpec.folderSpill > 0 && MotionSpec.folderSpill <= 12) { f.append("Motion: folder spill must cover the plates' shadows and no more") }
+        return f
+    }
+}
+
+/// The SwiftUI side: animations and transitions built from `MotionSpec`.
+enum Motion {
+    static var reduced: Bool { UIAccessibility.isReduceMotionEnabled }
+
+    static func animation(_ k: MotionSpec.Kind) -> Animation {
+        let c = MotionSpec.curve(k, reduced: reduced)
+        return .timingCurve(c.c0x, c.c0y, c.c1x, c.c1y, duration: c.duration)
+    }
+
+    static var panel: Animation { animation(.panel) }
+    static var dock: Animation { animation(.dock) }
+    static var window: Animation { animation(.window) }
+    static var modal: Animation { animation(.modal) }
+    static var page: Animation { animation(.page) }
+    static var folder: Animation { animation(.folder) }
+    static var menu: Animation { animation(.menu) }
+    static var submenu: Animation { animation(.submenu) }
+
+    /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
+    @discardableResult
+    static func run<R>(_ k: MotionSpec.Kind, _ body: () throws -> R) rethrows -> R {
+        try withAnimation(animation(k), body)
+    }
+}
+
+extension AnyTransition {
+    /// A side panel: slides in from (and back out to) `edge`.
+    static func panel(from edge: Edge) -> AnyTransition {
+        Motion.reduced ? .opacity : .move(edge: edge)
+    }
+
+    /// A docked window with its bar: slides up from the bottom and back down.
+    static var dockWindow: AnyTransition {
+        Motion.reduced ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+
+    /// A floating window: rises into place from a little below, sinks away on close.
+    static var floatingWindow: AnyTransition {
+        if Motion.reduced { return .opacity }
+        // Offset and fade only: the windows are placed with .position (they fill their layer),
+        // so a scale would pull them toward the layer's middle.
+        return .asymmetric(
+            insertion: .offset(y: MotionSpec.windowRise).combined(with: .opacity),
+            removal: .offset(y: MotionSpec.windowSink).combined(with: .opacity))
+    }
+
+    /// A modal card on its scrim: the scrim fades, the card slides up (and down on close).
+    /// The card reads the phase through `ModalCardLift` (`.modalCardLift()`).
+    static var modalCard: AnyTransition {
+        .modifier(active: ModalPhase(hidden: 1), identity: ModalPhase(hidden: 0))
+    }
+
+    /// A page opened from a list: in from the right, back out to the right.
+    static var pageForward: AnyTransition {
+        Motion.reduced ? .opacity : .move(edge: .trailing)
+    }
+
+    /// The list the page was opened from: out to the left, back in from the left.
+    static var pageBack: AnyTransition {
+        Motion.reduced ? .opacity : .move(edge: .leading)
+    }
+
+    /// A pane picked beside its list (Settings' sidebar, a tab): the new pane slides in a
+    /// little from the right as the old one fades.
+    static var paneSwap: AnyTransition {
+        if Motion.reduced { return .opacity }
+        return .asymmetric(insertion: .offset(x: MotionSpec.paneSlide).combined(with: .opacity), removal: .opacity)
+    }
+
+    /// A page that replaces another in place (a folder opened inside a folder, ‹ back): the
+    /// new page slides in from the right going deeper, from the left going back, while the
+    /// old one fades under it.
+    static func pageSwap(deeper: Bool) -> AnyTransition {
+        .asymmetric(insertion: deeper ? .pageForward : .pageBack, removal: .opacity)
+    }
+
+    /// A folder's contents: drop down from under the header, slide back up into it.
+    static var folderDrop: AnyTransition {
+        Motion.reduced ? .opacity : .move(edge: .top).combined(with: .opacity)
+    }
+
+    /// A menu panel: drops from its anchor (rises when it opens upwards).
+    static func menuDrop(below: Bool) -> AnyTransition {
+        if Motion.reduced { return .opacity }
+        return .scale(scale: 0.94, anchor: below ? .top : .bottom)
+            .combined(with: .offset(y: below ? -MotionSpec.menuDrop : MotionSpec.menuDrop))
+            .combined(with: .opacity)
+    }
+
+    /// A cascading submenu: slides out of its parent's side.
+    static func submenu(fromLeft: Bool) -> AnyTransition {
+        if Motion.reduced { return .opacity }
+        return .offset(x: fromLeft ? -MotionSpec.submenuSlide : MotionSpec.submenuSlide).combined(with: .opacity)
+    }
+}
+
+// MARK: Modal phase
+
+private struct ModalLiftKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
+extension EnvironmentValues {
+    /// 0 = a modal card fully shown, 1 = fully hidden (mid-transition values in between).
+    var modalLift: CGFloat {
+        get { self[ModalLiftKey.self] }
+        set { self[ModalLiftKey.self] = newValue }
+    }
+}
+
+/// Carries the transition's progress down to the scrim and card (animatable, so they get
+/// every in-between value while the card slides).
+struct ModalPhase: ViewModifier, Animatable {
+    var hidden: CGFloat
+    var animatableData: CGFloat {
+        get { hidden }
+        set { hidden = newValue }
+    }
+    func body(content: Content) -> some View {
+        content.environment(\.modalLift, hidden)
+    }
+}
+
+/// The scrim: fades with the phase.
+struct ModalScrimFade: ViewModifier {
+    @Environment(\.modalLift) private var lift
+    func body(content: Content) -> some View { content.opacity(Double(1 - lift)) }
+}
+
+/// The card: slides up from below and fades in with the phase.
+struct ModalCardLift: ViewModifier {
+    @Environment(\.modalLift) private var lift
+    func body(content: Content) -> some View {
+        let rise = Motion.reduced ? 0 : CGFloat(MotionSpec.cardRise) * lift
+        content
+            .offset(y: rise)
+            .opacity(Double(1 - min(1, lift * 1.4)))
+    }
+}
+
+extension View {
+    func modalScrimFade() -> some View { modifier(ModalScrimFade()) }
+    func modalCardLift() -> some View { modifier(ModalCardLift()) }
+}
+
+// MARK: Folders
+
+/// The clip a dropping folder draws inside: its own box, plus a little room at the sides and
+/// bottom for the soft plates' shadows. The top edge is exact, so the contents come out from
+/// under the header and never draw over it.
+struct FolderDropClip: Shape {
+    func path(in r: CGRect) -> Path {
+        let s = CGFloat(MotionSpec.folderSpill)
+        return Path(CGRect(x: r.minX - s, y: r.minY, width: r.width + 2 * s, height: r.height + s))
+    }
+}
+
+/// A folder's contents: dropped down while `open`, slid back up while closed. Toggle `open`
+/// inside `Motion.run(.folder)` so the rows below glide with it. Closed, it is 0 pt tall and
+/// draws nothing.
+struct DropDown<Content: View>: View {
+    let open: Bool
+    var alignment: HorizontalAlignment = .center
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 0) {
+            if open {
+                content().transition(.folderDrop)
+            }
+        }
+        .clipShape(FolderDropClip())
+        // Touches follow the clip too: rows still sliding in never take a tap meant for the
+        // rows below.
+        .contentShape(Rectangle())
+    }
+}
+
+/// The open / closed chevron of a folder header: points right closed, turns down open.
+struct FolderChevron: View {
+    let open: Bool
+    var size: CGFloat = 13
+    var color: Color = Hardware.textSecondary
+
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(color)
+            .rotationEffect(.degrees(open ? 90 : 0))
+            .accessibilityHidden(true)
+    }
+}

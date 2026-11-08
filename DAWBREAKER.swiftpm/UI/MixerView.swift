@@ -31,7 +31,7 @@ struct MixerView: View {
                 SquareSwitch(title: "PRE", isOn: session.meterPoint == .pre, onColor: Hardware.accent, width: 40, height: 18) { session.meterPoint = .pre }
                 SquareSwitch(title: "POST", isOn: session.meterPoint == .post, onColor: Hardware.accent, width: 44, height: 18) { session.meterPoint = .post }
                 SquareSwitch(title: collapsed ? "▼ CHANNEL" : "▲ COLLAPSE", isOn: collapsed, onColor: Hardware.accent, width: 84, height: 18) {
-                    withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() }
+                    Motion.run(.folder) { collapsed.toggle() }
                 }
                 Spacer()
                 HardwareKey(title: "+ AUX", height: 20, tint: Hardware.capBlue) { session.addSendBus() }
