@@ -18,6 +18,9 @@ final class CopyKeyLive: ObservableObject {
     func release(at now: TimeInterval) { screen.release(at: now) }
     func reset() { if screen != ShiftKeyLatch() { screen.reset() } }
     fileprivate func set(_ down: Bool) { if held != down { held = down } }
+    /// Shift itself is down (keyboard Shift): the control bar's display shows SHIFT.
+    @Published fileprivate(set) var shift = false
+    fileprivate func setShift(_ down: Bool) { if shift != down { shift = down } }
 }
 
 extension Session {
@@ -28,7 +31,7 @@ extension Session {
     /// Shift from the keyboard or the on-screen key (adding to a selection).
     var shiftDown: Bool { shiftHeld || copyKey.screenDown }
 
-    func syncCopyKey() { copyKey.set(copyHeld) }
+    func syncCopyKey() { copyKey.set(copyHeld); copyKey.setShift(shiftDown) }
 
     /// The on-screen Shift key (UI/CopyKey.swift).
     func screenShiftPressed() {

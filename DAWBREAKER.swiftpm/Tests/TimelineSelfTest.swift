@@ -136,5 +136,20 @@ enum TimelineSelfTest {
             let gone = ClipSlice.visible(left: 5000, width: 300, laneWidth: 1200)
             check(gone.hi <= gone.lo, "R CLIP SLICE: a clip off screen draws nothing")
         }
+
+        // Vertical zoom resizes every track evenly; headers shrink to fit their rows.
+        do {
+            let h = [80.0, 104, 64]
+            let up = LaneHeights.scaled(h, by: 1.25)
+            check(abs(up[0] / up[1] - 80.0 / 104) < 1e-9 && abs(up[2] / up[0] - 64.0 / 80) < 1e-9,
+                  "R LANE HEIGHTS: a vertical zoom scales every track by the same factor")
+            let big = LaneHeights.scaled(h, by: 10)
+            check(big.max()! <= LaneHeights.maxHeight + 1e-9 && abs(big[0] / big[1] - 80.0 / 104) < 1e-9,
+                  "R LANE HEIGHTS: zooming past the limit stops evenly (sizes stay relative)")
+            let small = LaneHeights.scaled(h, by: 0.1)
+            check(small.min()! >= LaneHeights.minHeight - 1e-9, "R LANE HEIGHTS: never shorter than the minimum")
+            check(HeaderFit.scale(rowHeight: 120, design: 84) == 1 && abs(HeaderFit.scale(rowHeight: 42, design: 84) - 0.5) < 1e-9,
+                  "R LANE HEIGHTS: a header shorter than its controls scales them down to fit")
+        }
     }
 }

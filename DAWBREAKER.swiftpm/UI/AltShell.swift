@@ -314,16 +314,15 @@ struct AltTopBar: View {
                 .accessibilityLabel("Time signature")
             AltRule()
             AltKeyMenu(face: false)
+            // Shift is held (keyboard): drags copy. No Shift key on the bar, just this word.
+            ShiftReadout(live: session.copyKey, lit: AltShell.brandOrange, size: 10)
+                .padding(.leading, 6)
             Spacer(minLength: 4)
             HStack(spacing: 6) {
                 AltIconKey(icon: "arrow.uturn.backward", width: 40, name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
                     .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
                 AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
                     .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
-                // Shift (UI/CopyKey.swift): hold while dragging to copy; double-tap to latch.
-                CopyKey(live: session.copyKey) { lit, latched in
-                    AltKeyFace(lit: lit, width: 40, height: 40) { ShiftGlyph(lit: lit, latched: latched) }
-                }
                 metronome
                 AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
                     .accessibilityValue(session.editorTypingOn ? "On" : "Off")
@@ -401,6 +400,10 @@ struct AltTopBar: View {
     /// Metronome: tap toggles; hold picks the count-in (the same list as Settings).
     private var metronome: some View {
         Menu {
+            Button { session.countInOn.toggle() } label: {
+                if session.countInOn { MenuCheckedLabel("Count In") } else { Text("Count In") }
+            }
+            Divider()
             Button { session.setCountIn(.none) } label: {
                 if session.countIn.isNone { MenuCheckedLabel("Count-in: None") } else { Text("Count-in: None") }
             }
@@ -419,6 +422,10 @@ struct AltTopBar: View {
         } label: {
             AltKeyFace(lit: session.metronomeOn, width: 44, height: 40) {
                 Image(systemName: "metronome").font(.system(size: 18, weight: .semibold))
+                    .overlay(alignment: .topTrailing) {
+                        // Count-in on: a small lamp on the key.
+                        if session.countInOn { Circle().fill(Color(red: 1, green: 0.85, blue: 0.2)).frame(width: 5, height: 5).offset(x: 6, y: -4) }
+                    }
             }
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")

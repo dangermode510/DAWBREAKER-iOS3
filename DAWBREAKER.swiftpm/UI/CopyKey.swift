@@ -43,6 +43,22 @@ struct CopyKey<Face: View>: View {
     }
 }
 
+/// SHIFT in the control bar's display: lit while Shift is held (the copy modifier for drags).
+/// Only this word watches the copy key, so the rest of the bar doesn't redraw.
+struct ShiftReadout: View {
+    @ObservedObject var live: CopyKeyLive
+    var lit: Color
+    var size: CGFloat = 8
+    var body: some View {
+        Text("SHIFT").font(.system(size: size, weight: .bold, design: .monospaced)).kerning(1)
+            .foregroundStyle(live.shift ? lit : lit.opacity(0.12))
+            .shadow(color: live.shift ? lit.opacity(0.6) : .clear, radius: 3)
+            .lineLimit(1).fixedSize()
+            .accessibilityLabel("Shift")
+            .accessibilityValue(live.shift ? "Down" : "Up")
+    }
+}
+
 /// The Shift glyph: an outlined arrow, filled while Shift is down, with a bar under it while latched.
 struct ShiftGlyph: View {
     let lit: Bool

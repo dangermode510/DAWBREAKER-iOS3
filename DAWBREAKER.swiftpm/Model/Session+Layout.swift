@@ -311,8 +311,19 @@ extension Session {
     }
 
     func setLaneHeight(_ height: Double) {
-        let h = min(max(height, 32), 200)
+        let h = min(max(height, LaneHeights.minHeight), LaneHeights.maxHeight)
         project.tracks.indices.forEach { project.tracks[$0].laneHeight = h }
+        structureVersion += 1
+    }
+
+    /// Vertical zoom (a pinch over the track headers, or up / down over the lanes): every track
+    /// grows or shrinks by the same factor, headers and lanes together, keeping their sizes
+    /// relative to each other (LaneHeights, Model/Timeline.swift).
+    func scaleLaneHeights(by factor: Double) {
+        let now = project.tracks.map(\.laneHeight)
+        let next = LaneHeights.scaled(now, by: factor)
+        guard next != now else { return }
+        for i in project.tracks.indices { project.tracks[i].laneHeight = next[i] }
         structureVersion += 1
     }
 }

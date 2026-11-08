@@ -123,6 +123,8 @@ struct TrackHeaderRow: View {
             .padding(.horizontal, 12)
             // The name and every key stay pinned to the left edge whatever the width (user's call).
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Shorter tracks: the controls shrink to fit the row, so every header resizes with its lane.
+            .fitRowHeight(84)
         }
         .clipped().contentShape(Rectangle())
     }
@@ -283,6 +285,8 @@ struct TrackHeaderRow: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // Shorter tracks: the controls shrink to fit the row, so every header resizes with its lane.
+            .fitRowHeight(58)
         }
         .clipped().contentShape(Rectangle())
     }
@@ -350,4 +354,24 @@ struct HorizontalFader: View {
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
     }
+}
+
+/// Lays its content out at `design` points tall at least and, in a shorter row, scales all of it
+/// down evenly to fit (anchored top-left, full width), so a track header always fits its lane:
+/// nothing is cut off or hangs over the next track.
+private struct FitRowHeight: ViewModifier {
+    let design: CGFloat
+    func body(content: Content) -> some View {
+        GeometryReader { g in
+            let s = HeaderFit.scale(rowHeight: Double(g.size.height), design: Double(design))
+            content
+                .frame(width: g.size.width / CGFloat(s), height: g.size.height / CGFloat(s))
+                .scaleEffect(CGFloat(s), anchor: .topLeading)
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+        }
+    }
+}
+
+extension View {
+    func fitRowHeight(_ design: CGFloat) -> some View { modifier(FitRowHeight(design: design)) }
 }

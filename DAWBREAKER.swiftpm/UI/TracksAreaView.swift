@@ -52,10 +52,10 @@ struct TracksAreaView: View {
                         // and drags on the headers are untouched.
                         .overlay(TracksGestures(
                             pan: { _, dy in scrollTracks(dy: dy, areaHeight: geo.size.height) },
-                            pinch: { scale, horizontal, _ in
-                                guard !horizontal else { return }
-                                let h = session.project.tracks.first?.laneHeight ?? 64
-                                session.setLaneHeight(h * Double(scale))
+                            // A pinch over the track headers (any direction, fingers or trackpad)
+                            // resizes every track evenly; over the lanes it zooms time (Logic).
+                            pinch: { scale, _, _ in
+                                if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
                             },
                             touchPinch: { on in session.touchPinchActive = on },
                             touchScroll: { on in session.touchScrollActive = on }))
@@ -473,8 +473,7 @@ struct TracksAreaView: View {
                 let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                 box.set(next)
             } else if scale != 1 {
-                let h = session.project.tracks.first?.laneHeight ?? 64
-                session.setLaneHeight(h * Double(scale))
+                session.scaleLaneHeights(by: Double(scale))   // every track evenly
             }
         }
         let zoomEnded = { session.arrangeScroll.zoomLock.end() }

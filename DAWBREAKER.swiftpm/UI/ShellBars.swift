@@ -5,8 +5,8 @@ import SwiftUI
 //
 // TOP: project name with a back chevron to ALL PROJECTS (title menu holds Save, New, Bounce,
 // Import, Undo/Redo) · one transport (rewind, go to beginning, stop, play, record,
-// fast-forward, cycle) · navy LCD glass (position, BPM, signature, key) · metronome · COUNT IN
-// with its lamp · Settings gear.
+// fast-forward, cycle) · navy LCD glass (position, BPM, signature, key, SHIFT) · metronome
+// (hold: count-in, with its lamp on the key) · Settings gear.
 // BOTTOM: exactly seven icon-only metal wells in three groups — Browser / Inspector / Fader,
 // Editors / Plug-ins / Mixer, Play Surfaces. No labels, no Tracks button, no eighth icon.
 
@@ -17,13 +17,6 @@ struct TopBar: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
-
-    /// "COUNT IN", "COUNT IN 2" (bars) or "COUNT IN 3/4" (beats).
-    private var countInTitle: String {
-        let c = session.countIn.isNone ? CountIn(bars: 1, beats: 0) : session.countIn
-        if c.bars == 1 { return "COUNT IN" }
-        return c.bars > 0 ? "COUNT IN \(c.bars)" : "COUNT IN \(c.beats)/4"
-    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -61,16 +54,6 @@ struct TopBar: View {
             HStack(spacing: 3) {
                 historyKey("arrow.uturn.backward", enabled: history.canUndo, label: "Undo", detail: history.undoLabel) { session.undo() }
                 historyKey("arrow.uturn.forward", enabled: history.canRedo, label: "Redo", detail: history.redoLabel) { session.redo() }
-                // Shift (UI/CopyKey.swift): hold while dragging to copy; double-tap to latch.
-                CopyKey(live: session.copyKey) { lit, latched in
-                    ZStack {
-                        TransportCap(lit: lit, tint: Analog.vocalAmber)
-                        ShiftGlyph(lit: lit, latched: latched, size: 18)
-                            .foregroundStyle(Hardware.textPrimary)
-                            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
-                    }
-                    .frame(width: TransportCap.width, height: 44)
-                }
             }
             .padding(5).background(GraphitePanel())
 
@@ -144,6 +127,8 @@ struct TopBar: View {
                             .lineLimit(1).fixedSize()
                     }
                     .accessibilityLabel("Key")
+                    // Shift is held (keyboard): drags copy. No Shift key on the bar, just this.
+                    ShiftReadout(live: session.copyKey, lit: Analog.lcdCyan)
                 }
                 .padding(.horizontal, 8)
             }
@@ -157,17 +142,15 @@ struct TopBar: View {
             .padding(4).background(GraphitePanel())
             .layoutPriority(1)
 
-            // Metronome · COUNT IN
+            // Metronome: tap turns it on / off; hold (or right-click) opens the count-in menu, the
+            // same list as Settings › Project › Recording › Count-in (saved with the project). A
+            // small lamp on the key shows the count-in is on.
             HStack(spacing: 4) {
-                Button { session.toggleMetronome() } label: {
-                    ZStack {
-                        TransportCap(lit: session.metronomeOn, tint: Analog.vocalAmber)
-                        Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
-                    }
-                }.buttonStyle(.plain).accessibilityLabel("Metronome")
-                // COUNT IN: tap turns it on / off; hold (or right-click) picks the length, the same
-                // list as Settings › Project › Recording › Count-in (saved with the project).
                 Menu {
+                    Button { session.countInOn.toggle() } label: {
+                        if session.countInOn { MenuCheckedLabel("Count In") } else { Text("Count In") }
+                    }
+                    Divider()
                     Button { session.setCountIn(.none) } label: {
                         if session.countIn.isNone { MenuCheckedLabel("None") } else { Text("None") }
                     }
@@ -184,15 +167,19 @@ struct TopBar: View {
                         }
                     }
                 } label: {
-                    VStack(spacing: 3) {
-                        Text(countInTitle).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                            .lineLimit(1).minimumScaleFactor(0.7)
+                    ZStack(alignment: .topTrailing) {
+                        ZStack {
+                            TransportCap(lit: session.metronomeOn, tint: Analog.vocalAmber)
+                            Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
+                        }
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
-                            .frame(width: 9, height: 9).shadow(color: session.countInOn ? .yellow : .clear, radius: 4)
-                    }.frame(width: 64, height: 44)
-                } primaryAction: { session.countInOn.toggle() }
-                .accessibilityLabel("Count in")
-                .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
+                            .frame(width: 6, height: 6).shadow(color: session.countInOn ? .yellow : .clear, radius: 3)
+                            .padding(4)
+                    }
+                } primaryAction: { session.toggleMetronome() }
+                .accessibilityLabel("Metronome")
+                .accessibilityValue((session.metronomeOn ? "On" : "Off") + (session.countInOn ? ", count-in " + session.countIn.label : ""))
+                .accessibilityHint("Hold for count-in")
                 // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {

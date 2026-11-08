@@ -167,3 +167,26 @@ enum ClipSlice {
         (max(0, -left - margin), min(width, laneWidth - left + margin))
     }
 }
+
+/// Track heights in the Tracks area. A vertical zoom scales every track by the same factor (the
+/// factor held back so none goes past the limits), so they all resize evenly and keep their
+/// sizes relative to each other.
+enum LaneHeights {
+    static let minHeight = 32.0
+    static let maxHeight = 200.0
+    static func scaled(_ heights: [Double], by factor: Double) -> [Double] {
+        guard let lo = heights.min(), let hi = heights.max(), lo > 0, factor > 0, factor.isFinite else { return heights }
+        // The factor that keeps the shortest track ≥ min and the tallest ≤ max.
+        let f = min(max(factor, min(1, minHeight / lo)), max(1, maxHeight / hi))
+        return heights.map { min(max($0 * f, minHeight), maxHeight) }
+    }
+}
+
+/// A track header in a row shorter than its controls need scales them down evenly to fit.
+enum HeaderFit {
+    /// 1 when the row is at least `design` tall, else the fraction that fits (never below 0.3).
+    static func scale(rowHeight: Double, design: Double) -> Double {
+        guard design > 0, rowHeight > 0 else { return 1 }
+        return max(0.3, min(1, rowHeight / design))
+    }
+}
