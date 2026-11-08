@@ -130,6 +130,7 @@ struct SequencerStackView: View {
     private func toolbarRow(main: Track, settings s: SequencerSettings, rows: [Track]) -> some View {
         let bar = Int((s.patternStartBeat / session.beatsPerBar).rounded(.down)) + 1
         let kit = DrumKitLibrary.kit(s.kitID)
+        let mode = DrumKitLibrary.mode(forKit: s.kitID)
         return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(main.name).font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
@@ -139,37 +140,43 @@ struct SequencerStackView: View {
             .frame(width: 70, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture { session.select(mainID) }
-            // KIT
+            // KIT (the kit loaded decides the mode: what the ◀ ▶ keys and the PATTERN list offer)
             stepper(name: "kit") {
-                if let k = DrumKitLibrary.kit(after: s.kitID, by: -1) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
+                if let k = DrumKitLibrary.kit(after: s.kitID, by: -1, mode: mode) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
             } next: {
-                if let k = DrumKitLibrary.kit(after: s.kitID, by: 1) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
+                if let k = DrumKitLibrary.kit(after: s.kitID, by: 1, mode: mode) { session.loadDrumKit(mainID: mainID, kitID: k.id) }
             } menu: {
                 Menu {
-                    ForEach(DrumKitLibrary.tabs, id: \.self) { tab in
-                        Menu(tab) {
-                            ForEach(DrumKitLibrary.genres(inTab: tab), id: \.self) { genre in
-                                Menu(genre) {
-                                    ForEach(DrumKitLibrary.kits(inTab: tab, genre: genre)) { k in
-                                        Button { session.loadDrumKit(mainID: mainID, kitID: k.id) } label: {
-                                            if k.id == s.kitID { MenuCheckedLabel(k.name) } else { Text(k.name) }
+                    ForEach(DrumKitLibrary.kitMenu) { folder in
+                        Menu {
+                            ForEach(folder.tabs) { tab in
+                                Menu(tab.tab) {
+                                    ForEach(tab.genres) { genre in
+                                        Menu(genre.genre) {
+                                            ForEach(genre.kits) { k in
+                                                Button { session.loadDrumKit(mainID: mainID, kitID: k.id) } label: {
+                                                    if k.id == s.kitID { MenuCheckedLabel(k.name) } else { Text(k.name) }
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
+                        } label: {
+                            if kit.map(DrumKitLibrary.bank(of:)) == folder.bank { MenuCheckedLabel(folder.bank.title) } else { Text(folder.bank.title) }
                         }
                     }
-                } label: { dropChip("KIT", kit?.name ?? "CHOOSE A KIT", width: 150) }
-                .accessibilityLabel("Kit, \(kit?.name ?? "none")")
+                } label: { dropChip("KIT · \(mode.title)", kit?.name ?? "CHOOSE A KIT", width: 150) }
+                .accessibilityLabel("Kit, \(mode.title.lowercased()), \(kit?.name ?? "none")")
             }
-            // PATTERN
+            // PATTERN (Vintage: the 13 live-drummer styles only; Modern: every other style; Texture: all)
             stepper(name: "pattern") {
-                if let p = DrumKitLibrary.pattern(after: s.patternName, by: -1) { session.loadDrumPattern(mainID: mainID, name: p.name) }
+                if let p = DrumKitLibrary.pattern(after: s.patternName, by: -1, mode: mode) { session.loadDrumPattern(mainID: mainID, name: p.name) }
             } next: {
-                if let p = DrumKitLibrary.pattern(after: s.patternName, by: 1) { session.loadDrumPattern(mainID: mainID, name: p.name) }
+                if let p = DrumKitLibrary.pattern(after: s.patternName, by: 1, mode: mode) { session.loadDrumPattern(mainID: mainID, name: p.name) }
             } menu: {
                 Menu {
-                    ForEach(DrumKitLibrary.styles, id: \.self) { style in
+                    ForEach(DrumKitLibrary.styles(for: mode), id: \.self) { style in
                         Menu(style.uppercased()) {
                             ForEach(DrumKitLibrary.patterns(inStyle: style), id: \.name) { p in
                                 Button { session.loadDrumPattern(mainID: mainID, name: p.name) } label: {
@@ -252,7 +259,7 @@ struct SequencerStackView: View {
     private func dropChip(_ title: String, _ value: String, width: CGFloat) -> some View {
         HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                Text(title).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 Text(value).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.6)
             }
             Spacer(minLength: 0)

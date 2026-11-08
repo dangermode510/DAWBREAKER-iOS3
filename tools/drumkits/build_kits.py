@@ -1,55 +1,96 @@
 #!/usr/bin/env python3
-"""Builds the step sequencer's drum kits and patterns (Resources/DrumKits) from the stock kits,
-sounds and pattern bank kept in git history (removed with the old drum machine in be65819).
+"""Builds the step sequencer's drum kits and patterns (Resources/DrumKits) from the drum machine's
+kit table, sound manifest and pattern bank, read straight from that app's git repository at one commit.
 
-  DrumKits.json     every kit: id, name, genre tab, genre, and its sounds (pad, file, name)
+  DrumKits.json     every kit: id, name, bank (VINTAGE / MODERN / TEXTURE / DRUM MACHINE ERA), genre tab,
+                    genre, hidden flag, and its sounds (pad, file, name)
   DrumPatterns.json every pattern: style, name, tempo, swing and its lanes (one character a step)
-  Samples/       the sound files the kits use (only those)
+  Samples/          the sound files the kits use (only those; files no kit uses any more are removed)
+
+Sound organization (kept exactly as the source commit has it):
+  - Acoustic drums (ac_*, va_*) are Vintage only: no Modern kit plays one.
+  - The 13 live-drummer pattern styles are Vintage only (DrumKitLibrary.vintageStyles); the KIT menu
+    leaves the live-drummer genres out of Modern (DrumKitLibrary.liveDrummerGenres).
+  - Every WEST COAST kit outside Vintage plays only @prod.by.iiinfinite sounds (plus the Bay Area 808).
+  - Vintage's TRAP / WEST COAST tabs are hidden (kept for old projects); its drum-machine-era genres
+    form their own DRUM MACHINE ERA bank.
+The script checks those rules before it writes anything.
 
 No product names go into the data: "BK " prefixes are dropped from sound, style and pattern names.
 Patterns longer than four bars (64 steps) keep their first four bars.
 
-Usage: tools/drumkits/build_kits.py [source-commit]   (run from the repo root)
+Usage (from the DAWBREAKER repo root):
+  tools/drumkits/build_kits.py path/to/BreakBoss [commit]      (commit defaults to fe7f59d)
 """
 import json, os, re, subprocess, sys
 
-src = sys.argv[1] if len(sys.argv) > 1 else "be65819^"
+if len(sys.argv) < 2:
+    sys.exit(__doc__)
+repo = os.path.abspath(sys.argv[1])
+src = sys.argv[2] if len(sys.argv) > 2 else "fe7f59d"
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-app = os.path.join(root, "DAWBREAKER.swiftpm")
-out = os.path.join(app, "Resources", "DrumKits")
-old_res = "DAWBREAKER.swiftpm/Resources/BreakBoss"
-old_kits = "DAWBREAKER.swiftpm/Stock/BreakBoss/BBFactoryKits.swift"
+out = os.path.join(root, "DAWBREAKER.swiftpm", "Resources", "DrumKits")
+app = "BreakBoss.swiftpm"
+res = f"{app}/Resources"
 
 def show(path, binary=False):
-    return subprocess.run(["git", "-C", root, "show", f"{src}:{path}"], capture_output=True, check=True,
+    return subprocess.run(["git", "-C", repo, "show", f"{src}:{path}"], capture_output=True, check=True,
                           text=not binary).stdout
 
 def clean(name):
     name = re.sub(r"\bBK\b\s*", "", name).strip()
     return re.sub(r"\s+", " ", name)
 
-manifest = json.loads(show(f"{old_res}/StockSamples/manifest.json"))
+# Kit rules from KitLibrary.swift at the source commit.
+FAMILIES = ["TRAP", "WEST COAST", "SOUL & R&B", "BREAKS", "POP", "WORLD"]
+VINTAGE_HIDDEN_FAMILIES = {"TRAP", "WEST COAST"}
+MACHINE_ERA_GENRES = {"NEW JACK SWING", "DIGITAL DANCEHALL", "KWAITO", "2000S R&B", "80S POP"}
+LIVE_DRUMMER_GENRES = {"ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"}
+VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
+                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"}
+BAY_AREA_808 = "bb_808_d1_08.wav"
+
+manifest = json.loads(show(f"{res}/StockSamples/manifest.json"))
+factory = show(f"{app}/FactoryKits.swift")
 table = {}
-for line in show(old_kits).splitlines():
+for line in factory.splitlines():
     parts = line.split("|")
     if len(parts) == 10 and re.match(r"^[a-z0-9-]+$", parts[0]):
-        table[parts[0]] = {"name": parts[1], "tab": parts[8], "genre": parts[9]}
+        table[parts[0]] = {"name": parts[1], "mode": parts[7], "tab": parts[8], "genre": parts[9]}
+iiinfinite = set(re.search(r'iiinfiniteList = "([^"]*)"', factory).group(1).split())
 
-kits, order = {}, []
+sounds = {}
 for a in manifest["assignments"]:
-    kid = a["kitID"]
-    if kid not in kits:
-        info = table.get(kid, {"name": kid.replace("-", " ").upper(), "tab": "OTHER", "genre": "OTHER"})
-        kits[kid] = {"id": kid, "name": clean(info["name"]), "tab": info["tab"], "genre": info["genre"], "sounds": []}
-        order.append(kid)
-    kits[kid]["sounds"].append({"pad": a["pad"], "file": a["file"], "name": clean(a["displayName"])})
-for k in kits.values():
-    k["sounds"].sort(key=lambda s: s["pad"])
-# The factory table's order first (genre by genre), then any others.
-ranked = [k for k in table if k in kits] + [k for k in order if k not in table]
+    sounds.setdefault(a["kitID"], []).append({"pad": a["pad"], "file": a["file"], "name": clean(a["displayName"])})
+
+def bank(info):
+    if info["mode"] == "vintage" and info["genre"] in MACHINE_ERA_GENRES:
+        return "DRUM MACHINE ERA"
+    return info["mode"].upper()
+
+kits = {}
+for kid, info in table.items():
+    if kid not in sounds:
+        continue
+    k = {"id": kid, "name": clean(info["name"]), "bank": bank(info), "tab": info["tab"], "genre": info["genre"],
+         "sounds": sorted(sounds[kid], key=lambda s: s["pad"])}
+    if info["mode"] == "vintage" and info["tab"] in VINTAGE_HIDDEN_FAMILIES:
+        k["hidden"] = True
+    kits[kid] = k
+
+# Browser order (KitLibrary.browserOrder): Modern, Vintage, Texture tab by tab, then DRUM MACHINE ERA,
+# then the hidden kits (old projects only).
+def rank(k):
+    return FAMILIES.index(k["tab"]) if k["tab"] in FAMILIES else len(FAMILIES)
+ordered = []
+for b in ["MODERN", "VINTAGE", "TEXTURE"]:
+    mine = [k for k in kits.values() if k["bank"] == b and not k.get("hidden")]
+    ordered += [k for _, k in sorted(enumerate(mine), key=lambda e: (rank(e[1]), e[0]))]
+ordered += [k for k in kits.values() if k["bank"] == "DRUM MACHINE ERA" and not k.get("hidden")]
+ordered += [k for k in kits.values() if k.get("hidden")]
 
 patterns = []
-for p in json.loads(show(f"{old_res}/PatternBank.json"))["patterns"]:
+for p in json.loads(show(f"{res}/PatternBank.json"))["patterns"]:
     q = {"style": clean(p["style"]), "name": clean(p["name"]), "bpm": p["bpm"], "swing": p["swing"],
          "lanes": {k: v[:64] for k, v in p["lanes"].items()}}
     for key in ("shift", "swingLanes", "ghostChance"):
@@ -57,15 +98,36 @@ for p in json.loads(show(f"{old_res}/PatternBank.json"))["patterns"]:
             q[key] = p[key]
     patterns.append(q)
 
+# The organization rules, checked before anything is written.
+def acoustic(f): return f.startswith("ac_") or f.startswith("va_")
+bad = [k["id"] for k in ordered if k["bank"] == "MODERN" and any(acoustic(s["file"]) for s in k["sounds"])]
+assert not bad, f"Modern kits with acoustic sounds: {bad[:5]}"
+bad = [k["id"] for k in ordered if k["bank"] == "VINTAGE" and not k.get("hidden")
+       and not all(acoustic(s["file"]) for s in k["sounds"])]
+assert not bad, f"Vintage kits with non-acoustic sounds: {bad[:5]}"
+bad = [(k["id"], s["file"]) for k in ordered if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE"
+       for s in k["sounds"] if s["file"] not in iiinfinite and s["file"] != BAY_AREA_808]
+assert not bad, f"West Coast kits with other sounds: {bad[:5]}"
+styles = {p["style"] for p in patterns}
+assert VINTAGE_STYLES <= styles, f"missing styles: {VINTAGE_STYLES - styles}"
+
 os.makedirs(os.path.join(out, "Samples"), exist_ok=True)
-files = sorted({s["file"] for k in kits.values() for s in k["sounds"]})
+files = sorted({s["file"] for k in ordered for s in k["sounds"]})
 for f in files:
     dest = os.path.join(out, "Samples", f)
-    if not os.path.exists(dest):
+    data = show(f"{res}/StockSamples/{f}", binary=True)
+    if not os.path.exists(dest) or open(dest, "rb").read() != data:
         with open(dest, "wb") as fh:
-            fh.write(show(f"{old_res}/StockSamples/{f}", binary=True))
+            fh.write(data)
+removed = [f for f in os.listdir(os.path.join(out, "Samples")) if f not in set(files)]
+for f in removed:
+    os.remove(os.path.join(out, "Samples", f))
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "west_coast_sounds.txt"), "w") as fh:
+    fh.write("# The only sound files West Coast / Bay Area kits outside Vintage may play (@prod.by.iiinfinite folders,\n"
+             "# plus the Bay Area 808). Written by build_kits.py; read by check.py.\n")
+    fh.write("\n".join(sorted(iiinfinite | {BAY_AREA_808})) + "\n")
 with open(os.path.join(out, "DrumKits.json"), "w") as fh:
-    json.dump({"version": 1, "kits": [kits[k] for k in ranked]}, fh, separators=(",", ":"))
+    json.dump({"version": 2, "kits": ordered}, fh, separators=(",", ":"))
 with open(os.path.join(out, "DrumPatterns.json"), "w") as fh:
     json.dump({"version": 1, "patterns": patterns}, fh, separators=(",", ":"))
-print(f"{len(ranked)} kits, {len(files)} sounds, {len(patterns)} patterns → {out}")
+print(f"{len(ordered)} kits, {len(files)} sounds ({len(removed)} removed), {len(patterns)} patterns → {out}")

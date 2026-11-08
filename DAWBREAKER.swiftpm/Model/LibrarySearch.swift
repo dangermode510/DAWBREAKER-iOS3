@@ -294,8 +294,8 @@ final class LibraryIndex: ObservableObject {
         for kit in DrumKitLibrary.kits {
             let names = kit.sounds.map(\.name)
             items.append(LibraryItem(id: "kit." + kit.id, group: .kits, title: kit.name,
-                                     subtitle: "\(kit.tab.capitalized) · \(kit.genre) · \(kit.sounds.count) sounds",
-                                     icon: "square.grid.3x3.fill", keywords: [kit.tab, kit.genre, "drum kit", "kit"] + names,
+                                     subtitle: "\(kit.bank.capitalized) · \(kit.tab.capitalized) · \(kit.genre) · \(kit.sounds.count) sounds",
+                                     icon: "square.grid.3x3.fill", keywords: [kit.bank, kit.tab, kit.genre, "drum kit", "kit"] + names,
                                      action: .kit(kit.id)))
             for sound in kit.sounds where seenSounds.insert(sound.file).inserted {
                 guard let url = DrumKitLibrary.sampleURL(sound.file) else { continue }
@@ -308,8 +308,10 @@ final class LibraryIndex: ObservableObject {
         }
         for (i, p) in DrumKitLibrary.patterns.enumerated() {
             items.append(LibraryItem(id: "pattern.\(i)." + p.name, group: .patterns, title: p.name,
-                                     subtitle: "\(p.style) · \(Int(p.bpm.rounded())) BPM", icon: "square.grid.4x3.fill",
-                                     keywords: [p.style, "drum pattern", "beat", "groove"], action: .pattern(p.name)))
+                                     subtitle: (DrumKitLibrary.isVintage(style: p.style) ? "Vintage · " : "") + "\(p.style) · \(Int(p.bpm.rounded())) BPM",
+                                     icon: "square.grid.4x3.fill",
+                                     keywords: [p.style, "drum pattern", "beat", "groove"] + (DrumKitLibrary.isVintage(style: p.style) ? ["vintage", "live drummer"] : []),
+                                     action: .pattern(p.name)))
         }
         for chain in FactoryChains.all {
             items.append(LibraryItem(id: "chain.factory." + chain.id, group: .presets, title: chain.name,
@@ -483,8 +485,15 @@ extension Session {
     }
 
     /// A pattern: onto the selected sequencer stack, else a new Step Sequencer playing it.
+    /// The 13 live-drummer styles play only on Vintage kits and the other styles never on one, so a
+    /// pattern the stack's kit doesn't list brings the first kit that lists it.
     func libraryLoadPattern(_ name: String) {
-        guard let main = selectedSequencerMainID ?? createDrumSequencer() else { return }
+        let fitting = DrumKitLibrary.pattern(named: name).flatMap { DrumKitLibrary.firstKit(listing: $0.style) }
+        guard let main = selectedSequencerMainID ?? createDrumSequencer(kitID: fitting?.id) else { return }
+        if let style = DrumKitLibrary.pattern(named: name)?.style, let fitting,
+           !DrumKitLibrary.styles(for: DrumKitLibrary.mode(forKit: project.track(main)?.sequencer?.kitID)).contains(style) {
+            loadDrumKit(mainID: main, kitID: fitting.id)
+        }
         loadDrumPattern(mainID: main, name: name)
         openSequencerWindow(main)
     }

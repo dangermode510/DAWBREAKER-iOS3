@@ -421,7 +421,9 @@ extension Session {
         let lane = drumLane(row, settings: s)
         let style = DrumKitLibrary.pattern(named: s.patternName)?.style
         let key = lane.pad.flatMap { pad in DrumPad.laneKeys.first { $0.value == pad }?.key }
-        let pool = DrumKitLibrary.patterns.filter { p in (style == nil || p.style == style) && key.map { p.lanes[$0] != nil } == true }
+        // No pattern loaded: any style the kit's mode lists (Vintage's live-drummer styles stay with Vintage kits).
+        let styles = Set(DrumKitLibrary.styles(for: DrumKitLibrary.mode(forKit: s.kitID)))
+        let pool = DrumKitLibrary.patterns.filter { p in (style.map { p.style == $0 } ?? styles.contains(p.style)) && key.map { p.lanes[$0] != nil } == true }
         changeLane(mainID: mainID, rowID: rowID, label: "Random lane") { lane, s in
             if let key, let pick = pool.randomElement(), let text = pick.lanes[key] {
                 return SequencerSteps.lane(fromPattern: text, key: key, pattern: pick, steps: s.steps).with(pad: lane.pad, sound: lane.sound)

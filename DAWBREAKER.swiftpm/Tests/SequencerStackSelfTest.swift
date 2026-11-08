@@ -224,6 +224,27 @@ import Foundation
             let names = DrumKitLibrary.kits.map(\.name) + DrumKitLibrary.kits.flatMap { $0.sounds.map(\.name) } + DrumKitLibrary.patterns.flatMap { [$0.name, $0.style] }
             check(!names.contains { n in let u = n.uppercased(); return u.contains("BREAK BOSS") || u.contains("BREAKBOSS") || u.contains("BREAKING") || u.hasPrefix("BK ") || u.contains(" BK ") },
                   "R SEQ KITS: no kit, sound or pattern may carry the old product's name")
+            // Sound organization: acoustic drums and the 13 live-drummer styles are Vintage only.
+            let acoustic = { (f: String) in f.hasPrefix("ac_") || f.hasPrefix("va_") }
+            check(!DrumKitLibrary.kits.contains { $0.bank == "MODERN" && $0.sounds.contains { acoustic($0.file) } },
+                  "R SEQ KITS: no Modern kit may play an acoustic sound")
+            check(DrumKitLibrary.kits.filter { $0.bank == "VINTAGE" }.allSatisfy { $0.sounds.allSatisfy { acoustic($0.file) } },
+                  "R SEQ KITS: Vintage kits must play acoustic sounds only")
+            let modernKits = DrumKitLibrary.kitOrder(for: .modern)
+            check(!modernKits.isEmpty && !modernKits.contains { $0.bank == "VINTAGE" || DrumKitLibrary.liveDrummerGenres.contains($0.genre) },
+                  "R SEQ KITS: Modern must list no Vintage or live-drummer kits")
+            check(DrumKitLibrary.kitOrder(for: .vintage).allSatisfy { $0.bank == "VINTAGE" } && !DrumKitLibrary.kitOrder(for: .vintage).isEmpty,
+                  "R SEQ KITS: Vintage must list only its own kits")
+            check(Set(DrumKitLibrary.styles(for: .vintage)) == DrumKitLibrary.vintageStyles
+                  && Set(DrumKitLibrary.styles(for: .modern)).isDisjoint(with: DrumKitLibrary.vintageStyles)
+                  && DrumKitLibrary.styles(for: .texture).count == DrumKitLibrary.styles.count,
+                  "R SEQ KITS: the 13 live-drummer styles must be Vintage's only (Texture lists every style)")
+            check(DrumKitLibrary.kitMenu.first { $0.bank == .modern }?.tabs.allSatisfy { $0.genres.allSatisfy { !DrumKitLibrary.liveDrummerGenres.contains($0.genre) } } == true,
+                  "R SEQ KITS: the KIT menu's Modern folder must hold no live-drummer genres")
+            if let v = DrumKitLibrary.kitOrder(for: .vintage).first, let m = modernKits.first {
+                check(DrumKitLibrary.mode(forKit: v.id) == .vintage && DrumKitLibrary.mode(forKit: m.id) == .modern,
+                      "R SEQ KITS: the loaded kit must decide the mode")
+            }
             if let seq = s.createDrumSequencer(kitID: kit.id, atBeat: 0) {
                 let lanes = s.project.sequencerRows(seq)
                 check(lanes.count == kit.sounds.count && lanes.allSatisfy { $0.drumLane?.pad != nil } && s.project.track(seq)?.sequencer?.kitID == kit.id,

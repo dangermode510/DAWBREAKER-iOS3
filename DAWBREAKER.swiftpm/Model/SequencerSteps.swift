@@ -217,9 +217,30 @@ struct DrumKit: Decodable, Equatable, Identifiable {
     }
     let id: String
     let name: String
+    /// VINTAGE (acoustic drums only), MODERN, TEXTURE or DRUM MACHINE ERA (DrumKitLibrary.Bank).
+    var bank: String = "MODERN"
     let tab: String
     let genre: String
+    /// Kept only so old projects still name their kit; never listed.
+    var hidden: Bool = false
     let sounds: [Sound]
+
+    init(id: String, name: String, bank: String = "MODERN", tab: String, genre: String, hidden: Bool = false, sounds: [Sound]) {
+        self.id = id; self.name = name; self.bank = bank; self.tab = tab; self.genre = genre; self.hidden = hidden; self.sounds = sounds
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, bank, tab, genre, hidden, sounds }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        bank = try c.decodeIfPresent(String.self, forKey: .bank) ?? "MODERN"
+        tab = try c.decode(String.self, forKey: .tab)
+        genre = try c.decode(String.self, forKey: .genre)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        sounds = try c.decode([Sound].self, forKey: .sounds)
+    }
 }
 
 /// The Step Sequencer window's sideways view of a lane's 64 steps. Keys keep one size

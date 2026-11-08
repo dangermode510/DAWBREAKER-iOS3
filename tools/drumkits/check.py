@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Checks Resources/DrumKits against the sound organization rules (no Xcode needed).
+
+  1. No Modern kit plays an acoustic sound (ac_*, va_*); listed Vintage kits play only acoustic sounds.
+  2. The 13 live-drummer styles exist; the Modern KIT list holds no live-drummer genre.
+  3. West Coast / Bay Area kits outside Vintage play only the sounds in west_coast_sounds.txt.
+  4. Every kit sound file is in Samples/, every Samples/ file is used, one sound never on two pads of a kit,
+     no old product name in any kit, sound, style or pattern name.
+
+Usage: tools/drumkits/check.py   (from the repo root)
+"""
+import json, os, sys
+here = os.path.dirname(os.path.abspath(__file__))
+res = os.path.join(here, "..", "..", "DAWBREAKER.swiftpm", "Resources", "DrumKits")
+kits = json.load(open(os.path.join(res, "DrumKits.json")))["kits"]
+patterns = json.load(open(os.path.join(res, "DrumPatterns.json")))["patterns"]
+west = {l.strip() for l in open(os.path.join(here, "west_coast_sounds.txt")) if l.strip() and not l.startswith("#")}
+VINTAGE_STYLES = {"Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
+                  "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"}
+LIVE_DRUMMER_GENRES = {"ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"}
+acoustic = lambda f: f.startswith("ac_") or f.startswith("va_")
+shown = [k for k in kits if not k.get("hidden")]
+passed = failed = 0
+def check(ok, msg):
+    global passed, failed
+    if ok: passed += 1
+    else: failed += 1; print("FAIL", msg)
+
+check(len(kits) == 438 and len(patterns) == 1804, f"438 kits / 1804 patterns (got {len(kits)} / {len(patterns)})")
+check(all(k.get("bank") in ("MODERN", "VINTAGE", "TEXTURE", "DRUM MACHINE ERA") for k in kits), "every kit has a bank")
+bad = [k["id"] for k in kits if k["bank"] == "MODERN" and any(acoustic(s["file"]) for s in k["sounds"])]
+check(not bad, f"no Modern kit plays an acoustic sound {bad[:5]}")
+bad = [k["id"] for k in shown if k["bank"] == "VINTAGE" and not all(acoustic(s["file"]) for s in k["sounds"])]
+check(not bad, f"listed Vintage kits play acoustic sounds only {bad[:5]}")
+check(any(k["bank"] == "VINTAGE" for k in shown), "Vintage has kits")
+check(VINTAGE_STYLES <= {p["style"] for p in patterns}, "the 13 live-drummer styles are in the pattern bank")
+check(not any(k["bank"] == "MODERN" and k["genre"] in LIVE_DRUMMER_GENRES and any(acoustic(s["file"]) for s in k["sounds"]) for k in kits),
+      "Modern's rock kits play stock sounds")
+bad = [(k["id"], s["file"]) for k in kits if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE"
+       for s in k["sounds"] if s["file"] not in west]
+check(not bad, f"West Coast / Bay Area kits play only iiinfinite sounds {bad[:5]}")
+check(sum(1 for k in kits if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE") >= 70, "West Coast kits are there")
+files = {s["file"] for k in kits for s in k["sounds"]}
+on_disk = set(os.listdir(os.path.join(res, "Samples")))
+check(files <= on_disk, f"every kit sound is in Samples ({sorted(files - on_disk)[:3]})")
+check(on_disk <= files, f"no unused sound in Samples ({sorted(on_disk - files)[:3]})")
+check(all(len({s["file"] for s in k["sounds"]}) == len(k["sounds"]) for k in kits), "one sound never on two pads of a kit")
+names = [k["name"] for k in kits] + [s["name"] for k in kits for s in k["sounds"]] + [x for p in patterns for x in (p["name"], p["style"])]
+check(not any("BREAKBOSS" in n.upper().replace(" ", "") or "BREAKING" in n.upper() or n.upper().startswith("BK ") or " BK " in n.upper() for n in names),
+      "no old product name in kit, sound, style or pattern names")
+print(f"{passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)

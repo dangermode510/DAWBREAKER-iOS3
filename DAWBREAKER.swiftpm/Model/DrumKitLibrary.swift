@@ -3,21 +3,42 @@ import Foundation
 
 // MARK: - The step sequencer's kits and patterns (Resources/DrumKits)
 //
-// DrumKits.json      438 kits by genre tab, each with up to 12 sounds (Resources/DrumKits/Samples)
+// DrumKits.json      438 kits in four banks (Vintage, Modern, Texture, Drum Machine Era), by genre tab,
+//                    each with up to 12 sounds (Resources/DrumKits/Samples)
 // DrumPatterns.json  1,804 patterns by style, one character a step (DrumPattern)
 //
 // Made by tools/drumkits/build_kits.py from the stock kits and pattern bank. The sequencer's
 // KIT and PATTERN drop-downs list them; nothing here names where they came from.
+//
+// How the sounds are organized:
+//   - Acoustic drums belong to Vintage only. Vintage kits play only acoustic sounds; no Modern kit plays one.
+//   - The 13 live-drummer pattern styles (`vintageStyles`) are Vintage only.
+//   - West Coast / Bay Area kits outside Vintage play only one producer's sound folders (checked by the build).
+//   - The kit loaded decides the sequencer's mode (`mode(forKit:)`): a Vintage kit lists only Vintage kits and
+//     the 13 live-drummer styles; a Modern kit lists Modern, Texture and Drum Machine Era kits with no
+//     live-drummer genres, and every style but the 13; a Texture kit lists everything.
 
 enum DrumKitLibrary {
     private struct KitFile: Decodable { let kits: [DrumKit] }
     private struct PatternFile: Decodable { let patterns: [DrumPattern] }
 
-    static let kits: [DrumKit] = {
+    /// A kit's bank, and the sequencer's mode (the loaded kit's bank).
+    enum Bank: String, CaseIterable {
+        case modern = "MODERN", vintage = "VINTAGE", texture = "TEXTURE", machineEra = "DRUM MACHINE ERA"
+        var title: String { rawValue }
+    }
+
+    /// The modes a sequencer plays in (Drum Machine Era kits play in Modern).
+    static let modes: [Bank] = [.modern, .vintage, .texture]
+
+    static let allKits: [DrumKit] = {
         guard let url = resourceURL("DrumKits", "json"), let data = try? Data(contentsOf: url),
               let file = try? JSONDecoder().decode(KitFile.self, from: data) else { return [] }
         return file.kits
     }()
+
+    /// Every kit the menus can list (hidden kits are kept only so old projects still find theirs).
+    static let kits: [DrumKit] = allKits.filter { !$0.hidden }
 
     static let patterns: [DrumPattern] = {
         guard let url = resourceURL("DrumPatterns", "json"), let data = try? Data(contentsOf: url),
@@ -25,30 +46,110 @@ enum DrumKitLibrary {
         return file.patterns
     }()
 
-    /// Kit genre tabs, in the file's order (TRAP, WEST COAST, SOUL & R&B …).
-    static let tabs: [String] = ordered(kits.map(\.tab))
+    /// The 13 live-drummer styles: Vintage lists only these, Modern none of them, Texture every style.
+    static let vintageStyles: Set<String> = ["Neo Soul", "Dilla Time", "Boom Bap", "90s Rap", "70s Soul", "80s Breaks", "Rock",
+                                             "Vintage R&B", "Live Soul", "East Coast", "Lo-fi", "Live Pop", "World & Latin"]
+
+    /// The live-drummer (acoustic) kit genres: Modern's lists leave them out.
+    static let liveDrummerGenres: Set<String> = ["ROCK", "POP ROCK", "LIVE ROCK", "SOFT ROCK", "ARENA ROCK", "LIVE SOUL"]
+
+    /// A kit's bank.
+    static func bank(of kit: DrumKit) -> Bank { Bank(rawValue: kit.bank) ?? .modern }
+
+    /// The mode a sequencer with this kit plays in (Modern when there is none).
+    static func mode(forKit id: String?) -> Bank {
+        guard let kit = allKits.first(where: { $0.id == id }) else { return .modern }
+        switch bank(of: kit) {
+        case .vintage: return .vintage
+        case .texture: return .texture
+        case .modern, .machineEra: return .modern
+        }
+    }
+
+    /// The banks whose kits a sequencer in `mode` lists, in order.
+    static func browsedBanks(_ mode: Bank) -> [Bank] {
+        switch mode {
+        case .vintage: return [.vintage]
+        case .modern, .machineEra: return [.modern, .texture, .machineEra]
+        case .texture: return [.modern, .vintage, .texture, .machineEra]
+        }
+    }
+
+    /// A bank's kits as a sequencer in `mode` lists them (Modern leaves out the live-drummer genres).
+    static func kits(in bank: Bank, mode: Bank) -> [DrumKit] {
+        let mine = kits.filter { $0.bank == bank.rawValue }
+        return mode == .modern ? mine.filter { !liveDrummerGenres.contains($0.genre) } : mine
+    }
+
+    /// Every kit a sequencer in `mode` lists, in menu order (the ◀ ▶ kit keys step through these).
+    static func kitOrder(for mode: Bank) -> [DrumKit] { browsedBanks(mode).flatMap { kits(in: $0, mode: mode) } }
+
+    /// One KIT menu folder: a bank, its genre tabs, each tab's genres and their kits.
+    struct KitFolder: Identifiable {
+        struct Tab: Identifiable { let tab: String; let genres: [Genre]; var id: String { tab } }
+        struct Genre: Identifiable { let genre: String; let kits: [DrumKit]; var id: String { genre } }
+        let bank: Bank
+        let tabs: [Tab]
+        var id: String { bank.rawValue }
+    }
+
+    /// The KIT menu: one folder a bank. Each folder lists its bank the way that bank's own mode does
+    /// (Vintage acoustic kits only, Modern no live-drummer genres, Texture all of its kits).
+    static let kitMenu: [KitFolder] = Bank.allCases.compactMap { bank in
+        let mine = kits(in: bank, mode: bank == .machineEra ? .modern : bank)
+        guard !mine.isEmpty else { return nil }
+        let tabs = ordered(mine.map(\.tab)).map { tab in
+            KitFolder.Tab(tab: tab, genres: ordered(mine.filter { $0.tab == tab }.map(\.genre)).map { g in
+                KitFolder.Genre(genre: g, kits: mine.filter { $0.tab == tab && $0.genre == g })
+            })
+        }
+        return KitFolder(bank: bank, tabs: tabs)
+    }
+
     /// Pattern styles, in the file's order.
     static let styles: [String] = ordered(patterns.map(\.style))
 
-    static func kits(inTab tab: String) -> [DrumKit] { kits.filter { $0.tab == tab } }
-    /// A tab's genres (each a submenu of kits).
-    static func genres(inTab tab: String) -> [String] { ordered(kits(inTab: tab).map(\.genre)) }
-    static func kits(inTab tab: String, genre: String) -> [DrumKit] { kits.filter { $0.tab == tab && $0.genre == genre } }
-    static func patterns(inStyle style: String) -> [DrumPattern] { patterns.filter { $0.style == style } }
-    static func kit(_ id: String?) -> DrumKit? { id.flatMap { id in kits.first { $0.id == id } } }
-    static func pattern(named name: String?) -> DrumPattern? { name.flatMap { n in patterns.first { $0.name == n } } }
-
-    /// The kit before / after this one (the ◀ ▶ keys), wrapping.
-    static func kit(after id: String?, by delta: Int) -> DrumKit? {
-        guard !kits.isEmpty else { return nil }
-        let i = id.flatMap { id in kits.firstIndex { $0.id == id } } ?? (delta > 0 ? -1 : 0)
-        return kits[((i + delta) % kits.count + kits.count) % kits.count]
+    /// The styles a sequencer in `mode` lists.
+    static func styles(for mode: Bank) -> [String] {
+        switch mode {
+        case .vintage: return styles.filter { vintageStyles.contains($0) }
+        case .modern, .machineEra: return styles.filter { !vintageStyles.contains($0) }
+        case .texture: return styles
+        }
     }
 
-    static func pattern(after name: String?, by delta: Int) -> DrumPattern? {
-        guard !patterns.isEmpty else { return nil }
-        let i = name.flatMap { n in patterns.firstIndex { $0.name == n } } ?? (delta > 0 ? -1 : 0)
-        return patterns[((i + delta) % patterns.count + patterns.count) % patterns.count]
+    /// Every pattern a sequencer in `mode` lists, in menu order (the ◀ ▶ pattern keys step through these).
+    static func patternOrder(for mode: Bank) -> [DrumPattern] {
+        styles(for: mode).flatMap { patterns(inStyle: $0) }
+    }
+
+    /// The first kit whose mode lists this style (a Vintage kit for the 13 live-drummer styles, a Modern one otherwise).
+    static func firstKit(listing style: String) -> DrumKit? {
+        let mode: Bank = isVintage(style: style) ? .vintage : .modern
+        return kitOrder(for: mode).first
+    }
+
+    /// Whether a pattern style is one of the Vintage live-drummer styles.
+    static func isVintage(style: String) -> Bool { vintageStyles.contains(style) }
+
+    static func patterns(inStyle style: String) -> [DrumPattern] { patterns.filter { $0.style == style } }
+    static func kit(_ id: String?) -> DrumKit? { id.flatMap { id in allKits.first { $0.id == id } } }
+    static func pattern(named name: String?) -> DrumPattern? { name.flatMap { n in patterns.first { $0.name == n } } }
+
+    /// The kit before / after this one in `mode`'s list (the ◀ ▶ keys), wrapping.
+    static func kit(after id: String?, by delta: Int, mode: Bank) -> DrumKit? {
+        let list = kitOrder(for: mode)
+        guard !list.isEmpty else { return nil }
+        let i = id.flatMap { id in list.firstIndex { $0.id == id } } ?? (delta > 0 ? -1 : 0)
+        return list[((i + delta) % list.count + list.count) % list.count]
+    }
+
+    /// The pattern before / after this one in `mode`'s list, wrapping.
+    static func pattern(after name: String?, by delta: Int, mode: Bank) -> DrumPattern? {
+        let list = patternOrder(for: mode)
+        guard !list.isEmpty else { return nil }
+        let i = name.flatMap { n in list.firstIndex { $0.name == n } } ?? (delta > 0 ? -1 : 0)
+        return list[((i + delta) % list.count + list.count) % list.count]
     }
 
     /// A kit sound's file in the app.
