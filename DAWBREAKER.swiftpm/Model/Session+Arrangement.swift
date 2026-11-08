@@ -114,10 +114,21 @@ extension Session {
         }
         r.notes = mergedOverlaps(played)
         // Recorded pedal / wheels / bend as heard (Model/MidiControls.swift), in time order.
-        r.controls = parts.filter { !$0.muted }.flatMap { $0.playedControls() }
-            .map { c in var m = c; m.beat = c.beat - start; return m }
-            .enumerated().sorted { $0.element.beat < $1.element.beat || ($0.element.beat == $1.element.beat && $0.offset < $1.offset) }
-            .map(\.element)
+        var shifted: [MidiControl] = []
+        for part in parts where !part.muted {
+            for c in part.playedControls() {
+                var m: MidiControl = c
+                m.beat = c.beat - start
+                shifted.append(m)
+            }
+        }
+        // Stable sort by beat: equal beats keep their order.
+        let order: [Int] = shifted.indices.sorted { (a: Int, b: Int) -> Bool in
+            let ba: Double = shifted[a].beat, bb: Double = shifted[b].beat
+            if ba != bb { return ba < bb }
+            return a < b
+        }
+        r.controls = order.map { (i: Int) -> MidiControl in shifted[i] }
         return r
     }
 

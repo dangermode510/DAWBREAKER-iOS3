@@ -12,6 +12,13 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 
 
 
+
+## iPad build fix: MIDI Join (2026-11-08)
+
+The iPad build stopped compiling after the MIDI keyboard change: joining MIDI regions sorted the recorded pedal, wheel and bend moves in one long expression the compiler couldn't check in time. It now gathers them in simple steps and sorts them by beat, keeping their order when two land on the same beat, the same as before. No feature changes.
+
+Checks before this push (Linux, Swift 6.0.3): every `tools/*/check.sh` passes (timeline 46/46, kit 133/133, midikeys, paint, freeze, immersive 52/52) and drum kits 15/15; the new join sort was compiled on its own and keeps equal-beat moves in order. CPU: perf all passed, multicore 3.4× on 4 cores, every plug-in in `tools/cpu` under 2 % of one core (highest TUNE at 1.43 %), midikeys player 0.0012 %. The join code imports UIKit, so it only compiles in full on Codemagic.
+
 ## Paint tool; Snap to Scale, Map to White and Reject Out on the edit bar (2026-11-08)
 
 - **Paint tool** (brush icon), next to the Pencil in the edit bar above the tracks (both themes), in the piano roll's tool keys and in both tool pies (⌥, or touch and hold). Tap the Paint key again in the Classic edit bar to go back to the Pointer.
