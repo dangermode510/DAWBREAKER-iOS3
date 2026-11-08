@@ -8,12 +8,22 @@ import SwiftUI
 // you saved or imported in MS26's own Patch Memory (USER and imported banks). Pick a bank and a
 // category, then tap a preset to load it onto the MS26 on the selected track (MS26 is added
 // when the track has none, or a new track is made when the selection can't hold an
-// instrument). Hold a preset for Load / New Track.
+// instrument). Hold a preset for Load / New Track / Add to Favorites.
 
 /// The pure part: banks, categories and filtering, shared by the page and the self-test.
 enum MS26PatchList {
     /// Every factory preset, built once.
     static let factory: [MS26Preset] = MS26FactoryBank.makeAll()
+
+    /// Factory preset positions, for the Library ids ("ms26.f<index>", LibraryIndex.builtInItems).
+    private static let factoryIndex: [UUID: Int] = Dictionary(factory.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a })
+
+    /// The preset's Library id (the same one search and Favorites use): "ms26.f<index>" for a
+    /// factory preset, "ms26.u.<name>" for one you saved or imported.
+    static func libraryID(_ p: MS26Preset) -> String {
+        if p.isFactory, let i = factoryIndex[p.id] { return "ms26.f\(i)" }
+        return "ms26.u." + p.name
+    }
 
     /// Factory banks first in MS26's own order, then USER, then imported banks A–Z.
     static func banks(_ presets: [MS26Preset]) -> [String] {
@@ -130,6 +140,7 @@ struct MS26PatchesView: View {
         .dawContextMenu {
             Button { session.libraryLoadPreset(.ms26Preset(preset)) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
             Button { session.libraryNewMS26Track(with: preset) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle") }
+            FavoriteMenuButton(id: MS26PatchList.libraryID(preset))
         }
     }
 

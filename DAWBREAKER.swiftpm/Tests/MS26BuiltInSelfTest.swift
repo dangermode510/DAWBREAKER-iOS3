@@ -54,10 +54,14 @@ enum MS26BuiltInSelfTest {
             check(!list.isEmpty && list.allSatisfy { $0.bankName == first && $0.category.uppercased() == cat },
                   "R MS26 BUILT IN: a bank + category must list only its presets")
         }
+        let ids = Set(LibraryIndex.builtInItems().map(\.id))
+        check(factory.indices.allSatisfy { ids.contains(MS26PatchList.libraryID(factory[$0])) && MS26PatchList.libraryID(factory[$0]) == "ms26.f\($0)" },
+              "R MS26 BUILT IN: each Instrument Patches row must use its Library id so Favorites lists it")
         var user = factory[0]
         user.bank = "NIGHT DRIVE"; user.isFactory = false
         var mine = factory[0]
         mine.bank = nil; mine.isFactory = false
+        check(MS26PatchList.libraryID(user) == "ms26.u." + user.name, "R MS26 BUILT IN: a saved preset's Library id is ms26.u.<name>")
         check(MS26PatchList.banks(factory + [user, mine]).suffix(2) == [MS26Banks.user, "NIGHT DRIVE"],
               "R MS26 BUILT IN: USER and imported banks follow the factory banks")
     }
