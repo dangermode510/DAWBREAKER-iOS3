@@ -475,6 +475,7 @@ enum SelfTest {
         MIDIKeyboardSelfTest.run(check)
         midiLearnRegressions(check)
         libraryPagesRegressions(check)
+        auv3PresetRegressions(check)
         punchRegressions(check)
         pluginWindowRegressions(check)
         monitorRegressions(check)

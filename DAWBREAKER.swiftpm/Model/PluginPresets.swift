@@ -126,7 +126,9 @@ extension Session {
             flash("THIS PRESET IS FOR \(p.pluginName.uppercased())"); return
         }
         let channel = snap.channel
-        edit("Load preset \(p.name)") { proj in
+        // The undo step goes back to the plug-in as it sounds now (Model/Session+AUv3Presets.swift).
+        noteLiveState(instance: instance)
+        edit(Session.presetLoadLabel + p.name) { proj in
             proj.update(channel) { t in
                 if let f = t.rack.slot(withInstance: instance) {
                     t.rack.slots[f.index]?.parameters = p.parameters
@@ -158,26 +160,33 @@ extension Session {
     /// Library › Plug-in Presets: onto that plug-in on the selected track; when the track has
     /// none, the plug-in is added first (an instrument on a new track if the track can't hold it).
     func libraryLoadPluginPreset(_ p: PluginPreset) {
-        if let id = selectedChannelID, let instance = pluginInstance(p.source, kind: p.kind, on: id) {
-            loadPluginPreset(p, instance: instance)
+        libraryPluginTarget(p.source, kind: p.kind) { [weak self] instance, _ in self?.loadPluginPreset(p, instance: instance) }
+    }
+
+    /// The plug-in on the selected track that a Library preset loads onto. When the track has
+    /// none it is added first (an instrument goes on a new track if the selected one can't
+    /// hold it), and `body` runs once the project holds it (`fresh` = it was just added).
+    func libraryPluginTarget(_ source: PluginSource, kind: PluginKind, _ body: @escaping (UUID, _ fresh: Bool) -> Void) {
+        if let id = selectedChannelID, let instance = pluginInstance(source, kind: kind, on: id) {
+            body(instance, false)
             return
         }
         var trackID = selectedChannelID
-        switch p.kind {
+        switch kind {
         case .instrument:
             if let id = trackID, let t = project.track(id), t.kind == .midi, t.supportsInstrument, t.sequencer == nil {
-                setInstrument(p.source, channelID: id)
+                setInstrument(source, channelID: id)
             } else {
-                trackID = addInstrumentTrack(p.source)
+                trackID = addInstrumentTrack(source)
             }
         case .audioEffect, .midiEffect:
             guard let id = trackID, let t = project.track(id), t.canHostPlugins else { flash("SELECT A TRACK FOR THE PRESET"); return }
-            let message = addToSelectedTrack(p.source, kind: p.kind)
-            if pluginInstance(p.source, kind: p.kind, on: id) == nil { flash(message); return }
+            let message = addToSelectedTrack(source, kind: kind)
+            if pluginInstance(source, kind: kind, on: id) == nil { flash(message); return }
         }
-        guard let id = trackID, let instance = pluginInstance(p.source, kind: p.kind, on: id) else { return }
+        guard let id = trackID, let instance = pluginInstance(source, kind: kind, on: id) else { return }
         // A new plug-in is made when the project is applied; give the engine a moment.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.loadPluginPreset(p, instance: instance) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { body(instance, true) }
     }
 
     func pluginInstance(_ source: PluginSource, kind: PluginKind, on trackID: UUID) -> UUID? {

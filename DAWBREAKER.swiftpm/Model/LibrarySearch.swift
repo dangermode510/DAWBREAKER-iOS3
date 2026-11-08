@@ -56,6 +56,8 @@ struct LibraryItem: Identifiable {
         case consoleEPreset(StripPreset)
         /// One of your plug-in presets (Library › Plug-in Presets).
         case pluginPreset(PluginPreset)
+        /// A preset inside an AUv3 (its factory presets, or ones saved in its own window).
+        case auv3Preset(AUv3PresetRef)
     }
 
     let id: String
@@ -131,9 +133,15 @@ final class LibraryIndex: ObservableObject {
     private var folderItems: [LibraryItem] = []
     /// The loops and samples imported from Files.
     private var importedItems: [LibraryItem] = []
+    /// The presets inside AUv3 plug-ins (Engine/AUv3PresetCatalog.swift).
+    private var auv3PresetItems: [LibraryItem] = []
+    /// What the Plug-in Presets page lists, one folder per plug-in (rebuilt with the lists).
+    @Published private(set) var presetFolders: [PresetFolder] = []
 
     private let work = DispatchQueue(label: "DAWBREAKER.LibrarySearch", qos: .userInitiated)
     private var generation = 0
+    private var auv3Generation = 0
+    private var folderGeneration = 0
     private var scanTicket: LoadTicket?
 
     /// The most sounds + folders one walk lists (a whole sample drive can be huge).
@@ -154,6 +162,7 @@ final class LibraryIndex: ObservableObject {
 
     /// The Library opened (or a page changed): bring every part of the index up to date.
     func prepare(session: Session) {
+        AUv3PresetCatalog.shared.prepare(session: session)
         refreshPlugins(session.plugins)
         refreshSaved(session: session)
         buildBuiltInIfNeeded()
@@ -176,7 +185,7 @@ final class LibraryIndex: ObservableObject {
 
     /// Every item the Library knows about now, by id.
     func item(withID id: String) -> LibraryItem? {
-        for list in [plugins, saved, builtIn, importedItems, folderItems] {
+        for list in [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems] {
             if let found = list.first(where: { $0.id == id }) { return found }
         }
         return nil
@@ -185,7 +194,7 @@ final class LibraryIndex: ObservableObject {
     /// The favorites the Library can find, grouped like search results, newest first in each group.
     func favoriteGroups(_ ids: [String]) -> [LibraryResultGroup] {
         var lookup: [String: LibraryItem] = [:]
-        for list in [plugins, saved, builtIn, importedItems, folderItems] {
+        for list in [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems] {
             for item in list where lookup[item.id] == nil { lookup[item.id] = item }
         }
         let items = ids.compactMap { lookup[$0] }
@@ -230,7 +239,38 @@ final class LibraryIndex: ObservableObject {
             let items = LibraryIndex.savedItems(patches: patches, stacks: stacks, chains: chains)
             DispatchQueue.main.async {
                 self?.saved = items
+                self?.rebuildPresetFolders()
                 self?.rerun()
+            }
+        }
+    }
+
+    /// The AUv3 preset lists changed (read from a plug-in, or the cache loaded).
+    /// Built off the main thread (a big collection holds tens of thousands of presets); the
+    /// newest list wins.
+    func refreshAUv3Presets(_ sheets: [AUv3PresetSheet]) {
+        auv3Generation += 1
+        let mine = auv3Generation
+        work.async { [weak self] in
+            let items = LibraryIndex.auv3PresetItems(sheets)
+            DispatchQueue.main.async {
+                guard let self, self.auv3Generation == mine else { return }
+                self.auv3PresetItems = items
+                self.rebuildPresetFolders()
+                self.rerun()
+            }
+        }
+    }
+
+    private func rebuildPresetFolders() {
+        folderGeneration += 1
+        let mine = folderGeneration
+        let all = builtIn + saved + auv3PresetItems
+        work.async { [weak self] in
+            let folders = LibraryIndex.presetFolders(all)
+            DispatchQueue.main.async {
+                guard let self, self.folderGeneration == mine else { return }
+                self.presetFolders = folders
             }
         }
     }
@@ -244,6 +284,7 @@ final class LibraryIndex: ObservableObject {
                 self?.builtIn = items
                 self?.builtInReady = true
                 self?.buildingBuiltIn = false
+                self?.rebuildPresetFolders()
                 self?.rerun()
             }
         }
@@ -283,7 +324,7 @@ final class LibraryIndex: ObservableObject {
         let mine = generation
         let terms = LibrarySearchRank.terms(query)
         guard !terms.isEmpty else { results = []; return }
-        let all = [plugins, saved, builtIn, importedItems, folderItems]
+        let all = [plugins, saved, builtIn, auv3PresetItems, importedItems, folderItems]
         work.async { [weak self] in
             let groups = LibraryIndex.match(all, terms: terms)
             DispatchQueue.main.async {

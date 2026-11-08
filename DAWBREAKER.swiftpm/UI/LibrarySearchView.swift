@@ -60,8 +60,12 @@ struct LibrarySearchView: View {
     var firstGroup: LibraryItem.Group? = nil
     /// Library › Favorites: these groups instead of the search results.
     var fixed: [LibraryResultGroup]? = nil
+    /// List every item of each group at once (Plug-in Presets folders), no "Show all".
+    var showsEverything = false
     /// A folder result was tapped: open it in Sample Folders.
     let openFolder: (SampleFolders.Folder) -> Void
+    /// Share / Save to Files… for one of your presets.
+    @State private var shareURL: URL? = nil
     @ObservedObject private var favorites = LibraryFavorites.shared
     @StateObject private var preview = SamplePreview()
     /// Groups showing every result (the rest show `LibraryIndex.groupPreview`).
@@ -100,7 +104,7 @@ struct LibrarySearchView: View {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(groups) { g in
                             header(g)
-                            let showAll = expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
+                            let showAll = showsEverything || expanded.contains(g.id) || g.items.count <= LibraryIndex.groupPreview
                             ForEach(showAll ? g.items : Array(g.items.prefix(LibraryIndex.groupPreview))) { item in row(item) }
                             if !showAll {
                                 Button { _ = expanded.insert(g.id) } label: {
@@ -127,6 +131,7 @@ struct LibrarySearchView: View {
         }
         .onDisappear { preview.unload() }
         .onChange(of: index.query) { _ in expanded = [] }
+        .libraryShareSheet($shareURL)
     }
 
     private var targetLine: String {
@@ -204,7 +209,7 @@ struct LibrarySearchView: View {
         case .channelPatch: return "Tap to load onto the selected tracks."
         case .stackPatch: return "Tap to add the stack below the selected track."
         case .chain: return "Tap to load the chain onto the selected track's Efx Rack."
-        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset: return "Tap to load onto the plug-in on the selected track."
+        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset, .auv3Preset: return "Tap to load onto the plug-in on the selected track."
         }
     }
 
@@ -220,6 +225,7 @@ struct LibrarySearchView: View {
         case .chain(let chain): session.libraryRecallChain(chain)
         case .ms26Preset, .redClipPreset, .consoleEPreset: session.libraryLoadPreset(item.action)
         case .pluginPreset(let p): session.libraryLoadPluginPreset(p)
+        case .auv3Preset(let ref): session.libraryLoadAUv3Preset(ref)
         }
     }
 
@@ -251,7 +257,16 @@ struct LibrarySearchView: View {
                     session.loadDrumPattern(mainID: main, name: name)
                 }
             }
-        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset:
+        case .pluginPreset(let p):
+            Button { use(item) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+            Button { shareURL = PluginPresetStore.url(for: p) } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") }
+            Button(role: .destructive) { session.deletePluginPreset(p) } label: { Label("Delete Preset", systemImage: "trash") }
+        case .auv3Preset(let ref):
+            Button { use(item) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+            if ref.kind == .instrument {
+                Button { session.libraryNewAUv3Track(with: ref) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle.on.rectangle") }
+            }
+        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset:
             Button("Load") { use(item) }
         }
         FavoriteMenuButton(id: item.id)

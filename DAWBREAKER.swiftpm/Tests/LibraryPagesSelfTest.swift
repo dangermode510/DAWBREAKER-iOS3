@@ -52,4 +52,41 @@ import Foundation
         check(LibraryIndex.savedItems(patches: [], stacks: [], chains: []).contains { $0.id == LibraryFavorites.presetID(preset) },
               "R LIBRARY PAGES: the preset is in the Library (search and Favorites)")
     }
+
+    /// R AUV3 PRESETS: every AUv3's own presets as Library items and Plug-in Presets folders.
+    static func auv3PresetRegressions(_ check: (Bool, String) -> Void) {
+        AUv3PresetListSelfTest.run(check)
+        let f0 = AUv3PresetRecord(number: 0, name: "Init"), f1 = AUv3PresetRecord(number: 1, name: "Big Pad")
+        let u = AUv3PresetRecord(number: -1, name: "My Lead")
+        let sheet = AUv3PresetListSelfTest.sheet("Synt", maker: "Acme", name: "Acme Synth", factory: [f0, f1], user: [u])
+        let empty = AUv3PresetListSelfTest.sheet("Empt", maker: "Acme", name: "Nothing")
+        let items = LibraryIndex.auv3PresetItems([sheet, empty])
+        let component = AUv3Component(sheet: sheet)
+        check(items.count == 3 && items.allSatisfy { $0.group == .presets },
+              "R AUV3 PRESETS: every preset of every AUv3 is a Library preset (search, Favorites)")
+        check(items.map(\.id) == [f0, f1, u].map { AUv3PresetRef(component: component, kind: .instrument, record: $0).id },
+              "R AUV3 PRESETS: an item's id is the id Favorites stores for that preset")
+        check(component.fourCharCodes == sheet.key, "R AUV3 PRESETS: a cached plug-in rebuilds the same Audio Unit")
+
+        // Folders: built-in plug-ins first, then AUv3s; inside, factory → saved in the plug-in → yours.
+        let mine = PluginPreset(name: "Yours", source: .auv3(component), kind: .instrument)
+        let yours = LibraryItem(id: LibraryFavorites.presetID(mine), group: .presets, title: mine.name, subtitle: "", icon: "", action: .pluginPreset(mine))
+        let red = LibraryItem(id: "redclip.x", group: .presets, title: "Red", subtitle: "", icon: "", action: .redClipPreset(0))
+        let folders = LibraryIndex.presetFolders([yours] + items + [red])
+        check(folders.map(\.title) == [RedClipStock.descriptor.displayName, "Acme Synth"],
+              "R AUV3 PRESETS: built-in plug-ins' folders come before AUv3 folders")
+        check(folders.last?.items.map(\.title) == ["Init", "Big Pad", "My Lead", "Yours"],
+              "R AUV3 PRESETS: inside a folder: factory in the plug-in's order, then saved in the plug-in, then yours")
+        check(folders.last?.id == LibraryFavorites.pluginID(.auv3(component), kind: .instrument) && folders.last?.isAUv3 == true,
+              "R AUV3 PRESETS: an AUv3's folder is that plug-in (yours for it join its own presets)")
+
+        // Undo of a preset load puts the plug-in back: only steps labelled as preset loads.
+        check(Session.presetLoadLabel == "Load preset ", "R AUV3 PRESETS: preset loads share one undo label")
+        var p = Project()
+        var t = Track(name: "AU", kind: .midi)
+        let instance = UUID()
+        t.instrument = InstrumentSlot(instanceID: instance, source: .auv3(component), auState: Data([1]))
+        p.tracks.append(t)
+        check(Session.pluginStates(p)[instance] == Data([1]), "R AUV3 PRESETS: a project's plug-in states are found by instance")
+    }
 }

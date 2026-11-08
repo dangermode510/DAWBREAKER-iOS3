@@ -11,8 +11,9 @@ import UniformTypeIdentifiers
 //                    .dbpreset files imported from Files (Share / Save to Files… sends them out)
 //   Loops, Samples   audio files or whole folders copied in from Files (Model/LibraryFavorites.swift);
 //                    tap to hear, drag onto a track, an editor or a header to add
-//   Plug-in Presets  the presets you saved from any plug-in (PRESET key › Save Preset…),
-//                    by plug-in; tap to load onto that plug-in on the selected track
+//   Plug-in Presets  one folder per plug-in that has presets: built-in factory presets, every
+//                    AUv3's own presets (factory + saved in its window) and the ones you saved
+//                    (PRESET key › Save Preset…); tap to load onto that plug-in on the selected track
 //   Favorites        everything you starred, with the same tap / drag / menu as search
 
 /// Share / Save to Files… for one file.
@@ -211,43 +212,61 @@ struct ImportedSoundsPage: View {
 
 // MARK: Plug-in Presets
 
+/// Every plug-in that has presets, one folder each (Model/LibraryPresetFolders.swift): the
+/// built-in plug-ins' factory presets, every AUv3's own presets (factory and the ones saved in
+/// its window, read by Engine/AUv3PresetCatalog.swift) and yours. Tap a folder to open it, tap
+/// a preset to load it onto that plug-in on the selected track.
 struct PluginPresetsPage: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    @ObservedObject private var index = LibraryIndex.shared
+    @ObservedObject private var catalog = AUv3PresetCatalog.shared
     @State private var picking = false
     @State private var shareURL: URL? = nil
+    /// The folder open now (a PresetFolder id, or `PluginPresetsPage.yours`).
+    @State private var open: String? = nil
+
+    static let yours = "yours"
 
     var body: some View {
+        let folders = index.presetFolders
         let presets = session.savedPluginPresets
-        let plugins = Array(Set(presets.map(\.pluginName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        let targets = session.selectedChannelID.flatMap { session.project.track($0) }
         VStack(spacing: 0) {
-            LibraryImportBar(note: "Your presets, saved from any plug-in (PRESET › Save Preset… on its window or rack unit). Factory presets come with each stock plug-in.") { picking = true }
-            Text(targets.map { "Tap to load onto that plug-in on \($0.name) (added if it isn't there)" } ?? "Select a track to load onto")
-                .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
-            if presets.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "slider.horizontal.3").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text("No plug-in presets yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                    Text("Open a plug-in, set it up, then PRESET › Save Preset…").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            LibraryImportBar(note: "Presets from every plug-in: the built-in ones, every AUv3's own presets, and yours (PRESET › Save Preset…).") { picking = true }
+            if let open, open == PluginPresetsPage.yours {
+                backBar("Your Presets")
+                yoursList(presets)
+            } else if let open, let folder = folders.first(where: { $0.id == open }) {
+                backBar(folder.title)
+                LibrarySearchView(fixed: [LibraryResultGroup(group: .presets, items: folder.items)], showsEverything: true) { _ in }
             } else {
+                scanLine
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(plugins, id: \.self) { plugin in
-                            if ShellTheme.isAlternate {
-                                // The Library's rounded folder header (UI/LibraryLook.swift).
-                                LibraryFolderHeader(title: plugin, icon: "folder", iconTint: Hardware.accent,
-                                                    count: presets.filter { $0.pluginName == plugin }.count, height: 42)
-                                    .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
-                            } else {
-                                Text(plugin.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                                    .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
-                                    .accessibilityAddTraits(.isHeader)
+                        if !presets.isEmpty {
+                            folderRow(id: PluginPresetsPage.yours, title: "Your Presets", subtitle: "Saved from any plug-in · \(count(presets.count))", icon: "person.crop.square", count: presets.count)
+                        }
+                        let builtIn = folders.filter { !$0.isAUv3 }
+                        if !builtIn.isEmpty {
+                            sectionHeader("BUILT-IN PLUG-INS")
+                            ForEach(builtIn) { f in folderRow(id: f.id, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind), count: f.items.count) }
+                        }
+                        let au = folders.filter(\.isAUv3)
+                        let companies = au.reduce(into: [String]()) { if !$0.contains($1.company) { $0.append($1.company) } }
+                        ForEach(companies, id: \.self) { company in
+                            sectionHeader(company.uppercased() + " · AUV3")
+                            ForEach(au.filter { $0.company == company }) { f in
+                                folderRow(id: f.id, title: f.title, subtitle: "\(kindName(f.kind)) · \(count(f.items.count))", icon: icon(f.kind),
+                                          count: f.items.count, appIcon: f.source.auv3Component.flatMap { session.plugins.icons[$0.fourCharCodes] })
                             }
-                            ForEach(presets.filter { $0.pluginName == plugin }) { row($0) }
+                        }
+                        if folders.isEmpty && presets.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("No plug-in presets yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+                                Text("AUv3 presets show here once they are read. Open a plug-in, set it up, then PRESET › Save Preset… to add your own.")
+                                    .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                            }
+                            .padding(14)
                         }
                     }
                     .padding(.bottom, 12)
@@ -258,6 +277,125 @@ struct PluginPresetsPage: View {
             if case .success(let urls) = result { session.importLibraryFiles(urls) }
         }
         .libraryShareSheet($shareURL)
+        .onAppear { catalog.prepare(session: session) }
+        // A folder that empties (its plug-in deleted, its last preset deleted) closes.
+        .onChange(of: folders.map(\.id)) { ids in
+            if let o = open, o != PluginPresetsPage.yours, !ids.contains(o) { open = nil }
+        }
+    }
+
+    private func count(_ n: Int) -> String { "\(n) preset\(n == 1 ? "" : "s")" }
+    private func kindName(_ k: PluginKind) -> String { k == .instrument ? "Instrument" : k == .midiEffect ? "MIDI FX" : "Audio FX" }
+    private func icon(_ k: PluginKind) -> String { k == .instrument ? "pianokeys" : k == .midiEffect ? "arrow.triangle.branch" : "slider.vertical.3" }
+
+    /// Which AUv3s are being read, or what was found, and READ AGAIN.
+    private var scanLine: some View {
+        let read = catalog.sheets.count
+        let text: String
+        if catalog.waitingForStop {
+            text = "Reading AUv3 presets when the transport stops…"
+        } else if let name = catalog.reading {
+            text = "Reading presets from \(name) (\(catalog.done + 1) of \(max(catalog.total, catalog.done + 1)))…"
+        } else {
+            var parts = ["\(read) AUv3\(read == 1 ? "" : "s") read"]
+            if catalog.emptyCount > 0 { parts.append("\(catalog.emptyCount) without presets") }
+            if catalog.failedCount > 0 { parts.append("\(catalog.failedCount) would not open") }
+            text = parts.joined(separator: " · ")
+        }
+        return HStack(spacing: 8) {
+            if catalog.reading != nil { ProgressView().controlSize(.small) }
+            Text(text).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { catalog.rescan(session: session) } label: {
+                Text("READ AGAIN").font(Hardware.label(9)).kerning(1).foregroundStyle(Hardware.textPrimary)
+                    .padding(.horizontal, 8).frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(catalog.reading != nil)
+            .accessibilityLabel("Read every AUv3's presets again")
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+
+    /// A group title (BUILT-IN PLUG-INS, a company, a plug-in in Your Presets).
+    @ViewBuilder
+    private func sectionHeader(_ text: String) -> some View {
+        if ShellTheme.isAlternate {
+            Text(text).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                .padding(.horizontal, LibraryLook.inset + 4).padding(.top, 16).padding(.bottom, 2)
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func backBar(_ title: String) -> some View {
+        Button { open = nil } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "chevron.left")
+                Text("Plug-in Presets")
+                Spacer()
+                Text(title).fontWeight(.semibold).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+            }
+            .font(.system(size: 13)).foregroundStyle(Hardware.accent)
+            .padding(.horizontal, 12).frame(height: 34).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func folderRow(id: String, title: String, subtitle: String, icon: String, count: Int? = nil, appIcon: UIImage? = nil) -> some View {
+        Button { open = id } label: {
+            if ShellTheme.isAlternate {
+                // The Library's rounded folder header (UI/LibraryLook.swift).
+                LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: Hardware.accent, count: count, goes: true, height: 44)
+                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
+            } else {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 13)).foregroundStyle(Hardware.accent).frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                    Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+            }
+            .padding(.horizontal, 14).frame(height: 48).background(Hardware.panel)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
+            .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(subtitle)")
+        .accessibilityHint("Opens this plug-in's presets.")
+    }
+
+    /// Your .dbpreset files, by plug-in.
+    @ViewBuilder
+    private func yoursList(_ presets: [PluginPreset]) -> some View {
+        let plugins = Array(Set(presets.map(\.pluginName))).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        Text(session.selectedChannelID.flatMap { session.project.track($0) }.map { "Tap to load onto that plug-in on \($0.name) (added if it isn't there)" } ?? "Select a track to load onto")
+            .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 6)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(plugins, id: \.self) { plugin in
+                    if ShellTheme.isAlternate {
+                        // The Library's rounded folder header (UI/LibraryLook.swift).
+                        LibraryFolderHeader(title: plugin, icon: "folder", iconTint: Hardware.accent,
+                                            count: presets.filter { $0.pluginName == plugin }.count, height: 42)
+                            .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
+                    } else {
+                        sectionHeader(plugin.uppercased())
+                    }
+                    ForEach(presets.filter { $0.pluginName == plugin }) { row($0) }
+                }
+            }
+            .padding(.bottom, 12)
+        }
     }
 
     private func row(_ p: PluginPreset) -> some View {
@@ -266,7 +404,7 @@ struct PluginPresetsPage: View {
                 Image(systemName: "slider.horizontal.3").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text("\(p.pluginName) · \(p.kind == .instrument ? "Instrument" : p.kind == .midiEffect ? "MIDI FX" : "Audio FX")")
+                    Text("\(p.pluginName) · \(kindName(p.kind))")
                         .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -326,6 +464,24 @@ struct PluginPresetKey<Label: View>: View {
                     Button(p.name) { session.loadPluginPreset(p, instance: instanceID) }
                 }
             }
+            // An AUv3's own presets: its factory presets and the ones saved in its window.
+            if let own = session.ownPresets(instance: instanceID), !(own.factory.isEmpty && own.user.isEmpty) {
+                Divider()
+                if !own.factory.isEmpty {
+                    Menu("Factory Presets (\(own.factory.count))") {
+                        ForEach(own.factory, id: \.self) { r in
+                            Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
+                        }
+                    }
+                }
+                if !own.user.isEmpty {
+                    Menu("Saved in \(own.component.name) (\(own.user.count))") {
+                        ForEach(own.user, id: \.self) { r in
+                            Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
+                        }
+                    }
+                }
+            }
             Divider()
             Button { session.libraryOpenPage("Plug-in Presets") } label: { SwiftUI.Label("Show Plug-in Presets", systemImage: "books.vertical") }
             if let snap = session.pluginSnapshot(instance: instanceID) {
@@ -334,6 +490,8 @@ struct PluginPresetKey<Label: View>: View {
         } label: {
             label()
         }
+        // Presets just saved inside an AUv3's own window show in the menu.
+        .onAppear { AUv3PresetCatalog.shared.refreshLive(session, only: instanceID) }
         .alert("Save Preset", isPresented: $naming) {
             TextField("Preset name", text: $name)
             Button("Save") { session.savePluginPreset(instance: instanceID, name: name) }

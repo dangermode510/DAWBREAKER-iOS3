@@ -537,15 +537,19 @@ final class Session: ObservableObject {
 
     func undo() {
         learnTouched(.command(.undo))
+        let label = history.undoLabel
         guard var p = history.undo(current: project) else { return }
         p.settings = project.settings       // project settings are not undo steps (like Logic)
+        restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }
 
     func redo() {
         learnTouched(.command(.redo))
+        let label = history.redoLabel
         guard var p = history.redo(current: project) else { return }
         p.settings = project.settings
+        restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }
 
