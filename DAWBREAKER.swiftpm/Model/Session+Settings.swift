@@ -20,8 +20,9 @@ extension Session {
         settingsVersion += 1
         store.scheduleAutosave(project)
         applySettingsToEngine()
-        if !s.onlyLoadNeededPlugins, !engine.deferredPluginTracks.isEmpty {
-            engine.deferredPluginTracks = []
+        // Pre Fader frozen tracks keep their plug-ins unloaded either way (nothing of them plays).
+        if !s.onlyLoadNeededPlugins, engine.deferredPluginTracks != frozenUnloadedTracks(project) {
+            engine.deferredPluginTracks = frozenUnloadedTracks(project)
             engine.apply(project)
             structureVersion += 1
         }
@@ -119,19 +120,26 @@ extension Session {
     /// (no unmuted regions, not armed) and frozen tracks wait to load their plug-ins until
     /// they are selected, armed or given a region.
     func deferPlugins(for p: Project) {
-        guard p.settings.onlyLoadNeededPlugins else { engine.deferredPluginTracks = []; return }
+        guard p.settings.onlyLoadNeededPlugins else { engine.deferredPluginTracks = frozenUnloadedTracks(p); return }
         let first = p.tracks.first?.id
         engine.deferredPluginTracks = Set(p.tracks.filter { t in
             guard t.kind == .audio || t.kind == .midi, t.id != first else { return false }
-            if t.frozenClipID != nil { return true }
+            // Pre Fader freeze: nothing of the plug-ins plays. Source Only keeps its Audio FX live.
+            if t.frozenClipID != nil && t.freezeMode == .preFader { return true }
             return !t.recordArmed && t.monitor != .on && !t.regions.contains { !$0.muted }
         }.map(\.id))
+    }
+
+    /// Pre Fader frozen tracks: their render already holds every plug-in, so none is loaded
+    /// (Model/TrackFreeze.swift). Selecting one or opening a plug-in window loads them.
+    func frozenUnloadedTracks(_ p: Project) -> Set<UUID> {
+        Set(p.tracks.filter { $0.frozenClipID != nil && $0.freezeMode == .preFader && ($0.kind == .audio || $0.kind == .midi) }.map(\.id))
     }
 
     /// Loads a deferred track's plug-ins (it was selected, armed or given a region).
     func loadDeferredPlugins(_ trackID: UUID) {
         guard engine.deferredPluginTracks.contains(trackID) else { return }
-        if let t = project.track(trackID), t.frozenClipID != nil, !t.recordArmed, selectedChannelID != trackID { return }
+        if let t = project.track(trackID), t.frozenClipID != nil, t.freezeMode == .preFader, !t.recordArmed, selectedChannelID != trackID { return }
         engine.deferredPluginTracks.remove(trackID)
         engine.apply(project)
         structureVersion += 1

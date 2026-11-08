@@ -43,6 +43,7 @@ extension Session {
     /// project keeps a copy in the slot so undo / redo / save carry it. A drag is one undo step
     /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
     func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {
+        if frozenRefuses(instance: instance) { return }     // a frozen track's render holds it (Model/TrackFreeze.swift)
         if phase == .began { beginGesture() }
         if let first = changes.first { learnTouched(.parameter(instance: instance, id: first.0), instance: instance) }
         let before = project
@@ -93,6 +94,7 @@ extension Session {
     }
 
     func setTrim(_ channelID: UUID, decibels: Double) {
+        guard !frozenRefuses(channel: channelID, .console) else { return }
         let v = min(max(decibels, -24), 24)
         project.update(channelID) { $0.inputTrimDecibels = v }
         live(channelID).trimDecibels = v
@@ -203,6 +205,7 @@ extension Session {
     // MARK: Module parameters
 
     func setParameter(instance: UUID, _ id: ParameterID, value: Double) {
+        guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
         learnTouched(.parameter(instance: instance, id: id), instance: instance)
         var stored = value
         var isMidi = false
@@ -261,6 +264,7 @@ extension Session {
     }
 
     func setDryWet(instance: UUID, _ value: Double) {
+        guard !frozenRefuses(instance: instance) else { return }
         learnTouched(.dryWet(instance: instance), instance: instance)
         let v = min(max(value, 0), 1)
         for c in project.allChannels {

@@ -90,6 +90,10 @@ extension Session {
     func toggleRecord() {
         guard let id = selectedChannelID, let t = project.track(id) else { flash("SELECT A TRACK TO RECORD"); return }
         guard t.kind == .midi || t.kind == .audio else { flash("SELECT A MIDI OR AUDIO TRACK"); return }
+        // A frozen track plays its render: it can't take a recording until it is unfrozen.
+        if t.frozenClipID != nil && !(t.kind == .audio ? t.recordArmed : recordArmed) {
+            flash(FreezeLock.message(track: t.name, part: .arm)); return
+        }
         if t.kind == .audio {
             // Audio: arm the track (asks for the microphone the first time), monitor through its rack.
             let arming = !t.recordArmed

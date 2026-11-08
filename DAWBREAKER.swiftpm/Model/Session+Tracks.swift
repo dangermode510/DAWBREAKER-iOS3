@@ -49,6 +49,7 @@ extension Session {
         t.id = UUID()
         t.name = t.name + " COPY"
         t.solo = false; t.recordArmed = false
+        t.frozenClipID = nil                               // the copy plays live (its own Freeze)
         if t.instrument != nil { let n = UUID(); remap[t.instrument!.instanceID] = n; t.instrument!.instanceID = n }
         for k in t.rack.slots.indices where t.rack.slots[k] != nil { let n = UUID(); remap[t.rack.slots[k]!.instanceID] = n; t.rack.slots[k]!.instanceID = n }
         for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { let n = UUID(); remap[t.midiRack.slots[k]!.instanceID] = n; t.midiRack.slots[k]!.instanceID = n }
@@ -107,12 +108,21 @@ extension Session {
     /// Configure Track Header: which buttons every track header shows (Logic's list).
     enum HeaderButton: String, CaseIterable, Codable { case mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
 
-    static let defaultHeaderButtons: Set<HeaderButton> = [.mute, .solo, .record, .input]
+    /// Every header shows ❄ (Freeze) by default, as in Logic.
+    static let defaultHeaderButtons: Set<HeaderButton> = [.mute, .solo, .record, .input, .freeze]
 
     static let headerKey = "trackheader.buttons"
 
     static func loadHeaderButtons() -> Set<HeaderButton> {
-        guard let raw = UserDefaults.standard.stringArray(forKey: headerKey) else { return defaultHeaderButtons }
+        let d = UserDefaults.standard
+        // A list saved before Freeze was a default gets ❄ once (FreezeHeaderDefault).
+        let m = FreezeHeaderDefault.migrate(saved: d.stringArray(forKey: headerKey), migrated: d.bool(forKey: FreezeHeaderDefault.migratedKey),
+                                            freeze: HeaderButton.freeze.rawValue)
+        if m.mark {
+            d.set(true, forKey: FreezeHeaderDefault.migratedKey)
+            if let names = m.names { d.set(names, forKey: headerKey) }
+        }
+        guard let raw = m.names else { return defaultHeaderButtons }
         return Set(raw.compactMap(HeaderButton.init(rawValue:)))
     }
 
@@ -120,52 +130,137 @@ extension Session {
         if headerButtons.contains(b) { headerButtons.remove(b) } else { headerButtons.insert(b) }
     }
 
-    // MARK: Freeze
+    // MARK: Freeze (Model/TrackFreeze.swift)
 
-    /// The song beats a track's freeze covers: from the start to its last region's end plus a
+    /// The frames a track's freeze renders: song start to its last unmuted region's end plus a
     /// two-second tail (reverbs, delays, releases).
     func freezeFrames(for track: Track) -> Int64 {
-        let lastEnd = track.regions.filter { !$0.muted }.map(\.endBeats).max() ?? 0
-        guard lastEnd > 0 else { return 0 }
-        return Int64((lastEnd * 60 / max(project.tempo, 1) + 2.0) * engine.sampleRate)
+        FreezeRender.frames(lastRegionEndBeats: track.regions.filter { !$0.muted }.map(\.endBeats).max(),
+                            tempo: project.tempo, sampleRate: engine.sampleRate)
     }
 
-    /// Freeze: renders the track after its plug-ins (before fader, pan and sends) and plays
-    /// that instead; its instrument, MIDI FX, regions and plug-ins stop using the CPU. Again on a
-    /// frozen track = Unfreeze.
+    /// The ❄ key on a header, the track menu's Freeze / Unfreeze, the Inspector's Freeze key.
+    /// Pressed on a track inside a multi-selection it acts on every selected track (Logic): a
+    /// frozen track's key unfreezes the frozen ones, an unfrozen track's key freezes the rest,
+    /// one after another.
     func toggleFreeze(_ trackID: UUID) {
-        guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi else { return }
-        if t.frozenClipID != nil { unfreeze(trackID); return }
+        let group = menuTracks(for: trackID).compactMap { id in
+            project.track(id).map { FreezePlan.Candidate(id: id, frozen: $0.frozenClipID != nil, freezable: $0.kind == .audio || $0.kind == .midi) }
+        }
+        let plan = FreezePlan.targets(pressed: trackID, group: group)
+        if !plan.unfreeze.isEmpty { unfreeze(plan.unfreeze) }
+        if !plan.freeze.isEmpty { freeze(plan.freeze) }
+    }
+
+    /// Freezes the tracks in order, each in its own background render. Tracks with nothing to
+    /// play are skipped (one track alone says so).
+    func freeze(_ ids: [UUID]) {
+        let queue = ids.filter { id in project.track(id).map { $0.frozenClipID == nil && ($0.kind == .audio || $0.kind == .midi) } == true }
+        let playable = queue.filter { id in project.track(id).map { freezeFrames(for: $0) > 0 } == true }
+        if playable.isEmpty {
+            if let t = queue.first.flatMap({ project.track($0) }) { flash("NOTHING TO FREEZE ON \(t.name)") }
+            return
+        }
+        freezeNext(playable, index: 0, frozen: 0)
+    }
+
+    private func freezeNext(_ queue: [UUID], index: Int, frozen: Int) {
+        guard index < queue.count else {
+            if queue.count > 1 { flash("\(frozen) OF \(queue.count) TRACKS FROZEN") }
+            return
+        }
+        freezeOne(queue[index], step: queue.count > 1 ? " (\(index + 1) OF \(queue.count))" : "") { [weak self] ok in
+            self?.freezeNext(queue, index: index + 1, frozen: frozen + (ok ? 1 : 0))
+        }
+    }
+
+    /// Renders one track in its Freeze Mode and switches it to the render. Pre Fader: the
+    /// render is the track after every plug-in, and the plug-ins are unloaded (their state
+    /// stays in the project). Source Only: the source alone; the Audio FX keep playing on it.
+    private func freezeOne(_ trackID: UUID, step: String, completion: @escaping (Bool) -> Void) {
+        guard let t = project.track(trackID), t.kind == .audio || t.kind == .midi, t.frozenClipID == nil else { completion(false); return }
         let frames = freezeFrames(for: t)
-        guard frames > 0 else { flash("NOTHING TO FREEZE ON \(t.name)"); return }
-        guard beginRender("FREEZING \(t.name)") else { return }
+        guard frames > 0 else { completion(false); return }
+        // Plug-ins left unloaded (Only Load Plug-ins Needed for Playback) load for the render.
+        if engine.deferredPluginTracks.contains(trackID) {
+            engine.deferredPluginTracks.remove(trackID)
+            engine.apply(project)
+        }
+        guard beginRender("FREEZING \(t.name)\(step)") else { completion(false); return }
         let withStates = storeLivePluginStates()       // plug-ins come back as they were
         var straight = withStates
         straight.transport.loopEnabled = false            // the render runs straight through, Cycle or not
+        let mode = t.freezeMode
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        engine.renderTrack(trackID, preRack: false, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
-                           progress: { [weak self] p in self?.renderProgress(p) }) { [self] ok in
-            endRender()
-            guard ok else { try? FileManager.default.removeItem(at: url); flash("FREEZE FAILED"); return }
-            let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
-                                 sampleRate: engine.sampleRate, frames: frames, channels: 2)
-            edit("Freeze \(t.name)") { p in
-                p.audioClips.append(clip)
-                p.update(trackID) { $0.frozenClipID = clipID }
+        engine.renderTrack(trackID, preRack: mode.rendersSourceOnly, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
+                           progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
+            guard let self else { return }
+            self.endRender()
+            guard ok, self.project.track(trackID) != nil else {
+                try? FileManager.default.removeItem(at: url)
+                self.flash("FREEZE FAILED ON \(t.name)")
+                completion(false)
+                return
             }
-            flash("\(t.name) FROZEN")
+            let clip = AudioClip(id: clipID, name: "\(t.name) FREEZE", fileName: url.lastPathComponent,
+                                 sampleRate: self.engine.sampleRate, frames: frames, channels: 2)
+            // Pre Fader: nothing of the plug-ins plays any more, so they are unloaded (selecting
+            // the track or opening a plug-in window loads them again, still frozen).
+            if mode == .preFader { self.engine.deferredPluginTracks.insert(trackID) }
+            self.edit("Freeze \(t.name)") { p in
+                p.audioClips.append(clip)
+                p.update(trackID) { $0.frozenClipID = clipID; $0.recordArmed = false }
+            }
+            self.flash("\(t.name) FROZEN")
+            completion(true)
         }
     }
 
-    func unfreeze(_ trackID: UUID) {
-        guard let t = project.track(trackID), let clipID = t.frozenClipID else { return }
-        edit("Unfreeze \(t.name)") { p in
-            p.update(trackID) { $0.frozenClipID = nil }
-            p.audioClips.removeAll { $0.id == clipID }
+    func unfreeze(_ trackID: UUID) { unfreeze([trackID]) }
+
+    /// Unfreeze: the track plays its instrument, regions and plug-ins again, exactly as before
+    /// (one undo step for the group). The render's file stays on disk for Undo.
+    func unfreeze(_ ids: [UUID]) {
+        let frozen = ids.compactMap { project.track($0) }.filter { $0.frozenClipID != nil }
+        guard !frozen.isEmpty else { return }
+        let clipIDs = Set(frozen.compactMap(\.frozenClipID))
+        engine.deferredPluginTracks.subtract(frozen.map(\.id))
+        edit(frozen.count == 1 ? "Unfreeze \(frozen[0].name)" : "Unfreeze \(frozen.count) tracks") { p in
+            for t in frozen { p.update(t.id) { $0.frozenClipID = nil } }
+            let stillUsed = Set(p.tracks.compactMap(\.frozenClipID))
+            p.audioClips.removeAll { clipIDs.contains($0.id) && !stillUsed.contains($0.id) }
         }
-        flash("\(t.name) UNFROZEN")
+        flash(frozen.count == 1 ? "\(frozen[0].name) UNFROZEN" : "\(frozen.count) TRACKS UNFROZEN")
+    }
+
+    /// Track Inspector › Freeze Mode. Locked while the track is frozen (its render was made in
+    /// the current mode).
+    func setFreezeMode(_ trackID: UUID, _ mode: FreezeMode) {
+        guard let t = project.track(trackID), t.freezeMode != mode else { return }
+        guard t.frozenClipID == nil else { flash(FreezeLock.message(track: t.name, part: .freezeMode)); return }
+        edit("Freeze Mode \(mode.rawValue)") { $0.update(trackID) { $0.freezeMode = mode } }
+        showReadout(trackID, "Freeze Mode", mode.rawValue.uppercased())
+    }
+
+    /// A control change on a part a frozen track's render holds is refused (with the reason
+    /// flashed). `channel` is the track; `part` what the control changes.
+    func frozenRefuses(channel id: UUID, _ part: FreezeLock.Part) -> Bool {
+        guard let t = project.track(id), t.frozenClipID != nil, FreezeLock.locked(part, mode: t.freezeMode) else { return false }
+        flash(FreezeLock.message(track: t.name, part: part))
+        return true
+    }
+
+    /// The same for a plug-in (or a console, whose instance is its channel) by instance ID.
+    func frozenRefuses(instance: UUID) -> Bool {
+        for t in project.tracks where t.frozenClipID != nil {
+            if t.instrument?.instanceID == instance { return frozenRefuses(channel: t.id, .instrument) }
+            if t.midiRack.slot(withInstance: instance) != nil { return frozenRefuses(channel: t.id, .midiFX) }
+            if t.rack.slot(withInstance: instance) != nil { return frozenRefuses(channel: t.id, .audioFX) }
+            if t.id == instance { return frozenRefuses(channel: t.id, .console) }
+        }
+        return false
     }
 
     // MARK: Channel switches: mute, solo, arm, monitor, colour, name
@@ -205,5 +300,54 @@ extension Session {
         let trimmed = name.trimmingCharacters(in: .whitespaces).uppercased()
         guard !trimmed.isEmpty else { return }
         edit("Rename") { $0.update(channelID) { $0.name = trimmed } }
+    }
+}
+
+// MARK: - What an edit changes on a frozen track (FreezeLock)
+
+extension Track {
+    /// The parts of this track `after` differs in. Plug-in state blobs (`auState`) are left out:
+    /// they are refreshed from the running plug-ins by many edits without anything changing.
+    func freezeChanges(to after: Track) -> Set<FreezeLock.Part> {
+        var out: Set<FreezeLock.Part> = []
+        if regions != after.regions { out.insert(.regions) }
+        func inst(_ s: InstrumentSlot?) -> InstrumentSlot? { var s = s; s?.auState = nil; return s }
+        func midi(_ s: MidiSlot?) -> MidiSlot? { var s = s; s?.auState = nil; return s }
+        func fx(_ s: RackSlot?) -> RackSlot? { var s = s; s?.auState = nil; return s }
+        if inst(instrument) != inst(after.instrument) { out.insert(.instrument) }
+        if midiRack.slots.map(midi) != after.midiRack.slots.map(midi) { out.insert(.midiFX) }
+        if rack.slots.map(fx) != after.rack.slots.map(fx) { out.insert(.audioFX) }
+        if console != after.console || inputTrimDecibels != after.inputTrimDecibels { out.insert(.console) }
+        if automation != after.automation {
+            var source = Set(midiRack.loaded.map(\.instanceID))
+            if let i = instrument { source.insert(i.instanceID) }
+            func lanes(_ t: Track, _ fxLanes: Bool) -> [AutomationLane] {
+                t.automation.filter { lane in
+                    switch lane.target {
+                    case .parameter(let instance, _): return source.contains(instance) != fxLanes
+                    case .dryWet: return fxLanes
+                    default: return false
+                    }
+                }
+            }
+            if lanes(self, false) != lanes(after, false) { out.insert(.sourceAutomation) }
+            if lanes(self, true) != lanes(after, true) { out.insert(.fxAutomation) }
+        }
+        if freezeMode != after.freezeMode { out.insert(.freezeMode) }
+        if !recordArmed && after.recordArmed { out.insert(.arm) }
+        return out
+    }
+}
+
+extension Project {
+    /// The first frozen track (frozen before and after, on the same render) whose locked parts
+    /// `after` changes, with the part. nil = the edit may go ahead.
+    func freezeBlock(to after: Project) -> (name: String, part: FreezeLock.Part)? {
+        for (i, t) in tracks.enumerated() where t.frozenClipID != nil {
+            let a: Track? = after.tracks.indices.contains(i) && after.tracks[i].id == t.id ? after.tracks[i] : after.tracks.first(where: { $0.id == t.id })
+            guard let a, a.frozenClipID == t.frozenClipID else { continue }
+            if let part = FreezeLock.blocking(t.freezeChanges(to: a), mode: t.freezeMode) { return (t.name, part) }
+        }
+        return nil
     }
 }

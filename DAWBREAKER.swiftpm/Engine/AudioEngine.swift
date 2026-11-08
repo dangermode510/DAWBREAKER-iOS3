@@ -1242,9 +1242,24 @@ final class AudioEngine {
             let preview = (player != nil && !hasInstrument && !(deferred && track.instrument != nil)) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             if let frozenPlay {
-                // Frozen: only the render plays; volume / pan / send automation still runs.
+                // Frozen (Model/TrackFreeze.swift). Pre Fader: only the render plays (it already
+                // has trim, console and every plug-in); volume / pan / send automation still runs,
+                // plug-in lanes are left out. Source Only: the render replaces the instrument,
+                // MIDI FX and regions; trim, console and the Audio FX run on it as usual.
+                if track.freezeMode == .sourceOnly {
+                    let liveLanes = autoLanes.filter { if case .instrument = $0.target { return false }; return true }
+                    var sourceFrozen = ChannelEntry(node: n, slots: newSlots, midiStages: [], instrument: nil, stockInstrument: nil,
+                                                    inputMonitor: false, automation: liveLanes.isEmpty ? nil : AutomationPlan(lanes: liveLanes), player: nil, plan: nil, preview: nil, regions: [frozenPlay])
+                    sourceFrozen.keyTap = taps[track.id]
+                    sourceFrozen.keyFeeds = keyFeeds
+                    return sourceFrozen
+                }
+                let mixLanes = autoLanes.filter { lane in
+                    switch lane.target { case .slot, .dryWet, .instrument: return false; default: return true }
+                }
                 var frozenEntry = ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
-                                               inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
+                                               inputMonitor: false, automation: mixLanes.isEmpty ? nil : AutomationPlan(lanes: mixLanes),
+                                               player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
                 frozenEntry.keyTap = taps[track.id]
                 return frozenEntry
             }

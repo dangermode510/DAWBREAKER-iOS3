@@ -171,18 +171,41 @@ struct TrackInspectorPanel: View {
         row("Velocity Offset") { notBuilt("Milestone 3") }
         row("Key Limit") { notBuilt("Milestone 3") }
         row("Velocity Limit") { notBuilt("Milestone 3") }
-        // Freeze renders after the plug-ins (Logic's "Post FX"); tap to freeze / unfreeze.
+        // Logic's Freeze Mode (Model/TrackFreeze.swift): Pre Fader or Source Only, locked while
+        // frozen; the Freeze row's ❄ key freezes / unfreezes (the header key does the same).
         row("Freeze Mode") {
+            if track.kind == .audio || track.kind == .midi {
+                Menu {
+                    ForEach(FreezeMode.allCases, id: \.self) { mode in
+                        Button { session.setFreezeMode(track.id, mode) } label: {
+                            MenuCheckedRowLabel(checked: track.freezeMode == mode) { Text(mode.rawValue) }
+                        }
+                    }
+                } label: {
+                    pickerKey(track.freezeMode.rawValue, lit: false)
+                }
+                .disabled(track.frozenClipID != nil)
+                .accessibilityHint(track.freezeMode.detail)
+            } else {
+                value("—")
+            }
+        }
+        row("Freeze") {
             if track.kind == .audio || track.kind == .midi {
                 Button { session.toggleFreeze(track.id) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "snowflake").font(.system(size: 12, weight: .semibold))
-                        Text(track.frozenClipID != nil ? "Post FX · Frozen" : "Post FX · Freeze").font(.system(size: 15))
+                        Text("❄").font(.system(size: 14, weight: .semibold))
+                        Text(track.frozenClipID != nil ? "Frozen" : "Off").font(.system(size: 15)).lineLimit(1)
                     }
-                    .foregroundStyle(track.frozenClipID != nil ? Color(red: 0.45, green: 0.75, blue: 1.0) : Hardware.textPrimary)
+                    .foregroundStyle(track.frozenClipID != nil ? Hardware.onAccent : Hardware.textPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 64, minHeight: 30)
+                    .neuKey(on: track.frozenClipID != nil, fill: Hardware.panel, onFill: Analog.audioBlue, corner: 6, depth: 2)
+                    .contentShape(RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
                 .disabled(session.renderJob != nil)
+                .accessibilityLabel(track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)")
             } else {
                 value("—")
             }

@@ -59,9 +59,6 @@ struct TrackHeaderRow: View {
                         if track.kind == .audio && session.headerButtons.contains(.input) {
                             MonitorKeyClassic(channelID: track.id, live: live, width: 32, height: 28)
                         }
-                        if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
-                            freezeKey(w: 32, h: 28)
-                        }
                         if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                             Button { session.select(track.id); session.toggleRecord() } label: {
                                 IlluminatedKey(title: "R", lit: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id),
@@ -70,6 +67,9 @@ struct TrackHeaderRow: View {
                             }.buttonStyle(.plain)
                         }
                         if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 32, h: 28) }
+                        if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
+                            freezeKey(w: 32, h: 28)
+                        }
                     }
                     if track.kind == .audio {
                         Menu {
@@ -145,7 +145,11 @@ struct TrackHeaderRow: View {
 
     private func altBody(selected: Bool) -> some View {
         let wide = session.headerWidth >= 300
-        return HStack(spacing: 8) {
+        // Narrow header with five keys (M S I R ❄): 24 pt keys and closer spacing, so the keys
+        // and the name both fit beside the icon (every row the same, so the keys line up).
+        let tight = !wide && session.headerButtons.count >= 5
+        let k: CGFloat = tight ? 24 : 26
+        return HStack(spacing: tight ? 6 : 8) {
             // The selected track: an accent bar on the leading edge and a lifted row.
             Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 4)
             Image(systemName: AltTrackIcon.name(track)).font(.system(size: 20, weight: .regular))
@@ -153,22 +157,22 @@ struct TrackHeaderRow: View {
             Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: wide ? 120 : .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute") { session.setMute(track.id, !live.mute) } }
-                if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo") { session.setSolo(track.id, !live.solo) } }
+            HStack(spacing: tight ? 3 : 4) {
+                if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) { session.setMute(track.id, !live.mute) } }
+                if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) { session.setSolo(track.id, !live.solo) } }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
-                    MonitorKeyAlt(channelID: track.id, live: live)
+                    MonitorKeyAlt(channelID: track.id, live: live, width: k, height: k)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
-                    altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm") {
+                    altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k) {
                         session.select(track.id); session.toggleRecord()
                     }
                 }
                 if track.stackKind == .summing && session.headerButtons.contains(.record) {
-                    altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)") { session.toggleStackArm(track.id) }
+                    altKey("R", on: session.stackArmed(track.id), color: Analog.recordRed, name: "Arm every track in \(track.name)", size: k) { session.toggleStackArm(track.id) }
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.freeze) {
-                    altKey("❄", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze" : "Freeze") { session.toggleFreeze(track.id) }
+                    altKey("❄", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k) { session.toggleFreeze(track.id) }
                 }
             }
             if wide {
@@ -202,11 +206,11 @@ struct TrackHeaderRow: View {
         .clipped().contentShape(Rectangle())
     }
 
-    private func altKey(_ t: String, on: Bool, color: Color, name: String, action: @escaping () -> Void) -> some View {
+    private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(t).font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(on ? Color.white : Hardware.textPrimary)
-                .frame(width: 26, height: 26)
+                .frame(width: size, height: size)
                 .neuKey(on: on, fill: Hardware.control, onFill: color, corner: 5, depth: 1.5)
                 .contentShape(Rectangle())
         }
@@ -263,19 +267,22 @@ struct TrackHeaderRow: View {
                             .foregroundStyle(track.color.color).frame(width: 34, height: 26)
                             .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.surround))
                         if session.headerWidth >= 150 {
-                            if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: 24, h: 24) { session.setMute(track.id, !live.mute) } }
-                            if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: 24, h: 24) { session.setSolo(track.id, !live.solo) } }
+                            // Five keys (M S I R ❄) fit the narrow header at 22 pt; every row uses
+                            // the same size so the keys line up down the column.
+                            let k: CGFloat = session.headerButtons.count >= 5 ? 22 : 24
+                            if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: k, h: 24) { session.setMute(track.id, !live.mute) } }
+                            if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: k, h: 24) { session.setSolo(track.id, !live.solo) } }
                             if track.kind == .audio && session.headerButtons.contains(.input) {
-                                MonitorKeyClassic(channelID: track.id, live: live, width: 24, height: 24)
+                                MonitorKeyClassic(channelID: track.id, live: live, width: k, height: 24)
                             }
-                            if track.kind != .bus && session.headerButtons.contains(.freeze) { freezeKey(w: 24, h: 24) }
                             if track.kind != .bus && session.headerButtons.contains(.record) {
                                 Button { session.select(track.id); session.toggleRecord() } label: {
-                                    IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 24, height: 24, dark: false)
+                                    IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: k, height: 24, dark: false)
                                         .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.7), lineWidth: 1))
                                 }.buttonStyle(.plain)
                             }
-                            if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: 24, h: 24) }
+                            if track.stackKind == .summing && session.headerButtons.contains(.record) { stackArmKey(w: k, h: 24) }
+                            if track.kind != .bus && session.headerButtons.contains(.freeze) { freezeKey(w: k, h: 24) }
                         }
                     }
                 }

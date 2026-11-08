@@ -154,9 +154,12 @@ struct Track: Codable, Equatable, Identifiable {
     var color: TrackColor = .amber
     /// Change Icon: an SF Symbol shown in place of the ♫ in the track header (nil = the default).
     var icon: String? = nil
-    /// Freeze: the track's render (after its plug-ins), played instead of its instrument,
-    /// regions and plug-ins. nil = not frozen.
+    /// Freeze: the track's render, played instead of what it holds (Model/TrackFreeze.swift).
+    /// nil = not frozen.
     var frozenClipID: UUID? = nil
+    /// Track Inspector › Freeze Mode: Pre Fader (instrument and every plug-in rendered) or
+    /// Source Only (the source alone; the Audio FX keep running on the render).
+    var freezeMode: FreezeMode = .preFader
     /// Automation lanes and the track's mode (OFF / READ / LATCH).
     var automation: [AutomationLane] = []
     var automationMode: AutomationMode = .read
@@ -492,6 +495,7 @@ extension Track {
         color = try c.decodeIfPresent(TrackColor.self, forKey: .color) ?? d.color
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         frozenClipID = try c.decodeIfPresent(UUID.self, forKey: .frozenClipID)
+        freezeMode = (try? c.decodeIfPresent(FreezeMode.self, forKey: .freezeMode)) ?? .preFader
         automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]

@@ -1,0 +1,70 @@
+#!/bin/sh
+# Track Freeze on Linux, no Xcode (Model/TrackFreeze.swift):
+#   rules  the lock (what a Pre Fader / Source Only render holds), which tracks a ❄ press acts
+#          on, the render length, the one-time ❄ header default;
+#   CPU    a frozen track's playback (the engine's own region mix, ChannelNode.mixRegion) timed
+#          against the live track it replaces (a kit instrument playing an 8-note chord through
+#          QUADPRESS and HALO), and 1,000 frozen tracks at once.
+# Usage: tools/freeze/check.sh [path/to/swiftc]   (Swift 6.0.3 works)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+app="$here/../../DAWBREAKER.swiftpm"
+swiftc=${1:-${SWIFTC:-swiftc}}
+work=$(mktemp -d)
+cat > "$work/stubs.swift" <<'SWIFT'
+import Foundation
+final class RealtimeLock {
+    private let l = NSLock()
+    func lock() { l.lock() }
+    func unlock() { l.unlock() }
+    func tryLock() -> Bool { l.try() }
+    func withLock<T>(_ body: () throws -> T) rethrows -> T { l.lock(); defer { l.unlock() }; return try body() }
+}
+final class HostClockBox {
+    var tempo: Double = 120
+    var beat: Double = 0
+    var playing = false
+    var beatsPerBar: Double = 4
+    var sampleRate: Double = 48000
+}
+enum ModuleClock {
+    nonisolated(unsafe) static weak var host: HostClockBox?
+    static var tempo: Double { max(20, host?.tempo ?? 120) }
+}
+enum PanReadout { static func text(_ v: Double) -> String { String(v) } }
+struct ModuleTelemetry {
+    var peakLeft: Float = 0, peakRight: Float = 0, gainReductionDecibels: Float = 0, readout: Float = 0
+}
+enum AUv3Unit {
+    struct MIDIEventBytes {
+        var sampleOffset: Int32 = 0
+        var length: Int = 0
+        var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
+    }
+}
+protocol StockInstrument: AnyObject {
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox)
+    func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int)
+    func allNotesOff()
+}
+protocol StockAutomatedInstrument: AnyObject {
+    func setAutomatedValue(_ id: String, _ value: Double)
+}
+SWIFT
+
+# ClipBuffer, RegionPlay and ChannelNode.mixRegion exactly as the app has them (as tools/perf does).
+{
+  echo "import Foundation"
+  awk '/^final class ClipBuffer/,/^}/' "$app/Engine/AudioClips.swift"
+  awk '/^struct RegionPlay/,/^}/' "$app/Engine/AudioClips.swift"
+  echo "enum ChannelNode {"
+  awk '/static func mixRegion/{p=1} p{print} p&&/^    }$/{exit}' "$app/Engine/AudioGraph.swift" | sed 's/@inline(__always) static func/static func/'
+  echo "}"
+} > "$work/mix.swift"
+cp "$here/main.swift" "$work/main.swift"
+"$swiftc" -O -swift-version 5 -module-name FreezeCheck -o "$work/check" "$work/stubs.swift" "$work/mix.swift" "$work/main.swift" \
+    "$app/Model/TrackFreeze.swift" "$app/Engine/VectorOps.swift" "$app/Engine/WavePeaks.swift" \
+    "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
+    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app"/Engine/Kit/*.swift \
+    "$app/Tests/KitSelfTest.swift"
+"$work/check"

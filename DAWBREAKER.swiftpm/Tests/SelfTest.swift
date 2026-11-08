@@ -81,6 +81,8 @@ enum SelfTest {
         "Typing keyboard: C and V do nothing; notes play at the VEL slider (piano roll and Play Surface share it)",
         "Track header: long-press / right-click → New Track items, Duplicate, Delete, Rename / Color / Change Icon (icon shows in the header), Configure Track Header, Freeze",
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
+        "Every track header (both themes, wide and narrow) shows ❄ after R; the keys line up down the column; select 3 tracks, press ❄ on one: all three freeze one after another; ❄ on a frozen one unfreezes them",
+        "Frozen track: dragging its regions, adding notes, loading or turning a plug-in, arming it all say it is frozen; fader, pan, sends, mute and solo still work. Inspector › Freeze Mode Source Only: freeze a synth with a reverb on it, the reverb's knobs still work",
         "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Name and Color, Mute Region",
         "Empty grid menu: Create Track, Paste, Insert Silence / Delete Section (Marquee selection or Cycle)",
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
@@ -2167,6 +2169,45 @@ enum SelfTest {
             check(s.headerButtons.contains(.freeze) != had.contains(.freeze), "R TRACK MENU: Configure Track Header must toggle a header button")
             s.headerButtons = had
             check(s.freezeFrames(for: Track(name: "E", kind: .midi)) == 0, "R FREEZE: an empty track must have nothing to freeze")
+        }
+        // Freeze (Model/TrackFreeze.swift): mode saves, the lock refuses edits a render holds and
+        // lets the mix controls through, Source Only keeps Audio FX editable, Unfreeze gives it back.
+        do {
+            var t = Track(name: "FZ", kind: .midi)
+            t.freezeMode = .sourceOnly
+            let back = try? JSONDecoder().decode(Track.self, from: JSONEncoder().encode(t))
+            check(back?.freezeMode == .sourceOnly, "R FREEZE: Freeze Mode must save and load")
+            check(Session.defaultHeaderButtons.contains(.freeze), "R FREEZE: every track header must show ❄ by default")
+            s.addTrack(kind: .midi)
+            if let tid = s.project.tracks.last?.id {
+                s.addMidiRegion(trackID: tid, atBeat: 0)
+                _ = s.loadEffect(typeID: "danger.tune", channelID: tid, into: 0)
+                let clipID = UUID()
+                s.edit("test freeze") { $0.update(tid) { $0.frozenClipID = clipID } }
+                let regions = s.project.track(tid)?.regions
+                s.addMidiRegion(trackID: tid, atBeat: 8)
+                check(s.project.track(tid)?.regions == regions, "R FREEZE: a frozen track's regions must not change")
+                s.setFader(tid, decibels: -6)
+                check(s.project.track(tid)?.faderDecibels == -6, "R FREEZE: a frozen track's fader must stay free")
+                s.setTrim(tid, decibels: 4)
+                check(s.project.track(tid)?.inputTrimDecibels == 0, "R FREEZE: Pre Fader locks the trim")
+                s.setFreezeMode(tid, .sourceOnly)
+                check(s.project.track(tid)?.freezeMode == .preFader, "R FREEZE: Freeze Mode is locked while frozen")
+                if let fx = s.project.track(tid)?.rack.loaded.first {
+                    s.setDryWet(instance: fx.instanceID, 0.5)
+                    check(s.project.track(tid)?.rack.loaded.first?.dryWet == 1, "R FREEZE: Pre Fader locks the Audio FX")
+                    s.edit("test mode") { $0.update(tid) { $0.frozenClipID = nil; $0.freezeMode = .sourceOnly } }
+                    s.edit("test refreeze") { $0.update(tid) { $0.frozenClipID = clipID } }
+                    s.setDryWet(instance: fx.instanceID, 0.5)
+                    check(s.project.track(tid)?.rack.loaded.first?.dryWet == 0.5, "R FREEZE: Source Only keeps the Audio FX editable")
+                }
+                s.duplicateTrack(tid, withContent: true)
+                check(s.project.tracks.last?.frozenClipID == nil, "R FREEZE: a duplicate plays live (no freeze)")
+                s.unfreeze([tid])
+                check(s.project.track(tid)?.frozenClipID == nil, "R FREEZE: Unfreeze must give the track back")
+                s.addMidiRegion(trackID: tid, atBeat: 8)
+                check((s.project.track(tid)?.regions.count ?? 0) > (regions?.count ?? 0), "R FREEZE: an unfrozen track is editable again")
+            }
         }
         // Piano roll menu: Quantize, Nudge, Velocity on the notes (all when none is selected).
         do {

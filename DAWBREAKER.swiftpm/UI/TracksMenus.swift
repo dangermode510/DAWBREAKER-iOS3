@@ -160,9 +160,10 @@ struct TrackMenu: View {
                 Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
             }
         } label: { Label("Configure Track Header", systemImage: "switch.2") }
-        if !many && (track.kind == .audio || track.kind == .midi) {
+        // Freeze / Unfreeze acts on every selected track (Model/TrackFreeze.swift › FreezePlan).
+        if track.kind == .audio || track.kind == .midi {
             Button { session.toggleFreeze(track.id) } label: {
-                Label(track.frozenClipID != nil ? "Unfreeze" : "Freeze", systemImage: "snowflake")
+                Label((track.frozenClipID != nil ? "Unfreeze" : "Freeze") + (many ? " Selected Tracks" : ""), systemImage: "snowflake")
             }
         }
         Divider()

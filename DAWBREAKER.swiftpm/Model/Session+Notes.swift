@@ -71,6 +71,7 @@ extension Session {
 
     /// Continuous note edits (drag): the project updates live, the undo entry lands on commit.
     func updateNotes(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit notes", _ change: (inout [MidiNote]) -> Void) {
+        guard !frozenRefuses(channel: trackID, .regions) else { return }     // Model/TrackFreeze.swift
         if commit {
             let before = gestureBefore ?? project
             gestureBefore = nil
@@ -93,6 +94,7 @@ extension Session {
     /// Continuous region edits (a knob or drag that changes a region as it moves):
     /// live while dragging, one undo step on commit, like `updateNotes`.
     func updateRegion(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit region", _ change: (inout Region) -> Void) {
+        guard !frozenRefuses(channel: trackID, .regions) else { return }     // Model/TrackFreeze.swift
         if commit {
             let before = gestureBefore ?? project
             gestureBefore = nil

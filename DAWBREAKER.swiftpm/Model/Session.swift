@@ -436,10 +436,18 @@ final class Session: ObservableObject {
         // always get the change. (Comparing against the live copy saw "no change" and the clip
         // kept playing where it used to be.)
         let base = liveEditBase ?? project
+        let wasLive = liveEditBase != nil
         liveEditBase = nil
         var copy = project
         try change(&copy)
         guard copy != base else { return }
+        // A frozen track's render holds its regions and plug-ins: an edit that changes them is
+        // refused (Model/TrackFreeze.swift), and a live drag goes back where it started.
+        if let block = base.freezeBlock(to: copy) {
+            if wasLive { project = base; structureVersion += 1; gesture.touched() }
+            flash(FreezeLock.message(track: block.name, part: block.part))
+            return
+        }
         // Settings › App › Automation › Move Track Automation with Regions.
         var askAbout: Project? = nil
         if Session.isRegionMove(label), let moved = Session.automationFollowingRegions(from: base, to: copy) {
@@ -472,7 +480,14 @@ final class Session: ObservableObject {
     /// which moves every bar line and readout) redraws everything that watches the session.
     func liveEdit(wide: Bool = false, _ change: (inout Project) -> Void) {
         if liveEditBase == nil { liveEditBase = project }
+        let before = project
         change(&project)
+        // A drag on a frozen track's regions does not move them (Model/TrackFreeze.swift).
+        if let block = before.freezeBlock(to: project) {
+            project = before
+            flash(FreezeLock.message(track: block.name, part: block.part))
+            return
+        }
         if wide { structureVersion += 1 } else { gesture.touched() }
     }
 
@@ -483,7 +498,7 @@ final class Session: ObservableObject {
         // A deferred track that now has something to play (a region, an arm) loads its plug-ins.
         if !engine.deferredPluginTracks.isEmpty {
             let needed = project.tracks.filter { t in
-                engine.deferredPluginTracks.contains(t.id) && t.frozenClipID == nil && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
+                engine.deferredPluginTracks.contains(t.id) && (t.frozenClipID == nil || t.freezeMode == .sourceOnly) && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
             }.map(\.id)
             engine.deferredPluginTracks.subtract(needed)
         }
