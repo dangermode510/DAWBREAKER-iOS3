@@ -170,6 +170,12 @@ extension Session {
         updateSettings { $0.countIn = c }
     }
 
+    /// Shift-K and the metronome menu's Count In: off, or back on at the last length used.
+    func toggleCountIn() {
+        countInOn.toggle()
+        flash(countInOn ? "COUNT IN \(countIn.label.uppercased())" : "COUNT IN OFF")
+    }
+
     func toggleMetronome() {
         metronomeOn.toggle()
         engine.setMetronome(metronomeOn)

@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 // the bar ruler across the top, lanes with regions, the playhead and the cycle range. The
 // local toolbar above the lanes is the tool matrix: POINTER (move, trim by the lower corner
 // handles), LOOP (drag the upper-right handle to repeat the content), SPLIT (tap or swipe
-// down on a region to cut it there), TEXT (rename), STRETCH (not built yet: Milestone 4).
+// down on a region to cut it there), TEXT (rename), STRETCH (audio time-stretch via Follow Tempo; MIDI stretches notes).
 //
 // Gestures: one finger acts on a region with the current tool; two fingers scroll the area
 // without moving anything; pinch horizontally to zoom the grid, vertically to change lane

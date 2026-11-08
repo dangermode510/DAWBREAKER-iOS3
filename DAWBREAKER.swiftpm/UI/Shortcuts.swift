@@ -49,7 +49,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Cycle Mode", "c", label: "C"),
         Shortcut(.transport, "Label Punch", "c", .shift, label: "Shift-C"),
         Shortcut(.transport, "Metronome On / Off", "k", label: "K"),
-        Shortcut(.transport, "Count In", "k", .shift, label: "Shift-K", notBuiltUntil: "Milestone 4"),
+        Shortcut(.transport, "Count In On / Off", "k", .shift, label: "Shift-K"),
         Shortcut(.transport, "Musical Typing On / Off", "t", .command, label: "⌘T"),
         Shortcut(.transport, "Mixer", "x", label: "X"),
         Shortcut(.transport, "Plug-in area (track quick access)", "b", label: "B"),
@@ -166,6 +166,7 @@ struct ShortcutLayer: View {
         case "Cycle Mode": session.toggleLoop()
         case "Label Punch": session.togglePunch()
         case "Metronome On / Off": session.toggleMetronome()
+        case "Count In On / Off": session.toggleCountIn()
         case "Musical Typing On / Off": session.editorTypingOn.toggle()
         case "Solo (selected track)": if let id = session.selectedChannelID { session.setSolo(id, !(session.project.track(id)?.solo ?? false)) }
         case "Mute (selected track)": if let id = session.selectedChannelID { session.setMute(id, !(session.project.track(id)?.mute ?? false)) }

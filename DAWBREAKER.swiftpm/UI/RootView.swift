@@ -496,7 +496,7 @@ private struct ControlBar: View {
             TransportCluster()
             HStack(spacing: 2) {
                 barKey("metronome.fill", lit: session.metronomeOn, tint: Hardware.capAmber) { session.toggleMetronome() }
-                barKey("123.rectangle.fill", lit: false, tint: Hardware.capAmber) { session.flash("COUNT-IN — NOT BUILT YET (MILESTONE 4)") }
+                barKey("123.rectangle.fill", lit: session.countInOn, tint: Hardware.capAmber) { session.toggleCountIn() }
             }
             .padding(4)
             .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
@@ -504,8 +504,6 @@ private struct ControlBar: View {
             // LCD
             LCDView(showTempo: $showTempo, tempoEntry: $tempoEntry)
 
-            barKey("tuningfork", lit: false, tint: Hardware.capAmber) { session.flash("TUNER — NOT BUILT YET") }
-                .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(Hardware.rail))
 
             Spacer()
 
