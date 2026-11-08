@@ -123,3 +123,47 @@ enum ScrubRule {
 enum ScrollEditRule {
     static func editStands(handMovesAtStart: Int, now: Int) -> Bool { handMovesAtStart == now }
 }
+
+/// How a press may start a clip drag (move, copy, trim, stretch, loop, fade, cut, box) in the
+/// Tracks area: with a trackpad or mouse only a click held down and dragged; with Apple Pencil a
+/// press and drag; with a finger only a touch held still for a moment first (touch, hold, then
+/// drag). A finger that slides off at once is a swipe, never a clip drag. The hold is shorter than
+/// the touch-and-hold that opens the clip's menu (0.5 s), so hold-then-move drags and hold-still
+/// opens the menu.
+enum EditDragRule {
+    enum Kind { case finger, pencil, pointer }
+    /// How long a finger must stay down (and still) before it can drag a clip.
+    static let fingerHoldSeconds: Double = 0.25
+    /// How far (points) a finger may wander while holding.
+    static let fingerHoldSlop: Double = 10
+
+    /// `kind`: what is pressed (nil: nothing, e.g. a trackpad two-finger scroll). `heldFor`:
+    /// seconds since it went down. `swiped`: the finger moved past the slop before the hold.
+    static func mayStart(kind: Kind?, heldFor: Double, swiped: Bool) -> Bool {
+        switch kind {
+        case nil: return false
+        case .pointer?, .pencil?: return true
+        case .finger?: return !swiped && heldFor >= fingerHoldSeconds
+        }
+    }
+
+    /// While the finger is holding: has it moved far enough (before the hold ended) to be a swipe?
+    static func isSwipe(heldFor: Double, moved: Double) -> Bool {
+        heldFor < fingerHoldSeconds && moved > fingerHoldSlop
+    }
+}
+
+
+/// The part of a clip that is drawn in the Tracks area: what is on screen plus a margin each
+/// side, never the whole clip. Zoomed in close a clip can be many screens wide; drawn whole (a
+/// rounded clip, an outline, a drawing) it went past the GPU's size limit and was drawn out of
+/// place (clips seemed to slide with a zoom or scroll, then jump back).
+enum ClipSlice {
+    static let margin = 64.0
+    /// `left`: the clip's left edge, points from the lane's left edge; `width`: the clip's width;
+    /// `laneWidth`: the lane's. Returns the drawn part in points from the clip's left edge (empty,
+    /// lo >= hi, when the clip is off screen).
+    static func visible(left: Double, width: Double, laneWidth: Double) -> (lo: Double, hi: Double) {
+        (max(0, -left - margin), min(width, laneWidth - left + margin))
+    }
+}

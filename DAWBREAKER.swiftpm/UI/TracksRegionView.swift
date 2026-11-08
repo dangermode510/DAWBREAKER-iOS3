@@ -59,14 +59,13 @@ struct RegionView: View {
     private var map: BeatMap { BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat) }
     private var x: CGFloat { map.x(region.startBeats) }
     private var w: CGFloat { max(6, map.width(region.lengthBeats)) }
-    /// The part of the clip on screen (points from its left edge, with a margin each side). Its
-    /// notes / waveform are drawn only there, so zoomed in close (a clip many screens wide) it is
-    /// never one giant drawing, which drew out of place past the GPU's size limit
-    /// (2026-11-06: clips must stay on their bars at every zoom).
-    private var shown: (from: CGFloat, to: CGFloat) {
-        let drawnX = x + (dragMode == .copy ? 0 : dragDX) + follow.width
-        let margin: CGFloat = 64
-        return (max(0, -drawnX - margin), min(w, laneWidth - drawnX + margin))
+    /// Where the clip's left edge is drawn in the lane (the clip itself, its drag, its group).
+    private var drawnX: CGFloat { x + (dragMode == .copy ? 0 : dragDX) + follow.width }
+    /// The part of a clip whose left edge is at lane x `left` that is drawn (points from the
+    /// clip's left edge): the screen plus a margin each side (ClipSlice, Model/Timeline.swift).
+    private func slice(leftAt left: CGFloat) -> (lo: CGFloat, hi: CGFloat) {
+        let s = ClipSlice.visible(left: Double(left), width: Double(w), laneWidth: Double(laneWidth))
+        return (CGFloat(s.lo), CGFloat(s.hi))
     }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
     /// Name and Color › Color: the region's own color, else the track's.
@@ -83,23 +82,28 @@ struct RegionView: View {
     /// follow the same shape). Very short clips round less, so they never turn into pills.
     static let cornerRadius: CGFloat = 5
     private var corner: CGFloat { min(RegionView.cornerRadius, w / 4) }
-    private var clipShapeRounded: RoundedRectangle { RoundedRectangle(cornerRadius: corner, style: .continuous) }
 
     @ViewBuilder private var gestureBody: some View {
         GeometryReader { geo in
             let h = geo.size.height
+            // Only the part of the clip on screen (plus a margin) is a view: zoomed in close a
+            // clip can be many screens wide, and a rounded clip or a drawing that size went past
+            // the GPU's limit and was drawn out of place (clips seemed to slide with the scroll and
+            // jump back). Everything below is laid out in the slice: clip x = slice x + lo.
+            let sl = slice(leftAt: drawnX)
+            let lo = sl.lo, sw = max(1, sl.hi - sl.lo)
+            let shape = ClipSliceShape(radius: corner, roundLeft: lo <= 0.5, roundRight: sl.hi >= w - 0.5)
             ZStack(alignment: .topLeading) {
                 // One fill and one outline with slightly rounded corners; a faint light edge
                 // along the top gives it the shell's soft raised look (no shadow, so it costs
                 // nothing extra to draw with hundreds of clips on screen).
-                clipShapeRounded
+                shape
                     .fill(tint.darker(0.12).opacity(region.muted ? 0.3 : 0.92))
-                    .overlay(clipShapeRounded.strokeBorder(
+                    .overlay(shape.strokeBorder(
                         LinearGradient(colors: [Color.white.opacity(0.22), .clear], startPoint: .top, endPoint: .center),
                         lineWidth: 1).padding(1))
-                    .overlay(clipShapeRounded.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
-                content(height: h)
-                    .clipShape(clipShapeRounded)
+                    .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
+                content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(region.name + (region.looped ? " ⟳" : ""))
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white).shadow(color: .black.opacity(0.5), radius: 1)
@@ -114,25 +118,27 @@ struct RegionView: View {
                     }
                 }
                 .padding(.horizontal, 4).padding(.top, 2)
+                .offset(x: -lo)
                 // Start and end grabbers on every clip: drag to resize, ⌥-drag to stretch.
-                edgeGrabber(height: h)
-                edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))))
+                edgeGrabber(height: h).offset(x: -lo)
+                edgeGrabber(height: h).offset(x: w - CGFloat(RegionEdge.zone(width: Double(w))) - lo)
                 // Top-right handle (shown on the selected region).
                 if isSelected {
-                    handle.offset(x: w - 10 - corner * 0.3, y: corner * 0.3)
+                    handle.offset(x: w - 10 - corner * 0.3 - lo, y: corner * 0.3)
                 }
                 // A region-menu job on this clip (Tempo Detect, Pitch Detection, Stem
-                // Separation, MIDI Extraction…): its progress bar, inside the region's bottom edge.
+                // Separation, MIDI Extraction…): its progress bar, inside the region's bottom edge
+                // (across the part of the clip on screen).
                 if let job = session.regionProgress(for: region) {
-                    ClipProgressBar(progress: job, width: w)
+                    ClipProgressBar(progress: job, width: sw)
                         .padding(.horizontal, 3).padding(.bottom, 3)
-                        .frame(width: w, height: h, alignment: .bottom)
+                        .frame(width: sw, height: h, alignment: .bottom)
                 }
             }
-            .overlay(alignment: .topLeading) { fades(height: h) }
+            .overlay(alignment: .topLeading) { fades(height: h, lo: lo, width: sw) }
             // Grabbers, fades and the progress bar stay inside the rounded corners.
-            .clipShape(clipShapeRounded)
-            .overlay(alignment: .topLeading) { cutLine(height: h) }
+            .clipShape(shape)
+            .overlay(alignment: .topLeading) { cutLine(height: h).offset(x: -lo) }
             // A frozen track plays its render: its regions show dimmed with a snowflake.
             .overlay(alignment: .topTrailing) {
                 if track.frozenClipID != nil {
@@ -140,7 +146,7 @@ struct RegionView: View {
                 }
             }
             .opacity(track.frozenClipID != nil ? 0.7 : 1)
-            .frame(width: w, height: h)
+            .frame(width: sw, height: h)
             // Right-click, two-finger click / tap, or touch-and-hold: Logic's region menu. Set
             // before the offset so the menu's area sits where the region is drawn (after it, the
             // area stayed at the lane's left edge and the lane's menu opened instead).
@@ -150,21 +156,27 @@ struct RegionView: View {
                 if !isSelected { session.selectTrackForRegion(track.id); session.selectedRegionID = region.id; session.tracksMarquee = nil }
             }
             // Shift-drag copy: an outline of the copy where it will land, the original stays put
-            // (a drag preview, takes no touches).
+            // (a drag preview, takes no touches). Also only its part on screen.
             .overlay(alignment: .topLeading) {
                 if let ghost = copyGhost {
-                    clipShapeRounded.fill(tint.opacity(0.45))
-                        .overlay(clipShapeRounded.strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
-                        .overlay(alignment: .topLeading) {
-                            Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)
-                        }
-                        .frame(width: w, height: h)
-                        .offset(x: ghost.width, y: ghost.height)
-                        .allowsHitTesting(false)
+                    let gs = slice(leftAt: drawnX + ghost.width)
+                    let gShape = ClipSliceShape(radius: corner, roundLeft: gs.lo <= 0.5, roundRight: gs.hi >= w - 0.5)
+                    if gs.hi > gs.lo {
+                        gShape.fill(tint.opacity(0.45))
+                            .overlay(gShape.strokeBorder(Hardware.textPrimary, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3])))
+                            .overlay(alignment: .topLeading) {
+                                Label(region.name, systemImage: "plus.square.on.square").font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Hardware.textPrimary).lineLimit(1).padding(.horizontal, 4).padding(.top, 2)
+                                    .offset(x: -gs.lo)
+                            }
+                            .clipped()
+                            .frame(width: gs.hi - gs.lo, height: h)
+                            .offset(x: ghost.width + gs.lo - lo, y: ghost.height)
+                            .allowsHitTesting(false)
+                    }
                 }
             }
-            .offset(x: x + (dragMode == .copy ? 0 : dragDX) + follow.width, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
+            .offset(x: drawnX + lo, y: (dragMode == .copy ? 0 : dragDY) + follow.height)
             .zIndex(dragDY == 0 && dragDX == 0 && follow == .zero && copyGhost == nil ? 0 : 10)
             .gesture(regionDrag(height: h))
             // The drag is over (ended or cancelled): anything it left half done is put back, and
@@ -205,10 +217,14 @@ struct RegionView: View {
     }
 
     /// Fade-in / fade-out drawn over an audio region: the faded corner darkened, curve on top.
-    @ViewBuilder private func fades(height h: CGFloat) -> some View {
+    @ViewBuilder private func fades(height h: CGFloat, lo: CGFloat, width sw: CGFloat) -> some View {
         if region.kind == .audio, region.fadeInBeats > 0 || region.fadeOutBeats > 0 {
             let fi = CGFloat(region.fadeInBeats * pointsPerBeat), fo = CGFloat(region.fadeOutBeats * pointsPerBeat)
-            Canvas { ctx, sz in
+            let full = w
+            // Drawn over the slice on screen only, in clip coordinates moved left by `lo`.
+            Canvas { ctx, size in
+                ctx.translateBy(x: -lo, y: 0)
+                let sz = CGSize(width: full, height: size.height)
                 func curve(from x0: CGFloat, to x1: CGFloat, rising: Bool) -> Path {
                     var p = Path()
                     for i in 0...24 {
@@ -231,7 +247,7 @@ struct RegionView: View {
                     ctx.stroke(curve(from: x0, to: sz.width, rising: false), with: .color(Hardware.textPrimary), lineWidth: 1.5)
                 }
             }
-            .frame(width: w, height: h)
+            .frame(width: sw, height: h)
             .allowsHitTesting(false)
         }
     }
@@ -265,10 +281,10 @@ struct RegionView: View {
         RoundedRectangle(cornerRadius: 2).fill(Hardware.textPrimary).frame(width: 10, height: 10)
     }
 
-    /// The clip's notes / waveform, drawn over just the part that is on screen (`shown`), laid
+    /// The clip's notes / waveform, drawn over just the part that is on screen (`slice`), laid
     /// out from its own left edge so every note sits on the same beat as the full clip.
-    @ViewBuilder private func content(height: CGFloat) -> some View {
-        let s = shown
+    @ViewBuilder private func content(height: CGFloat, lo: CGFloat, width sw: CGFloat) -> some View {
+        let s = (from: lo, to: lo + sw)
         if s.to > s.from {
             Group {
                 if region.kind == .audio, let buffer = session.engine.playBuffer(for: region) {
@@ -279,7 +295,6 @@ struct RegionView: View {
                 }
             }
             .frame(width: s.to - s.from, height: height)
-            .padding(.leading, s.from)
         }
     }
 
@@ -354,9 +369,11 @@ struct RegionView: View {
                 // Two fingers on the screen are a scroll, not a region drag. A drag the first finger
                 // already started is taken back (no undo step) the moment the second lands.
                 if takenBack { return }
-                // A trackpad / mouse two-finger scroll reaches this drag too, with nothing pressed:
-                // that is a scroll, never a move or trim (PressDown, UI/ToolCursor.swift).
-                if dragMode == .none, !PressDown.dragIsEdit(pressed: PressDown.isDown) { return }
+                // A clip drag starts only from a click held down and dragged (trackpad, mouse), a
+                // Pencil press, or a finger held a moment first (touch, hold, then drag). A trackpad
+                // two-finger scroll (nothing pressed) or a finger swipe is never a move or trim
+                // (EditDragRule, Model/Timeline.swift; PressDown, UI/ToolCursor.swift).
+                if dragMode == .none, !PressDown.clipDragMayStart { return }
                 // The view was scrolled or zoomed by hand since this drag began: the drag is that
                 // scroll (a trackpad scroll moved the clip along with the view), so it is taken back.
                 let viewMoved = dragMode != .none
@@ -521,7 +538,7 @@ struct RegionWaveformView: View {
     /// Slice markers (song beats); warped ones are pinned to the grid (Model/FlexTimeEdits.swift).
     var markers: [(beat: Double, warped: Bool)] = []
     /// The whole clip's width and where this drawing starts in it (points): only the part of the
-    /// clip on screen is drawn (RegionView.shown). nil: this view is the whole clip.
+    /// clip on screen is drawn (RegionView.slice). nil: this view is the whole clip.
     var fullWidth: CGFloat? = nil
     var from: CGFloat = 0
 
@@ -569,7 +586,7 @@ struct MiniNotesView: View {
     let beatsPerBar: Double
     let color: Color
     /// The whole clip's width and where this drawing starts in it (points): only the part of the
-    /// clip on screen is drawn (RegionView.shown). nil: this view is the whole clip.
+    /// clip on screen is drawn (RegionView.slice). nil: this view is the whole clip.
     var fullWidth: CGFloat? = nil
     var from: CGFloat = 0
 
@@ -598,5 +615,39 @@ struct MiniNotesView: View {
                 pass += period
             } while pass < region.lengthBeats && pass < 10_000
         }
+    }
+}
+
+/// A clip's outline over the part of it on screen: rounded corners at the clip's real ends, square
+/// where the slice cuts it (that edge is off screen). Insettable, so outlines stay inside it.
+struct ClipSliceShape: InsettableShape {
+    var radius: CGFloat
+    var roundLeft: Bool
+    var roundRight: Bool
+    var inset: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let r = rect.insetBy(dx: inset, dy: inset)
+        guard r.width > 0, r.height > 0 else { return Path() }
+        let rad = max(0, min(radius - inset, r.width / 2, r.height / 2))
+        let rl = roundLeft ? rad : 0, rr = roundRight ? rad : 0
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + rl, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - rr, y: r.minY))
+        if rr > 0 { p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + rr), radius: rr) }
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - rr))
+        if rr > 0 { p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - rr, y: r.maxY), radius: rr) }
+        p.addLine(to: CGPoint(x: r.minX + rl, y: r.maxY))
+        if rl > 0 { p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - rl), radius: rl) }
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + rl))
+        if rl > 0 { p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + rl, y: r.minY), radius: rl) }
+        p.closeSubpath()
+        return p
+    }
+
+    func inset(by amount: CGFloat) -> ClipSliceShape {
+        var s = self
+        s.inset += amount
+        return s
     }
 }

@@ -108,5 +108,33 @@ enum TimelineSelfTest {
             check(ScrollEditRule.editStands(handMovesAtStart: 4, now: 4), "R SCROLL EDIT: a drag with the view held still is an edit")
             check(!ScrollEditRule.editStands(handMovesAtStart: 4, now: 5), "R SCROLL EDIT: a drag during a hand scroll / zoom must never move or trim a clip")
         }
+
+        // Click and drag (trackpad, mouse), press and drag (Pencil), touch, hold, then drag (finger).
+        do {
+            check(!EditDragRule.mayStart(kind: nil, heldFor: 5, swiped: false), "R DRAG START: nothing pressed (a trackpad scroll) never drags a clip")
+            check(EditDragRule.mayStart(kind: .pointer, heldFor: 0, swiped: false), "R DRAG START: a click and drag drags at once")
+            check(EditDragRule.mayStart(kind: .pencil, heldFor: 0, swiped: false), "R DRAG START: Pencil press and drag drags at once")
+            check(!EditDragRule.mayStart(kind: .finger, heldFor: 0.1, swiped: false), "R DRAG START: a finger must hold before it drags a clip")
+            check(EditDragRule.mayStart(kind: .finger, heldFor: 0.3, swiped: false), "R DRAG START: a finger held a moment then moved drags the clip")
+            check(!EditDragRule.mayStart(kind: .finger, heldFor: 2, swiped: true), "R DRAG START: a finger swipe never turns into a clip drag later")
+            check(EditDragRule.isSwipe(heldFor: 0.1, moved: 20) && !EditDragRule.isSwipe(heldFor: 0.1, moved: 4)
+                  && !EditDragRule.isSwipe(heldFor: 0.4, moved: 40), "R DRAG START: only a move past the slop before the hold is a swipe")
+            check(EditDragRule.fingerHoldSeconds < 0.5, "R DRAG START: the hold to drag is shorter than the hold that opens the clip menu")
+        }
+
+        // Zoomed in close only the part of a clip on screen is drawn (never a view many screens wide).
+        do {
+            let zoomed = BeatMap(startBeat: 10, pointsPerBeat: 2000)
+            let left = Double(zoomed.x(0)), width = Double(zoomed.width(16))           // a 4-bar clip from bar 1
+            let s = ClipSlice.visible(left: left, width: width, laneWidth: 1200)
+            check(s.hi - s.lo <= 1200 + 2 * ClipSlice.margin + 1e-9 && s.lo > 0 && s.hi < width,
+                  "R CLIP SLICE: a clip many screens wide is drawn only over the screen and its margins")
+            check(abs((left + s.lo) - (-ClipSlice.margin)) < 1e-9,
+                  "R CLIP SLICE: the drawn part starts one margin left of the lane, so the clip stays on its bars")
+            let small = ClipSlice.visible(left: 100, width: 300, laneWidth: 1200)
+            check(small.lo == 0 && small.hi == 300, "R CLIP SLICE: a clip that fits on screen is drawn whole")
+            let gone = ClipSlice.visible(left: 5000, width: 300, laneWidth: 1200)
+            check(gone.hi <= gone.lo, "R CLIP SLICE: a clip off screen draws nothing")
+        }
     }
 }

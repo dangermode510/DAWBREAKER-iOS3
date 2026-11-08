@@ -83,6 +83,28 @@ enum PressDown {
     /// Pure rule for a drag's first step: an edit only when something is pressed (R PRESS DOWN).
     static func dragIsEdit(pressed: Bool) -> Bool { pressed }
     fileprivate static func set(_ n: Int) { count = max(0, n) }
+
+    /// What the first press of the current touch sequence is (nil: nothing down), when it went
+    /// down, and whether a finger slid off before holding (a swipe).
+    static private(set) var kind: EditDragRule.Kind? = nil
+    static private(set) var downAt: TimeInterval = 0
+    static private(set) var swiped = false
+    fileprivate static func begin(_ k: EditDragRule.Kind) { kind = k; downAt = ProcessInfo.processInfo.systemUptime; swiped = false }
+    fileprivate static func markSwiped() { swiped = true }
+    fileprivate static func clear() { kind = nil; swiped = false }
+    static var heldFor: Double { ProcessInfo.processInfo.systemUptime - downAt }
+
+    /// May a clip drag start now? Click and drag (trackpad / mouse), Pencil press and drag, or a
+    /// finger that was held a moment first (EditDragRule, Model/Timeline.swift).
+    static var clipDragMayStart: Bool { isDown && EditDragRule.mayStart(kind: kind, heldFor: heldFor, swiped: swiped) }
+
+    static func kind(of t: UITouch) -> EditDragRule.Kind {
+        switch t.type {
+        case .pencil: return .pencil
+        case .indirectPointer, .indirect: return .pointer
+        default: return .finger
+        }
+    }
 }
 
 /// Counts the touches (fingers, Pencil, trackpad / mouse clicks) down on the window. Never claims
@@ -90,6 +112,9 @@ enum PressDown {
 /// every touch end, then fails and resets.
 final class PressDownTracker: UIGestureRecognizer {
     private var touches: Set<UITouch> = []
+    /// The first touch of the sequence and where it went down (window points).
+    private weak var first: UITouch?
+    private var firstAt: CGPoint = .zero
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -98,18 +123,36 @@ final class PressDownTracker: UIGestureRecognizer {
         delaysTouchesEnded = false
         allowedTouchTypes = [UITouch.TouchType.direct, .indirect, .pencil, .indirectPointer].map { NSNumber(value: $0.rawValue) }
     }
-    override func touchesBegan(_ t: Set<UITouch>, with event: UIEvent) { touches.formUnion(t); PressDown.set(touches.count) }
+    override func touchesBegan(_ t: Set<UITouch>, with event: UIEvent) {
+        if touches.isEmpty, let f = t.first {
+            first = f
+            firstAt = f.location(in: nil)
+            PressDown.begin(PressDown.kind(of: f))
+        }
+        touches.formUnion(t)
+        PressDown.set(touches.count)
+    }
+    override func touchesMoved(_ t: Set<UITouch>, with event: UIEvent) {
+        // A finger that slides off before holding is a swipe: it never drags a clip.
+        guard let f = first, t.contains(f), PressDown.kind == .finger, !PressDown.swiped else { return }
+        let p = f.location(in: nil)
+        if EditDragRule.isSwipe(heldFor: PressDown.heldFor, moved: Double(hypot(p.x - firstAt.x, p.y - firstAt.y))) {
+            PressDown.markSwiped()
+        }
+    }
     override func touchesEnded(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
     override func touchesCancelled(_ t: Set<UITouch>, with event: UIEvent) { lift(t) }
     private func lift(_ t: Set<UITouch>) {
         touches.subtract(t)
         PressDown.set(touches.count)
-        if touches.isEmpty { state = .failed }
+        if touches.isEmpty { state = .failed; PressDown.clear(); first = nil }
     }
     override func reset() {
         super.reset()
         touches.removeAll()
         PressDown.set(0)
+        PressDown.clear()
+        first = nil
     }
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
