@@ -37,10 +37,22 @@ struct KitDrumCore {
     var on = false
     var phase: Float = 0
     var phase2: Float = 0
-    var modes = [KitResonator](repeating: KitResonator(), count: 6)
+    // Up to six modes in two four-lane banks (output gains per lane), six square "metal"
+    // oscillators in eight lanes (unused lanes at 0 Hz).
+    var m0 = KitResonatorBank4(), m1 = KitResonatorBank4()
+    var mg0 = SIMD4<Float>(repeating: 0), mg1 = SIMD4<Float>(repeating: 0)
     var modeCount = 0
-    var metal = [Float](repeating: 0, count: 6)
-    var metalHz = [Float](repeating: 0, count: 6)
+    // Metal phases are 32-bit fixed point (wrap for free; the top bit is the square), so the
+    // per-sample loop has no float compares or lane masks.
+    var metal = SIMD8<UInt32>(repeating: 0)
+    var metalHz = SIMD8<Float>(repeating: 0)
+    var metalInc = SIMD8<UInt32>(repeating: 0)
+    var metalOn = SIMD8<Int32>(repeating: 0)
+    var metalCount: Int32 = 0
+    // Envelopes as per-sample multipliers (no exp per sample).
+    var envBody: Float = 1, envSweep: Float = 1, envNoise: Float = 1, envMetal: Float = 1, envFM: Float = 1
+    var kBody: Float = 1, kSweep: Float = 1, kNoise: Float = 1, kMetal: Float = 1, kFM: Float = 1
+    var longest: Float = 0.05
     var noise = KitNoise()
     var bp = KitSVF(), hp = KitSVF(), lp = KitSVF()
     var bodyHz: Float = 60
@@ -53,17 +65,20 @@ struct KitDrumCore {
     var choked: Float = 1
     var chokeRate: Float = 1
     var gainL: Float = 0.7, gainR: Float = 0.7
-
-    static let membrane: [Float] = [1, 1.594, 2.136, 2.296, 2.653, 2.918]
-    static let metalRatios: [Float] = [1, 1.4826, 1.8003, 2.5461, 2.6303, 3.8970]
+    /// Samples in a row the hit has been below -80 dB; a long quiet run ends the voice early
+    /// (a hit usually fades out well before its worst-case length).
+    var quiet = 0
 
     mutating func trigger(_ h: KitDrumHit, sampleRate sr: Float) {
         hit = h
+        hitRate = sr
         t = 0
+        quiet = 0
         on = true
         phase = 0; phase2 = 0.25
         choked = 1; chokeRate = 1
-        for k in 0..<6 { modes[k].reset(); metal[k] = Float(k) * 0.17 }
+        m0 = KitResonatorBank4(); m1 = KitResonatorBank4(); mg0 = .zero; mg1 = .zero
+        metal = SIMD8(0, 730_144_440, 1_460_288_881, 2_190_433_321, 2_920_577_761, 3_650_722_202, 0, 0); metalHz = .zero
         modeCount = 0
         ampBody = 0; ampNoise = 0; ampMetal = 0; ampModes = 0; ampClick = 0
         sweep = 1; sweepTime = 0.03
@@ -73,12 +88,11 @@ struct KitDrumCore {
         func setModes(_ base: Float, _ count: Int, decay: Float, falloff: Float) {
             modeCount = count
             for k in 0..<count {
-                modes[k].set(hz: base * KitDrumCore.membrane[k], decaySeconds: decay / (1 + Float(k) * falloff), sampleRate: sr)
-                modes[k].gain = 1 / Float(k + 1)
+                mode(k, hz: base * KitDrumCore.membrane(k), decay: decay / (1 + Float(k) * falloff), gain: 1 / Float(k + 1))
             }
         }
         func setMetal(_ base: Float, decay: Float, band: Float, high: Float) {
-            for k in 0..<6 { metalHz[k] = base * KitDrumCore.metalRatios[k] }
+            for k in 0..<6 { metalHz[k] = base * KitDrumCore.metalRatio(k) }
             metalDecay = decay
             bp.set(cutoff: band, resonance: 0.35, sampleRate: sr)
             hp.set(cutoff: high, resonance: 0.1, sampleRate: sr)
@@ -108,10 +122,9 @@ struct KitDrumCore {
             bodyHz = 480 * h.tune; bodyDecay = 0.05 * h.decay
             ampBody = 0.3; ampModes = 1; ampClick = 0.8
             modeCount = 3
-            modes[0].set(hz: 480 * h.tune, decaySeconds: 0.05 * h.decay, sampleRate: sr)
-            modes[1].set(hz: 1650 * h.tune, decaySeconds: 0.03 * h.decay, sampleRate: sr)
-            modes[2].set(hz: 3200 * h.tune, decaySeconds: 0.02 * h.decay, sampleRate: sr)
-            for k in 0..<3 { modes[k].gain = 1 }
+            mode(0, hz: 480 * h.tune, decay: 0.05 * h.decay, gain: 1)
+            mode(1, hz: 1650 * h.tune, decay: 0.03 * h.decay, gain: 1)
+            mode(2, hz: 3200 * h.tune, decay: 0.02 * h.decay, gain: 1)
         case .hatClosed, .hatPedal, .hatOpen:
             ampMetal = 1; ampNoise = 0.3; ampClick = h.kind == .hatPedal ? 0.1 : 0.25
             let d: Float = h.kind == .hatClosed ? 0.06 : (h.kind == .hatPedal ? 0.09 : 0.65)
@@ -132,15 +145,15 @@ struct KitDrumCore {
             setMetal(520 * h.tune, decay: 2.2 * h.decay, band: 6000 * styleDark, high: 3000)
             noiseDecay = 0.25 * h.decay
             modeCount = 2
-            modes[0].set(hz: 4100 * h.tune, decaySeconds: 0.9 * h.decay, sampleRate: sr); modes[0].gain = 0.5
-            modes[1].set(hz: 6300 * h.tune, decaySeconds: 0.6 * h.decay, sampleRate: sr); modes[1].gain = 0.35
+            mode(0, hz: 4100 * h.tune, decay: 0.9 * h.decay, gain: 0.5)
+            mode(1, hz: 6300 * h.tune, decay: 0.6 * h.decay, gain: 0.35)
         case .rideBell:
             ampMetal = 0.25; ampModes = 1; ampClick = 0.3
             setMetal(700 * h.tune, decay: 1.2 * h.decay, band: 5000, high: 2500)
             modeCount = 3
-            modes[0].set(hz: 880 * h.tune, decaySeconds: 2.2 * h.decay, sampleRate: sr); modes[0].gain = 1
-            modes[1].set(hz: 2120 * h.tune, decaySeconds: 1.4 * h.decay, sampleRate: sr); modes[1].gain = 0.6
-            modes[2].set(hz: 3350 * h.tune, decaySeconds: 0.9 * h.decay, sampleRate: sr); modes[2].gain = 0.4
+            mode(0, hz: 880 * h.tune, decay: 2.2 * h.decay, gain: 1)
+            mode(1, hz: 2120 * h.tune, decay: 1.4 * h.decay, gain: 0.6)
+            mode(2, hz: 3350 * h.tune, decay: 0.9 * h.decay, gain: 0.4)
         // Electronic.
         case .synthKick:
             bodyHz = 48 * h.tune; bodyDecay = (0.08 + h.decay * 0.6)
@@ -161,8 +174,8 @@ struct KitDrumCore {
         case .rim:
             ampModes = 1; ampClick = 0.6 * h.snap + 0.2
             modeCount = 2
-            modes[0].set(hz: 1700 * h.tune, decaySeconds: 0.02 + h.decay * 0.06, sampleRate: sr); modes[0].gain = 1
-            modes[1].set(hz: 480 * h.tune, decaySeconds: 0.02 + h.decay * 0.04, sampleRate: sr); modes[1].gain = 0.6
+            mode(0, hz: 1700 * h.tune, decay: 0.02 + h.decay * 0.06, gain: 1)
+            mode(1, hz: 480 * h.tune, decay: 0.02 + h.decay * 0.04, gain: 0.6)
         case .synthHatClosed, .synthHatOpen:
             ampMetal = 1 - h.snap * 0.6; ampNoise = 0.2 + h.snap * 0.8
             let d: Float = h.kind == .synthHatClosed ? 0.02 + h.decay * 0.12 : 0.15 + h.decay * 1.2
@@ -180,7 +193,7 @@ struct KitDrumCore {
         case .cowbell:
             ampMetal = 1
             metalHz[0] = 540 * h.tune; metalHz[1] = 800 * h.tune
-            for k in 2..<6 { metalHz[k] = 0 }
+            for k in 2..<8 { metalHz[k] = 0 }
             metalDecay = 0.05 + h.decay * 0.5
             bp.set(cutoff: 2600 * (0.7 + h.tone * 0.6), resonance: 0.4, sampleRate: sr)
             hp.set(cutoff: 400, resonance: 0, sampleRate: sr)
@@ -190,79 +203,153 @@ struct KitDrumCore {
             ampBody = 1
             phase2 = 0
         }
+        finishTrigger(sr)
+    }
+
+    /// One mode (lane `k` of the two banks).
+    private mutating func mode(_ k: Int, hz: Float, decay: Float, gain: Float) {
+        if k < 4 { m0.set(k, hz: hz, decaySeconds: decay, sampleRate: hitRate); mg0[k] = gain }
+        else { m1.set(k - 4, hz: hz, decaySeconds: decay, sampleRate: hitRate); mg1[k - 4] = gain }
+    }
+    private var hitRate: Float = 48_000
+
+    static func membrane(_ k: Int) -> Float {
+        switch k { case 0: return 1; case 1: return 1.594; case 2: return 2.136; case 3: return 2.296; case 4: return 2.653; default: return 2.918 }
+    }
+    static func metalRatio(_ k: Int) -> Float {
+        switch k { case 0: return 1; case 1: return 1.4826; case 2: return 1.8003; case 3: return 2.5461; case 4: return 2.6303; default: return 3.8970 }
+    }
+
+    /// Per-sample multipliers for the envelopes and how long the hit lasts (after `trigger`).
+    private mutating func finishTrigger(_ sr: Float) {
+        let dt = 1 / sr
+        @inline(__always) func k(_ tau: Float) -> Float { expf(-dt / max(tau, 0.001)) }
+        kBody = k(bodyDecay * 0.36); kSweep = k(sweepTime); kNoise = k(noiseDecay * 0.36); kMetal = k(metalDecay * 0.36); kFM = k(0.02)
+        envBody = 1; envSweep = 1; envNoise = 1; envMetal = 1; envFM = 1
+        metalCount = 0
+        for k in 0..<8 {
+            let on = metalHz[k] > 0 && metalHz[k] < sr * 0.5
+            metalInc[k] = on ? UInt32(metalHz[k] * dt * 4_294_967_296) : 0
+            metalOn[k] = on ? -1 : 0
+            if on { metalCount += 1 }
+        }
+        longest = max(bodyDecay, noiseDecay, metalDecay, modeCount > 0 ? 2.5 * hit.decay : 0, 0.05)
     }
 
     /// Hi-hat choke: the open hat closes fast.
     mutating func choke() { chokeRate = 0.995 }
 
-    @inline(__always) mutating func next(sr: Float) -> Float {
-        guard on else { return 0 }
+    /// Renders `n` frames of the hit into `out` (overwrites), one part at a time so each loop
+    /// stays tight: body, click, modes, then noise + metal through one shared filter pair.
+    mutating func render(into out: UnsafeMutablePointer<Float>, _ n: Int, sr: Float) {
+        guard on, n > 0 else { return }
         let dt = 1 / sr
-        var y: Float = 0
         let k = hit.kind
+        let t0 = t
+        // Body.
         if ampBody > 0 {
-            let pitch = bodyHz * (1 + (sweep - 1) * expf(-t / sweepTime))
-            phase += pitch * dt
-            if phase >= 1 { phase -= 1 }
-            var s = KitMath.fastSin(phase)
-            if k == .perc {
-                // FM blip: the body modulated at TONE's ratio.
-                phase2 += pitch * (1 + hit.tone * 4) * dt
-                if phase2 >= 1 { phase2 -= 1 }
-                s = sinf((phase + KitMath.fastSin(phase2) * 0.3 * expf(-t / 0.02)) * 2 * .pi)
+            var ph = phase, ph2 = phase2, eS = envSweep, eB = envBody, eF = envFM
+            let base = bodyHz * dt, depth = sweep - 1, kS = kSweep, kB = kBody, amp = ampBody
+            switch k {
+            case .perc:
+                let ratio = 1 + hit.tone * 4, kF = kFM
+                for i in 0..<n {
+                    let inc = base * (1 + depth * eS); eS *= kS
+                    ph += inc; if ph >= 1 { ph -= 1 }
+                    ph2 += inc * ratio; if ph2 >= 1 { ph2 -= 1 }
+                    var p = ph + KitMath.fastSin(ph2) * 0.3 * eF
+                    eF *= kF
+                    p -= p.rounded(.down)
+                    out[i] = KitMath.fastSin(p) * amp * eB; eB *= kB
+                }
+            case .synthSnare:
+                for i in 0..<n {
+                    let inc = base * (1 + depth * eS); eS *= kS
+                    ph += inc; if ph >= 1 { ph -= 1 }
+                    ph2 += inc * 1.8; if ph2 >= 1 { ph2 -= 1 }
+                    out[i] = (KitMath.fastSin(ph) * 0.6 + KitMath.fastSin(ph2) * 0.4) * amp * eB; eB *= kB
+                }
+            default:
+                for i in 0..<n {
+                    let inc = base * (1 + depth * eS); eS *= kS
+                    ph += inc; if ph >= 1 { ph -= 1 }
+                    out[i] = KitMath.fastSin(ph) * amp * eB; eB *= kB
+                }
             }
-            if k == .synthSnare {
-                phase2 += pitch * 1.8 * dt
-                if phase2 >= 1 { phase2 -= 1 }
-                s = s * 0.6 + KitMath.fastSin(phase2) * 0.4
-            }
-            y += s * ampBody * expf(-t / max(bodyDecay * 0.36, 0.001))
+            phase = ph; phase2 = ph2; envSweep = eS; envBody = eB; envFM = eF
+        } else {
+            out.update(repeating: 0, count: n)
         }
-        let n = noise.white()
-        if ampClick > 0 && t < 0.006 {
-            y += n * ampClick * (1 - t / 0.006) * (1 + hit.velocity)
+        // Click (first 6 ms) and mode excitation (first 2 ms) share one noise source.
+        if ampClick > 0 && t0 < 0.006 {
+            let m = min(n, Int(((0.006 - t0) * sr).rounded(.up)))
+            let a = ampClick * (1 + hit.velocity)
+            for i in 0..<m {
+                let tt = t0 + Float(i) * dt
+                out[i] += noise.fast() * a * max(0, 1 - tt / 0.006)
+            }
         }
         if modeCount > 0 && ampModes > 0 {
-            let excite: Float = t < 0.002 ? n * (1 - t / 0.002) : 0
-            var m: Float = 0
-            for i in 0..<modeCount { m += modes[i].process(excite * 0.08) }
-            y += m * ampModes
+            let am = ampModes, g0 = mg0 * am, g1 = mg1 * am, two = modeCount > 4
+            let ex = t0 < 0.002 ? min(n, Int(((0.002 - t0) * sr).rounded(.up))) : 0
+            for i in 0..<n {
+                var e: Float = 0
+                if i < ex { e = noise.fast() * max(0, 1 - (t0 + Float(i) * dt) / 0.002) * 0.08 }
+                let x = SIMD4<Float>(repeating: e)
+                var m = m0.processIn(x) * g0
+                if two { m += m1.processIn(x) * g1 }
+                out[i] += m.sum()
+            }
         }
-        if ampNoise > 0 {
-            var env = expf(-t / max(noiseDecay * 0.36, 0.001))
-            if k == .clap {
-                // Three quick bursts, then the tail.
-                let burst: Float = t < 0.03 ? (fmodf(t, 0.01) < 0.004 ? 1 : 0.15) : 1
-                env *= burst
+        // Noise and metal: both go through the same band + high pass (one filter pass).
+        let useNoise = ampNoise > 0, useMetal = ampMetal > 0
+        if useNoise || useMetal {
+            var eN = envNoise, eM = envMetal
+            let kN = kNoise, kM = kMetal
+            let aN = useNoise ? ampNoise * 2.5 : 0, aM = useMetal ? ampMetal * 1.8 : 0
+            let clap = k == .clap, brush = hit.style == 4 && k == .snare
+            let cow = k == .cowbell
+            let xs: Float = cow ? 0.4 : 0.25, ns: Float = cow ? 0 : 0.1
+            var mph = metal
+            let minc = metalInc, mon = metalOn, count = metalCount
+            for i in 0..<n {
+                let w = noise.fast()
+                var env = eN
+                if clap || brush {
+                    let tt = t0 + Float(i) * dt
+                    if clap && tt < 0.03 { env *= fmodf(tt, 0.01) < 0.004 ? 1 : 0.15 }
+                    if brush { env *= min(1, tt / 0.03) }
+                }
+                var x = w * aN * env
+                eN *= kN
+                if useMetal {
+                    mph &+= minc
+                    // Each sounding lane: +1 in the first half of its cycle, −1 in the second.
+                    let low = (SIMD8<Int32>(truncatingIfNeeded: mph) &>> 31) & mon
+                    let sq = Float(count &+ 2 &* low.wrappedSum())
+                    x += (sq * xs + w * ns) * aM * eM
+                    eM *= kM
+                }
+                out[i] += hp.processFast(bp.processFast(x, .bandpass), .highpass)
             }
-            if hit.style == 4 && k == .snare {
-                // Brushes: a swish that swells in.
-                env *= min(1, t / 0.03)
-            }
-            let f = hp.process(bp.process(n, .bandpass), .highpass)
-            y += f * ampNoise * env * 2.5
+            bp.settle(); hp.settle()
+            envNoise = eN; envMetal = eM; metal = mph
         }
-        if ampMetal > 0 {
-            var sq: Float = 0
-            for i in 0..<6 where metalHz[i] > 0 {
-                metal[i] += metalHz[i] * dt
-                if metal[i] >= 1 { metal[i] -= 1 }
-                sq += metal[i] < 0.5 ? 1 : -1
-            }
-            let f: Float
-            if k == .cowbell {
-                f = hp.process(bp.process(sq * 0.4, .bandpass), .highpass)
-            } else {
-                f = hp.process(bp.process(sq * 0.25 + n * 0.1, .bandpass), .highpass)
-            }
-            y += f * ampMetal * expf(-t / max(metalDecay * 0.36, 0.001)) * 1.8
+        if k == .kick || k == .tom || k == .synthKick {
+            for i in 0..<n { out[i] = lp.processFast(out[i], .lowpass) }
+            lp.settle()
         }
-        if k == .kick || k == .tom || k == .synthKick { y = lp.process(y, .lowpass) }
-        if chokeRate < 1 { choked *= chokeRate; y *= choked }
-        t += dt
-        let longest = max(bodyDecay, noiseDecay, metalDecay, modeCount > 0 ? 2.5 * hit.decay : 0, 0.05)
-        if t > longest * 1.6 + 0.05 || choked < 1e-4 { on = false }
-        return y
+        if chokeRate < 1 {
+            var c = choked
+            for i in 0..<n { out[i] *= c; c *= chokeRate }
+            choked = c
+        }
+        t = t0 + Float(n) * dt
+        // A long run under -80 dB ends the hit early.
+        var peak: Float = 0
+        for i in 0..<n { peak = max(peak, abs(out[i])) }
+        if peak > 1e-4 { quiet = 0 } else { quiet += n }
+        if t > longest * 1.6 + 0.05 || choked < 1e-4 || (quiet > 2400 && t > 0.05) { on = false }
     }
 }
 
@@ -286,12 +373,13 @@ struct KitDrumVoice<Map: KitDrumMap>: KitVoice {
     mutating func kill() { core.on = false }
     mutating func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int,
                          _ c: KitSynthContext, _ v: KitValues) {
-        let sr = c.sampleRate
-        for i in from..<to {
-            let y = core.next(sr: sr)
-            l[i] += y * core.gainL * 0.5
-            r[i] += y * core.gainR * 0.5
-            if !core.on { break }
+        guard let buf = c.scratchA else { return }
+        let n = to - from
+        core.render(into: buf, n, sr: c.sampleRate)
+        let gl = core.gainL * 0.5, gr = core.gainR * 0.5
+        for i in 0..<n {
+            l[from + i] += buf[i] * gl
+            r[from + i] += buf[i] * gr
         }
     }
 }

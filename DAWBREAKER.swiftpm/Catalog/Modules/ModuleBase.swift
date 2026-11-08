@@ -12,6 +12,10 @@ class ModuleBase: AudioProcessor {
     let moduleDescriptor: ProcessorDescriptor
     var typeID: String { moduleDescriptor.typeID }
     var latencySamples: Int { 0 }
+    /// See `AudioProcessor.silentTailSeconds`; delays override it with their longest time.
+    var silentTailSeconds: Double { 0 }
+    /// See `AudioProcessor.sleepsWhenSilent`; generators override it with false.
+    var sleepsWhenSilent: Bool { true }
     private(set) var sampleRate = 48000.0
     private(set) var maximumFrames = 1024
     private var targets: [Float]

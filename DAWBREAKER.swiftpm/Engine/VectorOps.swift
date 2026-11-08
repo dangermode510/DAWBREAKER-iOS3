@@ -57,6 +57,30 @@ enum VectorOps {
         #endif
     }
 
+    /// True when every sample of both channels is below `floor` in size (a sleeping module's
+    /// "is anything coming?" check, run on every block, so it must cost next to nothing). The
+    /// fallback sums squares eight lanes at a time: a sum under floor² means no sample reaches
+    /// floor (it can only call a block loud that is just under, never miss a loud one).
+    @inline(__always) static func isSilent(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count n: Int, floor: Float) -> Bool {
+        guard n > 0 else { return true }
+        #if canImport(Accelerate)
+        return maxMagnitude(l, count: n) < floor && maxMagnitude(r, count: n) < floor
+        #else
+        var acc = SIMD8<Float>(repeating: 0)
+        var i = 0
+        let rl = UnsafeRawPointer(l), rr = UnsafeRawPointer(r)
+        while i + 8 <= n {
+            let a = rl.loadUnaligned(fromByteOffset: i * 4, as: SIMD8<Float>.self)
+            let b = rr.loadUnaligned(fromByteOffset: i * 4, as: SIMD8<Float>.self)
+            acc += a * a + b * b
+            i += 8
+        }
+        var s = acc.sum()
+        while i < n { s += l[i] * l[i] + r[i] * r[i]; i += 1 }
+        return s < floor * floor
+        #endif
+    }
+
     /// `Σ x[i]²`
     @inline(__always) static func sumOfSquares(_ x: UnsafePointer<Float>, count n: Int) -> Float {
         guard n > 0 else { return 0 }

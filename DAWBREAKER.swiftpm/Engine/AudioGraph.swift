@@ -45,10 +45,21 @@ final class SlotNode {
     var appliedDryWet = 1.0
     var appliedBypass = false
 
+    /// Sleep (see `AudioProcessor.sleepsWhenSilent`): frames in a row with silent input and
+    /// output, and how many make the module sleep (two seconds).
+    private let canSleep: Bool
+    private(set) var quietFrames = 0
+    private var sleepAfter = 96_000
+    /// Below this (−120 dB) a block counts as silent.
+    static let silenceFloor: Float = 1e-6
+    /// True while the module is skipped (nothing in, nothing out for two seconds).
+    var isAsleep: Bool { canSleep && quietFrames >= sleepAfter }
+
     init(instanceID: UUID, processor: AudioProcessor, correlated: Bool, maximumFrames: Int) {
         self.instanceID = instanceID
         self.processor = processor
         self.correlated = correlated
+        canSleep = processor.sleepsWhenSilent
         dryDelayL = SampleDelay(delaySamples: processor.latencySamples)
         dryDelayR = SampleDelay(delaySamples: processor.latencySamples)
         dryL = SampleBuffer(capacity: maximumFrames)
@@ -64,6 +75,7 @@ final class SlotNode {
     func configureSmoothing(sampleRate: Double) {
         dryWet.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
         inCircuit.configure(smoothingSeconds: 0.03, sampleRate: sampleRate)
+        sleepAfter = Int(sampleRate * (2 + max(0, processor.silentTailSeconds)))
     }
 
     func setBypassed(_ bypassed: Bool) {
@@ -84,8 +96,18 @@ final class SlotNode {
                 dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
                 dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
             }
-            processor.process(block)
             telemetry.effectiveWet = 1
+            guard canSleep else { processor.process(block); return }
+            let floor = SlotNode.silenceFloor
+            let quietIn = VectorOps.isSilent(block.left, block.right, count: n, floor: floor)
+            // Asleep: silence in, silence out; the module is skipped until sound arrives.
+            if quietIn && quietFrames >= sleepAfter { return }
+            processor.process(block)
+            if quietIn && VectorOps.isSilent(block.left, block.right, count: n, floor: floor) {
+                quietFrames = min(quietFrames + n, Int.max / 2)
+            } else {
+                quietFrames = 0
+            }
             return
         }
         // Keep the dry copy, time-aligned.

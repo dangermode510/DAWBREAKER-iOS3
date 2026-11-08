@@ -45,6 +45,22 @@ protocol AudioProcessor: AnyObject {
     /// output level...). Written into the telemetry slot the engine hands over; the
     /// processor must not keep the pointer.
     func publishTelemetry(into slot: inout ModuleTelemetry)
+
+    /// True (the default) when the rack may skip this module while it is asleep: its input and
+    /// output have both been silent (below −120 dB) for two seconds. Silence in then means
+    /// silence out, so skipping costs nothing; any input wakes it on that block. Hosted AUv3
+    /// plug-ins say false (they may make sound by themselves, from the transport or a timer).
+    var sleepsWhenSilent: Bool { get }
+
+    /// The longest silence it can put out while it still holds sound (a delay's longest
+    /// time). The slot waits this long on top of the two seconds before it sleeps, so a late
+    /// echo is never cut. 0 for anything without a long delay.
+    var silentTailSeconds: Double { get }
+}
+
+extension AudioProcessor {
+    var sleepsWhenSilent: Bool { true }
+    var silentTailSeconds: Double { 0 }
 }
 
 /// A rack effect that listens to another channel (its sidechain key). The engine hands it the

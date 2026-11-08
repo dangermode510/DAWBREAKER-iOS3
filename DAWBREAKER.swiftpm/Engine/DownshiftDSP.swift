@@ -448,6 +448,9 @@ final class DownshiftProcessor: AudioProcessor {
     let typeID = DownshiftProcessor.stockTypeID
     let latencySamples = 0
     let mailbox = DownshiftMailbox()
+    /// Never sleeps: it plays back held history at half speed, so it can be silent for a long
+    /// stretch and then sound again with no new input.
+    var sleepsWhenSilent: Bool { false }
 
     /// One playback of a loop: where it started in the history, how far it has read.
     private struct Voice {

@@ -172,10 +172,12 @@ enum Grand {
 }
 
 struct GrandVoice: KitVoice {
-    var a = [KitResonator](repeating: KitResonator(), count: Grand.partials)
-    var b = [KitResonator](repeating: KitResonator(), count: Grand.partials)
-    var hz = [Float](repeating: 0, count: Grand.partials)
-    var count = 0
+    // 16 partials, two strings each: prompt sound (p) and detuned aftersound (q), four
+    // partials per bank. Banks that have died away are skipped.
+    var p0 = KitResonatorBank4(), p1 = KitResonatorBank4(), p2 = KitResonatorBank4(), p3 = KitResonatorBank4()
+    var q0 = KitResonatorBank4(), q1 = KitResonatorBank4(), q2 = KitResonatorBank4(), q3 = KitResonatorBank4()
+    var hz = (SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero, SIMD4<Float>.zero)
+    var live = (false, false, false, false)
     var t: Float = 0
     var noise = KitNoise()
     var thump = KitSVF()
@@ -185,8 +187,6 @@ struct GrandVoice: KitVoice {
     var damped = false
     var level: Float = 0
     var pan: (Float, Float) = (0.7, 0.7)
-    var kick: Float = 0          // hammer impulse pending (applied on the first sample)
-    var amps = [Float](repeating: 0, count: Grand.partials)
     var lidLP = KitSVF()
 
     init() {}
@@ -203,21 +203,32 @@ struct GrandVoice: KitVoice {
         let t0 = 16 * expf(-(Float(n) - 21) / 30) * v.f(Grand.sustain) / 100
         let hardness = 1.9 - velocity * 0.9 - v.f(Grand.tone) / 100 * 0.6 - v.f(Grand.hammer) / 100 * 0.4
         let detune = powf(2, v.f(Grand.unison) / 1200)
-        count = 0
-        for k in 0..<Grand.partials {
-            let nn = Float(k + 1)
-            let f = nn * f0 * sqrtf(1 + bCoef * nn * nn)
-            guard f < sr * 0.45 else { break }
-            hz[k] = f
-            let strike = abs(sinf(Float.pi * nn / 7.3))
-            amps[k] = strike * powf(nn, -max(hardness, 0.4))
-            let tn = t0 / (1 + 0.45 * (nn - 1))
-            a[k].set(hz: f, decaySeconds: tn * 0.35, sampleRate: sr)          // prompt sound
-            b[k].set(hz: f * detune, decaySeconds: tn, sampleRate: sr)         // aftersound
-            if !on { a[k].reset(); b[k].reset() }
-            count = k + 1
+        if !on { p0.reset(); p1.reset(); p2.reset(); p3.reset(); q0.reset(); q1.reset(); q2.reset(); q3.reset() }
+        // Four partials per bank (no arrays: this runs on the audio thread).
+        func setup(_ g: Int, _ p: inout KitResonatorBank4, _ q: inout KitResonatorBank4) -> (SIMD4<Float>, Bool) {
+            var f4 = SIMD4<Float>.zero, kick = SIMD4<Float>.zero
+            var any = false
+            for lane in 0..<4 {
+                let k = g * 4 + lane
+                let nn = Float(k + 1)
+                let f = nn * f0 * sqrtf(1 + bCoef * nn * nn)
+                guard f < sr * 0.45 else { p.silence(lane); q.silence(lane); continue }
+                let strike = abs(sinf(Float.pi * nn / 7.3))
+                // An impulse into a resonator rings at 1 / sin(w): the input carries sin(w).
+                kick[lane] = strike * powf(nn, -max(hardness, 0.4)) * sinf(2 * Float.pi * f / sr) * vel
+                f4[lane] = f
+                let tn = t0 / (1 + 0.45 * (nn - 1))
+                p.set(lane, hz: f, decaySeconds: tn * 0.35, sampleRate: sr)
+                q.set(lane, hz: f * detune, decaySeconds: tn, sampleRate: sr)
+                any = true
+            }
+            // The hammer: one impulse into every partial (prompt 0.6, aftersound 0.4).
+            p.strike(kick * 0.6); q.strike(kick * 0.4)
+            return (f4, any)
         }
-        kick = vel
+        let s0 = setup(0, &p0, &q0), s1 = setup(1, &p1, &q1), s2 = setup(2, &p2, &q2), s3 = setup(3, &p3, &q3)
+        hz = (s0.0, s1.0, s2.0, s3.0)
+        live = (s0.1, s1.1, s2.1, s3.1)
         t = 0
         on = true
         damped = false
@@ -233,45 +244,57 @@ struct GrandVoice: KitVoice {
         // Dampers (none on the top keys).
         guard note < 89, !damped else { return }
         damped = true
-        let d = v.f(Grand.release)
-        for k in 0..<count {
-            a[k].set(hz: hz[k], decaySeconds: d * 0.7, sampleRate: c.sampleRate)
-            b[k].set(hz: hz[k], decaySeconds: d, sampleRate: c.sampleRate)
+        let d = v.f(Grand.release), sr = c.sampleRate
+        func damp(_ p: inout KitResonatorBank4, _ q: inout KitResonatorBank4, _ f: SIMD4<Float>) {
+            for k in 0..<4 where f[k] > 0 {
+                p.set(k, hz: f[k], decaySeconds: d * 0.7, sampleRate: sr)
+                q.set(k, hz: f[k], decaySeconds: d, sampleRate: sr)
+            }
         }
+        damp(&p0, &q0, hz.0); damp(&p1, &q1, hz.1); damp(&p2, &q2, hz.2); damp(&p3, &q3, hz.3)
     }
 
     mutating func kill() { on = false }
 
     mutating func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int,
                          _ c: KitSynthContext, _ v: KitValues) {
+        guard let acc = c.scratch4 else { return }
+        let n = to - from
+        // The strings, a block at a time.
+        var first = true
+        if live.0 { KitResonatorBank4.run(&p0, &q0, into: acc, n, add: false); first = false }
+        if live.1 { KitResonatorBank4.run(&p1, &q1, into: acc, n, add: !first); first = false }
+        if live.2 { KitResonatorBank4.run(&p2, &q2, into: acc, n, add: !first); first = false }
+        if live.3 { KitResonatorBank4.run(&p3, &q3, into: acc, n, add: !first); first = false }
+        if first { on = false; return }
         let sr = c.sampleRate
         let mech = v.f(Grand.noise) / 100
+        let gl = pan.0 * 1.41 * 0.32, gr = pan.1 * 1.41 * 0.32
+        let dt = 1 / sr
         var peak: Float = 0
-        for i in from..<to {
-            var y: Float = 0
-            if kick > 0 {
-                // The hammer: one impulse, scaled per partial (an impulse into a resonator rings
-                // at 1 / sin(w), so the input carries sin(w) to land on the partial's amplitude).
-                for k in 0..<count {
-                    let w = 2 * Float.pi * hz[k] / sr
-                    let x = amps[k] * kick * sinf(w)
-                    y += a[k].process(x * 0.6) + b[k].process(x * 0.4)
-                }
-                kick = 0
-            } else {
-                for k in 0..<count { y += a[k].process(0) + b[k].process(0) }
+        // The hammer's thump: the first 20 ms only.
+        let thumpFrames = mech > 0 && t < 0.02 ? min(n, Int((0.02 - t) * sr) + 1) : 0
+        for i in 0..<n {
+            var y = acc[i][0] + acc[i][1] + acc[i][2] + acc[i][3]
+            if i < thumpFrames {
+                let tt = t + Float(i) * dt
+                y += thump.process(noise.white(), .bandpass) * mech * vel * 0.4 * max(0, 1 - tt / 0.02)
             }
-            if mech > 0 && t < 0.02 {
-                y += thump.process(noise.white(), .bandpass) * mech * vel * 0.4 * (1 - t / 0.02)
-            }
-            y = lidLP.process(y, .lowpass) * 0.32
-            peak = max(peak, abs(y))
-            l[i] += y * pan.0 * 1.41
-            r[i] += y * pan.1 * 1.41
-            t += 1 / sr
+            let o = lidLP.process(y, .lowpass)
+            peak = max(peak, abs(o))
+            l[from + i] += o * gl
+            r[from + i] += o * gr
         }
-        level = max(peak, level * 0.999)
+        t += Float(n) * dt
+        level = max(peak * 0.32, level * 0.999)
         if t > 0.05 && level < 1e-5 { on = false }
+        // Banks that have died away stop being worked out.
+        if t > 0.05 {
+            if live.0 && !p0.ringing && !q0.ringing { live.0 = false }
+            if live.1 && !p1.ringing && !q1.ringing { live.1 = false }
+            if live.2 && !p2.ringing && !q2.ringing { live.2 = false }
+            if live.3 && !p3.ringing && !q3.ringing { live.3 = false }
+        }
     }
 }
 
@@ -333,14 +356,13 @@ enum Chamber {
 }
 
 struct ChamberVoice: KitVoice {
-    var saw = [KitOsc](repeating: KitOsc(), count: Chamber.maxPlayers)
-    var detune = [Float](repeating: 0, count: Chamber.maxPlayers)
-    var drift = [Float](repeating: 0, count: Chamber.maxPlayers)
-    var vibPhase = [Float](repeating: 0, count: Chamber.maxPlayers)
-    var vibRate = [Float](repeating: 1, count: Chamber.maxPlayers)
-    var panP = [Float](repeating: 0, count: Chamber.maxPlayers)
+    // Up to eight players, one SIMD lane each.
+    var saws = KitSawBank8(), subs = KitSawBank8()
+    var detune = SIMD8<Float>(repeating: 0), drift = SIMD8<Float>(repeating: 0)
+    var vibPhase = SIMD8<Float>(repeating: 0), vibRate = SIMD8<Float>(repeating: 1)
+    var gainL = SIMD8<Float>(repeating: 0), gainR = SIMD8<Float>(repeating: 0)
     var env = KitADSR()
-    var f1 = KitSVF(), f2 = KitSVF(), f3 = KitSVF(), top = KitSVF(), topR = KitSVF(), bowBP = KitSVF()
+    var top = KitSVF(), topR = KitSVF(), bowBP = KitSVF()
     var pluck = KitDelay(capacity: 4096)
     var pluckPrev: Float = 0
     var pluckLeft = 0
@@ -352,6 +374,8 @@ struct ChamberVoice: KitVoice {
     var note = 60
     var trem: Float = 0
     var on = false
+    /// Pitch, vibrato and drift move every `sub` samples.
+    static let sub = 16
 
     init() {}
     var active: Bool { artic == 2 ? on : env.active }
@@ -373,19 +397,21 @@ struct ChamberVoice: KitVoice {
         }
         env.start()
         let spread = v.f(Chamber.spread), width = v.f(Chamber.width) / 100
-        let count = max(1, v.int(Chamber.players))
+        let count = max(1, min(Chamber.maxPlayers, v.int(Chamber.players)))
+        let norm = 1 / sqrtf(Float(count))
         for p in 0..<Chamber.maxPlayers {
             detune[p] = (noise.unit() * 2 - 1) * spread / 100
             drift[p] = 0
             vibPhase[p] = noise.unit()
             vibRate[p] = v.f(Chamber.vibRate) * (0.9 + noise.unit() * 0.2)
-            panP[p] = count == 1 ? 0 : ((Float(p) / Float(max(count - 1, 1))) * 2 - 1) * width
-            saw[p].reset(phase: noise.unit())
+            let pan = count == 1 ? 0 : ((Float(p) / Float(max(count - 1, 1))) * 2 - 1) * width
+            let (pl, pr) = KitMath.pan(pan)
+            gainL[p] = p < count ? pl * norm : 0
+            gainR[p] = p < count ? pr * norm : 0
+            saws.phase[p] = noise.unit() * 0.99
+            subs.phase[p] = noise.unit() * 0.99
         }
         let fm = Chamber.formants(v.int(Chamber.section))
-        f1.set(cutoff: fm.0, resonance: 0.5, sampleRate: sr)
-        f2.set(cutoff: fm.1, resonance: 0.45, sampleRate: sr)
-        f3.set(cutoff: fm.2, resonance: 0.3, sampleRate: sr)
         top.set(cutoff: fm.3, resonance: 0, sampleRate: sr)
         topR.set(cutoff: fm.3, resonance: 0, sampleRate: sr)
         bowBP.set(cutoff: min(KitMath.midiHz(Float(n)) * 3, sr * 0.4), resonance: 0.5, sampleRate: sr)
@@ -403,70 +429,85 @@ struct ChamberVoice: KitVoice {
     mutating func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int,
                          _ c: KitSynthContext, _ v: KitValues) {
         let sr = c.sampleRate
-        let count = max(1, min(Chamber.maxPlayers, v.int(Chamber.players)))
+        let dt = 1 / sr
         let vibDepth = v.f(Chamber.vibrato) / 100 * 0.35
         let dyn = v.int(Chamber.dynSource) == 1 ? max(c.mod, 0.05) : vel
         let bodyAmt = v.f(Chamber.body) / 100
-        let bowAmt = v.f(Chamber.bow) / 100
-        let full = v.int(Chamber.section) == 4
+        let bowAmt = v.f(Chamber.bow) / 100 * 0.5
+        // FULL: the odd players double an octave down on low notes.
+        let low = v.int(Chamber.section) == 4 && note < 60
+        let subMask = SIMD8<Float>(0, 1, 0, 1, 0, 1, 0, 1)
+        let mainW = low ? 1 - subMask * 0.5 : SIMD8<Float>(repeating: 1)
+        let subW = low ? subMask * 0.5 : SIMD8<Float>(repeating: 0)
         // Brightness follows the dynamics: soft = dark, loud = open.
         let brightness = 0.25 + dyn * 0.75
         let topHz = Chamber.formants(v.int(Chamber.section)).3 * brightness
         top.set(cutoff: topHz, resonance: 0, sampleRate: sr)
         topR.set(cutoff: topHz, resonance: 0, sampleRate: sr)
-        let norm = 1 / sqrtf(Float(count))
-        for i in from..<to {
-            let n = glide.next() + c.bend
-            var outL: Float = 0, outR: Float = 0
-            var mono: Float = 0
+        let level = (0.3 + 0.7 * dyn) * c.expression
+        var i = from
+        while i < to {
+            let n = min(ChamberVoice.sub, to - i)
+            var pitch: Float = 0
+            for _ in 0..<n { pitch = glide.next() }
+            pitch += c.bend
             if artic == 2 {
                 // Pizzicato: a plucked string into the body.
-                let period = sr / KitMath.midiHz(n)
-                var e: Float = 0
-                if pluckLeft > 0 { e = noise.white() * vel; pluckLeft -= 1 }
-                let y = pluck.read(max(2, period - 0.5))
-                let g = powf(10, -3 * period / (0.9 * sr * min(2, 300 / max(KitMath.midiHz(n), 40))))
-                pluck.push(g * 0.5 * (y + pluckPrev) + e)
-                pluckPrev = y
-                mono = y * 0.5
-                outL = mono; outR = mono
-                if t > 0.05 && abs(y) < 1e-5 && pluckLeft == 0 { on = false }
+                let hz = KitMath.midiHz(pitch)
+                let period = sr / hz
+                let g = powf(10, -3 * period / (0.9 * sr * min(2, 300 / max(hz, 40)))) * 0.5
+                let d = max(2, period - 0.5)
+                for k in 0..<n {
+                    var e: Float = 0
+                    if pluckLeft > 0 { e = noise.fast() * vel; pluckLeft -= 1 }
+                    let y = pluck.read(d)
+                    pluck.push(g * (y + pluckPrev) + e)
+                    pluckPrev = y
+                    body(y * 0.5, y * 0.5, bodyAmt, l, r, i + k)
+                }
+                if t > 0.05 && abs(pluckPrev) < 1e-5 && pluckLeft == 0 { on = false }
             } else {
-                let e = env.next()
-                // Vibrato fades in after a quarter of a second.
+                // Each player's pitch: drift, vibrato (fades in after a quarter second), spread.
                 let vibIn = min(1, max(0, (t - 0.25) / 0.4))
-                for p in 0..<count {
-                    drift[p] += (noise.white() * 0.02 - drift[p]) * 0.0005
-                    vibPhase[p] += vibRate[p] / sr
-                    if vibPhase[p] >= 1 { vibPhase[p] -= 1 }
+                for p in 0..<8 { drift[p] += (noise.fast() * 0.02 - drift[p]) * 0.0005 * Float(n) }
+                vibPhase += vibRate * (Float(n) * dt)
+                vibPhase.replace(with: vibPhase - 1, where: vibPhase .>= 1)
+                var inc = SIMD8<Float>(repeating: 0), subInc = SIMD8<Float>(repeating: 0)
+                for p in 0..<8 {
                     let vib = KitMath.fastSin(vibPhase[p]) * vibDepth * vibIn
-                    var s = saw[p].next(.saw, inc: KitMath.midiHz(n + detune[p] + drift[p] + vib) / sr)
-                    if full && p % 2 == 1 && note < 60 { s = s * 0.5 + saw[p].next(.saw, inc: KitMath.midiHz(n - 12 + detune[p]) / sr) * 0.5 }
-                    let (pl, pr) = KitMath.pan(panP[p])
-                    outL += s * pl
-                    outR += s * pr
+                    inc[p] = min(0.49, KitMath.midiHz(pitch + detune[p] + drift[p] + vib) * dt)
+                    subInc[p] = inc[p] * 0.5
                 }
-                outL *= norm; outR *= norm
-                var amp = e * (0.3 + 0.7 * dyn) * c.expression
-                if artic == 3 {
-                    trem += 13 / sr
-                    if trem >= 1 { trem -= 1 }
-                    amp *= 0.55 + 0.45 * KitMath.fastSin(trem)
+                let gl = gainL * mainW, gr = gainR * mainW, sl = gainL * subW, srr = gainR * subW
+                let inv = 1 / inc, subInv = 1 / subInc
+                for k in 0..<n {
+                    let s = saws.next(inc, inv)
+                    var outL = (s * gl).sum(), outR = (s * gr).sum()
+                    if low {
+                        let u = subs.next(subInc, subInv)
+                        outL += (u * sl).sum(); outR += (u * srr).sum()
+                    }
+                    var amp = env.next() * level
+                    if artic == 3 {
+                        trem += 13 * dt
+                        if trem >= 1 { trem -= 1 }
+                        amp *= 0.55 + 0.45 * KitMath.fastSin(trem)
+                    }
+                    if artic == 4 && t < 0.08 { amp *= 1 + (1 - (t + Float(k) * dt) / 0.08) * 0.8 }
+                    let bowN = bowBP.process(noise.fast(), .bandpass) * bowAmt
+                    body((outL + bowN) * amp, (outR + bowN) * amp, bodyAmt, l, r, i + k)
                 }
-                if artic == 4 && t < 0.08 { amp *= 1 + (1 - t / 0.08) * 0.8 }
-                let bowN = bowBP.process(noise.white(), .bandpass) * bowAmt * 0.5
-                outL = (outL + bowN) * amp
-                outR = (outR + bowN) * amp
             }
-            // Body: the three resonances over the dry string, then the dynamics' top cut.
-            let mid = (outL + outR) * 0.5
-            let res = (f1.process(mid, .bandpass) * 1.2 + f2.process(mid, .bandpass) + f3.process(mid, .bandpass) * 0.8) * bodyAmt
-            outL = top.process(outL + res, .lowpass) * 0.4
-            outR = topR.process(outR + res, .lowpass) * 0.4
-            l[i] += outL
-            r[i] += outR
-            t += 1 / sr
+            t += Float(n) * dt
+            i += n
         }
+    }
+
+    /// The dynamics' top cut (the body's resonances are shared: `ChamberSynth.post`).
+    @inline(__always) private mutating func body(_ inL: Float, _ inR: Float, _ bodyAmt: Float,
+                                                 _ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, _ i: Int) {
+        l[i] += top.process(inL, .lowpass) * 0.4
+        r[i] += topR.process(inR, .lowpass) * 0.4
     }
 }
 
@@ -486,7 +527,27 @@ final class ChamberSynth: KitPolySynth<ChamberVoice> {
         let a = v.int(Chamber.artic)
         if a != faceArtic { if faceArtic >= 0 { context.articulation = -1 }; faceArtic = a }
     }
+    // The body: three resonances of the section over every voice's string (one set, shared).
+    private var f1 = KitSVF(), f2 = KitSVF(), f3 = KitSVF(), bodyTop = KitSVF()
+    private var bodyKey = -1
     override func post(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues) {
+        let section = v.int(Chamber.section)
+        if section != bodyKey {
+            bodyKey = section
+            let fm = Chamber.formants(section), sr = Float(rate)
+            f1.set(cutoff: fm.0, resonance: 0.5, sampleRate: sr)
+            f2.set(cutoff: fm.1, resonance: 0.45, sampleRate: sr)
+            f3.set(cutoff: fm.2, resonance: 0.3, sampleRate: sr)
+            bodyTop.set(cutoff: fm.3, resonance: 0, sampleRate: sr)
+        }
+        let bodyAmt = v.f(Chamber.body) / 100 * 0.4
+        if bodyAmt > 0 {
+            for i in from..<to {
+                let mid = (l[i] + r[i]) * 0.5
+                let res = bodyTop.process(f1.process(mid, .bandpass) * 1.2 + f2.process(mid, .bandpass) + f3.process(mid, .bandpass) * 0.8, .lowpass) * bodyAmt
+                l[i] += res; r[i] += res
+            }
+        }
         roomFX.process(l, r, from: from, to: to, amount: v.f(Chamber.room) / 100 * 0.6, size: 0.75)
     }
     override func meter(_ out: UnsafeMutablePointer<Float>) {
@@ -540,9 +601,12 @@ enum Hornline {
 }
 
 struct HornVoice: KitVoice {
-    var osc = [KitOsc](repeating: KitOsc(), count: Hornline.maxPlayers)
-    var detune = [Float](repeating: 0, count: Hornline.maxPlayers)
-    var panP = [Float](repeating: 0, count: Hornline.maxPlayers)
+    // Players as SIMD lanes: two band-limited saw banks (a pulse is the difference of two saws
+    // half a width apart). Pitch, vibrato, bends and the tone filter update every `sub` samples.
+    static let sub = 16
+    var sawA = KitSawBank8(), sawB = KitSawBank8()
+    var detune = SIMD8<Float>(repeating: 0)
+    var panP = SIMD8<Float>(repeating: 0)
     var env = KitADSR()
     var lp = KitSVF(), formant = KitSVF(), muteBP = KitSVF(), breathBP = KitSVF()
     var noise = KitNoise()
@@ -575,7 +639,9 @@ struct HornVoice: KitVoice {
         for p in 0..<Hornline.maxPlayers {
             detune[p] = p == 0 && count == 1 ? 0 : (noise.unit() * 2 - 1) * v.f(Hornline.spread) / 100
             panP[p] = count == 1 ? 0 : ((Float(p) / Float(max(count - 1, 1))) * 2 - 1) * 0.6
-            osc[p].reset(phase: noise.unit())
+            let ph = noise.unit()
+            sawA.phase[p] = ph
+            sawB.phase[p] = ph + 0.62 < 1 ? ph + 0.62 : ph - 0.38
         }
         let voice = Hornline.voice(v.int(Hornline.instrument))
         formant.set(cutoff: voice.formant, resonance: 0.55, sampleRate: c.sampleRate)
@@ -603,14 +669,17 @@ struct HornVoice: KitVoice {
         let vibDepth = v.f(Hornline.vibrato) / 100 * 0.3
         let mute = v.on(Hornline.mute)
         let norm = 1 / sqrtf(Float(count))
-        for i in from..<to {
-            let e = env.next()
-            var shape: Float = 1
-            if artic == 5 {
-                // Sforzando: a hard front, a dip, then the swell back.
-                shape = t < 0.08 ? 1.3 : (t < 0.5 ? 0.35 + (t - 0.08) / 0.42 * 0.2 : min(1, 0.55 + (t - 0.5) * 0.6))
-            }
-            let breathLevel = e * shape * (0.25 + 0.75 * dyn) * c.expression
+        // Per-player output gains (pan and the player count baked in; unused lanes silent).
+        var gL = SIMD8<Float>(repeating: 0), gR = SIMD8<Float>(repeating: 0)
+        for p in 0..<count {
+            let (pl, pr) = KitMath.pan(panP[p])
+            gL[p] = pl * norm; gR[p] = pr * norm
+        }
+        let reed = voice.reed
+        let dt = 1 / sr
+        var i = from
+        while i < to {
+            let n = min(HornVoice.sub, to - i)
             // Pitch: the attack scoop from below, falls / doits after the release (or after a beat).
             var bendNote = -scoop * 1.5 * expf(-t / 0.04)
             let fallStart = tRel >= 0 ? tRel : 0.35
@@ -618,37 +687,57 @@ struct HornVoice: KitVoice {
                 let k = min(1, (t - fallStart) / 0.45)
                 bendNote += (artic == 2 ? -9 : 7) * k * k
             }
-            vibPh += 5.2 / sr
+            vibPh += 5.2 * dt * Float(n)
             if vibPh >= 1 { vibPh -= 1 }
             let vibIn = min(1, max(0, (t - 0.3) / 0.5))
-            let n = glide.next() + c.bend + bendNote + KitMath.fastSin(vibPh) * vibDepth * vibIn
-            var outL: Float = 0, outR: Float = 0
-            for p in 0..<count {
-                let inc = KitMath.midiHz(n + detune[p]) / sr
-                let s = voice.reed ? osc[p].next(.pulse, inc: inc, width: 0.38) * 0.8 + osc[p].phase * 0.2 : osc[p].next(.saw, inc: inc)
-                let (pl, pr) = KitMath.pan(panP[p])
-                outL += s * pl; outR += s * pr
-            }
-            outL *= norm; outR *= norm
+            var gl: Float = 0
+            for _ in 0..<n { gl = glide.next() }
+            let note = gl + c.bend + bendNote + KitMath.fastSin(vibPh) * vibDepth * vibIn
+            var inc = SIMD8<Float>(repeating: 0)
+            for p in 0..<count { inc[p] = min(0.49, KitMath.midiHz(note + detune[p]) * dt) }
+            for p in count..<8 { inc[p] = 0.001 }
+            let inv = 1 / inc
             // Brightness follows the breath: more harmonics open the harder it is blown.
-            let f0 = KitMath.midiHz(n)
-            let open = 1 + (voice.harmonics - 1) * powf(breathLevel, 1.3) * (0.4 + bright * 0.8)
-            if i & 7 == 0 || i == from { lp.set(cutoff: min(f0 * open, sr * 0.45), resonance: 0.15, sampleRate: sr) }
-            var mid = (outL + outR) * 0.5
-            if growl > 0 {
-                growlPh += 31 / sr
-                if growlPh >= 1 { growlPh -= 1 }
-                mid *= 1 + growl * 0.6 * KitMath.fastSin(growlPh) * (0.5 + noise.unit() * 0.5)
+            let f0 = KitMath.midiHz(note)
+            let level0 = env.value * (0.25 + 0.75 * dyn) * c.expression
+            let open = 1 + (voice.harmonics - 1) * powf(max(level0, 0), 1.3) * (0.4 + bright * 0.8)
+            lp.set(cutoff: min(f0 * open, sr * 0.45), resonance: 0.15, sampleRate: sr)
+            for k in 0..<n {
+                let e = env.next()
+                var shape: Float = 1
+                if artic == 5 {
+                    // Sforzando: a hard front, a dip, then the swell back.
+                    let tt = t + Float(k) * dt
+                    shape = tt < 0.08 ? 1.3 : (tt < 0.5 ? 0.35 + (tt - 0.08) / 0.42 * 0.2 : min(1, 0.55 + (tt - 0.5) * 0.6))
+                }
+                let breathLevel = e * shape * (0.25 + 0.75 * dyn) * c.expression
+                let a = sawA.next(inc, inv)
+                let s: SIMD8<Float>
+                if reed {
+                    let b = sawB.next(inc, inv)
+                    s = (b - a - 0.24) * 0.8 + (a + 1) * 0.1
+                } else {
+                    s = a
+                }
+                let outL = (s * gL).sum(), outR = (s * gR).sum()
+                var mid = (outL + outR) * 0.5
+                if growl > 0 {
+                    growlPh += 31 * dt
+                    if growlPh >= 1 { growlPh -= 1 }
+                    mid *= 1 + growl * 0.6 * KitMath.fastSin(growlPh) * (0.75 + noise.fast() * 0.25)
+                }
+                var y = lp.processFast(mid, .lowpass)
+                y = y * 0.7 + formant.processFast(y, .bandpass) * 0.6
+                if breath > 0 { y += breathBP.processFast(noise.fast(), .bandpass) * breath * 0.15 * breathLevel }
+                if mute { y = muteBP.processFast(y, .bandpass) * 1.6 }
+                y *= breathLevel * 0.45
+                let side = (outL - outR) * 0.5 * breathLevel * 0.2
+                l[i + k] += y + side
+                r[i + k] += y - side
             }
-            var y = lp.process(mid, .lowpass)
-            y = y * 0.7 + formant.process(y, .bandpass) * 0.6
-            y += breathBP.process(noise.white(), .bandpass) * breath * 0.15 * breathLevel
-            if mute { y = muteBP.process(y, .bandpass) * 1.6 }
-            y *= breathLevel * 0.45
-            let side = (outL - outR) * 0.5 * breathLevel * 0.2
-            l[i] += y + side
-            r[i] += y - side
-            t += 1 / sr
+            lp.settle(); formant.settle(); breathBP.settle(); muteBP.settle()
+            t += Float(n) * dt
+            i += n
         }
     }
 }

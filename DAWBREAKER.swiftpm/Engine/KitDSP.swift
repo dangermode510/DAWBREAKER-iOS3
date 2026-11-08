@@ -302,6 +302,8 @@ struct KitSVF {
     private var g: Float = 0.1, k: Float = 1.4, a1: Float = 0, a2: Float = 0, a3: Float = 0
 
     mutating func reset() { ic1 = 0; ic2 = 0 }
+    /// Clears a blown-up state (after a block of `processFast`).
+    @inline(__always) mutating func settle() { if !(ic1 + ic2).isFinite { ic1 = 0; ic2 = 0 } }
 
     /// `resonance` 0…1 (self-oscillation near 1).
     @inline(__always) mutating func set(cutoff: Float, resonance: Float, sampleRate: Float) {
@@ -314,12 +316,17 @@ struct KitSVF {
     }
 
     @inline(__always) mutating func process(_ x: Float, _ mode: Mode) -> Float {
+        let y = processFast(x, mode)
+        if !(ic1 + ic2).isFinite { ic1 = 0; ic2 = 0 }
+        return y
+    }
+    /// `process` without the per-sample blow-up check: call `settle()` once per block after.
+    @inline(__always) mutating func processFast(_ x: Float, _ mode: Mode) -> Float {
         let v3 = x - ic2
         let v1 = a1 * ic1 + a2 * v3
         let v2 = ic2 + a2 * ic1 + a3 * v3
         ic1 = 2 * v1 - ic1
         ic2 = 2 * v2 - ic2
-        if !ic1.isFinite || !ic2.isFinite { ic1 = 0; ic2 = 0 }
         switch mode {
         case .lowpass: return v2
         case .bandpass: return v1
@@ -459,6 +466,28 @@ struct KitOsc {
     @inline(__always) mutating func sync() { phase = 0 }
 }
 
+/// Eight band-limited saws side by side (PolyBLEP, one SIMD lane each): ensembles.
+struct KitSawBank8 {
+    var phase = SIMD8<Float>(repeating: 0)
+
+    /// One sample of every lane at `inc` cycles per sample (0 < inc < 0.5; `inv` = 1 / inc).
+    @inline(__always) mutating func next(_ inc: SIMD8<Float>, _ inv: SIMD8<Float>) -> SIMD8<Float> {
+        let p = phase
+        let one = SIMD8<Float>(repeating: 1)
+        // PolyBLEP at the wrap: just after (p < inc) and just before (p > 1 − inc).
+        let x1 = p * inv
+        let x2 = (p - one) * inv
+        let b1 = x1 * (2 - x1) - one              // x1 + x1 − x1² − 1
+        let b2 = x2 * (x2 + 2) + one              // x2² + 2 x2 + 1
+        let zero = SIMD8<Float>(repeating: 0)
+        let blep = zero.replacing(with: b1, where: p .< inc).replacing(with: b2, where: p .> one - inc)
+        var q = p + inc
+        q.replace(with: q - one, where: q .>= one)
+        phase = q
+        return p * 2 - one - blep
+    }
+}
+
 /// Sine with phase modulation (FM operators).
 struct KitOperator {
     private(set) var phase: Float = 0
@@ -476,9 +505,14 @@ struct KitOperator {
 final class KitWavetable {
     static let size = 2048
     static let levels = 11
-    /// [frame][level][sample]
-    let frames: [[[Float]]]
+    /// Every table in one block: (frame × levels + level) × (size + 1) + sample (one guard
+    /// sample at the end of each table), so the audio thread reads plain memory.
+    let data: UnsafeMutablePointer<Float>
+    let frameCount: Int
     let names: [String]
+    static let stride = size + 1
+
+    deinit { data.deallocate() }
 
     init(spectra: [(name: String, amps: [Float], phases: [Float]?)]) {
         // Each level by one inverse FFT: harmonic h at bin h (sine phase), cut at the level's limit.
@@ -509,7 +543,14 @@ final class KitWavetable {
             }
             all.append(lv)
         }
-        frames = all
+        frameCount = all.count
+        data = .allocate(capacity: max(1, all.count) * KitWavetable.levels * KitWavetable.stride)
+        for (f, lv) in all.enumerated() {
+            for (level, t) in lv.enumerated() {
+                let base = (f * KitWavetable.levels + level) * KitWavetable.stride
+                for i in 0..<KitWavetable.stride { data[base + i] = t[i] }
+            }
+        }
         names = spectra.map(\.name)
     }
 
@@ -524,14 +565,16 @@ final class KitWavetable {
 
     /// Reads frame position `pos` (0…frames−1, fractional: morphs) at `phase`.
     @inline(__always) func read(pos: Float, phase: Float, level: Int) -> Float {
-        let fc = frames.count
+        let fc = frameCount
         let p = max(0, min(pos, Float(fc - 1)))
         let f0 = Int(p), f1 = min(f0 + 1, fc - 1)
         let mix = p - Float(f0)
         let x = phase * Float(KitWavetable.size)
-        let i = Int(x) & (KitWavetable.size - 1)
-        let fr = x - floorf(x)
-        let a = frames[f0][level], b = frames[f1][level]
+        let xi = Int(x)
+        let i = xi & (KitWavetable.size - 1)
+        let fr = x - Float(xi)
+        let a = data + (f0 * KitWavetable.levels + level) * KitWavetable.stride
+        let b = data + (f1 * KitWavetable.levels + level) * KitWavetable.stride
         let va = a[i] + (a[i + 1] - a[i]) * fr
         if mix <= 0 { return va }
         let vb = b[i] + (b[i + 1] - b[i]) * fr
@@ -574,14 +617,17 @@ final class KitWavetable {
 // MARK: Delay line with cubic read (fixed capacity)
 
 final class KitDelay {
-    private var buf: [Float]
+    private let buf: UnsafeMutablePointer<Float>
     private var w = 0
     let capacity: Int
 
     init(capacity: Int) {
         self.capacity = max(4, capacity)
-        buf = [Float](repeating: 0, count: self.capacity)
+        buf = .allocate(capacity: self.capacity)
+        buf.initialize(repeating: 0, count: self.capacity)
     }
+
+    deinit { buf.deallocate() }
 
     func reset() { for i in 0..<capacity { buf[i] = 0 }; w = 0 }
 
@@ -640,6 +686,57 @@ struct KitResonator {
     }
 }
 
+/// Four two-pole resonators side by side (one SIMD lane each): the modal banks of the
+/// modelled instruments. `run` rings a pair of banks over a block into a four-lane sum (two
+/// independent chains keep the processor busy; no per-resonator array access).
+struct KitResonatorBank4 {
+    var b1 = SIMD4<Float>(repeating: 0), b2 = SIMD4<Float>(repeating: 0)
+    var y1 = SIMD4<Float>(repeating: 0), y2 = SIMD4<Float>(repeating: 0)
+
+    /// Lane `k`: rings at `hz`, falls 60 dB in `decaySeconds` (0 Hz or past 0.45 sr = silent lane).
+    mutating func set(_ k: Int, hz: Float, decaySeconds: Float, sampleRate: Float) {
+        guard hz > 0, hz < sampleRate * 0.45 else { silence(k); return }
+        let w = 2 * Float.pi * hz / sampleRate
+        let r = expf(-1 / max(decaySeconds * sampleRate, 1) * 6.9)
+        b1[k] = 2 * r * cosf(w)
+        b2[k] = -r * r
+    }
+    mutating func silence(_ k: Int) { b1[k] = 0; b2[k] = 0; y1[k] = 0; y2[k] = 0 }
+    mutating func reset() { y1 = .zero; y2 = .zero }
+    /// An impulse in (the next sample rings with it).
+    mutating func strike(_ x: SIMD4<Float>) { y1 += x }
+    /// Still ringing above −120 dB.
+    var ringing: Bool { ((y1 * y1 + y2 * y2).max()) > 1e-12 }
+
+    /// One sample with input `x` (every lane).
+    @inline(__always) mutating func processIn(_ x: SIMD4<Float>) -> SIMD4<Float> {
+        let y = b1 * y1 + b2 * y2 + x
+        y2 = y1; y1 = y
+        return y
+    }
+
+    /// Rings `a` and `b` for `n` frames: `acc[i] = (add ? acc[i] : 0) + a + b`.
+    @inline(__always) static func run(_ a: inout KitResonatorBank4, _ b: inout KitResonatorBank4,
+                                       into acc: UnsafeMutablePointer<SIMD4<Float>>, _ n: Int, add: Bool) {
+        var ay1 = a.y1, ay2 = a.y2, by1 = b.y1, by2 = b.y2
+        let ab1 = a.b1, ab2 = a.b2, bb1 = b.b1, bb2 = b.b2
+        if add {
+            for i in 0..<n {
+                let ya = ab1 * ay1 + ab2 * ay2, yb = bb1 * by1 + bb2 * by2
+                ay2 = ay1; ay1 = ya; by2 = by1; by1 = yb
+                acc[i] += ya + yb
+            }
+        } else {
+            for i in 0..<n {
+                let ya = ab1 * ay1 + ab2 * ay2, yb = bb1 * by1 + bb2 * by2
+                ay2 = ay1; ay1 = ya; by2 = by1; by1 = yb
+                acc[i] = ya + yb
+            }
+        }
+        a.y1 = ay1; a.y2 = ay2; b.y1 = by1; b.y2 = by2
+    }
+}
+
 // MARK: Noise
 
 struct KitNoise {
@@ -654,6 +751,58 @@ struct KitNoise {
         return (pink.0 + pink.1 + pink.2 + w * 0.1848) * 0.25
     }
     @inline(__always) mutating func unit() -> Float { Float.random(in: 0...1, using: &rng) }
+    /// Cheap white noise −1…1 for per-sample use in voices (a 32-bit LCG).
+    private var lcg: UInt32 = 0x9E37_79B9
+    @inline(__always) mutating func fast() -> Float {
+        lcg = lcg &* 1_664_525 &+ 1_013_904_223
+        return Float(Int32(bitPattern: lcg)) * (1 / 2_147_483_648)
+    }
+}
+
+/// Four-lane helpers for block-rate voice code.
+enum KitSIMD {
+    /// `KitMath.fastSin` on four phases (0…1).
+    @inline(__always) static func sin4(_ p: SIMD4<Float>) -> SIMD4<Float> {
+        var x = p * 2
+        x.replace(with: x - 2, where: p .>= 0.5)
+        let y = 4 * x * (1 - abs4(x))
+        return y * (0.775 + 0.225 * abs4(y))
+    }
+    /// sin and cos of four angles in 0…π (half-angle Taylor series, error below 1e-5).
+    @inline(__always) static func sinCos4(_ w: SIMD4<Float>) -> (sin: SIMD4<Float>, cos: SIMD4<Float>) {
+        let one = SIMD4<Float>(repeating: 1)
+        let t: SIMD4<Float> = w * 0.5
+        let t2: SIMD4<Float> = t * t
+        var sp: SIMD4<Float> = one - t2 * (1 / 110)
+        sp = one - t2 * (1 / 72) * sp
+        sp = one - t2 * (1 / 42) * sp
+        sp = one - t2 * (1 / 20) * sp
+        sp = one - t2 * (1 / 6) * sp
+        let st: SIMD4<Float> = t * sp
+        var cp: SIMD4<Float> = one - t2 * (1 / 90)
+        cp = one - t2 * (1 / 56) * cp
+        cp = one - t2 * (1 / 30) * cp
+        cp = one - t2 * (1 / 12) * cp
+        let ct: SIMD4<Float> = one - t2 * 0.5 * cp
+        let sinW: SIMD4<Float> = 2 * st * ct
+        let cosW: SIMD4<Float> = ct * ct - st * st
+        return (sinW, cosW)
+    }
+    @inline(__always) static func abs4(_ x: SIMD4<Float>) -> SIMD4<Float> {
+        x.replacing(with: -x, where: x .< 0)
+    }
+}
+
+/// Fixed work memory for a voice (a voice struct holds one; freed with it).
+final class KitVoiceMemory {
+    let p4: UnsafeMutablePointer<SIMD4<Float>>
+    let count4: Int
+    init(simd4 n: Int) {
+        count4 = n
+        p4 = .allocate(capacity: max(n, 1))
+        p4.initialize(repeating: .zero, count: max(n, 1))
+    }
+    deinit { p4.deallocate() }
 }
 
 // MARK: Voice allocation and MIDI

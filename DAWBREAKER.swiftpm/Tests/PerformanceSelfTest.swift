@@ -19,6 +19,13 @@ import Foundation
         scrollGlideRegressions(check)
         let r = EngineStressTest.run(tracks: 8, withPlugins: true, seconds: 0.25)
         check(r.audioSeconds > 0.2 && r.cpuSeconds >= 0 && r.load.isFinite, "R PERF: the stress test must render and time a mix")
+        // The 1,000-track session, scaled down: one track in ten plays, the rest are silent and
+        // their plug-ins must be asleep (skipped) while the playing ones keep working.
+        var peak: Float = 0
+        let big = EngineStressTest.run(tracks: 40, seconds: 0.3, thousand: true) { l, _, n in
+            for i in 0..<n { peak = max(peak, abs(l[i])) }
+        }
+        check(big.asleep == 36 && peak > 0.001, "R PERF: silent tracks' plug-ins sleep and the playing ones sound (\(big.asleep) of 36 asleep)")
         multiCoreRegressions(check)
     }
 

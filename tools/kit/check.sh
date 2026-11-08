@@ -55,17 +55,20 @@ SWIFT
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
-KitSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+if ProcessInfo.processInfo.environment["KIT_CPU_ONLY"] == nil {
+    KitSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+}
 print("kit: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if CommandLine.arguments.contains("--cpu") {
     print("CPU (% of one core, 48 kHz, 256-frame blocks; instruments: 8-note chord, drums: 1/16 hits):")
-    for (name, pct) in KitSelfTest.cpu() { print("  " + name.padding(toLength: 14, withPad: " ", startingAt: 0) + String(format: "%6.2f %%", pct)) }
+    for (name, pct) in KitSelfTest.cpu() { print("  " + name.padding(toLength: 14, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct)) }
 }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
-"$swiftc" -O -swift-version 5 -module-name KitCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+"$swiftc" -O -wmo -swift-version 5 -module-name KitCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
-    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app"/Engine/Kit/*.swift \
+    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \
     "$app/Tests/KitSelfTest.swift"
+if [ -n "$KIT_KEEP" ]; then cp "$work/check" "$KIT_KEEP"; fi
 "$work/check" $cpu

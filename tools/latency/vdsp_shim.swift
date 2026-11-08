@@ -46,3 +46,12 @@ func vDSP_vadd(_ a: UnsafePointer<Float>, _ sa: vDSP_Stride, _ b: UnsafePointer<
 func vDSP_vsmul(_ a: UnsafePointer<Float>, _ sa: vDSP_Stride, _ s: UnsafePointer<Float>, _ c: UnsafeMutablePointer<Float>, _ sc: vDSP_Stride, _ n: vDSP_Length) { for i in 0..<Int(n) { c[i] = a[i] * s.pointee } }
 func vDSP_conv(_ a: UnsafePointer<Float>, _ sa: vDSP_Stride, _ f: UnsafePointer<Float>, _ sf: vDSP_Stride, _ c: UnsafeMutablePointer<Float>, _ sc: vDSP_Stride, _ n: vDSP_Length, _ p: vDSP_Length) {
     for i in 0..<Int(n) { var s: Float = 0; for k in 0..<Int(p) { s += a[i + k] * f[k] }; c[i] = s } }
+func vDSP_zvma(_ a: UnsafePointer<DSPSplitComplex>, _ sa: vDSP_Stride, _ b: UnsafePointer<DSPSplitComplex>, _ sb: vDSP_Stride,
+               _ c: UnsafePointer<DSPSplitComplex>, _ sc: vDSP_Stride, _ d: UnsafePointer<DSPSplitComplex>, _ sd: vDSP_Stride, _ n: vDSP_Length) {
+    let x = a.pointee, y = b.pointee, z = c.pointee, w = d.pointee
+    for k in 0..<Int(n) {
+        let ar = x.realp[k], ai = x.imagp[k], br = y.realp[k], bi = y.imagp[k]
+        let r = ar * br - ai * bi + z.realp[k], i = ar * bi + ai * br + z.imagp[k]
+        w.realp[k] = r; w.imagp[k] = i
+    }
+}

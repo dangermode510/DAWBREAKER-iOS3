@@ -30,6 +30,11 @@ enum EngineStressTest {
         /// The big-session mix: a quarter of the tracks are MIDI (notes through a synth), the
         /// rest audio clips, and one plug-in on every fourth track.
         var mixed = false
+        /// The 1,000-track session: every track has a plug-in, one track in ten plays and the
+        /// rest are silent (their plug-ins asleep, see `SlotNode.isAsleep`).
+        var thousand = false
+        /// Plug-ins asleep at the end of the run.
+        var asleep = 0
         /// One core: CPU seconds per second of audio (0.05 = 5 % of one core). All cores: wall
         /// seconds per second of audio (the share of each block's time the mix needs).
         var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
@@ -39,6 +44,11 @@ enum EngineStressTest {
             return blocks > 0 && tracks > 0 ? cpuSeconds * 1e6 / blocks / Double(tracks) : 0
         }
         var summary: String {
+            if thousand {
+                let what = String(format: "%d tracks + %d plug-ins (%d playing, %d asleep)", tracks, tracks, tracks / 10, asleep)
+                return cores > 1 ? String(format: "%@ on %d cores: %.1f %% of the block's time", what, cores, load * 100)
+                                 : String(format: "%@: %.1f %% of one core", what, load * 100)
+            }
             let what = mixed ? String(format: "%d tracks (%d MIDI) + %d plug-ins", tracks, tracks / 4, tracks / 4) : nil
             if let what {
                 return cores > 1
@@ -60,6 +70,7 @@ enum EngineStressTest {
     /// thread); the render loop itself is the engine's own, allocation-free.
     static func run(tracks trackCount: Int = 100, withPlugins: Bool = false, seconds: Double = 10,
                     sampleRate: Double = 48000, blockFrames: Int = 256, allCores: Bool = false, mixed: Bool = false,
+                    thousand: Bool = false,
                     onBlock: ((UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void)? = nil) -> Result {
         let maxFrames = max(blockFrames, 16)
         let clipFrames = Int(sampleRate * 2)            // a two-second clip per track, looped
@@ -136,11 +147,17 @@ enum EngineStressTest {
             n.sends[1].set(0.05)
             n.fader.snap(); n.pan.snap(); n.sends[0].snap(); n.sends[1].snap()
             let buffer = clip(k)
-            let region = RegionPlay(startFrames: 0, endFrames: songFrames, offsetFrames: Int64(k * 997 % clipFrames), looped: true,
+            // The 1,000-track session: nine tracks in ten have their clip after the test (silent).
+            let quiet = thousand && k % 10 != 0
+            let region = RegionPlay(startFrames: quiet ? songFrames * 4 : 0, endFrames: quiet ? songFrames * 5 : songFrames, offsetFrames: Int64(k * 997 % clipFrames), looped: true,
                                     gain: 1, buffer: buffer, contentFrames: Int64(clipFrames),
                                     startBeats: 0, offsetBeats: 0, lengthBeats: 0)
             var slots = [SlotNode?](repeating: nil, count: Rack.totalSlots)
-            if mixed {
+            if thousand {
+                // One plug-in on every track: the everyday inserts, in turn.
+                let kinds = ["danger.sculpt", "danger.press", "danger.glue", "danger.desk", "danger.heat", "danger.echo", "danger.trim", "danger.field"]
+                slots[0] = slot(kinds[k % kinds.count])
+            } else if mixed {
                 if k % 4 == 1 { slots[0] = slot(k % 8 == 1 ? "danger.sculpt" : "danger.press") }   // 50 plug-ins in 200 tracks
             } else if withPlugins {
                 slots[0] = slot("danger.sculpt")
@@ -186,7 +203,10 @@ enum EngineStressTest {
                         inputL: UnsafePointer(silence), inputR: UnsafePointer(silence), outL: outL, outR: outR, workers: workers)
             position += Int64(blockFrames)
         }
-        for _ in 0..<Int(sampleRate) / blockFrames { renderBlock() }
+        // The 1,000-track session warms up past the plug-ins' sleep wait (two seconds of
+        // silence, plus ECHO's 2.2-second longest delay), so the silent tracks' plug-ins are
+        // asleep as they would be a few seconds into playback.
+        for _ in 0..<Int(sampleRate * (thousand ? 5 : 1)) / blockFrames { renderBlock() }
         position = 0
         let start = timer()
         for _ in 0..<totalBlocks {
@@ -194,8 +214,11 @@ enum EngineStressTest {
             onBlock?(UnsafePointer(outL), UnsafePointer(outR), blockFrames)
         }
         let cpu = timer() - start
+        var asleep = 0
+        for t in tracks { for case let s? in t.slots where s.isAsleep { asleep += 1 } }
         return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
-                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0), mixed: mixed)
+                      cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0), mixed: mixed,
+                      thousand: thousand, asleep: asleep)
     }
 
     /// Wall-clock seconds (monotonic).

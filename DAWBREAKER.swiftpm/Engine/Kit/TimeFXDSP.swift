@@ -114,6 +114,7 @@ final class TapGridDSP: KitEffectDSP {
     private var dcL = DCBlocker()
     private var levels = [Float](repeating: 0, count: TapGrid.maxTaps)
     var latencySamples: Int { 0 }
+    var silentTailSeconds: Double { TapGrid.maxMs / 1000 }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate

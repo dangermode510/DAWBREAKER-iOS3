@@ -120,11 +120,8 @@ struct GrainVoice: KitVoice {
     var head: Double = 0
     var clock: Float = 0
     var noise = KitNoise()
-    var gPos = [Double](repeating: 0, count: Grain.maxGrains)
-    var gRate = [Double](repeating: 1, count: Grain.maxGrains)
-    var gAge = [Float](repeating: 1, count: Grain.maxGrains)
-    var gLen = [Float](repeating: 0, count: Grain.maxGrains)
-    var gPan = [Float](repeating: 0, count: Grain.maxGrains)
+    /// The grains (fixed memory, no arrays on the audio thread).
+    let grains = GrainSlots()
     var sample: KitSampleData?
     var done = false
 
@@ -143,7 +140,7 @@ struct GrainVoice: KitVoice {
             vel = kitVelocity(velocity, v.f(Grain.velocity) / 100)
             aEnv.start()
             filterL.reset(); filterR.reset()
-            for k in 0..<Grain.maxGrains { gAge[k] = 1; gLen[k] = 0 }
+            grains.clear()
             done = false
             clock = 1
             let frames = Double(sample?.frames ?? 0)
@@ -175,60 +172,97 @@ struct GrainVoice: KitVoice {
         let cut = v.f(Grain.cutoff), res = v.f(Grain.reso) / 100 * 0.9
         filterL.set(cutoff: cut, resonance: res, sampleRate: sr)
         filterR.set(cutoff: cut, resonance: res, sampleRate: sr)
-        for i in from..<to {
-            let ae = aEnv.next()
-            let n = glide.next() + c.bend
-            let ratio = Double(keys ? powf(2, (n - rootN) / 12) : powf(2, c.bend / 12))
-            var outL: Float = 0, outR: Float = 0
-            if mode == 0 {
-                if !done {
-                    let (x, y) = s.read(head)
-                    outL = x; outR = y
-                    head += ratio
-                    if head >= b {
-                        if loop { head = a + (head - b) } else { done = true }
+        let g0 = grains.p
+        let sub = 16
+        let norm: Float = mode == 2 ? 0.7 : 1 / max(1, sqrtf(density * size / sr))
+        let rateHz = mode == 2 ? max(4, 2.2 / max(size / sr, 0.005)) : density
+        var i = from
+        while i < to {
+            let n = min(sub, to - i)
+            // Pitch for this stretch.
+            var gl: Float = 0
+            for _ in 0..<n { gl = glide.next() }
+            let note = gl + c.bend
+            let ratio = Double(keys ? powf(2, (note - rootN) / 12) : powf(2, c.bend / 12))
+            for k in 0..<n {
+                let ae = aEnv.next()
+                var outL: Float = 0, outR: Float = 0
+                if mode == 0 {
+                    if !done {
+                        let (x, y) = s.read(head)
+                        outL = x; outR = y
+                        head += ratio
+                        if head >= b {
+                            if loop { head = a + (head - b) } else { done = true }
+                        }
+                    }
+                } else {
+                    // The cloud's centre moves through the sound at SCAN (WARP: 100 % = as recorded).
+                    head += scan
+                    if head >= b { head = a + (head - b) }
+                    if head < a { head = b - (a - head) }
+                    clock += rateHz / sr
+                    if clock >= 1 {
+                        clock -= 1
+                        var slot = 0
+                        for q in 1..<Grain.maxGrains where g0[q].progress > g0[slot].progress { slot = q }
+                        let len = max(32, size * (mode == 2 ? 1 : (0.75 + noise.unit() * 0.5)))
+                        let scatter = Double((noise.unit() * 2 - 1) * posScat) * (b - a) * 0.5
+                        let semis = (noise.unit() * 2 - 1) * pScat
+                        var gr = ratio * Double(powf(2, semis / 12))
+                        if noise.unit() < rev { gr = -gr }
+                        let (pl, pr) = KitMath.pan((noise.unit() * 2 - 1) * spread)
+                        g0[slot].start(pos: min(max(head + scatter, 0), frames - 4), rate: gr, length: len,
+                                       gainL: pl * 1.41 * norm, gainR: pr * 1.41 * norm)
+                    }
+                    for q in 0..<Grain.maxGrains where g0[q].age < g0[q].len {
+                        // Hann window by rotation (one cos per grain, not per sample).
+                        let w = 0.5 - 0.5 * g0[q].c
+                        let (x, y) = s.read(g0[q].pos)
+                        outL += x * w * g0[q].gainL
+                        outR += y * w * g0[q].gainR
+                        g0[q].step()
+                        if g0[q].pos < 0 || g0[q].pos >= frames - 3 { g0[q].age = g0[q].len }
                     }
                 }
-            } else {
-                // The cloud's centre moves through the sound at SCAN (WARP: 100 % = as recorded).
-                head += scan
-                if head >= b { head = a + (head - b) }
-                if head < a { head = b - (a - head) }
-                let rateHz = mode == 2 ? max(4, 2.2 / max(size / sr, 0.005)) : density
-                clock += rateHz / sr
-                if clock >= 1 {
-                    clock -= 1
-                    var slot = 0
-                    for k in 1..<Grain.maxGrains where gAge[k] / max(gLen[k], 1) > gAge[slot] / max(gLen[slot], 1) { slot = k }
-                    gAge[slot] = 0
-                    gLen[slot] = max(32, size * (mode == 2 ? 1 : (0.75 + noise.unit() * 0.5)))
-                    let scatter = Double((noise.unit() * 2 - 1) * posScat) * (b - a) * 0.5
-                    gPos[slot] = min(max(head + scatter, 0), frames - 4)
-                    let semis = (noise.unit() * 2 - 1) * pScat
-                    var gr = ratio * Double(powf(2, semis / 12))
-                    if noise.unit() < rev { gr = -gr }
-                    gRate[slot] = gr
-                    gPan[slot] = (noise.unit() * 2 - 1) * spread
-                }
-                for k in 0..<Grain.maxGrains where gAge[k] < gLen[k] {
-                    let t = gAge[k] / gLen[k]
-                    let w = 0.5 - 0.5 * cosf(t * 2 * .pi)
-                    let (x, y) = s.read(gPos[k])
-                    let (pl, pr) = KitMath.pan(gPan[k])
-                    outL += x * w * pl * 1.41
-                    outR += y * w * pr * 1.41
-                    gPos[k] += gRate[k]
-                    if gPos[k] < 0 || gPos[k] >= frames - 3 { gAge[k] = gLen[k] }
-                    gAge[k] += 1
-                }
-                let norm: Float = mode == 2 ? 0.7 : 1 / max(1, sqrtf(density * size / sr))
-                outL *= norm; outR *= norm
+                let g = ae * vel * 0.8
+                l[i + k] += filterL.processFast(outL, .lowpass) * g
+                r[i + k] += filterR.processFast(outR, .lowpass) * g
             }
-            let g = ae * vel * 0.8
-            l[i] += filterL.process(outL, .lowpass) * g
-            r[i] += filterR.process(outR, .lowpass) * g
+            filterL.settle(); filterR.settle()
+            i += n
         }
     }
+}
+
+/// One grain: where it reads, how fast, its age and its window (a rotating phasor).
+struct GrainState {
+    var pos: Double = 0, rate: Double = 1
+    var age: Float = 1, len: Float = 0
+    var gainL: Float = 0, gainR: Float = 0
+    var c: Float = 1, s: Float = 0, cd: Float = 1, sd: Float = 0
+    /// How far through its life (finished or unused grains are past 1: free to reuse).
+    var progress: Float { age / max(len, 1) }
+    mutating func start(pos p: Double, rate r: Double, length: Float, gainL l: Float, gainR g: Float) {
+        pos = p; rate = r; age = 0; len = length; gainL = l; gainR = g
+        let w = 2 * Float.pi / length
+        c = 1; s = 0; cd = cosf(w); sd = sinf(w)
+    }
+    @inline(__always) mutating func step() {
+        pos += rate
+        age += 1
+        let nc = c * cd - s * sd
+        s = s * cd + c * sd
+        c = nc
+    }
+}
+
+/// A voice's grains in fixed memory.
+final class GrainSlots {
+    let p: UnsafeMutablePointer<GrainState>
+    init() { p = .allocate(capacity: Grain.maxGrains); p.initialize(repeating: GrainState(), count: Grain.maxGrains) }
+    deinit { p.deallocate() }
+    func clear() { for k in 0..<Grain.maxGrains { p[k].age = 1; p[k].len = 0 } }
 }
 
 final class GrainSynth: KitPolySynth<GrainVoice> {
@@ -250,7 +284,8 @@ final class GrainSynth: KitPolySynth<GrainVoice> {
         for i in voices.indices where voices[i].active { newest = i }
         out[2] = newest >= 0 ? Float(voices[newest].head) / frames : -1
         for k in 0..<Grain.maxGrains {
-            out[3 + k] = newest >= 0 && voices[newest].gAge[k] < voices[newest].gLen[k] ? Float(voices[newest].gPos[k]) / frames : -1
+            let g = newest >= 0 ? voices[newest].grains.p[k] : GrainState()
+            out[3 + k] = newest >= 0 && g.age < g.len ? Float(g.pos) / frames : -1
         }
     }
 }

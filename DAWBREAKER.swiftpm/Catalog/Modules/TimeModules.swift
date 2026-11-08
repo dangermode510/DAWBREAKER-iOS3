@@ -31,6 +31,7 @@ final class EchoModule: ModuleBase {
     private let dl = DelayLine(), dr = DelayLine()
     private var tone = DAWStereoBiquad()
     private var delaySamples = SmoothedValue(0)
+    override var silentTailSeconds: Double { 2.2 }
     override func setup() { dl.prepare(maxSeconds: 2.2, sampleRate: sampleRate); dr.prepare(maxSeconds: 2.2, sampleRate: sampleRate); delaySamples.configure(smoothingSeconds: 0.05, sampleRate: sampleRate) }
     override func update() {
         let sync = step(I.sync)
@@ -67,6 +68,7 @@ final class TapeEchoModule: ModuleBase {
     private var head = DAWStereoBiquad(), hp = DAWStereoBiquad()
     private var lfo = LFO(), lfo2 = LFO()
     private var delaySamples = SmoothedValue(0)
+    override var silentTailSeconds: Double { 1.7 }
     override func setup() {
         dl.prepare(maxSeconds: 1.7, sampleRate: sampleRate); dr.prepare(maxSeconds: 1.7, sampleRate: sampleRate)
         delaySamples.configure(smoothingSeconds: 0.25, sampleRate: sampleRate)

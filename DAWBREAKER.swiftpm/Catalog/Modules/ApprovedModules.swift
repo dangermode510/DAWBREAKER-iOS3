@@ -428,16 +428,26 @@ final class SpaceModule: ModuleBase {
         decaySeconds = min(10, max(0.2, loop * logf(1000) / max(0.0005, -logf(min(0.985, fb)))))
     }
     override func reset() { super.reset(); tanks.forEach { $0.reset() }; pre.reset(); preR.reset(); sizeLP.reset() }
+    private let work = ReverbWork()
     override func render(_ b: StereoBlock) {
         let tank = tanks[step(I.type)]
         let mix = p(I.mix) / 100, pd = Float(Double(p(I.predelay)) / 1000 * sampleRate), w = p(I.width) / 10
-        for i in 0..<b.frames {
-            let l = b.left[i], r = b.right[i]
-            pre.push(l); preR.push(r)
-            var (wl, wr) = tank.process(pre.read(max(1, pd)), preR.read(max(1, pd)))
-            wl = sizeLP.l.process(wl); wr = sizeLP.r.process(wr)
-            let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
-            b.left[i] = lerp(l, m + s, mix); b.right[i] = lerp(r, m - s, mix)
+        let k = work
+        var done = 0
+        while done < b.frames {
+            let n = min(ReverbTank.blockLimit, b.frames - done)
+            let bl = b.left + done, br = b.right + done
+            for i in 0..<n {
+                pre.push(bl[i]); preR.push(br[i])
+                k.inL[i] = pre.read(max(1, pd)); k.inR[i] = preR.read(max(1, pd))
+            }
+            tank.process(k.inL, k.inR, k.outL, k.outR, n)
+            for i in 0..<n {
+                let wl = sizeLP.l.process(k.outL[i]), wr = sizeLP.r.process(k.outR[i])
+                let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
+                bl[i] = lerp(bl[i], m + s, mix); br[i] = lerp(br[i], m - s, mix)
+            }
+            done += n
         }
     }
     override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = decaySeconds }
@@ -688,19 +698,41 @@ final class PlateModule: ModuleBase {
     }
     override func update() { tank.set(feedback: 0.7 + p(I.decay) / 10 * 0.28, damp: p(I.damp) / 10 * 0.6); decaySeconds = 0.5 * powf(16, p(I.decay) / 10) }
     override func reset() { super.reset(); tank.reset(); pre.reset(); preR.reset(); bright.reset(); diffuse[0].reset(); diffuse[1].reset() }
+    private let work = ReverbWork()
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 10, pd = Float(Double(p(I.predelay)) / 10 * 0.12 * sampleRate), w = p(I.width) / 10, inG = dbToLin(p(I.input)), outG = dbToLin(p(I.output))
-        for i in 0..<b.frames {
-            let l = b.left[i] * inG, r = b.right[i] * inG
-            pre.push(l); preR.push(r)
-            let inL = diffuse[1].process(diffuse[0].process(pre.read(max(1, pd)))), inR = preR.read(max(1, pd))
-            var (wl, wr) = tank.process(inL, inR)
-            wl = bright.l.process(wl); wr = bright.r.process(wr)
-            let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
-            b.left[i] = lerp(l, m + s, mix) * outG; b.right[i] = lerp(r, m - s, mix) * outG
+        let k = work
+        var done = 0
+        while done < b.frames {
+            let n = min(ReverbTank.blockLimit, b.frames - done)
+            let bl = b.left + done, br = b.right + done
+            for i in 0..<n {
+                pre.push(bl[i] * inG); preR.push(br[i] * inG)
+                k.inL[i] = pre.read(max(1, pd)); k.inR[i] = preR.read(max(1, pd))
+            }
+            diffuse[0].process(inPlace: k.inL, n)
+            diffuse[1].process(inPlace: k.inL, n)
+            tank.process(k.inL, k.inR, k.outL, k.outR, n)
+            for i in 0..<n {
+                let l = bl[i] * inG, r = br[i] * inG
+                let wl = bright.l.process(k.outL[i]), wr = bright.r.process(k.outR[i])
+                let m = (wl + wr) * 0.5, s = (wl - wr) * 0.5 * w
+                bl[i] = lerp(l, m + s, mix) * outG; br[i] = lerp(r, m - s, mix) * outG
+            }
+            done += n
         }
     }
     override func publishTelemetry(into slot: inout ModuleTelemetry) { super.publishTelemetry(into: &slot); slot.readout = decaySeconds }
+}
+
+/// Work space for a reverb module's block passes (`ReverbTank.blockLimit` frames each).
+final class ReverbWork {
+    let inL = UnsafeMutablePointer<Float>.allocate(capacity: ReverbTank.blockLimit)
+    let inR = UnsafeMutablePointer<Float>.allocate(capacity: ReverbTank.blockLimit)
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: ReverbTank.blockLimit)
+    let outR = UnsafeMutablePointer<Float>.allocate(capacity: ReverbTank.blockLimit)
+    init() { for p in [inL, inR, outL, outR] { p.initialize(repeating: 0, count: ReverbTank.blockLimit) } }
+    deinit { inL.deallocate(); inR.deallocate(); outL.deallocate(); outR.deallocate() }
 }
 
 // MARK: SWEEP — phaser

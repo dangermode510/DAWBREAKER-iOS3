@@ -63,5 +63,30 @@ check(abs(Double(w.x(0.5, width: 200)) - 100) < 1e-9 && abs(w.fraction(50, width
 
 check(QSWaveWindow.clampedGain(0.2) == 1 && QSWaveWindow.clampedGain(40) == 16 && QSWaveWindow.clampedGain(.nan) == 1, "waveform height zoom stays 1×…16×")
 
+// CPU: an 8-note chord held for 4 s on a looping 1 s sample through the filter (256-frame blocks, best of three).
+do {
+    var best = Double.infinity
+    let frames = 256
+    let cl = UnsafeMutablePointer<Float>.allocate(capacity: frames), cr = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+    for _ in 0..<3 {
+        let q = QuickSamplerEngine()
+        q.prepare(sampleRate: 48_000, maximumFrames: frames, clock: HostClockBox())
+        var lp = QSPatch(); lp.mode = .classic; lp.loop = .forward; lp.loopCrossfade = 0.1; lp.filterOn = true; lp.filterEnvDepth = 0.3
+        q.publish(QSParams(lp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
+        let chord: [UInt8] = [48, 52, 55, 59, 60, 64, 67, 71]
+        var spent: UInt64 = 0
+        let blocks = 4 * 48_000 / frames
+        for k in 0..<blocks {
+            var ev = k == 0 ? chord.map { AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: $0, b2: 100) } : []
+            ev.append(AUv3Unit.MIDIEventBytes())
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            ev.withUnsafeBufferPointer { q.render(StereoBlock(left: cl, right: cr, frames: frames), midi: $0.baseAddress!, midiCount: ev.count - 1) }
+            spent += DispatchTime.now().uptimeNanoseconds - t0
+        }
+        best = min(best, Double(spent) / 1e9 / 4 * 100)
+    }
+    check(best < 2, String(format: "CPU: Quick Sampler 8-note chord %.3f %% of one core (limit 2 %%)", best))
+}
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

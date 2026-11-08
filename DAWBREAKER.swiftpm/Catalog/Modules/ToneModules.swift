@@ -190,6 +190,8 @@ final class TestModule: ModuleBase {
         dryWetIsCorrelated: false, make: { TestModule(descriptor: TestModule.descriptor) })
     private var phase: Double = 0
     private var pink: [Float] = [0, 0, 0, 0, 0, 0, 0]
+    /// A generator: it sounds with nothing coming in, so it never sleeps.
+    override var sleepsWhenSilent: Bool { false }
     private var rng = AudioRandom()
     override func render(_ b: StereoBlock) {
         let shape = step(I.shape), inc = Double(p(I.frequency)) / sampleRate, lvl = dbToLin(p(I.level)), replace = on(I.replace)

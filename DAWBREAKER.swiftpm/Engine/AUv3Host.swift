@@ -310,6 +310,8 @@ final class AUv3EffectProcessor: AudioProcessor {
     }
 
     var latencySamples: Int { unit.latencySamples }
+    /// A hosted plug-in may sound with no input (its own sequencer or generator): never skipped.
+    var sleepsWhenSilent: Bool { false }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {}   // loaded by AudioEngine.loadUnit
     func reset() { unit.audioUnit?.reset() }

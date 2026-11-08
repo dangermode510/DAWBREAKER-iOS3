@@ -22,6 +22,14 @@ struct KitSynthContext {
     var glide: Float = 0
     /// The articulation a keyswitch picked (−1 = the face's ARTICULATION).
     var articulation = -1
+    /// Work space for a voice's block passes (`KitSynthContext.scratchFrames` frames each):
+    /// four-lane sums and two plain buffers. Shared by the voices of one instrument (they render
+    /// one after another), never kept between calls.
+    var scratch4: UnsafeMutablePointer<SIMD4<Float>>? = nil
+    var scratchA: UnsafeMutablePointer<Float>? = nil
+    var scratchB: UnsafeMutablePointer<Float>? = nil
+    /// The most frames a voice's `render` is ever asked for at once.
+    static let scratchFrames = 512
 }
 
 protocol KitVoice {
@@ -63,8 +71,26 @@ struct KitCommon {
     }
 }
 
+/// The voices, edited in place (no copy, no uniqueness or exclusivity checks per access on
+/// the audio thread). Owned by the synth, freed in its deinit.
+struct KitVoiceStore<V> {
+    let base: UnsafeMutablePointer<V>
+    let count: Int
+    init(_ make: () -> V, count: Int) {
+        base = .allocate(capacity: count)
+        for i in 0..<count { (base + i).initialize(to: make()) }
+        self.count = count
+    }
+    var indices: Range<Int> { 0..<count }
+    subscript(_ i: Int) -> V {
+        unsafeAddress { UnsafePointer(base + i) }
+        nonmutating unsafeMutableAddress { base + i }
+    }
+    func free() { base.deinitialize(count: count); base.deallocate() }
+}
+
 class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
-    var voices: [Voice]
+    let voices: KitVoiceStore<Voice>
     var alloc: KitVoiceAllocator
     var context = KitSynthContext()
     let common: KitCommon
@@ -78,10 +104,19 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     var level: Float = 0
 
     init(maxVoices: Int, common: KitCommon) {
-        voices = (0..<maxVoices).map { _ in Voice() }
+        voices = KitVoiceStore({ Voice() }, count: maxVoices)
         alloc = KitVoiceAllocator(voices: maxVoices)
         self.common = common
         released.reserveCapacity(maxVoices)
+        let n = KitSynthContext.scratchFrames
+        context.scratch4 = .allocate(capacity: n); context.scratch4!.initialize(repeating: .zero, count: n)
+        context.scratchA = .allocate(capacity: n); context.scratchA!.initialize(repeating: 0, count: n)
+        context.scratchB = .allocate(capacity: n); context.scratchB!.initialize(repeating: 0, count: n)
+    }
+
+    deinit {
+        context.scratch4?.deallocate(); context.scratchA?.deallocate(); context.scratchB?.deallocate()
+        voices.free()
     }
 
     func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
@@ -169,9 +204,15 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
         guard to > from else { return }
         updateContext(v)
         if from == 0 { blockSetup(v) }
-        for i in voices.indices where voices[i].active {
-            voices[i].render(l, r, from: from, to: to, context, v)
-            if !voices[i].active { alloc.free(i) }
+        // Voices render at most `scratchFrames` at a time (their work space).
+        var start = from
+        while start < to {
+            let end = min(to, start + KitSynthContext.scratchFrames)
+            for i in voices.indices where voices[i].active {
+                voices[i].render(l, r, from: start, to: end, context, v)
+                if !voices[i].active { alloc.free(i) }
+            }
+            start = end
         }
         post(l, r, from: from, to: to, v)
         let g = KitMath.dbGain(v.f(common.volume))
@@ -190,7 +231,11 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     }
 
     /// Number of voices sounding (faces).
-    var sounding: Int { voices.reduce(0) { $0 + ($1.active ? 1 : 0) } }
+    var sounding: Int {
+        var n = 0
+        for i in voices.indices where voices[i].active { n += 1 }
+        return n
+    }
 
     func meter(_ out: UnsafeMutablePointer<Float>) {
         out[0] = level
@@ -227,36 +272,70 @@ struct KitGlide {
 
 /// A light stereo room shared by the acoustic instruments (four lines, Householder mixed).
 final class KitRoom {
-    private var lines: [KitDelay] = []
-    private var len: [Float] = [1, 1, 1, 1]
-    private var damp = [DAWOnePole](repeating: DAWOnePole(), count: 4)
+    // Four lines in one buffer (integer lengths), one-pole damping per line.
+    private var buf: UnsafeMutablePointer<Float>? = nil
+    private var cap = 0
+    private var w = 0
+    private var len: (Int, Int, Int, Int) = (1, 1, 1, 1)
+    private var lp: SIMD4<Float> = .zero
+    private var lpA: Float = 0.5
     private var g: Float = 0.7
     private var key: Float = -1
+    /// Frames since the last input louder than −120 dB (the tail sleeps after 2 s).
+    private var quiet = Int.max / 2
+
+    deinit { buf?.deallocate() }
 
     func prepare(sampleRate: Double) {
-        let ms: [Double] = [19.3, 23.9, 29.7, 34.1]
-        lines = ms.map { _ in KitDelay(capacity: Int(0.06 * sampleRate)) }
-        len = ms.map { Float($0 * 0.001 * sampleRate) }
-        for i in 0..<4 { damp[i].setLowpass(frequency: 5500, sampleRate: sampleRate) }
+        let ms: (Double, Double, Double, Double) = (19.3, 23.9, 29.7, 34.1)
+        let n = Int(0.06 * sampleRate) + 1
+        buf?.deallocate()
+        buf = .allocate(capacity: n * 4)
+        buf!.initialize(repeating: 0, count: n * 4)
+        cap = n
+        w = 0
+        len = (Int(ms.0 * 0.001 * sampleRate), Int(ms.1 * 0.001 * sampleRate), Int(ms.2 * 0.001 * sampleRate), Int(ms.3 * 0.001 * sampleRate))
+        lpA = Float(1 - exp(-2 * Double.pi * 5500 / sampleRate))
+        lp = .zero
     }
 
-    func reset() { for l in lines { l.reset() }; for i in 0..<4 { damp[i].reset() } }
+    func reset() {
+        if let buf { buf.update(repeating: 0, count: cap * 4) }
+        lp = .zero
+        quiet = Int.max / 2
+    }
 
     /// `amount` 0…1 wet, `size` 0…1 (decay).
     func process(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, amount: Float, size: Float) {
-        guard amount > 0.001, lines.count == 4 else { return }
+        guard amount > 0.001, let buf else { return }
         if key != size { key = size; g = 0.55 + size * 0.4 }
+        // Asleep: nothing in, the tail long gone.
+        var loud = false
+        for i in from..<to where abs(l[i]) + abs(r[i]) > 1e-6 { loud = true; break }
+        if loud { quiet = 0 } else {
+            quiet += to - from
+            if quiet > 96_000 { return }
+        }
+        let cap = self.cap
+        let b0 = buf, b1 = buf + cap, b2 = buf + 2 * cap, b3 = buf + 3 * cap
+        var lp = self.lp
+        let lpA = self.lpA, g = self.g
+        var w = self.w
+        @inline(__always) func at(_ d: Int) -> Int { let j = w - d; return j < 0 ? j + cap : j }
         for i in from..<to {
-            let a = lines[0].read(len[0]), b = lines[1].read(len[1]), c = lines[2].read(len[2]), d = lines[3].read(len[3])
+            let a = b0[at(len.0)], b = b1[at(len.1)], c = b2[at(len.2)], d = b3[at(len.3)]
             let h = (a + b + c + d) * 0.5
             let x = (l[i] + r[i]) * 0.5
-            lines[0].push(damp[0].process(a - h) * g + x)
-            lines[1].push(damp[1].process(b - h) * g - x)
-            lines[2].push(damp[2].process(c - h) * g + x * 0.7)
-            lines[3].push(damp[3].process(d - h) * g - x * 0.7)
+            lp += lpA * (SIMD4(a - h, b - h, c - h, d - h) - lp)
+            let fb = lp * g
+            b0[w] = fb[0] + x; b1[w] = fb[1] - x; b2[w] = fb[2] + x * 0.7; b3[w] = fb[3] - x * 0.7
+            w += 1
+            if w >= cap { w = 0 }
             l[i] += (a + c) * amount * 0.5
             r[i] += (b + d) * amount * 0.5
         }
+        self.lp = lp
+        self.w = w
     }
 }
 

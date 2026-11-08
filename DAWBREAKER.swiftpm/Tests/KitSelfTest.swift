@@ -58,6 +58,43 @@ enum KitSelfTest {
         effects(check)
         instruments(check)
         keyswitches(check)
+        sleeping(check)
+    }
+
+    /// Every instrument sleeps two seconds after its last sound (no work while silent) and
+    /// wakes on the very block the next note arrives.
+    static func sleeping(_ check: (Bool, String) -> Void) {
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 2)
+        defer { l.deallocate(); r.deallocate(); events.deallocate() }
+        for (name, make, index, pitchNote) in allInstruments {
+            let host = KitSynthHost(index: index, dsp: make(), mailbox: KitMailbox(values: index.defaults))
+            let clock = HostClockBox()
+            clock.sampleRate = rate
+            host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+            let note = UInt8(pitchNote ?? 38)
+            func render(_ status: UInt8?) -> Float {
+                var count = 0
+                if let status { events[0] = .init(sampleOffset: 0, length: 3, b0: status, b1: note, b2: status == 0x90 ? 100 : 0); count = 1 }
+                host.render(StereoBlock(left: l, right: r, frames: block), midi: events, midiCount: count)
+                var e: Float = 0
+                for i in 0..<block { e += l[i] * l[i] + r[i] * r[i] }
+                return e
+            }
+            _ = render(0x90)
+            for _ in 0..<40 { _ = render(nil) }
+            _ = render(0x80)
+            let blocks = Int(14 * rate) / block
+            var asleepAt = -1
+            for b in 0..<blocks {
+                _ = render(nil)
+                if host.isAsleep && asleepAt < 0 { asleepAt = b }
+            }
+            check(asleepAt >= 0, "R KIT: \(name) sleeps after its sound ends (\(asleepAt >= 0 ? String(format: "%.1f", Double(asleepAt * block) / rate) + " s" : "never"))")
+            var woke = render(0x90)
+            for _ in 0..<8 { woke += render(nil) }
+            check(woke > 1e-4 && !host.isAsleep, "R KIT: \(name) wakes on the next note (\(woke))")
+        }
     }
 
     // MARK: Effects
@@ -295,7 +332,9 @@ enum KitSelfTest {
     /// (name, percent of one core).
     static func cpu(seconds: Double = 4) -> [(String, Double)] {
         var out: [(String, Double)] = []
-        for (name, make, index, pitchNote) in allInstruments {
+        let only: String? = ProcessInfo.processInfo.environment["KIT_CPU_ONLY"].flatMap { $0 == "ALL" ? nil : $0 }
+        let idle: Bool = ProcessInfo.processInfo.environment["KIT_IDLE"] != nil
+        for (name, make, index, pitchNote) in allInstruments where only == nil || only == name {
             var notes: [(Int, Double, Double, Int)] = []
             if pitchNote != nil {
                 let length: Double = seconds - 0.5
@@ -308,13 +347,15 @@ enum KitSelfTest {
                     notes.append((key, start, 0.1, 110))
                 }
             }
-            let dsp = make()
-            let t0 = Date()
-            _ = play(dsp, index, seconds: seconds, notes: notes)
-            out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
+            out.append((name, renderCPU(make, index, notes: notes, seconds: seconds)))
+            if idle {
+                // Silent: eight seconds after the last note (tails done), timed for `seconds`.
+                let one: [(Int, Double, Double, Int)] = [(60, 0.0, 0.1, 100)]
+                out.append((name + " idle", renderCPU(make, index, notes: one, seconds: seconds, skip: 8)))
+            }
         }
         var rng = UInt32(1)
-        for (name, make, index) in allEffects {
+        for (name, make, index) in allEffects where only == nil || only == name {
             let t0 = Date()
             _ = runEffect(make(), index, seconds: seconds) { _ in
                 rng = rng &* 1_664_525 &+ 1_013_904_223
@@ -324,6 +365,45 @@ enum KitSelfTest {
             out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
         }
         return out
+    }
+
+    /// Percent of one core the instrument's render takes (only `render` is timed; best of three
+    /// runs; 256-frame blocks at 48 kHz).
+    static func renderCPU(_ make: () -> KitSynthDSP, _ index: KitIndex, _ set: [String: Double] = [:],
+                          notes: [(Int, Double, Double, Int)], seconds: Double, skip: Double = 0) -> Double {
+        let frames = 256
+        var values = index.defaults
+        for (k, v) in set { values[index[k]] = v }
+        let skipped = Int(skip * rate) / frames
+        let total = Int((seconds + skip) * rate) / frames
+        // Events per block, built before timing.
+        var perBlock = [[AUv3Unit.MIDIEventBytes]](repeating: [], count: total)
+        for (note, start, length, vel) in notes {
+            let on = Int(start * rate), off = Int((start + length) * rate)
+            if on / frames < total { perBlock[on / frames].append(.init(sampleOffset: Int32(on % frames), length: 3, b0: 0x90, b1: UInt8(note), b2: UInt8(vel))) }
+            if off / frames < total { perBlock[off / frames].append(.init(sampleOffset: Int32(off % frames), length: 3, b0: 0x80, b1: UInt8(note), b2: 0)) }
+        }
+        for i in perBlock.indices { perBlock[i].sort { $0.sampleOffset < $1.sampleOffset } }
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: frames), r = UnsafeMutablePointer<Float>.allocate(capacity: frames)
+        let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+        defer { l.deallocate(); r.deallocate(); events.deallocate() }
+        var best = Double.infinity
+        for _ in 0..<3 {
+            let host = KitSynthHost(index: index, dsp: make(), mailbox: KitMailbox(values: values))
+            let clock = HostClockBox()
+            clock.sampleRate = rate
+            host.prepare(sampleRate: rate, maximumFrames: frames, clock: clock)
+            var spent = 0.0
+            for b in 0..<total {
+                let ev = perBlock[b]
+                for (i, e) in ev.enumerated() { events[i] = e }
+                let t0 = DispatchTime.now().uptimeNanoseconds
+                host.render(StereoBlock(left: l, right: r, frames: frames), midi: events, midiCount: ev.count)
+                if b >= skipped { spent += Double(DispatchTime.now().uptimeNanoseconds - t0) }
+            }
+            best = min(best, spent / 1e9 / (Double((total - skipped) * frames) / rate) * 100)
+        }
+        return best
     }
 
     /// Every kit effect: name, factory, parameters.

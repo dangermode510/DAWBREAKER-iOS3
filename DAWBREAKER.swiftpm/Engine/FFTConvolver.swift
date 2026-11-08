@@ -51,30 +51,36 @@ final class PartitionedConvolver {
     /// Samples per partition (FFT = twice this).
     let partition: Int
     private let fft: RealFFT
-    private var irReal: [[Float]] = []
-    private var irImag: [[Float]] = []
-    private var fdlReal: [[Float]] = []
-    private var fdlImag: [[Float]] = []
+    // Fixed memory (pointers, not arrays: no copy-on-write or exclusivity checks per sample).
+    // IR and delay-line spectra: `partitions` rows of `partition` bins each.
+    private var irReal: UnsafeMutablePointer<Float>, irImag: UnsafeMutablePointer<Float>
+    private var fdlReal: UnsafeMutablePointer<Float>, fdlImag: UnsafeMutablePointer<Float>
     private var fdlIndex = 0
-    private var inputBlock: [Float]      // last 2B input samples (overlap-save)
-    private var inAccum: [Float]
+    private let inputBlock: UnsafeMutablePointer<Float>      // last 2B input samples (overlap-save)
+    private let inAccum: UnsafeMutablePointer<Float>
     private var inCount = 0
-    private var outQueue: [Float]
+    private let outQueue: UnsafeMutablePointer<Float>
+    private let outCapacity: Int
     private var outRead = 0, outCount = 0
-    private var accReal: [Float], accImag: [Float], tmpReal: [Float], tmpImag: [Float]
-    private var ifftOut: [Float]
+    private let accReal: UnsafeMutablePointer<Float>, accImag: UnsafeMutablePointer<Float>
+    private let ifftOut: UnsafeMutablePointer<Float>
     private(set) var partitions = 0
 
     init(partition: Int = 512) {
         self.partition = partition
         fft = RealFFT(size: partition * 2)
         let b = partition
-        inputBlock = [Float](repeating: 0, count: 2 * b)
-        inAccum = [Float](repeating: 0, count: b)
-        outQueue = [Float](repeating: 0, count: 4 * b)
-        accReal = [Float](repeating: 0, count: b); accImag = [Float](repeating: 0, count: b)
-        tmpReal = [Float](repeating: 0, count: b); tmpImag = [Float](repeating: 0, count: b)
-        ifftOut = [Float](repeating: 0, count: 2 * b)
+        func zeros(_ n: Int) -> UnsafeMutablePointer<Float> { let p = UnsafeMutablePointer<Float>.allocate(capacity: n); p.initialize(repeating: 0, count: n); return p }
+        inputBlock = zeros(2 * b)
+        inAccum = zeros(b)
+        outCapacity = 4 * b
+        outQueue = zeros(4 * b)
+        accReal = zeros(b); accImag = zeros(b)
+        ifftOut = zeros(2 * b)
+        irReal = zeros(1); irImag = zeros(1); fdlReal = zeros(1); fdlImag = zeros(1)
+    }
+    deinit {
+        for p in [inputBlock, inAccum, outQueue, accReal, accImag, ifftOut, irReal, irImag, fdlReal, fdlImag] { p.deallocate() }
     }
 
     /// Samples between an input and its first output (the hop runs on the sample that fills a
@@ -85,31 +91,32 @@ final class PartitionedConvolver {
     func load(impulse: [Float]) {
         let b = partition
         partitions = max(1, (impulse.count + b - 1) / b)
-        irReal = []; irImag = []
+        for p in [irReal, irImag, fdlReal, fdlImag] { p.deallocate() }
+        let total = partitions * b
+        irReal = .allocate(capacity: total); irImag = .allocate(capacity: total)
+        fdlReal = .allocate(capacity: total); fdlImag = .allocate(capacity: total)
+        for p in [irReal, irImag, fdlReal, fdlImag] { p.initialize(repeating: 0, count: total) }
         var chunk = [Float](repeating: 0, count: 2 * b)
         for k in 0..<partitions {
             for i in 0..<(2 * b) { chunk[i] = 0 }
             for i in 0..<b where k * b + i < impulse.count { chunk[i] = impulse[k * b + i] }
-            var re = [Float](repeating: 0, count: b), im = [Float](repeating: 0, count: b)
-            chunk.withUnsafeBufferPointer { c in re.withUnsafeMutableBufferPointer { r in im.withUnsafeMutableBufferPointer { i in
-                fft.forward(c.baseAddress!, realp: r.baseAddress!, imagp: i.baseAddress!) } } }
+            let re = irReal + k * b, im = irImag + k * b
+            chunk.withUnsafeBufferPointer { c in fft.forward(c.baseAddress!, realp: re, imagp: im) }
             // vDSP's forward real FFT is twice the true spectrum and the input's spectrum carries
             // the same 2, so the product is 4×; `inverse` only takes out 2. Halving the stored IR
             // makes the convolver exact (unit gain), which the zero-latency head relies on.
             for i in 0..<b { re[i] *= 0.5; im[i] *= 0.5 }
-            irReal.append(re); irImag.append(im)
         }
-        fdlReal = (0..<partitions).map { _ in [Float](repeating: 0, count: b) }
-        fdlImag = (0..<partitions).map { _ in [Float](repeating: 0, count: b) }
         fdlIndex = 0
         reset()
     }
 
     func reset() {
-        for i in inputBlock.indices { inputBlock[i] = 0 }
-        for k in fdlReal.indices { for i in fdlReal[k].indices { fdlReal[k][i] = 0; fdlImag[k][i] = 0 } }
+        inputBlock.update(repeating: 0, count: 2 * partition)
+        fdlReal.update(repeating: 0, count: partitions * partition)
+        fdlImag.update(repeating: 0, count: partitions * partition)
         inCount = 0; outRead = 0; outCount = 0
-        for i in outQueue.indices { outQueue[i] = 0 }
+        outQueue.update(repeating: 0, count: outCapacity)
     }
 
     /// Audio thread. One sample in, one sample out (`latency` samples later).
@@ -119,48 +126,44 @@ final class PartitionedConvolver {
         if inCount == partition { inCount = 0; hop() }
         guard outCount > 0 else { return 0 }
         let y = outQueue[outRead]
-        outRead += 1; if outRead >= outQueue.count { outRead = 0 }
+        outRead += 1; if outRead >= outCapacity { outRead = 0 }
         outCount -= 1
         return y
+    }
+
+    /// Audio thread. `output[i] += process(input[i])` for `n` samples.
+    func process(_ input: UnsafePointer<Float>, addInto output: UnsafeMutablePointer<Float>, _ n: Int) {
+        for i in 0..<n { output[i] += process(input[i]) }
     }
 
     private func hop() {
         let b = partition
         guard partitions > 0 else { return }
         // Slide: [old B | new B]
-        for i in 0..<b { inputBlock[i] = inputBlock[i + b]; inputBlock[i + b] = inAccum[i] }
+        (inputBlock).update(from: inputBlock + b, count: b)
+        (inputBlock + b).update(from: inAccum, count: b)
         // Newest spectrum into the delay line slot.
-        inputBlock.withUnsafeBufferPointer { c in
-            fdlReal[fdlIndex].withUnsafeMutableBufferPointer { r in fdlImag[fdlIndex].withUnsafeMutableBufferPointer { i in
-                fft.forward(c.baseAddress!, realp: r.baseAddress!, imagp: i.baseAddress!) } }
-        }
-        // acc = Σ_k IR[k] · FDL[index - k]
-        for i in 0..<b { accReal[i] = 0; accImag[i] = 0 }
+        fft.forward(UnsafePointer(inputBlock), realp: fdlReal + fdlIndex * b, imagp: fdlImag + fdlIndex * b)
+        // acc = Σ_k IR[k] · FDL[index - k] (complex multiply-add per partition).
+        accReal.update(repeating: 0, count: b); accImag.update(repeating: 0, count: b)
+        var dc: Float = 0, ny: Float = 0
+        var acc = DSPSplitComplex(realp: accReal, imagp: accImag), sum = acc
         for k in 0..<partitions {
             var j = fdlIndex - k
             if j < 0 { j += partitions }
+            let ar = irReal + k * b, ai = irImag + k * b, br = fdlReal + j * b, bi = fdlImag + j * b
             // Packed format: bin 0 holds DC (real) and Nyquist (imag) — multiply those as reals.
-            let dc = irReal[k][0] * fdlReal[j][0], ny = irImag[k][0] * fdlImag[j][0]
-            irReal[k].withUnsafeBufferPointer { ar in irImag[k].withUnsafeBufferPointer { ai in
-                fdlReal[j].withUnsafeBufferPointer { br in fdlImag[j].withUnsafeBufferPointer { bi in
-                    tmpReal.withUnsafeMutableBufferPointer { tr in tmpImag.withUnsafeMutableBufferPointer { ti in
-                        var a = DSPSplitComplex(realp: UnsafeMutablePointer(mutating: ar.baseAddress!), imagp: UnsafeMutablePointer(mutating: ai.baseAddress!))
-                        var bb = DSPSplitComplex(realp: UnsafeMutablePointer(mutating: br.baseAddress!), imagp: UnsafeMutablePointer(mutating: bi.baseAddress!))
-                        var t = DSPSplitComplex(realp: tr.baseAddress!, imagp: ti.baseAddress!)
-                        vDSP_zvmul(&a, 1, &bb, 1, &t, 1, vDSP_Length(b), 1)
-                    } }
-                } }
-            } }
-            tmpReal[0] = dc; tmpImag[0] = ny
-            accReal.withUnsafeMutableBufferPointer { a in tmpReal.withUnsafeBufferPointer { t in vDSP_vadd(a.baseAddress!, 1, t.baseAddress!, 1, a.baseAddress!, 1, vDSP_Length(b)) } }
-            accImag.withUnsafeMutableBufferPointer { a in tmpImag.withUnsafeBufferPointer { t in vDSP_vadd(a.baseAddress!, 1, t.baseAddress!, 1, a.baseAddress!, 1, vDSP_Length(b)) } }
+            dc += ar[0] * br[0]; ny += ai[0] * bi[0]
+            var a = DSPSplitComplex(realp: ar, imagp: ai)
+            var bb = DSPSplitComplex(realp: br, imagp: bi)
+            vDSP_zvma(&a, 1, &bb, 1, &sum, 1, &acc, 1, vDSP_Length(b))
         }
-        accReal.withUnsafeMutableBufferPointer { r in accImag.withUnsafeMutableBufferPointer { i in ifftOut.withUnsafeMutableBufferPointer { o in
-            fft.inverse(realp: r.baseAddress!, imagp: i.baseAddress!, output: o.baseAddress!) } } }
+        accReal[0] = dc; accImag[0] = ny
+        fft.inverse(realp: accReal, imagp: accImag, output: ifftOut)
         // Overlap-save: the second half is the valid output.
-        var w = (outRead + outCount) % outQueue.count
-        for i in 0..<b { outQueue[w] = ifftOut[b + i]; w += 1; if w >= outQueue.count { w = 0 } }
-        outCount = min(outQueue.count, outCount + b)
+        var w = (outRead + outCount) % outCapacity
+        for i in 0..<b { outQueue[w] = ifftOut[b + i]; w += 1; if w >= outCapacity { w = 0 } }
+        outCount = min(outCapacity, outCount + b)
         fdlIndex += 1; if fdlIndex >= partitions { fdlIndex = 0 }
     }
 }
@@ -231,8 +234,8 @@ final class ZeroLatencyConvolver {
                 // Keep the newest taps − 1 inputs at the front for the next block.
                 if taps > 1 { memmove(base, base + n, (taps - 1) * MemoryLayout<Float>.stride) }
             }
-            if let s = small { for i in 0..<n { y[i] += s.process(x[i]) } }
-            if let l = large { for i in 0..<n { y[i] += l.process(x[i]) } }
+            if let s = small { s.process(x, addInto: y, n) }
+            if let l = large { l.process(x, addInto: y, n) }
             done += n
         }
     }

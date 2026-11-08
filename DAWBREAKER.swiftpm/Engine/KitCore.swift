@@ -97,9 +97,12 @@ protocol KitEffectDSP: AnyObject {
     var readout: Float { get }
     /// Audio thread, after each block: up to `KitMailbox.meterCount` numbers for the face.
     func meter(_ out: UnsafeMutablePointer<Float>)
+    /// See `AudioProcessor.silentTailSeconds` (TAPGRID's longest tap).
+    var silentTailSeconds: Double { get }
 }
 
 extension KitEffectDSP {
+    var silentTailSeconds: Double { 0 }
     func take(_ object: AnyObject) {}
     func meter(_ out: UnsafeMutablePointer<Float>) {}
     var gainReductionDB: Float { 0 }
@@ -297,6 +300,7 @@ final class KitEffectProcessor: AudioProcessor {
     }
 
     var latencySamples: Int { dsp.latencySamples }
+    var silentTailSeconds: Double { dsp.silentTailSeconds }
     func prepare(sampleRate: Double, maximumFrames: Int) { dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
     func reset() { dsp.reset() }
 
@@ -332,6 +336,11 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
     let mailbox: KitMailbox
     private let index: KitIndex
     private var panic = false
+    /// Sleep: frames in a row with no MIDI and silent output; after two seconds the instrument
+    /// is skipped (its output is silence) until the next MIDI message or face note.
+    private(set) var quietFrames = 0
+    private var sleepAfter = 96_000
+    var isAsleep: Bool { quietFrames >= sleepAfter }
 
     init(index: KitIndex, dsp: KitSynthDSP, mailbox: KitMailbox) {
         self.index = index
@@ -341,6 +350,8 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
 
     func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
         dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames, clock: clock)
+        sleepAfter = Int(sampleRate * 2)
+        quietFrames = 0
     }
 
     func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
@@ -349,7 +360,10 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
         let dsp = self.dsp
         let v = mailbox.pull { dsp.take($0) }
         if panic { panic = false; dsp.allNotesOff() }
-        mailbox.drainAudition { dsp.midi(KitMIDI.decode(status: $0, $1, $2), v) }
+        var heard = midiCount > 0
+        mailbox.drainAudition { heard = true; dsp.midi(KitMIDI.decode(status: $0, $1, $2), v) }
+        // Asleep: nothing played and nothing sounding for two seconds; the block stays silent.
+        if !heard && quietFrames >= sleepAfter { return }
         var done = 0, e = 0
         while done < n {
             while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {
@@ -368,6 +382,12 @@ final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
         }
         mailbox.scope.write(block.left, block.right, frames: n)
         dsp.meter(mailbox.meters)
+        let floor: Float = 1e-6
+        if !heard && VectorOps.isSilent(block.left, block.right, count: n, floor: floor) {
+            quietFrames = min(quietFrames + n, Int.max / 2)
+        } else {
+            quietFrames = 0
+        }
     }
 
     func allNotesOff() { dsp.allNotesOff() }

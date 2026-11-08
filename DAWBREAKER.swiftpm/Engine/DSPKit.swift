@@ -242,20 +242,27 @@ enum Shaper {
 // MARK: Reverb pieces (Schroeder / Dattorro-style)
 
 final class CombFilter {
-    private var buf: [Float] = []
+    private var buf = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    private var cap = 1
     private var idx = 0
     private var len = 1
     private var store: Float = 0
     var feedback: Float = 0.8
     var damp: Float = 0.2
+    init() { buf.initialize(to: 0) }
+    deinit { buf.deallocate() }
     /// `capacity` (≥ length) is allocated up front so `setLength` can grow the delay later
     /// without allocating (a reverb's SIZE control).
     func prepare(length: Int, capacity: Int = 0) {
-        buf = [Float](repeating: 0, count: max(1, length, capacity)); len = max(1, length); idx = 0; store = 0
+        buf.deallocate()
+        cap = max(1, length, capacity)
+        buf = .allocate(capacity: cap)
+        buf.initialize(repeating: 0, count: cap)
+        len = max(1, length); idx = 0; store = 0
     }
     /// Audio-thread safe: never allocates.
-    func setLength(_ n: Int) { len = min(max(1, n), buf.count); if idx >= len { idx = 0 } }
-    func reset() { for i in buf.indices { buf[i] = 0 }; store = 0 }
+    func setLength(_ n: Int) { len = min(max(1, n), cap); if idx >= len { idx = 0 } }
+    func reset() { buf.update(repeating: 0, count: cap); store = 0 }
     @inline(__always) func process(_ x: Float) -> Float {
         let out = buf[idx]
         store = out * (1 - damp) + store * damp
@@ -264,19 +271,40 @@ final class CombFilter {
         if idx >= len { idx = 0 }
         return out
     }
+    /// `acc[i] += process(x[i])` for `n` samples (one tight loop, same results).
+    func process(_ x: UnsafePointer<Float>, addInto acc: UnsafeMutablePointer<Float>, _ n: Int) {
+        let buf = self.buf, len = self.len, fb = feedback, d = damp, d1 = 1 - damp
+        var idx = self.idx, store = self.store
+        for i in 0..<n {
+            let out = buf[idx]
+            store = out * d1 + store * d
+            buf[idx] = x[i] + store * fb
+            idx += 1
+            if idx >= len { idx = 0 }
+            acc[i] += out
+        }
+        self.idx = idx; self.store = store
+    }
 }
 
 final class AllpassFilter {
-    private var buf: [Float] = []
+    private var buf = UnsafeMutablePointer<Float>.allocate(capacity: 1)
+    private var cap = 1
     private var idx = 0
     private var len = 1
     var feedback: Float = 0.5
+    init() { buf.initialize(to: 0) }
+    deinit { buf.deallocate() }
     func prepare(length: Int, capacity: Int = 0) {
-        buf = [Float](repeating: 0, count: max(1, length, capacity)); len = max(1, length); idx = 0
+        buf.deallocate()
+        cap = max(1, length, capacity)
+        buf = .allocate(capacity: cap)
+        buf.initialize(repeating: 0, count: cap)
+        len = max(1, length); idx = 0
     }
     /// Audio-thread safe: never allocates.
-    func setLength(_ n: Int) { len = min(max(1, n), buf.count); if idx >= len { idx = 0 } }
-    func reset() { for i in buf.indices { buf[i] = 0 } }
+    func setLength(_ n: Int) { len = min(max(1, n), cap); if idx >= len { idx = 0 } }
+    func reset() { buf.update(repeating: 0, count: cap) }
     @inline(__always) func process(_ x: Float) -> Float {
         let b = buf[idx]
         let out = -x + b
@@ -284,6 +312,20 @@ final class AllpassFilter {
         idx += 1
         if idx >= len { idx = 0 }
         return out
+    }
+    /// `process` over `n` samples in place.
+    func process(inPlace x: UnsafeMutablePointer<Float>, _ n: Int) {
+        let buf = self.buf, len = self.len, fb = feedback
+        var idx = self.idx
+        for i in 0..<n {
+            let b = buf[idx]
+            let v = x[i]
+            buf[idx] = v + b * fb
+            x[i] = -v + b
+            idx += 1
+            if idx >= len { idx = 0 }
+        }
+        self.idx = idx
     }
 
     /// A true (Schroeder lattice) allpass: flat magnitude, safe inside a feedback loop.
@@ -308,6 +350,10 @@ final class ReverbTank {
     private static let combTunings = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617]
     private static let apTunings = [556, 441, 341, 225]
     private static let spread = 23
+    /// Block work space (`blockLimit` frames).
+    static let blockLimit = 256
+    private let mono = UnsafeMutablePointer<Float>.allocate(capacity: ReverbTank.blockLimit)
+    deinit { mono.deallocate() }
 
     private var baseScale = 1.0
     private var maxSize = 1.0
@@ -343,6 +389,22 @@ final class ReverbTank {
         for a in apL { l = a.process(l) }
         for a in apR { r = a.process(r) }
         return (l, r)
+    }
+    /// `process` over a block: `outL/outR[i] = process(inL[i], inR[i])` (any `n`; the same
+    /// results, one delay line at a time). The outputs may not alias the inputs.
+    func process(_ inL: UnsafePointer<Float>, _ inR: UnsafePointer<Float>,
+                 _ outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, _ n: Int) {
+        var done = 0
+        while done < n {
+            let m = min(ReverbTank.blockLimit, n - done)
+            let x = mono, l = outL + done, r = outR + done
+            for i in 0..<m { x[i] = (inL[done + i] + inR[done + i]) * 0.015; l[i] = 0; r[i] = 0 }
+            for c in combsL { c.process(x, addInto: l, m) }
+            for c in combsR { c.process(x, addInto: r, m) }
+            for a in apL { a.process(inPlace: l, m) }
+            for a in apR { a.process(inPlace: r, m) }
+            done += m
+        }
     }
 }
 
