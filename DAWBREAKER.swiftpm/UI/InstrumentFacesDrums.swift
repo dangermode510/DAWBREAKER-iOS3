@@ -19,7 +19,7 @@ extension InstrumentFaces {
 }
 
 /// One drum pad: soft key, the piece's name, a small picture or bar, pressed = plays.
-private struct DrumPad<Picture: View>: View {
+private struct KitDrumPad<Picture: View>: View {
     @EnvironmentObject private var face: FaceState
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
@@ -128,7 +128,7 @@ private struct KitRoomFace: View {
 
     var body: some View {
         let flashing = hits.flash.flatMap(piece(for:))
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("KITROOM", "Acoustic drum kit", status: status, lamp: true)
             FacePlate(padding: 10) {
                 HStack(spacing: 14) {
@@ -139,7 +139,7 @@ private struct KitRoomFace: View {
                 }
             }
             .frame(height: 56)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("PADS", titleSize: 19, padding: 12, fit: false) {
                     VStack(spacing: 10) {
                         ForEach(0..<3, id: \.self) { row in
@@ -147,7 +147,7 @@ private struct KitRoomFace: View {
                                 ForEach(0..<5, id: \.self) { col in
                                     let i = row * 5 + col
                                     if i < KitRoomKit.pieces.count {
-                                        DrumPad(instance: instance, prefix: "kitroom", index: i,
+                                        KitDrumPad(instance: instance, prefix: "kitroom", index: i,
                                                 name: KitRoomKit.pieces[i].name.replacingOccurrences(of: " ", with: "\n"),
                                                 note: KitRoomKit.pieces[i].notes[0], lit: flashing == i) {
                                             Capsule()
@@ -166,39 +166,39 @@ private struct KitRoomFace: View {
                 FacePlate("SELECTED  ·  \(KitRoomKit.pieces[selected - 1].name)", rule: true, titleSize: 17, padding: 12) {
                     VStack(spacing: 12) {
                         HStack(alignment: .top, spacing: 8) {
-                            FaceKnob("kitroom.tune\(selected)", size: 84, label: "TUNE", top: true, format: .semitones, labelSize: 12)
+                            KitFaceKnob("kitroom.tune\(selected)", size: 84, label: "TUNE", top: true, format: .semitones, labelSize: 12)
                                 .frame(maxWidth: .infinity)
-                            FaceKnob("kitroom.decay\(selected)", size: 84, label: "DECAY", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                            KitFaceKnob("kitroom.decay\(selected)", size: 84, label: "DECAY", top: true, labelSize: 12).frame(maxWidth: .infinity)
                         }
                         HStack(alignment: .top, spacing: 8) {
-                            FaceKnob("kitroom.level\(selected)", size: 84, label: "LEVEL", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                            FaceKnob("kitroom.pan\(selected)", size: 84, label: "PAN", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                            KitFaceKnob("kitroom.level\(selected)", size: 84, label: "LEVEL", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                            KitFaceKnob("kitroom.pan\(selected)", size: 84, label: "PAN", top: true, labelSize: 12).frame(maxWidth: .infinity)
                         }
                     }
                 }
             }
             .frame(height: 360)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("SHELLS", rule: true, titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("kitroom.snares", size: 74, label: "SNARE WIRES", top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceKnob("kitroom.beater", size: 74, label: "BEATER", top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceKnob("kitroom.drive", size: 74, label: "DRIVE", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.snares", size: 74, label: "SNARE WIRES", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.beater", size: 74, label: "BEATER", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.drive", size: 74, label: "DRIVE", top: true, labelSize: 11).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 364)
                 FacePlate("MICS", rule: true, titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 10) {
-                        FaceKnob("kitroom.overheads", size: 74, label: "OVERHEADS", top: true, labelSize: 11).frame(maxWidth: .infinity)
-                        FaceKnob("kitroom.room", size: 92, label: "ROOM", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.overheads", size: 74, label: "OVERHEADS", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.room", size: 92, label: "ROOM", top: true, labelSize: 11).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 320)
                 FacePlate("VOICE", rule: true, titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 10) {
-                        FaceKnob("kitroom.voices", size: 74, label: "VOICES", top: true, format: .count("voices"), labelSize: 11)
+                        KitFaceKnob("kitroom.voices", size: 74, label: "VOICES", top: true, format: .count("voices"), labelSize: 11)
                             .frame(maxWidth: .infinity)
-                        FaceKnob("kitroom.volume", size: 84, label: "VOLUME", top: true, labelSize: 11).frame(maxWidth: .infinity)
+                        KitFaceKnob("kitroom.volume", size: 84, label: "VOLUME", top: true, labelSize: 11).frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -299,7 +299,7 @@ private struct PulseFace: View {
     var body: some View {
         let flashing = PulseFace.pad(for: hits.flash)
         let name = Pulse.pads[selected - 1].name
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("PULSE", "Synthesised drums", status: "\(name)  ·  SYNTH VOICE", rule: false)
             FacePlate("PADS", titleSize: 19, padding: 12, fit: false) {
                 VStack(spacing: 10) {
@@ -308,7 +308,7 @@ private struct PulseFace: View {
                             ForEach(0..<6, id: \.self) { col in
                                 let i = row * 6 + col
                                 if i < Pulse.pads.count {
-                                    DrumPad(instance: instance, prefix: "pulse", index: i, name: Pulse.pads[i].name,
+                                    KitDrumPad(instance: instance, prefix: "pulse", index: i, name: Pulse.pads[i].name,
                                             note: Pulse.pads[i].notes[0], lit: flashing == i) {
                                         PadWave(pairs: previews.waves.indices.contains(i) ? previews.waves[i] : [])
                                     }
@@ -325,20 +325,20 @@ private struct PulseFace: View {
             .frame(height: 248)
             FacePlate("SELECTED PAD  ·  \(name)", titleSize: 18, padding: 10) {
                 HStack(alignment: .top, spacing: 8) {
-                    FaceKnob("pulse.tune\(selected)", size: 74, label: "TUNE", top: true, format: .semitones, labelSize: 12).frame(maxWidth: .infinity)
-                    FaceKnob("pulse.decay\(selected)", size: 74, label: "DECAY", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                    FaceKnob("pulse.tone\(selected)", size: 74, label: "TONE", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                    FaceKnob("pulse.snap\(selected)", size: 74, label: "SNAP", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                    FaceKnob("pulse.level\(selected)", size: 74, label: "LEVEL", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                    FaceKnob("pulse.pan\(selected)", size: 74, label: "PAN", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.tune\(selected)", size: 74, label: "TUNE", top: true, format: .semitones, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.decay\(selected)", size: 74, label: "DECAY", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.tone\(selected)", size: 74, label: "TONE", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.snap\(selected)", size: 74, label: "SNAP", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.level\(selected)", size: 74, label: "LEVEL", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                    KitFaceKnob("pulse.pan\(selected)", size: 74, label: "PAN", top: true, labelSize: 12).frame(maxWidth: .infinity)
                 }
             }
             .frame(height: 158)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("MASTER", titleSize: 18, padding: 10) {
                     HStack(alignment: .top, spacing: 8) {
-                        FaceKnob("pulse.drive", size: 72, label: "DRIVE", top: true, labelSize: 12).frame(maxWidth: .infinity)
-                        FaceKnob("pulse.crush", size: 72, label: "CRUSH", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                        KitFaceKnob("pulse.drive", size: 72, label: "DRIVE", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                        KitFaceKnob("pulse.crush", size: 72, label: "CRUSH", top: true, labelSize: 12).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 270)
@@ -347,8 +347,8 @@ private struct PulseFace: View {
                 }
                 FacePlate("VOICE", titleSize: 18, padding: 10) {
                     HStack(alignment: .top, spacing: 8) {
-                        FaceKnob("pulse.voices", size: 72, label: "VOICES", top: true, format: .count("voices"), labelSize: 12).frame(maxWidth: .infinity)
-                        FaceKnob("pulse.volume", size: 72, label: "VOLUME", top: true, labelSize: 12).frame(maxWidth: .infinity)
+                        KitFaceKnob("pulse.voices", size: 72, label: "VOICES", top: true, format: .count("voices"), labelSize: 12).frame(maxWidth: .infinity)
+                        KitFaceKnob("pulse.volume", size: 72, label: "VOLUME", top: true, labelSize: 12).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 270)

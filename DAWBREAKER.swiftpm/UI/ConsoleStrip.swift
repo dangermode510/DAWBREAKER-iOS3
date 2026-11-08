@@ -52,6 +52,24 @@ private struct ConsoleStripBody: View {
     @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
     private var track: Track? { session.project.track(channelID) }
+
+    /// One AUX send row (knob, mode ring or dash). Its own function so the strip's body type-checks quickly.
+    @ViewBuilder private func auxRow(_ i: Int) -> some View {
+        let level: Double = live.sends.count > i ? live.sends[i] : 0
+        HStack(spacing: 2) {
+            Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+            ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
+                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
+                      name: "Aux \(i + 1)")
+            if i < session.project.buses.count {
+                // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
+                SendModeButton(channelID: channelID, bus: i, size: 10, hit: 20, dim: level <= 0)
+            } else {
+                Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+            }
+            Spacer(minLength: 0)
+        }
+    }
     private var isSelected: Bool { session.isTrackSelected(channelID) }
     private var isBus: Bool { live.kind == .bus }
     private var busIndex: Int? { session.project.buses.firstIndex { $0.id == channelID } }
@@ -161,21 +179,7 @@ private struct ConsoleStripBody: View {
                 .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
                 // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
                 if !isBus || track?.stackKind == .summing {
-                    ForEach(0..<2, id: \.self) { i in
-                        HStack(spacing: 2) {
-                            Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                            ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
-                                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
-                                      name: "Aux \(i + 1)")
-                            if i < session.project.buses.count {
-                                // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
-                                SendModeButton(channelID: channelID, bus: i, size: 10, hit: 20, dim: (live.sends.count > i ? live.sends[i] : 0) <= 0)
-                            } else {
-                                Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                    }
+                    ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
                 }
                 HStack(spacing: 2) {
                     Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)

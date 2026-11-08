@@ -37,7 +37,7 @@ private struct SublineFace: View {
 
     var body: some View {
         let playing = meters.voices > 0
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("SUBLINE", "Modelled bass",
                        status: "LIVE: \(playing ? "PLAYING" : "READY")   |   VOICES \(face.index("subline.voices"))   |   MODE \(style)",
                        lamp: playing, rule: false)
@@ -53,23 +53,23 @@ private struct SublineFace: View {
                 }
             }
             .frame(height: 232)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("TONE", titleSize: 19, padding: 10) {
                     HStack(spacing: 10) {
-                        FaceKnob("subline.tone", size: 96, label: "TONE", inside: true)
+                        KitFaceKnob("subline.tone", size: 96, label: "TONE", inside: true)
                         FaceDivider()
-                        FaceKnob("subline.pickup", size: 74, label: "PICKUP", inside: true).frame(maxWidth: .infinity)
-                        FaceKnob("subline.position", size: 74, label: "PLUCK POSITION", inside: true).frame(maxWidth: .infinity)
-                        FaceKnob("subline.amp", size: 74, label: "AMP", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.pickup", size: 74, label: "PICKUP", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.position", size: 74, label: "PLUCK POSITION", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.amp", size: 74, label: "AMP", inside: true).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 494)
                 FacePlate("PLAYING", titleSize: 19, padding: 10) {
                     HStack(spacing: 8) {
-                        FaceKnob("subline.sustain", size: 80, label: "SUSTAIN", inside: true).frame(maxWidth: .infinity)
-                        FaceKnob("subline.noise", size: 80, label: "FINGER NOISE", inside: true).frame(maxWidth: .infinity)
-                        FaceKnob("subline.velocity", size: 80, label: "VELOCITY", inside: true).frame(maxWidth: .infinity)
-                        FaceKnob("subline.release", size: 80, label: "RELEASE", inside: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.sustain", size: 80, label: "SUSTAIN", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.noise", size: 80, label: "FINGER NOISE", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.velocity", size: 80, label: "VELOCITY", inside: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("subline.release", size: 80, label: "RELEASE", inside: true, format: .seconds).frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -100,21 +100,21 @@ private struct GrandFace: View {
 
     var body: some View {
         let playing = meters.voices > 0
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("GRAND", "Modelled grand piano",
                        status: "LIVE   |   VOICES \(face.index("grand.voices"))   |   LEGATO \(face.on("grand.mono") ? "ON" : "OFF")",
                        lamp: playing)
             FaceStrikeScreen(instance: instance, center: "HAMMERS  ·  STRINGS  ·  ROOM", note: 60, seconds: 3, hold: 2, columns: 360, strings: true)
                 .frame(height: 136)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("TONE", line: true, titleSize: 20, padding: 10) {
                     VStack(spacing: 6) {
-                        FaceKnob("grand.tone", size: 92, label: "TONE", inside: true)
+                        KitFaceKnob("grand.tone", size: 92, label: "TONE", inside: true)
                         HStack(alignment: .top, spacing: 4) {
-                            FaceKnob("grand.hammer", size: 50, label: "HAMMER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("grand.lid", size: 50, label: "LID", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("grand.stretch", size: 50, label: "STRETCH", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("grand.unison", size: 50, label: "STRING DETUNE", top: true, format: .plain(1), labelSize: 9.5)
+                            KitFaceKnob("grand.hammer", size: 50, label: "HAMMER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("grand.lid", size: 50, label: "LID", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("grand.stretch", size: 50, label: "STRETCH", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("grand.unison", size: 50, label: "STRING DETUNE", top: true, format: .plain(1), labelSize: 9.5)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -122,18 +122,18 @@ private struct GrandFace: View {
                 .frame(width: 350)
                 FacePlate("PLAYING", line: true, titleSize: 20, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("grand.dynamics", size: 66, label: "DYNAMICS", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("grand.sustain", size: 66, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("grand.release", size: 66, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("grand.noise", size: 66, label: "MECHANICS", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.dynamics", size: 66, label: "DYNAMICS", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.sustain", size: 66, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.release", size: 66, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.noise", size: 66, label: "MECHANICS", top: true).frame(maxWidth: .infinity)
                     }
                     .padding(.top, 18)
                 }
                 .frame(width: 364)
                 FacePlate("SPACE", line: true, titleSize: 20, padding: 10) {
                     HStack(alignment: .center, spacing: 8) {
-                        FaceKnob("grand.width", size: 70, label: "WIDTH", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("grand.room", size: 112, label: "ROOM", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.width", size: 70, label: "WIDTH", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grand.room", size: 112, label: "ROOM", top: true).frame(maxWidth: .infinity)
                     }
                 }
             }
@@ -167,10 +167,10 @@ private struct HornlineFace: View {
     var body: some View {
         let horn = Hornline.instruments[min(max(face.index("hornline.instrument"), 0), Hornline.instruments.count - 1)]
         let switching = face.on("hornline.keyswitch")
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("HORNLINE", "Brass & sax", status: "LIVE:  \(horn)   •   VOICES \(face.index("hornline.voices"))",
                        lamp: meters.voices > 0)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 // The display carries no title or writing: only the sound.
                 FacePlate(padding: 8, fit: false) {
                     FaceStrikeScreen(instance: instance, note: 60, seconds: 2.5, hold: 1.4, columns: 340)
@@ -183,9 +183,9 @@ private struct HornlineFace: View {
                             FaceSelector("hornline.instrument", width: 170, height: 84, arrows: true, fontSize: 13)
                         }
                         FaceDivider()
-                        FaceKnob("hornline.players", size: 56, label: "PLAYERS", caption: "1 – 6", top: true, format: .count(""))
+                        KitFaceKnob("hornline.players", size: 56, label: "PLAYERS", caption: "1 – 6", top: true, format: .count(""))
                         FaceDivider()
-                        FaceKnob("hornline.spread", size: 56, label: "TUNING SPREAD", caption: "0 – 30", top: true, format: .plain(0))
+                        KitFaceKnob("hornline.spread", size: 56, label: "TUNING SPREAD", caption: "0 – 30", top: true, format: .plain(0))
                     }
                 }
             }
@@ -202,12 +202,12 @@ private struct HornlineFace: View {
                 }
             }
             .frame(height: 62)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("TONE", titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("hornline.brightness", size: 56, label: "BRIGHTNESS", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("hornline.breath", size: 56, label: "BREATH", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("hornline.growl", size: 56, label: "GROWL", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.brightness", size: 56, label: "BRIGHTNESS", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.breath", size: 56, label: "BREATH", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.growl", size: 56, label: "GROWL", top: true).frame(maxWidth: .infinity)
                         FaceDivider()
                         VStack(spacing: 6) {
                             FaceLabel("MUTE", size: 10)
@@ -224,20 +224,20 @@ private struct HornlineFace: View {
                                 .frame(width: 112)
                         }
                         FaceDivider()
-                        FaceKnob("hornline.scoop", size: 56, label: "SCOOP", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("hornline.vibrato", size: 56, label: "VIBRATO", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.scoop", size: 56, label: "SCOOP", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.vibrato", size: 56, label: "VIBRATO", top: true).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 300)
                 FacePlate("ENVELOPE", titleSize: 17, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("hornline.attack", size: 56, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("hornline.release", size: 56, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.attack", size: 56, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("hornline.release", size: 56, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 186)
                 FacePlate("SPACE", titleSize: 17, padding: 10) {
-                    FaceKnob("hornline.room", size: 56, label: "ROOM", top: true)
+                    KitFaceKnob("hornline.room", size: 56, label: "ROOM", top: true)
                 }
             }
             .frame(height: 142)

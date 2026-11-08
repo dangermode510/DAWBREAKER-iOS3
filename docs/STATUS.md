@@ -13,6 +13,17 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 
 
 
+
+## iPad build fix: instrument faces and mixer strip (2026-11-08)
+
+The iPad build stopped compiling after the new instrument faces were added:
+- The faces' layout constants and knob view used the same names as the 500-series face layout (`FaceLayout`, `FaceKnob`). The instrument-face versions are now `KitFaceLayout` and `KitFaceKnob`; the 500-series faces are unchanged.
+- The KITROOM / PULSE pad view shared its name with the step sequencer's drum pads, and the SPECTRA source panel with the SPECTRA engine's source type. They are now `KitDrumPad` and `SpectraSourcePanel`.
+- The Classic mixer strip's AUX send rows moved into their own small function so the compiler checks the strip in time.
+No feature changes.
+
+Checks before this push (Linux, Swift 6.0.3): all 34 `tools/*/check.sh` pass (kit 177/177 including the face checks, timeline 46/46, immersive, freeze, midikeys, paint) and drum kits 15/15. CPU: perf all passed, multicore 4.0× on 4 cores, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.56 %). The faces and mixer strip are SwiftUI, so they only compile on Codemagic.
+
 ## Own faces for ten stock instruments, live waveform screens (2026-11-08)
 
 - **SPECTRA, VECTOR, VOLT, GRAIN, VAULT, KITROOM, PULSE, SUBLINE, GRAND and HORNLINE** each open with their own face, laid out after their approved designs. Every knob, key, menu and pad is the real parameter: it saves with the project, records automation, moves when automation plays and is one undo step per turn or tap. CHAMBER and the stock Audio FX keep the shared kit face.

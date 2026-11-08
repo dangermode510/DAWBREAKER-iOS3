@@ -13,7 +13,7 @@ import Combine
 //                        window is much shorter than the face).
 //   FacePlate            a soft raised section with its title (optionally an accent rule).
 //   FaceHeader           the top bar: accent rule, NAME, subtitle, a live status line.
-//   FaceKnob             a parameter on a virtual knob: value arc on the 270° ring, the value
+//   KitFaceKnob             a parameter on a virtual knob: value arc on the 270° ring, the value
 //                        inside a soft raised cap, label under (or over) it. Turns with KnobTurn
 //                        (up / down, Shift = fine, double-tap = default) like every knob.
 //   FaceKeys / FaceOnOff / FaceSwitch / FaceLatch / FaceMenu / FaceStepper   keys and choices.
@@ -119,7 +119,7 @@ final class FaceMeterPoll: ObservableObject {
 
 // MARK: Layout
 
-enum FaceLayout {
+enum KitFaceLayout {
     /// Every instrument face is designed on this canvas (3 : 2, the mockups' proportion).
     static let canvas = CGSize(width: 1020, height: 680)
     static let gap: CGFloat = 9
@@ -146,7 +146,7 @@ struct FaceCanvas<Content: View>: View {
             let byWidth = w / design.width
             let fit = min(byWidth, h / design.height)
             let scrolls = fit < byWidth * 0.82
-            let s = min(scrolls ? byWidth : fit, FaceLayout.maxScale)
+            let s = min(scrolls ? byWidth : fit, KitFaceLayout.maxScale)
             if scrolls {
                 ScrollView(.vertical, showsIndicators: true) {
                     scaled(s)
@@ -182,9 +182,9 @@ struct InstrumentFaceRoot<Content: View>: View {
     }
 
     var body: some View {
-        FaceCanvas(design: FaceLayout.canvas) {
+        FaceCanvas(design: KitFaceLayout.canvas) {
             content()
-                .padding(FaceLayout.gap)
+                .padding(KitFaceLayout.gap)
         }
         .environmentObject(face)
         .environment(\.faceAccent, accent.color(palette))
@@ -291,7 +291,7 @@ struct FacePlate<Content: View>: View {
         }
         .padding(padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .neuRaised(palette.panel, corner: FaceLayout.plateCorner, depth: Neu.panelDepth)
+        .neuRaised(palette.panel, corner: KitFaceLayout.plateCorner, depth: Neu.panelDepth)
     }
 }
 
@@ -392,7 +392,7 @@ struct FaceHeader<Trailing: View>: View {
         .padding(.horizontal, 16)
         .frame(height: 58)
         .frame(maxWidth: .infinity)
-        .neuRaised(palette.panel, corner: FaceLayout.plateCorner, depth: Neu.panelDepth)
+        .neuRaised(palette.panel, corner: KitFaceLayout.plateCorner, depth: Neu.panelDepth)
     }
 }
 
@@ -619,7 +619,7 @@ struct FaceValueKnob: View {
 }
 
 /// A parameter on a face knob.
-struct FaceKnob: View {
+struct KitFaceKnob: View {
     @EnvironmentObject private var face: FaceState
     let id: String
     var size: CGFloat
@@ -1298,14 +1298,14 @@ struct FaceVoiceControls: View {
                 titled("BEND RANGE") { FaceMenu("\(prefix).bend", width: 110) { "\($0) st" } }
                 FaceDivider()
             } else {
-                FaceKnob("\(prefix).voices", size: knob, label: "VOICES", top: top, inside: inside, format: .count(voicesUnit))
-                FaceKnob("\(prefix).bend", size: knob, label: "BEND RANGE", top: top, inside: inside, format: .count("st"))
+                KitFaceKnob("\(prefix).voices", size: knob, label: "VOICES", top: top, inside: inside, format: .count(voicesUnit))
+                KitFaceKnob("\(prefix).bend", size: knob, label: "BEND RANGE", top: top, inside: inside, format: .count("st"))
             }
-            FaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside)
+            KitFaceKnob("\(prefix).glide", size: knob, label: "GLIDE", top: top, inside: inside)
             if menus || legato != .latch { FaceDivider() }
             legatoView
             FaceDivider()
-            FaceKnob("\(prefix).volume", size: volume, label: "VOLUME", top: top || menus, inside: inside)
+            KitFaceKnob("\(prefix).volume", size: volume, label: "VOLUME", top: top || menus, inside: inside)
         }
     }
 
@@ -1360,11 +1360,11 @@ struct FaceEnvBlock: View {
                 .padding(.horizontal, 4)
             HStack(alignment: .top, spacing: 4) {
                 ForEach(0..<4, id: \.self) { k in
-                    FaceKnob(ids[k], size: knob, label: labels[k], format: k == 2 ? .auto : times, labelSize: 9.5)
+                    KitFaceKnob(ids[k], size: knob, label: labels[k], format: k == 2 ? .auto : times, labelSize: 9.5)
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(Array(extra.enumerated()), id: \.offset) { _, e in
-                    FaceKnob(e.0, size: knob, label: e.1, labelSize: 9.5)
+                    KitFaceKnob(e.0, size: knob, label: e.1, labelSize: 9.5)
                         .frame(maxWidth: .infinity)
                 }
             }

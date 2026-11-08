@@ -69,26 +69,26 @@ private struct GrainFace: View {
     }
 
     var body: some View {
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("GRAIN", "Sample resynthesis", status: status, lamp: !file.isEmpty) {
                 FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
             }
             GrainWave(instance: instance)
                 .frame(height: 120)
                 .modifier(SampleDrop(instance: instance))
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 source.frame(width: 312)
                 grains.frame(width: 380)
                 scatter
             }
             .frame(height: 152)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate(padding: 10) {
                     HStack(alignment: .top, spacing: 12) {
                         FaceTitle("FILTER", size: 18)
-                        FaceKnob("grain.cutoff", size: 70, label: "CUTOFF", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grain.cutoff", size: 70, label: "CUTOFF", top: true).frame(maxWidth: .infinity)
                         FaceDivider()
-                        FaceKnob("grain.reso", size: 56, label: "RESONANCE", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("grain.reso", size: 56, label: "RESONANCE", top: true).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 380)
@@ -96,12 +96,12 @@ private struct GrainFace: View {
                     VStack(alignment: .leading, spacing: 2) {
                         FaceTitle("AMP ENVELOPE", size: 18)
                         HStack(alignment: .top, spacing: 6) {
-                            FaceKnob("grain.aA", size: 54, label: "ATTACK", top: true, format: .time).frame(maxWidth: .infinity)
-                            FaceKnob("grain.aD", size: 54, label: "DECAY", top: true, format: .time).frame(maxWidth: .infinity)
-                            FaceKnob("grain.aS", size: 54, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
-                            FaceKnob("grain.aR", size: 54, label: "RELEASE", top: true, format: .time).frame(maxWidth: .infinity)
+                            KitFaceKnob("grain.aA", size: 54, label: "ATTACK", top: true, format: .time).frame(maxWidth: .infinity)
+                            KitFaceKnob("grain.aD", size: 54, label: "DECAY", top: true, format: .time).frame(maxWidth: .infinity)
+                            KitFaceKnob("grain.aS", size: 54, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
+                            KitFaceKnob("grain.aR", size: 54, label: "RELEASE", top: true, format: .time).frame(maxWidth: .infinity)
                             FaceDivider()
-                            FaceKnob("grain.velocity", size: 54, label: "VELOCITY", top: true).frame(maxWidth: .infinity)
+                            KitFaceKnob("grain.velocity", size: 54, label: "VELOCITY", top: true).frame(maxWidth: .infinity)
                         }
                     }
                 }
@@ -132,8 +132,8 @@ private struct GrainFace: View {
                     FaceLabel("ROOT KEY", size: 10.5)
                     FaceMenu("grain.root", width: 96) { VaultZones.noteName($0) }
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("grain.start", size: 42, label: "START", top: true, labelSize: 9.5)
-                        FaceKnob("grain.end", size: 42, label: "END", top: true, labelSize: 9.5)
+                        KitFaceKnob("grain.start", size: 42, label: "START", top: true, labelSize: 9.5)
+                        KitFaceKnob("grain.end", size: 42, label: "END", top: true, labelSize: 9.5)
                     }
                 }
                 FaceDivider()
@@ -148,13 +148,13 @@ private struct GrainFace: View {
     private var grains: some View {
         FacePlate("GRAINS", titleSize: 18, padding: 10) {
             HStack(alignment: .top, spacing: 8) {
-                FaceKnob("grain.position", size: 74, label: "POSITION", top: true, labelSize: 10.5)
+                KitFaceKnob("grain.position", size: 74, label: "POSITION", top: true, labelSize: 10.5)
                 FaceDivider()
-                FaceKnob("grain.scan", size: 42, label: "SCAN", caption: "±200%", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                FaceKnob("grain.size", size: 42, label: "GRAIN SIZE", caption: "10 – 500 ms", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                FaceKnob("grain.density", size: 42, label: "DENSITY", caption: "2 – 120", top: true, format: .plain(0), labelSize: 9.5)
+                KitFaceKnob("grain.scan", size: 42, label: "SCAN", caption: "±200%", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                KitFaceKnob("grain.size", size: 42, label: "GRAIN SIZE", caption: "10 – 500 ms", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                KitFaceKnob("grain.density", size: 42, label: "DENSITY", caption: "2 – 120", top: true, format: .plain(0), labelSize: 9.5)
                     .frame(maxWidth: .infinity)
-                FaceKnob("grain.reverse", size: 42, label: "REVERSE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                KitFaceKnob("grain.reverse", size: 42, label: "REVERSE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
             }
         }
     }
@@ -162,10 +162,10 @@ private struct GrainFace: View {
     private var scatter: some View {
         FacePlate("SCATTER", titleSize: 18, padding: 10) {
             HStack(alignment: .top, spacing: 8) {
-                FaceKnob("grain.pitchScatter", size: 46, label: "PITCH SCATTER", caption: "0 – 12 st", top: true,
+                KitFaceKnob("grain.pitchScatter", size: 46, label: "PITCH SCATTER", caption: "0 – 12 st", top: true,
                          format: .units(1, "st"), labelSize: 9.5).frame(maxWidth: .infinity)
-                FaceKnob("grain.posScatter", size: 46, label: "POS SCATTER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                FaceKnob("grain.spread", size: 46, label: "STEREO SPREAD", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                KitFaceKnob("grain.posScatter", size: 46, label: "POS SCATTER", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                KitFaceKnob("grain.spread", size: 46, label: "STEREO SPREAD", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
                 FaceDivider()
                 VStack(spacing: 8) {
                     FaceLabel("KEYS SET PITCH", size: 9.5)
@@ -342,20 +342,20 @@ private struct VaultFace: View {
     }
 
     var body: some View {
-        VStack(spacing: FaceLayout.gap) {
+        VStack(spacing: KitFaceLayout.gap) {
             FaceHeader("VAULT", "Multi-sampler", status: status) {
                 FaceActionKey(title: "IMPORT AUDIO", symbol: "square.and.arrow.up", width: 178) { importing = true }
             }
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 VaultMapPlate(hits: hits)
                     .frame(width: 652)
                     .modifier(SampleDrop(instance: instance))
                 VaultZonePlate()
             }
             .frame(height: 245)
-            HStack(spacing: FaceLayout.gap) {
+            HStack(spacing: KitFaceLayout.gap) {
                 FacePlate("PITCH", titleSize: 16, padding: 10) {
-                    FaceKnob("vault.tune", size: 58, label: "TUNE", top: true, format: .semitones)
+                    KitFaceKnob("vault.tune", size: 58, label: "TUNE", top: true, format: .semitones)
                 }
                 .frame(width: 112)
                 FacePlate("FILTER", titleSize: 16, padding: 10) {
@@ -365,28 +365,28 @@ private struct VaultFace: View {
                             FaceKeys("vault.mode", height: 24, fontSize: 10, lamp: false)
                         }
                         HStack(alignment: .top, spacing: 4) {
-                            FaceKnob("vault.cutoff", size: 46, label: "CUTOFF", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("vault.reso", size: 46, label: "RESONANCE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("vault.fEnv", size: 46, label: "FILTER ENV", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
-                            FaceKnob("vault.velCut", size: 46, label: "VEL › CUTOFF", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("vault.cutoff", size: 46, label: "CUTOFF", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("vault.reso", size: 46, label: "RESONANCE", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("vault.fEnv", size: 46, label: "FILTER ENV", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
+                            KitFaceKnob("vault.velCut", size: 46, label: "VEL › CUTOFF", top: true, labelSize: 9.5).frame(maxWidth: .infinity)
                         }
                     }
                 }
                 .frame(width: 330)
                 FacePlate("FILTER ENVELOPE", titleSize: 16, padding: 10) {
                     HStack(alignment: .top, spacing: 6) {
-                        FaceKnob("vault.fA", size: 54, label: "F ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("vault.fD", size: 54, label: "F DECAY", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.fA", size: 54, label: "F ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.fD", size: 54, label: "F DECAY", top: true, format: .seconds).frame(maxWidth: .infinity)
                     }
                 }
                 .frame(width: 176)
                 FacePlate("AMP ENVELOPE", titleSize: 16, padding: 10) {
                     HStack(alignment: .top, spacing: 4) {
-                        FaceKnob("vault.aA", size: 48, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("vault.aD", size: 48, label: "DECAY", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("vault.aS", size: 48, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
-                        FaceKnob("vault.aR", size: 48, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
-                        FaceKnob("vault.velocity", size: 48, label: "VELOCITY", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.aA", size: 48, label: "ATTACK", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.aD", size: 48, label: "DECAY", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.aS", size: 48, label: "SUSTAIN", top: true).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.aR", size: 48, label: "RELEASE", top: true, format: .seconds).frame(maxWidth: .infinity)
+                        KitFaceKnob("vault.velocity", size: 48, label: "VELOCITY", top: true).frame(maxWidth: .infinity)
                     }
                 }
             }
