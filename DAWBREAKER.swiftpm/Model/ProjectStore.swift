@@ -168,6 +168,10 @@ final class ProjectStore {
         return patchesFolder.appendingPathComponent("\(safe).dbpatch")
     }
 
+    /// The file behind a saved patch (Library › Share / Save to Files…).
+    func patchFileURL(_ name: String) -> URL { patchURL(name) }
+    func stackPatchFileURL(_ name: String) -> URL { stackPatchURL(name) }
+
     func savePatch(_ patch: ChannelStripSetting) throws {
         try write(patch, to: patchURL(patch.name))
     }

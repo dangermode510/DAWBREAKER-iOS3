@@ -86,6 +86,7 @@ struct AUv3FolderView: View {
             } else {
                 Button("Add to selected track") { session.flash(session.addToSelectedTrack(source, kind: kind)) }
             }
+            FavoriteMenuButton(id: LibraryFavorites.pluginID(source, kind: kind))
         }
         .onDrag { DragPayload(kind: .plugin, source: source, pluginKind: kind).itemProvider }
     }

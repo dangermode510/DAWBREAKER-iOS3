@@ -524,6 +524,12 @@ private struct ModuleFrame<Content: View>: View {
                 if !slot.source.isExternal {
                     SquareSwitch(title: slot.alternateParameters == nil ? "A" : "A/B", isOn: slot.alternateParameters != nil, onColor: Hardware.capBlue, width: 30, height: 18, action: onAB)
                 }
+                PluginPresetKey(instanceID: slot.instanceID) {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 10, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
+                        .frame(width: 22, height: 18)
+                        .neuRaised(paletteWatch.control, corner: 4, depth: 1.5)
+                }
+                .accessibilityLabel("Presets for \(slot.displayName)")
                 Menu {
                     if !slot.source.isExternal { Button("Reset to defaults", action: onReset) }
                     Button("Commit through this effect") {}.disabled(true)

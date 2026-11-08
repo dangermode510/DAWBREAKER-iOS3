@@ -154,6 +154,7 @@ struct PluginListView: View {
                 }
                 .buttonStyle(.plain)
                 .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
             }
             stockAURows(stockAU)
         }
@@ -165,6 +166,7 @@ struct PluginListView: View {
             }
             .buttonStyle(.plain)
             .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+            .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
         }
         if !isAudio { stockAURows(stockAU) }
         if !ready.isEmpty {
@@ -174,6 +176,7 @@ struct PluginListView: View {
                 }
                 .buttonStyle(.plain)
                 .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
             }
         }
         ForEach(readyMidi, id: \.typeID) { d in
@@ -182,6 +185,7 @@ struct PluginListView: View {
             }
             .buttonStyle(.plain)
             .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
+            .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
         }
         ForEach(plannedAudio, id: \.name) { p in
             row(name: p.name, subtitle: "Not yet built", tag: p.category.rawValue, enabled: false)
@@ -205,6 +209,7 @@ struct PluginListView: View {
             }
             .buttonStyle(.plain)
             .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
+            .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.auv3(plugin.component), kind: kind)) }
         }
     }
 
@@ -229,6 +234,7 @@ struct PluginListView: View {
                 }
                 .buttonStyle(.plain)
                 .onDrag { DragPayload(kind: .plugin, source: .auv3(plugin.component), pluginKind: kind).itemProvider }
+                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.auv3(plugin.component), kind: kind)) }
             }
         }
     }
@@ -282,8 +288,8 @@ struct BrowserPanel: View {
     @State private var page: Page? = nil
     @State private var query = ""
 
-    /// Logic's Browser: a list of sections, each opening a page. Pages marked `notBuilt` say so
-    /// honestly instead of showing an empty list dressed up as content.
+    /// Logic's Browser: a list of sections, each opening a page (UI/LibraryPages.swift holds
+    /// Audio Patches, Loops, Samples, Plug-in Presets and Favorites).
     enum Page: String, Identifiable {
         case instrumentPatches = "Instrument Patches", audioPatches = "Audio Patches", loops = "Loops", samples = "Samples"
         case pluginPresets = "Plug-in Presets"
@@ -327,15 +333,6 @@ struct BrowserPanel: View {
             case .yourInstrumentPatches, .yourAudioPatches, .yourStackPatches, .audioPatches: return .patches
             case .pluginPresets: return .presets
             case .favorites: return nil
-            }
-        }
-        var notBuilt: String? {
-            switch self {
-            case .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
-            case .loops, .samples: return "Loop and sample browser — Milestone 4"
-            case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
-            case .favorites: return "Favorites — Milestone 3"
-            default: return nil
             }
         }
     }
@@ -406,12 +403,14 @@ struct BrowserPanel: View {
                             altRow("Instruments", icon: "pianokeys", page: .instruments)
                             altRow("Audio Effects", icon: "waveform.path", page: .audioEffects)
                             altRow("MIDI Effects", icon: "circle.grid.3x3", page: .midiEffects)
-                            altRow("Samples", icon: "chart.bar.xaxis", page: .sampleFolders)
+                            altRow("Samples", icon: "chart.bar.xaxis", page: .samples)
+                            altRow("Sample Folders", icon: "folder", page: .sampleFolders)
                             altRow("Loops", icon: "repeat", page: .loops)
                             altRow("Instrument Patches", icon: "pianokeys", page: .instrumentPatches)
                             altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
-                            altRow("Audio Patches", icon: "waveform", page: .yourAudioPatches)
+                            altRow("Audio Patches", icon: "waveform", page: .audioPatches)
                             altRow("Track Stack Patches", icon: "square.stack.3d.up", page: .yourStackPatches)
+                            altRow("Plug-in Presets", icon: "slider.horizontal.3", page: .pluginPresets)
                             altRow("Favorites", icon: "star", page: .favorites, last: true)
                         }
                         altSection("INTERNAL", open: $internalOpen)
@@ -455,7 +454,6 @@ struct BrowserPanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint(p.notBuilt ?? "")
     }
 
     private func altSection(_ title: String, open: Binding<Bool>) -> some View {
@@ -609,13 +607,17 @@ struct BrowserPanel: View {
             PluginListView(kind: kind, query: "", registry: registry) { source in
                 session.flash(session.addToSelectedTrack(source, kind: kind))
             }
+        } else if p == .audioPatches {
+            AudioPatchesPage()
+        } else if p == .loops || p == .samples {
+            ImportedSoundsPage(kind: p == .loops ? .loops : .samples).id(p)
+        } else if p == .pluginPresets {
+            PluginPresetsPage()
         } else {
-            VStack(spacing: 10) {
-                Image(systemName: p.icon).font(.system(size: 28)).foregroundStyle(Hardware.textSecondary)
-                Text("NOT BUILT YET").font(.system(size: 11, weight: .bold, design: .monospaced)).kerning(2).foregroundStyle(Hardware.amberInk)
-                Text(p.notBuilt ?? "").font(.system(size: 12)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center).padding(.horizontal, 20)
+            FavoritesPage { folder in
+                folderStart = folder
+                withAnimation(.easeOut(duration: 0.15)) { page = .sampleFolders }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -636,8 +638,12 @@ struct SavedPatchesView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let instrument: Bool
     @EnvironmentObject var session: Session
+    /// Share / Save to Files… (the patch file).
+    @State private var shareURL: URL? = nil
 
-    var body: some View {
+    var body: some View { list.libraryShareSheet($shareURL) }
+
+    @ViewBuilder private var list: some View {
         let patches = session.savedPatches.filter { ($0.instrument != nil) == instrument }
         let targets = session.selectedTrackList.compactMap { session.project.track($0) }
         VStack(alignment: .leading, spacing: 0) {
@@ -674,6 +680,8 @@ struct SavedPatchesView: View {
                             .buttonStyle(.plain)
                             .dawContextMenu {
                                 Button { session.loadPatchOntoSelectedTracks(patch) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+                                Button { shareURL = session.store.patchFileURL(patch.name) } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") }
+                                FavoriteMenuButton(id: LibraryFavorites.patchID(patch.name))
                                 Button(role: .destructive) { session.deleteChannelPatch(patch) } label: { Label("Delete Patch", systemImage: "trash") }
                             }
                         }
@@ -702,8 +710,12 @@ struct SavedPatchesView: View {
 struct SavedStackPatchesView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
+    /// Share / Save to Files… (the patch file).
+    @State private var shareURL: URL? = nil
 
-    var body: some View {
+    var body: some View { list.libraryShareSheet($shareURL) }
+
+    @ViewBuilder private var list: some View {
         let patches = session.savedStackPatches
         let below = session.selectedTrackList.last.flatMap { session.project.track($0) }
         VStack(alignment: .leading, spacing: 0) {
@@ -741,6 +753,8 @@ struct SavedStackPatchesView: View {
                             .accessibilityHint(patch.summary)
                             .dawContextMenu {
                                 Button { session.loadStackPatch(patch) } label: { Label("Load", systemImage: "square.and.arrow.down.on.square") }
+                                Button { shareURL = session.store.stackPatchFileURL(patch.name) } label: { Label("Share / Save to Files…", systemImage: "square.and.arrow.up") }
+                                FavoriteMenuButton(id: LibraryFavorites.stackPatchID(patch.name))
                                 Button(role: .destructive) { session.deleteStackPatch(patch) } label: { Label("Delete Patch", systemImage: "trash") }
                             }
                         }

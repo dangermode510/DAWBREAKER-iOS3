@@ -153,6 +153,19 @@ private struct FloatingPluginWindow: View {
                     session.toggleTuneNotes(instanceID)
                 }
             }
+            // Save Preset… and this plug-in's saved presets (UI/LibraryPages.swift).
+            PluginPresetKey(instanceID: instanceID) {
+                HStack(spacing: 4) {
+                    Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .bold))
+                    if (live ?? frame).width >= 520 { Text("PRESET").font(.system(size: 10, weight: .bold)) }
+                }
+                .foregroundStyle(paletteWatch.textPrimary)
+                .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
+                .background(PaletteRaised(corner: 5))
+                .contentShape(Rectangle().inset(by: -4))
+            }
+            .fixedSize()
+            .accessibilityLabel("Presets for this plug-in")
             barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid") { session.tilePluginWindows() }
             barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides") { session.tuckPluginWindows() }
             barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen") { session.togglePluginWindowFullScreen(instanceID) }

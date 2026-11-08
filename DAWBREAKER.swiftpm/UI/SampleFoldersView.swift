@@ -155,8 +155,11 @@ struct SampleFoldersView: View {
                     if let open {
                         let subs = store.subfolders(in: open)
                         let files = store.files(in: open)
-                        ForEach(subs) { sub in folderRow(sub) }
-                        ForEach(files, id: \.self) { url in fileRow(url, in: open, files: files) }
+                        ForEach(subs) { sub in folderRow(sub).dawContextMenu { FavoriteMenuButton(id: "folder." + sub.id) } }
+                        ForEach(files, id: \.self) { url in
+                            fileRow(url, in: open, files: files)
+                                .dawContextMenu { FavoriteMenuButton(id: "sound." + open.id + "/" + url.lastPathComponent) }
+                        }
                         if files.isEmpty && subs.isEmpty {
                             Text("No audio files here.").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).padding(14)
                         }
@@ -168,7 +171,10 @@ struct SampleFoldersView: View {
                         }.padding(14)
                     } else {
                         ForEach(store.folders) { f in
-                            folderRow(f).dawContextMenu { Button("Remove from DAWBREAKER", role: .destructive) { store.remove(f) } }
+                            folderRow(f).dawContextMenu {
+                                FavoriteMenuButton(id: "folder." + f.id)
+                                Button("Remove from DAWBREAKER", role: .destructive) { store.remove(f) }
+                            }
                         }
                     }
                 }

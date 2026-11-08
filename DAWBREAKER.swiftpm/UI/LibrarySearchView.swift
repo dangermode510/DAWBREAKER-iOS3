@@ -58,17 +58,22 @@ struct LibrarySearchView: View {
     @ObservedObject var index: LibraryIndex = .shared
     /// The group of the page the search was typed on (listed first).
     var firstGroup: LibraryItem.Group? = nil
+    /// Library › Favorites: these groups instead of the search results.
+    var fixed: [LibraryResultGroup]? = nil
     /// A folder result was tapped: open it in Sample Folders.
     let openFolder: (SampleFolders.Folder) -> Void
+    @ObservedObject private var favorites = LibraryFavorites.shared
     @StateObject private var preview = SamplePreview()
     /// Groups showing every result (the rest show `LibraryIndex.groupPreview`).
     @State private var expanded: Set<Int> = []
 
     private var alt: Bool { ShellTheme.isAlternate }
 
+    private var shown: [LibraryResultGroup] { fixed ?? index.results }
+
     private var groups: [LibraryResultGroup] {
-        guard let firstGroup, let i = index.results.firstIndex(where: { $0.group == firstGroup }) else { return index.results }
-        var g = index.results
+        guard let firstGroup, let i = shown.firstIndex(where: { $0.group == firstGroup }) else { return shown }
+        var g = shown
         let first = g.remove(at: i)
         return [first] + g
     }
@@ -78,12 +83,13 @@ struct LibrarySearchView: View {
             Text(targetLine).font(.system(size: alt ? 12 : 10)).foregroundStyle(Hardware.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, alt ? 14 : 12).padding(.bottom, 6)
-            if index.results.isEmpty {
+            if shown.isEmpty {
                 VStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text("Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”")
+                    Image(systemName: fixed == nil ? "magnifyingglass" : "star").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
+                    Text(fixed == nil ? "Nothing in the Library matches “\(index.query.trimmingCharacters(in: .whitespaces))”" : "No favorites yet")
                         .font(.system(size: alt ? 15 : 13)).foregroundStyle(Hardware.textPrimary).multilineTextAlignment(.center)
-                    Text(index.scanningFolders ? "Still looking through your Sample Folders…"
+                    Text(fixed != nil ? "Hold (or right-click) anything in the Library — a plug-in, a sound, a folder, a kit, a patch, a chain, a preset — and pick Add to Favorites."
+                         : index.scanningFolders ? "Still looking through your Sample Folders…"
                          : "Searches plug-ins, sounds, folders, kits, patterns, patches and presets.")
                         .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center)
                 }
@@ -106,7 +112,7 @@ struct LibrarySearchView: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                        if index.scanningFolders {
+                        if index.scanningFolders && fixed == nil {
                             Text("Still looking through your Sample Folders…").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
                         }
                     }
@@ -188,7 +194,7 @@ struct LibrarySearchView: View {
         case .channelPatch: return "Tap to load onto the selected tracks."
         case .stackPatch: return "Tap to add the stack below the selected track."
         case .chain: return "Tap to load the chain onto the selected track's Efx Rack."
-        case .ms26Preset, .redClipPreset, .consoleEPreset: return "Tap to load onto the plug-in on the selected track."
+        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset: return "Tap to load onto the plug-in on the selected track."
         }
     }
 
@@ -203,6 +209,7 @@ struct LibrarySearchView: View {
         case .stackPatch(let patch): _ = session.loadStackPatch(patch)
         case .chain(let chain): session.libraryRecallChain(chain)
         case .ms26Preset, .redClipPreset, .consoleEPreset: session.libraryLoadPreset(item.action)
+        case .pluginPreset(let p): session.libraryLoadPluginPreset(p)
         }
     }
 
@@ -234,8 +241,23 @@ struct LibrarySearchView: View {
                     session.loadDrumPattern(mainID: main, name: name)
                 }
             }
-        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset:
+        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset:
             Button("Load") { use(item) }
+        }
+        FavoriteMenuButton(id: item.id)
+    }
+}
+
+/// "Add to Favorites" / "Remove from Favorites" for any Library item's menu.
+struct FavoriteMenuButton: View {
+    let id: String
+    @ObservedObject private var favorites = LibraryFavorites.shared
+
+    var body: some View {
+        if favorites.contains(id) {
+            Button { favorites.remove(id) } label: { Label("Remove from Favorites", systemImage: "star.slash") }
+        } else {
+            Button { favorites.add(id) } label: { Label("Add to Favorites", systemImage: "star") }
         }
     }
 }

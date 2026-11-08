@@ -54,6 +54,8 @@ struct LibraryItem: Identifiable {
         case ms26Preset(MS26Preset)
         case redClipPreset(Int)
         case consoleEPreset(StripPreset)
+        /// One of your plug-in presets (Library › Plug-in Presets).
+        case pluginPreset(PluginPreset)
     }
 
     let id: String
@@ -127,6 +129,8 @@ final class LibraryIndex: ObservableObject {
     private var plugins: [LibraryItem] = []
     /// Every sound and folder in the Sample Folders.
     private var folderItems: [LibraryItem] = []
+    /// The loops and samples imported from Files.
+    private var importedItems: [LibraryItem] = []
 
     private let work = DispatchQueue(label: "DAWBREAKER.LibrarySearch", qos: .userInitiated)
     private var generation = 0
@@ -141,6 +145,9 @@ final class LibraryIndex: ObservableObject {
         NotificationCenter.default.addObserver(forName: SampleFolders.changed, object: nil, queue: .main) { [weak self] _ in
             self?.scanFolders()
         }
+        NotificationCenter.default.addObserver(forName: ImportedSounds.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.scanImported()
+        }
     }
 
     // MARK: Keeping the index up to date (main thread)
@@ -151,6 +158,62 @@ final class LibraryIndex: ObservableObject {
         refreshSaved(session: session)
         buildBuiltInIfNeeded()
         scanFolders()
+        scanImported()
+    }
+
+    /// The imported loops and samples (background).
+    func scanImported() {
+        FileLoading.queue.async { [weak self] in
+            let items = LibraryIndex.importedItems()
+            DispatchQueue.main.async {
+                self?.importedItems = items
+                self?.rerun()
+            }
+        }
+    }
+
+    // MARK: Favorites
+
+    /// Every item the Library knows about now, by id.
+    func item(withID id: String) -> LibraryItem? {
+        for list in [plugins, saved, builtIn, importedItems, folderItems] {
+            if let found = list.first(where: { $0.id == id }) { return found }
+        }
+        return nil
+    }
+
+    /// The favorites the Library can find, grouped like search results, newest first in each group.
+    func favoriteGroups(_ ids: [String]) -> [LibraryResultGroup] {
+        var lookup: [String: LibraryItem] = [:]
+        for list in [plugins, saved, builtIn, importedItems, folderItems] {
+            for item in list where lookup[item.id] == nil { lookup[item.id] = item }
+        }
+        let items = ids.compactMap { lookup[$0] }
+        return LibraryItem.Group.allCases.compactMap { g in
+            let hits = items.filter { $0.group == g }
+            return hits.isEmpty ? nil : LibraryResultGroup(group: g, items: hits)
+        }
+    }
+
+    /// The loops and samples imported from Files (any thread).
+    static func importedItems() -> [LibraryItem] {
+        var items: [LibraryItem] = []
+        for kind in ImportedSounds.allCases {
+            let root = kind.folder.standardizedFileURL.path
+            for url in kind.allFiles() {
+                let name = url.deletingPathExtension().lastPathComponent
+                let parent = url.deletingLastPathComponent().standardizedFileURL.path
+                let inside = parent.hasPrefix(root) ? String(parent.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : ""
+                var parts = [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased()]
+                if kind == .loops, let bpm = ImportedSounds.tempo(inName: name) { parts.append("\(bpm) BPM") }
+                if !inside.isEmpty { parts.append(inside.replacingOccurrences(of: "/", with: " / ")) }
+                items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: name,
+                                         subtitle: parts.joined(separator: " · "), icon: kind == .loops ? "repeat" : "waveform",
+                                         keywords: [kind.rawValue.lowercased(), "imported", inside, url.lastPathComponent],
+                                         action: .sound(url, scope: nil)))
+            }
+        }
+        return items
     }
 
     func refreshPlugins(_ registry: PluginRegistry) {
@@ -220,7 +283,7 @@ final class LibraryIndex: ObservableObject {
         let mine = generation
         let terms = LibrarySearchRank.terms(query)
         guard !terms.isEmpty else { results = []; return }
-        let all = [plugins, saved, builtIn, folderItems]
+        let all = [plugins, saved, builtIn, importedItems, folderItems]
         work.async { [weak self] in
             let groups = LibraryIndex.match(all, terms: terms)
             DispatchQueue.main.async {
@@ -335,29 +398,34 @@ final class LibraryIndex: ObservableObject {
     /// Saved patches, chains and the MS26 / Console E presets you saved (any thread).
     static func savedItems(patches: [ChannelStripSetting], stacks: [TrackStackPatch], chains: [ChainPreset]) -> [LibraryItem] {
         var items: [LibraryItem] = []
-        for (i, patch) in patches.enumerated() {
+        for patch in patches {
             let instrument = patch.instrument != nil
             var parts: [String] = [instrument ? "Instrument patch" : "Audio patch"]
             if let i = patch.instrument { parts.append(i.displayName) }
             let fx = patch.rack.loaded.count, midi = patch.midiRack.loadedCount
             if fx > 0 { parts.append("\(fx) Audio FX") }
             if midi > 0 { parts.append("\(midi) MIDI FX") }
-            items.append(LibraryItem(id: "patch.\(i)", group: .patches, title: patch.name,
+            items.append(LibraryItem(id: LibraryFavorites.patchID(patch.name), group: .patches, title: patch.name,
                                      subtitle: parts.joined(separator: " · "), icon: instrument ? "pianokeys" : "waveform",
                                      keywords: ["patch", "your patches", "channel strip"], action: .channelPatch(patch)))
         }
-        for (i, patch) in stacks.enumerated() {
-            items.append(LibraryItem(id: "stackpatch.\(i)", group: .patches, title: patch.name,
+        for patch in stacks {
+            items.append(LibraryItem(id: LibraryFavorites.stackPatchID(patch.name), group: .patches, title: patch.name,
                                      subtitle: "Track stack patch · " + patch.summary, icon: patch.kind == .folder ? "folder" : "sum",
                                      keywords: ["patch", "track stack", "stack"], action: .stackPatch(patch)))
         }
-        for (i, chain) in chains.enumerated() {
-            items.append(LibraryItem(id: "chain.user.\(i)", group: .presets, title: chain.name,
+        for chain in chains {
+            items.append(LibraryItem(id: LibraryFavorites.chainID(chain.name), group: .presets, title: chain.name,
                                      subtitle: "Efx Rack chain · yours", icon: "rectangle.stack",
                                      keywords: ["chain", "efx rack", "your chains"], action: .chain(chain)))
         }
-        for (i, preset) in savedMS26Presets().enumerated() { items.append(ms26Item(preset, id: "ms26.u\(i)")) }
+        for preset in savedMS26Presets() { items.append(ms26Item(preset, id: "ms26.u." + preset.name)) }
         for (i, preset) in savedConsoleEPresets().enumerated() { items.append(consoleEItem(preset, factory: false, index: i)) }
+        for preset in PluginPresetStore.list() {
+            items.append(LibraryItem(id: LibraryFavorites.presetID(preset), group: .presets, title: preset.name,
+                                     subtitle: "\(preset.pluginName) preset · yours", icon: "slider.horizontal.3",
+                                     keywords: [preset.pluginName, "preset", "plug-in preset", "yours"], action: .pluginPreset(preset)))
+        }
         return items
     }
 
@@ -369,7 +437,7 @@ final class LibraryIndex: ObservableObject {
     }
 
     private static func consoleEItem(_ p: StripPreset, factory: Bool, index: Int) -> LibraryItem {
-        LibraryItem(id: "consolee.\(factory ? "f" : "u")\(index)", group: .presets, title: p.name,
+        LibraryItem(id: factory ? "consolee.f\(index)" : "consolee.u." + p.name, group: .presets, title: p.name,
                     subtitle: "Console E preset" + (factory ? "" : " · yours"), icon: "slider.vertical.3",
                     keywords: ["console e", "channel strip", "preset", factory ? "factory" : "yours"], action: .consoleEPreset(p))
     }
