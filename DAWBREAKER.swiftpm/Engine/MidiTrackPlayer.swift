@@ -188,6 +188,9 @@ final class MidiTrackPlayer {
     /// -1 = not held; `rejected` = held but dropped by Scale Lock (its note-off is dropped too).
     private var liveMap = [Int16](repeating: -1, count: 128)
     private static let rejected: Int16 = -2
+    /// The channel (0–15) each held live key came in on: its note and its release keep it, so a
+    /// multitimbral instrument (or a track taking this one's MIDI) gets them on the right part.
+    private var liveChannel = [UInt8](repeating: 0, count: 128)
     /// The last live key pressed (-1 = none yet): Scale Lock's tie rule follows the melody's direction.
     private var lastPressed = -1
     /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
@@ -220,8 +223,12 @@ final class MidiTrackPlayer {
     @inline(__always)
     func process(frames: Int, host: HostTiming, plan: MidiPlan,
                  incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
-                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+                 out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false) -> Int {
         var n = 0
+        // Internal MIDI In (Model/InternalMIDI.swift): `incoming` is another track's MIDI. Scale
+        // Lock still fits and rejects it, but Map to Whites is a keyboard layout: the source's
+        // notes are real pitches (and its live keys were already mapped there), so not again.
+        let whites = mapToWhites && !fromTrack
         let framesPerBeat = host.tempo > 0 ? (host.sampleRate * 60 / host.tempo) : 0
         let b0 = host.beat
         let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
@@ -237,20 +244,21 @@ final class MidiTrackPlayer {
             case 0x90 where e.b2 > 0:
                 let pressed = Int(e.b1)
                 if liveMap[pressed] >= 0 {       // retrigger: release the old one first
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[pressed]), 0)
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[pressed], UInt8(liveMap[pressed]), 0)
                 }
                 // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
                 // sounding, then the melody's direction from the last key, then down.
                 let previous = lastPressed >= 0 ? lastPressed : nil
                 lastPressed = pressed
                 guard let sounded = MusicScale.liveNote(pressed, mask: scaleMask, root: scaleRoot,
-                                                        mapToWhites: mapToWhites, rejectOut: rejectOut,
+                                                        mapToWhites: whites, rejectOut: rejectOut,
                                                         previous: previous, sounding: { p in liveSounding(p, except: pressed) }) else {
                     liveMap[pressed] = MidiTrackPlayer.rejected
                     continue
                 }
                 liveMap[pressed] = Int16(sounded)
-                emit(out, &n, capacity: capacity, frame: frame, 0x90, UInt8(sounded), e.b2)
+                liveChannel[pressed] = e.b0 & 0x0F
+                emit(out, &n, capacity: capacity, frame: frame, 0x90 | liveChannel[pressed], UInt8(sounded), e.b2)
                 // Notes played up to one beat early (a hair before the downbeat at the end of the
                 // count-in) are kept and placed on the first beat, like Logic; earlier count-in
                 // playing is not recorded.
@@ -272,8 +280,9 @@ final class MidiTrackPlayer {
                 let pressed = Int(e.b1)
                 if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
                 let sounded = liveMap[pressed] >= 0 ? Int(liveMap[pressed]) : pressed
+                let channel = liveMap[pressed] >= 0 ? liveChannel[pressed] : e.b0 & 0x0F
                 liveMap[pressed] = -1
-                emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(sounded), 0)
+                emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(sounded), 0)
                 let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
                 if host.punchInBeat.isFinite {
                     // Label Punch: a kept note ends here, or at punch out if that came first.
@@ -470,7 +479,7 @@ final class MidiTrackPlayer {
 
     @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
         for p in 0..<128 where liveMap[p] != -1 {
-            if liveMap[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(liveMap[p]), 0) }
+            if liveMap[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[p], UInt8(liveMap[p]), 0) }
             liveMap[p] = -1
         }
     }

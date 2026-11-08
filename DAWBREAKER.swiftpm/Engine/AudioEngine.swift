@@ -1193,7 +1193,16 @@ final class AudioEngine {
                                                                          frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
         }
 
-        let tracks = project.tracks.map(node(for:))
+        var tracks = project.tracks.map(node(for:))
+        // Internal MIDI In / MIDI Out Channel (Model/InternalMIDI.swift). Keys aimed at a track
+        // that takes another track's MIDI start at the head of its chain.
+        let midiSources = InternalMIDI.sources(project.tracks)
+        let midiRoots = InternalMIDI.roots(midiSources)
+        for i in tracks.indices {
+            tracks[i].midiSource = midiSources[i]
+            tracks[i].midiOutChannel = UInt8(project.tracks[i].midiOutChannel ?? 0)
+        }
+        for i in tracks.indices where midiSources[i] >= 0 { tracks[midiRoots[i]].keyboardAliases.append(project.tracks[i].id) }
         let buses = project.buses.map(node(for:))
         if midiPlanCache.count > project.tracks.count {
             let ids = Set(project.tracks.map(\.id))

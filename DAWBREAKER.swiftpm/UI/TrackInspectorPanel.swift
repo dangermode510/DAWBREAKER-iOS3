@@ -96,10 +96,71 @@ struct TrackInspectorPanel: View {
         }
         row("Default Region Type") { value(track.kind == .midi ? "MIDI" : "Audio") }
         row("MIDI Input") { value(track.kind == .midi ? "All" : "—") }
-        row("Internal MIDI In") { notBuilt("Milestone 3") }
+        row("Internal MIDI In") { internalMidiIn(track) }
         row("MIDI In Channel") { value(track.kind == .midi ? "All" : "—") }
-        row("MIDI Out Channel") { notBuilt("Milestone 3") }
+        row("MIDI Out Channel") { midiOutChannel(track) }
         row("Delay") { notBuilt("Milestone 4") }
+    }
+
+    /// Internal MIDI In (Model/InternalMIDI.swift): Off (the keyboards) or another MIDI track,
+    /// whose MIDI after its MIDI FX this track plays. Tracks that would make a loop aren't offered.
+    @ViewBuilder
+    private func internalMidiIn(_ track: Track) -> some View {
+        if track.kind == .midi {
+            let choices = InternalMIDI.choices(for: track.id, in: session.project.tracks)
+            let current = track.internalMidiIn.flatMap { id in choices.first { $0.id == id } }
+            Menu {
+                Button { session.setInternalMidiIn(track.id, source: nil) } label: {
+                    if current == nil { Label("Off", systemImage: "checkmark") } else { Text("Off") }
+                }
+                if !choices.isEmpty { Divider() }
+                ForEach(choices) { c in
+                    Button { session.setInternalMidiIn(track.id, source: c.id) } label: {
+                        if current?.id == c.id { Label(c.name, systemImage: "checkmark") } else { Text(c.name) }
+                    }
+                }
+            } label: {
+                pickerKey(current?.name ?? "Off", lit: current != nil)
+            }
+        } else {
+            value("—")
+        }
+    }
+
+    /// MIDI Out Channel: All (each message keeps its channel) or 1–16.
+    @ViewBuilder
+    private func midiOutChannel(_ track: Track) -> some View {
+        if track.kind == .midi {
+            Menu {
+                Button { session.setMidiOutChannel(track.id, channel: nil) } label: {
+                    if track.midiOutChannel == nil { Label("All", systemImage: "checkmark") } else { Text("All") }
+                }
+                Divider()
+                ForEach(1...16, id: \.self) { ch in
+                    Button { session.setMidiOutChannel(track.id, channel: ch) } label: {
+                        if track.midiOutChannel == ch { Label("\(ch)", systemImage: "checkmark") } else { Text("\(ch)") }
+                    }
+                }
+            } label: {
+                pickerKey(InternalMIDI.channelLabel(track.midiOutChannel), lit: track.midiOutChannel != nil)
+            }
+        } else {
+            value("—")
+        }
+    }
+
+    /// A soft raised key holding a pop-up's value (pressed in and lit when set).
+    private func pickerKey(_ text: String, lit: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(text).font(.system(size: 15)).lineLimit(1)
+                .foregroundStyle(lit ? Hardware.onAccent : Hardware.textPrimary)
+            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9))
+                .foregroundStyle(lit ? Hardware.onAccent : Hardware.textSecondary)
+        }
+        .padding(.horizontal, 10)
+        .frame(minWidth: 64, maxWidth: 170, minHeight: 30)
+        .neuKey(on: lit, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
+        .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 
     // MARK: More

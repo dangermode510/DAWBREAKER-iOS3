@@ -460,6 +460,7 @@ enum SelfTest {
         scaleSnapRegressions(check)
         scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
+        InternalMIDISelfTest.run(check)
         punchRegressions(check)
         pluginWindowRegressions(check)
         monitorRegressions(check)

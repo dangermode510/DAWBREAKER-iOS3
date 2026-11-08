@@ -188,6 +188,11 @@ struct Track: Codable, Equatable, Identifiable {
     var drumLane: DrumLane? = nil
     /// Immersive projects: where this channel sits in the room, Bed or Object (Model/Immersive.swift).
     var immersive: ImmersivePlacement = ImmersivePlacement()
+    /// Track Inspector › Internal MIDI In (MIDI tracks): the track whose MIDI this one plays
+    /// instead of the keyboards' (Model/InternalMIDI.swift). nil = Off.
+    var internalMidiIn: UUID? = nil
+    /// Track Inspector › MIDI Out Channel (MIDI tracks): 1–16, nil = All (unchanged).
+    var midiOutChannel: Int? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -499,6 +504,8 @@ extension Track {
         stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
         drumLane = (try? c.decodeIfPresent(DrumLane.self, forKey: .drumLane)) ?? nil
         immersive = (try? c.decodeIfPresent(ImmersivePlacement.self, forKey: .immersive)) ?? ImmersivePlacement()
+        internalMidiIn = (try? c.decodeIfPresent(UUID.self, forKey: .internalMidiIn)) ?? nil
+        midiOutChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiOutChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
     }
 }
 

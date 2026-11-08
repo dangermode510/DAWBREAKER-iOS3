@@ -205,6 +205,13 @@ final class ChannelNode {
     /// What reaches the instrument after Tune and the articulation switch are folded in.
     let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let instrumentEventCapacity = ChannelNode.rollEventCapacity + 40
+    /// Internal MIDI In / MIDI Out Channel (Model/InternalMIDI.swift): this block's MIDI as it
+    /// leaves the track (after the MIDI FX chain, on the MIDI Out Channel), what its instrument
+    /// plays and what a track taking it as Internal MIDI In reads. MIDI tracks only (1 elsewhere).
+    let midiOut: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let midiOutCapacity: Int
+    /// Audio thread: how many of `midiOut` this block holds (0 until the track's source runs).
+    var midiOutCount = 0
 
     // Settings › Project › Tuning (Tune) for instruments outside the built-in table: the bend
     // offset last sent to this track's instrument (audio thread).
@@ -251,15 +258,18 @@ final class ChannelNode {
         midiScratchB.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
         instrumentEvents = .allocate(capacity: ChannelNode.instrumentEventCapacity)
         instrumentEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.instrumentEventCapacity)
+        midiOutCapacity = kind == .midi ? ChannelNode.rollEventCapacity : 1
+        midiOut = .allocate(capacity: midiOutCapacity)
+        midiOut.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: midiOutCapacity)
     }
 
-    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate(); instrumentEvents.deallocate() }
+    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate(); instrumentEvents.deallocate(); midiOut.deallocate() }
 
     /// Audio thread. The events an instrument (AUv3 or built-in) gets this block: the Tune bend
     /// when it changed or playback starts (on all 16 channels), the articulation key when it changed or playback just
     /// started, then the block's own events with any pitch bend moved by the Tune offset.
     @inline(__always) func instrumentMIDI(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int,
-                                          playing: Bool) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
+                                          playing: Bool, channel: UInt8 = 0) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
         let offset = Tuning.bendOffset
         let started = playing && !wasPlaying
         wasPlaying = playing
@@ -285,8 +295,9 @@ final class ChannelNode {
         }
         if sendKey {
             let key = UInt8(min(127, articulationKey))
-            add(0x90, key, 100, at: 0)
-            add(0x80, key, 0, at: max(0, frames - 1))
+            // On the MIDI Out Channel, like every other note the instrument gets.
+            add(InternalMIDI.rechannel(0x90, to: channel), key, 100, at: 0)
+            add(InternalMIDI.rechannel(0x80, to: channel), key, 0, at: max(0, frames - 1))
         }
         for i in 0..<count {
             guard n < ChannelNode.instrumentEventCapacity else { break }
@@ -321,18 +332,28 @@ final class ChannelNode {
     /// the labelled test tone, or silence. Regions arrive with ARRANGE.
     @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64,
                                         midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool,
-                                        inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true) {
+                                        inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true,
+                                        midiSource: ChannelNode? = nil) {
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
+        midiOutCount = 0
 
         // MIDI tracks: the player turns the regions into MIDI for this block and folds in live
         // input (keyboards, typing, Play Surface) through Scale Lock, recording it when armed.
+        // Internal MIDI In: the live input is the source track's MIDI out instead (that track
+        // has already rendered this block: GraphSnapshot.midiChain).
         var midi: UnsafePointer<AUv3Unit.MIDIEventBytes> = UnsafePointer(rollEvents)
         var inCount = 0
         if let player = entry.player {
-            inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
-                                     incoming: incoming, incomingCount: midiIsForThisTrack ? incomingCount : 0,
-                                     out: rollEvents, capacity: ChannelNode.rollEventCapacity)
+            if let src = midiSource {
+                inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
+                                         incoming: UnsafePointer(src.midiOut), incomingCount: src.midiOutCount,
+                                         out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: true)
+            } else {
+                inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
+                                         incoming: incoming, incomingCount: midiIsForThisTrack ? incomingCount : 0,
+                                         out: rollEvents, capacity: ChannelNode.rollEventCapacity)
+            }
         } else if midiIsForThisTrack {
             midi = incoming
             inCount = incomingCount
@@ -377,34 +398,40 @@ final class ChannelNode {
             }
         }
 
+        // The chain's output, materialised: what an AUv3 stage left in the unit is drained into
+        // the roll buffer (the chain has consumed what was there).
+        if let previous = lastStage {
+            var n = 0
+            let out = rollEvents
+            previous.drainMIDIOutput { e in
+                if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
+            }
+            midi = UnsafePointer(out); inCount = n
+        }
+        // MIDI tracks: the track's MIDI out, on its MIDI Out Channel, kept for this block so a
+        // track taking it as Internal MIDI In can read it; the instrument plays the same events.
+        if entry.player != nil && midiOutCapacity > 1 {
+            let ch = entry.midiOutChannel
+            let count = min(inCount, midiOutCapacity)
+            for i in 0..<count {
+                var e = midi[i]
+                if ch != 0 && e.length > 0 { e.b0 = InternalMIDI.rechannel(e.b0, to: ch) }
+                midiOut[i] = e
+            }
+            midiOutCount = count
+            midi = UnsafePointer(midiOut); inCount = count
+        }
+
         if let synth = entry.stockInstrument {
             // Built-in instrument: the MIDI after the MIDI FX chain, or the roll's output.
-            var src = midi, srcCount = inCount
-            if let previous = lastStage {
-                var n = 0
-                let out = rollEvents
-                previous.drainMIDIOutput { e in
-                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
-                }
-                src = UnsafePointer(out); srcCount = n
-            }
-            let (events, count) = instrumentMIDI(src, count: srcCount, frames: frames, playing: playing)
+            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel)
             synth.render(block, midi: events, midiCount: count)
             instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             return
         }
 
         if let inst = entry.instrument, inst.isReadyForAudio {
-            var src = midi, srcCount = inCount
-            if let previous = lastStage {
-                var n = 0
-                let out = rollEvents
-                previous.drainMIDIOutput { e in
-                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
-                }
-                src = UnsafePointer(out); srcCount = n
-            }
-            let (events, count) = instrumentMIDI(src, count: srcCount, frames: frames, playing: playing)
+            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel)
             for i in 0..<count {
                 let e = events[i]
                 inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
@@ -420,16 +447,7 @@ final class ChannelNode {
         // No instrument: the preview synth sounds the track (regions and live keys, after the
         // MIDI FX chain), so a MIDI track is audible the moment it exists.
         if entry.player != nil, let preview = entry.preview {
-            if let previous = lastStage {
-                var n = 0
-                let out = rollEvents
-                previous.drainMIDIOutput { e in
-                    if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
-                }
-                preview.render(frames: frames, left: l, right: r, midi: UnsafePointer(out), midiCount: n)
-            } else {
-                preview.render(frames: frames, left: l, right: r, midi: midi, midiCount: inCount)
-            }
+            preview.render(frames: frames, left: l, right: r, midi: midi, midiCount: inCount)
             instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames))
             return
         }
@@ -828,6 +846,14 @@ struct ChannelEntry {
     /// Freeze: `regions` holds the track's render (already through its trim, console and
     /// plug-ins), so the rack stage is skipped. Fader, pan, sends and automation still run.
     var frozen = false
+    /// Internal MIDI In (Model/InternalMIDI.swift): the index in `tracks` of the track whose MIDI
+    /// out this one plays (−1 = the keyboards).
+    var midiSource = -1
+    /// MIDI Out Channel: 1–16, 0 = All (each message keeps its channel).
+    var midiOutChannel: UInt8 = 0
+    /// Tracks that take their MIDI from this one, directly or down a chain: keys played while one
+    /// of them is the MIDI input target come in here, at the start of the chain.
+    var keyboardAliases: [UUID] = []
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -867,6 +893,12 @@ final class GraphSnapshot {
     /// Immersive projects (Engine/ImmersiveBus.swift): the channels placed in the room and the
     /// immersive master. nil = a stereo mix.
     let immersive: ImmersiveGraph?
+    /// Internal MIDI In (Model/InternalMIDI.swift): the tracks that play another track's MIDI,
+    /// every source before its receivers. Their fronts run after every other track's (a receiver
+    /// reads its source's `midiOut` from the same block, so there is no extra latency).
+    let midiChain: [Int]
+    /// Per track: the checked Internal MIDI In source (−1 = none).
+    let midiSources: [Int]
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil) {
@@ -916,7 +948,16 @@ final class GraphSnapshot {
                 + (e.instrument != nil || e.stockInstrument != nil ? 4 : 0) + (e.midiStages.isEmpty ? 0 : 1) + 1
         }
         let costs = tracks.map(cost)
-        parallelTracks = tracks.indices.filter { !mains[$0] }.sorted { costs[$0] != costs[$1] ? costs[$0] > costs[$1] : $0 < $1 }
+        // A bad source (out of range, a stack main, a loop) plays from the keyboards instead.
+        var src = tracks.indices.map { i -> Int in
+            let s = tracks[i].midiSource
+            return s >= 0 && s < nt && s != i && !mains[s] && !mains[i] && tracks[s].player != nil && tracks[i].player != nil ? s : -1
+        }
+        for i in src.indices where src[i] >= 0 && InternalMIDI.reaches(from: src[i], to: i, src) { src[i] = -1 }
+        midiSources = src
+        midiChain = InternalMIDI.chainOrder(src)
+        let chained = Set(midiChain)
+        parallelTracks = tracks.indices.filter { !mains[$0] && !chained.contains($0) }.sorted { costs[$0] != costs[$1] ? costs[$0] > costs[$1] : $0 < $1 }
     }
 
     func channel(_ id: UUID) -> ChannelNode? { channelsByID[id] }
@@ -935,9 +976,15 @@ final class GraphSnapshot {
         let frames = a.frames
         if a.playing, let auto = t.automation { auto.apply(node: n, beat: a.host.beat) }
         if !stackMains[ti] {
+            let source = midiSources[ti]
+            var forThis = false
+            if let target = a.midiTarget, source < 0 {
+                forThis = target == n.id || t.keyboardAliases.contains(target)
+            }
             n.renderSource(entry: t, frames: frames, playing: a.playing, host: a.host, positionFrames: a.positionFrames,
-                           midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: a.midiTarget == n.id,
-                           inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput)
+                           midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
+                           inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
+                           midiSource: source >= 0 ? tracks[source].node : nil)
         }
         if let c = a.capture, c.channelID == n.id, c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
@@ -962,7 +1009,15 @@ final class GraphSnapshot {
                                   midi: midi, midiCount: midiCount, midiTarget: midiTarget, inputL: inputL, inputR: inputR,
                                   capture: capture, monitorInput: monitorInput)
         // Every track's front on all cores at once (or none: then each runs in the loop below).
-        let frontsDone = workers?.run(self, args, count: parallelTracks.count) ?? false
+        var frontsDone = workers?.run(self, args, count: parallelTracks.count) ?? false
+        // Internal MIDI In: the receivers after everything else, sources first. Without workers
+        // the other fronts run here first too (a front only touches its own track, so running it
+        // early changes nothing), so every source has its MIDI out ready.
+        if !midiChain.isEmpty {
+            if !frontsDone { for ti in parallelTracks { renderFront(ti, args) } }
+            frontsDone = true
+            for ti in midiChain { renderFront(ti, args) }
+        }
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
         for b in buses where b.node.solo { soloActive = true; break }

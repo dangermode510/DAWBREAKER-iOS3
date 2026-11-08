@@ -109,6 +109,9 @@ extension Session {
         if recordArmed {
             recordRegionID = nil
             openRecordNotes.removeAll()
+            // Notes left in this track's ring from before (a track taking another track's MIDI
+            // through Internal MIDI In hears it whenever a take runs) are not this take's.
+            engine.recordRing(for: id)?.drain { _ in }
             startRecordLoop()
         } else {
             drainRecording()
@@ -166,6 +169,9 @@ extension Session {
             recordArmed = true
             recordRegionID = nil
             openRecordNotes.removeAll()
+            // Notes left in this track's ring from before (a track taking another track's MIDI
+            // through Internal MIDI In hears it whenever a take runs) are not this take's.
+            engine.recordRing(for: id)?.drain { _ in }
         }
         beginTake(on: id)
     }
