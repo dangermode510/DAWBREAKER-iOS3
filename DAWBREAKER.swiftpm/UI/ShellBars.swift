@@ -420,7 +420,7 @@ struct TempoSlider: View {
                 dragStart = nil
                 session.setTempoLive(session.project.tempo, commit: true, announce: false)
             })
-        .popover(isPresented: $showTapTempo, arrowEdge: .bottom) {
+        .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
             TapTempoPanel().environmentObject(session).paletteScene()
         }
         .accessibilityElement()
@@ -451,6 +451,10 @@ struct TapTempoPanel: View {
     @FocusState private var entryFocused: Bool
 
     static let width: CGFloat = 340
+    /// The pop-up drops DOWN from the BPM display: its arrow sits on the panel's top edge, so
+    /// the panel opens below the LCD and stays on screen (with the arrow on the bottom edge it
+    /// opened upward, off the top of the screen).
+    static let arrowEdge: Edge = .top
 
     /// The tempo a slider position gives: whole BPM, clamped to 20…400.
     static func sliderTempo(_ v: Double) -> Double {

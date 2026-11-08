@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Self-test: plug-in windows through a Session, R PLUG-IN WINDOWS
 //
 // Every plug-in opens in its own floating window; several stay open side by side; Quick Track
-// stays in the dock; TILE, tuck (three-finger swipe up / Shift-V) and bring back (swipe down)
+// stays in the dock; TILE, tuck (three-finger swipe down / Shift-V) and bring back (swipe down again)
 // keep each window's place; a lone window follows the selected track, several never do.
 // The pure rules: Tests/PluginWindowSelfTest.swift (also on Linux).
 
@@ -59,13 +59,13 @@ import Foundation
         check(s.pluginWindowLayout(in: ws).frames[a1] == layout.frames[a1], "R PLUG-IN WINDOWS: TILE puts it back in its grid cell")
         s.setPluginWindowFrame(a1, moved)
 
-        // Tuck (three fingers up) and bring back (down): the same places.
+        // Three fingers down hides (tucks), down again shows: the same places.
         let before = s.pluginWindowLayout(in: ws).frames
-        s.pluginWindowSwipe(.up)
-        check(s.pluginWindowsTucked && s.livePluginWindows.count == 3, "R PLUG-IN WINDOWS: three fingers up tucks every window (they stay open)")
+        s.pluginWindowSwipe(.down)
+        check(s.pluginWindowsTucked && s.livePluginWindows.count == 3, "R PLUG-IN WINDOWS: three fingers down hides every window (they stay open)")
         s.pluginWindowSwipe(.down)
         check(!s.pluginWindowsTucked && s.pluginWindowLayout(in: ws).frames == before,
-              "R PLUG-IN WINDOWS: three fingers down brings every window back exactly where it was")
+              "R PLUG-IN WINDOWS: three fingers down again brings every window back exactly where it was")
         s.togglePluginWindowsTucked()
         check(s.pluginWindowsTucked, "R PLUG-IN WINDOWS: Shift-V tucks")
         s.openPluginWindow(a2)

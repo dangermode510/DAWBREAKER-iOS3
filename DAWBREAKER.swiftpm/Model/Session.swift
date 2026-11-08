@@ -687,7 +687,7 @@ final class Session: ObservableObject {
     @Published var pluginWindowFullScreen = false
     /// Frames of plug-in windows moved or resized by hand (the rest sit in the grid).
     @Published var pluginWindowFrames: [UUID: CGRect] = [:]
-    /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe up).
+    /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe down, which also brings them back).
     @Published var pluginWindowsTucked = false
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]

@@ -2582,6 +2582,7 @@ enum SelfTest {
               "R TAP TO TEMPO: typed tempos must read as numbers (comma decimals, BPM suffix)")
         check(Session.parseTempo("abc") == nil && Session.parseTempo("") == nil, "R TAP TO TEMPO: a typed non-number must be refused")
         check(Session.parseTempo("5") == 20 && Session.parseTempo("999") == 400, "R TAP TO TEMPO: typed tempos must clamp to 20…400")
+        check(TapTempoPanel.arrowEdge == .top, "R TAP TEMPO: the Tap to Tempo pop-up drops down below the BPM display (arrow on its top edge), never off the top of the screen")
         check(TapTempoPanel.sliderTempo(127.6) == 128 && TapTempoPanel.sliderTempo(5) == 20 && TapTempoPanel.sliderTempo(900) == 400,
               "R TAP TO TEMPO: the pop-up's slider must move in whole BPM inside 20…400")
         s.setTempo(125, announce: false)

@@ -513,7 +513,7 @@ struct AltTempoReadout: View {
                     dragStart = nil
                     session.setTempoLive(session.project.tempo, commit: true, announce: false)
                 })
-            .popover(isPresented: $showTapTempo, arrowEdge: .bottom) {
+            .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
                 TapTempoPanel().environmentObject(session).paletteScene()
             }
             .accessibilityElement()

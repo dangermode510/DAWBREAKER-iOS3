@@ -14,7 +14,7 @@ import UIKit
 // by side. Windows not moved by hand share a grid (Model/PluginWindowLayout.swift); a window
 // dragged or resized keeps its own frame until ▦ (Tile) puts every window back in the grid.
 //
-// Tucked: a three-finger swipe up (Shift-V, or ⇤⇥ on any window's bar) slides every window
+// Tucked: a three-finger swipe down (Shift-V, or ⇤⇥ on any window's bar) slides every window
 // to a tab on the screen's edge (MIDI FX and instruments left, Audio FX right) so the
 // arrangement shows; a swipe down (Shift-V, or a tab) brings them back where they were. A tucked
 // window draws only its tab: its face is not drawn and costs nothing while it is away.
@@ -129,7 +129,7 @@ extension Session {
         pluginWindowsTucked = false
     }
 
-    /// Three-finger swipe up / ⇤⇥: every window to its edge (MIDI FX left, Audio FX right).
+    /// Three-finger swipe down / ⇤⇥: every window to its edge (MIDI FX left, Audio FX right).
     func tuckPluginWindows() {
         guard hasPluginWindows, !pluginWindowsTucked else { return }
         pluginWindowFullScreen = false
@@ -148,11 +148,13 @@ extension Session {
         if pluginWindowsTucked { showPluginWindows() } else { tuckPluginWindows() }
     }
 
-    /// A three-finger swipe on the screen.
+    /// A three-finger swipe down on the screen: shows / hides the plug-in windows (same as
+    /// Shift-V). There is no three-finger swipe up (iPadOS closes the app with it).
     func pluginWindowSwipe(_ s: PluginWindowLayout.Swipe) {
         switch s {
-        case .up: tuckPluginWindows()
-        case .down: showPluginWindows()
+        case .down:
+            guard hasPluginWindows else { return }
+            if pluginWindowsTucked { showPluginWindows() } else { tuckPluginWindows() }
         }
     }
 

@@ -15,7 +15,8 @@ import UIKit
 //   tucked   Each window is a slim tab on the screen's edge (MIDI FX and instruments left,
 //            Audio FX right); tap one, swipe down with three fingers or press Shift-V and they
 //            come back where they were. A tucked window draws nothing but its tab.
-//   swipe    Three fingers on the screen: up tucks, down brings them back
+//   swipe    Three fingers down on the screen shows / hides them (no three-finger up: iPadOS
+//            closes the app with it)
 //            (PluginWindowSwipeHost below). See docs/STATUS.md for the trackpad.
 //
 // Built-in faces are laid out at least the Plug-ins dock's size and scaled down uniformly to
@@ -304,8 +305,9 @@ struct PluginPowerKey: View {
 
 // MARK: - Three-finger swipe (on the screen)
 
-/// Puts one three-finger pan on the app's window: swipe up tucks the plug-in windows to the
-/// sides, swipe down brings them back. It never takes touches from anything (simultaneous,
+/// Puts one three-finger pan on the app's window: swipe DOWN shows / hides the plug-in windows
+/// (tucks them to the sides or brings them back). Swipe up does nothing in the app: iPadOS
+/// closes the app with it. It never takes touches from anything (simultaneous,
 /// cancels nothing); one- and two-finger gestures never reach it. iPadOS keeps three-finger
 /// TRACKPAD swipes for itself (Home, App Switcher, switching apps) and sends apps none, so
 /// on a trackpad the same jobs are Shift-V and the HIDE key / tabs.

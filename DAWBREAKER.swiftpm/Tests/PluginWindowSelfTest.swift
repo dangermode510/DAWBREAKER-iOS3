@@ -94,8 +94,8 @@ enum PluginWindowSelfTest {
               "R PLUG-IN WINDOWS: a face is scaled down to fit a small window (both axes alike), never blown up")
 
         // The three-finger swipe.
-        check(L.swipe(translation: CGSize(width: 10, height: -120)) == .up && L.swipe(translation: CGSize(width: -5, height: 90)) == .down,
-              "R PLUG-IN WINDOWS: three fingers up tucks, down brings back")
+        check(L.swipe(translation: CGSize(width: -5, height: 90)) == .down && L.swipe(translation: CGSize(width: 10, height: -120)) == nil,
+              "R PLUG-IN WINDOWS: three fingers down shows / hides; three fingers up does nothing (iPadOS closes the app with it)")
         check(L.swipe(translation: CGSize(width: 0, height: -30)) == nil && L.swipe(translation: CGSize(width: 200, height: -80)) == nil,
               "R PLUG-IN WINDOWS: a short or sideways three-finger swipe does nothing (sideways is iPadOS undo / redo)")
     }
