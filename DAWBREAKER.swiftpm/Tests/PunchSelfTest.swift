@@ -35,14 +35,45 @@ enum PunchSelfTest {
         check(counted?.lower == 96_200, "R PUNCH: nothing before the take's first frame (the count-in) may be recorded")
 
         // Where the transport starts.
-        check(PunchRange.takeStart(cycleOn: true, cycleStart: 16, playhead: 30, punchIn: 20, beatsPerBar: 4) == 16,
-              "R PUNCH: with Cycle on, a punch take must play from the cycle start (the cycle stays as it is)")
-        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 2, punchIn: 20, beatsPerBar: 4) == 2,
-              "R PUNCH: with Cycle off, a playhead before punch in must be where the take starts playing")
-        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 24, punchIn: 20, beatsPerBar: 4) == 16,
-              "R PUNCH: with Cycle off and the playhead past punch in, the take must start one bar before punch in")
-        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 24, punchIn: 2, beatsPerBar: 4) == 0,
-              "R PUNCH: the lead-in must never start before the song start")
+        check(PunchRange.takeStart(cycleOn: true, cycleStart: 16, playhead: 30, punchIn: 20, beatsPerBar: 4, runUpBars: 2) == 16,
+              "R PUNCH: with Cycle on, a punch take must play from the cycle start (the wider loop is the run-up)")
+        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 2, punchIn: 20, beatsPerBar: 4, runUpBars: 2) == 12,
+              "R PUNCH: with Cycle off, a take must start the Run-Up's bars before punch in")
+        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 40, punchIn: 40, beatsPerBar: 3, runUpBars: 4) == 28,
+              "R PUNCH: Run-Up bars must follow the metre")
+        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 2, punchIn: 20, beatsPerBar: 4, runUpBars: 0) == 2,
+              "R PUNCH: Run-Up From Playhead: a playhead before punch in must be where the take starts playing")
+        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 24, punchIn: 20, beatsPerBar: 4, runUpBars: 0) == 16,
+              "R PUNCH: Run-Up From Playhead with the playhead past punch in: the take must start one bar before punch in")
+        check(PunchRange.takeStart(cycleOn: false, cycleStart: 0, playhead: 24, punchIn: 2, beatsPerBar: 4, runUpBars: 8) == 0,
+              "R PUNCH: the run-up must never start before the song start")
+        let zone = PunchRange.runUpZone(cycleOn: false, cycleStart: 0, playhead: 0, punchIn: 20, beatsPerBar: 4, runUpBars: 1)
+        check(zone?.from == 16 && zone?.to == 20, "R PUNCH: the punch ruler must shade the run-up up to punch in (got \(String(describing: zone)))")
+        let cycleZone = PunchRange.runUpZone(cycleOn: true, cycleStart: 8, playhead: 0, punchIn: 20, beatsPerBar: 4, runUpBars: 1)
+        check(cycleZone?.from == 8 && cycleZone?.to == 20, "R PUNCH: with Cycle on the run-up shaded must be the cycle start to punch in")
+        check(PunchRange.runUpZone(cycleOn: true, cycleStart: 24, playhead: 0, punchIn: 20, beatsPerBar: 4, runUpBars: 1) == nil
+              && PunchRange.runUpZone(cycleOn: false, cycleStart: 0, playhead: 0, punchIn: 0, beatsPerBar: 4, runUpBars: 2) == nil,
+              "R PUNCH: no run-up must be shaded when the take starts at or after punch in")
+        check(PunchRunUp.valid(3) == PunchRunUp.defaultBars && PunchRunUp.valid(0) == 0 && PunchRunUp.valid(8) == 8,
+              "R PUNCH: Run-Up must keep only its offered choices")
+
+        // The take's phase, as the punch ruler shows it.
+        check(PunchPhase.of(recording: false, playing: true, position: 10, punchIn: 8, punchOut: 12) == .idle
+              && PunchPhase.of(recording: true, playing: false, position: 10, punchIn: 8, punchOut: 12) == .idle,
+              "R PUNCH: no take running must show idle")
+        check(PunchPhase.of(recording: true, playing: true, position: 7.99, punchIn: 8, punchOut: 12) == .runUp
+              && PunchPhase.of(recording: true, playing: true, position: 8, punchIn: 8, punchOut: 12) == .punching
+              && PunchPhase.of(recording: true, playing: true, position: 11.99, punchIn: 8, punchOut: 12) == .punching
+              && PunchPhase.of(recording: true, playing: true, position: 12, punchIn: 8, punchOut: 12) == .released,
+              "R PUNCH: the phase must be run-up before punch in, punch between the locators (punch in counts) and released from punch out")
+
+        // The locator tabs never sit on each other.
+        let wide = PunchTabs.layout(inX: 100, outX: 400, inWidth: 54, outWidth: 62)
+        check(!wide.outside && wide.inTab >= 100 && wide.outTab + 62 <= 400 && wide.inTab + 54 <= wide.outTab,
+              "R PUNCH: with room, both tabs must sit inside the band without touching (got \(wide))")
+        let narrow = PunchTabs.layout(inX: 100, outX: 130, inWidth: 54, outWidth: 62)
+        check(narrow.outside && narrow.inTab + 54 <= 100 && narrow.outTab >= 130,
+              "R PUNCH: a narrow band must put the tabs outside it, left of punch in and right of punch out (got \(narrow))")
         check(!PunchRange.reachable(cycleOn: true, cycleStart: 0, cycleEnd: 16, punchIn: 20, punchOut: 24)
               && PunchRange.reachable(cycleOn: true, cycleStart: 0, cycleEnd: 16, punchIn: 12, punchOut: 24)
               && PunchRange.reachable(cycleOn: false, cycleStart: 0, cycleEnd: 16, punchIn: 20, punchOut: 24),

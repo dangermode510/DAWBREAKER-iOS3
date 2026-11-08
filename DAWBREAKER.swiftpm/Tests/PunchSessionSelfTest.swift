@@ -27,8 +27,9 @@ import Foundation
         let tr = s.project.transport
         check((tr.loopEnabled, tr.loopStartBeats, tr.loopEndBeats) == cycleBefore, "R PUNCH: turning Label Punch on must leave the cycle exactly as it was")
         check(tr.punchInBeats == PunchRange.defaultIn && tr.punchOutBeats == PunchRange.defaultOut, "R PUNCH: the locators must start at bar 2 – bar 4")
-        check(RulerView.height(punch: true) == RulerView.baseHeight + RulerView.punchStripHeight && RulerView.height(punch: false) == RulerView.baseHeight,
-              "R PUNCH: the ruler must grow by the punch strip (its own row, nothing drawn over the cycle or bar numbers)")
+        check(RulerView.height(punch: true) == RulerView.baseHeight + PunchRulerView.height && RulerView.height(punch: false) == RulerView.baseHeight,
+              "R PUNCH: the ruler column must grow by the punch ruler (its own row under the bar ruler, nothing drawn over the cycle or bar numbers)")
+        check(PunchRulerView.tabHeight < PunchRulerView.height, "R PUNCH: the locator tabs must fit inside the punch ruler's row")
         s.undo()
         check(!s.punchOn, "R PUNCH: undo must turn Label Punch back off")
         s.togglePunch()
@@ -43,6 +44,33 @@ import Foundation
         s.setPunchRange(punchIn: 12, punchOut: 4, commit: true)
         check(s.project.transport.punchInBeats == 4 && s.project.transport.punchOutBeats == 12, "R PUNCH: locators dragged past each other must stay in order")
         check(s.punchLabel == "PUNCH 2.1 – 4.1", "R PUNCH: the readout must name the locators' bars (got \(s.punchLabel))")
+        check(s.punchPosition(4) == "2.1" && s.punchPosition(14) == "4.3" && s.punchPosition(0) == "1.1",
+              "R PUNCH: the locator tabs must read bar.beat (got \(s.punchPosition(4)), \(s.punchPosition(14)))")
+
+        // Run-Up: one undo step each, only the offered choices.
+        check(s.project.transport.punchRunUpBars == PunchRunUp.defaultBars, "R PUNCH: Run-Up must start at \(PunchRunUp.defaultBars) bars")
+        s.setPunchRunUp(bars: 4)
+        check(s.project.transport.punchRunUpBars == 4, "R PUNCH: Run-Up must take 4 bars")
+        s.undo()
+        check(s.project.transport.punchRunUpBars == PunchRunUp.defaultBars, "R PUNCH: undo must put Run-Up back")
+        s.setPunchRunUp(bars: 3)
+        check(s.project.transport.punchRunUpBars == PunchRunUp.defaultBars, "R PUNCH: a Run-Up that is not offered must be ignored")
+        s.setPunchRunUp(bars: 0)
+        check(s.project.transport.punchRunUpBars == 0, "R PUNCH: Run-Up From Playhead must be kept")
+        s.setPunchRunUp(bars: 1)
+
+        // Punch In / Out at the playhead (stopped at song start here): punch in moves to the
+        // playhead and the range stays at least the snap long; punch out after it.
+        s.setPunchRange(punchIn: 4, punchOut: 12, commit: true)
+        s.setPunchInAtPlayhead()
+        let atIn = s.project.transport
+        check(atIn.punchInBeats == max(0, s.engine.publishedTransport.positionBeats).rounded(.down) && atIn.punchOutBeats == 12,
+              "R PUNCH: Punch In at Playhead must move only punch in (got \(atIn.punchInBeats) – \(atIn.punchOutBeats))")
+        s.setPunchOutAtPlayhead()
+        let atOut = s.project.transport
+        check(atOut.punchOutBeats > atOut.punchInBeats && atOut.punchOutBeats - atOut.punchInBeats >= PunchRange.minimumBeats - 1e-9,
+              "R PUNCH: Punch Out at Playhead must keep the range in order and at least the shortest length (got \(atOut.punchInBeats) – \(atOut.punchOutBeats))")
+        s.setPunchRange(punchIn: 4, punchOut: 12, commit: true)
 
         // Saved with the project; projects from before Label Punch open with it off.
         if let data = try? JSONEncoder().encode(s.project), let back = try? JSONDecoder().decode(Project.self, from: data) {
@@ -50,9 +78,13 @@ import Foundation
         } else { check(false, "R PUNCH: a project with Label Punch must save and open") }
         let old = #"{"loopEnabled":true,"loopStartBeats":8,"loopEndBeats":24}"#.data(using: .utf8)!
         if let t = try? JSONDecoder().decode(TransportState.self, from: old) {
-            check(!t.punchEnabled && t.loopStartBeats == 8 && t.loopEndBeats == 24 && t.punchOutBeats > t.punchInBeats,
+            check(!t.punchEnabled && t.loopStartBeats == 8 && t.loopEndBeats == 24 && t.punchOutBeats > t.punchInBeats
+                  && t.punchRunUpBars == PunchRunUp.defaultBars,
                   "R PUNCH: an older project must open with its cycle and Label Punch off")
         } else { check(false, "R PUNCH: an older project's transport must still open") }
+        let badRunUp = #"{"punchEnabled":true,"punchRunUpBars":7}"#.data(using: .utf8)!
+        check((try? JSONDecoder().decode(TransportState.self, from: badRunUp))?.punchRunUpBars == PunchRunUp.defaultBars,
+              "R PUNCH: a Run-Up that is not offered must open as the default")
 
         // The engine takes the locators with the cycle (one message) and keeps playing / cycling.
         s.engine.apply(s.project)

@@ -26,14 +26,12 @@ struct RulerView: View {
     @EnvironmentObject var clock: DisplayClock
     private enum CycleDrag { case none, left, right, body(offset: Double) }
     @State private var cycleDrag: CycleDrag = .none
-    @State private var punchDrag: CycleDrag = .none
 
-    /// Label Punch's strip: its own row between the cycle band and the bar numbers (the ruler
-    /// grows by this much while Label Punch is on, so nothing sits on top of anything else).
-    static let punchStripHeight: CGFloat = 14
-    /// The ruler's height without the punch strip.
+    /// The bar ruler's own height (cycle band over bar numbers).
     static let baseHeight: CGFloat = 36
-    static func height(punch: Bool) -> CGFloat { baseHeight + (punch ? punchStripHeight : 0) }
+    /// The ruler column's height: the bar ruler, plus Label Punch's own punch ruler under it
+    /// while Label Punch is on (UI/PunchRuler.swift, its own row: nothing drawn over anything).
+    static func height(punch: Bool) -> CGFloat { baseHeight + (punch ? PunchRulerView.height : 0) }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
@@ -41,13 +39,10 @@ struct RulerView: View {
     @ViewBuilder private var gestureBody: some View {
         let ppb = CGFloat(map.pointsPerBeat)
         let startBeat = map.startBeat
-        let punchH: CGFloat = loop.punchEnabled ? RulerView.punchStripHeight : 0
-        let cycleH = (height - punchH) * 0.5
-        let numbersY = cycleH + punchH
+        let cycleH = height * 0.5
+        let numbersY = cycleH
         let x0 = map.x(loop.loopStartBeats)
         let x1 = map.x(loop.loopEndBeats)
-        let px0 = map.x(loop.punchInBeats)
-        let px1 = map.x(loop.punchOutBeats)
         // Bar numbers every 1, 2, 4, 8, 16… bars (Logic's steps when zoomed out: 1, 17, 33…),
         // counted from bar 1 so they never jump as the area scrolls.
         let barStep = RulerBars.step(pointsPerBar: Double(ppb) * beatsPerBar)
@@ -94,18 +89,6 @@ struct RulerView: View {
                     .offset(x: map.x(b) + 4, y: numbersY + 2)
                     .allowsHitTesting(false)
             }
-            // Label Punch: the red punch band in its own strip (drag the ends to set punch in /
-            // punch out, the body to move both, outside it to draw a new range).
-            if loop.punchEnabled {
-                Rectangle().fill(Hardware.ledRed.opacity(0.12))
-                    .frame(width: width, height: punchH)
-                    .offset(y: cycleH)
-                    .allowsHitTesting(false)
-                RulerBand(x0: px0, x1: px1, width: width, minWidth: 12, grip: 6, gripShade: 0.3, corner: 2,
-                          height: punchH - 4, fill: Hardware.ledRed)
-                    .offset(y: cycleH + 2)
-                    .allowsHitTesting(false)
-            }
             // Cycle bar (Logic's yellow band): drag the body to move, the ends to resize.
             RulerBand(x0: x0, x1: x1, width: width, minWidth: 8, grip: 10, gripShade: 0.25, corner: 3,
                       height: cycleH - 4, fill: loop.loopEnabled ? Hardware.capAmber : Hardware.capAmber.opacity(0.28))
@@ -121,9 +104,7 @@ struct RulerView: View {
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
                 let beat = map.beat(at: g.location.x)
-                if loop.punchEnabled && g.startLocation.y >= cycleH && g.startLocation.y < numbersY {
-                    dragPunch(g, beat: beat, ppb: ppb, px0: px0, px1: px1)
-                } else if g.startLocation.y < cycleH {
+                if g.startLocation.y < cycleH {
                     switch cycleDrag {
                     case .none:
                         let sx = g.startLocation.x
@@ -146,12 +127,7 @@ struct RulerView: View {
                 }
             }
             .onEnded { g in
-                if loop.punchEnabled && g.startLocation.y >= cycleH && g.startLocation.y < numbersY {
-                    if case .none = punchDrag {} else {
-                        session.setPunchRange(punchIn: loop.punchInBeats, punchOut: loop.punchOutBeats, commit: true)
-                    }
-                    punchDrag = .none
-                } else if g.startLocation.y < cycleH {
+                if g.startLocation.y < cycleH {
                     if case .none = cycleDrag {} else { session.setLoopRange(start: loop.loopStartBeats, end: loop.loopEndBeats, commit: true) }
                     cycleDrag = .none
                 } else {
@@ -159,32 +135,6 @@ struct RulerView: View {
                     session.endScrub()
                 }
             })
-    }
-
-    /// One step of a drag in the punch strip (the same handles as the cycle band; the shortest
-    /// range is `PunchRange.minimumBeats`, snapped to the arrangement's snap).
-    private func dragPunch(_ g: DragGesture.Value, beat: Double, ppb: CGFloat, px0: CGFloat, px1: CGFloat) {
-        let minLen = max(PunchRange.minimumBeats, session.arrangementSnapBeats)
-        switch punchDrag {
-        case .none:
-            let sx = g.startLocation.x
-            let dl = abs(sx - px0), dr = abs(sx - px1)
-            if min(dl, dr) < 12 { punchDrag = dl <= dr ? .left : .right }
-            else if sx > px0 && sx < px1 { punchDrag = .body(offset: map.beat(at: sx) - loop.punchInBeats) }
-            else {
-                let from = max(0, map.beat(at: sx))
-                punchDrag = .right
-                session.setPunchRange(punchIn: from, punchOut: max(beat, from + minLen), commit: false)
-            }
-        case .left:
-            session.setPunchRange(punchIn: min(beat, loop.punchOutBeats - minLen), punchOut: loop.punchOutBeats, commit: false)
-        case .right:
-            session.setPunchRange(punchIn: loop.punchInBeats, punchOut: max(beat, loop.punchInBeats + minLen), commit: false)
-        case .body(let off):
-            let len = loop.punchOutBeats - loop.punchInBeats
-            let ns = max(0, beat - off)
-            session.setPunchRange(punchIn: ns, punchOut: ns + len, commit: false)
-        }
     }
 }
 

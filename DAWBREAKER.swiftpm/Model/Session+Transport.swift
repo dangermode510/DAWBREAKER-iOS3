@@ -141,11 +141,39 @@ extension Session {
 
     /// "PUNCH 2.1 – 4.1" (bar.beat of each locator).
     var punchLabel: String {
-        func pos(_ b: Double) -> String {
-            let bpb = max(beatsPerBar, 1)
-            return "\(Int(floor(b / bpb)) + 1).\(Int(floor(b.truncatingRemainder(dividingBy: bpb))) + 1)"
-        }
-        return "PUNCH \(pos(project.transport.punchInBeats)) – \(pos(project.transport.punchOutBeats))"
+        "PUNCH \(punchPosition(project.transport.punchInBeats)) – \(punchPosition(project.transport.punchOutBeats))"
+    }
+
+    /// A locator's bar.beat ("5.1"), as the punch ruler's tabs show it.
+    func punchPosition(_ beats: Double) -> String {
+        let bpb = max(beatsPerBar, 1)
+        let b = max(0, beats) + 1e-9
+        return "\(Int(floor(b / bpb)) + 1).\(Int(floor(b.truncatingRemainder(dividingBy: bpb))) + 1)"
+    }
+
+    /// The punch ruler's Run-Up (bars before punch in when a take starts with Cycle off; 0 =
+    /// from the playhead). One undo step.
+    func setPunchRunUp(bars: Int) {
+        let v = PunchRunUp.valid(bars)
+        guard v != project.transport.punchRunUpBars else { return }
+        edit("Punch run-up") { $0.transport.punchRunUpBars = v }
+        flash("RUN-UP \(PunchRunUp.label(v).uppercased())")
+    }
+
+    /// Punch In / Punch Out at the playhead (snapped). Moving one past the other keeps the
+    /// shortest range on the far side.
+    func setPunchInAtPlayhead() {
+        let at = max(0, engine.publishedTransport.positionBeats)
+        let out = max(project.transport.punchOutBeats, snapBeat(at) + max(PunchRange.minimumBeats, arrangementSnapBeats))
+        setPunchRange(punchIn: at, punchOut: out, commit: true)
+        flash(punchLabel)
+    }
+
+    func setPunchOutAtPlayhead() {
+        let at = max(0, engine.publishedTransport.positionBeats)
+        let pin = min(project.transport.punchInBeats, snapBeat(at) - max(PunchRange.minimumBeats, arrangementSnapBeats))
+        setPunchRange(punchIn: max(0, pin), punchOut: at, commit: true)
+        flash(punchLabel)
     }
 
     /// Move the playhead by whole bars from where it is now (the last published position).

@@ -101,6 +101,9 @@ struct TransportState: Codable, Equatable {
     var punchEnabled: Bool = false
     var punchInBeats: Double = PunchRange.defaultIn
     var punchOutBeats: Double = PunchRange.defaultOut
+    /// The punch ruler's Run-Up: bars played before punch in when a take starts with Cycle off
+    /// (0 = from the playhead). Model/PunchRecording.swift › PunchRunUp.
+    var punchRunUpBars: Int = PunchRunUp.defaultBars
 }
 
 // MARK: - A track / channel
@@ -534,6 +537,7 @@ extension TransportState {
         let pin = (try? c.decodeIfPresent(Double.self, forKey: .punchInBeats)) ?? d.punchInBeats
         let pout = (try? c.decodeIfPresent(Double.self, forKey: .punchOutBeats)) ?? d.punchOutBeats
         (punchInBeats, punchOutBeats) = PunchRange.normalized(pin, pout)
+        punchRunUpBars = PunchRunUp.valid((try? c.decodeIfPresent(Int.self, forKey: .punchRunUpBars)) ?? d.punchRunUpBars)
     }
 }
 

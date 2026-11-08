@@ -186,10 +186,11 @@ extension Session {
         let start: Double
         let tr = project.transport
         if tr.punchEnabled {
-            // Label Punch: play from the cycle start (Cycle on) or with a lead-in before punch in;
-            // only what lands between the punch locators is written (Model/PunchRecording.swift).
+            // Label Punch: play from the cycle start (Cycle on) or from the punch ruler's run-up
+            // before punch in; only what lands between the punch locators is written
+            // (Model/PunchRecording.swift).
             start = PunchRange.takeStart(cycleOn: tr.loopEnabled, cycleStart: tr.loopStartBeats, playhead: max(0, engine.publishedTransport.positionBeats),
-                                         punchIn: tr.punchInBeats, beatsPerBar: beatsPerBar)
+                                         punchIn: tr.punchInBeats, beatsPerBar: beatsPerBar, runUpBars: tr.punchRunUpBars)
         } else if tr.loopEnabled {
             start = tr.loopStartBeats
         } else if let rid = selectedRegionID, let r = project.track(id)?.regions.first(where: { $0.id == rid }) {
@@ -217,7 +218,7 @@ extension Session {
                                      punchIn: tr.punchInBeats, punchOut: tr.punchOutBeats) {
                 flash("PUNCH IS OUTSIDE THE CYCLE — NOTHING WILL RECORD")
             } else {
-                flash((countInOn ? "COUNT IN \(countIn.label.uppercased())… " : "") + "PLAYING FROM BAR \(Int(start / beatsPerBar) + 1), RECORDING \(punchLabel)")
+                flash((countInOn ? "COUNT IN \(countIn.label.uppercased())… " : "") + "RUN-UP FROM BAR \(Int(start / beatsPerBar) + 1), RECORDING \(punchLabel)" + (tr.loopEnabled ? " EACH LAP" : ""))
             }
             return
         }

@@ -12,8 +12,12 @@ import Foundation
 //   Range        punch in < punch out, never before the song start, at least `minimumBeats`
 //   Audio        per sub-block: the frames of [position, position + n) inside [in, out)
 //   MIDI         a note-on is kept when it lands in [in, out); a held note ends at punch out
-//   Take start   Cycle on: the cycle start (unchanged). Cycle off: the playhead when it sits
-//                before punch in, else one bar before punch in, so there is always a lead-in.
+//   Take start   Cycle on: the cycle start (the wider loop is the run-up on every lap).
+//                Cycle off: the punch ruler's Run-Up (1, 2, 4 or 8 bars before punch in, never
+//                before the song start); Run-Up From Playhead: the playhead when it sits before
+//                punch in, else one bar before punch in, so there is always a lead-in.
+//   Phase        what the punch ruler shows while a take runs: run-up (before punch in), punch
+//                (recording), released (past punch out, playback carries on)
 
 enum PunchRange {
     /// Shortest punch range (a sixteenth note), so one pass always lasts longer than one
@@ -46,11 +50,25 @@ enum PunchRange {
         return upper > lower ? (lower, upper) : nil
     }
 
-    /// Where the transport starts a take with Label Punch on (beats).
-    static func takeStart(cycleOn: Bool, cycleStart: Double, playhead: Double, punchIn: Double, beatsPerBar: Double) -> Double {
+    /// Where the transport starts a take with Label Punch on (beats). `runUpBars` 0 = From
+    /// Playhead.
+    static func takeStart(cycleOn: Bool, cycleStart: Double, playhead: Double, punchIn: Double, beatsPerBar: Double,
+                          runUpBars: Int = PunchRunUp.defaultBars) -> Double {
         if cycleOn { return max(0, cycleStart) }
+        let bar = max(1, beatsPerBar)
+        if runUpBars > 0 { return max(0, punchIn - Double(runUpBars) * bar) }
         if playhead < punchIn { return max(0, playhead) }
-        return max(0, punchIn - max(1, beatsPerBar))
+        return max(0, punchIn - bar)
+    }
+
+    /// The run-up the punch ruler shades before punch in (beats, `from` ..< punch in), or nil
+    /// when there is none to show. Cycle on: from the cycle start (the wider loop); Cycle off:
+    /// the Run-Up setting (From Playhead: from the playhead, when it sits before punch in).
+    static func runUpZone(cycleOn: Bool, cycleStart: Double, playhead: Double, punchIn: Double, beatsPerBar: Double,
+                          runUpBars: Int) -> (from: Double, to: Double)? {
+        let from = takeStart(cycleOn: cycleOn, cycleStart: cycleStart, playhead: playhead, punchIn: punchIn,
+                             beatsPerBar: beatsPerBar, runUpBars: runUpBars)
+        return from < punchIn ? (from, punchIn) : nil
     }
 
     /// True when a cycling transport ever reaches the punch range (Cycle off: always).
@@ -77,5 +95,57 @@ enum PunchPasses {
                               pushedTotal: Int64, drained: Int64) -> (frames: Int64, passEnded: Bool) {
         if writerPass != publishedPass { return (max(0, passStartTotal - drained), true) }
         return (max(0, pushedTotal - drained), false)
+    }
+}
+
+/// The punch ruler's Run-Up setting: how many bars the transport plays before punch in when a
+/// Label Punch take starts with Cycle off. 0 = From Playhead.
+enum PunchRunUp {
+    static let choices = [1, 2, 4, 8, 0]
+    static let defaultBars = 2
+    static func valid(_ bars: Int) -> Int { choices.contains(bars) ? bars : defaultBars }
+    static func label(_ bars: Int) -> String {
+        bars == 0 ? "From Playhead" : (bars == 1 ? "1 Bar" : "\(bars) Bars")
+    }
+    static func shortLabel(_ bars: Int) -> String { bars == 0 ? "RUN-UP ▸ PLAYHEAD" : "RUN-UP \(bars) BAR\(bars == 1 ? "" : "S")" }
+}
+
+/// Where a Label Punch take is, for the punch ruler's lamp and band.
+enum PunchPhase: Equatable {
+    /// No take running (or Label Punch off).
+    case idle
+    /// Playing towards punch in: nothing is written yet.
+    case runUp
+    /// Between the locators: the armed tracks are recording.
+    case punching
+    /// Past punch out: recording stopped, playback carries on.
+    case released
+
+    static func of(recording: Bool, playing: Bool, position: Double, punchIn: Double, punchOut: Double) -> PunchPhase {
+        guard recording && playing else { return .idle }
+        if position < punchIn { return .runUp }
+        if position < punchOut { return .punching }
+        return .released
+    }
+
+    var label: String {
+        switch self {
+        case .idle: return "READY"
+        case .runUp: return "RUN-UP"
+        case .punching: return "● REC"
+        case .released: return "PLAYING ON"
+        }
+    }
+}
+
+/// Where the punch ruler puts its two locator tabs. A tab sits inside the punch band next to its
+/// line; when the band is too narrow for both, they move outside it (punch in's to the left of
+/// its line, punch out's to the right), so the two never sit on each other.
+enum PunchTabs {
+    static func layout(inX: Double, outX: Double, inWidth: Double, outWidth: Double, gap: Double = 4)
+        -> (inTab: Double, outTab: Double, outside: Bool) {
+        let inside = outX - inX >= inWidth + outWidth + gap * 3
+        if inside { return (inX + gap, outX - gap - outWidth, false) }
+        return (inX - gap - inWidth, outX + gap, true)
     }
 }

@@ -30,7 +30,7 @@ struct TracksAreaView: View {
     @State private var trackRenameText = ""
     @State private var patchNameText = ""
 
-    /// The ruler grows by Label Punch's strip while it is on (UI/TracksRuler.swift).
+    /// The ruler column grows by Label Punch's own punch ruler while it is on (UI/PunchRuler.swift).
     private var rulerHeight: CGFloat { RulerView.height(punch: session.project.transport.punchEnabled) }
 
     // The toolbar watches the session only. The headers and lanes below it watch the scroll in
@@ -314,8 +314,12 @@ struct TracksAreaView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
-            .frame(height: rulerHeight)
+            .frame(height: RulerView.baseHeight)
             .background(BrushedMetal(dark: true))
+            // Beside the punch ruler: Label Punch's state and menu, the same height.
+            if session.project.transport.punchEnabled {
+                PunchRulerHeader().background(BrushedMetal(dark: true))
+            }
             GeometryReader { geo in
                 VStack(spacing: 2) {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
@@ -527,7 +531,13 @@ struct TracksAreaView: View {
             VStack(spacing: 0) {
                 ArrangeLive(scroll: scroll) { live in
                     RulerView(map: live, beatsPerBar: bpb, width: size.width,
-                              loop: session.project.transport, height: rulerHeight)
+                              loop: session.project.transport, height: RulerView.baseHeight)
+                }
+                // Label Punch's own ruler, its own row under the bar ruler.
+                if session.project.transport.punchEnabled {
+                    ArrangeLive(scroll: scroll) { live in
+                        PunchRulerView(map: live, beatsPerBar: bpb, width: size.width, transport: session.project.transport)
+                    }
                 }
                 ZStack(alignment: .topLeading) {
                     // Settings › App › View › Grid Lines › Placement: Background (behind the
