@@ -47,11 +47,24 @@ enum GestureShields {
     /// UIKit presented over the app's own screen.
     /// `except`: the shield of the window the asking lanes are in (the Step Sequencer window's
     /// own grid scrolls inside it; other windows over it still block).
-    static func blocks(_ p: CGPoint, in window: UIWindow, except: UUID? = nil) -> Bool {
+    /// `area`: the asking view. Lanes on the app's own screen are blocked by anything UIKit
+    /// presents over it; a view inside a presentation (the full-screen plug-in window) is
+    /// blocked only by what sits over that presentation.
+    static func blocks(_ p: CGPoint, in window: UIWindow, except: UUID? = nil, area: UIView? = nil) -> Bool {
         if GestureShieldRule.blocks(p, shields: frames.filter { $0.key != except }.map(\.value)) { return true }
-        guard let root = window.rootViewController?.view,
+        guard let root = area.flatMap(screenRoot) ?? window.rootViewController?.view,
               let hit = window.hitTest(p, with: nil) else { return false }
         return !hit.isDescendant(of: root)
+    }
+
+    /// The view of the screen `view` is on: its view controller's top parent (the app's root, or
+    /// the presented controller it sits in).
+    static func screenRoot(_ view: UIView) -> UIView? {
+        var r: UIResponder? = view
+        while let next = r, !(next is UIViewController) { r = next.next }
+        guard var vc = r as? UIViewController else { return nil }
+        while let parent = vc.parent { vc = parent }
+        return vc.view
     }
 }
 

@@ -22,8 +22,10 @@ import UniformTypeIdentifiers
 // The waveform is drawn the way audio clips are (UI/WaveformPainter.swift, from the sample's
 // peak cache): one min / max / RMS column per device pixel, the samples joined by a line once
 // zoomed past one sample per pixel, a dot on every sample further in; a stereo sample whose
-// sides differ shows a left and a right lane. Pinch the waveform to zoom (what is under the
-// fingers stays put), drag empty waveform to move through it, or use the zoom bar under it
+// sides differ shows a left and a right lane. Two fingers work as in the Tracks area: pinch
+// sideways to zoom (what is under the fingers stays put), pinch up / down for the waveform's
+// height, two-finger scroll sideways to move (trackpad: scroll, ⌥-scroll and pinch too); a
+// one-finger drag on empty waveform also moves through it, or use the zoom bar under it
 // (the whole sample with the shown part framed: drag or tap to move, − / + / Fit). Every
 // sounding voice has its own playhead, newest brightest, fading with its release.
 
@@ -34,18 +36,19 @@ struct QuickSamplerFace: View {
     @State private var showImporter = false
     /// The part of the sample the waveform shows (zoom), shared with the zoom bar.
     @State private var window = QSWaveWindow()
+    @State private var waveGain: CGFloat = 1
 
     var body: some View {
         ScrollView(.vertical) {
             VStack(spacing: 10) {
                 QSHeader(sampler: sampler, showImporter: $showImporter)
                 VStack(spacing: 4) {
-                    QSWaveform(sampler: sampler, window: $window)
+                    QSWaveform(sampler: sampler, window: $window, waveGain: $waveGain)
                         .frame(height: 190)
-                    QSZoomBar(sampler: sampler, window: $window)
+                    QSZoomBar(sampler: sampler, window: $window, waveGain: $waveGain)
                         .frame(height: 28)
                 }
-                .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow() }
+                .onChange(of: sampler.sample.map { ObjectIdentifier($0) }) { _ in window = QSWaveWindow(); waveGain = 1 }
                 QSRegionRow(sampler: sampler)
                 HStack(alignment: .top, spacing: 10) {
                     QSModulationPanel(sampler: sampler, tab: $lowerTab)
@@ -332,18 +335,22 @@ private struct QSWaveform: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var window: QSWaveWindow
+    /// Waveform height zoom (an up / down pinch, ⇧-pinch on a trackpad), shared with Fit.
+    @Binding var waveGain: CGFloat
     @State private var dragging: Handle? = nil
     @State private var dropTargeted = false
     /// A drag on empty waveform moves through the sample: the window when it began.
     @State private var panFrom: QSWaveWindow? = nil
     /// The patch when a marker drag began (a pinch that starts mid-drag puts it back).
     @State private var dragStartPatch: QSPatch? = nil
-    /// A pinch is zooming: the last scale it reported, and where it is anchored (0 … 1 across).
-    @State private var pinchLast: CGFloat? = nil
-    @State private var pinchAnchor: Double = 0.5
-    /// This touch has pinched: its fingers move nothing else until they all lift.
+    /// Two fingers are (or were, this touch) on the waveform: one-finger edits stand aside
+    /// until every finger is up, and anything the first finger began is put back.
     @State private var touchPinched = false
     @State private var dragActive = false
+    /// Trackpad pinch: the last scale, the pointer (the zoom's anchor), who owns the pinch.
+    @State private var trackpadScale: CGFloat? = nil
+    @State private var pointer: CGPoint? = nil
+    @State private var pinchOwner = PinchOwner()
 
     enum Handle: Equatable { case start, end, fadeIn, fadeOut, loopStart, loopEnd, slice(Int) }
 
@@ -353,7 +360,7 @@ private struct QSWaveform: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
-                    QSWave(sample: sample, window: window).allowsHitTesting(false)
+                    QSWave(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
                     QSPlayhead(heads: sampler.playheads, window: window).allowsHitTesting(false)
                 } else {
@@ -387,9 +394,30 @@ private struct QSWaveform: View {
                     touchPinched = false
                     sampler.endGesture()
                 })
-            .modifier(QSPinch(onStart: { at in pinchStart(at, width: size.width) },
-                              onChange: { scale in pinch(scale) },
-                              onEnd: { pinchLast = nil; if !dragActive { touchPinched = false } }))
+            // Two fingers, exactly as in the Tracks area and the editors (Editors/TwoFingerGestures.swift):
+            // a sideways pinch zooms in time around the fingers, an up / down pinch zooms the
+            // waveform's height, a two-finger sideways scroll moves through the sample; trackpad
+            // scroll moves, ⌥-scroll zooms, a trackpad pinch zooms around the pointer.
+            .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
+                zoom(scale, horizontal: horizontal, at: anchor, width: size.width)
+            }, onPan: { dx, _ in
+                guard dx != 0, size.width > 0 else { return }
+                window.pan(byViewFraction: -Double(dx / size.width))
+            }, onTwoFingers: { on in twoFingers(on) }, pinchOwner: pinchOwner))
+            .simultaneousGesture(
+                MagnificationGesture()
+                    .onChanged { value in
+                        let last = trackpadScale ?? 1
+                        trackpadScale = value
+                        guard !touchPinched, pinchOwner.claim(.swiftUI) else { return }
+                        let anchor = pointer ?? CGPoint(x: size.width / 2, y: size.height / 2)
+                        let step = Double(value / max(last, 0.0001))
+                        zoom(step, horizontal: true, at: anchor, width: size.width)
+                    }
+                    .onEnded { _ in trackpadScale = nil; pinchOwner.release(.swiftUI) })
+            .onContinuousHover { phase in
+                if case .active(let p) = phase { pointer = p } else { pointer = nil }
+            }
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { e in addSlice(at: e.location.x, width: size.width) })
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).sequenced(before: DragGesture(minimumDistance: 0))
                 .onEnded { value in
@@ -407,22 +435,28 @@ private struct QSWaveform: View {
     private func x(_ f: Double, _ w: CGFloat) -> CGFloat { window.x(f, width: w) }
     private func fraction(_ x: CGFloat, _ w: CGFloat) -> Double { min(max(window.fraction(x, width: w), 0), 1) }
 
-    private func pinchStart(_ at: CGPoint?, width: CGFloat) {
-        pinchAnchor = at.map { width > 0 ? Double($0.x / width) : 0.5 } ?? 0.5
-        pinchLast = 1
-        touchPinched = true
-        // Two fingers: whatever the first finger began is taken back.
-        if dragging != nil, let old = dragStartPatch { sampler.update { $0 = old } }
-        dragging = nil
-        dragStartPatch = nil
-        panFrom = nil
+    private func twoFingers(_ on: Bool) {
+        if on {
+            touchPinched = true
+            // Two fingers: whatever the first finger began is taken back.
+            if dragging != nil, let old = dragStartPatch { sampler.update { $0 = old } }
+            dragging = nil
+            dragStartPatch = nil
+            panFrom = nil
+        } else if !dragActive {
+            touchPinched = false
+        }
     }
 
-    private func pinch(_ scale: CGFloat) {
-        let last = pinchLast ?? 1
-        pinchLast = scale
-        guard last > 0, scale > 0 else { return }
-        window.zoom(by: Double(scale / last), around: pinchAnchor, frames: sampler.sample?.frames ?? 0)
+    /// Zoom time around `at` (the sample under it stays under it), or the waveform's height.
+    private func zoom(_ scale: Double, horizontal: Bool, at: CGPoint, width: CGFloat) {
+        guard scale.isFinite, scale > 0 else { return }
+        if horizontal {
+            guard width > 0 else { return }
+            window.zoom(by: scale, around: Double(at.x / width), frames: sampler.sample?.frames ?? 0)
+        } else {
+            waveGain = QSWaveWindow.clampedGain(waveGain * CGFloat(scale))
+        }
     }
 
     /// The handle nearest the finger (within reach), picked when a drag starts.
@@ -529,6 +563,7 @@ private struct QSWave: View {
     @Environment(\.displayScale) private var displayScale
     let sample: ClipBuffer
     let window: QSWaveWindow
+    var gain: CGFloat = 1
 
     var body: some View {
         Canvas { ctx, size in
@@ -539,7 +574,7 @@ private struct QSWave: View {
                 ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))
             }
             WaveformPainter.draw(&ctx, buffer: sample, segments: window.segments(width: Double(size.width), frames: sample.frames),
-                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent)
+                                 lanes: lanes, scale: displayScale, color: Hardware.Face.accent, amp: { _ in gain })
         }
     }
 
@@ -659,6 +694,7 @@ private struct QSZoomBar: View {
     @Environment(\.displayScale) private var displayScale
     @ObservedObject var sampler: QuickSamplerInstance
     @Binding var window: QSWaveWindow
+    @Binding var waveGain: CGFloat
     @State private var grab: Double? = nil
 
     var body: some View {
@@ -693,11 +729,12 @@ private struct QSZoomBar: View {
                     }
                     .onEnded { _ in grab = nil })
             }
-            Text(window.isZoomed ? String(format: "×%.0f", 1 / window.span) : "×1")
+            Text(String(format: "×%.0f", 1 / window.span) + (waveGain > 1.05 ? String(format: " ↕%.1f", waveGain) : ""))
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                 .foregroundStyle(Hardware.Face.textSecondary)
-                .frame(width: 52)
-            QSKey(title: "Fit", on: false) { window = QSWaveWindow() }
+                .lineLimit(1)
+                .frame(width: 84)
+            QSKey(title: "Fit", on: false) { window = QSWaveWindow(); waveGain = 1 }
         }
     }
 
@@ -725,33 +762,6 @@ private struct QSZoomBar: View {
     }
 }
 
-/// Pinch on the waveform. iPadOS 17 reports where the fingers are (the zoom stays anchored
-/// there); iPadOS 16 anchors at the middle.
-private struct QSPinch: ViewModifier {
-    let onStart: (CGPoint?) -> Void
-    let onChange: (CGFloat) -> Void
-    let onEnd: () -> Void
-    @State private var active = false
-
-    func body(content: Content) -> some View {
-        if #available(iOS 17.0, *) {
-            content.simultaneousGesture(MagnifyGesture()
-                .onChanged { v in
-                    if !active { active = true; onStart(v.startLocation) }
-                    onChange(v.magnification)
-                }
-                .onEnded { _ in active = false; onEnd() })
-        } else {
-            content.simultaneousGesture(MagnificationGesture()
-                .onChanged { v in
-                    if !active { active = true; onStart(nil) }
-                    onChange(v)
-                }
-                .onEnded { _ in active = false; onEnd() })
-        }
-    }
-}
-
 /// Which part of the sample the Quick Sampler's waveform shows, as fractions of the sample
 /// (0 … 1). Pure, checked by the self-test.
 struct QSWaveWindow: Equatable {
@@ -763,6 +773,9 @@ struct QSWaveWindow: Equatable {
 
     /// Closest zoom: this many samples across the waveform (each one a dot, a few points apart).
     static let fewestFrames = 24.0
+
+    /// The waveform's height zoom stays between 1× and 16×.
+    static func clampedGain(_ g: CGFloat) -> CGFloat { g.isFinite ? min(max(g, 1), 16) : 1 }
 
     @inline(__always) func x(_ f: Double, width: CGFloat) -> CGFloat { CGFloat((f - lo) / max(span, 1e-12)) * width }
     @inline(__always) func fraction(_ x: CGFloat, width: CGFloat) -> Double { lo + Double(x / max(width, 1e-9)) * span }

@@ -61,5 +61,7 @@ w.zoom(by: 1e-9, around: 0.5, frames: n)
 check(w == QSWaveWindow() && !w.isZoomed, "zoom all the way out shows the whole sample")
 check(abs(Double(w.x(0.5, width: 200)) - 100) < 1e-9 && abs(w.fraction(50, width: 200) - 0.25) < 1e-9, "markers and touches map through the window")
 
+check(QSWaveWindow.clampedGain(0.2) == 1 && QSWaveWindow.clampedGain(40) == 16 && QSWaveWindow.clampedGain(.nan) == 1, "waveform height zoom stays 1×…16×")
+
 print(failures == 0 ? "ALL OK" : "\(failures) FAILED")
 exit(failures == 0 ? 0 : 1)

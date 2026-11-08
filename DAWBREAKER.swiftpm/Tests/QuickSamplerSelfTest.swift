@@ -104,6 +104,8 @@ extension SelfTest {
             check(w == QSWaveWindow() && !w.isZoomed, "R QS ZOOM: zooming all the way out shows the whole sample")
             check(abs(Double(w.x(0.5, width: 200)) - 100) < 1e-9 && abs(w.fraction(50, width: 200) - 0.25) < 1e-9,
                   "R QS ZOOM: markers and touches map through the shown window")
+            check(QSWaveWindow.clampedGain(0.2) == 1 && QSWaveWindow.clampedGain(40) == 16,
+                  "R QS ZOOM: an up / down pinch zooms the waveform's height between 1× and 16×")
         }
         var p = QSPatch()
         check(p.rootKey == 24 && QSPatch.noteName(p.rootKey) == "C1", "R QUICK SAMPLER: a new sample must be mapped from C1")
