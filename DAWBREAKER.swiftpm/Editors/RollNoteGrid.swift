@@ -24,12 +24,18 @@ struct NoteGrid: View {
     @EnvironmentObject var clock: DisplayClock
 
     private enum Drag { case none, move(ids: [UUID], originals: [UUID: MidiNote]), resize(grab: UUID, originals: [UUID: MidiNote]),
-                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), stamp, done }
+                       trimStart(grab: UUID, originals: [UUID: MidiNote]), lasso(origin: CGPoint), marquee(origin: CGPoint), stamp, paint, done }
     @State private var drag: Drag = .none
     @State private var lassoRect: CGRect? = nil
     /// Stamp Chord: where the chord would go (root row, song beat on the snap), shown as outlines
     /// under the finger while it is down or under the pointer while it hovers; nil = nothing shown.
     @State private var stampAt: (root: Int, beat: Double)? = nil
+    /// Paint: the stroke (one note per snap step the finger passes), the notes it painted by
+    /// step, the region's notes before it began, and where the finger was last (song beat, pitch).
+    @State private var paintStroke: PaintStroke.NotePainter? = nil
+    @State private var paintNotes: [Int: UUID] = [:]
+    @State private var paintBefore: [MidiNote] = []
+    @State private var paintLast: (beat: Double, pitch: Int) = (0, 0)
 
     private var ppb: Double { session.editorPointsPerBeat }
     private var rowH: Double { session.editorRowHeight }
@@ -71,6 +77,49 @@ struct NoteGrid: View {
         session.selectedNoteIDs = Set(notes.map(\.id))
         session.auditionBriefly(notes.map { (pitch: $0.pitch, velocity: velocity) }, trackID: track.id, seconds: 0.35)
     }
+
+    /// Paint: every snap step from where the finger was to `pt` gets a note at the pitch under
+    /// the finger (Scale Lock fits it to the scale), one per step, never on top of a note that was
+    /// there before; going up or down inside a step moves that step's painted note. Live (not
+    /// yet an undo step); the stroke is one undo step when the finger lifts.
+    private func paintTo(_ pt: CGPoint) {
+        guard var painter = paintStroke else { return }
+        let b = beat(forX: pt.x), p = pitch(forY: pt.y)
+        let cells = PaintStroke.cells(fromBeat: paintLast.beat, pitch: paintLast.pitch, toBeat: b, pitch: p, step: painter.step)
+        paintLast = (b, p)
+        let offset = region.startBeats - region.offsetBeats          // content → song beats
+        let before = paintBefore
+        var adds: [MidiNote] = []
+        var repitch: [UUID: Int] = [:]
+        for var c in cells where (0...127).contains(c.pitch) {
+            c.pitch = session.scaleLockPitch(c.pitch, startBeats: c.beat - offset, lengthBeats: painter.length,
+                                             regionID: region.id, trackID: track.id)
+            let action = painter.paint(c) { pitch, s, e in
+                before.contains { $0.pitch == pitch && $0.startBeats + offset < e - 1e-9 && $0.endBeats + offset > s + 1e-9 }
+            }
+            switch action {
+            case .none: break
+            case let .add(col, at, pitch):
+                let n = MidiNote(pitch: pitch, startBeats: at - offset, lengthBeats: painter.length, velocity: velocity)
+                paintNotes[col] = n.id
+                adds.append(n)
+            case let .repitch(col, pitch):
+                if let id = paintNotes[col] { repitch[id] = pitch }
+            }
+        }
+        paintStroke = painter
+        guard !adds.isEmpty || !repitch.isEmpty else { return }
+        session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { notes in
+            for i in notes.indices { if let np = repitch[notes[i].id] { notes[i].pitch = np } }
+            notes.append(contentsOf: adds)
+        }
+        session.selectedNoteIDs = Set(paintNotes.values)
+        if let heard = adds.last?.pitch ?? repitch.values.first {
+            session.auditionBriefly([(pitch: heard, velocity: velocity)], trackID: track.id, seconds: 0.12)
+        }
+    }
+
+    private func endPaint() { paintStroke = nil; paintNotes = [:]; paintBefore = [] }
 
     /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.
     private var ghosts: [(Double, Double, Int)] {
@@ -268,6 +317,7 @@ struct NoteGrid: View {
         drag = .done
         lassoRect = nil
         stampAt = nil
+        endPaint()
         copyIDs = [:]; lastMoved = [:]
     }
 
@@ -309,6 +359,16 @@ struct NoteGrid: View {
                         // (on top of notes too: the tool always stamps).
                         stampAt = stampSpot(g.startLocation)
                         drag = .stamp
+                    } else if tool == .paint {
+                        // Paint: a note on every snap step the finger passes (over notes too: a
+                        // step where that pitch already sounds is left as it is).
+                        paintStroke = PaintStroke.NotePainter(step: newNoteLength, length: newNoteLength,
+                                                              regionStart: region.startBeats, regionEnd: region.endBeats)
+                        paintNotes = [:]
+                        paintBefore = region.notes
+                        paintLast = (beat(forX: g.startLocation.x), pitch(forY: g.startLocation.y))
+                        drag = .paint
+                        paintTo(g.startLocation)
                     } else if tool == .marquee {
                         drag = .marquee(origin: g.startLocation)
                     } else if let n = note(at: g.startLocation) {
@@ -441,6 +501,8 @@ struct NoteGrid: View {
                     if hit != session.selectedNoteIDs { session.selectedNoteIDs = hit }
                 case .stamp:
                     stampAt = stampSpot(g.location)
+                case .paint:
+                    paintTo(g.location)
                 case .done:
                     break
                 }
@@ -456,6 +518,14 @@ struct NoteGrid: View {
                 }
                 // A scroll's drag (nothing was pressed, nothing started): no tap, no edit.
                 if case .none = drag, !pressedAtStart { return }
+                if case .paint = drag {
+                    // Paint: the whole stroke is one undo step (nothing painted: no step).
+                    if paintNotes.isEmpty { session.endGesture(label: "Paint notes") }
+                    else { session.updateNotes(regionID: region.id, trackID: track.id, commit: true, label: "Paint notes") { _ in } }
+                    endPaint()
+                    drag = .none
+                    return
+                }
                 if case .stamp = drag {
                     // Stamp Chord: place it where the finger lifted (the Marquee's tap rules don't apply).
                     if let spot = stampSpot(g.location) { placeStamp(spot) } else { session.endGesture(label: "Stamp Chord") }
@@ -485,7 +555,7 @@ struct NoteGrid: View {
                     session.rollMarquee = nil
                 }
                 switch drag {
-                case .none, .done, .stamp: session.endGesture(label: "Edit notes")
+                case .none, .done, .stamp, .paint: session.endGesture(label: "Edit notes")
                 case .marquee:
                     if !moved { session.rollMarquee = nil }
                     session.endGesture(label: "Select")

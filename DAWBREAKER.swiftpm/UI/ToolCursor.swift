@@ -239,6 +239,14 @@ enum ToolCursorShape {
             func along(_ u: CGFloat, _ v: CGFloat) -> CGPoint { CGPoint(x: u * d.x + v * n.x, y: u * d.y + v * n.y) }
             return [[along(0, 0), along(6, 3.2), along(20, 3.2), along(22, 2), along(22, -2), along(20, -3.2), along(6, -3.2)],
                     [along(23, 3.2), along(26, 3.2), along(26, -3.2), along(23, -3.2)]]
+        case .paint:
+            // A brush: the bristles' tip at the hot spot, a ferrule band, the handle running up
+            // and to the right (the Pencil's angle, so the two read as a pair).
+            let d = CGPoint(x: 0.7071, y: -0.7071), n = CGPoint(x: 0.7071, y: 0.7071)
+            func along(_ u: CGFloat, _ v: CGFloat) -> CGPoint { CGPoint(x: u * d.x + v * n.x, y: u * d.y + v * n.y) }
+            return [[along(0, 0), along(3, 2.6), along(8, 4), along(10, 4), along(10, -4), along(8, -4), along(3, -2.6)],
+                    [along(11, 3.4), along(14, 3.4), along(14, -3.4), along(11, -3.4)],
+                    [along(15, 2), along(27, 1.4), along(28, 0), along(27, -1.4), along(15, -2)]]
         case .scissors:
             // Two blades crossing at the hot spot, tips up, handles below.
             func blade(from base: CGPoint, to tip: CGPoint, width: CGFloat) -> [CGPoint] {

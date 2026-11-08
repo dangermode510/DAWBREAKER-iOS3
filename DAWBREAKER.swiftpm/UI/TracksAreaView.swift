@@ -107,7 +107,19 @@ struct TracksAreaView: View {
 
     // MARK: Local toolbar (tool matrix)
 
+    /// The edit bar: the full row; in a narrower window the scale keys take short labels; when
+    /// even that is too wide the row scrolls sideways (keys never overlap or shrink).
     private var toolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            toolbarRow(compact: false)
+            toolbarRow(compact: true)
+            ScrollView(.horizontal, showsIndicators: false) { toolbarRow(compact: true) }
+        }
+        .frame(height: TracksAreaView.toolbarHeight)
+        .background(BrushedMetal(dark: true))
+    }
+
+    private func toolbarRow(compact: Bool) -> some View {
         HStack(spacing: 8) {
             // Tracks (header density) · regions · automation (connected nodes).
             HStack(spacing: 2) {
@@ -118,7 +130,14 @@ struct TracksAreaView: View {
             Spacer()
             // Tool matrix: select · trim · loop · scissors · stretch
             HStack(spacing: 2) {
-                iconKey("rectangle.dashed", lit: session.trackTool == .pointer) { session.trackTool = .pointer }
+                iconKey("rectangle.dashed", lit: session.trackTool == .pointer && session.tracksTool == .pointer) {
+                    session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
+                }
+                // Paint: a region on every snap step a drag passes (tap again for the Pointer).
+                iconKey(EditTool.paint.symbol, lit: session.tracksTool == .paint) {
+                    session.setTool(session.tracksTool == .paint ? .pointer : .paint, window: .tracks)
+                }
+                .accessibilityLabel("Paint")
                 Button { session.trackTool = .pointer } label: {
                     GlyphKey(lit: session.trackTool == .pointer, width: 71, height: TracksAreaView.toolbarHeight) {
                         HStack(spacing: 4) {
@@ -169,6 +188,8 @@ struct TracksAreaView: View {
                 }
                 .frame(width: 106)
             }
+            // Snap to Scale (key and scale menu) · Map to White · Reject Out.
+            ScaleSnapControls(compact: compact)
             // Follow Playhead (Catch): the Tracks area pages with the playhead while playing.
             iconKey("arrow.right.to.line", lit: session.followArrange) { session.followArrange.toggle() }
                 .accessibilityLabel(session.followArrange ? "Follow playhead on" : "Follow playhead off")
@@ -176,7 +197,6 @@ struct TracksAreaView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: TracksAreaView.toolbarHeight)
-        .background(BrushedMetal(dark: true))
     }
 
     /// Slim edit bar (was 44 pt, then 32; now 37 with glyphs about 15 % bigger); its keys are
@@ -187,8 +207,8 @@ struct TracksAreaView: View {
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
-    /// Tracks · header size, regions, automation · Pointer, Pencil, Trim, Loop, Scissors, Stretch,
-    /// Text · Snap · the file menu · Follow · zoom · key. Every key of the Classic toolbar is here
+    /// Tracks · header size, regions, automation · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
+    /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. Every key of the Classic toolbar is here
     /// (2026-11-04). When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
         ViewThatFits(in: .horizontal) {
@@ -219,6 +239,7 @@ struct TracksAreaView: View {
                     session.trackTool = .pointer; session.setTool(.pointer, window: .tracks)
                 }
                 AltIconKey(icon: "pencil", lit: session.tracksTool == .pencil, width: k, height: 40, name: "Pencil") { session.setTool(.pencil, window: .tracks) }
+                AltIconKey(icon: EditTool.paint.symbol, lit: session.tracksTool == .paint, width: k, height: 40, name: "Paint") { session.setTool(.paint, window: .tracks) }
                 AltIconKey(icon: "arrow.left.and.right.square", lit: session.trackTool == .pointer && session.tracksTool == .pointer, width: k, height: 40, name: "Trim") { session.trackTool = .pointer }
                 AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, name: "Loop") { session.trackTool = .loop }
                 AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, name: "Scissors") { session.trackTool = .split }
@@ -258,7 +279,8 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "plus.magnifyingglass", width: k, height: 40, name: "Zoom in") { zoom(by: 1.25) }
             }
             Spacer(minLength: 4)
-            AltKeyMenu(face: true, width: compact ? 130 : 170)
+            // Snap to Scale (key and scale menu) · Map to White · Reject Out.
+            ScaleSnapControls(alt: true, compact: compact)
         }
         .padding(.horizontal, compact ? 10 : 14)
         .frame(height: 60)

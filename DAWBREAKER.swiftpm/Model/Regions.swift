@@ -19,6 +19,9 @@ enum RegionKind: String, Codable { case midi, audio }
 /// Pointer while another tool is on (Logic's ⌘-click tool).
 enum EditTool: String, CaseIterable {
     case pointer = "POINTER", marquee = "MARQUEE", pencil = "PENCIL", scissors = "SCISSORS", fade = "FADE"
+    /// Paint: a brush. Drag to paint a note (piano roll) or a region (Tracks area) on every snap
+    /// step the finger passes; a tap paints one (Model/PaintStroke.swift).
+    case paint = "PAINT"
     /// Piano roll only: Stamp Chord puts the chord picked in the roll's chord menu where you tap.
     case stamp = "STAMP"
     /// Audio editor only: Loop, Stretch and Copy (its own tool row's tools).
@@ -28,6 +31,7 @@ enum EditTool: String, CaseIterable {
         case .pointer: return "cursorarrow"
         case .marquee: return "rectangle.dashed"
         case .pencil: return "pencil"
+        case .paint: return "paintbrush.pointed"
         case .scissors: return "scissors"
         case .fade: return "chart.line.downtrend.xyaxis"
         case .stamp: return "music.quarternote.3"
@@ -41,14 +45,14 @@ enum EditTool: String, CaseIterable {
 /// Which window a tool choice belongs to (each remembers its own).
 enum ToolWindow { case tracks, pianoRoll, audioEditor
     /// The tools that window's pie offers after the Pointer (Fade is for audio regions, so not
-    /// in the piano roll; Pencil draws MIDI, so not in the audio editor; Stamp Chord writes
+    /// in the piano roll; Pencil and Paint draw MIDI / regions, so not in the audio editor; Stamp Chord writes
     /// notes, so the piano roll only). No Marquee (2026-11-04): the Pointer already
     /// drag-selects (the selection box in the Tracks area, the lasso in the piano roll), and the
     /// audio editor keeps its own Select key in its tool row.
     var cmdTools: [EditTool] {
         switch self {
-        case .tracks: return [.pencil, .scissors, .fade]
-        case .pianoRoll: return [.pencil, .scissors, .stamp]
+        case .tracks: return [.pencil, .paint, .scissors, .fade]
+        case .pianoRoll: return [.pencil, .paint, .scissors, .stamp]
         case .audioEditor: return [.scissors, .fade, .loop, .stretch, .copy]
         }
     }

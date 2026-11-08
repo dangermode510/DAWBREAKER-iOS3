@@ -52,7 +52,7 @@ extension AudioEditorTool {
         case .stretch: self = .stretch
         case .copy: self = .copy
         case .fade: self = .fade
-        case .marquee, .pencil, .stamp: return nil
+        case .marquee, .pencil, .paint, .stamp: return nil
         }
     }
 }

@@ -522,6 +522,7 @@ enum SelfTest {
         fileLoadingRegressions(check)
         copyDragRegressions(check)
         clipPasteRegressions(check)
+        paintRegressions(check)
     }
 
     /// The Fader window's moving waveform and peak / clip light (2026-11-04).

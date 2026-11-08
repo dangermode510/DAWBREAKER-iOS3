@@ -16,12 +16,17 @@ struct TrackLaneView: View {
     let onRename: (Region) -> Void
     @EnvironmentObject var session: Session
     @State private var pencilPreview: (Double, Double)? = nil
+    /// Paint: the stroke on this lane (one region per snap step the finger passes) and where
+    /// the finger was last (song beats); nil = no stroke.
+    @State private var paintStroke: PaintStroke.RegionPainter? = nil
+    @State private var paintLastBeat: Double = 0
 
     /// The beat at `x` (never before the song start: the shaded space before bar 1 is empty).
     private func beat(at x: CGFloat) -> Double { max(0, BeatMap(startBeat: startBeat, pointsPerBeat: pointsPerBeat).beat(at: x)) }
 
     /// Drag on an empty part of the lane: Pointer draws the drag-select box (selects every
-    /// region it touches, on any track); Pencil draws a new region as long as the drag;
+    /// region it touches, on any track); Pencil draws a new region as long as the drag; Paint
+    /// paints a region on every snap step the finger passes;
     /// Marquee selects a time range (across the tracks the finger passes). The drag reads the
     /// lanes' content space: x matches this lane's, y runs down across all the lanes.
     private var emptyLaneDrag: some Gesture {
@@ -36,6 +41,14 @@ struct TrackLaneView: View {
                 case .pencil:
                     let s = session.snapBeat(min(a, b)), e = max(session.snapBeat(max(a, b)), s + session.arrangementSnapBeats)
                     pencilPreview = (s, e)
+                case .paint:
+                    // Paint: a region on every snap step the finger passes along this lane.
+                    if paintStroke == nil {
+                        paintStroke = TrackLaneView.regionPainter(track: track, step: session.arrangementSnapBeats)
+                        paintLastBeat = a
+                    }
+                    paintStroke?.paint(from: paintLastBeat, to: b)
+                    paintLastBeat = b
                 case .marquee:
                     session.tracksMarquee = TrackLaneView.marquee(session: session, from: track.id,
                                                                   y: Double(g.location.y) - (session.laneLayout().first { $0.track.id == track.id }?.top ?? 0),
@@ -47,7 +60,16 @@ struct TrackLaneView: View {
                 RubberBandDrag.ended(session)
                 if let p = pencilPreview { session.addEmptyRegion(trackID: track.id, startBeat: p.0, lengthBeats: p.1 - p.0) }
                 pencilPreview = nil
+                if let stroke = paintStroke { session.paintRegions(trackID: track.id, starts: stroke.starts, lengthBeats: stroke.step) }
+                paintStroke = nil
             }
+    }
+
+    /// A Paint stroke on `track`'s lane: steps one snap long (never shorter than the shortest
+    /// region), skipping where a region already is.
+    static func regionPainter(track: Track, step: Double) -> PaintStroke.RegionPainter {
+        PaintStroke.RegionPainter(step: max(Region.minimumLengthBeats, step),
+                                  existing: track.regions.map { (start: $0.startBeats, end: $0.endBeats) })
     }
 
     /// A Marquee range from beat `a` to `b`, on the track the drag began on and every track the
@@ -110,6 +132,12 @@ struct TrackLaneView: View {
                     if session.activeTool(.tracks) == .pencil {
                         session.addEmptyRegion(trackID: track.id, startBeat: beat(at: e.location.x), lengthBeats: session.beatsPerBar)
                     }
+                    // Paint tap: one region one snap step long on the step tapped.
+                    if session.activeTool(.tracks) == .paint {
+                        var one = TrackLaneView.regionPainter(track: track, step: session.arrangementSnapBeats)
+                        one.paint(beat: beat(at: e.location.x))
+                        session.paintRegions(trackID: track.id, starts: one.starts, lengthBeats: one.step)
+                    }
                 })
             // Track stacks: the stack's colour across its main and subtracks, its name on the
             // main's lane, and (collapsed) where the subtracks' regions are. Decoration only.
@@ -122,6 +150,14 @@ struct TrackLaneView: View {
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
             }
             marqueeOverlay
+            if let stroke = paintStroke {
+                ForEach(stroke.starts, id: \.self) { s in
+                    RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .frame(width: max(4, CGFloat(stroke.step * pointsPerBeat)))
+                        .offset(x: CGFloat((s - startBeat) * pointsPerBeat))
+                        .allowsHitTesting(false)
+                }
+            }
             if let pending = pencilPreview {
                 RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                     .frame(width: max(4, CGFloat((pending.1 - pending.0) * pointsPerBeat)))
