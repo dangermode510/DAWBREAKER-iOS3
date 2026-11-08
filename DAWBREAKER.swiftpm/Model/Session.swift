@@ -373,6 +373,7 @@ final class Session: ObservableObject {
             if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) ?? ConsoleEStock.channelSpec(parameter) {
                 return c.console[parameter] ?? spec.defaultValue
             }
+            if c.id == instance, parameter == ChannelConsole.offID { return c.console[parameter] ?? 0 }
         }
         return 0
     }

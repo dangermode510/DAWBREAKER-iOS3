@@ -331,6 +331,7 @@ final class AudioEngine {
 
     /// True when any console control is away from its neutral default (otherwise skip the DSP).
     static func consoleIsActive(_ values: ParameterValues) -> Bool {
+        if ChannelConsole.isOff(values) { return false }      // the strip's console ON key is off
         for spec in DeskModule.descriptor.parameters {
             if let v = values[spec.id], abs(v - spec.defaultValue) > 1e-6 { return true }
         }

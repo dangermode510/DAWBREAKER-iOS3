@@ -223,6 +223,7 @@ final class ChannelNode {
     /// channel's own processing. Neutral (and skipped) until a console control moves.
     let console = DeskModule(descriptor: DeskModule.descriptor)
     var consoleActive = false
+    private var consoleWasActive = false
     /// The channel's built-in Console E strip (Stock/ConsoleEStock.swift): Console E's own DSP,
     /// right after the DESK console and before the inserts. Values arrive through its mailbox;
     /// skipped (and reset when it comes back in) while every control is at its default.
@@ -530,9 +531,13 @@ final class ChannelNode {
         }
         let block = StereoBlock(left: l, right: r, frames: frames)
         if consoleActive {
+            // Back in (a knob left its default, or the strip's console ON key): start clean, so
+            // filter and envelope state from before it went out can't click.
+            if !consoleWasActive { console.reset() }
             console.process(block)
             telemetry.consoleGR = max(telemetry.consoleGR, console.gainReductionDB)
         }
+        consoleWasActive = consoleActive
         if channelEActive {
             if !channelEWasActive { channelE.reset() }
             channelE.process(block)

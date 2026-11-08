@@ -390,6 +390,11 @@ enum SelfTest {
                   && ConsoleEStock.stripParameter(ConsoleEStock.channelID(.gateRange)) == .gateRange
                   && ConsoleEStock.stripParameter("desk.hpf") == nil,
                   "R CONSOLE E CHANNEL: the strip must be skipped until a control leaves its default, and its ids must not be DESK's")
+            check(!ConsoleEStock.channelIsActive([ConsoleEStock.channelID(.hfGain): 4, ChannelConsole.offID: 1])
+                  && !AudioEngine.consoleIsActive(["desk.hf.gain": 4, ChannelConsole.offID: 1])
+                  && AudioEngine.consoleIsActive(["desk.hf.gain": 4, ChannelConsole.offID: 0])
+                  && ConsoleEStock.stripParameter(ChannelConsole.offID) == nil && DeskModule.descriptor.spec(ChannelConsole.offID) == nil,
+                  "R CONSOLE POWER: the console OFF key must skip both built-in consoles, and its id must be neither console's")
             // Gain reduction (2026-11-05): the DSP clears its
             // own figures at the end of each block, so the processor must hold them for the channel.
             func reduction(_ settings: [(StripParameter, Float)], level: Float) -> (comp: Float, gate: Float, slot: Float) {
@@ -2234,6 +2239,27 @@ enum SelfTest {
                     s.setParameter(instance: tid, hfID, value: 0)
                     s.setParameter(instance: tid, ConsoleEStock.channelID(.compFast), value: 0)
                     check(!ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]), "R CONSOLE E CHANNEL: back at its defaults the strip must be skipped again")
+                    // The strip's console ON key (Model/ChannelConsole.swift): off skips Console E and
+                    // DESK whatever their knobs say, keeps every setting, and is one undo step.
+                    s.setParameter(instance: tid, hfID, value: 6)
+                    s.setParameter(instance: tid, "desk.hf.gain", value: 6)
+                    s.setConsoleOn(tid, false)
+                    let offValues = s.project.track(tid)?.console ?? [:]
+                    check(ChannelConsole.isOff(offValues) && !ConsoleEStock.channelIsActive(offValues) && !AudioEngine.consoleIsActive(offValues)
+                          && offValues[hfID] == 6 && offValues["desk.hf.gain"] == 6
+                          && s.live(instance: tid, parameter: ChannelConsole.offID).value == 1
+                          && s.readout.value == "OFF" && s.history.undoLabel == "Console Off",
+                          "R CONSOLE POWER: OFF must skip Console E and DESK, keep their settings, show OFF and be one undo step")
+                    s.undo()
+                    let backValues = s.project.track(tid)?.console ?? [:]
+                    check(!ChannelConsole.isOff(backValues) && ConsoleEStock.channelIsActive(backValues) && AudioEngine.consoleIsActive(backValues)
+                          && s.live(instance: tid, parameter: ChannelConsole.offID).value == 0,
+                          "R CONSOLE POWER: undo must bring the console back on, key and DSP")
+                    s.setConsoleOn(tid, false)
+                    s.setConsoleOn(tid, true)
+                    check(ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]), "R CONSOLE POWER: ON must bring the console straight back")
+                    s.setParameter(instance: tid, hfID, value: 0)
+                    s.setParameter(instance: tid, "desk.hf.gain", value: 0)
                     // The Efx Rack docks in the Plug-ins window (no overlay): ≡ fills the screen, again = back.
                     // (Docked mode for these checks; the floating window is checked after them.)
                     let hadFloat = s.rackFloating

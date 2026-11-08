@@ -60,6 +60,18 @@ extension Session {
             for spec in DeskModule.descriptor.parameters where parameterLives[ParameterKey(instance: c.id, parameter: spec.id)] != nil {
                 live(instance: c.id, parameter: spec.id).value = c.console[spec.id] ?? spec.defaultValue
             }
+            // Console E's strip controls and the strip's console ON key (Model/ChannelConsole.swift)
+            // follow an undo or a load too; only a value that changed redraws its control.
+            for spec in ConsoleEStock.parameters {
+                if let l = parameterLives[ParameterKey(instance: c.id, parameter: spec.id)] {
+                    let v = c.console[spec.id] ?? spec.defaultValue
+                    if l.value != v { l.value = v }
+                }
+            }
+            if let l = parameterLives[ParameterKey(instance: c.id, parameter: ChannelConsole.offID)] {
+                let v = c.console[ChannelConsole.offID] ?? 0
+                if l.value != v { l.value = v }
+            }
             for m in c.midiRack.loaded {
                 guard let d = m.midiDescriptor else { continue }
                 for p in d.parameters { live(instance: m.instanceID, parameter: p.id).value = m.parameters.value(for: p) }

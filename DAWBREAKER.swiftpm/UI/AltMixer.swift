@@ -122,7 +122,7 @@ private struct AltStrip: View {
 
     static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v1"
     /// With the Console E section open the strip is taller and the mixer scrolls up / down.
-    static func minimumHeight(console: Bool) -> CGFloat { console ? 1590 : 710 }   // +30: the GR meters
+    static func minimumHeight(console: Bool) -> CGFloat { console ? 1628 : 748 }   // +30: the GR meters; +38: the console ON row
     private var track: Track? { session.project.track(channelID) }
     private var isSelected: Bool { session.isTrackSelected(channelID) }
 
@@ -148,8 +148,12 @@ private struct AltStrip: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("DESK console channel")
             }
+            // The console ON key (Model/ChannelConsole.swift): off skips Console E and DESK
+            // entirely; there whether the section is open or folded.
+            ConsolePowerKeyAlt(channelID: channelID, height: 28)
             if consoleOpen && track?.stackKind != .folder {
                 AltConsoleESection(channelID: channelID, live: live, meter: meter)
+                    .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
             }
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             VStack(spacing: 2) {

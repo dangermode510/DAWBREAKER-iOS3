@@ -107,16 +107,21 @@ private struct ConsoleStripBody: View {
                 }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
             }
 
-            // Collapse / expand the channel section (trim → automation mode) on every strip.
-            Button { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: collapsed ? "chevron.down" : "chevron.up").font(.system(size: 7, weight: .bold))
-                    Text(collapsed ? "CHANNEL" : "COLLAPSE").font(.system(size: 7, weight: .bold))
-                }
-                .foregroundStyle(Analog.engraving)
-                .frame(maxWidth: .infinity).frame(height: 16)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
-            }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
+            // Collapse / expand the channel section (trim → automation mode) on every strip, and
+            // the console ON key beside it (Model/ChannelConsole.swift): off skips the built-in
+            // DESK and Console E DSP, open or collapsed.
+            HStack(spacing: 2) {
+                Button { withAnimation(.easeInOut(duration: 0.2)) { collapsed.toggle() } } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: collapsed ? "chevron.down" : "chevron.up").font(.system(size: 7, weight: .bold))
+                        Text(collapsed ? "CHANNEL" : "COLLAPSE").font(.system(size: 7, weight: .bold))
+                    }
+                    .foregroundStyle(Analog.engraving)
+                    .frame(maxWidth: .infinity).frame(height: 16)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
+                }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
+                ConsolePowerKeyClassic(channelID: channelID, width: 30, height: 16)
+            }
             if !collapsed {
                 // Input trim
                 VStack(spacing: 1) {
@@ -129,25 +134,29 @@ private struct ConsoleStripBody: View {
                     }.foregroundStyle(Analog.engraving)
                     ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
                 }
-                row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
-                // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
-                HStack(spacing: 4) {
-                    VStack(spacing: 0) {
-                        Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
-                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
-                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
+                // The console section (HPF → LF) dims while the console ON key is off.
+                VStack(spacing: 5) {
+                    row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
+                    // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
+                    HStack(spacing: 4) {
+                        VStack(spacing: 0) {
+                            Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
+                            ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
+                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
+                        }
+                        lamp("COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
+                        lamp("GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
+                        Button { showDynamics = true } label: {
+                            Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
+                                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
+                        }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
                     }
-                    lamp("COMP", on: consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
-                    lamp("GATE", on: consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
-                    Button { showDynamics = true } label: {
-                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
-                            .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
-                    }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
+                    eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
+                    eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
+                    eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
+                    eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
                 }
-                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
-                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
-                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
-                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
+                .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
                 // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
                 if !isBus || track?.stackKind == .summing {
                     ForEach(0..<2, id: \.self) { i in
@@ -254,6 +263,9 @@ private struct ConsoleStripBody: View {
     private func consoleValue(_ id: ParameterID) -> Double {
         session.live(instance: channelID, parameter: id).value
     }
+
+    /// The strip's console ON key is on (Model/ChannelConsole.swift).
+    private var consoleIn: Bool { consoleValue(ChannelConsole.offID) <= 0.5 }
 
     private func consoleKnob(_ id: ParameterID, color: Color, size: CGFloat) -> some View {
         let spec = DeskModule.descriptor.spec(id)!

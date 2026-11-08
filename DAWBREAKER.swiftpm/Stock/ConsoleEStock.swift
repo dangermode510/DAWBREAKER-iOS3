@@ -157,8 +157,10 @@ enum ConsoleEStock {
         guard isChannelID(id), let i = Int(id.rawValue.dropFirst("consolee.".count)), parameters.indices.contains(i) else { return nil }
         return parameters[i]
     }
-    /// True when any Console E control of the channel is away from its default.
+    /// True when any Console E control of the channel is away from its default, and the
+    /// strip's console ON key is on (Model/ChannelConsole.swift).
     static func channelIsActive(_ values: ParameterValues) -> Bool {
+        if ChannelConsole.isOff(values) { return false }
         for p in StripParameter.allCases {
             if let v = values[channelID(p)], abs(Float(v) - p.spec.defaultValue) > 1e-5 { return true }
         }
