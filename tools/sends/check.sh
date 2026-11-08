@@ -9,7 +9,7 @@ APP="$here/../../DAWBREAKER.swiftpm"
 SWIFTC=${1:-swiftc}
 OUT=$(mktemp -d)
 awk '/^enum SendMode:/,/^}/' "$APP/Model/SendModes.swift" > "$OUT/mode.swift"
-awk '/^final class SampleBuffer/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
+awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift" > "$OUT/buf.swift"
 sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm -f "$OUT"/*.bak
 {
   echo "import Foundation"
@@ -18,7 +18,7 @@ sed -i.bak '1s/^/import Foundation\n/' "$OUT/mode.swift" "$OUT/buf.swift" && rm 
   echo "final class ChannelNode {"
   echo "  static let maxSends = 8"
   echo "  let kind: TrackKind; let left: SampleBuffer; let right: SampleBuffer"
-  awk '/    var trim = SmoothedValue\(1\)/{p=1} p{print} /    var postFaderSilent = false/{exit}' "$APP/Engine/AudioGraph.swift" | grep -v "static let maxSends"
+  awk '/    var trim = SmoothedValue\(1\)/{p=1} p{print} /    var panBypassed = false/{exit}' "$APP/Engine/AudioGraph.swift" | grep -v "static let maxSends"
   echo "  var telemetry = ChannelTelemetry()"
   echo "  init(kind: TrackKind, maximumFrames: Int) { self.kind = kind; left = SampleBuffer(capacity: maximumFrames); right = SampleBuffer(capacity: maximumFrames); tapLeft = SampleBuffer(capacity: maximumFrames); tapRight = SampleBuffer(capacity: maximumFrames); tapGainRamp = SampleBuffer(capacity: maximumFrames) }"
   echo "  func configureSmoothing(sampleRate: Double) {"

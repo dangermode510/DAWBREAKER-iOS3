@@ -35,10 +35,12 @@ var passed = 0, failed: [String] = []
 SelfTest.prismLinearRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 SelfTest.delayCompensationRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 print("prism: \(passed) passed, \(failed.count) failed")
+print("CPU, one PRISM EQ (4 bands, 1 dynamic, Mid and Side), Swift fallback FFT on Linux:")
+for line in PrismBench.run() { print(line) }
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)
 SWIFT
-"$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
+"$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$here/bench.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/PrismEQDSP.swift" \
     "$app/Engine/PrismLinearPhase.swift" "$app/Engine/Sidechain.swift" "$app/Tests/PrismLinearSelfTest.swift" \
     "$app/Model/DelayCompensation.swift" "$app/Tests/DelayCompensationSelfTest.swift"
