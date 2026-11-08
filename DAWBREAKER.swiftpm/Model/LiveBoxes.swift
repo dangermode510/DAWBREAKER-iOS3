@@ -27,6 +27,11 @@ final class ChannelLive: ObservableObject {
     @Published var testSignalOn: Bool
     @Published var panMode: PanMode
     @Published var stereoWidth: Double
+    /// Immersive projects: the channel's place in the room, and whether it is placed at all (the
+    /// project is immersive and the channel plays into the master). Placed channels show the 3D
+    /// panner's puck where the pan knob was.
+    @Published var immersive: ImmersivePlacement
+    @Published var immersivePlaced = false
     let kind: TrackKind
 
     init(track: Track) {
@@ -46,6 +51,7 @@ final class ChannelLive: ObservableObject {
         testSignalOn = track.testSignal != nil
         panMode = track.panMode
         stereoWidth = track.stereoWidth
+        immersive = track.immersive
         kind = track.kind
     }
 
@@ -68,6 +74,7 @@ final class ChannelLive: ObservableObject {
         if testSignalOn != tone { testSignalOn = tone }
         if panMode != track.panMode { panMode = track.panMode }
         if stereoWidth != track.stereoWidth { stereoWidth = track.stereoWidth }
+        if immersive != track.immersive { immersive = track.immersive }
     }
 }
 

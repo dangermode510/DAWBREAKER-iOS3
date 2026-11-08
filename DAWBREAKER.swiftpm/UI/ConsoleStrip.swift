@@ -167,11 +167,17 @@ private struct ConsoleStripBody: View {
                     }
                 }
                 HStack(spacing: 2) {
-                    Text("PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-                    PanValueText(pan: live.pan, size: 8)
+                    Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                    if live.immersivePlaced {
+                        ImmersivePuck(channelID: channelID, live: live, size: 24)
+                        Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Analog.engraving).frame(minWidth: 24)
+                    } else {
+                        ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                                  color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                                  name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                        PanValueText(pan: live.pan, size: 8)
+                    }
                     Spacer(minLength: 0)
                 }
                 // Automation mode

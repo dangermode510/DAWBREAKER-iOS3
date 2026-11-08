@@ -182,6 +182,9 @@ final class ChannelNode {
     /// Audio thread: this block's post-fader output is all zeros (set by `renderFaderAndPan`),
     /// so mixing it anywhere can be skipped.
     var postFaderSilent = false
+    /// Audio thread: an immersive project places this channel in the room (Engine/ImmersiveBus.swift),
+    /// so its stereo pan is not applied (the 3D panner takes its place). Set by the snapshot each block.
+    var panBypassed = false
 
     // Labelled TEST SIGNAL (design-preview only). Never on in a saved production mix.
     var testToneEnabled = false
@@ -555,7 +558,8 @@ final class ChannelNode {
         let want: Float = shouldSound ? 1 : 0
         if !(audible.isSettled && audible.current == want) { audible.set(shouldSound ? 1 : 0) }
         postFaderSilent = false
-        if !stereoPan && pan.isSettled && fader.isSettled && audible.isSettled {
+        let usePan = !panBypassed
+        if (!stereoPan || !usePan) && (pan.isSettled || !usePan) && fader.isSettled && audible.isSettled {
             // Nothing moving (almost every channel, almost always): whole-block vector maths.
             // Same result as the per-sample loops below, a fraction of the work.
             let preL = VectorOps.maxMagnitude(l, count: frames), preR = VectorOps.maxMagnitude(r, count: frames)
@@ -564,7 +568,7 @@ final class ChannelNode {
             let g = fader.current * audible.current
             tapGain = g
             tapGainRampUsed = false
-            let angle = (pan.current + 1) * 0.25 * Float.pi
+            let angle = usePan ? (pan.current + 1) * 0.25 * Float.pi : 0.25 * Float.pi
             let gL = g * cosf(angle) * 1.41421356, gR = g * sinf(angle) * 1.41421356
             if (preL == 0 && preR == 0) || (gL == 0 && gR == 0) {
                 // Silence in, or muted / faded out: silence out, and nothing to mix downstream.
@@ -589,7 +593,7 @@ final class ChannelNode {
         // gains (kept only when one is turned up), so they follow the fader exactly.
         let ramp = tapGainRamp.pointer, keep = faderTapNeeded
         tapGainRampUsed = keep
-        if stereoPan {
+        if stereoPan && usePan {
             // Stereo Pan: each input side is panned on its own (constant power) and the two
             // are summed, so the image keeps its width and moves as a whole.
             for i in 0..<frames {
@@ -606,9 +610,9 @@ final class ChannelNode {
                 r[i] = b
                 telemetry.accumulate(a, b)
             }
-        } else if pan.isSettled {
+        } else if pan.isSettled || !usePan {
             // Pan at rest (almost always): the pan law once per block, not cos/sin per sample.
-            let angle = (pan.current + 1) * 0.25 * Float.pi
+            let angle = usePan ? (pan.current + 1) * 0.25 * Float.pi : 0.25 * Float.pi
             let gL = cosf(angle) * 1.41421356, gR = sinf(angle) * 1.41421356
             for i in 0..<frames {
                 telemetry.accumulatePre(l[i], r[i])
@@ -637,6 +641,36 @@ final class ChannelNode {
             }
         }
         telemetry.finishBlock()
+    }
+
+    /// Immersive master: the master's fader × mute for every sample of the block into `g` (the
+    /// immersive bus applies it to all its channels; the master's stereo pan and plug-ins don't run).
+    @inline(__always) func masterGains(frames: Int, into g: UnsafeMutablePointer<Float>) {
+        let want: Float = mute ? 0 : 1
+        if !(audible.isSettled && audible.current == want) { audible.set(Double(want)) }
+        if fader.isSettled && audible.isSettled {
+            g.update(repeating: fader.current * audible.current, count: frames)
+            return
+        }
+        for i in 0..<frames { g[i] = fader.step() * audible.step() }
+    }
+
+    /// Meters only: the buffers as they are (the immersive master's outputs 1-2) into the
+    /// channel's telemetry, nothing changed.
+    @inline(__always) func meterOnly(frames: Int) {
+        let l = left.pointer, r = right.pointer
+        let pkL = VectorOps.maxMagnitude(l, count: frames), pkR = VectorOps.maxMagnitude(r, count: frames)
+        if pkL > telemetry.prePeakLeft { telemetry.prePeakLeft = pkL }
+        if pkR > telemetry.prePeakRight { telemetry.prePeakRight = pkR }
+        if pkL > telemetry.peakLeft { telemetry.peakLeft = pkL }
+        if pkR > telemetry.peakRight { telemetry.peakRight = pkR }
+        let sl = VectorOps.sumOfSquares(l, count: frames), sr = VectorOps.sumOfSquares(r, count: frames)
+        telemetry.sumSquares += sl + sr
+        telemetry.sumSquaresLeft += sl
+        telemetry.sumSquaresRight += sr
+        telemetry.sampleCount += 2 * frames
+        telemetry.finishBlock()
+        postFaderSilent = pkL == 0 && pkR == 0
     }
 
     @inline(__always) func mix(into target: ChannelNode, frames: Int) {
@@ -713,7 +747,9 @@ final class ChannelNode {
 /// A track's automation as the audio thread reads it: sorted beats and values per lane, with the
 /// node or slot to drive. Built on the main thread; `last` is audio-thread scratch.
 final class AutomationPlan {
-    enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode), instrument(StockAutomatedInstrument, String) }
+    enum Target { case fader, pan, send(Int), slot(SlotNode, ParameterID), dryWet(SlotNode), instrument(StockAutomatedInstrument, String)
+        /// The 3D panner (immersive projects): the channel's `ImmersivePanNode`.
+        case immersive(ImmersivePanNode, ImmersiveAxis) }
     struct Lane {
         let target: Target
         let beats: [Double]
@@ -747,6 +783,7 @@ final class AutomationPlan {
             case .slot(let s, let id): s.processor.setParameter(id, value: v)
             case .instrument(let inst, let id): inst.setAutomatedValue(id, v)
             case .dryWet(let s): s.dryWet.set(v)
+            case .immersive(let pan, let axis): pan.target.set(axis, v)
             }
         }
     }
@@ -822,9 +859,12 @@ final class GraphSnapshot {
     /// input is what its subtracks mix into it). Likely-heaviest first, so a big instrument or
     /// a full rack starts early and the block doesn't end waiting on it.
     let parallelTracks: [Int]
+    /// Immersive projects (Engine/ImmersiveBus.swift): the channels placed in the room and the
+    /// immersive master. nil = a stereo mix.
+    let immersive: ImmersiveGraph?
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
-         trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = []) {
+         trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil) {
         self.generation = generation
         self.tracks = tracks
         self.buses = buses
@@ -848,6 +888,12 @@ final class GraphSnapshot {
         self.renderOrder = valid ? renderOrder : Array(0..<n)
         self.stackMains = valid ? stackMains : (0..<n).map { _ in false }
         self.position = valid ? pos : Array(0..<n)
+        // The immersive wiring must match the channel list, or the snapshot plays in stereo.
+        if let immersive, immersive.pans.count == n, immersive.objectIndex.count == n {
+            self.immersive = immersive
+        } else {
+            self.immersive = nil
+        }
         let all = tracks + buses + [master]
         allEntries = all
         anyInputMonitor = tracks.contains { $0.inputMonitor }
@@ -919,6 +965,8 @@ final class GraphSnapshot {
         let m = master.node
         m.left.clear(frames)
         m.right.clear(frames)
+        let imm = immersive
+        imm?.bus.begin(frames: frames, sampleRate: host.sampleRate, playing: playing)
         for b in buses {
             b.node.left.clear(frames)
             b.node.right.clear(frames)
@@ -936,8 +984,16 @@ final class GraphSnapshot {
                 // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
                 let b = buses[ci - nt]
                 b.node.renderRack(slots: b.slots, frames: frames)
+                // Immersive: an aux that plays into the master is placed in the room instead.
+                let placed = target == -1 ? imm?.pans[ci] : nil
+                b.node.panBypassed = placed != nil
                 b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
-                if target != -2 { b.node.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames) }
+                if let placed, let imm {
+                    imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: b.node.left.pointer, right: b.node.right.pointer,
+                                  frames: frames, silent: b.node.postFaderSilent)
+                } else if target != -2 {
+                    b.node.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames)
+                }
                 continue
             }
             let ti = ci
@@ -952,10 +1008,31 @@ final class GraphSnapshot {
             for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
             // Post Fader: the post-insert signal kept here, sent at the fader's level, unpanned.
             n.keepFaderTap(frames: frames, sendCount: sendCount)
+            // Immersive: a channel that plays into the master is placed in the room instead.
+            let placed = target == -1 ? imm?.pans[ci] : nil
+            n.panBypassed = placed != nil
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
-            if target != -2 { n.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames) }
+            if let placed, let imm {
+                imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: n.left.pointer, right: n.right.pointer,
+                              frames: frames, silent: n.postFaderSilent)
+            } else if target != -2 {
+                n.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames)
+            }
             // Post Fader and Post Pan (after the fader and pan).
             for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+        }
+
+        if let imm {
+            // The immersive master: its fader on every channel, the meters, the monitoring (or the
+            // export's writer). The master's plug-ins are stereo and don't run here.
+            let g = m.tapGainRamp.pointer
+            m.masterGains(frames: frames, into: g)
+            imm.bus.finish(frames: frames, masterGains: UnsafePointer(g), monitorLevel: &monitorLevel, monoMonitor: monoMonitor,
+                           outL: outL, outR: outR)
+            m.left.pointer.update(from: imm.bus.out[0], count: frames)
+            m.right.pointer.update(from: imm.bus.out[1], count: frames)
+            m.meterOnly(frames: frames)
+            return
         }
 
         m.renderRack(slots: master.slots, frames: frames)

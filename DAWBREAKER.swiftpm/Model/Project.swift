@@ -30,6 +30,8 @@ struct Project: Codable, Equatable {
     var lengthBars: Int = 32
     /// Settings › Project Settings (Model/Settings.swift): saved with the song.
     var settings: ProjectSettings = ProjectSettings()
+    /// Immersive mixing (Model/Immersive.swift): off = a stereo mix.
+    var immersive: ImmersiveMix = ImmersiveMix()
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -184,6 +186,8 @@ struct Track: Codable, Equatable, Identifiable {
     /// On a sequencer stack's row: its lane's steps (Model/SequencerSteps.swift). The row's
     /// pattern region is rendered from them. nil on rows saved before lanes (read from the notes).
     var drumLane: DrumLane? = nil
+    /// Immersive projects: where this channel sits in the room, Bed or Object (Model/Immersive.swift).
+    var immersive: ImmersivePlacement = ImmersivePlacement()
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -494,6 +498,7 @@ extension Track {
         sequencer = (try? c.decodeIfPresent(SequencerSettings.self, forKey: .sequencer)) ?? nil
         stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
         drumLane = (try? c.decodeIfPresent(DrumLane.self, forKey: .drumLane)) ?? nil
+        immersive = (try? c.decodeIfPresent(ImmersivePlacement.self, forKey: .immersive)) ?? ImmersivePlacement()
     }
 }
 
@@ -541,5 +546,6 @@ extension Project {
         audioClips = try c.decodeIfPresent([AudioClip].self, forKey: .audioClips) ?? []
         lengthBars = try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars
         settings = (try? c.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
+        immersive = (try? c.decodeIfPresent(ImmersiveMix.self, forKey: .immersive)) ?? ImmersiveMix()
     }
 }

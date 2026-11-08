@@ -14,6 +14,11 @@ enum AutomationTarget: Codable, Hashable {
     case send(Int)
     case parameter(instance: UUID, id: ParameterID)
     case dryWet(instance: UUID)
+    /// The 3D panner in an immersive project (Model/Immersive.swift): left / right, front / back,
+    /// height, size, spread, LFE send.
+    case immersive(ImmersiveAxis)
+
+    var isImmersive: Bool { if case .immersive = self { return true }; return false }
 
     var shortLabel: String {
         switch self {
@@ -22,6 +27,7 @@ enum AutomationTarget: Codable, Hashable {
         case .send(let i): return "SEND \(i + 1)"
         case .parameter(_, let id): return id.rawValue.uppercased()
         case .dryWet: return "DRY/WET"
+        case .immersive(let a): return a.label
         }
     }
 
@@ -32,6 +38,7 @@ enum AutomationTarget: Codable, Hashable {
         case .pan: return -1...1
         case .send: return 0...1
         case .dryWet: return 0...1
+        case .immersive(let a): return a.range
         case .parameter(let instance, let id):
             if let found = track.rack.slot(withInstance: instance), let spec = found.slot.automationSpec(id) { return spec.minimum...spec.maximum }
             if let found = track.midiRack.slot(withInstance: instance), let spec = found.slot.midiDescriptor?.spec(id) { return spec.minimum...spec.maximum }
@@ -114,6 +121,8 @@ extension Track {
         if let inst = instrument {
             for p in inst.automatableParameters { out.append(.parameter(instance: inst.instanceID, id: p.id)) }
         }
+        // The 3D panner's lanes (shown only in an immersive project, UI/AutomationLaneView.swift).
+        if kind != .master { out += ImmersiveAxis.allCases.map { .immersive($0) } }
         return out
     }
 }

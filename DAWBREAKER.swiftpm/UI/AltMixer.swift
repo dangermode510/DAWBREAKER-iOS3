@@ -153,9 +153,13 @@ private struct AltStrip: View {
             }
             Rectangle().fill(paletteWatch.divider).frame(height: 1).padding(.horizontal, 2)
             VStack(spacing: 2) {
-                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                          color: paletteWatch.control, size: 46, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                          name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                if live.immersivePlaced {
+                    ImmersivePuck(channelID: channelID, live: live, size: 46)
+                } else {
+                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                              color: paletteWatch.control, size: 46, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                }
                 HStack { Text("L"); Spacer(); Text("R") }
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(paletteWatch.textPrimary).frame(width: 96)
             }

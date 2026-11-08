@@ -76,4 +76,28 @@ enum VectorOps {
         guard n > 0 else { return }
         buffer.update(repeating: 0, count: n)
     }
+    /// `dst[i] += src[i] * (start + step * i)`: a gain gliding across the block (the immersive
+    /// panner moves between two blocks' gains without a zipper).
+    @inline(__always) static func addRamped(_ src: UnsafePointer<Float>, start: Float, step: Float,
+                                            into dst: UnsafeMutablePointer<Float>, count n: Int) {
+        guard n > 0 else { return }
+        if step == 0 { addScaled(src, gain: start, into: dst, count: n); return }
+        #if canImport(Accelerate)
+        var s = start, st = step
+        vDSP_vrampmuladd(src, 1, &s, &st, dst, 1, vDSP_Length(n))
+        #else
+        var g = start
+        for i in 0..<n { dst[i] += src[i] * g; g += step }
+        #endif
+    }
+
+    /// `dst[i] *= gains[i]`
+    @inline(__always) static func multiply(_ dst: UnsafeMutablePointer<Float>, by gains: UnsafePointer<Float>, count n: Int) {
+        guard n > 0 else { return }
+        #if canImport(Accelerate)
+        vDSP_vmul(UnsafePointer(dst), 1, gains, 1, dst, 1, vDSP_Length(n))
+        #else
+        for i in 0..<n { dst[i] *= gains[i] }
+        #endif
+    }
 }

@@ -123,7 +123,7 @@ extension Session {
     }
 
     /// LATCH: a control moved while the transport plays writes a point at the playhead.
-    private func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
+    func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
         guard let t = project.track(channelID), t.automationMode == .latch, engine.publishedTransport.playing else { return }
         let beat = engine.publishedTransport.positionBeats
         project.update(channelID) { track in

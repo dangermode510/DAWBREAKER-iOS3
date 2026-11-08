@@ -22,6 +22,10 @@
     <key>NSMicrophoneUsageDescription</key>
     <string>DAWBREAKER records and monitors audio from your microphone or audio interface.</string>
 
+    <!-- Immersive mixes on headphones: AirPods head tracking turns the binaural render with your head. -->
+    <key>NSMotionUsageDescription</key>
+    <string>DAWBREAKER follows your head with AirPods so an immersive mix stays in place while you listen.</string>
+
     <!-- Settings › App Settings › MIDI › Bluetooth MIDI Devices (iOS's pairing screen). -->
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>DAWBREAKER connects to Bluetooth MIDI keyboards and controllers you pick in Settings.</string>

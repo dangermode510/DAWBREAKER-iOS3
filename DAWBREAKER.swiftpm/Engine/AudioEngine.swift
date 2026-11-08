@@ -217,6 +217,15 @@ final class AudioEngine {
     /// Output channels the source node renders (2, or the interface's count when the metronome
     /// plays on another pair). Changed only while the device is stopped.
     private var outputChannels = 2
+    /// The metronome's output pair (0 = 1-2) and the immersive monitoring's speaker count: the
+    /// outputs the device must open (`reconfigureOutputs`).
+    private var clickPairWanted = 0
+    private var immersiveOutputsWanted = 2
+
+    // Immersive mixing (Engine/ImmersiveBus.swift). One master bus for the engine's life; the
+    // panners are kept by channel ID like the channel nodes (main thread owns the dictionary).
+    let immersiveBus = ImmersiveBus(maximumFrames: AudioEngine.maximumFrames)
+    private var immersivePans: [UUID: ImmersivePanNode] = [:]
     /// The sample rate the project asks for (Settings › Project › Audio).
     private(set) var requestedSampleRate: Double = 48000
     /// Record arm (R). Live notes are recorded while this is on and the transport plays.
@@ -394,8 +403,18 @@ final class AudioEngine {
     /// The metronome on Output 3-4 (or higher) needs the interface's channels: the source node
     /// renders every channel then (the mix on 1-2, the click on its pair). Back to stereo on 1-2.
     private func configureOutputChannels(forClickPair pair: Int) {
+        clickPairWanted = pair
+        reconfigureOutputs()
+    }
+
+    /// Opens every output the click pair or the immersive speakers need (all the interface has),
+    /// or goes back to 1-2.
+    private func reconfigureOutputs() {
         let hardware = AudioDevices.outputChannels
-        let wanted = (pair > 0 && hardware >= (pair + 1) * 2) ? hardware : 2
+        let pair = clickPairWanted
+        let click = (pair > 0 && hardware >= (pair + 1) * 2) ? hardware : 2
+        let speakers = (immersiveOutputsWanted > 2 && hardware > 2) ? hardware : 2
+        let wanted = max(click, speakers)
         guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
         avEngine.stop()
         if wanted > 2 { try? AVAudioSession.sharedInstance().setPreferredOutputNumberOfChannels(wanted) }
@@ -404,6 +423,32 @@ final class AudioEngine {
         do { try avEngine.start(); health.running = true } catch { health.statusText = "Output change failed: \(error.localizedDescription)" }
         refreshHealth()
     }
+
+    // MARK: Immersive monitoring (main thread; Model/Session+Immersive.swift drives these)
+
+    /// What the immersive mix is heard on, and whether the project is immersive at all (speaker
+    /// layouts open the interface's outputs).
+    func setImmersiveMonitoring(_ choice: ImmersiveMonitor, active: Bool) {
+        post(.immersiveMonitor(choice))
+        let want = active ? choice.outputCount : 2
+        guard want != immersiveOutputsWanted else { return }
+        immersiveOutputsWanted = want
+        reconfigureOutputs()
+    }
+
+    /// Head tracking (radians: yaw + = turned left, pitch + = up, roll + = right ear down).
+    func setListenerHead(yaw: Double, pitch: Double, roll: Double) { post(.immersiveHead(yaw: yaw, pitch: pitch, roll: roll)) }
+
+    /// A live 3D move: straight to the channel's panner (it glides there over one block). The next
+    /// snapshot build sees the same placement in the project and posts nothing.
+    func postImmersivePlacement(_ channelID: UUID, _ placement: ImmersivePlacement) {
+        guard let node = immersivePans[channelID] else { return }
+        post(.immersivePlacement(node, placement))
+        node.applied = placement
+    }
+
+    /// The outputs the device has open right now (the immersive panel warns when a layout needs more).
+    var openOutputChannels: Int { outputChannels }
 
     /// Settings › App › General › Run in Background off: the app lets go of the audio device when
     /// it goes to the background (iOS then suspends it) and takes it back on return.
@@ -813,6 +858,23 @@ final class AudioEngine {
         var instrumentIDs: [UUID: UUID] = [:]   // channel -> instrument instance
         let routing = project.signalRouting()
 
+        // Immersive projects (Engine/ImmersiveBus.swift): a 3D panner for every channel that plays
+        // into the master, reused by ID (its glide carries on); changes go through the mailbox.
+        var panFor: [UUID: ImmersivePanNode] = [:]
+        if project.immersive.enabled {
+            let channels = project.tracks + project.buses
+            for (i, c) in channels.enumerated() where i < routing.targets.count && routing.targets[i] == -1 {
+                if !rebuildingAll, let existing = immersivePans[c.id] {
+                    if existing.applied != c.immersive { post(.immersivePlacement(existing, c.immersive)) }
+                    existing.applied = c.immersive
+                    panFor[c.id] = existing
+                } else {
+                    panFor[c.id] = ImmersivePanNode(id: c.id, placement: c.immersive)
+                }
+            }
+        }
+        immersivePans = panFor
+
         // Input monitoring (Model/InputMonitoring.swift). Low Latency Mode: while something
         // monitors (and feedback protection isn't holding it), plug-ins over the limit on the
         // monitored path (the track, the auxes / stacks it feeds, the master) are bypassed.
@@ -1091,6 +1153,8 @@ final class AudioEngine {
                         else { target = nil }
                     case .dryWet(let instance):
                         if let i = newSlots.firstIndex(where: { $0?.instanceID == instance }), let sn = newSlots[i] { target = .dryWet(sn) } else { target = nil }
+                    case .immersive(let axis):
+                        target = panFor[track.id].map { .immersive($0, axis) }
                     }
                     if let target { autoLanes.append(AutomationPlan.Lane(target: target, beats: pts.map(\.beat), values: pts.map(\.value))) }
                 }
@@ -1137,8 +1201,17 @@ final class AudioEngine {
         let master = node(for: project.master)
         generation += 1
         lowLatencyBypassed = bypassedForLatency
+        var immersiveGraph: ImmersiveGraph? = nil
+        if project.immersive.enabled {
+            let channels = project.tracks + project.buses
+            var objectNumber: [UUID: Int] = [:]
+            for (k, id) in project.immersiveObjectChannels().enumerated() { objectNumber[id] = k }
+            immersiveGraph = ImmersiveGraph(bus: immersiveBus, pans: channels.map { panFor[$0.id] },
+                                            objectIndex: channels.map { objectNumber[$0.id] ?? -1 })
+        }
         let snap = GraphSnapshot(generation: generation, tracks: tracks, buses: buses, master: master, maximumFrames: maxFrames,
-                                 trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains)
+                                 trackTargets: routing.targets, renderOrder: routing.order, stackMains: routing.mains,
+                                 immersive: immersiveGraph)
 
         // Telemetry staging arrays are sized for this snapshot and built here, off the audio
         // thread. They are swapped in under the telemetry lock.
@@ -1245,6 +1318,11 @@ final class AudioEngine {
         case feedbackDetection(Bool)
         case feedbackReset
         case recordLatency(Int64)
+        /// Immersive (Engine/ImmersiveBus.swift): a channel's 3D placement, the monitoring choice,
+        /// the listener's head (head tracking).
+        case immersivePlacement(ImmersivePanNode, ImmersivePlacement)
+        case immersiveMonitor(ImmersiveMonitor)
+        case immersiveHead(yaw: Double, pitch: Double, roll: Double)
 
         /// Messages that move the song position or start / stop it.
         var isTransport: Bool {
@@ -1383,6 +1461,12 @@ final class AudioEngine {
             feedbackDetector.reset()
         case let .recordLatency(frames):
             recordLatencyFrames = max(0, frames)
+        case let .immersivePlacement(node, placement):
+            node.target = placement
+        case let .immersiveMonitor(choice):
+            immersiveBus.monitorChoice = choice
+        case let .immersiveHead(yaw, pitch, roll):
+            immersiveBus.binaural.setHead(yaw: yaw, pitch: pitch, roll: roll)
         }
     }
 
@@ -1447,8 +1531,15 @@ final class AudioEngine {
         // a cycle wrap starts a new stretch on its exact frame).
         let flashbackInput = inputEnabled && anyArmedAudio && playing && !recording && !recordingAudio
         if !flashbackInput { flashbackAudio.markBreak() }
+        // Immersive speaker monitoring writes past outputs 1-2: hand it the device's buffers.
+        let bus = immersiveBus
+        if snap.immersive != nil {
+            bus.deviceOutCount = min(buffers.count, 32)
+            for c in 0..<bus.deviceOutCount { bus.deviceOut[c] = buffers[c].mData?.assumingMemoryBound(to: Float.self) }
+        }
         var offset = 0
         while offset < frameCount {
+            bus.deviceOffset = offset
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
             let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
@@ -1470,6 +1561,7 @@ final class AudioEngine {
         }
 
         publishTelemetry(snap)
+        if snap.immersive != nil { bus.publish() }
     }
 
     /// Audio thread. How much of the buffer's time this render took. Over 100 % the device
@@ -1524,8 +1616,20 @@ final class AudioEngine {
     /// the render queue is the only thread running the graph (it plays the audio thread's part:
     /// snapshot adoption, mailbox, transport). Everything that touches the session or AVAudioEngine
     /// happens back on the main thread.
+    /// Main thread. An immersive export (Engine/ImmersiveExport.swift): the song from the start
+    /// rendered with the immersive master in the job's mode, every block handed to the job, which
+    /// writes its file. Completion gets the file, or the error.
+    func renderImmersive(_ job: ImmersiveExportJob, frames totalFrames: Int64, progress: @escaping (Double) -> Void,
+                         completion: @escaping (Result<URL, Error>) -> Void) {
+        var outcome: Result<URL, Error> = .failure(WaveWriter.WriteError(message: "another render is running"))
+        runOffline(capture: nil, preRack: false, fromBeat: 0, frames: totalFrames, to: job.url, floatFile: false,
+                   using: nil, restore: nil, immersive: job, finished: { outcome = $0 },
+                   progress: progress, completion: { _ in completion(outcome) })
+    }
+
     private func runOffline(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                             floatFile: Bool, using renderProject: Project?, restore liveProject: Project?,
+                            immersive job: ImmersiveExportJob? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         guard !offlineRenderActive else { completion(false); return }
         let wasPlaying = playing
@@ -1537,6 +1641,7 @@ final class AudioEngine {
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
             self?.runOfflineBody(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
+                                 immersive: job, finished: finished,
                                  floatFile: floatFile, restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
                                  progress: progress, completion: completion)
         }
@@ -1555,6 +1660,7 @@ final class AudioEngine {
     }
 
     private func runOfflineBody(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+                                immersive job: ImmersiveExportJob?, finished: ((Result<URL, Error>) -> Void)?,
                                 floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
         enqueue(.stop); enqueue(.locate(beats: fromBeat)); enqueue(.play)
@@ -1571,18 +1677,30 @@ final class AudioEngine {
         }
 
         let block = AudioEngine.maximumFrames
+        // An immersive export writes its own file (the job); everything else writes a stereo WAV.
+        var opened: AVAudioFile? = nil
+        if job == nil {
+            opened = try? AVAudioFile(forWriting: url, settings: [
+                AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+                AVLinearPCMBitDepthKey: floatFile ? 32 : 24, AVLinearPCMIsFloatKey: floatFile, AVLinearPCMIsNonInterleaved: false])
+        }
         guard totalFrames > 0,
               let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(block)),
-              let opened = try? AVAudioFile(forWriting: url, settings: [
-                  AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-                  AVLinearPCMBitDepthKey: floatFile ? 32 : 24, AVLinearPCMIsFloatKey: floatFile, AVLinearPCMIsNonInterleaved: false]),
+              job != nil || opened != nil,
               let data = buffer.floatChannelData else {
+            job?.cancel()
+            finished?(.failure(WaveWriter.WriteError(message: "the render could not start")))
             finish(false); return
         }
         // Held only through this box, and let go on the render queue, so the WAV is closed
         // (header written) before completion runs.
-        let writer = OfflineWriter(opened)
+        let writer = opened.map { OfflineWriter($0) }
+        // The immersive master during the render: the export's mode and writer, or (a bounce, the
+        // deck's tape, a freeze) the stereo downmix. Put back to monitoring when it is done.
+        let bus = immersiveBus
+        bus.mode = job?.options.renderMode ?? .stereo
+        bus.sink = job
         progress(0)
         renderQueue.async { [self] in
             let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
@@ -1599,8 +1717,11 @@ final class AudioEngine {
                 } else {
                     renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
                 }
-                buffer.frameLength = AVAudioFrameCount(n)
-                do { try writer.file?.write(from: buffer) } catch { ok = false; break }
+                if let writer {
+                    buffer.frameLength = AVAudioFrameCount(n)
+                    do { try writer.file?.write(from: buffer) } catch { ok = false; break }
+                }
+                if let error = job?.error { finished?(.failure(error)); ok = false; break }
                 done += Int64(n)
                 let fraction = Double(done) / Double(totalFrames)
                 let percent = Int(fraction * 100)
@@ -1610,7 +1731,16 @@ final class AudioEngine {
                 }
             }
             mixL.deallocate(); mixR.deallocate()
-            writer.file = nil
+            writer?.file = nil
+            bus.sink = nil
+            bus.mode = .monitor
+            if let job {
+                if ok {
+                    do { finished?(.success(try job.finish())) } catch { finished?(.failure(error)); ok = false }
+                } else {
+                    job.cancel()
+                }
+            }
             let result = ok
             DispatchQueue.main.async { finish(result) }
         }
@@ -1622,6 +1752,7 @@ final class AudioEngine {
     /// display tick to free, so plug-ins are never released off the main thread.
     func renderOffline(frames: Int, outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>, capture: CaptureTap? = nil,
                        freeRetired: Bool = true) {
+        immersiveBus.deviceOutCount = 0          // offline: outputs 1-2 (and the export's writer) only
         var offset = 0
         while offset < frames {
             adoptPendingSnapshot()

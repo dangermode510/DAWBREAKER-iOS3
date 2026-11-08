@@ -227,6 +227,14 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: session.exportWindowOpen)
+        // The Immersive panner (UI/ImmersiveWindow.swift): the room, the selected channel's place,
+        // monitoring and the immersive meters, on the same scrim as every modal card.
+        .overlay {
+            if session.immersiveWindowOpen && session.project.immersive.enabled {
+                ImmersiveWindow().transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: session.immersiveWindowOpen)
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {

@@ -66,14 +66,21 @@ struct FaderDock: View {
                 if live.kind == .audio && session.project.track(channelID)?.stackKind == nil {
                     MonitorKeyClassic(channelID: channelID, live: live, width: 40, height: 34)
                 }
-                ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                          color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
-                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                          name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
-                    // Logic's pan ring: the knob's own value arc, green, from the top (centre) to
-                    // the pan position (it used to be a ring laid over the knob).
-                PanValueText(pan: live.pan, size: 8)
-                if live.panMode == .stereoPan {
+                if live.immersivePlaced {
+                    // Immersive project: the 3D puck in the pan knob's place (tap: the Immersive window).
+                    ImmersivePuck(channelID: channelID, live: live, size: 34)
+                    Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Analog.engraving).frame(minWidth: 24)
+                } else {
+                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
+                              color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 34,
+                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                              name: "Pan", arc: PanArc.green, format: { PanReadout.text($0 * 2 - 1) })
+                        // Logic's pan ring: the knob's own value arc, green, from the top (centre) to
+                        // the pan position (it used to be a ring laid over the knob).
+                    PanValueText(pan: live.pan, size: 8)
+                }
+                if live.panMode == .stereoPan && !live.immersivePlaced {
                     // Pan Options › Stereo Pan: the spread of the stereo image, in its own box.
                     ColorKnob(value: Binding(get: { live.stereoWidth }, set: { session.setStereoWidth(channelID, $0) }),
                               color: Color(red: 0.78, green: 0.78, blue: 0.76), size: 26, bipolar: false,

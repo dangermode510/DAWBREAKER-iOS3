@@ -14,6 +14,9 @@ struct ExportMixWindow: View {
     @EnvironmentObject var session: Session
     @ObservedObject private var app = AppSettings.shared
     @Binding var isPresented: Bool
+    /// An immersive project offers both: the immersive master (ADM BWF, binaural, speakers) or a stereo mix.
+    @State private var stereoInstead = false
+    private var immersive: Bool { session.project.immersive.enabled && !stereoInstead }
 
     private var options: ExportOptions { app.exportOptions }
     private var format: DubFormat { options.format }
@@ -28,50 +31,24 @@ struct ExportMixWindow: View {
                     Text(session.project.name).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 }
 
-                SettingsSection(header: "Format") {
-                    SettingsRow(title: "Format", last: true) {
-                        HStack(spacing: 8) {
-                            SettingsSegments(options: DubFormat.main.map(\.label),
-                                             selected: DubFormat.main.contains(format) ? format.label : "",
-                                             width: 170) { label in
-                                if let f = DubFormat.main.first(where: { $0.label == label }) { set(\.format, f) }
+                if session.project.immersive.enabled {
+                    SettingsSection(header: "Mix") {
+                        SettingsRow(title: "Mix", last: true) {
+                            SettingsSegments(options: ["Immersive", "Stereo"], selected: stereoInstead ? "Stereo" : "Immersive", width: 240) {
+                                stereoInstead = $0 == "Stereo"
                             }
-                            SettingsChoice(options: DubFormat.more, selected: format,
-                                           label: { DubFormat.more.contains($0) ? $0.label : "More Formats" }) { set(\.format, $0) }
                         }
                     }
                 }
-
-                SettingsSection(header: "Settings", footer: footer) {
-                    if format.hasBitDepth {
-                        SettingsRow(title: "Bit Depth") {
-                            SettingsSegments(options: format.bitDepths.map(\.label), selected: options.bitDepth(for: format).label,
-                                             width: CGFloat(format.bitDepths.count * 110)) { label in
-                                if let d = ExportBitDepth.allCases.first(where: { $0.label == label }) { set(\.bitDepth, d) }
-                            }
-                        }
-                    }
-                    if format == .mp3 {
-                        SettingsRow(title: "Bit Rate") {
-                            SettingsSegments(options: MP3Encoder.bitrates.map { "\($0) kbps" }, selected: "\(options.mp3Bitrate) kbps",
-                                             width: 360) { label in
-                                if let b = Int(label.split(separator: " ").first ?? "") { set(\.mp3Bitrate, b) }
-                            }
-                        }
-                    }
-                    SettingsRow(title: "Sample Rate", last: !showsDither) {
-                        SettingsChoice(options: format.sampleRates, selected: options.sampleRate,
-                                       label: { rateLabel($0) }) { set(\.sampleRate, $0) }
-                    }
-                    if showsDither {
-                        SettingsRow(title: "Dither", subtitle: "Triangular noise at 16-bit level, so quiet tails fade out smoothly", last: true) {
-                            SettingsSwitch(isOn: Binding(get: { options.dither }, set: { set(\.dither, $0) }))
-                        }
-                    }
+                if immersive {
+                    ImmersiveExportSections()
+                } else {
+                    stereoSections
                 }
 
                 HStack(spacing: 10) {
-                    Text(options.summary(projectRate: projectRate)).font(.system(size: 12, weight: .semibold, design: .monospaced))
+                    Text(immersive ? app.immersiveExport.summary(projectRate: projectRate) : options.summary(projectRate: projectRate))
+                        .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     Button("Cancel") { isPresented = false }
@@ -81,7 +58,7 @@ struct ExportMixWindow: View {
                         .buttonStyle(.plain)
                     Button {
                         isPresented = false
-                        session.exportMix(options)
+                        if immersive { session.exportImmersive(app.immersiveExport) } else { session.exportMix(options) }
                     } label: {
                         Text("EXPORT").font(Hardware.label(13)).kerning(1.5).foregroundStyle(Hardware.accentInk)
                             .frame(width: 120, height: 40)
@@ -92,6 +69,51 @@ struct ExportMixWindow: View {
                 }
             }
             .frame(width: 560)
+        }
+    }
+
+    /// The stereo mix's format and settings.
+    @ViewBuilder private var stereoSections: some View {
+        SettingsSection(header: "Format") {
+            SettingsRow(title: "Format", last: true) {
+                HStack(spacing: 8) {
+                    SettingsSegments(options: DubFormat.main.map(\.label),
+                                     selected: DubFormat.main.contains(format) ? format.label : "",
+                                     width: 170) { label in
+                        if let f = DubFormat.main.first(where: { $0.label == label }) { set(\.format, f) }
+                    }
+                    SettingsChoice(options: DubFormat.more, selected: format,
+                                   label: { DubFormat.more.contains($0) ? $0.label : "More Formats" }) { set(\.format, $0) }
+                }
+            }
+        }
+
+        SettingsSection(header: "Settings", footer: footer) {
+            if format.hasBitDepth {
+                SettingsRow(title: "Bit Depth") {
+                    SettingsSegments(options: format.bitDepths.map(\.label), selected: options.bitDepth(for: format).label,
+                                     width: CGFloat(format.bitDepths.count * 110)) { label in
+                        if let d = ExportBitDepth.allCases.first(where: { $0.label == label }) { set(\.bitDepth, d) }
+                    }
+                }
+            }
+            if format == .mp3 {
+                SettingsRow(title: "Bit Rate") {
+                    SettingsSegments(options: MP3Encoder.bitrates.map { "\($0) kbps" }, selected: "\(options.mp3Bitrate) kbps",
+                                     width: 360) { label in
+                        if let b = Int(label.split(separator: " ").first ?? "") { set(\.mp3Bitrate, b) }
+                    }
+                }
+            }
+            SettingsRow(title: "Sample Rate", last: !showsDither) {
+                SettingsChoice(options: format.sampleRates, selected: options.sampleRate,
+                               label: { rateLabel($0) }) { set(\.sampleRate, $0) }
+            }
+            if showsDither {
+                SettingsRow(title: "Dither", subtitle: "Triangular noise at 16-bit level, so quiet tails fade out smoothly", last: true) {
+                    SettingsSwitch(isOn: Binding(get: { options.dither }, set: { set(\.dither, $0) }))
+                }
+            }
         }
     }
 
@@ -127,5 +149,67 @@ struct ExportMixWindow: View {
         var o = app.exportOptions
         o[keyPath: key] = value
         app.exportOptions = o
+    }
+}
+
+/// The immersive master's choices (kept on this iPad: AppSettings.immersiveExport).
+struct ImmersiveExportSections: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @EnvironmentObject var session: Session
+    @ObservedObject private var app = AppSettings.shared
+
+    private var o: ImmersiveExportOptions { app.immersiveExport }
+
+    var body: some View {
+        SettingsSection(header: "Format") {
+            SettingsRow(title: "Format", last: true) {
+                SettingsSegments(options: ImmersiveExportOptions.Kind.allCases.map(\.label), selected: o.kind.label, width: 360) { label in
+                    if let k = ImmersiveExportOptions.Kind.allCases.first(where: { $0.label == label }) { set(\.kind, k) }
+                }
+            }
+        }
+        SettingsSection(header: "Settings", footer: footer) {
+            if o.kind == .multichannel {
+                SettingsRow(title: "Speakers") {
+                    SettingsSegments(options: SpeakerLayout.allCases.map(\.rawValue), selected: o.layout.rawValue, width: 300) { label in
+                        if let l = SpeakerLayout(rawValue: label) { set(\.layout, l) }
+                    }
+                }
+            }
+            if o.kind != .adm {
+                SettingsRow(title: "Bit Depth") {
+                    SettingsSegments(options: ExportBitDepth.allCases.map(\.label), selected: o.bitDepth.label, width: 330) { label in
+                        if let d = ExportBitDepth.allCases.first(where: { $0.label == label }) { set(\.bitDepth, d) }
+                    }
+                }
+            }
+            SettingsRow(title: "Sample Rate", last: true) {
+                SettingsChoice(options: o.kind == .adm ? ImmersiveExportOptions.admRates : ImmersiveExportOptions.otherRates,
+                               selected: o.kind == .adm ? o.outputRate(projectRate: session.engine.sampleRate) : o.sampleRate,
+                               label: { rateLabel($0) }) { set(\.sampleRate, $0) }
+            }
+        }
+    }
+
+    private var footer: String {
+        switch o.kind {
+        case .adm:
+            return "The Atmos-compatible master for mastering and distribution: 24-bit, the 7.1.2 bed on tracks 1-10, then two tracks per Object channel with their movement in the ADM metadata (\(session.project.immersiveObjectCount) objects)."
+        case .binaural:
+            return "The headphone render as a stereo WAV, for listening anywhere (head tracking is not in the file)."
+        case .multichannel:
+            return "The speaker render in one WAV, channels in the order " + o.layout.names.joined(separator: " ") + "."
+        }
+    }
+
+    private func rateLabel(_ r: Int) -> String {
+        if r == 0 { return "Project (\(SampleRateChoice.label(hz: session.engine.sampleRate)))" }
+        return SampleRateChoice.label(hz: Double(r))
+    }
+
+    private func set<T>(_ key: WritableKeyPath<ImmersiveExportOptions, T>, _ value: T) {
+        var v = app.immersiveExport
+        v[keyPath: key] = value
+        app.immersiveExport = v
     }
 }

@@ -29,7 +29,9 @@ struct AutomationHeaderCell: View {
             VStack(alignment: .leading, spacing: 4) {
                 Menu {
                     // Shift-click (or ⌥-click) another parameter: the curve shown is copied onto it.
-                    ForEach(Array(track.automationTargets.enumerated()), id: \.offset) { _, t in
+                    // The 3D panner's lanes only in an immersive project, on a channel placed in the room.
+                    let placed = session.project.isImmersivePlaced(track.id)
+                    ForEach(Array(track.automationTargets.filter { placed || !$0.isImmersive }.enumerated()), id: \.offset) { _, t in
                         Button(t.label(in: track) + (track.lane(for: t) != nil ? "  •" : "")) { session.pickAutomationTarget(trackID: track.id, t) }
                     }
                     Divider()
@@ -114,6 +116,7 @@ struct AutomationLaneView: View {
         case .pan: return track.pan
         case .send(let k): return track.sendLevels.indices.contains(k) ? track.sendLevels[k] : 0
         case .dryWet(let i): return track.rack.slot(withInstance: i)?.slot.dryWet ?? 1
+        case .immersive(let a): return track.immersive.value(a)
         case .parameter(let i, let id):
             if let f = track.rack.slot(withInstance: i) { return f.slot.baseValue(id) ?? 0 }
             if let f = track.midiRack.slot(withInstance: i) { return f.slot.parameters[id] ?? (f.slot.midiDescriptor?.spec(id)?.defaultValue ?? 0) }
@@ -349,7 +352,8 @@ struct AutomationCopyMenu: View {
     var body: some View { Watching(session.gesture) { gestureBody } }
 
     @ViewBuilder private var gestureBody: some View {
-        let others = track.automationTargets.filter { $0 != from }
+        let placed = session.project.isImmersivePlaced(track.id)
+        let others = track.automationTargets.filter { $0 != from && (placed || !$0.isImmersive) }
         Menu {
             ForEach(Array(others.enumerated()), id: \.offset) { _, t in
                 Button(t.label(in: track) + (track.lane(for: t) != nil ? "  •" : "")) {

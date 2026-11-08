@@ -386,6 +386,15 @@ final class Session: ObservableObject {
     @Published var bounceProgress: Double? = nil
     @Published var renderJob: RenderJob? = nil
 
+    // MARK: Immersive state (Model/Session+Immersive.swift)
+
+    /// The Immersive window (Mix › Immersive…, the master strip's 3D key, a placed strip's puck):
+    /// open, and the channel its 3D panner shows.
+    @Published var immersiveWindowOpen = false
+    @Published var immersiveChannelID: UUID? = nil
+    /// AirPods head tracking for binaural monitoring.
+    let headTracker = HeadTracker()
+
     // MARK: Recording state (Model/Session+Record.swift)
 
     var audioWriter: RecordingWriter?
@@ -456,6 +465,7 @@ final class Session: ObservableObject {
         }
         engine.apply(project)
         syncInputMonitoring()
+        syncImmersive()
         store.scheduleAutosave(newProject)
         rebuildLives()
         structureVersion += 1

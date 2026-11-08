@@ -39,6 +39,7 @@ struct TopBar: View {
                     Button("All Projects…") { session.save(); showOpen = true }
                     Divider()
                     Button("Export Mix…") { session.bounceMix() }
+                    ImmersiveMenuItems()
                     Divider()
                     Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
                     Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)

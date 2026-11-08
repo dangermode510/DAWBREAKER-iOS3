@@ -43,8 +43,13 @@ extension Session {
     var typingOwnsKeys: Bool { playSurfaceOpen || editorTypingOn }
 
     func rebuildLives() {
+        // Immersive: which channels are placed in the room (one routing pass for them all).
+        let feeds = project.immersive.enabled ? project.immersiveMasterFeeds() : []
+        let placed = Set((project.tracks + project.buses).enumerated().filter { $0.offset < feeds.count && feeds[$0.offset] }.map(\.element.id))
         for c in project.allChannels {
             live(c.id).update(from: c)
+            let isPlaced = placed.contains(c.id)
+            if live(c.id).immersivePlaced != isPlaced { live(c.id).immersivePlaced = isPlaced }
             for s in c.rack.loaded {
                 guard let d = s.descriptor else { continue }
                 for p in d.parameters {

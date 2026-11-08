@@ -399,6 +399,13 @@ final class AppSettings: ObservableObject {
     @Published var exportOptions: ExportOptions {
         didSet { if let data = try? JSONEncoder().encode(exportOptions) { save("exportOptions", data) } }
     }
+    // Immersive (Model/Immersive.swift): what an immersive mix is heard on, AirPods head tracking
+    // for the binaural render, and the immersive export's choices.
+    @Published var immersiveMonitor: ImmersiveMonitor { didSet { save("immersiveMonitor", immersiveMonitor.rawValue) } }
+    @Published var immersiveHeadTracking: Bool { didSet { save("immersiveHeadTracking", immersiveHeadTracking) } }
+    @Published var immersiveExport: ImmersiveExportOptions {
+        didSet { if let data = try? JSONEncoder().encode(immersiveExport) { save("immersiveExport", data) } }
+    }
 
     private init() {
         let d = UserDefaults.standard
@@ -437,6 +444,9 @@ final class AppSettings: ObservableObject {
         gridPlacement = GridPlacement(rawValue: string("gridPlacement", "")) ?? .background
         midiValueDisplay = MIDIValueDisplay(rawValue: string("midiValueDisplay", "")) ?? .midi1
         exportOptions = (d.data(forKey: AppSettings.prefix + "exportOptions")).flatMap { try? JSONDecoder().decode(ExportOptions.self, from: $0) } ?? ExportOptions()
+        immersiveMonitor = ImmersiveMonitor(rawValue: string("immersiveMonitor", "")) ?? .binaural
+        immersiveHeadTracking = bool("immersiveHeadTracking", false)
+        immersiveExport = (d.data(forKey: AppSettings.prefix + "immersiveExport")).flatMap { try? JSONDecoder().decode(ImmersiveExportOptions.self, from: $0) } ?? ImmersiveExportOptions()
     }
 
     private func save(_ key: String, _ value: Any) { d.set(value, forKey: AppSettings.prefix + key) }

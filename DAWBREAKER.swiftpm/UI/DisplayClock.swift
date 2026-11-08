@@ -29,6 +29,8 @@ final class DisplayClock: ObservableObject {
     let position = TransportPositionBox()
     let state = PlayStateBox()
     let engineHealth = EngineHealthBox()
+    /// The immersive master's 12 meters and loudness (only while the Immersive window shows them).
+    let immersiveMeter = ImmersiveMeterBox()
     var transport: TransportTelemetry { position.value }
     var health: EngineHealth { engineHealth.health }
     var renderDrops: Int { engineHealth.renderDrops }
@@ -156,6 +158,10 @@ final class DisplayClock: ObservableObject {
         }
         for (id, t) in engine.publishedModules {
             meter(module: id).apply(t, dt: dt, fresh: fresh)
+        }
+        if immersiveMeter.watchers > 0 {
+            immersiveMeter.apply(engine.immersiveBus.fetch(), dt: dt)
+            if immersiveMeter.isActive { anyActive = true }
         }
         if let deck = tapeDeck {
             deck.tick(dt: dt)
@@ -330,6 +336,46 @@ enum MeterSettings {
 /// One channel's meter. Each tick computes every reading first and then tells its views ONCE
 /// (one `objectWillChange` for the whole meter, and none at all when nothing moved), instead of
 /// one publish per reading; a meter at rest on a silent channel costs nothing.
+/// The immersive master's meters: 12 speaker peaks (7.1.4 order, with the channel meters' 20 dB/s
+/// fall and a 1.5 s hold) and BS.1770 loudness. Publishes only on ticks where something moved.
+final class ImmersiveMeterBox: ObservableObject {
+    @Published private(set) var decibels = [Double](repeating: -90, count: ImmersiveChannels.monitorCount)
+    @Published private(set) var holds = [Double](repeating: -90, count: ImmersiveChannels.monitorCount)
+    @Published private(set) var momentary: Float = -120
+    @Published private(set) var shortTerm: Float = -120
+    @Published private(set) var integrated: Float = -120
+    @Published private(set) var truePeak: Float = -120
+    /// How many views show it (the clock reads the bus only while one does).
+    var watchers = 0
+    private(set) var isActive = false
+    private var holdAges = [Double](repeating: 0, count: ImmersiveChannels.monitorCount)
+    private static let release = 20.0, holdSeconds = 1.5
+
+    /// One tick: `reading` is the bus's fetch (nil when the audio thread published nothing new).
+    func apply(_ reading: (peaks: [Float], momentary: Float, shortTerm: Float, integrated: Float, truePeak: Float)?, dt: Double) {
+        var d = decibels, h = holds
+        var moved = false
+        for c in 0..<d.count {
+            let incoming = reading.map { Gain.decibels(fromLinear: Double($0.peaks[c])) } ?? -90
+            let next = incoming >= d[c] ? incoming : max(d[c] - ImmersiveMeterBox.release * dt, max(incoming, -90))
+            if next != d[c] { d[c] = next; moved = true }
+            if next >= h[c] { h[c] = next; holdAges[c] = 0 }
+            else {
+                holdAges[c] += dt
+                if holdAges[c] > ImmersiveMeterBox.holdSeconds, h[c] > -90 { h[c] = max(-90, h[c] - ImmersiveMeterBox.release * dt); moved = true }
+            }
+        }
+        if moved { decibels = d; holds = h }
+        if let r = reading {
+            if r.momentary != momentary { momentary = r.momentary }
+            if r.shortTerm != shortTerm { shortTerm = r.shortTerm }
+            if r.integrated != integrated { integrated = r.integrated }
+            if r.truePeak != truePeak { truePeak = r.truePeak }
+        }
+        isActive = moved || d.contains { $0 > -90 }
+    }
+}
+
 final class ChannelMeter: ObservableObject {
     private(set) var leftDecibels: Double = -90
     private(set) var rightDecibels: Double = -90

@@ -191,6 +191,7 @@ struct AppAudioPane: View {
             SettingsRow(title: "Software Monitoring", last: true) { SettingsSwitch(isOn: session.appBinding(\.softwareMonitoring)) }
         }
         inputMonitoringRows
+        immersiveRows
         recordingLatencyRows
         SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad once the mix gets heavy (a light mix stays on one core; the sound is the same either way); turn it off to always render on one core.") {
             SettingsRow(title: "Use All CPU Cores") { SettingsSwitch(isOn: session.appBinding(\.useAllCores)) }
@@ -206,6 +207,20 @@ struct AppAudioPane: View {
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
         StressTestSection()
+    }
+
+    // MARK: Immersive monitoring (Model/Session+Immersive.swift)
+
+    @ViewBuilder private var immersiveRows: some View {
+        SettingsSection(header: "Immersive Monitoring",
+                        footer: "How an immersive project (Mix › Immersive Mix) is heard on this iPad. Binaural renders the 7.1.4 mix for headphones; Head Tracking keeps it fixed in the room while you turn your head (AirPods with motion). Speaker layouts play out of an interface's outputs in the order L R C LFE Ls Rs, rear surrounds, tops.") {
+            SettingsRow(title: "Monitor") {
+                SettingsChoice(options: ImmersiveMonitor.allCases, selected: app.immersiveMonitor, label: { $0.label }) { session.setImmersiveMonitor($0) }
+            }
+            SettingsRow(title: "Head Tracking", last: true) {
+                SettingsSwitch(isOn: Binding(get: { app.immersiveHeadTracking }, set: { session.setHeadTracking($0) }))
+            }
+        }
     }
 
     // MARK: Input monitoring (Model/InputMonitoring.swift, Model/Session+Monitoring.swift)

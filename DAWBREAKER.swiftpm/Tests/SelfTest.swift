@@ -455,6 +455,7 @@ enum SelfTest {
         FlashbackSelfTest.run(check)
         punchRegressions(check)
         monitorRegressions(check)
+        immersiveRegressions(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)
         consoleEMeteringRegressions(check)
