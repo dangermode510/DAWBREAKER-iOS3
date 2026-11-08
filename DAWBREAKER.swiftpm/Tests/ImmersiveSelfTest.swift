@@ -193,7 +193,7 @@ enum ImmersiveSelfTest {
 
     static func loudness(_ check: (Bool, String) -> Void) {
         let rate = 48_000.0
-        let m = LoudnessMeter(sampleRate: rate)
+        let m = ImmersiveLoudnessMeter(sampleRate: rate)
         let frames = 4800
         let chans = Channels(frames: frames)
         var t = 0

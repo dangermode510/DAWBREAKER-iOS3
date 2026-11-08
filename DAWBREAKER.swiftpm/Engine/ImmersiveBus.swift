@@ -173,7 +173,7 @@ final class ImmersiveBus {
     private let lfeScratch: SampleBuffer
 
     let binaural = BinauralRenderer()
-    let loudness = LoudnessMeter()
+    let loudness = ImmersiveLoudnessMeter()
     private(set) var sampleRate: Double = 48000
 
     // Audio thread state (set through the engine's mailbox, or directly by an offline render).

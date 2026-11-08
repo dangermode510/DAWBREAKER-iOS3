@@ -42,6 +42,6 @@ SWIFT
 { echo "import Foundation"; awk '/^struct SmoothedValue/,/^}/' "$app/Engine/AudioProcessor.swift"; } > "$work/smoothed.swift"
 "$swiftc" -O -swift-version 5 -module-name ImmersiveCheck -o "$work/check" "$work/stubs.swift" "$work/smoothed.swift" "$work/main.swift" \
     "$app/Model/Immersive.swift" "$app/Engine/VectorOps.swift" "$app/Engine/ImmersiveBus.swift" "$app/Engine/BinauralRenderer.swift" \
-    "$app/Engine/LoudnessMeter.swift" "$app/Engine/StreamResampler.swift" "$app/Engine/ADMWriter.swift" "$app/Engine/ImmersiveExport.swift" \
+    "$app/Engine/ImmersiveLoudnessMeter.swift" "$app/Engine/StreamResampler.swift" "$app/Engine/ADMWriter.swift" "$app/Engine/ImmersiveExport.swift" \
     "$app/Tests/ImmersiveSelfTest.swift"
 "$work/check"

@@ -296,9 +296,18 @@ enum KitSelfTest {
     static func cpu(seconds: Double = 4) -> [(String, Double)] {
         var out: [(String, Double)] = []
         for (name, make, index, pitchNote) in allInstruments {
-            let notes: [(Int, Double, Double, Int)] = pitchNote != nil
-                ? [48, 52, 55, 59, 60, 64, 67, 71].map { ($0, 0.0, seconds - 0.5, 100) }
-                : (0..<Int(seconds * 8)).map { (36 + ($0 * 5) % 24, Double($0) * 0.125, 0.1, 110) }
+            var notes: [(Int, Double, Double, Int)] = []
+            if pitchNote != nil {
+                let length: Double = seconds - 0.5
+                for key in [48, 52, 55, 59, 60, 64, 67, 71] { notes.append((key, 0.0, length, 100)) }
+            } else {
+                let hits: Int = Int(seconds * 8)
+                for hit in 0..<hits {
+                    let key: Int = 36 + (hit * 5) % 24
+                    let start: Double = Double(hit) * 0.125
+                    notes.append((key, start, 0.1, 110))
+                }
+            }
             let dsp = make()
             let t0 = Date()
             _ = play(dsp, index, seconds: seconds, notes: notes)

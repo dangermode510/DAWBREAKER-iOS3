@@ -13,7 +13,7 @@ import Foundation
 // Integrated loudness keeps a histogram of block loudness (0.1 LU bins) instead of every block,
 // so a song of any length measures without allocating. Pure Swift; the audio thread runs it.
 
-final class LoudnessMeter {
+final class ImmersiveLoudnessMeter {
     static let channelCount = 12
     /// Atmos music targets (the meter shows them): −18 LUFS integrated, −1 dBTP.
     static let targetIntegrated: Float = -18
@@ -33,8 +33,8 @@ final class LoudnessMeter {
     /// Channel weights in the 7.1.4 order (L R C LFE Ls Rs Lrs Rrs Ltf Rtf Ltr Rtr).
     static let weights: [Double] = [1, 1, 1, 0, 1.41, 1.41, 1.41, 1.41, 1, 1, 1, 1]
 
-    private var shelf = [Biquad](repeating: Biquad(), count: LoudnessMeter.channelCount)
-    private var highPass = [Biquad](repeating: Biquad(), count: LoudnessMeter.channelCount)
+    private var shelf = [Biquad](repeating: Biquad(), count: ImmersiveLoudnessMeter.channelCount)
+    private var highPass = [Biquad](repeating: Biquad(), count: ImmersiveLoudnessMeter.channelCount)
     private(set) var sampleRate: Double = 48000
 
     // 100 ms sub-blocks: weighted power summed over channels.
@@ -47,13 +47,13 @@ final class LoudnessMeter {
 
     // Integrated: histogram of 400 ms block loudness, −70 … +10 LUFS in 0.1 LU bins.
     private static let binLow = -70.0, binStep = 0.1, binCount = 800
-    private var binBlocks = [Int](repeating: 0, count: LoudnessMeter.binCount)
-    private var binPower = [Double](repeating: 0, count: LoudnessMeter.binCount)
+    private var binBlocks = [Int](repeating: 0, count: ImmersiveLoudnessMeter.binCount)
+    private var binPower = [Double](repeating: 0, count: ImmersiveLoudnessMeter.binCount)
 
     // True peak: 4× polyphase, 12 taps per phase.
     private static let taps = 12, phases = 4
     private var tpFilter = [Float](repeating: 0, count: 48)
-    private var tpHistory = [Float](repeating: 0, count: LoudnessMeter.channelCount * 12)
+    private var tpHistory = [Float](repeating: 0, count: ImmersiveLoudnessMeter.channelCount * 12)
     private var tpIndex = 0
     private var truePeak: Float = 0
 
@@ -64,7 +64,7 @@ final class LoudnessMeter {
     var truePeakDecibels: Float { truePeak > 0 ? 20 * log10(truePeak) : -120 }
 
     init(sampleRate: Double = 48000) {
-        LoudnessMeter.designOversampler(&tpFilter)
+        ImmersiveLoudnessMeter.designOversampler(&tpFilter)
         prepare(sampleRate: sampleRate)
     }
 
@@ -92,20 +92,20 @@ final class LoudnessMeter {
         h.b0 = 1; h.b1 = -2; h.b2 = 1
         h.a1 = 2 * (k * k - 1) / a0
         h.a2 = (1 - k / q + k * k) / a0
-        for i in 0..<LoudnessMeter.channelCount { shelf[i] = s; highPass[i] = h }
+        for i in 0..<ImmersiveLoudnessMeter.channelCount { shelf[i] = s; highPass[i] = h }
         subFrames = max(1, Int((fs * 0.1).rounded()))
         reset()
     }
 
     /// Starts every measurement again (playback starts, or RESET).
     func reset() {
-        for i in 0..<LoudnessMeter.channelCount {
+        for i in 0..<ImmersiveLoudnessMeter.channelCount {
             shelf[i].z1 = 0; shelf[i].z2 = 0; highPass[i].z1 = 0; highPass[i].z2 = 0
         }
         subCount = 0; subPower = 0
         for i in recent.indices { recent[i] = 0 }
         recentIndex = 0; recentFilled = 0
-        for i in 0..<LoudnessMeter.binCount { binBlocks[i] = 0; binPower[i] = 0 }
+        for i in 0..<ImmersiveLoudnessMeter.binCount { binBlocks[i] = 0; binPower[i] = 0 }
         for i in tpHistory.indices { tpHistory[i] = 0 }
         tpIndex = 0
         truePeak = 0
@@ -139,11 +139,11 @@ final class LoudnessMeter {
         var done = 0
         while done < frames {
             let n = min(frames - done, subFrames - subCount)
-            for c in 0..<LoudnessMeter.channelCount {
+            for c in 0..<ImmersiveLoudnessMeter.channelCount {
                 let x = channels[c] + done
                 // True peak (all channels, the LFE too).
                 truePeakRun(channel: c, x, n)
-                let w = LoudnessMeter.weights[c]
+                let w = ImmersiveLoudnessMeter.weights[c]
                 guard w > 0 else { continue }
                 var s1 = shelf[c], s2 = highPass[c]
                 var sum = 0.0
@@ -163,7 +163,7 @@ final class LoudnessMeter {
     }
 
     @inline(__always) private func truePeakRun(channel c: Int, _ x: UnsafeMutablePointer<Float>, _ n: Int) {
-        let taps = LoudnessMeter.taps
+        let taps = ImmersiveLoudnessMeter.taps
         var peak = truePeak
         tpFilter.withUnsafeBufferPointer { h in
             tpHistory.withUnsafeMutableBufferPointer { hist in
@@ -173,11 +173,11 @@ final class LoudnessMeter {
                     let v = x[i]
                     hist[base + idx] = v
                     // Four interpolated samples between the last input and the one before it.
-                    for p in 0..<LoudnessMeter.phases {
+                    for p in 0..<ImmersiveLoudnessMeter.phases {
                         var acc: Float = 0
                         var j = idx
                         for k in 0..<taps {
-                            acc += h[p + LoudnessMeter.phases * k] * hist[base + j]
+                            acc += h[p + ImmersiveLoudnessMeter.phases * k] * hist[base + j]
                             j = j == 0 ? taps - 1 : j - 1
                         }
                         let a = abs(acc)
@@ -187,7 +187,7 @@ final class LoudnessMeter {
                     if a > peak { peak = a }
                     idx = idx + 1 == taps ? 0 : idx + 1
                 }
-                if c == LoudnessMeter.channelCount - 1 { tpIndex = idx }
+                if c == ImmersiveLoudnessMeter.channelCount - 1 { tpIndex = idx }
             }
         }
         truePeak = peak
@@ -209,13 +209,13 @@ final class LoudnessMeter {
             return s / Double(count)
         }
         let m = average(4)
-        momentary = recentFilled >= 4 ? LoudnessMeter.lufs(m) : -120
-        shortTerm = recentFilled >= 30 ? LoudnessMeter.lufs(average(30)) : (recentFilled >= 4 ? LoudnessMeter.lufs(average(recentFilled)) : -120)
+        momentary = recentFilled >= 4 ? ImmersiveLoudnessMeter.lufs(m) : -120
+        shortTerm = recentFilled >= 30 ? ImmersiveLoudnessMeter.lufs(average(30)) : (recentFilled >= 4 ? ImmersiveLoudnessMeter.lufs(average(recentFilled)) : -120)
         // Gating block (400 ms, 75 % overlap): one every sub-block once four have passed.
         if recentFilled >= 4 {
-            let l = Double(LoudnessMeter.lufs(m))
-            if l >= LoudnessMeter.binLow {
-                let bin = min(LoudnessMeter.binCount - 1, Int((l - LoudnessMeter.binLow) / LoudnessMeter.binStep))
+            let l = Double(ImmersiveLoudnessMeter.lufs(m))
+            if l >= ImmersiveLoudnessMeter.binLow {
+                let bin = min(ImmersiveLoudnessMeter.binCount - 1, Int((l - ImmersiveLoudnessMeter.binLow) / ImmersiveLoudnessMeter.binStep))
                 binBlocks[bin] += 1
                 binPower[bin] += m
             }
@@ -226,14 +226,14 @@ final class LoudnessMeter {
     /// The gated integrated loudness from the histogram.
     private func gatedIntegrated() -> Float {
         var count = 0, power = 0.0
-        for i in 0..<LoudnessMeter.binCount where binBlocks[i] > 0 { count += binBlocks[i]; power += binPower[i] }
+        for i in 0..<ImmersiveLoudnessMeter.binCount where binBlocks[i] > 0 { count += binBlocks[i]; power += binPower[i] }
         guard count > 0 else { return -120 }
-        let relative = Double(LoudnessMeter.lufs(power / Double(count))) - 10
+        let relative = Double(ImmersiveLoudnessMeter.lufs(power / Double(count))) - 10
         var c2 = 0, p2 = 0.0
-        for i in 0..<LoudnessMeter.binCount where binBlocks[i] > 0 {
-            let binLoudness = LoudnessMeter.binLow + (Double(i) + 0.5) * LoudnessMeter.binStep
+        for i in 0..<ImmersiveLoudnessMeter.binCount where binBlocks[i] > 0 {
+            let binLoudness = ImmersiveLoudnessMeter.binLow + (Double(i) + 0.5) * ImmersiveLoudnessMeter.binStep
             if binLoudness >= relative { c2 += binBlocks[i]; p2 += binPower[i] }
         }
-        return c2 > 0 ? LoudnessMeter.lufs(p2 / Double(c2)) : -120
+        return c2 > 0 ? ImmersiveLoudnessMeter.lufs(p2 / Double(c2)) : -120
     }
 }

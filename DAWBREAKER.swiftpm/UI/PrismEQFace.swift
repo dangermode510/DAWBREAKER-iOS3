@@ -108,10 +108,10 @@ final class PrismSpectrum: ObservableObject {
         last = now
         if dynamic { dynamicGains = processor.mailbox.readDynamicGains() }
         let values = processor.mailbox.readAutomatedValues()
-        let key = values.map { $0.isNaN ? nil : $0 }
-        if key != automatedKey {
-            automatedKey = key
-            automated = key.allSatisfy({ $0 == nil }) ? [] : values
+        let autoKey = values.map { $0.isNaN ? nil : $0 }
+        if autoKey != automatedKey {
+            automatedKey = autoKey
+            automated = autoKey.allSatisfy({ $0 == nil }) ? [] : values
         }
         var live = false
         rawPre.withUnsafeMutableBufferPointer { p in

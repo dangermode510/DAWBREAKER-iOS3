@@ -394,8 +394,8 @@ private struct ImmersiveMetersBody: View {
                     reading("S", box.shortTerm, unit: "LUFS")
                 }
                 HStack(spacing: 10) {
-                    reading("I", box.integrated, unit: "LUFS", target: LoudnessMeter.targetIntegrated, over: box.integrated > LoudnessMeter.targetIntegrated + 1)
-                    reading("TP", box.truePeak, unit: "dBTP", target: LoudnessMeter.targetTruePeak, over: box.truePeak > LoudnessMeter.targetTruePeak)
+                    reading("I", box.integrated, unit: "LUFS", target: ImmersiveLoudnessMeter.targetIntegrated, over: box.integrated > ImmersiveLoudnessMeter.targetIntegrated + 1)
+                    reading("TP", box.truePeak, unit: "dBTP", target: ImmersiveLoudnessMeter.targetTruePeak, over: box.truePeak > ImmersiveLoudnessMeter.targetTruePeak)
                 }
                 HStack {
                     Text("Targets −18 LUFS · −1 dBTP").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary)
