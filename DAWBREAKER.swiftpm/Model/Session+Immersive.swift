@@ -49,6 +49,7 @@ extension Session {
     /// One value of the placement, live (a gesture around it makes the undo step).
     func setImmersive(_ channelID: UUID, _ axis: ImmersiveAxis, _ value: Double) {
         guard project.track(channelID) != nil else { return }
+        learnTouched(.immersive(axis), channel: channelID)
         var placement = project.track(channelID)?.immersive ?? ImmersivePlacement()
         placement.set(axis, value)
         applyPlacement(channelID, placement)

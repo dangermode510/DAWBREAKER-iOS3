@@ -178,7 +178,8 @@ struct RootView: View {
             if let job = session.renderJob { RenderProgressCard(job: job) }
         }
         .overlay(alignment: .bottom) {
-            if let m = session.transientMessage {
+            // Learn MIDI keeps its line up while it listens (⌘L ends it).
+            if let m = session.midiLearnOn ? session.learnStatus : session.transientMessage {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accentInk)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))

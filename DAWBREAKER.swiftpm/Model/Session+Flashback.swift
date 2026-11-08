@@ -39,6 +39,7 @@ extension Session {
     func refreshFlashback() { flashbackLive.set(flashbackReady) }
 
     func captureRecording() {
+        learnTouched(.command(.capture))
         guard !takeInProgress else { flash("CAPTURE WORKS WHEN NOT RECORDING — STOP THE TAKE FIRST"); return }
         let t = engine.publishedTransport
         let tempo = project.tempo

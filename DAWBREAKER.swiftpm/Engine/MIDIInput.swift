@@ -46,6 +46,8 @@ final class MIDIInput: ObservableObject {
     let heldKeys = HeldKeys()
     /// External MIDI Clock (set once by the engine).
     weak var clockFollower: MIDIClockFollower?
+    /// Learn MIDI (⌘L): controller assignments and Learn itself take their messages here.
+    let controlRouter = MIDIControlRouter()
 
     /// Main thread. Ports switched off in Settings › App › MIDI › In/Out (by name).
     func setDisabledSources(_ names: Set<String>) {
@@ -190,6 +192,9 @@ final class MIDIInput: ObservableObject {
                 }
                 continue
             }
+            // A controller with a Learn MIDI assignment (or Learn listening) drives its target
+            // on the main thread instead of playing.
+            if controlRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
             push(status: m.status, data1: m.data1, data2: m.data2)
         }
     }

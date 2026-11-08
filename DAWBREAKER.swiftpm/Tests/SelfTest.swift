@@ -461,6 +461,7 @@ enum SelfTest {
         scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
         InternalMIDISelfTest.run(check)
+        midiLearnRegressions(check)
         punchRegressions(check)
         pluginWindowRegressions(check)
         monitorRegressions(check)

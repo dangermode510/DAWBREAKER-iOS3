@@ -23,6 +23,8 @@ final class RedClipInstance: StockInstance {
     let face: FaceModel
     let processor: RedClipProcessor
     private let readout = StockReadoutCoalescer()
+    /// Learn MIDI: the control moved by hand (Stock/StockHostControl.swift).
+    let touches = StockTouchCoalescer()
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -32,7 +34,11 @@ final class RedClipInstance: StockInstance {
         face = FaceModel(isPlugin: true)
         processor = RedClipProcessor(face: face)
         let readout = self.readout
-        face.params.onChange = { p, v in readout.report(RedClipStock.name(p), RedClipStock.text(p, v)) }
+        let touches = self.touches
+        face.params.onChange = { p, v in
+            readout.report(RedClipStock.name(p), RedClipStock.text(p, v))
+            touches.report(ParameterID("redclip.\(p.rawValue)"))       // Learn MIDI
+        }
     }
 
     var audioProcessor: AudioProcessor? { processor }

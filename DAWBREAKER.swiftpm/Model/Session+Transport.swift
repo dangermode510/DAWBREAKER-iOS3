@@ -66,6 +66,7 @@ extension Session {
     /// the first beat of the cycle, wherever the cycle sits in the arrangement; Cycle off = the
     /// song start (1 1 1 1). Playing keeps playing from there.
     func returnToStart() {
+        learnTouched(.command(.goToStart))
         let beats = Session.returnTarget(project.transport)
         if beats > 0 {
             engine.post(.locate(beats: beats))
@@ -85,6 +86,7 @@ extension Session {
     /// screen's display clock, which updates only 10× a second when idle and made quick
     /// presses start playback again instead of pausing.
     func togglePlay() {
+        learnTouched(.command(.playStop))
         // A stopped audio device (interruption, another app) restarts first; until it does,
         // the last thing it reported can say "playing", and Space would only ever send Stop.
         if !engine.isDeviceRunning {
@@ -105,6 +107,7 @@ extension Session {
     private func noteTransport(_ playing: Bool) { transportIntent = (playing, ProcessInfo.processInfo.systemUptime) }
 
     func toggleLoop() {
+        learnTouched(.command(.cycle))
         edit(project.transport.loopEnabled ? "Cycle off" : "Cycle on") { $0.transport.loopEnabled.toggle() }
         flash(project.transport.loopEnabled ? "CYCLE ON" : "CYCLE OFF")
     }
@@ -116,6 +119,7 @@ extension Session {
     /// The Cycle key's menu › Label Punch: shows the red punch locators in the ruler; while on,
     /// takes only write between them (audio and MIDI). The cycle is left exactly as it was.
     func togglePunch() {
+        learnTouched(.command(.punch))
         let on = !project.transport.punchEnabled
         edit(on ? "Label Punch on" : "Label Punch off") { p in
             p.transport.punchEnabled = on
@@ -146,6 +150,7 @@ extension Session {
 
     /// Move the playhead by whole bars from where it is now (the last published position).
     func nudge(bars: Int) {
+        if bars == 1 || bars == -1 { learnTouched(.command(bars > 0 ? .forwardBar : .rewindBar)) }
         let t = engine.publishedTransport
         let beatsPerBar = Double(max(project.timeSignature.beatsPerBar, 1))
         let currentBar = floor(t.positionBeats / beatsPerBar)
@@ -172,11 +177,13 @@ extension Session {
 
     /// Shift-K and the metronome menu's Count In: off, or back on at the last length used.
     func toggleCountIn() {
+        learnTouched(.command(.countIn))
         countInOn.toggle()
         flash(countInOn ? "COUNT IN \(countIn.label.uppercased())" : "COUNT IN OFF")
     }
 
     func toggleMetronome() {
+        learnTouched(.command(.metronome))
         metronomeOn.toggle()
         engine.setMetronome(metronomeOn)
         flash(metronomeOn ? "METRONOME ON" : "METRONOME OFF")

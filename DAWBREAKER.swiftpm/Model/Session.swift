@@ -81,6 +81,18 @@ final class Session: ObservableObject {
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
     @Published var transientMessage: String? = nil
+    /// Learn MIDI (⌘L) is listening (Model/Session+MIDILearn.swift).
+    @Published var midiLearnOn = false
+    /// The control touched last while Learn is on: the next controller moved drives it.
+    @Published var learnTarget: LearnTarget? = nil
+    /// Learn's line in the toast while it is on.
+    @Published var learnStatus = ""
+    /// Transport assignments (app-wide, every project).
+    var midiCommandAssignments: [MIDIAssignment] = MIDILearnStore.load()
+    /// Each assigned control's last value (buttons: a press is a crossing of the middle).
+    var midiControlLast: [MIDIControlKey: Double] = [:]
+    /// A controller move in progress: the undo step closes a moment after it stops.
+    var midiGestureEnd: DispatchWorkItem? = nil
     /// The Editors pane (E): the Piano Roll Editor for the selected MIDI track.
     @Published var editorOpen = false { didSet { if editorOpen && !oldValue { exitFullScreenForNewWindow() } } }
     /// The Mixer in the bottom pane of the Tracks Area (X toggles).
@@ -287,6 +299,10 @@ final class Session: ObservableObject {
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in
             self?.stockStateEdited(instance: instance, data: data, phase: phase, label: label, changes: changes)
         }
+        engine.pluginControlTouched = { [weak self] instance, id in
+            self?.learnTouched(.parameter(instance: instance, id: id), instance: instance)
+        }
+        engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
         engine.apply(project)
         scanWatch = plugins.$lastScan.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.engine.retryUnavailablePlugins()
@@ -488,12 +504,14 @@ final class Session: ObservableObject {
     }
 
     func undo() {
+        learnTouched(.command(.undo))
         guard var p = history.undo(current: project) else { return }
         p.settings = project.settings       // project settings are not undo steps (like Logic)
         commit(p)
     }
 
     func redo() {
+        learnTouched(.command(.redo))
         guard var p = history.redo(current: project) else { return }
         p.settings = project.settings
         commit(p)

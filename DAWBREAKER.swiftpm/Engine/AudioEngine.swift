@@ -101,6 +101,9 @@ final class AudioEngine {
     /// Main thread: a stock plug-in that keeps its state in the project was edited on its face
     /// (instance, new state, gesture phase, undo label, automatable parameters that moved).
     var stockStateEdited: ((UUID, Data, StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
+    /// Main thread: a control on a stock face that keeps its own state moved by hand
+    /// (instance, parameter), for Learn MIDI.
+    var pluginControlTouched: ((UUID, ParameterID) -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
@@ -490,6 +493,9 @@ final class AudioEngine {
         i.parameterReadout = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
         if let p = i as? StockProjectState {
             p.stateEdited = { [weak self] data, phase, label, changes in self?.stockStateEdited?(instanceID, data, phase, label, changes) }
+        }
+        if let h = i as? StockHostControl {
+            h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
         }
         stockInstances[instanceID] = i
         return i

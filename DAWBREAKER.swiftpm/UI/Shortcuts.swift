@@ -83,7 +83,7 @@ enum ShortcutTable {
         Shortcut(.editing, "Open Project", "o", .command, label: "Cmd-O"),
         Shortcut(.editing, "Close Window", "w", .command, label: "Cmd-W"),
         Shortcut(.editing, "Settings", ",", .command, label: "Cmd-,"),
-        Shortcut(.editing, "Learn MIDI", "l", .command, label: "Cmd-L", notBuiltUntil: "Milestone 3")
+        Shortcut(.editing, "Learn MIDI (controller assignments)", "l", .command, label: "Cmd-L")
     ]
 }
 
@@ -232,6 +232,7 @@ struct ShortcutLayer: View {
             // Save Project is Shift-⌘S.
             if let (rid, tid) = editingRegion { session.openExpression(regionID: rid, trackID: tid) }
             else { session.flash("OPEN THE PIANO ROLL (E) FOR STRUM & EXPRESSION · SAVE IS SHIFT-⌘S") }
+        case "Learn MIDI (controller assignments)": session.toggleMIDILearn()
         case "New Project": session.newProject()
         case "Open Project": showOpen = true
         case "Close Window":

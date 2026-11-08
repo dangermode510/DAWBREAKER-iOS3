@@ -44,6 +44,7 @@ extension Session {
     /// (began … ended); a tap is one step on its own. Moves are written to latch automation.
     func stockStateEdited(instance: UUID, data: Data, phase: StockEditPhase, label: String, changes: [(ParameterID, Double)]) {
         if phase == .began { beginGesture() }
+        if let first = changes.first { learnTouched(.parameter(instance: instance, id: first.0), instance: instance) }
         let before = project
         if let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
            let index = c.rack.slot(withInstance: instance)?.index {
@@ -72,6 +73,7 @@ extension Session {
     }
 
     func setFader(_ channelID: UUID, decibels: Double) {
+        learnTouched(.volume, channel: channelID)
         let v = min(max(decibels, -120), 6)
         project.update(channelID) { $0.faderDecibels = v }
         live(channelID).faderDecibels = v
@@ -81,6 +83,7 @@ extension Session {
     }
 
     func setPan(_ channelID: UUID, _ pan: Double) {
+        learnTouched(.pan, channel: channelID)
         let v = min(max(pan, -1), 1)
         project.update(channelID) { $0.pan = v }
         live(channelID).pan = v
@@ -99,6 +102,7 @@ extension Session {
 
     func setSend(_ channelID: UUID, index: Int, level: Double) {
         guard index >= 0 && index < ChannelNode.maxSends, project.track(channelID)?.canHostPlugins != false else { return }
+        learnTouched(.send(index), channel: channelID)
         let v = min(max(level, 0), 1)
         project.update(channelID) { t in
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
@@ -195,6 +199,7 @@ extension Session {
     // MARK: Module parameters
 
     func setParameter(instance: UUID, _ id: ParameterID, value: Double) {
+        learnTouched(.parameter(instance: instance, id: id), instance: instance)
         var stored = value
         var isMidi = false
         for c in project.allChannels {
@@ -252,6 +257,7 @@ extension Session {
     }
 
     func setDryWet(instance: UUID, _ value: Double) {
+        learnTouched(.dryWet(instance: instance), instance: instance)
         let v = min(max(value, 0), 1)
         for c in project.allChannels {
             guard let found = c.rack.slot(withInstance: instance) else { continue }

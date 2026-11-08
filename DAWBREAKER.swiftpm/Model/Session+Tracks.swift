@@ -171,6 +171,7 @@ extension Session {
     // MARK: Channel switches: mute, solo, arm, monitor, colour, name
 
     func setMute(_ channelID: UUID, _ on: Bool) {
+        learnTouched(.mute(channelID))
         edit(on ? "Mute" : "Unmute") { $0.update(channelID) { $0.mute = on } }
         showReadout(channelID, "Mute", on ? "ON" : "OFF")
     }
@@ -180,11 +181,13 @@ extension Session {
     }
 
     func setSolo(_ channelID: UUID, _ on: Bool) {
+        learnTouched(.solo(channelID))
         edit(on ? "Solo" : "Unsolo") { $0.update(channelID) { $0.solo = on } }
         showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 
     func setArmed(_ channelID: UUID, _ on: Bool) {
+        learnTouched(.arm(channelID))
         edit(on ? "Arm" : "Disarm") { $0.update(channelID) { $0.recordArmed = on } }
         showReadout(channelID, "Record", on ? "ARMED" : "OFF")
     }

@@ -15,6 +15,8 @@ final class ConsoleEInstance: StockInstance {
     private let parameters = CEParameterMailbox()
     private var nameSubscription: AnyCancellable?
     private let readout = StockReadoutCoalescer()
+    /// Learn MIDI: the control moved by hand (Stock/StockHostControl.swift).
+    let touches = StockTouchCoalescer()
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -23,10 +25,11 @@ final class ConsoleEInstance: StockInstance {
     @MainActor init() {
         model = StripModel()
         processor = ConsoleEProcessor(parameters: parameters)
-        let mailbox = parameters, readout = self.readout
+        let mailbox = parameters, readout = self.readout, touches = self.touches
         model.parameterChanged = { parameter, value in
             mailbox.publish(parameter: parameter, value: value)
             readout.report(parameter.spec.name.uppercased(), ConsoleEStock.text(parameter, value))
+            touches.report(ConsoleEStock.channelID(parameter))           // Learn MIDI
         }
         for p in StripParameter.allCases { mailbox.publish(parameter: p, value: model.values[p.rawValue]) }
     }

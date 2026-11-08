@@ -32,6 +32,9 @@ struct Project: Codable, Equatable {
     var settings: ProjectSettings = ProjectSettings()
     /// Immersive mixing (Model/Immersive.swift): off = a stereo mix.
     var immersive: ImmersiveMix = ImmersiveMix()
+    /// Learn MIDI (⌘L): controllers assigned to this project's tracks and plug-ins
+    /// (Model/MIDILearn.swift). Transport assignments are kept app-wide instead.
+    var midiAssignments: [MIDIAssignment] = []
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -554,5 +557,6 @@ extension Project {
         lengthBars = try c.decodeIfPresent(Int.self, forKey: .lengthBars) ?? d.lengthBars
         settings = (try? c.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
         immersive = (try? c.decodeIfPresent(ImmersiveMix.self, forKey: .immersive)) ?? ImmersiveMix()
+        midiAssignments = (try? c.decodeIfPresent([MIDIAssignment].self, forKey: .midiAssignments)) ?? []
     }
 }

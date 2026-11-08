@@ -1,0 +1,50 @@
+import Foundation
+
+var passed = 0, failed = 0
+func check(_ ok: Bool, _ what: String) {
+    if ok { passed += 1 } else { failed += 1; print("FAIL: \(what)") }
+}
+
+let cc = MIDILearnRules.event(status: 0xB2, data1: 21, data2: 127)
+check(cc?.key == MIDIControlKey(channel: 2, control: .cc(21)) && cc?.value == 1, "CC 21 ch 3 full")
+let bend = MIDILearnRules.event(status: 0xE0, data1: 0x7F, data2: 0x7F)
+check(bend?.key.control == .pitchBend && bend?.raw == 16383, "bend 14 bits")
+let on = MIDILearnRules.event(status: 0x90, data1: 36, data2: 100), off = MIDILearnRules.event(status: 0x90, data1: 36, data2: 0)
+check(on?.isNoteOn == true && off?.isNoteOff == true && on?.key == off?.key, "pad on/off")
+check(MIDILearnRules.event(status: 0x80, data1: 36, data2: 64)?.isNoteOff == true, "note off 0x80")
+check(MIDILearnRules.event(status: 0xC0, data1: 3, data2: 0) == nil, "program change ignored")
+check(abs(MIDILearnRules.travel(absolute: 0.5, minimum: 0.2, maximum: 0.6) - 0.4) < 1e-9, "absolute range")
+check(abs(MIDILearnRules.travel(absolute: 1, minimum: 1, maximum: 0)) < 1e-9, "inverted")
+check(MIDILearnRules.relativeSteps(raw: 1) == 1 && MIDILearnRules.relativeSteps(raw: 127) == -1 && MIDILearnRules.relativeSteps(raw: 64) == 0 && MIDILearnRules.relativeSteps(raw: 65) == -63, "relative steps")
+check(MIDILearnRules.travel(relative: 500, current: 0.5, minimum: 0, maximum: 1) == 1, "relative clamp")
+check(MIDILearnRules.travel(relative: -3, current: 0.5, minimum: 1, maximum: 0) > 0.5, "relative inverted goes the other way")
+let up = MIDIControlEvent(key: MIDIControlKey(channel: 0, control: .cc(64)), value: 1, raw: 127, isNoteOn: false, isNoteOff: false)
+check(MIDILearnRules.isPress(up, previous: 0) && !MIDILearnRules.isPress(up, previous: 1) && MIDILearnRules.isPress(up, previous: nil), "button press edge")
+check(MIDILearnRules.toggled(current: 0, minimum: 0, maximum: 1, isTwoState: true) == 1 && MIDILearnRules.toggled(current: 1, minimum: 0, maximum: 1, isTwoState: true) == 0, "toggle")
+check(MIDILearnRules.toggled(current: 2, minimum: 0, maximum: 2, isTwoState: false) == 0 && MIDILearnRules.toggled(current: 0, minimum: 0, maximum: 2, isTwoState: false) == 1, "step round")
+check(MIDILearnRules.defaultMode(for: MIDIControlKey(channel: 0, control: .note(1)), targetIsSwitch: false) == .toggle, "pads toggle")
+check(MIDILearnRules.defaultMode(for: MIDIControlKey(channel: 0, control: .cc(1)), targetIsSwitch: false) == .absolute, "knobs absolute")
+let k1 = MIDIControlKey(channel: 0, control: .cc(1)), k2 = MIDIControlKey(channel: 0, control: .cc(2))
+let t = UUID()
+var list = MIDILearnRules.learn([], key: k1, target: .mute(t), mode: .toggle)
+list = MIDILearnRules.learn(list, key: k2, target: .mute(t), mode: .toggle)
+check(list.count == 1 && list[0].key == k2, "relearn target")
+list = MIDILearnRules.learn(list, key: k2, target: .solo(t), mode: .toggle)
+check(list.count == 1 && list[0].target == .solo(t), "one control one job")
+list = MIDILearnRules.learn(list, key: k1, target: .channel(t, .volume), mode: .absolute)
+check(list.count == 2, "two assignments")
+let a = MIDIControlEvent(key: k1, value: 0.1, raw: 13, isNoteOn: false, isNoteOff: false)
+var b = a; b.value = 0.9
+let p = MIDIControlEvent(key: MIDIControlKey(channel: 0, control: .note(3)), value: 1, raw: 127, isNoteOn: true, isNoteOff: false)
+check(MIDILearnRules.coalesce([a, b], modes: [k1: .absolute]) == [b], "coalesce absolute")
+check(MIDILearnRules.coalesce([a, b], modes: [k1: .relative]).count == 2, "keep relative")
+check(MIDILearnRules.coalesce([p, p], modes: [p.key: .absolute]).count == 2, "keep notes")
+check(MIDILearnRules.coalesce([a, p, b], modes: [k1: .absolute]).count == 3, "order kept across controls")
+let data = try! JSONEncoder().encode(list)
+check((try? JSONDecoder().decode([MIDIAssignment].self, from: data)) == list, "codable round trip")
+let d = UserDefaults(suiteName: "midilearn-check-\(UUID())")!
+MIDILearnStore.save(list + [MIDIAssignment(key: k2, target: .command(.playStop))], d)
+check(MIDILearnStore.load(d).map(\.target) == [.command(.playStop)], "store keeps only commands")
+check(MIDIControl.noteName(36) == "C2" && MIDIControl.noteName(61) == "C#4", "note names")
+print("\(passed) passed, \(failed) failed")
+exit(failed == 0 ? 0 : 1)

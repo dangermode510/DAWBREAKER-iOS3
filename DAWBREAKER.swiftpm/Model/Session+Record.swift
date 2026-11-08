@@ -17,6 +17,7 @@ extension Session {
         engine.post(.midiTarget(target))
         // Articulation remote keys follow the track the MIDI goes to (Per Track settings).
         engine.midiInput.setArticulationRemote(AppSettings.shared.remote(for: target.flatMap { project.track($0) }))
+        refreshMIDIControlRouter()
     }
 
     /// A note from the typing keyboard or the Play Surface: into the MIDI input ring, so it
@@ -149,6 +150,7 @@ extension Session {
     /// playhead; the count-in's clicks first when COUNT IN is lit (nothing is kept from the
     /// count-in). Pressing it again (or Stop / Space) ends the take.
     func recordButton() {
+        learnTouched(.command(.record))
         if takeInProgress { stop(); return }
         guard let id = selectedChannelID, let t = project.track(id), t.kind == .midi || t.kind == .audio else {
             flash("SELECT A MIDI OR AUDIO TRACK TO RECORD"); return

@@ -395,8 +395,10 @@ struct AppMIDIPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            SettingsSegments(options: ["In/Out", "Articulation Switches"], selected: tab) { tab = $0 }
-            if tab == "In/Out" { MIDIInOut(midi: session.engine.midiInput, registry: session.plugins, showBluetooth: $showBluetooth) } else { articulation }
+            SettingsSegments(options: ["In/Out", "Controller Assignments", "Articulation Switches"], selected: tab) { tab = $0 }
+            if tab == "In/Out" { MIDIInOut(midi: session.engine.midiInput, registry: session.plugins, showBluetooth: $showBluetooth) }
+            else if tab == "Controller Assignments" { MIDIAssignmentsPane() }
+            else { articulation }
         }
         .sheet(isPresented: $showBluetooth) {
             BluetoothMIDIView().ignoresSafeArea()
