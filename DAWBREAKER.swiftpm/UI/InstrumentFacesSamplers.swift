@@ -20,7 +20,7 @@ extension InstrumentFaces {
 }
 
 /// IMPORT AUDIO (Files) and drops from the Library, for the sample instruments.
-private struct SampleImport: ViewModifier {
+struct SampleImport: ViewModifier {
     let instance: KitInstance
     @Binding var importing: Bool
 
@@ -38,7 +38,7 @@ private struct SampleImport: ViewModifier {
 }
 
 /// A view that takes sounds dropped from the Library.
-private struct SampleDrop: ViewModifier {
+struct SampleDrop: ViewModifier {
     let instance: KitInstance
     @State private var targeted = false
 
@@ -190,7 +190,7 @@ private struct GrainWave: View {
 
     init(instance: KitInstance) {
         self.instance = instance
-        _heads = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 30.0) { [weak instance] in
+        _heads = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 60.0) { [weak instance] in
             guard let m = instance?.mailbox.readMeters() else { return [] }
             return Array(m[2..<(3 + Grain.maxGrains)]).map { ($0 * 500).rounded() / 500 }
         })

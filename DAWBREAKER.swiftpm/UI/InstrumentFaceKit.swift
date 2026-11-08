@@ -117,6 +117,13 @@ final class FaceMeterPoll: ObservableObject {
     deinit { timer?.invalidate() }
 }
 
+/// Keeps an object alive for a view without watching it (its changes redraw only the views
+/// that observe it themselves).
+final class FaceHold<T: AnyObject>: ObservableObject {
+    let value: T
+    init(_ value: T) { self.value = value }
+}
+
 // MARK: Layout
 
 enum KitFaceLayout {
@@ -172,17 +179,20 @@ struct InstrumentFaceRoot<Content: View>: View {
     @PaletteWatch() private var palette: ColorPalette
     @StateObject private var face: FaceState
     let accent: FaceAccent
+    let design: CGSize
     let content: () -> Content
     private let tick = Timer.publish(every: 1.0 / 15.0, on: .main, in: .common).autoconnect()
 
-    init(instance: KitInstance, accent: FaceAccent, @ViewBuilder content: @escaping () -> Content) {
+    /// `design`: the face's canvas (most faces 1020 × 680; MIRROR EQ is wider than tall).
+    init(instance: KitInstance, accent: FaceAccent, design: CGSize = KitFaceLayout.canvas, @ViewBuilder content: @escaping () -> Content) {
         _face = StateObject(wrappedValue: FaceState(instance))
         self.accent = accent
+        self.design = design
         self.content = content
     }
 
     var body: some View {
-        FaceCanvas(design: KitFaceLayout.canvas) {
+        FaceCanvas(design: design) {
             content()
                 .padding(KitFaceLayout.gap)
         }
@@ -418,6 +428,8 @@ enum FaceFormat {
     /// A number with `decimals` and a unit line.
     case units(Int, String)
     case note
+    /// A step parameter whose names start with a number ("24 dB"): the number, then `unit`.
+    case stepUnit(String)
 
     func parts(_ v: Double, _ spec: ParameterSpec) -> (value: String, unit: String?) {
         switch self {
@@ -442,6 +454,10 @@ enum FaceFormat {
             return (String(format: "%.\(d)f", v), unit)
         case .note:
             return (VaultZones.noteName(Int(v.rounded())), nil)
+        case .stepUnit(let unit):
+            let i = Int(v.rounded())
+            let name = spec.stepNames.indices.contains(i) ? spec.stepNames[i] : "\(i)"
+            return (String(name.split(separator: " ").first ?? Substring(name)), unit)
         case .auto:
             return FaceFormat.automatic(v, spec)
         }
@@ -1225,7 +1241,7 @@ final class FaceHits: ObservableObject {
 
     init(_ instance: KitInstance) {
         self.instance = instance
-        let t = Timer(timeInterval: 1.0 / 20.0, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

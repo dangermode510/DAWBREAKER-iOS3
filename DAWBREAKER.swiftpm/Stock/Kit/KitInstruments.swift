@@ -399,7 +399,7 @@ private struct KitScopeDisplay: View {
         self.instance = instance
         self.caption = caption
         _model = ObservedObject(wrappedValue: instance.model)
-        _wave = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 24.0) { [weak instance] in
+        _wave = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 60.0) { [weak instance] in
             guard let instance else { return [] }
             return KitScopeDisplay.trace(instance.mailbox.scope.read(1024))
         })
@@ -621,7 +621,7 @@ private struct GrainDisplay: View {
     init(instance: KitInstance) {
         self.instance = instance
         _model = ObservedObject(wrappedValue: instance.model)
-        _heads = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 24.0) { [weak instance] in
+        _heads = StateObject(wrappedValue: KitPoll([Float](), every: 1.0 / 60.0) { [weak instance] in
             guard let m = instance?.mailbox.readMeters() else { return [] }
             return Array(m[2..<(3 + Grain.maxGrains)]).map { ($0 * 500).rounded() / 500 }
         })

@@ -60,6 +60,35 @@ enum KitSelfTest {
         keyswitches(check)
         sleeping(check)
         faces(check)
+        analyzer(check)
+    }
+
+    /// The faces' live spectrum: the loudest band follows the tone, attack is instant, release
+    /// falls at its rate, peaks hold then sink, and silence ends the drawing.
+    static func analyzer(_ check: (Bool, String) -> Void) {
+        var a = KitAnalyzer(bins: 160, sampleRate: 48_000)
+        let tone = (0..<2048).map { Float(0.5 * sin(2 * Double.pi * 1000 * Double($0) / 48_000)) }
+        check(a.update(tone), "R KIT ANALYZER: sound is something to draw")
+        let loudest = a.levels.indices.max { a.levels[$0] < a.levels[$1] } ?? 0
+        let hz = KitAnalyzer.hz(Double(loudest), 160)
+        check(hz > 900 && hz < 1100, "R KIT ANALYZER: a 1 kHz tone peaks at 1 kHz (\(Int(hz)) Hz)")
+        check(a.levels[loudest] > -12 && a.levels[loudest] < 0, "R KIT ANALYZER: a −6 dBFS tone reads about −6 dB (\(a.levels[loudest]))")
+        let far = a.levels[20]
+        check(far < a.levels[loudest] - 30, "R KIT ANALYZER: bands far from the tone stay low (\(far))")
+        check(a.energy > 0, "R KIT ANALYZER: sound gives the picture energy")
+        let top = a.levels[loudest]
+        a.update(nil)
+        check(abs(a.levels[loudest] - (top - a.fall)) < 1e-3, "R KIT ANALYZER: release falls by its rate per frame")
+        check(a.peaks[loudest] == top, "R KIT ANALYZER: the peak holds")
+        a.update(tone)
+        check(abs(a.levels[loudest] - top) < 0.01, "R KIT ANALYZER: attack is instant")
+        var frames = 0
+        while a.update(nil) && frames < 1000 { frames += 1 }
+        check(frames < 400, "R KIT ANALYZER: silence ends the drawing (\(frames) frames)")
+        check(a.levels.allSatisfy { $0 == KitAnalyzer.floorDB } && a.energy == 0, "R KIT ANALYZER: everything back at the floor")
+        let silence = [Float](repeating: 0, count: 2048)
+        a.update(silence)
+        check(a.levels.allSatisfy { $0 == KitAnalyzer.floorDB }, "R KIT ANALYZER: digital silence reads the floor")
     }
 
     /// What the instrument faces read: the scope ring's running count (only new samples), the
@@ -437,6 +466,16 @@ enum KitSelfTest {
                 return (x, x)
             }
             out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
+        }
+        if only == nil || only == "ANALYZER" {
+            // A face's live spectrum: 60 frames a second, each a 2048-sample FFT into 160 bands.
+            var a = KitAnalyzer(bins: 160, sampleRate: 48_000)
+            var noise = UInt32(7)
+            let x = (0..<2048).map { _ -> Float in noise = noise &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: noise)) / Float(Int32.max) * 0.3 }
+            let frames = Int(seconds * 60)
+            let t0 = Date()
+            for _ in 0..<frames { a.update(x) }
+            out.append(("ANALYZER 60/s", Date().timeIntervalSince(t0) / seconds * 100))
         }
         return out
     }

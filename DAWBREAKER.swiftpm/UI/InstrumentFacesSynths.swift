@@ -38,11 +38,13 @@ enum InstrumentFaces {
 private struct SpectraFace: View {
     @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-    @StateObject private var clock: FaceNoteClock
+    /// Held, not watched: only the envelope and LFO pictures redraw as it ticks.
+    @StateObject private var clockHold: FaceHold<FaceNoteClock>
+    private var clock: FaceNoteClock { clockHold.value }
 
     init(instance: KitInstance) {
         self.instance = instance
-        _clock = StateObject(wrappedValue: FaceNoteClock(instance))
+        _clockHold = StateObject(wrappedValue: FaceHold(FaceNoteClock(instance)))
     }
 
     private var status: String {
@@ -281,11 +283,13 @@ private struct SpectraPad: View {
 private struct VectorFace: View {
     @EnvironmentObject private var face: FaceState
     let instance: KitInstance
-    @StateObject private var clock: FaceNoteClock
+    /// Held, not watched: only the envelope and LFO pictures redraw as it ticks.
+    @StateObject private var clockHold: FaceHold<FaceNoteClock>
+    private var clock: FaceNoteClock { clockHold.value }
 
     init(instance: KitInstance) {
         self.instance = instance
-        _clock = StateObject(wrappedValue: FaceNoteClock(instance))
+        _clockHold = StateObject(wrappedValue: FaceHold(FaceNoteClock(instance)))
     }
 
     private var status: String {
@@ -542,12 +546,10 @@ private struct VoltFace: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let instance: KitInstance
-    @StateObject private var clock: FaceNoteClock
     @StateObject private var meters: FaceMeterPoll
 
     init(instance: KitInstance) {
         self.instance = instance
-        _clock = StateObject(wrappedValue: FaceNoteClock(instance))
         _meters = StateObject(wrappedValue: FaceMeterPoll(instance))
     }
 

@@ -8,10 +8,52 @@ Test. Write each one as a plain feature note: what changed and how to use it. Ne
 or name the person who asked for it (no "Name: ...", "User: ...", "X asked for..." lines, no pasted
 prompts, no "(date, name)" in titles). Titles are "## What changed (date)".
 
-Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07; count-in on by default 2026-11-07; Quick Sampler playheads, waveform and zoom 2026-11-07; Library search 2026-11-07; clips copy and paste onto other tracks 2026-11-07; clips dragged up stay in sight 2026-11-08; step sequencer kits sorted into Vintage / Modern / Texture 2026-11-08; Drum Machine Era kits Vintage only, synthesized 2026-11-08; soft (neumorphic) shell look and rounded clips 2026-11-08; clips stay put during two-finger scrolls 2026-11-08; immersive mixing 2026-11-08; mixer strip console on / off 2026-11-08; floating, tiling plug-in windows 2026-11-08 (power key 2026-11-08); clips drawn only on screen, touch-hold-drag for clips 2026-11-08; count-in on the metronome, no Shift key, tracks resize evenly 2026-11-08; Classic Grey / White and soft FX rack window 2026-11-08; Internal MIDI In and MIDI Out Channel 2026-11-08; soft rack unit bars and Dry/Wet 2026-11-08; MS26 fully built in, its presets in the Library 2026-11-08; Learn MIDI 2026-11-08; Library imports, Plug-in Presets and Favorites 2026-11-08; PRISM EQ Linear Phase, sidechain keys and plug-in delay compensation 2026-11-08; eleven stock instruments and eight stock effects 2026-11-08; smoother scrolling and graphics while playing 2026-11-08; every plug-in under 2 % of a core, silent plug-ins sleep 2026-11-08; new app icon 2026-11-08; two-finger scrolls never move clips, bigger edit and window bars 2026-11-08; MIDI keyboards: per-track input, Network MIDI, recorded pedal and wheels 2026-11-08; Paint tool and scale keys on the edit bar 2026-11-08; Tap to Tempo drops down, three fingers down shows / hides plug-in windows 2026-11-08; Rename at the top of the clip and track menus, Text tool removed 2026-11-08; one look for every Library page, the Inspector and Quick Track, Glass theme 2026-11-08; every plug-in's presets in the Library, AUv3 included 2026-11-08; own faces for ten stock instruments with live waveform screens 2026-11-08; open and close animations everywhere 2026-11-08; Label Punch gets its own punch ruler 2026-11-08; Low Latency, Count-in and Metronome keys right of the display, Create MIDI Region on any lane, Normalize Audio 2026-11-08).
+Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26; BreakBoss removed 2026-11-06; sequencer stacks 2026-11-06; drum step sequencer with kits, patterns and Drum Buss export 2026-11-06; Alternate Grey / White 2026-11-06; piano roll ⌘Q / ⌘S Strum & Expression 2026-11-06 (card fits on screen, Flam on every note); Label Punch 2026-11-06; input monitoring + Low Latency Mode 2026-11-06; Library preview crash fix 2026-11-06; FX rack Audio FX only, bigger faces + hold to reorder 2026-11-06; FX rack units one size, fit the window 2026-11-06; playhead scrubbing + timeline alignment 2026-11-06; near-zero-latency stock plug-ins 2026-11-06; Shift-drag to copy 2026-11-07; mixer clip drag to copy 2026-11-07; velocity lane fold 2026-11-07; Step Sequencer window 2026-11-07, fixed-size keys + two-finger scroll 2026-11-07; Delete with the Play Surface open 2026-11-07; count-in on by default 2026-11-07; Quick Sampler playheads, waveform and zoom 2026-11-07; Library search 2026-11-07; clips copy and paste onto other tracks 2026-11-07; clips dragged up stay in sight 2026-11-08; step sequencer kits sorted into Vintage / Modern / Texture 2026-11-08; Drum Machine Era kits Vintage only, synthesized 2026-11-08; soft (neumorphic) shell look and rounded clips 2026-11-08; clips stay put during two-finger scrolls 2026-11-08; immersive mixing 2026-11-08; mixer strip console on / off 2026-11-08; floating, tiling plug-in windows 2026-11-08 (power key 2026-11-08); clips drawn only on screen, touch-hold-drag for clips 2026-11-08; count-in on the metronome, no Shift key, tracks resize evenly 2026-11-08; Classic Grey / White and soft FX rack window 2026-11-08; Internal MIDI In and MIDI Out Channel 2026-11-08; soft rack unit bars and Dry/Wet 2026-11-08; MS26 fully built in, its presets in the Library 2026-11-08; Learn MIDI 2026-11-08; Library imports, Plug-in Presets and Favorites 2026-11-08; PRISM EQ Linear Phase, sidechain keys and plug-in delay compensation 2026-11-08; eleven stock instruments and eight stock effects 2026-11-08; smoother scrolling and graphics while playing 2026-11-08; every plug-in under 2 % of a core, silent plug-ins sleep 2026-11-08; new app icon 2026-11-08; two-finger scrolls never move clips, bigger edit and window bars 2026-11-08; MIDI keyboards: per-track input, Network MIDI, recorded pedal and wheels 2026-11-08; Paint tool and scale keys on the edit bar 2026-11-08; Tap to Tempo drops down, three fingers down shows / hides plug-in windows 2026-11-08; Rename at the top of the clip and track menus, Text tool removed 2026-11-08; one look for every Library page, the Inspector and Quick Track, Glass theme 2026-11-08; every plug-in's presets in the Library, AUv3 included 2026-11-08; own faces for ten stock instruments with live waveform screens 2026-11-08; open and close animations everywhere 2026-11-08; Label Punch gets its own punch ruler 2026-11-08; Low Latency, Count-in and Metronome keys right of the display, Create MIDI Region on any lane, Normalize Audio 2026-11-08; FINISHER, TRUEPHASE EQ and MIRROR EQ faces, faster, livelier waveforms on every stock plug-in 2026-11-08).
 
 
 
+
+## FINISHER, TRUEPHASE EQ and MIRROR EQ faces; every stock plug-in's waveform reacts faster (2026-11-08)
+
+- **FINISHER** opens with its own face. Along the top:
+  - LISTENING with the seconds heard and a progress bar.
+  - LOUDNESS, PEAK and LIMITING as lamp meters. Each jumps with every peak and holds it for a second. LIMITING lights from 0 dB down by how much the limiter takes off.
+  - LISTEN, LOUDNESS TARGET and CHARACTER keys.
+  - Below them: TONE (EQ AMOUNT and the six bands), DYNAMICS · SPACE (GLUE, WIDTH) and OUTPUT (LOUDNESS GAIN, CEILING, POWER).
+- **TRUEPHASE EQ** opens with its own face:
+  - A dark screen with the EQ curve over the live spectrum of the output, a dB scale from +24 to −24 and a frequency scale.
+  - Numbered points you drag to move a band, which turns that band on.
+  - Eight band columns with ON, FREQ, GAIN and Q. The cut bands have SLOPE in dB/oct, and their GAIN dial is shown dimmed because a cut filter has no gain.
+  - An OUTPUT row with ANALYZER OFF / POST and OUTPUT.
+- **MIRROR EQ** opens with its own face:
+  - The screen draws the Reference, the Current sound and the Match (the current sound through the match curve), with a legend. The output's live spectrum moves underneath.
+  - The header shows LEARNING… while it listens, then REFERENCE LEARNED.
+  - IMPORT AUDIO, or a sound dropped from the Library onto the screen, sets the reference.
+  - LEARN OFF / REFERENCE / CURRENT, MATCH, CURVE (APPLY, SMOOTHING, MAX GAIN), LIMITS and OUTPUT.
+- All three follow the app's look (Dark / Grey / White, Classic / Alternate / Glass) and keep their own colour.
+- **Waveforms react much faster on every stock plug-in:**
+  - Displays, screens and meters now update 60 times a second (they were 15–30).
+  - The spectrum behind every kit display (TRUEPHASE, MIRROR, QUADPRESS, HALO, MANGLE) is new. It rises instantly with each hit, falls back fast, shows held peaks as a thin line, and is drawn in the plug-in's colour, getting brighter as the sound gets louder. Each band shows its loudest frequency, so drum hits and narrow peaks stand out.
+  - On the instrument screens, the wave's glow and the screen's backlight flare with the level. The write head flares on each note.
+  - The envelope dots ride their curves smoothly.
+
+Checks before this push (Linux, Swift 6.0.3)
+- New self-test lines, R KIT ANALYZER (11), run by `tools/kit/check.sh`:
+  - a 1 kHz tone peaks at 1 kHz and reads its level, and the other bands stay low
+  - attack is instant and release falls at its rate
+  - peaks hold
+  - silence stops the drawing within a few seconds
+  - digital silence reads the floor
+- kit: 188/188 pass.
+- Every parameter a face uses was checked against the plug-ins' parameter lists.
+- Regression pass: all 34 `tools/*/check.sh` pass, plus `tools/drumkits/check.py` 15/15. Among them: kit 188/188, theme 29/29, prism 53/53, immersive 52/52, timeline 46/46.
+- CPU test:
+  - The live spectrum costs 0.17 % of one core per open display while sound plays (60 frames a second, a 2048-point FFT into 160 bands). It stops working once the display has fallen silent. Its work is on the display side, never the audio thread.
+  - No audio code changed. The kit table, in % of one core, is all under 2 %: TRUEPHASE EQ 1.69, MIRROR EQ 1.77, FINISHER 0.99, KITROOM 1.84, SPECTRA 1.91 (a noisy Linux box, same DSP as the last push's 1.67).
+  - Built-in plug-ins in tools/cpu are all under 2 % (RED CLIP 4× 1.56 %, MS26 1.11 %).
+  - tools/perf passes, and multicore is 3.7× on 4 cores.
+- After merging with the newest main, the new code uses the renamed face types (`KitFaceLayout`, `KitFaceKnob`). No type name in the new files is used anywhere else in the app. The kit (188/188) and theme (29/29) checks were run again and pass.
+- Not checked yet: the faces are SwiftUI and only compile on Codemagic. Their look and the touch dragging still need an iPad.
 
 ## Low Latency, Count-in and Metronome keys beside the display; Create MIDI Region on any lane; Normalize Audio (2026-11-08)
 

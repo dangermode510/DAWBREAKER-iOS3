@@ -4,7 +4,8 @@ import SwiftUI
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
 // DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift. Each is a regular
-// stock Audio FX (Quick Track's Audio FX slots, its own window), never 500-series.
+// stock Audio FX (Quick Track's Audio FX slots, its own window), never 500-series. TRUEPHASE EQ,
+// MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift); the rest use KitFace.
 
 enum KitEffects {
     static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher]
@@ -25,6 +26,7 @@ enum KitEffects {
                               params: TruePhaseEQ.params, sections: sections, effect: { TruePhaseDSP() })
         d.accent = Color(red: 0.45, green: 0.80, blue: 0.95)
         d.display = KitDisplay(height: 230) { AnyView(KitEQDisplay(instance: $0, mode: .truePhase)) }
+        d.face = { InstrumentFaces.truePhase($0) }
         d.onChange = { inst in
             let v = inst.playingValues
             let rate = inst.sampleRate
@@ -48,6 +50,7 @@ enum KitEffects {
         d.accent = Color(red: 0.75, green: 0.62, blue: 0.98)
         d.takesAudio = true
         d.display = KitDisplay(height: 230) { AnyView(KitEQDisplay(instance: $0, mode: .mirror)) }
+        d.face = { InstrumentFaces.mirror($0) }
         d.onImport = { inst, file, name in
             inst.model.status = "Reading \(name)…"
             let url = QuickSamplerHost.audioFolder.appendingPathComponent(file)
@@ -214,6 +217,7 @@ enum KitEffects {
                               effect: { FinisherDSP() })
         d.accent = Color(red: 0.95, green: 0.80, blue: 0.35)
         d.display = KitDisplay(height: 170) { AnyView(FinisherDisplay(instance: $0)) }
+        d.face = { InstrumentFaces.finisher($0) }
         d.onChange = { inst in
             let listening = inst.model.value("finisher.analyze") >= 0.5
             let was = inst.cache["listening"] as? Bool ?? false

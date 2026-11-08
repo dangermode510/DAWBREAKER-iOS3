@@ -18,8 +18,8 @@ import Combine
 // remade only when a value changes (debounced, on a background queue). The live picture is
 // drawn over the ghost, so a note shows how it compares to the patch's own shape.
 //
-// Cost: a screen polls the instrument's scope ring 30 times a second and only publishes when a
-// new block arrived; a sleeping instrument (two seconds after its last sound) writes nothing,
+// Cost: a screen polls the instrument's scope ring 60 times a second and only publishes when a
+// new block arrived; the line's glow and the screen's backlight follow the level, so a hit flares; a sleeping instrument (two seconds after its last sound) writes nothing,
 // so an idle face does no drawing. Only the screens redraw; the controls never move with them.
 
 // MARK: Live feed
@@ -41,6 +41,8 @@ final class FaceWaveFeed: ObservableObject {
         var filled = 0
         /// Sound is coming out now.
         var live = false
+        /// 0…1: how loud the newest sound is (the glow follows it).
+        var energy: Float = 0
     }
 
     @Published private(set) var picture = Picture()
@@ -64,7 +66,7 @@ final class FaceWaveFeed: ObservableObject {
             perColumn = max(1, Int(seconds * instance.sampleRate) / max(count, 1))
             filled = count
         }
-        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -100,6 +102,7 @@ final class FaceWaveFeed: ObservableObject {
         var p = base ?? picture
         p.scope = FaceWaveFeed.scopePoints(ring, window: window)
         p.live = !p.scope.isEmpty
+        p.energy = FaceWaveFeed.energy(p.scope)
         if p != picture { picture = p }
     }
 
@@ -147,7 +150,15 @@ final class FaceWaveFeed: ObservableObject {
             p.scope = []
         }
         p.live = !p.scope.isEmpty
+        p.energy = FaceWaveFeed.energy(p.scope)
         if p != picture { picture = p }
+    }
+
+    /// The level that drives the glow: the wave's peak, shaped so quiet notes still glow a little.
+    static func energy(_ points: [Float]) -> Float {
+        guard !points.isEmpty else { return 0 }
+        let peak = KitPreview.peak(points, floor: 0)
+        return (min(sqrtf(peak * 1.4), 1) * 20).rounded() / 20
     }
 }
 
@@ -204,7 +215,7 @@ final class FacePreview: ObservableObject {
 enum FaceWaveDraw {
     /// A line through `points` (−peak…peak fills the rect) with a soft glow under it.
     static func line(_ ctx: GraphicsContext, _ points: [Float], in r: CGRect, color: Color, peak: Float? = nil,
-                     glow: Bool = true, width: CGFloat = 1.6) {
+                     glow: Bool = true, width: CGFloat = 1.6, energy: Float = 0) {
         guard points.count > 1 else { return }
         let p = peak ?? KitPreview.peak(points, floor: 0.2)
         var path = Path()
@@ -214,10 +225,12 @@ enum FaceWaveDraw {
             if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
         }
         if glow {
-            ctx.stroke(path, with: .color(color.opacity(0.16)), style: StrokeStyle(lineWidth: width * 5, lineCap: .round, lineJoin: .round))
-            ctx.stroke(path, with: .color(color.opacity(0.32)), style: StrokeStyle(lineWidth: width * 2.4, lineCap: .round, lineJoin: .round))
+            // The glow flares with the level: wider and brighter on a hit.
+            let e = CGFloat(min(max(energy, 0), 1))
+            ctx.stroke(path, with: .color(color.opacity(0.14 + 0.22 * Double(e))), style: StrokeStyle(lineWidth: width * (5 + 5 * e), lineCap: .round, lineJoin: .round))
+            ctx.stroke(path, with: .color(color.opacity(0.3 + 0.35 * Double(e))), style: StrokeStyle(lineWidth: width * (2.4 + 1.6 * e), lineCap: .round, lineJoin: .round))
         }
-        ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+        ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width * (1 + 0.35 * CGFloat(min(max(energy, 0), 1))), lineCap: .round, lineJoin: .round))
     }
 
     /// Min / max pairs as a mirrored filled shape with a glowing edge, `count` of them drawn
@@ -277,10 +290,13 @@ struct FaceScreen<Content: View>: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let corner: CGFloat
+    /// 0…1: the backlight under the glass (follows the sound's level).
+    let glow: Float
     let content: () -> Content
 
-    init(corner: CGFloat = 12, @ViewBuilder content: @escaping () -> Content) {
+    init(corner: CGFloat = 12, glow: Float = 0, @ViewBuilder content: @escaping () -> Content) {
         self.corner = corner
+        self.glow = glow
         self.content = content
     }
 
@@ -292,7 +308,8 @@ struct FaceScreen<Content: View>: View {
                 shape.fill(LinearGradient(colors: [FaceGlass.top, FaceGlass.bottom], startPoint: .top, endPoint: .bottom)
                     .shadow(.inner(color: Color.black.opacity(0.7), radius: 5, x: 2, y: 3)))
             )
-            .background(shape.fill(RadialGradient(colors: [accent.opacity(0.10), Color.clear], center: .center, startRadius: 4, endRadius: 400)))
+            .background(shape.fill(RadialGradient(colors: [accent.opacity(0.08 + 0.22 * Double(min(max(glow, 0), 1))), Color.clear],
+                                                   center: .center, startRadius: 4, endRadius: 420)))
             .clipShape(shape)
             .padding(5)
             .neuInset(palette.well, corner: corner + 4, depth: 2)
@@ -370,13 +387,13 @@ struct FaceScopeScreen: View {
         let live = feed.picture
         let ghost = preview.shot.cycles
         let color = accent
-        FaceScreen {
+        FaceScreen(glow: live.energy) {
             ZStack {
                 Canvas { ctx, size in
                     let r = CGRect(x: 10, y: caption == nil ? 8 : 26, width: size.width - 20, height: size.height - (caption == nil ? 16 : 32))
                     FaceWaveDraw.grid(ctx, in: r, color: FaceGlass.ink)
                     if live.live {
-                        FaceWaveDraw.line(ctx, live.scope, in: r, color: color, width: 1.8)
+                        FaceWaveDraw.line(ctx, live.scope, in: r, color: color, width: 1.8, energy: live.energy)
                     } else {
                         FaceWaveDraw.line(ctx, ghost, in: r, color: color.opacity(0.75), width: 1.5)
                     }
@@ -424,7 +441,7 @@ struct FaceStrikeScreen: View {
         let total = columns
         let strings = self.strings
         let hasCaption = caption != nil || right != nil || center != nil
-        FaceScreen {
+        FaceScreen(glow: live.energy) {
             ZStack {
                 Canvas { ctx, size in
                     let r = CGRect(x: 12, y: hasCaption ? 26 : 10, width: size.width - 24, height: size.height - (hasCaption ? 34 : 20))
@@ -437,16 +454,21 @@ struct FaceStrikeScreen: View {
                     if strings && live.live {
                         for k in 0..<3 {
                             let band = r.insetBy(dx: 0, dy: r.height * CGFloat(0.12 + 0.1 * Double(k)))
-                            FaceWaveDraw.line(ctx, live.scope, in: band, color: color.opacity(0.22 - 0.05 * Double(k)), glow: false, width: 0.8)
+                            FaceWaveDraw.line(ctx, live.scope, in: band, color: color.opacity((0.22 - 0.05 * Double(k)) * (0.6 + Double(live.energy))),
+                                              glow: false, width: 0.8)
                         }
                     }
                     if live.filled > 1 {
-                        FaceWaveDraw.envelope(ctx, live.columns, count: live.filled, total: total, in: r, color: color, peak: peak, fill: 0.42)
+                        FaceWaveDraw.envelope(ctx, live.columns, count: live.filled, total: total, in: r, color: color, peak: peak,
+                                              fill: 0.42 + 0.3 * Double(live.energy))
                         if live.filled < total {
+                            // The write head: a bright bar that flares with the level.
                             let x = r.minX + CGFloat(live.filled - 1) / CGFloat(total - 1) * r.width
                             var head = Path()
                             head.move(to: CGPoint(x: x, y: r.minY)); head.addLine(to: CGPoint(x: x, y: r.maxY))
-                            ctx.stroke(head, with: .color(color.opacity(0.55)), lineWidth: 1)
+                            let e = Double(live.energy)
+                            ctx.stroke(head, with: .color(color.opacity(0.2 + 0.3 * e)), lineWidth: 5 + 6 * e)
+                            ctx.stroke(head, with: .color(color.opacity(0.7 + 0.3 * e)), lineWidth: 1.2)
                         }
                     }
                 }
@@ -482,7 +504,7 @@ final class FaceNoteClock: ObservableObject {
 
     init(_ instance: KitInstance) {
         self.instance = instance
-        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

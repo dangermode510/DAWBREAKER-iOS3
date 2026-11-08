@@ -379,7 +379,7 @@ struct KitPlayKeys: View {
 final class KitPoll<T: Equatable>: ObservableObject {
     @Published private(set) var value: T
     private var timer: Timer?
-    init(_ initial: T, every: Double = 1.0 / 20.0, _ read: @escaping () -> T) {
+    init(_ initial: T, every: Double = 1.0 / 60.0, _ read: @escaping () -> T) {
         value = initial
         let t = Timer(timeInterval: every, repeats: true) { [weak self] _ in
             let v = read()
@@ -422,38 +422,19 @@ enum KitPlot {
     static func db(_ y: CGFloat, _ h: CGFloat, range: Double) -> Double { Double((h / 2 - y) / max(h / 2 - 6, 1)) * range }
 }
 
-/// A live spectrum of the plug-in's output, drawn soft behind a display's curve.
+/// A live spectrum of the plug-in's output behind a display's curve, in the plug-in's colour:
+/// jumps with every hit and falls back fast (UI/FaceSpectrum.swift).
 struct KitSpectrumView: View {
-    @PaletteWatch() private var palette: ColorPalette
-    @StateObject private var poll: KitPoll<[Float]>
+    let instance: KitInstance
     var dbRange: Double = 24
 
     init(instance: KitInstance, dbRange: Double = 24) {
+        self.instance = instance
         self.dbRange = dbRange
-        let fft = KitFFT(size: 2048)
-        _poll = StateObject(wrappedValue: KitPoll([Float](repeating: -120, count: 96)) { [weak instance] in
-            guard let instance else { return [] }
-            return instance.mailbox.scope.spectrum(bins: 96, sampleRate: instance.sampleRate, fft: fft).map { ($0 * 2).rounded() / 2 }
-        })
     }
 
     var body: some View {
-        Canvas { ctx, size in
-            let bins = poll.value
-            guard bins.count > 1 else { return }
-            var p = Path()
-            p.move(to: CGPoint(x: 0, y: size.height))
-            for (i, db) in bins.enumerated() {
-                let x = CGFloat(i) / CGFloat(bins.count - 1) * size.width
-                // −72…0 dBFS across the display's height.
-                let y = size.height * CGFloat(min(max(-Double(db) / 72, 0), 1))
-                p.addLine(to: CGPoint(x: x, y: y))
-            }
-            p.addLine(to: CGPoint(x: size.width, y: size.height))
-            p.closeSubpath()
-            ctx.fill(p, with: .color(palette.textPrimary.opacity(0.08)))
-        }
-        .allowsHitTesting(false)
+        FaceSpectrumLayer(instance: instance, color: instance.definition.accent, top: -6, bottom: -84, strength: 0.75)
     }
 }
 
