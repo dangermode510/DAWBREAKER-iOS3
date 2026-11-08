@@ -30,6 +30,9 @@ struct HostTiming {
     /// Label Punch: live notes are recorded only in [punchInBeat, punchOutBeat) (−∞ … ∞ when off).
     var punchInBeat: Double = -Double.infinity
     var punchOutBeat: Double = Double.infinity
+    /// Plug-in delay compensation: the mix is heard this many beats late, so live notes (played
+    /// along with it) are recorded and captured this much earlier.
+    var liveShiftBeats: Double = 0
 }
 
 /// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
@@ -262,7 +265,7 @@ final class MidiTrackPlayer {
                 // Notes played up to one beat early (a hair before the downbeat at the end of the
                 // count-in) are kept and placed on the first beat, like Logic; earlier count-in
                 // playing is not recorded.
-                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
                 let punching = host.punchInBeat.isFinite
                 if host.recording && host.playing && punching {
                     // Label Punch: only notes that start between the punch locators are kept.
@@ -283,7 +286,7 @@ final class MidiTrackPlayer {
                 let channel = liveMap[pressed] >= 0 ? liveChannel[pressed] : e.b0 & 0x0F
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(sounded), 0)
-                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0)
+                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
                 if host.punchInBeat.isFinite {
                     // Label Punch: a kept note ends here, or at punch out if that came first.
                     if punchHeld[sounded] {

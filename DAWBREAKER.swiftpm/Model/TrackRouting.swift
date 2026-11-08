@@ -236,6 +236,16 @@ extension Project {
         for i in tracks.indices { fix(&tracks[i]) }
         for i in buses.indices { fix(&buses[i]) }
         master.output = .automatic
+        // Sidechain keys from a channel that is gone (or the slot's own channel) are dropped.
+        let keySources = Set(tracks.map(\.id) + buses.map(\.id))
+        func fixKeys(_ t: inout Track) {
+            for s in t.rack.slots.indices {
+                if let src = t.rack.slots[s]?.sidechainSource, src == t.id || !keySources.contains(src) { t.rack.slots[s]?.sidechainSource = nil }
+            }
+        }
+        for i in tracks.indices { fixKeys(&tracks[i]) }
+        for i in buses.indices { fixKeys(&buses[i]) }
+        fixKeys(&master)
     }
 }
 

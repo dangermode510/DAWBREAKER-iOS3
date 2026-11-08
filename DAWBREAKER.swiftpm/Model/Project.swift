@@ -408,7 +408,7 @@ struct RackSlot: Codable, Equatable, Identifiable {
     var dryWet: Double = 1          // 0 = dry, 1 = wet
     var bypassed = false
     var modulePresetName: String? = nil
-    /// Sidechain source track, when the processor supports one (none do yet).
+    /// Sidechain source (a track or aux) the slot keys from, when its processor takes one (PRISM EQ: Engine/Sidechain.swift).
     var sidechainSource: UUID? = nil
     /// A/B compare: the other setting bank. nil until the user touches B.
     var alternateParameters: ParameterValues? = nil

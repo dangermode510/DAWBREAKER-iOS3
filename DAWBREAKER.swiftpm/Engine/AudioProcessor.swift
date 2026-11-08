@@ -47,6 +47,21 @@ protocol AudioProcessor: AnyObject {
     func publishTelemetry(into slot: inout ModuleTelemetry)
 }
 
+/// A rack effect that listens to another channel (its sidechain key). The engine hands it the
+/// key for the coming block right before every `process` (audio thread); nil when the slot has
+/// no sidechain source. The pointers are only valid during that block's `process`.
+protocol SidechainReceiver: AnyObject {
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int)
+}
+
+/// Facts about the render in progress that a processor may need.
+enum RenderContext {
+    /// True while an offline render (bounce, freeze, export) runs: there is no realtime deadline,
+    /// so work a processor would normally hand to a helper thread can be done inline, on time.
+    /// Set by the engine on its render queue before the first block and cleared after the last.
+    static var offline = false
+}
+
 // MARK: - A value that glides
 
 /// One-pole smoothing for a parameter: `a = exp(-1/(tau*sr))`, `y = target + a*(y - target)`.

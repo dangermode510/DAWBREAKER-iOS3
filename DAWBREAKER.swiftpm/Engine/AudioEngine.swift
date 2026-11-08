@@ -285,6 +285,11 @@ final class AudioEngine {
     /// The song frame right after the last frame a punch pass wrote (a jump means a new pass).
     private var recordPassNextFrame: Int64 = 0
     private let clickL = SampleBuffer(capacity: AudioEngine.maximumFrames)
+    /// Audio thread: the mix's compensation delay (Model/DelayCompensation.swift). Takes and live
+    /// MIDI are moved earlier by it (you play along with a mix that late); the clicks go through
+    /// `clickDelay` so they stay with the mix.
+    private var compensationDelayFrames: Int64 = 0
+    private let clickDelay = VariableDelay()
     private let clickR = SampleBuffer(capacity: AudioEngine.maximumFrames)
     private var metronomeOn = false
     private var blockMIDI: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
@@ -507,6 +512,11 @@ final class AudioEngine {
         }
         if let h = i as? StockHostControl {
             h.controlTouched = { [weak self] id in self?.pluginControlTouched?(instanceID, id) }
+        }
+        if let prism = i as? PrismEQInstance {
+            prism.instanceID = instanceID
+            // LINEAR PHASE changed the latency: rebuild so the slot and the mixer line up again.
+            prism.latencyChanged = { [weak self] in self?.pluginStateChanged?() }
         }
         stockInstances[instanceID] = i
         return i
@@ -853,6 +863,15 @@ final class AudioEngine {
     }
 
     private var rebuildProcessorsOnNextApply = false
+    /// Main thread: the sidechain taps of the last snapshot, by source channel (reused by ID).
+    private var sidechainTaps: [UUID: SidechainTap] = [:]
+    /// Main thread: the delay-compensation lines of the last snapshot, by connection.
+    private var compensationLines: [String: CompensationDelay] = [:]
+    /// Plug-in Delay Compensation (Settings › Audio › General). Off = nothing is delayed.
+    var delayCompensation = true
+    /// Main thread: how late the master's output is (samples) after compensation; what every
+    /// offline render skips and the metronome / takes are moved by.
+    private(set) var compensationFrames = 0
     /// Main thread: each MIDI track's last plan and the regions it was built from.
     private var midiPlanCache: [UUID: (regions: [Region], plan: MidiPlan)] = [:]
 
@@ -915,6 +934,20 @@ final class AudioEngine {
         }
         let lowLatencyLimit = lowLatencyLimitMilliseconds
         var bypassedForLatency = Set<UUID>()
+
+        // Sidechain keys (Engine/Sidechain.swift): one tap per channel some slot keys from, reused
+        // by ID so a key in flight survives the rebuild. A source that isn't a track or aux is ignored.
+        let keyChannels = project.tracks + project.buses
+        var keyIndex: [UUID: Int] = [:]
+        for (i, c) in keyChannels.enumerated() { keyIndex[c.id] = i }
+        var taps: [UUID: SidechainTap] = [:]
+        for c in project.allChannels {
+            for case let slot? in c.rack.slots {
+                guard let src = slot.sidechainSource, src != c.id, keyIndex[src] != nil, taps[src] == nil else { continue }
+                taps[src] = (rebuildingAll ? nil : sidechainTaps[src]) ?? SidechainTap(maximumFrames: maxFrames)
+            }
+        }
+        sidechainTaps = taps
 
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
@@ -1000,6 +1033,7 @@ final class AudioEngine {
 
             // Quick Track Audio FX first, then the Efx Rack (Rack.processingOrder).
             var newSlots: [SlotNode?] = Array(repeating: nil, count: Rack.totalSlots)
+            var keyFeeds: [SidechainFeed?] = []
             for (i, rackIndex) in Rack.processingOrder.enumerated() where !deferred {
                 guard track.rack.slots.indices.contains(rackIndex), let slot = track.rack.slots[rackIndex] else { continue }
                 liveInstances.insert(slot.instanceID)
@@ -1069,6 +1103,11 @@ final class AudioEngine {
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass
                 newSlots[i] = sn
+                // Sidechain: the slot listens to another channel's key.
+                if let src = slot.sidechainSource, let tap = taps[src], let receiver = sn.processor as? SidechainReceiver {
+                    if keyFeeds.isEmpty { keyFeeds = Array(repeating: nil, count: Rack.totalSlots) }
+                    keyFeeds[i] = SidechainFeed(receiver: receiver, tap: tap, sourceIndex: keyIndex[src] ?? -1)
+                }
             }
 
             // Green slots: MIDI processors (AUv3 only for now; internal ones are Milestone 3).
@@ -1204,12 +1243,17 @@ final class AudioEngine {
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
             if let frozenPlay {
                 // Frozen: only the render plays; volume / pan / send automation still runs.
-                return ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
-                                    inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
+                var frozenEntry = ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
+                                               inputMonitor: false, automation: automation, player: nil, plan: nil, preview: nil, regions: [frozenPlay], frozen: true)
+                frozenEntry.keyTap = taps[track.id]
+                return frozenEntry
             }
-            return ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
-                                inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
-                                                                         frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
+            var entry = ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
+                                     inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
+                                                                              frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
+            entry.keyTap = taps[track.id]
+            entry.keyFeeds = keyFeeds
+            return entry
         }
 
         var tracks = project.tracks.map(node(for:))
@@ -1222,12 +1266,59 @@ final class AudioEngine {
             tracks[i].midiOutChannel = UInt8(project.tracks[i].midiOutChannel ?? 0)
         }
         for i in tracks.indices where midiSources[i] >= 0 { tracks[midiRoots[i]].keyboardAliases.append(project.tracks[i].id) }
-        let buses = project.buses.map(node(for:))
+        var buses = project.buses.map(node(for:))
         if midiPlanCache.count > project.tracks.count {
             let ids = Set(project.tracks.map(\.id))
             for id in midiPlanCache.keys where !ids.contains(id) { midiPlanCache[id] = nil }
         }
         let master = node(for: project.master)
+
+        // Plug-in delay compensation (Model/DelayCompensation.swift): every connection delayed
+        // so the mix meets in time. Lines are reused while a connection keeps its length.
+        let nt = tracks.count
+        let channelEntries = tracks + buses
+        func rackLatency(_ e: ChannelEntry) -> Int { e.slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) } }
+        let sendSlots = min(project.buses.count, ChannelNode.maxSends)
+        let allChannels = project.tracks + project.buses
+        let usedSends = allChannels.map { c -> [Int] in
+            (0..<sendSlots).filter { k in
+                (k < c.sendLevels.count && c.sendLevels[k] > 0) || c.automation.contains { $0.target == .send(k) && !$0.points.isEmpty }
+            }
+        }
+        let monitoredSet = Set(monitoredIndices)
+        let live = allChannels.indices.map { i in i < nt && (monitoredSet.contains(i) || (allChannels[i].kind == .midi && allChannels[i].recordArmed)) }
+        let plan = delayCompensation
+            ? DelayCompensation.plan(rack: channelEntries.map(rackLatency), targets: routing.targets, order: routing.order, sends: usedSends,
+                                     trackCount: nt, summing: allChannels.indices.map { $0 >= nt || routing.mains[$0] }, live: live,
+                                     masterRack: rackLatency(master), sendSlots: sendSlots)
+            : DelayCompensation.Plan.none(channels: channelEntries.count, sends: sendSlots)
+        var lines: [String: CompensationDelay] = [:]
+        func line(_ key: String, _ samples: Int) -> CompensationDelay? {
+            guard samples > 0 else { return nil }
+            let d = (!rebuildingAll ? compensationLines[key].flatMap { $0.delay == samples ? $0 : nil } : nil) ?? CompensationDelay(delay: samples)
+            lines[key] = d
+            return d
+        }
+        if plan.output.count == channelEntries.count {
+            for c in channelEntries.indices {
+                let id = allChannels[c].id.uuidString
+                let out = line(id + ".out", plan.output[c])
+                var sends: [CompensationDelay?] = []
+                if plan.sends[c].contains(where: { $0 > 0 }) {
+                    sends = plan.sends[c].indices.map { k in line(id + ".send\(k)", plan.sends[c][k]) }
+                }
+                if c < nt {
+                    tracks[c].compOutput = out; tracks[c].compSends = sends; tracks[c].liveShift = live[c]
+                } else {
+                    buses[c - nt].compOutput = out; buses[c - nt].compSends = sends
+                }
+            }
+        }
+        compensationLines = lines
+        if plan.total != compensationFrames {
+            compensationFrames = plan.total
+            post(.compensation(Int64(plan.total)))
+        }
         generation += 1
         lowLatencyBypassed = bypassedForLatency
         var immersiveGraph: ImmersiveGraph? = nil
@@ -1347,6 +1438,8 @@ final class AudioEngine {
         case feedbackDetection(Bool)
         case feedbackReset
         case recordLatency(Int64)
+        /// The mix's total compensation delay (Model/DelayCompensation.swift).
+        case compensation(Int64)
         /// Immersive (Engine/ImmersiveBus.swift): a channel's 3D placement, the monitoring choice,
         /// the listener's head (head tracking).
         case immersivePlacement(ImmersivePanNode, ImmersivePlacement)
@@ -1490,6 +1583,9 @@ final class AudioEngine {
             feedbackDetector.reset()
         case let .recordLatency(frames):
             recordLatencyFrames = max(0, frames)
+        case let .compensation(frames):
+            compensationDelayFrames = max(0, frames)
+            clickDelay.setDelay(Int(min(frames, Int64(VariableDelay.capacity - 1))))
         case let .immersivePlacement(node, placement):
             node.target = placement
         case let .immersiveMonitor(choice):
@@ -1543,7 +1639,7 @@ final class AudioEngine {
         // Label Punch records per sub-block instead (below), so punch in and out land on exact frames.
         // Takes are timed by `recordPosition`: the song position minus the round trip, so what was
         // played against what was heard lands where it was heard (Model/InputMonitoring.swift).
-        let recordPosition = positionFrames - recordLatencyFrames
+        let recordPosition = positionFrames - recordLatencyFrames - compensationDelayFrames
         if !punchEnabled {
             // A pass starts once the take's time reaches the first frame it may keep, and runs on
             // as before (a cycle wrap does not cut it).
@@ -1574,7 +1670,7 @@ final class AudioEngine {
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             if flashbackInput && offset < inFrames {
                 flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
-                                    songFrame: positionFrames - recordLatencyFrames, playing: playing, clock: clockFrames)
+                                    songFrame: positionFrames - recordLatencyFrames - compensationDelayFrames, playing: playing, clock: clockFrames)
             }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
@@ -1730,14 +1826,26 @@ final class AudioEngine {
         let bus = immersiveBus
         bus.mode = job?.options.renderMode ?? .stereo
         bus.sink = job
+        // Plug-in latency: the mix (or the captured track after its plug-ins) comes out this much
+        // late. That much more is rendered and the start is dropped, so the file lines up with the
+        // timeline (Model/DelayCompensation.swift).
+        let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id) ?? 0) } ?? Int64(compensationFrames)
         progress(0)
         renderQueue.async { [self] in
+            // No realtime deadline here: processors do helper-thread work inline (PRISM EQ's
+            // LINEAR PHASE designs every change on time).
+            RenderContext.offline = true
+            defer { RenderContext.offline = false }
             let mixL = UnsafeMutablePointer<Float>.allocate(capacity: block), mixR = UnsafeMutablePointer<Float>.allocate(capacity: block)
             var done: Int64 = 0
             var lastPercent = -1
             var ok = true
-            while done < totalFrames {
-                let n = Int(min(Int64(block), totalFrames - done))
+            let renderTotal = totalFrames + skip
+            while done < renderTotal {
+                // The dropped start renders in blocks that end exactly where the file starts.
+                let skipping = done < skip
+                let n = Int(min(Int64(block), (skipping ? skip : renderTotal) - done))
+                bus.sink = skipping ? nil : job
                 if let trackID {
                     data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
                     renderOffline(frames: n, outL: mixL, outR: mixR,
@@ -1746,13 +1854,13 @@ final class AudioEngine {
                 } else {
                     renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
                 }
-                if let writer {
+                if let writer, !skipping {
                     buffer.frameLength = AVAudioFrameCount(n)
                     do { try writer.file?.write(from: buffer) } catch { ok = false; break }
                 }
                 if let error = job?.error { finished?(.failure(error)); ok = false; break }
                 done += Int64(n)
-                let fraction = Double(done) / Double(totalFrames)
+                let fraction = Double(done) / Double(max(renderTotal, 1))
                 let percent = Int(fraction * 100)
                 if percent != lastPercent {
                     lastPercent = percent
@@ -1841,7 +1949,8 @@ final class AudioEngine {
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
                           frame: positionFrames, clock: clockFrames, run: transportRun,
                           punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
-                          punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity)
+                          punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity,
+                          liveShiftBeats: Double(compensationDelayFrames) / max(sampleRate, 1) * tempo / 60)
     }
 
     /// Audio thread. The metronome's clicks in this block (Bar / Group / Beat / Division, from
@@ -1877,8 +1986,17 @@ final class AudioEngine {
                 }
             }
         }
-        guard metronome.isBusy else { return }
-        metronome.render(frames: frames, tone: config.tone, volume: config.volume, left: clickL.pointer, right: clickR.pointer)
+        let clicking = metronome.isBusy
+        guard clicking || clickDelay.isBusy else { return }
+        if clicking {
+            metronome.render(frames: frames, tone: config.tone, volume: config.volume, left: clickL.pointer, right: clickR.pointer)
+        }
+        // Plug-in delay compensation: the clicks come out as late as the mix does.
+        if clickDelay.delay > 0 {
+            guard clickDelay.process(clickL.pointer, clickR.pointer, silent: !clicking, frames: frames) else { return }
+        } else if !clicking {
+            return
+        }
         // Output 1-2 is buffers 0/1; Output 3-4 is 2/3 … (falls back to 1-2 if the pair is gone).
         var pair = config.outputPair
         if (pair + 1) * 2 > buffers.count { pair = 0 }
@@ -1936,7 +2054,7 @@ final class AudioEngine {
     /// the record ring. Reaching punch out ends the pass; the next time the playhead comes back
     /// into the range (a cycle pass) a new pass starts, which the session writes as a new take.
     @inline(__always) private func recordPunch(frames n: Int, offset: Int, inFrames: Int) {
-        let position = positionFrames - recordLatencyFrames      // the take's time (round trip removed)
+        let position = positionFrames - recordLatencyFrames - compensationDelayFrames      // the take's time (round trip removed)
         guard let kept = PunchRange.keptFrames(position: position, frames: n, punchIn: punchInFrames,
                                                punchOut: punchOutFrames, recordFrom: recordFromFrames) else {
             recordingAudio = false

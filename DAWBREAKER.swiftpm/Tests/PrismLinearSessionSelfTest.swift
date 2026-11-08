@@ -1,0 +1,63 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: PRISM EQ sidechain and delay compensation in a real Session
+//
+// The SIDECHAIN menu's choices and undo, the engine's key wiring (the source's tap, the slot's
+// feed, the listener rendering after its source), a deleted source reading as none, and LINEAR
+// PHASE's latency reaching the slot and the mixer's delay compensation.
+
+extension SelfTest {
+    @MainActor static func prismSidechainSessionRegressions(_ check: (Bool, String) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SelfTest-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = AudioEngine()
+        let s = Session(engine: engine, store: ProjectStore(root: folder))
+        let kick = Track(name: "Kick", kind: .audio)
+        var bass = Track(name: "Bass", kind: .audio)
+        guard let slot = try? bass.rack.add(typeID: PrismEQStock.descriptor.typeID) else {
+            check(false, "R PRISM SIDECHAIN SESSION: PRISM must load into a track"); return
+        }
+        s.edit("Self-test sidechain") { $0.tracks.append(contentsOf: [kick, bass]) }
+        guard let eq = engine.stockInstance(for: slot.instanceID) as? PrismEQInstance else {
+            check(false, "R PRISM SIDECHAIN SESSION: the engine must make the EQ instance"); return
+        }
+        check(eq.instanceID == slot.instanceID, "R PRISM SIDECHAIN SESSION: the face knows its slot")
+        let choices = s.sidechainChoices(instance: slot.instanceID).map(\.id)
+        check(choices.contains(kick.id) && !choices.contains(bass.id), "R PRISM SIDECHAIN SESSION: any other track can key, never the slot's own")
+
+        s.setSidechainSource(instance: slot.instanceID, kick.id)
+        check(s.sidechainSource(instance: slot.instanceID) == kick.id && s.history.undoLabel == "Sidechain from Kick",
+              "R PRISM SIDECHAIN SESSION: picking a source is one undo step")
+        if let snap = engine.uiSnapshot, snap.tracks.count == 2 {
+            let feed = snap.tracks[1].keyFeeds.compactMap { $0 }.first
+            check(snap.tracks[0].keyTap != nil && feed?.sourceIndex == 0 && feed?.tap === snap.tracks[0].keyTap,
+                  "R PRISM SIDECHAIN SESSION: the kick keeps a tap and the bass's EQ reads it")
+            check(snap.lateTracks == [1] && !snap.parallelTracks.contains(1), "R PRISM SIDECHAIN SESSION: the bass renders after the kick")
+        } else {
+            check(false, "R PRISM SIDECHAIN SESSION: the engine must build a snapshot")
+        }
+        s.undo()
+        check(s.sidechainSource(instance: slot.instanceID) == nil && (engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.isEmpty ?? false),
+              "R PRISM SIDECHAIN SESSION: undo takes the key away")
+        s.redo()
+        s.edit("Self-test delete kick") { $0.tracks.removeAll { $0.id == kick.id }; $0.normalizeOutputs() }
+        check(s.sidechainSource(instance: slot.instanceID) == nil
+              && s.project.track(bass.id)?.rack.slot(withInstance: slot.instanceID)?.slot.sidechainSource == nil,
+              "R PRISM SIDECHAIN SESSION: a deleted source reads as none")
+        s.undo()
+
+        // LINEAR PHASE: the slot reports its latency and the other track is delayed to match.
+        eq.model.update(label: "EQ linear phase") { $0.linearPhase = true }
+        let latency = PrismLinear.latency(resolution: 1, sampleRate: engine.sampleRate)
+        check(eq.processor.latencySamples == latency, "R PRISM SIDECHAIN SESSION: LINEAR PHASE reports its latency (got \(eq.processor.latencySamples))")
+        engine.apply(s.project)
+        check(engine.compensationFrames == latency && engine.uiSnapshot?.tracks[0].compOutput?.delay == latency
+              && engine.uiSnapshot?.tracks[1].compOutput == nil,
+              "R PRISM SIDECHAIN SESSION: the kick waits \(latency) samples for the linear-phase bass (got \(engine.compensationFrames))")
+        eq.model.update(label: "EQ zero latency") { $0.linearPhase = false }
+        engine.apply(s.project)
+        check(engine.compensationFrames == 0 && engine.uiSnapshot?.tracks[0].compOutput == nil,
+              "R PRISM SIDECHAIN SESSION: back to ZERO LATENCY, nothing is delayed")
+    }
+}

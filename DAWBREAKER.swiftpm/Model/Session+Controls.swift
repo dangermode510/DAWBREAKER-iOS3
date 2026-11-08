@@ -104,10 +104,14 @@ extension Session {
         guard index >= 0 && index < ChannelNode.maxSends, project.track(channelID)?.canHostPlugins != false else { return }
         learnTouched(.send(index), channel: channelID)
         let v = min(max(level, 0), 1)
+        let wasOff = (project.track(channelID)?.sendLevels.count ?? 0) <= index || (project.track(channelID)?.sendLevels[index] ?? 0) <= 0
         project.update(channelID) { t in
             while t.sendLevels.count <= index { t.sendLevels.append(0) }
             t.sendLevels[index] = v
         }
+        // A send turned on while plug-in delay compensation is working: rebuild once, so the new
+        // path is delayed to match (Model/DelayCompensation.swift).
+        if wasOff && v > 0 && engine.compensationFrames > 0 { engine.apply(project) }
         let l = live(channelID)
         while l.sends.count <= index { l.sends.append(0) }
         l.sends[index] = v

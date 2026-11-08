@@ -538,7 +538,7 @@ final class ChannelNode {
     /// not a separate switch here: the engine folds it into every slot's own in-circuit
     /// fade (`effective bypass = slot bypassed OR chain bypassed`), so it is click-free and
     /// latency-aligned for free.
-    @inline(__always) func renderRack(slots: [SlotNode?], frames: Int) {
+    @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int) {
         let l = left.pointer, r = right.pointer
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
             for i in 0..<frames {
@@ -565,8 +565,11 @@ final class ChannelNode {
             telemetry.gateGR = max(telemetry.gateGR, gate)
         }
         channelEWasActive = channelEActive
-        for s in slots {
-            guard let s else { continue }
+        let keyed = !keys.isEmpty
+        for i in slots.indices {
+            guard let s = slots[i] else { continue }
+            // A slot listening to another channel gets that channel's key first (Engine/Sidechain.swift).
+            if keyed && i < keys.count, let k = keys[i] { k.deliver() }
             s.process(block)
         }
     }
@@ -702,6 +705,29 @@ final class ChannelNode {
         VectorOps.add(right.pointer, into: target.right.pointer, count: frames)
     }
 
+    /// `mix(into:)` through a delay-compensation line (Model/DelayCompensation.swift). The line is
+    /// fed every block, silence included, so it never plays back stale sound.
+    @inline(__always) func mix(into target: ChannelNode, delay: CompensationDelay, scratch: CompensationScratch, frames: Int) {
+        let sl = scratch.left.pointer, sr = scratch.right.pointer
+        if delay.process(left.pointer, right.pointer, silent: postFaderSilent, into: sl, sr, frames: frames) {
+            VectorOps.add(sl, into: target.left.pointer, count: frames)
+            VectorOps.add(sr, into: target.right.pointer, count: frames)
+        }
+    }
+
+    /// `send(into:index:)` through a delay-compensation line: the send's contribution is made in
+    /// the scratch, delayed, then added to the aux.
+    @inline(__always) func send(into target: ChannelNode, index k: Int, delay: CompensationDelay, scratch: CompensationScratch, frames: Int) {
+        let sl = scratch.left.pointer, sr = scratch.right.pointer
+        sl.update(repeating: 0, count: frames); sr.update(repeating: 0, count: frames)
+        let active = sendIsActive(k)
+        if active { send(intoLeft: sl, intoRight: sr, index: k, frames: frames) }
+        if delay.process(sl, sr, silent: !active, into: sl, sr, frames: frames) {
+            VectorOps.add(sl, into: target.left.pointer, count: frames)
+            VectorOps.add(sr, into: target.right.pointer, count: frames)
+        }
+    }
+
     /// True when send `k` adds anything this block (turned up, or still fading).
     @inline(__always) func sendIsActive(_ k: Int) -> Bool { !(sends[k].isSettled && sends[k].current == 0) }
 
@@ -722,22 +748,26 @@ final class ChannelNode {
     /// fader gain; Post Pan reads the buffers, which are now faded and panned).
     @inline(__always) func send(into target: ChannelNode, index k: Int, frames: Int) {
         if !sendIsActive(k) { return }
+        send(intoLeft: target.left.pointer, intoRight: target.right.pointer, index: k, frames: frames)
+    }
+
+    @inline(__always) private func send(intoLeft tl: UnsafeMutablePointer<Float>, intoRight tr: UnsafeMutablePointer<Float>, index k: Int, frames: Int) {
         switch sendMode[k] {
         case .preFader:
-            addSend(into: target, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
+            addSend(intoLeft: tl, intoRight: tr, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
         case .postFader:
             guard faderTapNeeded else { return }
-            addSend(into: target, index: k, left: tapLeft.pointer, right: tapRight.pointer,
+            addSend(intoLeft: tl, intoRight: tr, index: k, left: tapLeft.pointer, right: tapRight.pointer,
                     ramp: tapGainRampUsed ? UnsafePointer(tapGainRamp.pointer) : nil, scale: tapGain, frames: frames)
         case .postPan:
             if postFaderSilent && sends[k].isSettled { return }     // silence adds nothing
-            addSend(into: target, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
+            addSend(intoLeft: tl, intoRight: tr, index: k, left: left.pointer, right: right.pointer, ramp: nil, scale: 1, frames: frames)
         }
     }
 
-    @inline(__always) private func addSend(into target: ChannelNode, index k: Int, left l: UnsafePointer<Float>, right r: UnsafePointer<Float>,
+    @inline(__always) private func addSend(intoLeft tl: UnsafeMutablePointer<Float>, intoRight tr: UnsafeMutablePointer<Float>, index k: Int,
+                                           left l: UnsafePointer<Float>, right r: UnsafePointer<Float>,
                                            ramp: UnsafePointer<Float>?, scale: Float, frames: Int) {
-        let tl = target.left.pointer, tr = target.right.pointer
         // A muted channel sends nothing, in every mode (Logic's behaviour).
         let open: Float = mute ? 0 : 1
         if sends[k].isSettled && ramp == nil {
@@ -761,6 +791,49 @@ final class ChannelNode {
                 tr[i] += r[i] * g
             }
         }
+    }
+}
+
+/// One connection's delay-compensation line (Model/DelayCompensation.swift): a fixed delay per
+/// side, made on the main thread with the snapshot and reused by connection while its length holds.
+final class CompensationDelay {
+    let delay: Int
+    private let l: SampleDelay
+    private let r: SampleDelay
+    /// Silent samples fed since the last sound: once the whole line is silent, silence costs nothing.
+    private var quiet = Int.max / 2
+
+    init(delay: Int) {
+        self.delay = max(0, delay)
+        l = SampleDelay(delaySamples: self.delay)
+        r = SampleDelay(delaySamples: self.delay)
+    }
+
+    /// Audio thread. Delays (left, right) into (outL, outR) (they may be the same buffers).
+    /// Returns false when the output is silence (nothing to add).
+    @inline(__always) func process(_ inL: UnsafeMutablePointer<Float>, _ inR: UnsafeMutablePointer<Float>, silent: Bool,
+                                   into outL: UnsafeMutablePointer<Float>, _ outR: UnsafeMutablePointer<Float>, frames: Int) -> Bool {
+        if silent {
+            if quiet >= delay { return false }
+            inL.update(repeating: 0, count: frames)       // only scratch or post-fader silence is ever passed as silent
+            inR.update(repeating: 0, count: frames)
+            quiet += frames
+        } else {
+            quiet = 0
+        }
+        l.process(input: inL, output: outL, frames: frames)
+        r.process(input: inR, output: outR, frames: frames)
+        return true
+    }
+}
+
+/// The snapshot's scratch for delayed connections (the mix stage runs on one thread).
+final class CompensationScratch {
+    let left: SampleBuffer
+    let right: SampleBuffer
+    init(maximumFrames: Int) {
+        left = SampleBuffer(capacity: maximumFrames)
+        right = SampleBuffer(capacity: maximumFrames)
     }
 }
 
@@ -854,6 +927,18 @@ struct ChannelEntry {
     /// Tracks that take their MIDI from this one, directly or down a chain: keys played while one
     /// of them is the MIDI input target come in here, at the start of the chain.
     var keyboardAliases: [UUID] = []
+    /// Sidechain (Engine/Sidechain.swift): where this channel keeps its post-insert signal for the
+    /// slots that key from it (nil = nobody does), and each slot's key, parallel to `slots`
+    /// (empty = no slot here takes one).
+    var keyTap: SidechainTap? = nil
+    var keyFeeds: [SidechainFeed?] = []
+    /// Plug-in delay compensation (Model/DelayCompensation.swift): the delay on this channel's
+    /// output, and on each send (empty = none delayed).
+    var compOutput: CompensationDelay? = nil
+    var compSends: [CompensationDelay?] = []
+    /// A live track (never delayed by compensation): its live MIDI is recorded earlier by the
+    /// mix's delay (`HostTiming.liveShiftBeats`); every other track's player gets no shift.
+    var liveShift = false
 
     var loadedSlots: [SlotNode] { slots.compactMap { $0 } }
 }
@@ -899,6 +984,11 @@ final class GraphSnapshot {
     let midiChain: [Int]
     /// Per track: the checked Internal MIDI In source (−1 = none).
     let midiSources: [Int]
+    /// The tracks whose fronts run after every other track's, sources first: Internal MIDI In
+    /// receivers and tracks with a slot keyed by another track (Engine/Sidechain.swift).
+    let lateTracks: [Int]
+    /// Scratch for the delay-compensated connections.
+    let compScratch: CompensationScratch
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil) {
@@ -907,6 +997,7 @@ final class GraphSnapshot {
         self.buses = buses
         self.master = master
         self.maximumFrames = maximumFrames
+        compScratch = CompensationScratch(maximumFrames: maximumFrames)
         // Anything that doesn't match the channel list (or would play into something already
         // rendered) falls back to "every track, then every bus, to the master", so a bad table
         // can never index out of range or loop on the audio thread.
@@ -956,7 +1047,15 @@ final class GraphSnapshot {
         for i in src.indices where src[i] >= 0 && InternalMIDI.reaches(from: src[i], to: i, src) { src[i] = -1 }
         midiSources = src
         midiChain = InternalMIDI.chainOrder(src)
-        let chained = Set(midiChain)
+        // Late tracks: MIDI receivers and sidechain receivers keyed by tracks, every source first.
+        var deps = src.map { $0 >= 0 ? [$0] : [] }
+        for i in tracks.indices {
+            for case let feed? in tracks[i].keyFeeds where feed.sourceIndex >= 0 && feed.sourceIndex < nt && feed.sourceIndex != i {
+                deps[i].append(feed.sourceIndex)
+            }
+        }
+        lateTracks = SidechainOrder.lateTracks(deps: deps, excluded: mains)
+        let chained = Set(lateTracks)
         parallelTracks = tracks.indices.filter { !mains[$0] && !chained.contains($0) }.sorted { costs[$0] != costs[$1] ? costs[$0] > costs[$1] : $0 < $1 }
     }
 
@@ -981,7 +1080,9 @@ final class GraphSnapshot {
             if let target = a.midiTarget, source < 0 {
                 forThis = target == n.id || t.keyboardAliases.contains(target)
             }
-            n.renderSource(entry: t, frames: frames, playing: a.playing, host: a.host, positionFrames: a.positionFrames,
+            var host = a.host
+            if !t.liveShift { host.liveShiftBeats = 0 }
+            n.renderSource(entry: t, frames: frames, playing: a.playing, host: host, positionFrames: a.positionFrames,
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
                            midiSource: source >= 0 ? tracks[source].node : nil)
@@ -989,13 +1090,41 @@ final class GraphSnapshot {
         if let c = a.capture, c.channelID == n.id, c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
-        if !t.frozen { n.renderRack(slots: t.slots, frames: frames) }
+        if !t.frozen { n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames) }
+        // Sidechain: the post-insert signal, for the slots that key from this track.
+        if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
         if let c = a.capture, c.channelID == n.id, !c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
     }
 
     func slot(_ instanceID: UUID) -> SlotNode? { slotsByID[instanceID] }
+
+    /// Main thread: the latency of a channel's plug-ins as this snapshot plays them.
+    func rackLatency(of channelID: UUID) -> Int {
+        guard let e = allEntries.first(where: { $0.node.id == channelID }) else { return 0 }
+        return e.slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) }
+    }
+
+    /// Send `k` of track entry `t`, through its compensation delay when it has one.
+    @inline(__always) private func sendOut(_ t: ChannelEntry, _ k: Int, _ frames: Int) {
+        if k < t.compSends.count, let d = t.compSends[k] {
+            t.node.send(into: buses[k].node, index: k, delay: d, scratch: compScratch, frames: frames)
+        } else {
+            t.node.send(into: buses[k].node, index: k, frames: frames)
+        }
+    }
+
+    /// The channel's post-fader signal as it should reach the room (immersive placement): delayed
+    /// into the scratch when the channel is compensated, its own buffers otherwise.
+    @inline(__always) private func compensated(_ e: ChannelEntry, frames: Int) -> (UnsafeMutablePointer<Float>, UnsafeMutablePointer<Float>) {
+        guard let d = e.compOutput else { return (e.node.left.pointer, e.node.right.pointer) }
+        let sl = compScratch.left.pointer, sr = compScratch.right.pointer
+        if !d.process(e.node.left.pointer, e.node.right.pointer, silent: e.node.postFaderSilent, into: sl, sr, frames: frames) {
+            sl.update(repeating: 0, count: frames); sr.update(repeating: 0, count: frames)
+        }
+        return (sl, sr)
+    }
 
     /// Audio thread. One block, end to end. `midi` holds this block's incoming MIDI events,
     /// routed to the track whose ID is `midiTarget`. `capture` (offline renders only: Freeze,
@@ -1010,13 +1139,13 @@ final class GraphSnapshot {
                                   capture: capture, monitorInput: monitorInput)
         // Every track's front on all cores at once (or none: then each runs in the loop below).
         var frontsDone = workers?.run(self, args, count: parallelTracks.count) ?? false
-        // Internal MIDI In: the receivers after everything else, sources first. Without workers
-        // the other fronts run here first too (a front only touches its own track, so running it
-        // early changes nothing), so every source has its MIDI out ready.
-        if !midiChain.isEmpty {
+        // Internal MIDI In and sidechain receivers: after everything else, sources first. Without
+        // workers the other fronts run here first too (a front only touches its own track, so
+        // running it early changes nothing), so every source has its MIDI out / key ready.
+        if !lateTracks.isEmpty {
             if !frontsDone { for ti in parallelTracks { renderFront(ti, args) } }
             frontsDone = true
-            for ti in midiChain { renderFront(ti, args) }
+            for ti in lateTracks { renderFront(ti, args) }
         }
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
@@ -1043,16 +1172,19 @@ final class GraphSnapshot {
             if ci >= nt {
                 // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
                 let b = buses[ci - nt]
-                b.node.renderRack(slots: b.slots, frames: frames)
+                b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames)
+                if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 // Immersive: an aux that plays into the master is placed in the room instead.
                 let placed = target == -1 ? imm?.pans[ci] : nil
                 b.node.panBypassed = placed != nil
                 b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
                 if let placed, let imm {
-                    imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: b.node.left.pointer, right: b.node.right.pointer,
-                                  frames: frames, silent: b.node.postFaderSilent)
+                    let (pl, pr) = compensated(b, frames: frames)
+                    imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
+                                  frames: frames, silent: b.node.postFaderSilent && b.compOutput == nil)
                 } else if target != -2 {
-                    b.node.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames)
+                    let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
+                    if let d = b.compOutput { b.node.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { b.node.mix(into: into, frames: frames) }
                 }
                 continue
             }
@@ -1065,7 +1197,7 @@ final class GraphSnapshot {
             let sendCount = min(buses.count, ChannelNode.maxSends)
             let here = position[ci]
             // Pre Fader: straight after the inserts, before the fader and pan.
-            for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+            for k in 0..<sendCount where n.sendMode[k] == .preFader && position[nt + k] > here { sendOut(t, k, frames) }
             // Post Fader: the post-insert signal kept here, sent at the fader's level, unpanned.
             n.keepFaderTap(frames: frames, sendCount: sendCount)
             // Immersive: a channel that plays into the master is placed in the room instead.
@@ -1073,13 +1205,15 @@ final class GraphSnapshot {
             n.panBypassed = placed != nil
             n.renderFaderAndPan(frames: frames, soloActive: soloActive)
             if let placed, let imm {
-                imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: n.left.pointer, right: n.right.pointer,
-                              frames: frames, silent: n.postFaderSilent)
+                let (pl, pr) = compensated(t, frames: frames)
+                imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
+                              frames: frames, silent: n.postFaderSilent && t.compOutput == nil)
             } else if target != -2 {
-                n.mix(into: target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node), frames: frames)
+                let into = target == -1 ? m : (target < nt ? tracks[target].node : buses[target - nt].node)
+                if let d = t.compOutput { n.mix(into: into, delay: d, scratch: compScratch, frames: frames) } else { n.mix(into: into, frames: frames) }
             }
             // Post Fader and Post Pan (after the fader and pan).
-            for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { n.send(into: buses[k].node, index: k, frames: frames) }
+            for k in 0..<sendCount where n.sendMode[k] != .preFader && position[nt + k] > here { sendOut(t, k, frames) }
         }
 
         if let imm {
@@ -1095,7 +1229,7 @@ final class GraphSnapshot {
             return
         }
 
-        m.renderRack(slots: master.slots, frames: frames)
+        m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames)
         m.renderFaderAndPan(frames: frames, soloActive: false)
 
         // A plug-in that blows up (NaN / infinity) must not reach the speakers as noise or

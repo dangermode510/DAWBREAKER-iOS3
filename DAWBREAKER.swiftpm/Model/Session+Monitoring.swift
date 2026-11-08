@@ -41,6 +41,10 @@ extension Session {
             engine.lowLatencyLimitMilliseconds = app.lowLatencyLimitMilliseconds
             needsApply = true
         }
+        if engine.delayCompensation != app.pluginDelayCompensation {
+            engine.delayCompensation = app.pluginDelayCompensation
+            needsApply = true
+        }
         engine.setFeedbackDetection(app.feedbackProtection)
         if engine.useAllCores != app.useAllCores { engine.useAllCores = app.useAllCores; engine.refreshHealth() }
         let wanted = engine.monitoringWanted

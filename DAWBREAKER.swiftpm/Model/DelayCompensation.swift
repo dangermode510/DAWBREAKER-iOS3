@@ -1,0 +1,144 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Plug-in delay compensation (the pure rules)
+//
+// A plug-in with latency (PRISM EQ in LINEAR PHASE, TUNE, RESTORE, VOXFORM, a look-ahead
+// limiter, an AUv3) makes its channel arrive late. Compensation delays everything else by the
+// difference, wherever signals meet (an aux, a Summing Stack main, the master), so the whole mix
+// stays in time with the timeline:
+//
+//   natural(c) = what arrives at c's input + c's own plug-ins' latency
+//   input(t)   = the latest natural(c) of everything that plays into t (outputs and sends)
+//   each connection c → t is delayed by input(t) − natural(c)
+//
+// Every connection has its own delay (a track's output and each of its sends), so a track that
+// plays into the master directly and into an aux with a latent plug-in lines up on both paths.
+// Sends only count toward auxes that render later (as in the graph). Live channels (an audio
+// track hearing its input, an armed MIDI track) are never delayed, so a player hears themself at
+// once; what they play is moved earlier by the mix's total delay when it is recorded.
+// The master's output is late by `total` (the master's input delay plus its own plug-ins):
+// the metronome is delayed to match and every offline render skips that much at the start.
+
+enum DelayCompensation {
+    struct Plan: Equatable {
+        /// Per channel (tracks then buses): delay on its output connection.
+        var output: [Int]
+        /// Per channel: delay on send k (0 = none or no such send).
+        var sends: [[Int]]
+        /// Per channel: what arrives at its input (summing channels; 0 for a source).
+        var input: [Int]
+        /// What arrives at the master's input.
+        var masterInput: Int
+        /// The master's output: masterInput + the master's own plug-ins.
+        var total: Int
+
+        static func none(channels: Int, sends: Int) -> Plan {
+            Plan(output: Array(repeating: 0, count: channels), sends: Array(repeating: Array(repeating: 0, count: sends), count: channels),
+                 input: Array(repeating: 0, count: channels), masterInput: 0, total: 0)
+        }
+        var isEmpty: Bool { total == 0 && output.allSatisfy { $0 == 0 } && sends.allSatisfy { $0.allSatisfy { $0 == 0 } } }
+    }
+
+    /// - Parameters:
+    ///   - rack: per channel (tracks then buses), its plug-ins' latency in samples.
+    ///   - targets: per channel, where its output goes (a channel index, −1 = master, −2 = nowhere).
+    ///   - order: the render order (everything before what it feeds).
+    ///   - sends: per channel, the send slots in use (send k plays into channel trackCount + k).
+    ///   - summing: per channel, true when its input is what plays into it (an aux, a stack main).
+    ///   - live: per channel, true = never delayed (monitoring its input, armed MIDI).
+    ///   - masterRack: the master's own plug-ins' latency.
+    static func plan(rack: [Int], targets: [Int], order: [Int], sends: [[Int]], trackCount: Int, summing: [Bool],
+                     live: [Bool], masterRack: Int, sendSlots: Int) -> Plan {
+        let n = rack.count
+        guard n > 0, targets.count == n, order.count == n, sends.count == n, summing.count == n, live.count == n else {
+            return .none(channels: n, sends: sendSlots)
+        }
+        var position = Array(repeating: 0, count: n)
+        for (k, c) in order.enumerated() where c >= 0 && c < n { position[c] = k }
+        var arrive = Array(repeating: 0, count: n)      // latest natural(input) seen so far, per summing channel
+        var natural = Array(repeating: 0, count: n)
+        var input = Array(repeating: 0, count: n)
+        var master = 0
+        func sendTarget(_ c: Int, _ k: Int) -> Int? {
+            let b = trackCount + k
+            return b >= 0 && b < n && b != c && position[b] > position[c] ? b : nil
+        }
+        for c in order where c >= 0 && c < n {
+            input[c] = summing[c] ? arrive[c] : 0
+            natural[c] = input[c] + max(0, rack[c])
+            let t = targets[c]
+            if t == -1 { master = max(master, natural[c]) } else if t >= 0 && t < n { arrive[t] = max(arrive[t], natural[c]) }
+            for k in sends[c] { if let b = sendTarget(c, k) { arrive[b] = max(arrive[b], natural[c]) } }
+        }
+        var output = Array(repeating: 0, count: n)
+        var sendDelays = Array(repeating: Array(repeating: 0, count: sendSlots), count: n)
+        for c in 0..<n where !live[c] {
+            let t = targets[c]
+            if t == -1 { output[c] = master - natural[c] } else if t >= 0 && t < n { output[c] = input[t] - natural[c] }
+            output[c] = max(0, output[c])
+            for k in sends[c] where k >= 0 && k < sendSlots {
+                if let b = sendTarget(c, k) { sendDelays[c][k] = max(0, input[b] - natural[c]) }
+            }
+        }
+        return Plan(output: output, sends: sendDelays, input: input, masterInput: master, total: master + max(0, masterRack))
+    }
+}
+
+/// A stereo delay whose length can change on the audio thread without allocating (up to
+/// `capacity − 1` samples): the metronome's line, so the clicks stay with the compensated mix.
+/// A new length clears the line (a click in flight is dropped rather than doubled).
+final class VariableDelay {
+    static let capacity = 1 << 17          // 2.7 s at 48 kHz
+    private let l: UnsafeMutablePointer<Float>
+    private let r: UnsafeMutablePointer<Float>
+    private var write = 0
+    private(set) var delay = 0
+    /// Silent samples fed since the last sound (a quiet line costs nothing).
+    private var quiet = Int.max / 2
+
+    init() {
+        l = .allocate(capacity: Self.capacity); l.initialize(repeating: 0, count: Self.capacity)
+        r = .allocate(capacity: Self.capacity); r.initialize(repeating: 0, count: Self.capacity)
+    }
+    deinit { l.deallocate(); r.deallocate() }
+
+    /// Audio thread.
+    func setDelay(_ samples: Int) {
+        let d = min(max(samples, 0), Self.capacity - 1)
+        guard d != delay else { return }
+        delay = d
+        l.update(repeating: 0, count: Self.capacity)
+        r.update(repeating: 0, count: Self.capacity)
+        write = 0
+        quiet = Int.max / 2
+    }
+
+    /// True while something fed in is still to come out.
+    var isBusy: Bool { quiet < delay }
+
+    /// Audio thread. In place; `silent` = the input is silence. Returns false when the output is
+    /// silence too (nothing to add).
+    @discardableResult
+    func process(_ inL: UnsafeMutablePointer<Float>, _ inR: UnsafeMutablePointer<Float>, silent: Bool, frames: Int) -> Bool {
+        if delay == 0 { return !silent }
+        if silent {
+            if quiet >= delay { return false }
+            inL.update(repeating: 0, count: frames); inR.update(repeating: 0, count: frames)
+            quiet += frames
+        } else {
+            quiet = 0
+        }
+        let size = Self.capacity, mask = size - 1
+        var w = write
+        for i in 0..<frames {
+            let rd = (w - delay) & mask
+            let a = inL[i], b = inR[i]
+            inL[i] = l[rd]; inR[i] = r[rd]
+            l[w] = a; r[w] = b
+            w = (w + 1) & mask
+        }
+        write = w
+        return true
+    }
+}

@@ -11,6 +11,11 @@ import SwiftUI
 // drag a node to move it (left/right = frequency, up/down = gain, or Q for cuts, notches and
 // band-passes); pinch anywhere to change the selected band's Q; double-tap a node to switch
 // it off and on. The strip under the display edits the selected band.
+//
+// The mode bar under the header picks PHASE (ZERO LATENCY / LINEAR) and the LINEAR PHASE
+// RESOLUTION (with the latency it adds) and the SIDECHAIN source; a dynamic band's KEY picks
+// whether its detector hears its own input (IN) or the sidechain (EXT). The analyzer draws the
+// sidechain key in orange while one is connected.
 
 /// Where things sit on the display. Shared by drawing and gestures so they always agree.
 struct PrismGeometry {
@@ -63,6 +68,10 @@ final class PrismSpectrum: ObservableObject {
 
     @Published private(set) var pre: [Float] = []
     @Published private(set) var post: [Float] = []
+    /// The sidechain key's spectrum (empty when none is connected or the analyzer is off).
+    @Published private(set) var key: [Float] = []
+    /// A sidechain key is arriving.
+    @Published private(set) var keyLive = false
     @Published private(set) var dynamicGains: [Float] = Array(repeating: 0, count: PrismPatch.bandCount)
     /// Automated values the audio is running with (NaN = not automated), so automated nodes move.
     @Published private(set) var automated: [Double] = []
@@ -73,6 +82,7 @@ final class PrismSpectrum: ObservableObject {
     private var window: [Float]
     private var rawPre: [Float]
     private var rawPost: [Float]
+    private var rawKey: [Float]
     private var work: [Float]
     private var re: [Float]
     private var im: [Float]
@@ -84,6 +94,7 @@ final class PrismSpectrum: ObservableObject {
         window = (0..<size).map { 0.5 - 0.5 * cosf(2 * Float.pi * Float($0) / Float(size)) }
         rawPre = [Float](repeating: 0, count: PrismAnalyzerTap.size)
         rawPost = rawPre
+        rawKey = rawPre
         work = rawPre
         re = [Float](repeating: 0, count: PrismAnalyzerTap.size / 2)
         im = re
@@ -102,16 +113,23 @@ final class PrismSpectrum: ObservableObject {
             automatedKey = key
             automated = key.allSatisfy({ $0 == nil }) ? [] : values
         }
-        guard mode != 0 else {
-            if !pre.isEmpty || !post.isEmpty { pre = []; post = [] }
-            return
-        }
+        var live = false
         rawPre.withUnsafeMutableBufferPointer { p in
-            rawPost.withUnsafeMutableBufferPointer { q in processor.tap.copy(pre: p.baseAddress!, post: q.baseAddress!) }
+            rawPost.withUnsafeMutableBufferPointer { q in
+                rawKey.withUnsafeMutableBufferPointer { k in
+                    live = processor.tap.copy(pre: p.baseAddress!, post: q.baseAddress!, key: k.baseAddress!)
+                }
+            }
+        }
+        if live != keyLive { keyLive = live }
+        guard mode != 0 else {
+            if !pre.isEmpty || !post.isEmpty || !key.isEmpty { pre = []; post = []; key = [] }
+            return
         }
         let rate = processor.tap.sampleRate
         pre = (mode == 1 || mode == 3) ? spectrum(rawPre, rate: rate, previous: pre, dt: dt) : []
         post = mode >= 2 ? spectrum(rawPost, rate: rate, previous: post, dt: dt) : []
+        key = live ? spectrum(rawKey, rate: rate, previous: key, dt: dt) : []
     }
 
     private func spectrum(_ input: [Float], rate: Double, previous: [Float], dt: Float) -> [Float] {
@@ -177,22 +195,26 @@ extension EnvironmentValues {
 struct PrismEQFace: View {
     @ObservedObject var model: PrismEQModel
     let processor: PrismEQProcessor
+    /// The slot this face belongs to (the sidechain menu); nil = no menu.
+    let instanceID: UUID?
     @StateObject private var spectrum = PrismSpectrum()
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
-    init(model: PrismEQModel, processor: PrismEQProcessor) {
+    init(model: PrismEQModel, processor: PrismEQProcessor, instanceID: UUID? = nil) {
         self.model = model
         self.processor = processor
+        self.instanceID = instanceID
     }
 
     var body: some View {
         VStack(spacing: 0) {
             PrismHeader(model: model)
+            PrismModeBar(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate, instanceID: instanceID)
             PrismDisplay(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(.horizontal, 10)
             PrismBandChips(model: model)
-            PrismBandEditor(model: model)
+            PrismBandEditor(model: model, keyLive: spectrum.keyLive)
         }
         .background(Hardware.Art.surround)
         .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
@@ -248,11 +270,13 @@ private struct PrismHeader: View {
                 Button("Flat (remove every band)", role: .destructive) {
                     var flat = PrismPatch()
                     flat.analyzer = model.patch.analyzer
+                    flat.linearPhase = model.patch.linearPhase; flat.resolution = model.patch.resolution
                     model.load(flat, label: "Flat EQ")
                 }
                 Button("Starter: low cut + presence + air") {
                     var s = PrismPatch()
                     s.analyzer = model.patch.analyzer
+                    s.linearPhase = model.patch.linearPhase; s.resolution = model.patch.resolution
                     func band(_ shape: PrismShape, _ f: Double, _ g: Double, _ q: Double) -> PrismBand {
                         var b = PrismBand(); b.used = true; b.shape = shape; b.frequency = f; b.gain = g; b.q = q; return b
                     }
@@ -268,6 +292,80 @@ private struct PrismHeader: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
+    }
+}
+
+// MARK: Mode bar: phase, resolution and latency, sidechain source
+
+private struct PrismModeBar: View {
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
+    let sampleRate: Double
+    let instanceID: UUID?
+
+    var body: some View {
+        let p = model.patch
+        HStack(spacing: 14) {
+            PrismSegment(title: "PHASE", options: ["ZERO LATENCY", "LINEAR"], selected: p.linearPhase ? 1 : 0) { v in
+                model.update(label: v == 1 ? "EQ linear phase" : "EQ zero latency") { $0.linearPhase = v == 1 }
+                model.report?("PHASE", v == 1 ? "LINEAR" : "ZERO LATENCY")
+            }
+            PrismSegment(title: "RESOLUTION", options: PrismLinear.resolutions, selected: p.resolution) { v in
+                model.update(label: "EQ resolution") { $0.resolution = v }
+                model.report?("RESOLUTION", PrismLinear.resolutions[v] + " · " + PrismLinear.latencyText(resolution: v, sampleRate: sampleRate))
+            }
+            .opacity(p.linearPhase ? 1 : 0.45)
+            .disabled(!p.linearPhase)
+            VStack(alignment: .leading, spacing: 3) {
+                EngravedLabel(text: "LATENCY", size: 7, color: Hardware.dim)
+                Text(p.linearPhase ? PrismLinear.latencyText(resolution: p.resolution, sampleRate: sampleRate) : "0 SAMPLES")
+                    .font(Hardware.readout(10)).foregroundStyle(p.linearPhase ? Hardware.amber : Hardware.cream)
+                    .lineLimit(1)
+            }
+            .frame(width: 150, alignment: .leading)
+            Spacer(minLength: 4)
+            if let instanceID {
+                PrismSidechainMenu(instanceID: instanceID, keyLive: spectrum.keyLive, usedByBands: p.usesSidechain)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 4)
+        .frame(height: 44)
+    }
+}
+
+/// SIDECHAIN: which track or aux the KEY EXT bands listen to.
+private struct PrismSidechainMenu: View {
+    @EnvironmentObject var session: Session
+    let instanceID: UUID
+    let keyLive: Bool
+    let usedByBands: Bool
+
+    var body: some View {
+        let source = session.sidechainSource(instance: instanceID)
+        let name = source.flatMap { id in session.project.allChannels.first { $0.id == id }?.name }
+        VStack(alignment: .leading, spacing: 3) {
+            EngravedLabel(text: "SIDECHAIN", size: 7, color: Hardware.dim)
+            Menu {
+                Button("None") { session.setSidechainSource(instance: instanceID, nil) }
+                let choices = session.sidechainChoices(instance: instanceID)
+                if !choices.isEmpty { Divider() }
+                ForEach(choices, id: \.id) { c in
+                    Button(c.name) { session.setSidechainSource(instance: instanceID, c.id) }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    // Lit while a key is arriving.
+                    Circle().fill(keyLive ? Color(red: 1.0, green: 0.55, blue: 0.15) : Color.white.opacity(0.15)).frame(width: 8, height: 8)
+                    Text(name?.uppercased() ?? "NONE").font(Hardware.label(10)).foregroundStyle(Hardware.cream).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .frame(minWidth: 120, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
+            }
+            EngravedLabel(text: usedByBands ? (name == nil ? "KEY EXT BANDS HEAR NOTHING" : "KEYS THE EXT BANDS") : "SET A BAND'S KEY TO EXT",
+                          size: 6, color: usedByBands && name == nil ? Hardware.ledRed : Hardware.dim)
+        }
     }
 }
 
@@ -450,6 +548,10 @@ private struct PrismDisplay: View {
                                                  startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: size.height)))
             ctx.stroke(spectrumPath(spectrum.post, closed: false), with: .color(Color(red: 0.45, green: 0.70, blue: 1.0).opacity(0.55)), lineWidth: 1)
         }
+        if !spectrum.key.isEmpty {
+            // The sidechain key (orange line).
+            ctx.stroke(spectrumPath(spectrum.key, closed: false), with: .color(Color(red: 1.0, green: 0.55, blue: 0.15).opacity(0.75)), lineWidth: 1.2)
+        }
 
         // Band curves and the total.
         var total = [Double](repeating: 0, count: fs.count)
@@ -593,6 +695,7 @@ private struct PrismBandChips: View {
 
 private struct PrismBandEditor: View {
     @ObservedObject var model: PrismEQModel
+    let keyLive: Bool
 
     var body: some View {
         Group {
@@ -669,6 +772,15 @@ private struct PrismBandEditor: View {
                         PrismToggle(title: "DYNAMIC", on: b.dynamic, color: Hardware.amber) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
                         EngravedLabel(text: b.dynamicRange < 0 ? "CUTS WHEN LOUD" : "LIFTS WHEN LOUD", size: 7, color: Hardware.dim)
                     }
+                    VStack(alignment: .leading, spacing: 4) {
+                        // What the detector hears: the band's own input or the sidechain.
+                        PrismSegment(title: "KEY", options: ["IN", "EXT"], selected: b.externalKey ? 1 : 0) { v in
+                            model.setBand(i, "KEY") { $0.externalKey = v == 1 }
+                        }
+                        EngravedLabel(text: !b.externalKey ? "OWN SIGNAL" : (keyLive ? "SIDECHAIN" : "NO KEY YET"), size: 7,
+                                      color: b.externalKey && !keyLive ? Hardware.ledRed : Hardware.dim)
+                    }
+                    .opacity(b.dynamic ? 1 : 0.45)
                     PrismDial(label: "THRESH", value: b.threshold, range: -80...0, logarithmic: false, defaultValue: -30,
                               format: { String(format: "%.1f dB", $0) }, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
                         model.setBand(i, "THRESH") { $0.threshold = v }

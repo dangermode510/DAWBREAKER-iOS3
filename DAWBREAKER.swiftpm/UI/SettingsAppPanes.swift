@@ -192,6 +192,7 @@ struct AppAudioPane: View {
         }
         inputMonitoringRows
         immersiveRows
+        delayCompensationRows
         recordingLatencyRows
         SettingsSection(header: "Engine", footer: "The buffer size is the audio I/O block, not the whole microphone-to-headphone delay. Use All CPU Cores renders tracks side by side on every core of this iPad once the mix gets heavy (a light mix stays on one core; the sound is the same either way); turn it off to always render on one core.") {
             SettingsRow(title: "Use All CPU Cores") { SettingsSwitch(isOn: session.appBinding(\.useAllCores)) }
@@ -251,6 +252,19 @@ struct AppAudioPane: View {
                     app.lowLatencyLimitMilliseconds = v
                     session.appSettingsChanged()
                 }
+            }
+        }
+    }
+
+    @ViewBuilder private var delayCompensationRows: some View {
+        let frames = session.engine.compensationFrames
+        let rate = max(session.engine.sampleRate, 1)
+        SettingsSection(header: "Plug-in Delay Compensation",
+                        footer: "Plug-ins that need time to work (PRISM EQ in Linear Phase, TUNE, RESTORE, look-ahead limiters, some AUv3s) make their track late. Compensation delays the rest of the mix by the difference so everything stays in time; the metronome, recordings and bounces follow it. A track you are monitoring or an armed MIDI track is never delayed, so you hear yourself at once.") {
+            SettingsRow(title: "Plug-in Delay Compensation") { SettingsSwitch(isOn: session.appBinding(\.pluginDelayCompensation)) }
+            SettingsRow(title: "Mix Delay Now", last: true) {
+                Text(String(format: "%d samples  ·  %.1f ms", frames, Double(frames) / rate * 1000))
+                    .font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary)
             }
         }
     }

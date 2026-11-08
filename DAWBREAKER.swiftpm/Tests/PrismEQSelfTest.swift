@@ -16,7 +16,7 @@ extension SelfTest {
         let rate = 48_000.0, block = 128
         let p = PrismEQProcessor()
         p.prepare(sampleRate: rate, maximumFrames: block)
-        p.mailbox.publish(patch, solo: solo)
+        p.publish(patch, solo: solo)
         p.mailbox.setAutomated(lanes ?? Set(automation.map { $0.0 }))
         for (id, v) in automation { p.setParameter(id, value: v) }
         let total = Int(seconds * rate)
@@ -125,6 +125,7 @@ extension SelfTest {
         saved.bands[3] = band(.highCut, 9000, q: 1.2, slope: 48, placement: .mid)
         saved.bands[7] = bell; saved.bands[7].dynamic = true
         saved.outputGain = -2.5; saved.analyzer = 2
+        saved.linearPhase = true; saved.resolution = 3; saved.bands[7].externalKey = true
         if let data = try? JSONEncoder().encode(saved), let back = try? JSONDecoder().decode(PrismPatch.self, from: data) {
             check(back == saved, "R PRISM EQ: a patch must survive a save unchanged")
         } else {

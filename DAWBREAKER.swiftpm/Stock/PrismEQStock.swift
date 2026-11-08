@@ -133,6 +133,7 @@ final class PrismEQModel: ObservableObject {
         case "THRESH": return String(format: "%.1f dB", b.threshold)
         case "RANGE": return db(b.dynamicRange)
         case "DYN": return b.dynamic ? "ON" : "OFF"
+        case "KEY": return b.externalKey ? "EXT (SIDECHAIN)" : "IN"
         case "ON": return b.enabled ? "ON" : "OFF"
         default: return ""
         }
@@ -153,16 +154,26 @@ final class PrismEQInstance: StockInstance, StockProjectState {
 
     init() {
         model = PrismEQModel()
-        let mailbox = processor.mailbox, readout = self.readout
-        model.publish = { patch, solo in mailbox.publish(patch, solo: solo) }
+        let processor = self.processor, readout = self.readout
+        model.publish = { patch, solo in processor.publish(patch, solo: solo) }
         model.report = { name, value in readout.report(name, value) }
         model.onEdit = { [weak self] patch, phase, label, changes in
             guard let self, let data = PrismEQStock.encode(patch) else { return }
             self.synced = data
             self.stateEdited?(data, phase, label, changes)
         }
-        mailbox.publish(model.patch, solo: nil)
+        processor.publish(model.patch, solo: nil)
+        // LINEAR PHASE on / off or a new RESOLUTION: the graph is rebuilt so the slot's dry path
+        // and the mixer's delay compensation follow the new latency.
+        processor.onLatencyChange = { [weak self] in
+            DispatchQueue.main.async { self?.latencyChanged?() }
+        }
     }
+
+    /// Set by the engine: the processor's latency changed.
+    var latencyChanged: (() -> Void)?
+    /// Set by the engine: the slot this instance plays in (the face's sidechain menu).
+    var instanceID: UUID?
 
     func projectStateChanged(_ data: Data?) {
         guard data != synced else { return }
@@ -195,7 +206,7 @@ final class PrismEQInstance: StockInstance, StockProjectState {
     }
 
     @MainActor func makeFace() -> AnyView {
-        AnyView(PrismEQFace(model: model, processor: processor))
+        AnyView(PrismEQFace(model: model, processor: processor, instanceID: instanceID))
     }
 }
 
@@ -203,11 +214,11 @@ enum PrismEQStock {
     static let descriptor = StockDescriptor(
         typeID: "danger.prismeq",
         displayName: "PRISM EQ",
-        subtitle: "Parametric EQ · 24 bands, dynamic, mid/side, analyzer",
+        subtitle: "Parametric EQ · 24 bands, dynamic, sidechain, mid/side, linear phase, analyzer",
         kind: .audioEffect,
         category: .eq,
         searchTags: ["eq", "equalizer", "parametric", "parametric eq", "dynamic eq", "mid side", "analyzer",
-                     "shelf", "low cut", "high cut", "filter", "notch", "tilt"],
+                     "shelf", "low cut", "high cut", "filter", "notch", "tilt", "linear phase", "sidechain", "side chain", "ducking eq"],
         make: { PrismEQInstance() },
         automation: StockAutomation(
             specs: { data in PrismParam.specs(for: PrismEQStock.patch(from: data)) },

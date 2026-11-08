@@ -12,6 +12,16 @@ import Foundation
 // the mailbox with `tryLock` (never waits), works in 32-sample sub-blocks so moving bands and
 // dynamic bands glide, and writes the analyzer tap and the dynamic gain readback with
 // `tryLock` too. Nothing in `process` allocates, prints or touches the UI.
+//
+// Two phase modes: ZERO LATENCY (the SVF cascade above, minimum phase, no delay) and LINEAR
+// PHASE (Engine/PrismLinearPhase.swift: one symmetric FIR from the same curves, delayed by the
+// resolution's latency, which the slot reports so the mixer can line the track up). Switching
+// fades out, swaps and fades back in.
+//
+// Sidechain: a dynamic band can listen to the slot's sidechain source (another track or aux,
+// `RackSlot.sidechainSource`) instead of its own input: KEY EXT. The engine hands the key over
+// before every block (`SidechainReceiver`); each band's detector filters it at the band's own
+// frequency, exactly as it does the internal signal.
 
 /// The shape of one band.
 enum PrismShape: Int, Codable, CaseIterable {
@@ -64,6 +74,9 @@ struct PrismBand: Codable, Equatable {
     var dynamic = false
     var dynamicRange = -6.0
     var threshold = -30.0
+    /// The dynamic detector listens to the slot's sidechain source (KEY EXT) instead of the
+    /// band's own input (KEY IN).
+    var externalKey = false
 
     init() {}
 
@@ -81,6 +94,7 @@ struct PrismBand: Codable, Equatable {
         dynamic = try c.decodeIfPresent(Bool.self, forKey: .dynamic) ?? d.dynamic
         dynamicRange = try c.decodeIfPresent(Double.self, forKey: .dynamicRange) ?? d.dynamicRange
         threshold = try c.decodeIfPresent(Double.self, forKey: .threshold) ?? d.threshold
+        externalKey = try c.decodeIfPresent(Bool.self, forKey: .externalKey) ?? d.externalKey
         sanitize()
     }
 
@@ -110,8 +124,20 @@ struct PrismPatch: Codable, Equatable {
     var releaseMs = 150.0
     var analyzer = 3              // 0 off, 1 pre, 2 post, 3 pre + post
     var displayRange = 12.0       // ± dB shown
+    /// PHASE: false = ZERO LATENCY (minimum phase), true = LINEAR PHASE.
+    var linearPhase = false
+    /// LINEAR PHASE resolution: 0 LOW, 1 MEDIUM, 2 HIGH, 3 MAX (PrismLinear.taps).
+    var resolution = 1
 
     init() {}
+
+    /// Samples this patch delays the audio by at `sampleRate`.
+    func latency(sampleRate: Double) -> Int {
+        linearPhase ? PrismLinear.latency(resolution: resolution, sampleRate: sampleRate) : 0
+    }
+
+    /// Some band listens to the sidechain.
+    var usesSidechain: Bool { bands.contains { $0.used && $0.dynamic && $0.externalKey && $0.shape.hasGain } }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -126,6 +152,8 @@ struct PrismPatch: Codable, Equatable {
         releaseMs = try c.decodeIfPresent(Double.self, forKey: .releaseMs) ?? d.releaseMs
         analyzer = try c.decodeIfPresent(Int.self, forKey: .analyzer) ?? d.analyzer
         displayRange = try c.decodeIfPresent(Double.self, forKey: .displayRange) ?? d.displayRange
+        linearPhase = try c.decodeIfPresent(Bool.self, forKey: .linearPhase) ?? d.linearPhase
+        resolution = try c.decodeIfPresent(Int.self, forKey: .resolution) ?? d.resolution
         sanitize()
     }
 
@@ -138,6 +166,7 @@ struct PrismPatch: Codable, Equatable {
         releaseMs = min(max(fin(releaseMs, 150), 5), 5000)
         analyzer = min(max(analyzer, 0), 3)
         displayRange = [3.0, 6.0, 12.0, 24.0, 30.0].contains(displayRange) ? displayRange : 12
+        resolution = min(max(resolution, 0), PrismLinear.resolutions.count - 1)
     }
 }
 
@@ -197,6 +226,11 @@ struct PrismSection {
     /// |H|² in dB at the pre-warped frequency `t = tan(π f / fs)`. Exact for the digital
     /// filter above (the SVF is the bilinear transform of this prototype).
     func magnitudeDB(tanW t: Double) -> Double {
+        10 * log10(max(magnitudeSquared(tanW: t), 1e-30))
+    }
+
+    /// |H|² (linear) at the pre-warped frequency `t`: what LINEAR PHASE builds its FIR from.
+    func magnitudeSquared(tanW t: Double) -> Double {
         let w = t / Double(max(g, 1e-9))
         let m0 = Double(self.m0), m1 = Double(self.m1), m2 = Double(self.m2)
         let nr: Double, ni: Double, d: Double
@@ -208,7 +242,7 @@ struct PrismSection {
             ni = (m0 * k + m1) * w
             d = (1 - w * w) * (1 - w * w) + (k * w) * (k * w)
         }
-        return 10 * log10(max((nr * nr + ni * ni) / max(d, 1e-30), 1e-30))
+        return (nr * nr + ni * ni) / max(d, 1e-30)
     }
 }
 
@@ -449,6 +483,8 @@ struct PrismGlobals {
     var soloBand = -1
     var analyzerPre = true
     var analyzerPost = true
+    var linear = false
+    var resolution = 1
 }
 
 final class PrismMailbox {
@@ -462,6 +498,11 @@ final class PrismMailbox {
     private let dynamicGain: UnsafeMutablePointer<Float>
     /// The automated values the audio thread runs with (NaN = none), written by the audio thread.
     private let automatedValues: UnsafeMutablePointer<Double>
+    /// LINEAR PHASE's convolver, made on the main thread the first time it is needed and handed
+    /// to the audio thread here. Every one made is kept until the mailbox goes, so the audio
+    /// thread never lets go of the last reference to one.
+    private var linearEngine: PrismLinearEngine?
+    private var retiredEngines: [PrismLinearEngine] = []
 
     init() {
         bands = .allocate(capacity: PrismPatch.bandCount)
@@ -492,9 +533,25 @@ final class PrismMailbox {
             globals.soloBand = solo ?? -1
             globals.analyzerPre = patch.analyzer == 1 || patch.analyzer == 3
             globals.analyzerPost = patch.analyzer >= 2
+            globals.linear = patch.linearPhase
+            globals.resolution = patch.resolution
             version &+= 1
         }
     }
+
+    /// Main thread: makes sure LINEAR PHASE has a convolver at `sampleRate` (allocated here,
+    /// never on the audio thread).
+    func ensureLinearEngine(sampleRate: Double) {
+        if let e = linearEngine, e.sampleRate == sampleRate { return }
+        let e = PrismLinearEngine(sampleRate: sampleRate)
+        lock.withLock {
+            if let old = linearEngine { retiredEngines.append(old) }
+            linearEngine = e
+            version &+= 1
+        }
+    }
+
+    var hasLinearEngine: Bool { lock.withLock { linearEngine != nil } }
 
     /// Main thread: the parameters that have automation lanes on this slot's track.
     func setAutomated(_ ids: Set<ParameterID>) {
@@ -520,13 +577,15 @@ final class PrismMailbox {
     /// Audio thread. Copies new settings when there are any; writes the readback. Never waits.
     @inline(__always) func exchange(seen: inout UInt64, bands out: UnsafeMutablePointer<PrismBand>,
                                     globals g: inout PrismGlobals, automated mask: UnsafeMutablePointer<Bool>,
-                                    dynamic: UnsafePointer<Float>, values: UnsafePointer<Double>) -> Bool {
+                                    dynamic: UnsafePointer<Float>, values: UnsafePointer<Double>,
+                                    linear: inout PrismLinearEngine?) -> Bool {
         guard lock.tryLock() else { return false }
         var changed = false
         if version != seen {
             out.update(from: bands, count: PrismPatch.bandCount)
             mask.update(from: automated, count: PrismParam.count)
             g = globals
+            if linear !== linearEngine { linear = linearEngine }
             seen = version
             changed = true
         }
@@ -538,63 +597,85 @@ final class PrismMailbox {
 }
 
 /// The analyzer's view of the audio: the last `size` samples before and after the EQ (mono
-/// sum). Written by the audio thread with `tryLock` (a busy lock only skips one block of the
-/// picture), read by the face.
+/// sum), and the sidechain key when one is connected. Written by the audio thread with `tryLock`
+/// (a busy lock only skips one block of the picture), read by the face.
 final class PrismAnalyzerTap {
     static let size = 4096
     private let lock = RealtimeLock()
     private let pre: UnsafeMutablePointer<Float>
     private let post: UnsafeMutablePointer<Float>
+    private let key: UnsafeMutablePointer<Float>
     private var write = 0
+    /// Blocks since the key last arrived (the face hides the key trace once it stops).
+    private var keyAge = Int.max / 2
     private(set) var sampleRate: Double = 48_000
 
     init() {
         pre = .allocate(capacity: Self.size); pre.initialize(repeating: 0, count: Self.size)
         post = .allocate(capacity: Self.size); post.initialize(repeating: 0, count: Self.size)
+        key = .allocate(capacity: Self.size); key.initialize(repeating: 0, count: Self.size)
     }
 
-    deinit { pre.deallocate(); post.deallocate() }
+    deinit { pre.deallocate(); post.deallocate(); key.deallocate() }
 
     func setSampleRate(_ rate: Double) { sampleRate = rate }
 
-    /// Audio thread.
-    @inline(__always) func push(pre preMono: UnsafePointer<Float>, postL: UnsafePointer<Float>, postR: UnsafePointer<Float>, frames: Int) {
+    /// Audio thread. `keyL` / `keyR` nil = no sidechain this block.
+    @inline(__always) func push(pre preMono: UnsafePointer<Float>, postL: UnsafePointer<Float>, postR: UnsafePointer<Float>,
+                                keyL: UnsafePointer<Float>?, keyR: UnsafePointer<Float>?, frames: Int) {
         guard lock.tryLock() else { return }
         var w = write
         for i in 0..<frames {
             pre[w] = preMono[i]
             post[w] = 0.5 * (postL[i] + postR[i])
+            if let keyL, let keyR { key[w] = 0.5 * (keyL[i] + keyR[i]) } else { key[w] = 0 }
             w += 1
             if w == Self.size { w = 0 }
         }
         write = w
+        keyAge = keyL != nil ? 0 : min(keyAge + 1, Int.max / 2)
         lock.unlock()
     }
 
-    /// Main thread: the latest window, oldest sample first.
-    func copy(pre outPre: UnsafeMutablePointer<Float>, post outPost: UnsafeMutablePointer<Float>) {
+    /// Main thread: the latest window, oldest sample first. Returns true when the key is live
+    /// (it arrived within the last few blocks) and was copied into `outKey`.
+    @discardableResult
+    func copy(pre outPre: UnsafeMutablePointer<Float>, post outPost: UnsafeMutablePointer<Float>,
+              key outKey: UnsafeMutablePointer<Float>? = nil) -> Bool {
         lock.withLock {
             let head = Self.size - write
             outPre.update(from: pre + write, count: head)
             outPost.update(from: post + write, count: head)
+            outKey?.update(from: key + write, count: head)
             if write > 0 {
                 (outPre + head).update(from: pre, count: write)
                 (outPost + head).update(from: post, count: write)
+                (outKey.map { $0 + head })?.update(from: key, count: write)
             }
+            return keyAge < 8
         }
     }
 }
 
 // MARK: - The processor
 
-final class PrismEQProcessor: AudioProcessor {
+final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     let typeID = "danger.prismeq"
-    let latencySamples = 0
     let mailbox = PrismMailbox()
     let tap = PrismAnalyzerTap()
 
     private static let bands = PrismPatch.bandCount
     private static let subBlock = 32
+    /// Samples a PHASE or RESOLUTION change fades out over, and back in over.
+    private static let switchFade = 480
+
+    /// Main thread: the delay the current patch adds (0 in ZERO LATENCY). The slot's dry path and
+    /// the mixer's delay compensation read it when the graph is built.
+    private(set) var reportedLatency = 0
+    var latencySamples: Int { reportedLatency }
+    /// Main thread: called when `latencySamples` changes, so the graph is rebuilt around it.
+    var onLatencyChange: (() -> Void)?
+    private var lastPatch = PrismPatch()
 
     private var sampleRate = 48_000.0
     private var seen: UInt64 = 0
@@ -634,6 +715,18 @@ final class PrismEQProcessor: AudioProcessor {
     private var preCapacity: Int
     private(set) var peakL: Float = 0
     private(set) var peakR: Float = 0
+    // Sidechain key for the block being processed (set by the engine just before `process`).
+    private var keyL: UnsafePointer<Float>?
+    private var keyR: UnsafePointer<Float>?
+    private var keyFrames = 0
+    // LINEAR PHASE: the convolver (from the mailbox), the mode the audio is in now and the
+    // fade between modes.
+    private var linear: PrismLinearEngine?
+    private var runningLinear = false
+    private var runningResolution = 1
+    private var fadeGain: Float = 1
+    private var fadeStep: Float = 0
+    private var linearChanged = true
 
     init() {
         let n = Self.bands, m = PrismEQMath.maxSections
@@ -670,6 +763,22 @@ final class PrismEQProcessor: AudioProcessor {
         automatedMask.deallocate(); autoValues.deallocate()
     }
 
+    /// Main thread: every new patch from the face (or the project). Posts it to the audio thread,
+    /// makes LINEAR PHASE's convolver the first time it is wanted, and reports a latency change.
+    func publish(_ patch: PrismPatch, solo: Int?) {
+        lastPatch = patch
+        if patch.linearPhase { mailbox.ensureLinearEngine(sampleRate: sampleRate) }
+        mailbox.publish(patch, solo: solo)
+        updateLatency()
+    }
+
+    private func updateLatency() {
+        let l = lastPatch.latency(sampleRate: sampleRate)
+        guard l != reportedLatency else { return }
+        reportedLatency = l
+        onLatencyChange?()
+    }
+
     func prepare(sampleRate: Double, maximumFrames: Int) {
         self.sampleRate = sampleRate > 0 ? sampleRate : 48_000
         tap.setSampleRate(self.sampleRate)
@@ -682,6 +791,9 @@ final class PrismEQProcessor: AudioProcessor {
         output.configure(smoothingSeconds: 0.02, sampleRate: self.sampleRate)
         updateDetectorTimes()
         for b in 0..<Self.bands { needsDesign[b] = true }
+        // A convolver made at another rate is replaced (main thread, before the audio sees it).
+        if lastPatch.linearPhase || mailbox.hasLinearEngine { mailbox.ensureLinearEngine(sampleRate: self.sampleRate) }
+        updateLatency()
         reset()
     }
 
@@ -695,6 +807,16 @@ final class PrismEQProcessor: AudioProcessor {
         // Jump straight to the settings (no glide after a reset).
         for b in 0..<n { snap(b, effectiveBand(b)) }
         output.snap()
+        runningLinear = globals.linear && linear != nil
+        runningResolution = globals.resolution
+        if runningLinear { linear?.reset(resolution: runningResolution) }
+        linearChanged = true
+        fadeGain = 1; fadeStep = 0
+    }
+
+    /// Audio thread, right before `process`: this block's sidechain key (nil = none).
+    func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) {
+        keyL = left; keyR = right; keyFrames = frames
     }
 
     /// Audio thread: automation. The value rides over the face's setting until the lane goes
@@ -762,10 +884,14 @@ final class PrismEQProcessor: AudioProcessor {
                     curGain[b] = 0
                 }
             }
-            if t.dynamic != r.dynamic { envelope[b] = 0; dynamicGain[b] = 0 }
+            if t.dynamic != r.dynamic || t.externalKey != r.externalKey {
+                envelope[b] = 0; dynamicGain[b] = 0
+                (detectorLanes + b * 2).update(repeating: PrismSection.Lane(), count: 2)
+            }
             running[b] = t
             needsDesign[b] = true
         }
+        linearChanged = true
     }
 
     private func clear(_ b: Int) {
@@ -774,11 +900,14 @@ final class PrismEQProcessor: AudioProcessor {
         (detectorLanes + b * 2).update(repeating: PrismSection.Lane(), count: 2)
     }
 
+    /// The mode the face asks for (LINEAR PHASE only once its convolver has arrived).
+    private var wantsLinear: Bool { globals.linear && linear != nil }
+
     func process(_ block: StereoBlock) {
         let frames = block.frames
-        guard frames > 0 else { return }
+        guard frames > 0 else { keyL = nil; keyR = nil; return }
         let received = mailbox.exchange(seen: &seen, bands: target, globals: &mailGlobals, automated: automatedMask,
-                                        dynamic: dynamicGain, values: autoValues)
+                                        dynamic: dynamicGain, values: autoValues, linear: &linear)
         if received {
             // A lane that went away hands the parameter back to the face.
             for i in 0..<PrismParam.count where !automatedMask[i] { autoValues[i] = .nan }
@@ -787,41 +916,96 @@ final class PrismEQProcessor: AudioProcessor {
             automationMoved = false
             adopt()
         }
+        // The key is only used when it covers the whole block.
+        if keyFrames < frames { keyL = nil; keyR = nil }
         let L = block.left, R = block.right
         let tapOn = globals.analyzerPre || globals.analyzerPost
         if tapOn {
             let n = min(frames, preCapacity)
             for i in 0..<n { preScratch[i] = 0.5 * (L[i] + R[i]) }
         }
+
+        // PHASE / RESOLUTION change: fade out in the old mode, swap at silence, fade back in.
+        let modeWanted = wantsLinear, resWanted = globals.resolution
+        if (modeWanted != runningLinear || (runningLinear && resWanted != runningResolution)) && fadeStep >= 0 {
+            if fadeGain <= 0 {
+                if runningLinear && !modeWanted {
+                    // Back to ZERO LATENCY: start the SVFs clean.
+                    for b in 0..<Self.bands { clear(b); needsDesign[b] = true }
+                }
+                runningLinear = modeWanted
+                runningResolution = resWanted
+                if runningLinear { linear?.reset(resolution: runningResolution) }
+                linearChanged = true
+                fadeStep = 1 / Float(Self.switchFade)
+            } else {
+                fadeStep = -1 / Float(Self.switchFade)
+            }
+        }
+
         let glide = exp(-Double(Self.subBlock) / (0.025 * sampleRate))
         var start = 0
         while start < frames {
             let n = min(Self.subBlock, frames - start)
+            let kl = keyL.map { $0 + start }, kr = keyR.map { $0 + start }
             for b in 0..<Self.bands {
                 let t = running[b]
                 guard t.used else { live[b] = false; continue }
                 prepareBand(b, t, glide: glide)
-                if live[b] { runBand(b, t, L + start, R + start, n) }
+                guard live[b] else { continue }
+                if runningLinear {
+                    if t.dynamic && t.shape.hasGain && t.enabled { runDetector(b, t, L + start, R + start, kl, kr, n) }
+                } else {
+                    runBand(b, t, L + start, R + start, kl, kr, n)
+                }
             }
-            if globals.soloBand >= 0 && globals.soloBand < Self.bands && running[globals.soloBand].used {
-                runSolo(globals.soloBand, L + start, R + start, n)
-            } else if soloActive >= 0 {
-                soloActive = -1
-            }
+            if !runningLinear { runSoloIfAny(L + start, R + start, n) }
             start += n
         }
-        // Output gain and peaks.
+        if runningLinear, let linear {
+            // The whole block through the FIR; settings and dynamic movement go to the designer.
+            linear.submit(bands: running, dynamic: dynamicGain, scale: globals.gainScale, changed: linearChanged)
+            linearChanged = false
+            linear.process(L, R, frames: frames)
+            var s = 0
+            while s < frames {
+                let n = min(Self.subBlock, frames - s)
+                runSoloIfAny(L + s, R + s, n)
+                s += n
+            }
+        }
+        // Output gain, the mode-switch fade and peaks.
         var pl: Float = peakL, pr: Float = peakR
+        let fading = fadeStep != 0
         for i in 0..<frames {
-            let g = output.step()
+            var g = output.step()
+            if fading {
+                fadeGain = min(max(fadeGain + fadeStep, 0), 1)
+                g *= fadeGain
+            }
             let l = L[i] * g, r = R[i] * g
             L[i] = l; R[i] = r
             let al = abs(l), ar = abs(r)
             if al > pl { pl = al }
             if ar > pr { pr = ar }
         }
+        if fadeStep > 0 && fadeGain >= 1 { fadeStep = 0 }
+        if fadeStep < 0 && fadeGain <= 0 { fadeStep = 0 }       // the swap happens next block
         peakL = pl; peakR = pr
-        if tapOn { tap.push(pre: preScratch, postL: L, postR: R, frames: min(frames, preCapacity)) }
+        if tapOn {
+            let n = min(frames, preCapacity)
+            tap.push(pre: preScratch, postL: L, postR: R, keyL: keyL, keyR: keyR, frames: n)
+        }
+        // The pointers are only good for this block.
+        keyL = nil; keyR = nil; keyFrames = 0
+    }
+
+    private func runSoloIfAny(_ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int) {
+        if globals.soloBand >= 0 && globals.soloBand < Self.bands && running[globals.soloBand].used {
+            runSolo(globals.soloBand, L, R, n)
+        } else if soloActive >= 0 {
+            soloActive = -1
+        }
     }
 
     /// Glides the band toward its settings and redesigns its filters when anything moved.
@@ -858,13 +1042,58 @@ final class PrismEQProcessor: AudioProcessor {
         }
     }
 
-    @inline(__always) private func runBand(_ b: Int, _ t: PrismBand, _ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>, _ n: Int) {
+    /// Above the threshold the gain moves at 2:1 until it reaches the range.
+    @inline(__always) private func updateDynamicGain(_ b: Int, _ t: PrismBand, _ env: Float) {
+        envelope[b] = env
+        let levelDB = env > 1e-6 ? 20 * log10f(env) : -120
+        let over = max(0, levelDB - Float(t.threshold))
+        let span = Float(abs(t.dynamicRange))
+        let move = min(over * 0.5, span)
+        dynamicGain[b] = t.dynamicRange < 0 ? -move : move
+    }
+
+    /// The detector's input for one sample: the band's own signal (KEY IN) or the sidechain (KEY EXT,
+    /// silence when no key is connected), on the band's placement.
+    @inline(__always) private func keySample(_ t: PrismBand, _ l: Float, _ r: Float, _ kl: UnsafePointer<Float>?, _ kr: UnsafePointer<Float>?,
+                                              _ i: Int) -> (Float, Float) {
+        guard t.externalKey else { return (l, r) }
+        guard let kl, let kr else { return (0, 0) }
+        return (kl[i], kr[i])
+    }
+
+    /// LINEAR PHASE: only the dynamic detector runs here (the FIR does the filtering).
+    @inline(__always) private func runDetector(_ b: Int, _ t: PrismBand, _ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>,
+                                               _ kl: UnsafePointer<Float>?, _ kr: UnsafePointer<Float>?, _ n: Int) {
+        let det = detector[b]
+        var env = envelope[b]
+        let att = attackCoef, rel = releaseCoef
+        @inline(__always) func follow(_ level: Float) {
+            env = level > env ? level + att * (env - level) : level + rel * (env - level)
+        }
+        for i in 0..<n {
+            let (l, r) = keySample(t, L[i], R[i], kl, kr, i)
+            switch t.placement {
+            case .stereo:
+                let dl = det.tick(l, &detectorLanes[b * 2]), dr = det.tick(r, &detectorLanes[b * 2 + 1])
+                follow(max(abs(dl), abs(dr)))
+            case .left: follow(abs(det.tick(l, &detectorLanes[b * 2])))
+            case .right: follow(abs(det.tick(r, &detectorLanes[b * 2])))
+            case .mid: follow(abs(det.tick(0.5 * (l + r), &detectorLanes[b * 2])))
+            case .side: follow(abs(det.tick(0.5 * (l - r), &detectorLanes[b * 2])))
+            }
+        }
+        updateDynamicGain(b, t, env)
+    }
+
+    @inline(__always) private func runBand(_ b: Int, _ t: PrismBand, _ L: UnsafeMutablePointer<Float>, _ R: UnsafeMutablePointer<Float>,
+                                           _ kl: UnsafePointer<Float>?, _ kr: UnsafePointer<Float>?, _ n: Int) {
         let m = PrismEQMath.maxSections
         let secs = sections + b * m
         let count = sectionCount[b]
         let laneA = lanes + b * m * 2       // first channel (L, M or S)
         let laneB = laneA + m               // second channel (R)
         let dyn = t.dynamic && t.shape.hasGain && t.enabled
+        let ext = dyn && t.externalKey
         let det = detector[b]
         var env = envelope[b]
         let att = attackCoef, rel = releaseCoef
@@ -883,7 +1112,8 @@ final class PrismEQProcessor: AudioProcessor {
             for i in 0..<n {
                 let l = L[i], r = R[i]
                 if dyn {
-                    let dl = det.tick(l, &detectorLanes[b * 2]), dr = det.tick(r, &detectorLanes[b * 2 + 1])
+                    let (dl0, dr0) = ext ? keySample(t, l, r, kl, kr, i) : (l, r)
+                    let dl = det.tick(dl0, &detectorLanes[b * 2]), dr = det.tick(dr0, &detectorLanes[b * 2 + 1])
                     follow(max(abs(dl), abs(dr)))
                 }
                 L[i] = chain(l, laneA)
@@ -892,13 +1122,13 @@ final class PrismEQProcessor: AudioProcessor {
         case .left:
             for i in 0..<n {
                 let l = L[i]
-                if dyn { follow(abs(det.tick(l, &detectorLanes[b * 2]))) }
+                if dyn { follow(abs(det.tick(ext ? keySample(t, l, R[i], kl, kr, i).0 : l, &detectorLanes[b * 2]))) }
                 L[i] = chain(l, laneA)
             }
         case .right:
             for i in 0..<n {
                 let r = R[i]
-                if dyn { follow(abs(det.tick(r, &detectorLanes[b * 2]))) }
+                if dyn { follow(abs(det.tick(ext ? keySample(t, L[i], r, kl, kr, i).1 : r, &detectorLanes[b * 2]))) }
                 R[i] = chain(r, laneB)
             }
         case .mid, .side:
@@ -907,20 +1137,21 @@ final class PrismEQProcessor: AudioProcessor {
                 let l = L[i], r = R[i]
                 let mm = 0.5 * (l + r), ss = 0.5 * (l - r)
                 let x = mid ? mm : ss
-                if dyn { follow(abs(det.tick(x, &detectorLanes[b * 2]))) }
+                if dyn {
+                    if ext {
+                        let (a, c) = keySample(t, l, r, kl, kr, i)
+                        follow(abs(det.tick(mid ? 0.5 * (a + c) : 0.5 * (a - c), &detectorLanes[b * 2])))
+                    } else {
+                        follow(abs(det.tick(x, &detectorLanes[b * 2])))
+                    }
+                }
                 let y = chain(x, laneA)
                 if mid { L[i] = y + ss; R[i] = y - ss } else { L[i] = mm + y; R[i] = mm - y }
             }
         }
 
         if dyn {
-            envelope[b] = env
-            // Above the threshold the gain moves at 2:1 until it reaches the range.
-            let levelDB = env > 1e-6 ? 20 * log10f(env) : -120
-            let over = max(0, levelDB - Float(t.threshold))
-            let span = Float(abs(t.dynamicRange))
-            let move = min(over * 0.5, span)
-            dynamicGain[b] = t.dynamicRange < 0 ? -move : move
+            updateDynamicGain(b, t, env)
         } else if dynamicGain[b] != 0 {
             dynamicGain[b] = 0
         }

@@ -210,6 +210,29 @@ extension Session {
         showReadout(channelID, (name ?? "Slot \(index + 1)") + " · Bypass", bypassed ? "ON" : "OFF")
     }
 
+    // MARK: Sidechain (Engine/Sidechain.swift)
+
+    /// The channel a slot keys from (nil = none, or a source that no longer exists).
+    func sidechainSource(instance: UUID) -> UUID? {
+        guard let src = project.allChannels.lazy.compactMap({ $0.rack.slot(withInstance: instance)?.slot.sidechainSource }).first else { return nil }
+        return (project.tracks + project.buses).contains { $0.id == src } ? src : nil
+    }
+
+    /// The tracks and auxes a slot may key from (every one but its own channel).
+    func sidechainChoices(instance: UUID) -> [Track] {
+        guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }) else { return [] }
+        return (project.tracks + project.buses).filter { $0.id != c.id }
+    }
+
+    /// Picks the channel a slot keys from (nil = none). One undo step.
+    func setSidechainSource(instance: UUID, _ source: UUID?) {
+        guard let c = project.allChannels.first(where: { $0.rack.slot(withInstance: instance) != nil }),
+              let index = c.rack.slot(withInstance: instance)?.index, source != c.id else { return }
+        let name = source.flatMap { id in (project.tracks + project.buses).first { $0.id == id }?.name }
+        edit(name.map { "Sidechain from \($0)" } ?? "Sidechain off") { p in p.update(c.id) { $0.rack.slots[index]?.sidechainSource = source } }
+        showReadout(c.id, "Sidechain", name?.uppercased() ?? "NONE")
+    }
+
     func setChainBypass(channelID: UUID, _ bypassed: Bool) {
         edit(bypassed ? "Bypass rack" : "Enable rack") { p in p.update(channelID) { $0.rack.chainBypassed = bypassed } }
         showReadout(channelID, "Rack Bypass", bypassed ? "ON" : "OFF")
