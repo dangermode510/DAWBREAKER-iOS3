@@ -35,6 +35,9 @@ enum EngineStressTest {
         var thousand = false
         /// Plug-ins asleep at the end of the run.
         var asleep = 0
+        /// Frozen tracks in the 1,000-track session (Pre Fader, Model/TrackFreeze.swift): each
+        /// plays its render with no plug-in, as the engine builds a frozen track.
+        var frozen = 0
         /// One core: CPU seconds per second of audio (0.05 = 5 % of one core). All cores: wall
         /// seconds per second of audio (the share of each block's time the mix needs).
         var load: Double { audioSeconds > 0 ? cpuSeconds / audioSeconds : 0 }
@@ -45,7 +48,9 @@ enum EngineStressTest {
         }
         var summary: String {
             if thousand {
-                let what = String(format: "%d tracks + %d plug-ins (%d playing, %d asleep)", tracks, tracks, tracks / 10, asleep)
+                let what = frozen > 0
+                    ? String(format: "%d tracks (%d frozen) + %d plug-ins (%d playing, %d asleep)", tracks, frozen, tracks - frozen, tracks / 10, asleep)
+                    : String(format: "%d tracks + %d plug-ins (%d playing, %d asleep)", tracks, tracks, tracks / 10, asleep)
                 return cores > 1 ? String(format: "%@ on %d cores: %.1f %% of the block's time", what, cores, load * 100)
                                  : String(format: "%@: %.1f %% of one core", what, load * 100)
             }
@@ -70,7 +75,7 @@ enum EngineStressTest {
     /// thread); the render loop itself is the engine's own, allocation-free.
     static func run(tracks trackCount: Int = 100, withPlugins: Bool = false, seconds: Double = 10,
                     sampleRate: Double = 48000, blockFrames: Int = 256, allCores: Bool = false, mixed: Bool = false,
-                    thousand: Bool = false,
+                    thousand: Bool = false, frozen: Bool = false,
                     onBlock: ((UnsafePointer<Float>, UnsafePointer<Float>, Int) -> Void)? = nil) -> Result {
         let maxFrames = max(blockFrames, 16)
         let clipFrames = Int(sampleRate * 2)            // a two-second clip per track, looped
@@ -109,6 +114,7 @@ enum EngineStressTest {
 
         let songFrames = Int64(seconds * sampleRate) + Int64(maxFrames)
         var tracks: [ChannelEntry] = []
+        var frozenCount = 0
         // The big session's MIDI part: a busy one-bar groove (16ths, chords on the beat), looped
         // over the whole test, played by the built-in preview synth.
         let midiPlan: MidiPlan = {
@@ -147,6 +153,18 @@ enum EngineStressTest {
             n.sends[1].set(0.05)
             n.fader.snap(); n.pan.snap(); n.sends[0].snap(); n.sends[1].snap()
             let buffer = clip(k)
+            // The 1,000-track session with frozen tracks: one track in ten (beside the ten playing
+            // live) is frozen, Pre Fader: it plays its render from the start and has no plug-in.
+            if thousand && frozen && k % 10 == 5 {
+                let render = RegionPlay(startFrames: 0, endFrames: songFrames, offsetFrames: Int64(k * 997 % clipFrames), looped: true,
+                                        gain: 1, buffer: buffer, contentFrames: Int64(clipFrames),
+                                        startBeats: 0, offsetBeats: 0, lengthBeats: 0)
+                tracks.append(ChannelEntry(node: n, slots: [SlotNode?](repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil,
+                                           stockInstrument: nil, inputMonitor: false, automation: nil, player: nil, plan: nil, preview: nil,
+                                           regions: [render], frozen: true))
+                frozenCount += 1
+                continue
+            }
             // The 1,000-track session: nine tracks in ten have their clip after the test (silent).
             let quiet = thousand && k % 10 != 0
             let region = RegionPlay(startFrames: quiet ? songFrames * 4 : 0, endFrames: quiet ? songFrames * 5 : songFrames, offsetFrames: Int64(k * 997 % clipFrames), looped: true,
@@ -218,7 +236,7 @@ enum EngineStressTest {
         for t in tracks { for case let s? in t.slots where s.isAsleep { asleep += 1 } }
         return Result(tracks: trackCount, withPlugins: withPlugins, audioSeconds: Double(totalBlocks * blockFrames) / sampleRate,
                       cpuSeconds: cpu, sampleRate: sampleRate, blockFrames: blockFrames, cores: 1 + (workers?.workerCount ?? 0), mixed: mixed,
-                      thousand: thousand, asleep: asleep)
+                      thousand: thousand, asleep: asleep, frozen: frozenCount)
     }
 
     /// Wall-clock seconds (monotonic).

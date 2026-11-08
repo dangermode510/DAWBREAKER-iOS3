@@ -315,7 +315,9 @@ struct StressTestSection: View {
             row("1,000 Tracks + 1,000 Plug-ins", subtitle: "A plug-in on every track; 100 tracks play, the other 900 are silent and their plug-ins sleep",
                 tracks: 1000, plugins: false, thousand: true)
             row("1,000 Tracks + 1,000 Plug-ins, All Cores", subtitle: "The same session rendered on every core", tracks: 1000, plugins: false,
-                allCores: true, thousand: true, last: results.isEmpty)
+                allCores: true, thousand: true)
+            row("1,000 Tracks, 100 Frozen", subtitle: "The 1,000-track session with 100 of its silent tracks frozen: they play their renders with no plug-ins",
+                tracks: 1000, plugins: false, thousand: true, frozen: true, last: results.isEmpty)
             ForEach(Array(results.enumerated()), id: \.offset) { i, r in
                 SettingsRow(title: r.load <= EngineStressTest.targetLoad ? "Under target" : "Over target", last: i == results.count - 1) {
                     Text(r.summary).font(Hardware.readout(12))
@@ -327,13 +329,13 @@ struct StressTestSection: View {
     }
 
     private func row(_ title: String, subtitle: String? = nil, tracks: Int, plugins: Bool, allCores: Bool = false, mixed: Bool = false,
-                     thousand: Bool = false, last: Bool = false) -> some View {
+                     thousand: Bool = false, frozen: Bool = false, last: Bool = false) -> some View {
         SettingsRow(title: title, subtitle: subtitle, last: last) {
             Button {
                 guard running == nil else { return }
                 running = title
                 DispatchQueue.global(qos: .userInitiated).async {
-                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins, allCores: allCores, mixed: mixed, thousand: thousand)
+                    let r = EngineStressTest.run(tracks: tracks, withPlugins: plugins, allCores: allCores, mixed: mixed, thousand: thousand, frozen: frozen)
                     DispatchQueue.main.async {
                         results.insert(r, at: 0)
                         if results.count > 4 { results.removeLast() }

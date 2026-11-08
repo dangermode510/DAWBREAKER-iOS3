@@ -26,6 +26,13 @@ import Foundation
             for i in 0..<n { peak = max(peak, abs(l[i])) }
         }
         check(big.asleep == 36 && peak > 0.001, "R PERF: silent tracks' plug-ins sleep and the playing ones sound (\(big.asleep) of 36 asleep)")
+        // The same with frozen tracks: they play their renders (no plug-in) next to the live ones.
+        var frozenPeak: Float = 0
+        let cold = EngineStressTest.run(tracks: 40, seconds: 0.3, thousand: true, frozen: true) { l, _, n in
+            for i in 0..<n { frozenPeak = max(frozenPeak, abs(l[i])) }
+        }
+        check(cold.frozen == 4 && cold.asleep == 32 && frozenPeak > 0.001,
+              "R FREEZE: the 1,000-track test's frozen tracks play without plug-ins (\(cold.frozen) frozen, \(cold.asleep) of 32 asleep)")
         multiCoreRegressions(check)
     }
 
