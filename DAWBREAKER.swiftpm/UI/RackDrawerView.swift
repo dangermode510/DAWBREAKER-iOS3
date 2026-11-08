@@ -515,9 +515,9 @@ private struct ModuleFrame<Content: View>: View {
         VStack(spacing: 4) {
             // The unit's bar: hold it, then drag sideways, to move the unit along the chain.
             HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .bold)).foregroundStyle(Hardware.Face.textSecondary)
-                Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(Hardware.capBlue)
-                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.Face.textPrimary)
+                Image(systemName: "line.3.horizontal").font(.system(size: 10, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
+                Text("\(slotIndex + 1)").font(Hardware.label(9)).foregroundStyle(paletteWatch.accent)
+                Text(slot.displayName).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(paletteWatch.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
                 SquareSwitch(title: "IN", isOn: !slot.bypassed, onColor: Hardware.capGreen, width: 28, height: 18, action: onBypass)
@@ -530,18 +530,22 @@ private struct ModuleFrame<Content: View>: View {
                     Divider()
                     Button("Remove", role: .destructive, action: onRemove)
                 } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(Hardware.Face.textPrimary)
+                    Image(systemName: "ellipsis").font(.system(size: 11, weight: .bold)).foregroundStyle(paletteWatch.textPrimary)
                         .frame(width: 22, height: 18)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.capBlack))
+                        .neuRaised(paletteWatch.control, corner: 4, depth: 1.5)
                 }
             }
             .padding(.horizontal, 8)
             .frame(height: 28)
+            .background(NeuBar(fill: paletteWatch.panel))
             .contentShape(Rectangle())
             .rackUnitGrip(grip)
-            // The face itself, as big as the bay, edge to edge (no padding, no outline).
+            // The face itself, as big as the bay, edge to edge (no padding, no outline). Only
+            // the face is a plug-in face: the bar, its switches and Dry/Wet are shell controls.
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Rectangle().fill(Hardware.Face.strip))
+                .pluginFace()
             DryWetSlider(
                 value: Binding(get: { dryWet.value }, set: { session.setDryWet(instance: slot.instanceID, $0) }),
                 onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Dry/Wet") }
@@ -551,10 +555,8 @@ private struct ModuleFrame<Content: View>: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Flush with its neighbours like rack units: a plain panel, no border, no selection outline.
-        .background(Rectangle().fill(Hardware.Face.strip))
+        .background(Rectangle().fill(paletteWatch.panel))
         .opacity(slot.bypassed ? 0.75 : 1)
-        // The whole module card is the plug-in's unit: dark in every Alternate tone.
-        .pluginFace()
     }
 }
 

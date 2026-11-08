@@ -605,20 +605,20 @@ struct DryWetSlider: View {
             HStack {
                 EngravedLabel(text: "DRY", size: 7)
                 Spacer()
-                EngravedLabel(text: String(format: "%.0f %%", value * 100), size: 7, color: Hardware.amber)
+                EngravedLabel(text: String(format: "%.0f %%", value * 100), size: 7, color: Hardware.amberInk)
                 Spacer()
                 EngravedLabel(text: "WET", size: 7)
             }
             GeometryReader { geo in
                 let w = geo.size.width
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: 1.5).fill(Color.black).frame(height: 4)
-                    RoundedRectangle(cornerRadius: 1.5).fill(Hardware.amber.opacity(0.7)).frame(width: w * value, height: 4)
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(Hardware.ivory)
-                        .frame(width: 12, height: 18)
-                        .shadow(color: .black.opacity(0.6), radius: 1.5, x: 1, y: 1)
-                        .offset(x: (w - 12) * value)
+                    // Soft slot pressed in, amber fill, soft raised thumb (UI/Neumorphism.swift).
+                    NeuCapsule(style: .inset, fill: Hardware.rail, depth: 1).frame(height: 6)
+                    Capsule().fill(Hardware.amber.opacity(0.8)).frame(width: max(6, 6 + (w - 6) * value), height: 4).padding(.leading, 1)
+                    NeuSurface(style: .raised, fill: Hardware.panelLight, corner: 4, depth: 1.5)
+                        .overlay(Capsule().fill(Hardware.textSecondary).frame(width: 2, height: 9))
+                        .frame(width: 14, height: 18)
+                        .offset(x: (w - 14) * value)
                 }
                 .frame(height: 18)
                 .contentShape(Rectangle())
@@ -626,7 +626,7 @@ struct DryWetSlider: View {
                     DragGesture(minimumDistance: 1)
                         .onChanged { g in
                             if dragStart == nil { dragStart = value; onBegin() }
-                            value = min(max((dragStart ?? 0) + Double(g.translation.width / max(w - 12, 1)), 0), 1)
+                            value = min(max((dragStart ?? 0) + Double(g.translation.width / max(w - 14, 1)), 0), 1)
                         }
                         .onEnded { _ in dragStart = nil; onEnd() }
                 )
