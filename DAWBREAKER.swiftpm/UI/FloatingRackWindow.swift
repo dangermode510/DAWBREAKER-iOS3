@@ -111,7 +111,8 @@ private struct FloatingRackWindow: View {
         .frame(width: f.width, height: f.height)
         .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.highlight, lineWidth: 1).allowsHitTesting(false))
+        // Soft rim (light top left, shade bottom right) like every soft surface in the shell.
+        .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
         // Resize handles: thin strips inside the window's own edges (no part sits outside it).
         .overlay(alignment: .leading) { edgeHandle(.left).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
         .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
@@ -154,7 +155,7 @@ private struct FloatingRackWindow: View {
                 Image(systemName: beforeFill == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary)
                     .frame(width: 40, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                    .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -166,7 +167,7 @@ private struct FloatingRackWindow: View {
                 }
                 .foregroundStyle(paletteWatch.textPrimary)
                 .padding(.horizontal, 10).frame(height: 28)
-                .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -174,7 +175,7 @@ private struct FloatingRackWindow: View {
             Button { session.closeRack() } label: {
                 Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)
                     .frame(width: 44, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(paletteWatch.control))
+                    .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -182,8 +183,7 @@ private struct FloatingRackWindow: View {
         }
         .padding(.horizontal, 12)
         .frame(height: FloatingRackGeometry.titleHeight)
-        .background(paletteWatch.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
+        .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
         .gesture(drag(.move))
         .accessibilityElement(children: .contain)
@@ -203,7 +203,7 @@ private struct FloatingRackWindow: View {
             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11, weight: .bold))
                 .foregroundStyle(paletteWatch.textSecondary)
                 .padding(6)
-                .background(RoundedRectangle(cornerRadius: 5).fill(paletteWatch.control.opacity(0.9)))
+                .neuRaised(paletteWatch.control, corner: 5, depth: 1.5)
                 .padding(4)
         }
         .frame(width: 40, height: 40)

@@ -131,13 +131,13 @@ struct RackDrawerView: View {
                         Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                     }
                     .padding(.horizontal, 10).frame(width: 200, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.glass).overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Hardware.bevel)))
+                    .neuInset(Hardware.glass, corner: 6, depth: 1.5)
                 }
             }
             Button { session.closeRack() } label: {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .heavy)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 52, height: 34)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panelLight))
+                    .neuRaised(Hardware.panelLight, corner: 6, depth: 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close rack")

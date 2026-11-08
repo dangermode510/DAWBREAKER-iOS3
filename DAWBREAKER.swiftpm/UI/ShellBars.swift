@@ -170,7 +170,7 @@ struct TopBar: View {
                     ZStack(alignment: .topTrailing) {
                         ZStack {
                             TransportCap(lit: session.metronomeOn, tint: Analog.vocalAmber)
-                            Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : .white)
+                            Image(systemName: "metronome").font(.system(size: 20)).foregroundStyle(session.metronomeOn ? .black : Hardware.ink)
                         }
                         Circle().fill(session.countInOn ? Color(red: 1, green: 0.85, blue: 0.2) : Color(red: 0.25, green: 0.22, blue: 0.1))
                             .frame(width: 6, height: 6).shadow(color: session.countInOn ? .yellow : .clear, radius: 3)
@@ -236,7 +236,7 @@ struct TopBar: View {
         Button(action: action) {
             ZStack {
                 TransportCap(lit: lit || alwaysTint, tint: tint, dimmed: alwaysTint && !lit)
-                Image(systemName: icon).font(.system(size: 21, weight: .bold)).foregroundStyle(lit || alwaysTint ? .white : .white)
+                Image(systemName: icon).font(.system(size: 21, weight: .bold)).foregroundStyle(lit || alwaysTint ? Color.white : Hardware.ink)
                     .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
             }
         }
@@ -272,12 +272,9 @@ struct TransportCap: View {
     /// Cap width. Narrow enough that the top bar leaves the display room for the full position.
     static let width: CGFloat = 44
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control)
-            RoundedRectangle(cornerRadius: 4).strokeBorder(paletteWatch.divider, lineWidth: 1)
-        }
-        .frame(width: TransportCap.width, height: 46)
+        // A soft key (UI/Neumorphism.swift): raised off, pressed in and filled when lit.
+        NeuSurface(style: lit ? .inset : .raised, fill: lit ? (dimmed ? tint.darker(0.3) : tint) : paletteWatch.control, corner: 7)
+            .frame(width: TransportCap.width, height: 46)
     }
 }
 

@@ -151,8 +151,7 @@ private struct FloatingPluginWindow: View {
         }
         .padding(.leading, 10).padding(.trailing, 6)
         .frame(height: L.titleHeight)
-        .background(paletteWatch.panel)
-        .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1).allowsHitTesting(false) }
+        .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
         .gesture(drag(.move))
         .accessibilityElement(children: .contain)

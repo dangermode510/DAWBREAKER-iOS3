@@ -93,10 +93,10 @@ struct ShellThemePicker: View {
     }
 }
 
-// MARK: - Settings › Appearance › Alternate Colors
+// MARK: - Settings › Appearance › Colors
 
-/// Dark, Grey or White for the Alternate theme: three cards, each the Alternate miniature in
-/// that tone (with the selected palette's accent). Picking one also turns Alternate on.
+/// Dark, Grey or White for the shell, in either theme: three cards, each the current theme's
+/// miniature in that tone (with the selected palette's accent). Picking one keeps the theme.
 struct AltTonePicker: View {
     @ObservedObject private var store = PaletteStore.shared
     @FocusState private var focused: AltTone?
@@ -104,32 +104,31 @@ struct AltTonePicker: View {
     var body: some View {
         let p = store.palette
         VStack(alignment: .leading, spacing: 8) {
-            Text("Alternate Colors").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
+            Text("Colors").font(.system(size: 15, weight: .semibold)).foregroundStyle(p.textPrimary)
             HStack(alignment: .top, spacing: 10) {
                 ForEach(AltTone.allCases) { t in
-                    AltToneCard(tone: t, selected: store.theme == .alternate && store.altTone == t,
+                    AltToneCard(tone: t, theme: store.theme, selected: store.altTone == t,
                                 preview: ColorPalette.make(store.paletteID, tone: t), palette: p) {
                         store.selectTone(t)
-                        store.selectTheme(.alternate)
                     }
                     .focused($focused, equals: t)
                     .paletteFocusRing(focused == t, corner: 8)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text(store.theme == .alternate
-                 ? "Grey and White draw the Alternate shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change."
-                 : "Picking one switches to the Alternate theme. Classic always uses the dark colours.")
+            Text("Works with Classic and Alternate. Grey and White draw the shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Alternate Colors")
+        .accessibilityLabel("Colors")
     }
 }
 
 private struct AltToneCard: View {
     let tone: AltTone
+    /// The theme the miniature is drawn in (the one in use).
+    let theme: ShellTheme
     let selected: Bool
     /// The tone itself, drawn in the miniature.
     let preview: ColorPalette
@@ -140,7 +139,7 @@ private struct AltToneCard: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
-                ShellThemeMiniature(theme: .alternate, palette: preview)
+                ShellThemeMiniature(theme: theme, palette: preview)
                     .frame(maxWidth: .infinity)
                     .frame(height: 72)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
@@ -164,7 +163,7 @@ private struct AltToneCard: View {
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Alternate \(tone.name)")
+        .accessibilityLabel("\(tone.name) colors")
         .accessibilityHint(tone.summary)
         .accessibilityAddTraits(selected ? AccessibilityTraits([.isSelected, .isButton]) : AccessibilityTraits.isButton)
     }
@@ -326,7 +325,7 @@ enum ShellThemeSelfTest {
         if store.paletteID != palette { f.append("Theme: switching the theme must leave the colour palette alone") }
         store.selectTheme(before)
         if ShellTheme.current != before || ShellTheme.loadSaved() != before { f.append("Theme: selecting the old theme must restore it") }
-        // The Alternate tones: selecting one saves it and recolours only the Alternate shell.
+        // The tones: selecting one saves it and recolours the shell in both themes.
         let tone = store.altTone
         let otherTone: AltTone = tone == .white ? .grey : .white
         store.selectTheme(.alternate)
@@ -334,7 +333,8 @@ enum ShellThemeSelfTest {
         if AltTone.loadSaved() != otherTone || !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: selecting Alternate \(otherTone.name) must save it and draw the light shell") }
         if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Alternate \(otherTone.name)") }
         store.selectTheme(.classic)
-        if ColorPalette.current.isLight { f.append("Theme: Classic must draw dark whatever the Alternate tone") }
+        if !ColorPalette.current.isLight || ColorPalette.current.tone != otherTone { f.append("Theme: Classic must draw the picked tone (\(otherTone.name)) too") }
+        if ColorPalette.face.isLight { f.append("Theme: plug-in faces must stay dark in Classic \(otherTone.name)") }
         store.selectTone(tone)
         store.selectTheme(before)
         if store.altTone != tone || ShellTheme.current != before { f.append("Theme: selecting the old tone must restore it") }

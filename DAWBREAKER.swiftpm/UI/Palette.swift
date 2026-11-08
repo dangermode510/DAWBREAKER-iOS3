@@ -60,7 +60,7 @@ enum PaletteID: String, CaseIterable, Identifiable, Codable {
 
 /// The Alternate theme's colour family (Settings › Appearance › Alternate Colors). Dark is the
 /// selected palette as it is; Grey and White are light shells with dark text, built from the
-/// same roles so every view that reads a role follows. Classic always draws Dark. Plug-in faces
+/// same roles so every view that reads a role follows. Both themes use it. Plug-in faces
 /// never follow it: they read `ColorPalette.face` (the dark palette) wherever they use a role.
 enum AltTone: String, CaseIterable, Identifiable, Codable {
     case dark
@@ -183,9 +183,10 @@ struct ColorPalette: Equatable {
         }
     }
 
-    /// What the shell draws for a theme: Classic is always dark; Alternate uses its tone.
+    /// What the shell draws: the palette in the picked tone (Dark, Grey or White), in either
+    /// theme. `theme` is kept so call sites read the same; both themes follow the tone.
     static func resolved(_ id: PaletteID, theme: ShellTheme, tone: AltTone) -> ColorPalette {
-        make(id, tone: theme == .alternate ? tone : .dark)
+        make(id, tone: tone)
     }
 
     static func make(_ id: PaletteID) -> ColorPalette {
@@ -325,7 +326,7 @@ final class PaletteStore: ObservableObject {
         PaletteStore.applyToWindows()
     }
 
-    /// Select the Alternate theme's colours (Dark, Grey, White). Like a palette, not an edit.
+    /// Select the shell's colours (Dark, Grey, White) for both themes. Like a palette, not an edit.
     func selectTone(_ t: AltTone) {
         guard t != altTone else { return }
         applyTone(t, save: true)
@@ -486,8 +487,8 @@ private struct PaletteWindowBridge: UIViewRepresentable {
 
 // MARK: - Shared themed pieces
 
-/// A raised control surface: one restrained upper-left highlight, a short lower-right shadow.
-/// Flat when pressed. Every palette uses the same shape and light direction.
+/// A raised control surface: the shell's soft key (UI/Neumorphism.swift), pressed in when
+/// `pressed` or lit. Every palette and tone uses the same shape and light direction.
 struct PaletteRaised: View {
     var corner: CGFloat = 5
     var pressed = false
@@ -495,18 +496,11 @@ struct PaletteRaised: View {
     @PaletteWatch() private var palette: ColorPalette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        ZStack {
-            if let lit {
-                shape.fill(LinearGradient(colors: [lit, lit.opacity(0.82)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            } else {
-                shape.fill(LinearGradient(colors: pressed ? [palette.controlPressed, palette.controlPressed]
-                                                          : [palette.controlTop, palette.controlBottom],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            shape.strokeBorder(LinearGradient(colors: [palette.highlight, palette.shade(0.45)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+        if let lit {
+            NeuSurface(style: .inset, fill: lit, corner: corner, depth: 1.5)
+        } else {
+            NeuSurface(style: pressed ? .inset : .raised, fill: pressed ? palette.controlPressed : palette.control, corner: corner, depth: 1.5)
         }
-        .shadow(color: .black.opacity(pressed ? 0 : 0.45), radius: 1, x: 1, y: 1.5)
     }
 }
 
@@ -731,11 +725,12 @@ enum PaletteSelfTest {
         PaletteStore.style(window: overlay, palette: mb)
         if overlay.overrideUserInterfaceStyle == .dark || overlay.backgroundColor != nil { f.append("Palette: a system overlay window was restyled") }
         // The Alternate tones: Grey and White are light shells with dark text that passes the
-        // same contrast rules; Dark is the palette itself; Classic never draws a light tone.
+        // same contrast rules; Dark is the palette itself; Classic follows the tone too.
         if AltTone.resolve(nil) != .dark || AltTone.resolve("sepia") != .dark || AltTone.resolve("white") != .white { f.append("Palette: an unknown tone must fall back to Dark") }
         for id in PaletteID.allCases {
             if ColorPalette.make(id, tone: .dark) != ColorPalette.make(id) { f.append("Palette: the Dark tone must be the palette itself") }
-            if ColorPalette.resolved(id, theme: .classic, tone: .white).isLight { f.append("Palette: Classic must never draw a light tone") }
+            if !ColorPalette.resolved(id, theme: .classic, tone: .white).isLight { f.append("Palette: Classic White must be light") }
+            if ColorPalette.resolved(id, theme: .classic, tone: .dark).isLight { f.append("Palette: Classic Dark must be dark") }
             if !ColorPalette.resolved(id, theme: .alternate, tone: .grey).isLight { f.append("Palette: Alternate Grey must be light") }
             for tone in [AltTone.grey, .white] {
                 let p = ColorPalette.make(id, tone: tone)

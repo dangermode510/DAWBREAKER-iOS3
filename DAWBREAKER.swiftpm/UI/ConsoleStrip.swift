@@ -101,7 +101,7 @@ private struct ConsoleStripBody: View {
                         Text("RACK /").font(.system(size: 8, weight: .bold))
                         Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
                     }
-                    .foregroundStyle(session.openRackChannelID == channelID ? Color.black : .white)
+                    .foregroundStyle(session.openRackChannelID == channelID ? Color.black : Hardware.ink)
                     .frame(maxWidth: .infinity).frame(height: 30)
                     .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
                 }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
@@ -504,14 +504,14 @@ struct MeteredStripFader: View {
         // Scale lines and their numbers.
         for m in Self.marks {
             let y = Self.y(forDecibels: m, height: h)
-            ctx.fill(Path(CGRect(x: 2, y: y - 0.25, width: w - 4, height: 0.5)), with: .color(.white.opacity(m == 0 ? 0.45 : 0.22)))
+            ctx.fill(Path(CGRect(x: 2, y: y - 0.25, width: w - 4, height: 0.5)), with: .color(Hardware.ink.opacity(m == 0 ? 0.45 : 0.22)))
             let label = m > 0 ? "+\(Int(m))" : "\(Int(m))"
-            ctx.draw(Text(label).font(.system(size: 6, weight: .semibold)).foregroundColor(.white.opacity(0.6)),
+            ctx.draw(Text(label).font(.system(size: 6, weight: .semibold)).foregroundColor(Hardware.ink.opacity(0.6)),
                      at: CGPoint(x: 3, y: y - 1), anchor: .bottomLeading)
         }
         // The fader slot.
         ctx.fill(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.black))
-        ctx.stroke(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.white.opacity(0.18)), lineWidth: 0.5)
+        ctx.stroke(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(Hardware.ink.opacity(0.18)), lineWidth: 0.5)
         // L / R meters either side of the slot, on the fader's scale.
         bar(ctx, x: mid - 13, width: 5, decibels: meter.leftDecibels, hold: meter.holdLeft, height: h)
         bar(ctx, x: mid + 8, width: 5, decibels: meter.rightDecibels, hold: meter.holdRight, height: h)
@@ -519,7 +519,7 @@ struct MeteredStripFader: View {
 
     private func bar(_ ctx: GraphicsContext, x: CGFloat, width: CGFloat, decibels dB: Double, hold: Double, height h: CGFloat) {
         let bottom = Self.y(forDecibels: -120, height: h), top = Self.y(forDecibels: 6, height: h)
-        ctx.fill(Path(CGRect(x: x, y: top, width: width, height: bottom - top)), with: .color(.white.opacity(0.06)))
+        ctx.fill(Path(CGRect(x: x, y: top, width: width, height: bottom - top)), with: .color(Hardware.ink.opacity(0.06)))
         // Green to -12, yellow to -3, red above: each band filled up to the level.
         let bands: [(lo: Double, hi: Double, color: Color)] = [
             (-120, -12, Color(red: 0.25, green: 0.85, blue: 0.3)),
@@ -589,7 +589,7 @@ private struct MasterConsoleBody: View {
             Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             HStack(spacing: 3) {
                 LEDBar(decibels: meter.leftDecibels, segments: 22, width: 8)
-                VStack(spacing: 0) { ForEach(["+6", "+3", "0", "-3", "-6", "-10", "-20", "-36", "-60"], id: \.self) { Text($0).font(.system(size: 7)).foregroundStyle(.white.opacity(0.8)).frame(height: 15) } }
+                VStack(spacing: 0) { ForEach(["+6", "+3", "0", "-3", "-6", "-10", "-20", "-36", "-60"], id: \.self) { Text($0).font(.system(size: 7)).foregroundStyle(Hardware.ink.opacity(0.8)).frame(height: 15) } }
                 LEDBar(decibels: meter.rightDecibels, segments: 22, width: 8)
             }.frame(height: 140)
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
