@@ -530,6 +530,16 @@ extension Session {
         }
     }
 
+    /// An MS26 preset on a new instrument track with the built-in MS26 (Library › Instrument Patches).
+    func libraryNewMS26Track(with preset: MS26Preset) {
+        let id = addInstrumentTrack(.internalModule(typeID: MS26Stock.descriptor.typeID))
+        guard let found = stockInstanceID(typeID: MS26Stock.descriptor.typeID, kind: .instrument, on: id) else { return }
+        deliver(found, track: id, attempts: 20) { (inst: MS26Instance, track: String) in
+            inst.presets.load(preset)
+            self.flash("\(preset.name) → \(track) MS26")
+        }
+    }
+
     /// Finds (or adds) a stock plug-in on the selected track and hands its live instance over
     /// once the engine has made it.
     private func withStockInstance<T: StockInstance>(typeID: String, kind: PluginKind, _ body: @escaping (T, String) -> Void) {

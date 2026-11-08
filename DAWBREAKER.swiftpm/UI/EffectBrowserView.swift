@@ -319,7 +319,8 @@ struct BrowserPanel: View {
         /// The search results group listed first while searching from this page.
         var searchGroup: LibraryItem.Group? {
             switch self {
-            case .instruments, .auInstruments, .instrumentPatches: return .instruments
+            case .instruments, .auInstruments: return .instruments
+            case .instrumentPatches: return .presets
             case .audioEffects, .auAudioEffects: return .audioEffects
             case .midiEffects, .auMidiEffects: return .midiEffects
             case .samples, .loops, .sampleFolders: return .sounds
@@ -330,7 +331,7 @@ struct BrowserPanel: View {
         }
         var notBuilt: String? {
             switch self {
-            case .instrumentPatches, .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
+            case .audioPatches: return "Danger Audio factory patches — Milestone 3 (your own saved patches are under YOUR SOUNDS)"
             case .loops, .samples: return "Loop and sample browser — Milestone 4"
             case .pluginPresets: return "Preset browser — Milestone 3 (each plug-in's own presets work now from its window)"
             case .favorites: return "Favorites — Milestone 3"
@@ -407,6 +408,7 @@ struct BrowserPanel: View {
                             altRow("MIDI Effects", icon: "circle.grid.3x3", page: .midiEffects)
                             altRow("Samples", icon: "chart.bar.xaxis", page: .sampleFolders)
                             altRow("Loops", icon: "repeat", page: .loops)
+                            altRow("Instrument Patches", icon: "pianokeys", page: .instrumentPatches)
                             altRow("Patches", icon: "square.3.layers.3d", page: .yourInstrumentPatches)
                             altRow("Audio Patches", icon: "waveform", page: .yourAudioPatches)
                             altRow("Track Stack Patches", icon: "square.stack.3d.up", page: .yourStackPatches)
@@ -594,6 +596,8 @@ struct BrowserPanel: View {
     private func pageView(_ p: Page) -> some View {
         if p == .sampleFolders {
             SampleFoldersView(startAt: folderStart)
+        } else if p == .instrumentPatches {
+            MS26PatchesView()
         } else if p == .yourInstrumentPatches || p == .yourAudioPatches {
             SavedPatchesView(instrument: p == .yourInstrumentPatches)
         } else if p == .yourStackPatches {

@@ -34,7 +34,16 @@ extension Session {
             if let c = s.auv3Component { return PluginRegistry.isBreakBoss(c) }
             return false
         }
-        for (k, v) in store { if let kind = PluginKind(rawValue: k) { out[kind] = v.filter { !isBreakBoss($0) } } }
+        // MS26 is built in: a recent pick of the MS26 app's AUv3 means the built-in MS26.
+        for (k, v) in store {
+            guard let kind = PluginKind(rawValue: k) else { continue }
+            var list: [PluginSource] = []
+            for picked in v where !isBreakBoss(picked) {
+                let source = MS26Stock.builtIn(picked)
+                if !list.contains(source) { list.append(source) }
+            }
+            out[kind] = list
+        }
         return out
     }
 
