@@ -63,7 +63,7 @@ import Foundation
               s.loadEffect(prism, channelID: t.id, into: nil) == nil else {
             check(false, "R MIXER SLOTS: three Audio FX must load"); return
         }
-        s.hideAllPluginWindows()
+        s.closeAllPluginWindows()
         func audioIDs() -> [UUID] { s.project.track(t.id)?.rack.quickLoaded.map(\.instanceID) ?? [] }
         let before = audioIDs()
         check(before.count == 3, "R MIXER SLOTS: the strip lists three Audio FX slots")
@@ -88,7 +88,7 @@ import Foundation
         // Replace keeps the place.
         let firstIndex = s.project.track(t.id)?.rack.loadedIndices(in: .quick).first ?? Rack.slotCount
         s.replaceAudioFX(channelID: t.id, at: firstIndex, with: down)
-        s.hideAllPluginWindows()
+        s.closeAllPluginWindows()
         check(s.project.track(t.id)?.rack.slots[firstIndex]?.source == down && audioIDs().count == 2, "R MIXER SLOTS: Replace… swaps the plug-in in its own slot")
         // A 500-series pick goes to the Efx Rack, never into an Audio FX slot.
         let trim = PluginSource.internalModule(typeID: EffectCatalog.all[0].typeID)

@@ -14,7 +14,7 @@ extension Session {
 
     /// RACK / EFX RACK / FX: the track's FX rack docks in the Plug-ins window at the bottom
     /// (no overlays). It sits in that window's place, sized and resized like any dock;
-    /// a plug-in window opened from it goes in front, and closing that brings the rack back.
+    /// a plug-in window opened from it floats over the workspace (Session+PluginWindows).
     /// The FX rack is for Audio FX only (2026-11-06): MIDI FX and the instrument are
     /// in Quick Track (`showMidiFX`).
     func openRack(_ channelID: UUID) {
@@ -24,7 +24,6 @@ extension Session {
             // Its own floating window (UI/FloatingRackWindow.swift): the docks stay as they are.
             openRackChannelID = channelID
             rackBank = 0
-            rackInFront = true
             pluginWindowFullScreen = false
             return
         }
@@ -32,7 +31,6 @@ extension Session {
         pluginAreaOpen = true
         openRackChannelID = channelID
         rackBank = 0
-        rackInFront = true
         pluginWindowFullScreen = false
     }
 
@@ -50,8 +48,6 @@ extension Session {
         if !rackFloating && openRackChannelID != nil { closeRack() }
         quickAuxID = nil
         pluginTab = 0
-        // Plug-in windows in the dock step aside too (they stay loaded): Quick Track shows.
-        if !openPluginWindows.isEmpty { hideAllPluginWindows() }
         pluginAreaOpen = true
     }
 
@@ -73,7 +69,7 @@ extension Session {
             return
         }
         if rackFullScreen { maximizedDock = nil }
-        let hideDock = rackOpenedPluginArea && openPluginWindows.isEmpty
+        let hideDock = rackOpenedPluginArea
         openRackChannelID = nil
         rackOpenedPluginArea = false
         // Opened with the Plug-ins window closed: ✕ closes the window again instead of
@@ -82,11 +78,11 @@ extension Session {
     }
 
     /// What the Plug-ins dock at the bottom shows.
-    enum PluginDockContent: Equatable { case quickTrack, rack(UUID), window(UUID) }
+    /// (Plug-in windows float over the workspace, never in this dock.)
+    enum PluginDockContent: Equatable { case quickTrack, rack(UUID) }
 
     var pluginDockContent: PluginDockContent {
-        if !rackFloating, let r = openRackChannelID, project.track(r) != nil, rackInFront || openPluginWindows.isEmpty { return .rack(r) }
-        if let w = openPluginWindows.last { return .window(w) }
+        if !rackFloating, let r = openRackChannelID, project.track(r) != nil { return .rack(r) }
         return .quickTrack
     }
 
@@ -122,7 +118,7 @@ extension Session {
         let open = openRackChannelID
         if on {
             // Out of the dock: a Plug-ins window the rack opened closes again, full screen ends.
-            let hideDock = rackOpenedPluginArea && openPluginWindows.isEmpty
+            let hideDock = rackOpenedPluginArea
             if rackFullScreen { maximizedDock = nil }
             rackFloating = true
             rackOpenedPluginArea = false
@@ -133,7 +129,6 @@ extension Session {
                 rackOpenedPluginArea = !pluginAreaOpen
                 pluginAreaOpen = true
                 openRackChannelID = open
-                rackInFront = true
             }
         }
     }

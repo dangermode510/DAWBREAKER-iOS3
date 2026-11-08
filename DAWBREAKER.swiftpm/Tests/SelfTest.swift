@@ -459,6 +459,7 @@ enum SelfTest {
         scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
         punchRegressions(check)
+        pluginWindowRegressions(check)
         monitorRegressions(check)
         immersiveRegressions(check)
         heldKeysRegressions(check)
@@ -2277,12 +2278,13 @@ enum SelfTest {
                     let full = s.rackFullScreen && s.fullScreenDock == .plugins
                     s.toggleRackFullScreen()
                     check(full && !s.rackFullScreen && s.maximizedDock == nil, "R GRABBER: the docked Efx Rack's ≡ must fill the screen and come back")
-                    // A plug-in window opened from the rack goes in front; closing it shows the rack again.
+                    // A plug-in window opened from the rack floats over it; the rack stays docked.
                     let fakeWin = UUID()
                     s.openPluginWindow(fakeWin)
-                    check(s.pluginDockContent == .window(fakeWin), "R RACK DOCK: a plug-in window opened from the rack must go in front of it")
+                    check(s.pluginDockContent == .rack(tid) && s.openPluginWindows.last == fakeWin,
+                          "R RACK DOCK: a plug-in window opened from the rack must float, leaving the rack docked")
                     s.closePluginWindow(fakeWin)
-                    check(s.pluginDockContent == .rack(tid), "R RACK DOCK: closing that plug-in window must bring the rack back")
+                    check(s.pluginDockContent == .rack(tid), "R RACK DOCK: closing that plug-in window must leave the rack")
                     // The mixer holds tracks and faders only; the rack never adds to its height.
                     check(s.preferredHeight(.mixer) == CGFloat(s.mixerHeight), "R RACK DOCK: an open rack must not add height to the Mixer")
                     // ✕: opened with the Plug-ins window closed, the window closes again.
@@ -2604,18 +2606,12 @@ enum SelfTest {
         check(abs(RollGeometry.trimmedLength(start: 0, end: 1.13, grid: 0.25) - 1.25) < 1e-9 && RollGeometry.trimmedLength(start: 1, end: 1.01, grid: 0.25) == 0.25,
               "R GRID: a trimmed note's end must land on the grid, never shorter than one step")
 
-        // Plug-in windows open in the Plug-ins dock.
+        // Plug-in windows float over the workspace (R PLUG-IN WINDOWS has the rest).
         s.pluginAreaOpen = false
         let win = UUID()
         s.openPluginWindow(win)
-        check(s.pluginAreaOpen && s.openPluginWindows.last == win, "R DOCKS: a plug-in window must open in the Plug-ins dock")
-        s.togglePluginWindowFullScreen()
-        check(s.pluginWindowFullScreen, "R DOCKS: ⤢ must take the plug-in window full screen")
-        s.togglePluginWindowFullScreen()
-        check(!s.pluginWindowFullScreen, "R DOCKS: ⤡ must bring the plug-in window back to the dock")
-        s.togglePluginWindowFullScreen()
+        check(!s.pluginAreaOpen && s.openPluginWindows.last == win, "R DOCKS: a plug-in window must float, leaving the docks as they were")
         s.closePluginWindow(win)
-        check(s.openPluginWindows.isEmpty && !s.pluginWindowFullScreen, "R DOCKS: ‹ PLUG-INS must close the plug-in window, full screen too")
 
         // Trackpad and mouse (UI/Trackpad.swift, Logic Pro for iPad's rules).
         do {

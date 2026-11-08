@@ -2,17 +2,21 @@
 import SwiftUI
 import UIKit
 
-// MARK: - An AUv3's own user interface
+// MARK: - A plug-in's own user interface (AUv3, built-in face or 500-series module)
 //
-// The extension provides a UIViewController; it is shown full screen with a hardware-style
-// title bar. V ("hide all plug-in windows") dismisses it. Audio keeps running while it is
-// open or closed; the window only ever talks to the unit's parameters.
+// Shown in a floating plug-in window (UI/FloatingPluginWindows.swift, whose bar moves it) or
+// full screen with its own title row (⤡ back to the window). An AUv3 extension provides a
+// UIViewController. Audio keeps running while it is open or closed; the window only ever talks
+// to the unit's parameters.
 
 struct PluginWindowView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let instanceID: UUID
-    /// True when this is the full-screen copy (⤡ returns to the dock).
-    var fullScreen = false
+    enum Chrome { case floating, fullScreen }
+    /// .floating: no title row (the window's bar has it), built-in faces scaled to fit.
+    /// .fullScreen: the title row with ⤡ (back to its window) and ✕ CLOSE.
+    var chrome: Chrome = .floating
+    private var fullScreen: Bool { chrome == .fullScreen }
     @EnvironmentObject var session: Session
 
     /// The title row (name · maker · ⤢ · ‹ PLUG-INS): slim, so the plug-in's face gets the
@@ -27,7 +31,7 @@ struct PluginWindowView: View {
         let midiModule = session.project.allChannels.lazy.compactMap { $0.midiRack.slot(withInstance: instanceID)?.slot.midiDescriptor }.first
         let stockName = session.stockDescriptor(for: instanceID)?.displayName ?? module?.displayName ?? midiModule?.displayName
         VStack(spacing: 0) {
-            HStack {
+            if fullScreen { HStack {
                 Text(stockName ?? unit?.component.name ?? "PLUG-IN").font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(Hardware.textPrimary).kerning(1)
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
@@ -41,11 +45,11 @@ struct PluginWindowView: View {
                         .contentShape(Rectangle().inset(by: -6))      // slim key, finger-sized touch
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(fullScreen ? "Back to the Plug-ins dock" : "Full screen")
+                .accessibilityLabel(fullScreen ? "Back to the plug-in window" : "Full screen")
                 Button { session.closePluginWindow(instanceID) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.left").font(.system(size: 12, weight: .heavy))
-                        Text("PLUG-INS").font(Hardware.label(11))
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .heavy))
+                        Text("CLOSE").font(Hardware.label(11))
                     }
                     .foregroundStyle(Hardware.accentInk)
                     .frame(width: 100, height: Self.keyHeight)
@@ -53,14 +57,25 @@ struct PluginWindowView: View {
                     .contentShape(Rectangle().inset(by: -6))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close this plug-in window")
             }
             .padding(.horizontal, 12)
             .frame(height: Self.headerHeight)
             .background(Hardware.panel)   // the window frame follows the palette; the face inside does not
+            } else if stock == nil && module == nil && midiModule == nil, unit?.state != .ready {
+                // The floating window's bar has no room for the AUv3's state: it shows here.
+                HStack { Spacer(); PluginStateBadge(unit: unit) }.padding(6)
+            }
             if let stock {
-                stock.makeFace()
-                    .pluginFace()
-                    .background(Color.black)
+                if fullScreen {
+                    stock.makeFace()
+                        .pluginFace()
+                        .background(Color.black)
+                } else {
+                    // Laid out at least the dock's size, scaled down uniformly to the window.
+                    FittedPluginFace { stock.makeFace().pluginFace() }
+                        .background(Color.black)
+                }
             } else if let module {
                 GeometryReader { g in
                     ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24))
@@ -91,6 +106,24 @@ struct PluginWindowView: View {
             }
         }
         .background(Hardware.surround)
+    }
+}
+
+/// A built-in face laid out in at least `PluginWindowLayout.faceReference` and scaled down
+/// uniformly to the room it has (Model/PluginWindowLayout.swift › faceScale): a small window
+/// shows the whole face smaller, never squashed or stretched.
+struct FittedPluginFace<Face: View>: View {
+    @ViewBuilder let face: () -> Face
+
+    var body: some View {
+        GeometryReader { g in
+            let s = PluginWindowLayout.faceScale(for: g.size)
+            face()
+                .frame(width: g.size.width / s, height: g.size.height / s)
+                .scaleEffect(s, anchor: .topLeading)
+                .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+        }
+        .clipped()
     }
 }
 

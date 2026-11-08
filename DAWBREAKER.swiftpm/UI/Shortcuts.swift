@@ -60,7 +60,7 @@ enum ShortcutTable {
         Shortcut(.transport, "Browser (Library)", "y", label: "Y"),
         Shortcut(.transport, "Inspector (selected track)", "i", label: "I"),
         Shortcut(.transport, "Play Surfaces (Keyboard)", "p", label: "P"),
-        Shortcut(.transport, "Hide All Plug-in Windows", "v", .shift, label: "Shift-V"),
+        Shortcut(.transport, "Show / Hide Plug-in Windows (tuck to the sides)", "v", .shift, label: "Shift-V"),
         Shortcut(.navigation, "Forward 1 bar", ".", label: "."),
         Shortcut(.navigation, "Fast Forward 8 bars", ".", .shift, label: "Shift-."),
         Shortcut(.navigation, "Rewind 1 bar", ",", label: ","),
@@ -177,7 +177,7 @@ struct ShortcutLayer: View {
         case "Save Project": session.save(); session.flash("SAVED")
         case "Browser (Library)": session.toggleBrowser()
         case "Inspector (selected track)": session.toggleInspector()
-        case "Hide All Plug-in Windows": session.hideAllPluginWindows()
+        case "Show / Hide Plug-in Windows (tuck to the sides)": session.togglePluginWindowsTucked()
         case "Forward 1 bar": session.nudge(bars: 1)
         case "Fast Forward 8 bars": session.nudge(bars: 8)
         case "Rewind 1 bar": session.nudge(bars: -1)
@@ -235,7 +235,7 @@ struct ShortcutLayer: View {
         case "Open Project": showOpen = true
         case "Close Window":
             if showSettings { showSettings = false }      // the Settings window first
-            else if !session.openPluginWindows.isEmpty { session.hideAllPluginWindows() }
+            else if session.hasPluginWindows { session.closeAllPluginWindows() }
             else if session.editorOpen || session.mixerPaneOpen { session.editorOpen = false; session.mixerPaneOpen = false }
             else if session.openRackChannelID != nil { session.closeRack() }
             else if session.leftPanel != nil { session.leftPanel = nil }

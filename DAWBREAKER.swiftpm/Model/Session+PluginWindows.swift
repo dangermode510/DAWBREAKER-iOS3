@@ -5,7 +5,19 @@ import CoreGraphics
 import Foundation
 import UIKit
 
-// MARK: - Session: plug-in windows
+// MARK: - Session: plug-in windows (floating, tiling, tucked to the sides)
+//
+// Every plug-in (MIDI FX, instrument, Audio FX, AUv3 or built in) opens in its own floating
+// window over the workspace, the same kind of window as the Efx Rack and the Step Sequencer
+// windows (UI/FloatingPluginWindows.swift). Opening one never changes the docks: Quick Track (B)
+// stays where it is, so tapping a MIDI FX card and then an Audio FX card opens two windows side
+// by side. Windows not moved by hand share a grid (Model/PluginWindowLayout.swift); a window
+// dragged or resized keeps its own frame until ▦ (Tile) puts every window back in the grid.
+//
+// Tucked: a three-finger swipe up (Shift-V, or ⇤⇥ on any window's bar) slides every window
+// to a tab on the screen's edge (MIDI FX and instruments left, Audio FX right) so the
+// arrangement shows; a swipe down (Shift-V, or a tab) brings them back where they were. A tucked
+// window draws only its tab: its face is not drawn and costs nothing while it is away.
 
 extension Session {
     // MARK: Plug-in windows
@@ -19,8 +31,8 @@ extension Session {
         return nil
     }
 
-    /// Opens a plug-in's own window in the Plug-ins dock (like Logic for iPad: the plug-in
-    /// takes over that pane, the other docks make room, the Play Surface stays at the bottom).
+    /// Opens a plug-in's own window as a floating window (or brings it to the front). Tucked
+    /// windows come back with it, so the new one never opens alone among hidden ones.
     func openPluginWindow(_ instanceID: UUID) {
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
@@ -32,42 +44,135 @@ extension Session {
             engine.apply(project)
             structureVersion += 1
         }
-        // A window taking over the Plug-ins dock (from Quick Track or the docked rack) fits the
-        // room it has there instead of crushing the Tracks area (Session.pluginWindowFitHeight).
-        if case .window = pluginDockContent {} else { pluginWindowFits = true }
-        openPluginWindows.removeAll { $0 == instanceID }
-        openPluginWindows.append(instanceID)
-        pluginAreaOpen = true
-        rackInFront = false
-        // The docked rack's full screen belongs to the rack; a plug-in window has its own ⤢.
-        // Any other dock filling the screen (the mixer, the editor) would hide the window it
-        // was asked to open, so the layout comes back, as Logic does for a new window.
-        if maximizedDock != nil { maximizedDock = nil }
+        if openPluginWindows.last != instanceID {
+            openPluginWindows.removeAll { $0 == instanceID }
+            openPluginWindows.append(instanceID)
+        }
+        if pluginWindowOpenOrder[instanceID] == nil {
+            pluginWindowOpenCounter += 1
+            pluginWindowOpenOrder[instanceID] = pluginWindowOpenCounter
+        }
+        if pluginWindowsTucked { pluginWindowsTucked = false }
     }
 
     func closePluginWindow(_ instanceID: UUID) {
+        if pluginWindowFullScreen && fullScreenPluginWindow == instanceID { pluginWindowFullScreen = false }
         openPluginWindows.removeAll { $0 == instanceID }
-        if openPluginWindows.isEmpty { pluginWindowFullScreen = false }
-        // A plug-in window opened from the docked rack: closing it goes back to the rack.
-        if openRackChannelID != nil { rackInFront = true }
+        pluginWindowFrames[instanceID] = nil
+        pluginWindowOpenOrder[instanceID] = nil
+        if livePluginWindows.isEmpty { pluginWindowFullScreen = false; pluginWindowsTucked = false }
     }
 
-    /// ‹ on a plug-in window's bar: back to what the Plug-ins dock showed before it (Quick
-    /// Track's Track · Sends · Output, or the docked Efx Rack). The plug-ins stay loaded and
-    /// playing; tap a card to open one again.
-    func backFromPluginWindows() {
+    /// ✕ on every window (Close Window with plug-in windows open). Nothing is unloaded.
+    func closeAllPluginWindows() {
         openPluginWindows.removeAll()
+        pluginWindowFrames.removeAll()
+        pluginWindowOpenOrder.removeAll()
         pluginWindowFullScreen = false
-        if openRackChannelID != nil && !rackFloating { rackInFront = true }
+        pluginWindowsTucked = false
     }
 
-    /// Where ‹ goes back to.
-    var pluginWindowBackTitle: String { openRackChannelID != nil && !rackFloating ? "Efx Rack" : "Quick Track" }
+    /// A tap on a window: it draws in front of the others.
+    func bringPluginWindowToFront(_ instanceID: UUID) {
+        guard openPluginWindows.last != instanceID, openPluginWindows.contains(instanceID) else { return }
+        openPluginWindows.removeAll { $0 == instanceID }
+        openPluginWindows.append(instanceID)
+    }
 
-    func hideAllPluginWindows() { openPluginWindows.removeAll(); pluginWindowFullScreen = false }
+    /// The windows whose plug-in is still on a channel (a removed plug-in's window goes).
+    var livePluginWindows: [UUID] { openPluginWindows.filter { pluginWindowKind($0) != nil } }
 
-    func togglePluginWindowFullScreen() {
-        guard !openPluginWindows.isEmpty else { pluginWindowFullScreen = false; return }
+    var hasPluginWindows: Bool { openPluginWindows.contains { pluginWindowKind($0) != nil } }
+
+    /// MIDI FX, instrument or Audio FX (nil = no channel holds it any more).
+    func pluginWindowKind(_ instanceID: UUID) -> PluginWindowKind? {
+        guard let p = pluginPlace(instanceID) else { return nil }
+        switch p.place {
+        case .midiFX: return .midiFX
+        case .instrument: return .instrument
+        case .audioFX: return .audioFX
+        }
+    }
+
+    /// The grid's order (MIDI FX, instruments, Audio FX; chain order within each).
+    func pluginWindowOrder() -> [UUID] {
+        var channelIndex: [UUID: Int] = [:]
+        for (i, c) in project.allChannels.enumerated() { channelIndex[c.id] = i }
+        let keys: [PluginWindowKey] = openPluginWindows.compactMap { id in
+            guard let p = pluginPlace(id) else { return nil }
+            let kind: PluginWindowKind, slot: Int
+            switch p.place {
+            case .midiFX(let i): kind = .midiFX; slot = i
+            case .instrument: kind = .instrument; slot = 0
+            case .audioFX(let i): kind = .audioFX; slot = i
+            }
+            return PluginWindowKey(id: id, kind: kind, channelOrder: channelIndex[p.channelID] ?? Int.max,
+                                   slot: slot, openOrder: pluginWindowOpenOrder[id] ?? 0)
+        }
+        return PluginWindowLayout.ordered(keys)
+    }
+
+    /// Where every open window sits in a workspace of `bounds`.
+    func pluginWindowLayout(in bounds: CGSize) -> (order: [UUID], frames: [UUID: CGRect]) {
+        let order = pluginWindowOrder()
+        return (order, PluginWindowLayout.frames(order: order, placed: pluginWindowFrames, in: bounds))
+    }
+
+    /// A window moved or resized by hand keeps that frame (until ▦ Tile).
+    func setPluginWindowFrame(_ instanceID: UUID, _ frame: CGRect) {
+        pluginWindowFrames[instanceID] = frame
+    }
+
+    /// ▦: every window back in the grid (and back on screen if tucked).
+    func tilePluginWindows() {
+        pluginWindowFrames.removeAll()
+        pluginWindowsTucked = false
+    }
+
+    /// Three-finger swipe up / ⇤⇥: every window to its edge (MIDI FX left, Audio FX right).
+    func tuckPluginWindows() {
+        guard hasPluginWindows, !pluginWindowsTucked else { return }
+        pluginWindowFullScreen = false
+        pluginWindowsTucked = true
+    }
+
+    /// Three-finger swipe down / a tab: the windows come back exactly where they were.
+    func showPluginWindows() {
+        guard pluginWindowsTucked else { return }
+        pluginWindowsTucked = false
+    }
+
+    /// Shift-V: tuck or bring back.
+    func togglePluginWindowsTucked() {
+        if !hasPluginWindows { flash("NO PLUG-IN WINDOWS OPEN"); return }
+        if pluginWindowsTucked { showPluginWindows() } else { tuckPluginWindows() }
+    }
+
+    /// A three-finger swipe on the screen.
+    func pluginWindowSwipe(_ s: PluginWindowLayout.Swipe) {
+        switch s {
+        case .up: tuckPluginWindows()
+        case .down: showPluginWindows()
+        }
+    }
+
+    /// ⤢ on a window: that plug-in fills the screen; ⤡ puts it back in its window.
+    func togglePluginWindowFullScreen(_ instanceID: UUID? = nil) {
+        guard hasPluginWindows else { pluginWindowFullScreen = false; return }
+        if let instanceID, !pluginWindowFullScreen { bringPluginWindowToFront(instanceID) }
         pluginWindowFullScreen.toggle()
+    }
+
+    /// The plug-in the full-screen copy shows (the front window).
+    var fullScreenPluginWindow: UUID? { openPluginWindows.last { pluginWindowKind($0) != nil } }
+
+    /// "PRISM EQ · VOCALS": which plug-in, on which channel.
+    func pluginWindowTitle(_ instanceID: UUID) -> String {
+        for c in project.allChannels {
+            if let s = c.rack.slot(withInstance: instanceID)?.slot { return "\(s.displayName.uppercased()) · \(c.name.uppercased())" }
+            if let m = c.midiRack.slot(withInstance: instanceID)?.slot { return "\(m.displayName.uppercased()) · \(c.name.uppercased())" }
+            if let i = c.instrument, i.instanceID == instanceID { return "\(i.displayName.uppercased()) · \(c.name.uppercased())" }
+        }
+        return "PLUG-IN"
     }
 }

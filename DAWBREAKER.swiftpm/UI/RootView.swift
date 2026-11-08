@@ -115,29 +115,6 @@ struct RootView: View {
                                     .clipped().dawMenuClip().contentShape(Rectangle())
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
                                     .zIndex(2)
-                            } else if let win = session.openPluginWindows.last {
-                                // A plug-in's own window (AUv3, MS26, a module) takes
-                                // over the Plug-ins dock, Logic-style; ‹ Quick Track (or ‹ Efx
-                                // Rack) goes back to the Track · Sends · Output tabs, ✕ closes it.
-                                dockBar(title: pluginWindowTitle(win), dock: .plugins, close: { session.closePluginWindow(win) },
-                                        back: (session.pluginWindowBackTitle, { session.backFromPluginWindows() }))
-                                Group {
-                                    if session.pluginWindowFullScreen {
-                                        // Showing full screen; the dock keeps its place.
-                                        VStack(spacing: 10) {
-                                            Text("PLUG-IN IS FULL SCREEN").font(Hardware.label(11)).foregroundStyle(Hardware.amberInk)
-                                            HardwareKey(title: "BRING IT BACK HERE", icon: "arrow.down.right.and.arrow.up.left", height: 30) {
-                                                session.togglePluginWindowFullScreen()
-                                            }
-                                        }
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .background(Hardware.surround)
-                                    } else {
-                                        PluginWindowView(instanceID: win).id(win)
-                                    }
-                                }
-                                .frame(height: layout[.plugins] ?? 0).clipped().dawMenuClip().contentShape(Rectangle())
-                                .zIndex(2)
                             } else {
                                 // Quick Track (B): one size, no drag bar (Logic); swipe its header
                                 // down to hide it. It slides away behind the windows below it.
@@ -149,7 +126,7 @@ struct RootView: View {
                         }
                         // The mixer always docks LAST, right on top of the bottom buttons, so the
                         // faders sit at the bottom of the screen; the Plug-ins window (Quick
-                        // Track, the docked Efx Rack or a plug-in) always sits directly above it.
+                        // Track or the docked Efx Rack) always sits directly above it.
                         if session.mixerPaneOpen && (full == nil || full == .mixer) {
                             dockBar(title: "MIXER", dock: .mixer, close: { session.mixerPaneOpen = false }, grabber: true)
                             Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
@@ -173,6 +150,11 @@ struct RootView: View {
             // of window, under the rack so a lane's Audio FX… shows over it.
             .overlay { FloatingSequencerLayer() }
             .overlay { FloatingRackLayer() }
+            // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
+            // own floating window, tiled side by side, tucked to the screen's edges by a
+            // three-finger swipe up. Intentional overlays (windows over the workspace), listed
+            // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
+            .overlay { FloatingPluginLayer() }
             if ShellTheme.isAlternate { AltViewBar() } else { ViewBar() }
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
@@ -218,6 +200,9 @@ struct RootView: View {
         // The pointer takes the picked tool's shape (UI/ToolCursor.swift): a background view
         // that hooks the window's pointer, drawing nothing and taking no touches.
         .background(ToolCursorHost(session: session))
+        // Three fingers on the screen: up tucks the plug-in windows to the sides, down brings
+        // them back (a recognizer on the window; draws nothing, takes no touches).
+        .background(PluginWindowSwipeHost(session: session))
         // Export Mix (UI/ExportMixWindow.swift): WAV first, MP3, the other formats; its card has
         // the same scrim as every modal card.
         .overlay {
@@ -262,12 +247,12 @@ struct RootView: View {
         .sheet(item: Binding(get: { session.exportURL.map { ShareItem(url: $0) } }, set: { if $0 == nil { session.exportURL = nil } })) { item in
             DAWShareSheet(items: [item.url])
         }
-        // ⤢ in a plug-in window: the same window, full screen; ⤡ (or closing it) returns.
+        // ⤢ in a plug-in window: the same plug-in, full screen; ⤡ (or closing it) returns.
         .background(Color.clear.fullScreenCover(isPresented: Binding(
-            get: { session.pluginWindowFullScreen && !session.openPluginWindows.isEmpty },
+            get: { session.pluginWindowFullScreen && session.fullScreenPluginWindow != nil },
             set: { if !$0 { session.pluginWindowFullScreen = false } })) {
-            if let win = session.openPluginWindows.last {
-                PluginWindowView(instanceID: win, fullScreen: true)
+            if let win = session.fullScreenPluginWindow {
+                PluginWindowView(instanceID: win, chrome: .fullScreen)
                     .id(win)
                     .environmentObject(session)
                     .environmentObject(clock)
@@ -306,16 +291,6 @@ struct RootView: View {
     /// Strips plus, when a track's FX rack is open, the rack drawer stacked above them.
     private var mixerDockHeight: CGFloat {
         return CGFloat(session.mixerHeight)
-    }
-
-    /// "PRISM EQ · VOCALS": which plug-in is showing, on which channel.
-    private func pluginWindowTitle(_ instanceID: UUID) -> String {
-        for c in session.project.allChannels {
-            if let s = c.rack.slot(withInstance: instanceID)?.slot { return "\(s.displayName.uppercased()) · \(c.name.uppercased())" }
-            if let m = c.midiRack.slot(withInstance: instanceID)?.slot { return "\(m.displayName.uppercased()) · \(c.name.uppercased())" }
-            if let i = c.instrument, i.instanceID == instanceID { return "\(i.displayName.uppercased()) · \(c.name.uppercased())" }
-        }
-        return "PLUG-IN"
     }
 
     /// The docked rack's bar: whose rack, how full (Audio FX only).
@@ -365,7 +340,7 @@ struct DockDragBar: View {
     let title: String
     let onDrag: (CGFloat) -> Void
     let onClose: () -> Void
-    /// ‹ on the left (a plug-in window in the Plug-ins dock): back to Quick Track / the Efx Rack.
+    /// ‹ on the left: back to what the dock showed before (unused by the docks today).
     var backTitle: String? = nil
     var onBack: (() -> Void)? = nil
     /// The full-screen grabber (Editor, Mixer): nil = none; true = this window is full screen.

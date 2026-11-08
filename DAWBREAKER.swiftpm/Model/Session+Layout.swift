@@ -155,7 +155,7 @@ extension Session {
     /// bar; swipe its header down to hide it.
     static let quickTrackHeight = 216.0   // Logic's B strip, measured
 
-    /// Docks with a drag bar above them (Quick Track has none; a plug-in window does).
+    /// Docks with a drag bar above them (Quick Track has none; the docked rack does).
     func hasDragBar(_ d: Dock) -> Bool { !(d == .plugins && pluginDockContent == .quickTrack) }
 
     func dockHeight(_ d: Dock) -> Double {
@@ -165,26 +165,9 @@ extension Session {
             switch pluginDockContent {
             case .quickTrack: return Self.quickTrackHeight
             case .rack: return rackDockHeight
-            case .window: return pluginWindowFits ? Double(pluginWindowFitHeight()) : pluginWindowHeight
             }
         case .mixer: return mixerHeight
         }
-    }
-
-    /// While a plug-in window keeps the Tracks area at least this share of the column.
-    static let tracksShareBesidePluginWindow: CGFloat = 0.3
-
-    /// The height a plug-in window opens at in the Plug-ins dock: its saved height, but no more
-    /// than leaves the Tracks area its share beside the other open windows, and never less than
-    /// Quick Track's own height (the window takes Quick Track's place, at least).
-    func pluginWindowFitHeight() -> CGFloat {
-        let column = lastDockColumn
-        guard column > 0 else { return CGFloat(pluginWindowHeight) }
-        let others = openDocks.filter { $0 != .plugins }.reduce(CGFloat(0)) { $0 + CGFloat(dockHeight($1)) }
-        let bars = CGFloat(openDocks.filter { hasDragBar($0) }.count) * Self.dockBarHeight
-        let keep = max(Self.tracksMinimum, column * Self.tracksShareBesidePluginWindow)
-        let spare = column - keep - others - bars
-        return min(CGFloat(pluginWindowHeight), max(CGFloat(Self.quickTrackHeight), spare))
     }
 
     private func setDockHeight(_ d: Dock, _ h: Double) {
@@ -196,9 +179,6 @@ extension Session {
             switch pluginDockContent {
             case .quickTrack: pluginHeight = v
             case .rack: rackDockHeight = v
-            case .window:
-                pluginWindowHeight = v
-                pluginWindowFits = false            // sized by hand from now on
             }
         case .mixer: mixerHeight = v
         }
@@ -229,7 +209,7 @@ extension Session {
     }
 
     //
-    // Editor, Mixer and a plug-in's window open at 564 pt; the B strip (MIDI FX · instrument ·
+    // Editor and Mixer open at 564 pt; the B strip (MIDI FX · instrument ·
     // audio FX cards) is slim at 216 pt and keeps its size; Play Surfaces opens at 364 pt under
     // the buttons and drops to ~31 % of the screen when another window is open. When windows
     // compete, the Tracks area gives way first, down to one track row; then the big windows
@@ -253,7 +233,6 @@ extension Session {
 
     /// Heights for the open docks in a centre column `column` points tall (bars included).
     func dockLayout(column: CGFloat) -> [Dock: CGFloat] {
-        lastDockColumn = column
         let open = openDocks
         var out: [Dock: CGFloat] = [:]
         guard !open.isEmpty else { return out }

@@ -137,8 +137,8 @@ import Foundation
             if let tid = s.project.tracks.first?.id {
                 s.loadEffect(typeID: PrismEQStock.descriptor.typeID, channelID: tid, into: nil)
                 let slot = s.project.track(tid)?.rack.quickLoaded.first { $0.source.internalTypeID == PrismEQStock.descriptor.typeID }
-                check(slot != nil && s.openPluginWindows.last == slot?.instanceID && s.pluginDockContent == .window(slot!.instanceID),
-                      "R PRISM EQ: adding it must open its window in the Plug-ins dock")
+                check(slot != nil && s.openPluginWindows.last == slot?.instanceID && s.pluginWindowKind(slot!.instanceID) == .audioFX,
+                      "R PRISM EQ: adding it must open its floating window")
                 if let slot {
                     check(s.engine.stockInstance(for: slot.instanceID) is PrismEQInstance, "R PRISM EQ: its window must have a running instance")
                     s.closePluginWindow(slot.instanceID)

@@ -195,17 +195,14 @@ private final class SendTestGain: AudioProcessor {
         if s.loadEffect(.internalModule(typeID: PrismEQStock.descriptor.typeID), channelID: t.id, into: nil) != nil {
             check(false, "R PLUG-IN DOCK: PRISM EQ must load into Audio FX"); return
         }
-        guard case .window = s.pluginDockContent else { check(false, "R PLUG-IN DOCK: PRISM EQ still opens its window when added"); return }
+        let added = s.project.track(t.id)?.rack.quickLoaded.first?.instanceID
+        check(added != nil && s.openPluginWindows.last == added, "R PLUG-IN DOCK: PRISM EQ still opens its window when added")
         let after = tracksLeft()
-        check(after >= before - 30, String(format: "R PLUG-IN DOCK: opening an added plug-in's window must not crush the Tracks area (%.0f → %.0f pt)", before, after))
-        s.mixerPaneOpen = false
-        let alone = tracksLeft()
-        check(alone >= column * Session.tracksShareBesidePluginWindow - 1,
-              String(format: "R PLUG-IN DOCK: beside a plug-in window the Tracks area keeps its share (%.0f pt)", alone))
-        check(s.pluginWindowBackTitle == "Quick Track", "R PLUG-IN DOCK: the window's ‹ names Quick Track")
-        s.backFromPluginWindows()
+        check(s.pluginDockContent == .quickTrack && after == before,
+              String(format: "R PLUG-IN DOCK: an added plug-in's window floats; the docks and the Tracks area stay as they were (%.0f → %.0f pt)", before, after))
+        s.closeAllPluginWindows()
         check(s.pluginDockContent == .quickTrack && s.project.track(t.id)?.rack.quickLoaded.count == 1,
-              "R PLUG-IN DOCK: ‹ goes back to Quick Track with the plug-in still in Audio FX")
+              "R PLUG-IN DOCK: closing the window leaves Quick Track with the plug-in still in Audio FX")
         s.pluginTab = 1
         check(s.pluginDockContent == .quickTrack && s.pluginTab == 1, "R PLUG-IN DOCK: the Sends tab works again after an Audio FX is added")
     }

@@ -76,7 +76,8 @@ final class Session: ObservableObject {
 
     // MARK: Windows, panes and the Tracks area's view state
 
-    /// Open AUv3 windows, by instance ID (V hides them all).
+    /// Open plug-in windows (floating, UI/FloatingPluginWindows.swift), by instance ID; the
+    /// last one draws in front.
     @Published var openPluginWindows: [UUID] = []
     /// Short status line for shortcuts that reach features not built yet.
     @Published var transientMessage: String? = nil
@@ -185,14 +186,6 @@ final class Session: ObservableObject {
     // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
     @Published var editorHeight: Double = 564
     @Published var pluginHeight: Double = 216
-    /// Height of the Plug-ins dock while a plug-in's own window is showing in it.
-    @Published var pluginWindowHeight: Double = 564
-    /// A plug-in window that just opened in the Plug-ins dock (PRISM EQ / DOWNSHIFT open when
-    /// they're added) fits the room Quick Track had plus what the Tracks area can spare, so the
-    /// Tracks area isn't crushed (`pluginWindowFitHeight`). Dragging its bar ends the fit.
-    @Published var pluginWindowFits = true
-    /// The centre column's height at the last layout (read by `pluginWindowFitHeight`).
-    var lastDockColumn: CGFloat = 0
     @Published var playHeight: Double = 364
     @Published var mixerHeight: Double = 564
     /// Height of the Plug-ins dock while the Efx Rack is docked in it (drag its bar).
@@ -535,9 +528,6 @@ final class Session: ObservableObject {
 
     /// The Plug-ins window was closed when the rack opened (✕ on the rack closes it again).
     var rackOpenedPluginArea = false
-    /// The rack is in front of any plug-in window in the Plug-ins dock (false once a plug-in
-    /// window opens over it; closing that window shows the rack again).
-    @Published var rackInFront = false
 
     // MARK: The Step Sequencer window's state (2026-11-07)
 
@@ -642,9 +632,16 @@ final class Session: ObservableObject {
 
     // MARK: Plug-in window state (Model/Session+PluginWindows.swift)
 
-    /// ⤢ in a plug-in window's header: the plug-in covers the whole screen; ⤡ puts it back in
-    /// the Plug-ins dock. (One place at a time: an AUv3's own view can only be shown once.)
+    /// ⤢ in a plug-in window's bar: the front plug-in covers the whole screen; ⤡ puts it back
+    /// in its window. (One place at a time: an AUv3's own view can only be shown once.)
     @Published var pluginWindowFullScreen = false
+    /// Frames of plug-in windows moved or resized by hand (the rest sit in the grid).
+    @Published var pluginWindowFrames: [UUID: CGRect] = [:]
+    /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe up).
+    @Published var pluginWindowsTucked = false
+    /// When each window was opened (the grid's order breaks ties with it).
+    var pluginWindowOpenOrder: [UUID: Int] = [:]
+    var pluginWindowOpenCounter = 0
 
     // MARK: Control bar readout state (Model/Session+Controls.swift)
 
