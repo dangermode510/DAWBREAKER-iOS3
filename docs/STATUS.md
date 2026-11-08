@@ -21,6 +21,11 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - Manual check: put PRISM EQ on a drum track, set LINEAR / HIGH and boost 100 Hz: the drums stay in time with the other tracks and the metronome; turn Plug-in Delay Compensation off and they drift late by the LATENCY shown. Put a dynamic band on a bass at 120 Hz, KEY EXT, SIDECHAIN = the kick track: the band dips on every kick and the orange trace follows the kick. Record a take on a monitored track with a LINEAR PRISM elsewhere: the take lines up.
 
 
+## Mixer strip console key tidied (2026-11-08)
+
+- **One ON / OFF key beside the collapse key.** On Alternate mixer strips the console row is now just the CONSOLE E show / fold key and the ON / OFF key next to it: the DESK key, the status dot and the separate full-width CONSOLE ON row are gone, so the strip is back to its earlier height. Classic strips keep their ON / OFF key beside COLLAPSE. Off still turns the strip's console effect off completely (no processing, clean sound, settings kept, one undo step).
+- Code: `UI/AltMixer.swift`, `UI/ConsolePowerKey.swift`. Manual check: on an Alternate strip, tap ON / OFF while playing a track with console EQ: the EQ should drop out and come back.
+
 ## MS26 presets can be favorited from Instrument Patches (2026-11-08)
 
 - **Hold any preset in Library › Instrument Patches for Add to Favorites** (or Remove from Favorites). Factory, saved and imported MS26 presets all work, and they show up on the Favorites page and in search like any other favorite.
@@ -127,7 +132,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - Manual checks: press B on a track with a MIDI FX and two Audio FX, tap the MIDI FX card then both Audio FX cards: three windows side by side, MIDI FX on the left. Open a fourth: 2 × 2. Drag one somewhere else and resize it, then swipe up with three fingers: tabs on both edges; swipe down: everything back where it was. Repeat with Shift-V and with HIDE / a tab. TILE puts the moved window back. Turn a PRISM EQ window small and check the face shrinks evenly. Open an AUv3 window, hide and show it (its view comes back). With a trackpad, check that Shift-V works and that a three-finger trackpad swipe does iPadOS's own thing.
 ## Console on / off on every mixer strip (2026-11-08)
 
-- **Every mixer strip has a console ON key, in both themes.** Classic: the small ON key beside COLLAPSE / CHANNEL. Alternate: the full-width CONSOLE ON key under CONSOLE E and DESK. Both are there whether the channel section is open, collapsed or folded.
+- **Every mixer strip has one ON / OFF key beside its collapse key, in both themes.** Classic: beside COLLAPSE / CHANNEL. Alternate: beside the CONSOLE E show / fold key, which no longer has a DESK key or a status dot next to it. The key is there whether the channel section is open, collapsed or folded.
 - **Off takes the channel's built-in console out completely**: Console E and the E-series DESK section are skipped (no processing, no CPU), the audio passes through untouched, and the gain-reduction meters and COMP / GATE lamps rest. Every knob keeps its setting and can still be turned; the section dims while it is off. Tap again and it comes straight back with the same sound, starting clean so there is no click.
 - The key is saved with the project per channel, each tap is one undo step (Console On / Console Off), and it travels with Copy / Paste Channel Strip Setting and channel patches. Projects made before it open with every console on. The top display shows the channel's CONSOLE ON or OFF as it changes.
 - Console E undo fix: undoing or redoing a Console E strip change now moves its knobs and keys back too (before, the sound went back but the controls kept the newer position until the mixer was reopened).

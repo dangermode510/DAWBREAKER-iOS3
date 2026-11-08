@@ -3,10 +3,10 @@ import SwiftUI
 
 // MARK: - The mixer strip's console ON key (Model/ChannelConsole.swift)
 //
-// Lit green while the channel's built-in console (Console E + the E-series DESK section) is in;
-// tap = off (skipped entirely, clean pass-through, settings kept), tap again = on. One undo step
-// each. Only this key watches its value, so switching it redraws nothing else on the strip
-// except the dimmed sections that read it.
+// One ON / OFF key beside each strip's collapse key. Lit green while the channel's built-in
+// console (Console E + the E-series DESK section) is in; tap = off (skipped entirely, clean
+// pass-through, settings kept), tap again = on. One undo step each. Only this key and the
+// dimmed section watch its value, so switching it redraws nothing else on the strip.
 
 /// The Classic strip's key: sits beside COLLAPSE, so it shows whether the channel section is open or not.
 struct ConsolePowerKeyClassic: View {
@@ -39,39 +39,36 @@ private struct ConsolePowerKeyClassicBody: View {
     }
 }
 
-/// The Alternate strip's key: a full-width row under CONSOLE E / DESK, there whether the Console E
+/// The Alternate strip's key: beside the CONSOLE E show / fold key, there whether the Console E
 /// section is open or folded.
 struct ConsolePowerKeyAlt: View {
     let channelID: UUID
+    var width: CGFloat = 46
     var height: CGFloat = 28
     @EnvironmentObject var session: Session
 
     var body: some View {
         ConsolePowerKeyAltBody(live: session.live(instance: channelID, parameter: ChannelConsole.offID),
-                               channelID: channelID, height: height)
+                               channelID: channelID, width: width, height: height)
     }
 }
 
 private struct ConsolePowerKeyAltBody: View {
     @ObservedObject var live: ParameterLive
     let channelID: UUID
+    let width: CGFloat
     let height: CGFloat
     @EnvironmentObject var session: Session
 
     var body: some View {
         let on = live.value <= 0.5
         Button { session.setConsoleOn(channelID, !on) } label: {
-            AltKeyFace(lit: on, tint: AltShell.playGreen, height: height, corner: 6, whiteInk: true) {
-                HStack(spacing: 6) {
-                    Image(systemName: "power").font(.system(size: 11, weight: .bold))
-                    Text(on ? "CONSOLE ON" : "CONSOLE OFF").font(.system(size: 12, weight: .bold)).kerning(0.5)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                }
-                .frame(maxWidth: .infinity)
+            AltKeyFace(lit: on, tint: AltShell.playGreen, width: width, height: height, corner: 6, whiteInk: true) {
+                Text(on ? "ON" : "OFF").font(.system(size: 11, weight: .bold))
             }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Channel console, Console E and DESK")
+        .accessibilityLabel("Channel console")
         .accessibilityValue(on ? "On" : "Off")
     }
 }

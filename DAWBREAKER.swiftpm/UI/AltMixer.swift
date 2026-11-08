@@ -118,11 +118,10 @@ private struct AltStrip: View {
     @EnvironmentObject var session: Session
     @State private var stripPrompt: MixerStripPrompt? = nil
     @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
-    @State private var showDesk = false
 
     static let consoleKey = "DAWBREAKER.AltMixerConsoleE.v1"
     /// With the Console E section open the strip is taller and the mixer scrolls up / down.
-    static func minimumHeight(console: Bool) -> CGFloat { console ? 1628 : 748 }   // +30: the GR meters; +38: the console ON row
+    static func minimumHeight(console: Bool) -> CGFloat { console ? 1590 : 710 }   // +30: the GR meters
     private var track: Track? { session.project.track(channelID) }
     private var isSelected: Bool { session.isTrackSelected(channelID) }
 
@@ -139,18 +138,12 @@ private struct AltStrip: View {
             MixerPluginSlots(channelID: channelID, rows: slotRows, theme: .alternate)
             fxKey
             sends
+            // CONSOLE E (show / fold the section) and the console ON / OFF key beside it
+            // (Model/ChannelConsole.swift): off skips the console's DSP entirely.
             HStack(spacing: 6) {
                 consoleToggle
-                // DESK: the channel's other built-in console (the Classic strip's DYN key).
-                Button { showDesk = true } label: {
-                    AltKeyFace(width: 46, height: 28, corner: 6) { Text("DESK").font(.system(size: 11, weight: .bold)) }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("DESK console channel")
+                ConsolePowerKeyAlt(channelID: channelID, width: 46, height: 28)
             }
-            // The console ON key (Model/ChannelConsole.swift): off skips Console E and DESK
-            // entirely; there whether the section is open or folded.
-            ConsolePowerKeyAlt(channelID: channelID, height: 28)
             if consoleOpen && track?.stackKind != .folder {
                 AltConsoleESection(channelID: channelID, live: live, meter: meter)
                     .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
@@ -209,21 +202,6 @@ private struct AltStrip: View {
         .onTapGesture { session.clickStrip(channelID) }   // Shift-click: several tracks
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .mixerStripPrompts($stripPrompt, channelID: channelID)
-        .sheet(isPresented: $showDesk) {
-            VStack(spacing: 10) {
-                Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
-                if let layout = ApprovedFaces.layout(for: "danger.desk") {
-                    ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
-                        .pluginFace()
-                }
-                Text("Built-in: after the input trim, before Console E and the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                Button("Done") { showDesk = false }.font(Hardware.label(11)).foregroundStyle(Hardware.accent).frame(minHeight: 44)
-            }
-            .padding(20)
-            .background(Hardware.popover)
-            .environmentObject(session)
-            .paletteScene()
-        }
     }
 
     /// Automation mode (Off / Read / Touch / Latch …), as on the Classic strip.
@@ -256,8 +234,6 @@ private struct AltStrip: View {
                 Image(systemName: consoleOpen ? "chevron.up" : "chevron.down").font(.system(size: 11, weight: .bold))
                 Text("CONSOLE E").font(.system(size: 12, weight: .bold)).kerning(0.5)
                 Spacer(minLength: 0)
-                Circle().fill(ConsoleEStock.channelIsActive(track?.console ?? [:]) ? AltShell.playGreen : paletteWatch.textSecondary.opacity(0.3))
-                    .frame(width: 8, height: 8)
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 10).frame(height: 28)
