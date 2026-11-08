@@ -29,6 +29,8 @@ enum AltShell {
     static let sendGreen = Color(red: 0.30, green: 0.86, blue: 0.42)
 
     static let corner: CGFloat = 8
+    /// The lit Count-in (1234) key, Logic's purple.
+    static let countInPurple = Color(red: 0.55, green: 0.30, blue: 0.85)
 
     /// "F Minor", "C Major", "D Dorian": the project key the way the mockups read it.
     static func keyName(_ k: MusicalKey) -> String {
@@ -244,6 +246,8 @@ struct AltTopBar: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @ObservedObject var history: UndoHistory
+    /// Low Latency Mode's key follows the app setting.
+    @ObservedObject private var appSettings = AppSettings.shared
     /// Which of the three bars below ViewThatFits is showing (0 full, 1 compact, 2 scrolling).
     /// Only that one runs the live position / song time; the other two hold a still copy of the
     /// same size (the Alternate lag, 2026-11-06: all three used to redraw on every clock tick).
@@ -317,18 +321,21 @@ struct AltTopBar: View {
             // Shift is held (keyboard): drags copy. No Shift key on the bar, just this word.
             ShiftReadout(live: session.copyKey, lit: AltShell.brandOrange, size: 10)
                 .padding(.leading, 6)
+            AltRule()
+            // Right of the display, as in Logic: Low Latency Mode, Count-in (1234), Metronome.
+            HStack(spacing: 6) {
+                lowLatencyKey
+                countInKey
+                metronome
+            }
             Spacer(minLength: 4)
             HStack(spacing: 6) {
                 AltIconKey(icon: "arrow.uturn.backward", width: 40, name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
                     .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
                 AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
                     .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
-                metronome
                 AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
                     .accessibilityValue(session.editorTypingOn ? "On" : "Off")
-                AltIconKey(icon: "point.topleft.down.to.point.bottomright.curvepath", lit: session.automationView, width: 44, name: "Automation") {
-                    session.automationView.toggle()
-                }
                 HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
                 AltIconKey(icon: "gearshape", width: 44, iconSize: 19, name: "Settings") { showSettings = true }
             }
@@ -397,22 +404,28 @@ struct AltTopBar: View {
         }
     }
 
-    /// Metronome: tap toggles; hold picks the count-in (the same list as Settings).
-    private var metronome: some View {
+    /// Low Latency Mode (Settings › App › Recording): lit while on. While an input is heard,
+    /// plug-ins slower than the limit are bypassed and the buffer drops to 64.
+    private var lowLatencyKey: some View {
+        let on = appSettings.lowLatencyMode
+        return AltIconKey(icon: "gauge.with.dots.needle.67percent", lit: on, width: 44, name: "Low Latency Mode") { session.toggleLowLatencyMode() }
+            .accessibilityValue(on ? "On" : "Off")
+            .dawContextMenu { Text("Low Latency Mode: plug-ins that add latency are bypassed while you monitor an input") }
+    }
+
+    /// Count-in (1234): tap turns it off and back on at the last length; hold picks the length.
+    private var countInKey: some View {
         Menu {
-            Button { session.countInOn.toggle() } label: {
-                if session.countInOn { MenuCheckedLabel("Count In") } else { Text("Count In") }
+            Button { session.toggleCountIn() } label: {
+                if session.countInOn { MenuCheckedLabel("Count-in") } else { Text("Count-in") }
             }
             Divider()
-            Button { session.setCountIn(.none) } label: {
-                if session.countIn.isNone { MenuCheckedLabel("Count-in: None") } else { Text("Count-in: None") }
-            }
             ForEach(CountIn.barChoices, id: \.self) { c in
                 Button { session.setCountIn(c) } label: {
-                    if session.countIn == c { MenuCheckedLabel("Count-in: \(c.label)") } else { Text("Count-in: \(c.label)") }
+                    if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
                 }
             }
-            Menu("Count-in Beats") {
+            Menu("Beats") {
                 ForEach(CountIn.beatChoices, id: \.self) { c in
                     Button { session.setCountIn(c) } label: {
                         if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
@@ -420,12 +433,44 @@ struct AltTopBar: View {
                 }
             }
         } label: {
+            AltKeyFace(lit: session.countInOn, tint: AltShell.countInPurple, width: 60, height: 40, whiteInk: true) {
+                Text("1234").font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
+            }
+        } primaryAction: { session.toggleCountIn() }
+        .accessibilityLabel("Count-in")
+        .accessibilityValue(session.countInOn ? session.countIn.label : "Off")
+    }
+
+    /// Metronome: tap toggles; hold opens Logic's menu: Simple Mode, Click While Recording,
+    /// …only During Count-in, Click While Playing, Metronome Settings….
+    private var metronome: some View {
+        let m = session.project.settings.metronome
+        return Menu {
+            Section("Metronome") {
+                Button { session.setMetronomeMode(simple: !m.simpleMode) } label: {
+                    if m.simpleMode { MenuCheckedLabel("Simple Mode") } else { Text("Simple Mode") }
+                }
+            }
+            Section {
+                Button { session.setMetronomeMode(whileRecording: !m.clickWhileRecording) } label: {
+                    if m.clickWhileRecording { MenuCheckedLabel("Click While Recording") } else { Text("Click While Recording") }
+                }
+                Button { session.setMetronomeMode(onlyCountIn: !m.onlyDuringCountIn) } label: {
+                    if m.onlyDuringCountIn { MenuCheckedLabel("…only During Count-in") } else { Text("…only During Count-in") }
+                }
+                Button { session.setMetronomeMode(whilePlaying: !m.clickWhilePlaying) } label: {
+                    if m.clickWhilePlaying { MenuCheckedLabel("Click While Playing") } else { Text("Click While Playing") }
+                }
+            }
+            Section {
+                Button("Metronome Settings…") {
+                    session.settingsRequestedPage = "project.metronome"
+                    showSettings = true
+                }
+            }
+        } label: {
             AltKeyFace(lit: session.metronomeOn, width: 44, height: 40) {
                 Image(systemName: "metronome").font(.system(size: 18, weight: .semibold))
-                    .overlay(alignment: .topTrailing) {
-                        // Count-in on: a small lamp on the key.
-                        if session.countInOn { Circle().fill(Color(red: 1, green: 0.85, blue: 0.2)).frame(width: 5, height: 5).offset(x: 6, y: -4) }
-                    }
             }
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")

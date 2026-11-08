@@ -26,6 +26,16 @@ struct MetronomeConfig {
     var divisionsPerBeat = 4
     /// 0 = Output 1-2, 1 = Output 3-4 …
     var outputPair = 0
+    /// When the metronome key is on (the top bar's metronome menu): click while recording (after
+    /// the count-in, unless only the count-in clicks) and while playing.
+    var clickRecording = true
+    var onlyCountIn = false
+    var clickPlaying = true
+
+    /// Whether the metronome key's clicks sound now (the count-in clicks on its own rules).
+    @inline(__always) func clicks(recording: Bool) -> Bool {
+        recording ? (clickRecording && !onlyCountIn) : clickPlaying
+    }
 
     static func make(_ s: MetronomeSettings, beatsPerBar: Int) -> MetronomeConfig {
         func hz(_ note: Int) -> Double { 440 * pow(2, Double(min(max(note, 0), 127) - 69) / 12) }
@@ -40,6 +50,13 @@ struct MetronomeConfig {
         c.volume = v * v
         c.groupMask = MetronomeConfig.groupMask(beatsPerBar: beatsPerBar)
         c.outputPair = max(0, s.outputPair)
+        if s.simpleMode {
+            // One sound per beat, the downbeat accented: no group or division clicks.
+            c.groupOn = false; c.divisionOn = false; c.beatOn = true
+        }
+        c.clickRecording = s.clickWhileRecording
+        c.onlyCountIn = s.onlyDuringCountIn
+        c.clickPlaying = s.clickWhilePlaying
         return c
     }
 

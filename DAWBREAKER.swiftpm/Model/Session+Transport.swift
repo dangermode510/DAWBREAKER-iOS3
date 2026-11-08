@@ -237,6 +237,30 @@ extension Session {
         flash(countInOn ? "COUNT IN \(countIn.label.uppercased())" : "COUNT IN OFF")
     }
 
+    /// The metronome menu's choices (Logic's): Simple Mode, Click While Recording, …only During
+    /// Count-in, Click While Playing. Saved with the project, like Settings › Metronome.
+    func setMetronomeMode(simple: Bool? = nil, whileRecording: Bool? = nil, onlyCountIn: Bool? = nil, whilePlaying: Bool? = nil) {
+        updateSettings { s in
+            if let simple { s.metronome.simpleMode = simple }
+            if let whileRecording { s.metronome.clickWhileRecording = whileRecording }
+            if let onlyCountIn {
+                s.metronome.onlyDuringCountIn = onlyCountIn
+                // Only the count-in clicks while recording: recording clicks must be on for it to mean anything.
+                if onlyCountIn { s.metronome.clickWhileRecording = true }
+            }
+            if whileRecording == false { s.metronome.onlyDuringCountIn = false }
+            if let whilePlaying { s.metronome.clickWhilePlaying = whilePlaying }
+        }
+    }
+
+    /// Low Latency Mode (Settings › App › Recording), from the top bar's key.
+    func toggleLowLatencyMode() {
+        let app = AppSettings.shared
+        app.lowLatencyMode.toggle()
+        appSettingsChanged()
+        flash(app.lowLatencyMode ? "LOW LATENCY MODE ON" : "LOW LATENCY MODE OFF")
+    }
+
     func toggleMetronome() {
         learnTouched(.command(.metronome))
         metronomeOn.toggle()

@@ -49,8 +49,31 @@ extension Session {
         return project.tracks.last?.id
     }
 
-    /// Create MIDI Region: an empty one-bar region at the bar that was clicked.
+    /// On a track that can't hold MIDI (an audio track, a bus, a stack's main): a new Software
+    /// Instrument track right below it, holding `region`, in one undo step. True if it did.
+    private func midiRegionOnNewTrack(below trackID: UUID?, _ make: (String) -> Region, label: String) -> Bool {
+        guard let trackID, let t = project.track(trackID), t.kind != .midi else { return false }
+        var newTrack = Track(name: "MIDI \(project.tracks.count + 1)", kind: .midi)
+        newTrack.color = .green
+        let r = make(newTrack.name)
+        newTrack.regions = [r]
+        edit(label) { p in
+            let at = (p.tracks.firstIndex { $0.id == trackID } ?? (p.tracks.count - 1)) + 1
+            p.tracks.insert(newTrack, at: min(at, p.tracks.count))
+        }
+        select(newTrack.id)
+        selectedRegionID = r.id
+        growSong(to: r.endBeats)
+        flash("\(newTrack.name) ADDED BELOW \(t.name.uppercased()) · MIDI REGION AT BAR \(Int((r.startBeats / beatsPerBar).rounded(.down)) + 1)")
+        return true
+    }
+
+    /// Create MIDI Region: an empty one-bar region at the bar that was clicked. On an audio
+    /// track it goes on a new Software Instrument track right below.
     func createMidiRegion(trackID: UUID?, atBeat beat: Double) {
+        let barStart = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
+        if midiRegionOnNewTrack(below: trackID, { Region(kind: .midi, name: $0, startBeats: barStart, lengthBeats: self.beatsPerBar) },
+                                label: "Create MIDI Region") { return }
         guard let id = midiTrackForCreate(trackID) else { return }
         let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
         addEmptyRegion(trackID: id, startBeat: start, lengthBeats: beatsPerBar)
@@ -62,9 +85,14 @@ extension Session {
     /// Create Session Player Region: four bars played for you in the project key and tempo:
     /// a drum groove (General MIDI drums), a bass line on the progression, or keys chords.
     func createSessionPlayerRegion(trackID: UUID?, atBeat beat: Double, style: SessionPlayerStyle) {
-        guard let id = midiTrackForCreate(trackID) else { return }
         let start = (max(0, beat) / beatsPerBar).rounded(.down) * beatsPerBar
         let bars = 4
+        if midiRegionOnNewTrack(below: trackID, { _ in
+            var r = Region(kind: .midi, name: "\(style.rawValue) Player", startBeats: start, lengthBeats: Double(bars) * self.beatsPerBar, looped: true)
+            r.notes = Session.sessionPlayerNotes(style, key: self.project.key, bars: bars, beatsPerBar: self.beatsPerBar)
+            return r
+        }, label: "Create Session Player Region") { return }
+        guard let id = midiTrackForCreate(trackID) else { return }
         var r = Region(kind: .midi, name: "\(style.rawValue) Player", startBeats: start, lengthBeats: Double(bars) * beatsPerBar, looped: true)
         r.notes = Session.sessionPlayerNotes(style, key: project.key, bars: bars, beatsPerBar: beatsPerBar)
         edit("Create Session Player Region") { $0.update(id) { $0.regions.append(r) } }

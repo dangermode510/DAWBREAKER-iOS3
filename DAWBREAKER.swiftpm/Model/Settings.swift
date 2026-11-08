@@ -151,6 +151,34 @@ struct MetronomeSettings: Codable, Equatable {
     var volume: Int = 81
     /// Which output pair the click plays on: 0 = Output 1-2, 1 = Output 3-4 …
     var outputPair: Int = 0
+    // When the metronome key is on, it clicks (the top bar's metronome menu, Logic's choices):
+    /// Simple Mode: one sound per beat (the downbeat accented); Group and Division stay silent.
+    var simpleMode = false
+    /// Click While Recording.
+    var clickWhileRecording = true
+    /// …only During Count-in: while recording, only the count-in clicks.
+    var onlyDuringCountIn = false
+    /// Click While Playing (not recording).
+    var clickWhilePlaying = true
+
+    init() {}
+
+    // Older projects have no mode keys: they keep the old behaviour (clicks whenever playing).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = MetronomeSettings()
+        bar = try c.decodeIfPresent(MetronomeEvent.self, forKey: .bar) ?? d.bar
+        group = try c.decodeIfPresent(MetronomeEvent.self, forKey: .group) ?? d.group
+        beat = try c.decodeIfPresent(MetronomeEvent.self, forKey: .beat) ?? d.beat
+        division = try c.decodeIfPresent(MetronomeEvent.self, forKey: .division) ?? d.division
+        tone = try c.decodeIfPresent(Int.self, forKey: .tone) ?? d.tone
+        volume = try c.decodeIfPresent(Int.self, forKey: .volume) ?? d.volume
+        outputPair = try c.decodeIfPresent(Int.self, forKey: .outputPair) ?? d.outputPair
+        simpleMode = try c.decodeIfPresent(Bool.self, forKey: .simpleMode) ?? d.simpleMode
+        clickWhileRecording = try c.decodeIfPresent(Bool.self, forKey: .clickWhileRecording) ?? d.clickWhileRecording
+        onlyDuringCountIn = try c.decodeIfPresent(Bool.self, forKey: .onlyDuringCountIn) ?? d.onlyDuringCountIn
+        clickWhilePlaying = try c.decodeIfPresent(Bool.self, forKey: .clickWhilePlaying) ?? d.clickWhilePlaying
+    }
 }
 
 /// Settings › Project › Tuning › Software Instrument Scale.

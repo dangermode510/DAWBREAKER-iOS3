@@ -38,6 +38,11 @@ struct RegionMenu: View {
                       systemImage: "square.grid.4x3.fill")
             }
             Button { session.sampleToKeyboard(regionID: region.id) } label: { Label("Sample to Keyboard", systemImage: "pianokeys") }
+            // Normalize Audio: the clip's gain so its loudest peak reaches 0 dBFS (every selected
+            // audio clip when several are selected). Undo puts the gain back.
+            Button { session.normalizeAudio(regionID: region.id, trackID: track.id) } label: {
+                Label(picked ? "Normalize Audio (\(session.selectedRegionIDs.count) Clips)" : "Normalize Audio", systemImage: "speaker.wave.3")
+            }
             Divider()
         }
         Button { session.loopRegion(region.id, trackID: track.id, rightEdgeTo: region.endBeats, commit: true) } label: {
@@ -204,14 +209,15 @@ struct ArrangementMenu: View {
     var body: some View {
         // Logic's empty-area menu: create regions, select.
         Group {
-            Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: { Label("Create MIDI Region", systemImage: "pianokeys") }
-                .disabled(onAudioTrack)
+            // On an audio track the region goes on a new Software Instrument track right below.
+            Button { session.createMidiRegion(trackID: trackID, atBeat: beat) } label: {
+                Label(onAudioTrack ? "Create MIDI Region (new track below)" : "Create MIDI Region", systemImage: "pianokeys")
+            }
             Menu {
                 ForEach(Session.SessionPlayerStyle.allCases, id: \.self) { style in
                     Button(style.rawValue) { session.createSessionPlayerRegion(trackID: trackID, atBeat: beat, style: style) }
                 }
             } label: { Label("Create Session Player Region", systemImage: "person.wave.2") }
-                .disabled(onAudioTrack)
             Divider()
             Button { session.selectAllRegions(insideCycle: false) } label: { Label("Select All", systemImage: "checkmark.rectangle.stack") }
             Button { session.selectAllRegions(insideCycle: true) } label: { Label("Select All Inside Cycle", systemImage: "repeat") }

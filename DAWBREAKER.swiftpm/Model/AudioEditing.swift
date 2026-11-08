@@ -122,6 +122,16 @@ final class AudioEditorModel: ObservableObject {
     }
 }
 
+/// Normalize Audio's rule (pure, checked on Linux by tools/normalize/check.sh).
+enum NormalizeAudio {
+    /// The region gain (dB) that brings a clip peaking at `peak` (linear, 0…1+) to
+    /// `targetDecibels`; nil for silence. Capped at +48 dB like the gain control.
+    static func gain(peak: Float, targetDecibels: Double) -> Double? {
+        guard peak > 1e-6, peak.isFinite else { return nil }
+        return min(48, targetDecibels - 20 * log10(Double(peak)))
+    }
+}
+
 extension Session {
     // MARK: Snap and helpers
 
@@ -564,6 +574,30 @@ extension Session {
         edit("Normalize region gain") { $0.update(trackID) { t in for i in t.regions.indices { if let g = gains[t.regions[i].id] { t.regions[i].gainDecibels = g } } } }
         if gains.count == 1, let g = gains.values.first { flash(String(format: "REGION GAIN %+.1f dB", g)) }
         else { flash("NORMALIZED \(gains.count) REGIONS") }
+    }
+
+    /// Normalize Audio (an audio clip's menu in the Tracks area): the clip's gain so its loudest
+    /// sample reaches `targetDecibels`; with several clips selected (the clicked one among them),
+    /// every selected audio clip, on any track. Non-destructive (region gain), one undo step.
+    func normalizeAudio(regionID: UUID, trackID: UUID, targetDecibels: Double = 0) {
+        var targets: [(track: UUID, region: Region)] = []
+        if selectedRegionIDs.count > 1, selectedRegionIDs.contains(regionID) {
+            for t in project.tracks { for r in t.regions where r.kind == .audio && selectedRegionIDs.contains(r.id) { targets.append((t.id, r)) } }
+        } else if let r = project.track(trackID)?.region(regionID), r.kind == .audio {
+            targets = [(trackID, r)]
+        }
+        guard !targets.isEmpty else { flash("NO AUDIO CLIP TO NORMALIZE"); return }
+        var gains: [UUID: Double] = [:]
+        for (_, r) in targets {
+            if let p = audioPeak(of: r), let g = NormalizeAudio.gain(peak: p, targetDecibels: targetDecibels) { gains[r.id] = g }
+        }
+        guard !gains.isEmpty else { flash("SILENT: NOTHING TO NORMALIZE"); return }
+        let trackIDs = Set(targets.map(\.track))
+        edit(gains.count == 1 ? "Normalize Audio" : "Normalize \(gains.count) Clips") { p in
+            for id in trackIDs { p.update(id) { t in for i in t.regions.indices { if let g = gains[t.regions[i].id] { t.regions[i].gainDecibels = g } } } }
+        }
+        if gains.count == 1, let g = gains.values.first { flash(String(format: "NORMALIZED · CLIP GAIN %+.1f dB", g)) }
+        else { flash("NORMALIZED \(gains.count) CLIPS") }
     }
 
     func audioResetGain(_ trackID: UUID) {

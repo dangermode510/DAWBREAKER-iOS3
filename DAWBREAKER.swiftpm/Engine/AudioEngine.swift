@@ -1998,7 +1998,7 @@ final class AudioEngine {
                     metronome.schedule(frame: at, hz: sound.hz, level: sound.level)
                 }
             }
-            if metronomeOn {
+            if metronomeOn && config.clicks(recording: recording) {
                 let div = max(config.divisionsPerBeat, 1)
                 let firstAllowed = countingIn ? recordFromFrames : Int64.min   // the count-in owns the beats before the take
                 AudioEngine.forEachMetronomeStep(position: positionFrames, frames: frames, framesPerStep: fpb / Double(div)) { at, step in

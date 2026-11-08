@@ -102,6 +102,15 @@ struct SettingsWindow: View {
             .shieldsGestures()
         }
         .ignoresSafeArea()
+        // Opened at a page (the metronome menu's Metronome Settings…).
+        .onAppear {
+            if let page = session.settingsRequestedPage, page.hasPrefix("project."),
+               let p = ProjectSettingsPage.allCases.first(where: { "project." + $0.rawValue.lowercased() == page }) {
+                tab = .project
+                projectPage = p
+            }
+            session.settingsRequestedPage = nil
+        }
     }
 
     private var header: some View {

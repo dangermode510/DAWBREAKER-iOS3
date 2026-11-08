@@ -213,6 +213,8 @@ final class Session: ObservableObject {
     /// Inspector: the channel strip / fader section (V).
     @Published var inspectorFaderOpen = false
     @Published var metronomeOn = false   // set only by Session (Model/Session*.swift)
+    /// A Settings page to open at (the metronome menu's Metronome Settings…): "project.metronome".
+    var settingsRequestedPage: String? = nil
     let plugins = PluginRegistry()
     /// Each new plug-in scan gives MISSING / FAILED AUv3 slots another try.
     private var scanWatch: AnyCancellable?
