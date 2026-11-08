@@ -360,7 +360,7 @@ private struct QSWaveform: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 8).fill(Hardware.Face.glass)
                 if let sample = sampler.sample {
-                    QSWave(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
+                    QSWaveDrawing(sample: sample, window: window, gain: waveGain).allowsHitTesting(false)
                     QSMarkersLayer(patch: sampler.patch, dragging: dragging, window: window).allowsHitTesting(false)
                     QSPlayhead(heads: sampler.playheads, window: window).allowsHitTesting(false)
                 } else {
@@ -558,7 +558,7 @@ private struct QSWaveform: View {
 
 /// The sample's waveform over the shown window, drawn like an audio clip's (one min / max /
 /// RMS column per device pixel from the peak cache, single samples and dots when zoomed in).
-private struct QSWave: View {
+private struct QSWaveDrawing: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.displayScale) private var displayScale
     let sample: ClipBuffer
@@ -568,7 +568,7 @@ private struct QSWave: View {
     var body: some View {
         Canvas { ctx, size in
             guard sample.frames > 0, size.width > 0, size.height > 0 else { return }
-            let lanes = QSWave.lanes(stereo: sample.wave.stereo, height: size.height)
+            let lanes = QSWaveDrawing.lanes(stereo: sample.wave.stereo, height: size.height)
             let px = 1 / max(displayScale, 1)
             for lane in lanes {
                 ctx.fill(Path(CGRect(x: 0, y: lane.mid - px / 2, width: size.width, height: px)), with: .color(Hardware.Face.textSecondary.opacity(0.4)))

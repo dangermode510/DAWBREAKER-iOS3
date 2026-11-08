@@ -26,6 +26,10 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - Kit sounds: 600 (65 that no kit plays any more removed, 2 added); the app is about 3.5 MB smaller.
 - Code: `Model/DrumKitLibrary.swift` (`Bank`, `mode(forKit:)`, `kitOrder(for:)`, `kitMenu`, `styles(for:)`, `patternOrder(for:)`, `vintageStyles`, `liveDrummerGenres`), `Model/SequencerSteps.swift` (`DrumKit.bank`, `hidden`), `Editors/StepSequencerView.swift`, `Model/LibrarySearch.swift`, `Model/Session+Sequencer.swift`, `Resources/DrumKits/`. `tools/drumkits/build_kits.py` now rebuilds the kits from the drum machine's repository at a given commit and refuses to write if a rule is broken; `tools/drumkits/check.py` checks the shipped kits on Linux (13 passed). Self-test R SEQ KITS checks the same rules in the app. Not compiled for iPad here; Codemagic builds from main. Manual check: load a Vintage kit and open PATTERN (13 styles only); press ◀ ▶ on KIT (Vintage kits only); load a Modern kit (no Rock / Live Soul kits, no live-drummer styles); search "Boom Bap" in the Library and load it onto a Modern stack (a Vintage kit loads with it).
 
+## Build fix: Quick Sampler waveform view renamed (2026-11-08)
+
+- The Quick Sampler's waveform drawing now has its own name (QSWaveDrawing). It had shared a name with the sampler's LFO wave shapes, which stopped the app from compiling. Nothing changes on screen; the two-finger zoom, playheads and waveform from the entries below are all in this build.
+
 ## Quick Sampler: two-finger zoom like the Tracks area (2026-11-08)
 
 - **Two fingers on the Quick Sampler's waveform now work the same way as in the Tracks area and the editors.** Pinch sideways to zoom in and out in time; the spot under your fingers stays put, down to single samples. Pinch up / down to zoom the waveform's height (1× to 16×), which makes quiet tails and fades easy to see. Scroll sideways with two fingers to move through the sample. Each touch is either a scroll or a zoom, never both.
