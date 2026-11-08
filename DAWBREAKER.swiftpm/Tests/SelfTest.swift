@@ -63,6 +63,9 @@ enum SelfTest {
         "Soft surfaces: in Classic and in Alternate Dark / Grey / White, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
         "Classic colours: Settings › Appearance › Colors, pick Grey then White with Classic on; the theme stays Classic and its bars, strips, keys, transport and fader scales redraw light with dark text and glyphs; plug-in faces and 500-series units stay dark; Dark brings back the old Classic",
         "FX rack window: open the floating EFX rack in Classic and Alternate (every tone); its title bar, keys, chain preset box, Close key and resize grip are soft, the units and their faces look exactly as before",
+        "Library pages (Alternate and Glass): open every Library page (Instruments, Audio Effects, MIDI Effects, Samples, Sample Folders, Loops, Instrument Patches, Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Favorites, the three AUv3 pages) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate; Classic pages look as before",
+        "Inspector and Quick Track (Alternate and Glass): the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
+        "Glass theme: Settings › App › Appearance › Theme › Glass in Dark, Grey and White with each palette: the top bar, bottom bar, Library / Inspector and Quick Track are frosted glass over a soft coloured wallpaper, keys are clear with a light rim, text reads everywhere; 500-series and plug-in faces look exactly as before; with 100 tracks playing, scrolling the Tracks area stays as smooth as in Alternate",
         "Rounded clips: audio and MIDI clips have slightly rounded corners at every zoom; the outline, edge grabbers, fades and waveform / notes stay inside the corners; a very short clip stays a small rounded box; the Shift-drag copy outline is rounded too",
         "Playhead and track meters move after 5 s stopped, then Space",
         "Docks: Tracks · Editor · Plug-ins · Mixer · buttons · Play Surfaces; all open together, each resizes, the arrangement stays visible",
@@ -370,6 +373,9 @@ enum SelfTest {
         // Shell theme (Settings › App › Appearance): Classic / Alternate, saved, independent of the palette.
         let themeFailures = ShellThemeSelfTest.failures()
         check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
+        // R GLASS: the Glass theme's caps (UI/Glass.swift).
+        let glassFailures = GlassSelfTest.failures()
+        check(glassFailures.isEmpty, "R GLASS: " + glassFailures.joined(separator: "; "))
         // The channel's built-in Console E strip (the Alternate mixer's channel section) is Console
         // E's own DSP: neutral at its defaults, the high-pass really cuts the lows.
         do {

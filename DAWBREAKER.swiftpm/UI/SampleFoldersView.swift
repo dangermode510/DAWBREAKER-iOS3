@@ -196,6 +196,11 @@ struct SampleFoldersView: View {
 
     private func folderRow(_ f: SampleFolders.Folder) -> some View {
         Button { withAnimation { open = f } } label: {
+            if ShellTheme.isAlternate {
+                // The Library's rounded folder header (UI/LibraryLook.swift).
+                LibraryFolderHeader(title: f.name, icon: "folder", iconTint: Hardware.accent, goes: true, height: 44)
+                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
+            } else {
             HStack(spacing: 10) {
                 Image(systemName: "folder").foregroundStyle(Hardware.accent).frame(width: 22)
                 Text(f.name).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
@@ -205,6 +210,7 @@ struct SampleFoldersView: View {
             .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
             .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.plain)
         // A whole folder drags too: its sounds land end to end on one audio track.

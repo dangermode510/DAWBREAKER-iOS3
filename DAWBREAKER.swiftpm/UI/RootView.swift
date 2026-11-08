@@ -25,7 +25,7 @@ struct RootView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic or Alternate shell.
+            // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic or Alternate shell (Glass is the Alternate layout in glass).
             if ShellTheme.isAlternate {
                 AltTopBar(showSettings: $showSettings, showOpen: $showOpen, history: session.history)
             } else {
@@ -170,7 +170,11 @@ struct RootView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)
-        .background(Hardware.surround.ignoresSafeArea())
+        // Glass theme (UI/Glass.swift): a still wallpaper the glass bars and panes sit on.
+        .background {
+            if ShellTheme.isGlass { GlassWallpaper(palette: paletteWatch).ignoresSafeArea() }
+            else { Hardware.surround.ignoresSafeArea() }
+        }
         // Freeze / Bounce / Join / Export Mix render in the background: the screen keeps moving
         // and this card shows how far it is. It takes the touches meanwhile, because an edit
         // mid-render would change what is being rendered.

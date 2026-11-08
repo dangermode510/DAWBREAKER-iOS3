@@ -105,6 +105,9 @@ struct MS26PatchesView: View {
             HStack(spacing: 6) {
                 ForEach(names, id: \.self) { name in
                     let on = name == selected
+                    if ShellTheme.isAlternate {
+                        LibraryChip(title: name, selected: on) { pick(name) }
+                    } else {
                     Button { pick(name) } label: {
                         Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
                             .foregroundStyle(on ? Hardware.amberInk : Hardware.textPrimary)
@@ -114,6 +117,7 @@ struct MS26PatchesView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
+                    }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 10)

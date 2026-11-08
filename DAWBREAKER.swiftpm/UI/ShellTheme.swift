@@ -12,6 +12,10 @@ import SwiftUI
 //               on each window (Tracks, Mixer, Piano Roll), rounded flat strips with
 //               segmented meters and arc VUs, card lists in the Browser and Projects, a
 //               Settings window with an Appearance page, and cascading context menus.
+//   Glass       the Alternate layout in Apple's own glass: the bars, the Library / Inspector
+//               slot and Quick Track are Liquid Glass panes (`glassEffect` on iOS 26, the
+//               system's thin material before that) over a soft wallpaper drawn from the
+//               palette; keys are clear glass caps with a light rim (UI/Glass.swift).
 //
 // Both themes use the same colour palette roles (UI/Palette.swift), so Studio Black /
 // Graphite / Midnight Blue recolour either one. The theme never touches the project or the
@@ -25,6 +29,7 @@ import SwiftUI
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case classic
     case alternate
+    case glass
 
     var id: String { rawValue }
 
@@ -32,6 +37,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .classic: return "Classic"
         case .alternate: return "Alternate"
+        case .glass: return "Glass"
         }
     }
 
@@ -39,6 +45,7 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .classic: return "The console: LCD control bar, platinum strips, slim dock bars."
         case .alternate: return "Flat rounded panels, titled windows, segmented meters and arc VUs."
+        case .glass: return "The Alternate layout in Apple's glass: clear panes and keys over a soft wallpaper."
         }
     }
 
@@ -48,8 +55,12 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme every view reads. Written only by `PaletteStore` on the main thread.
     static var current: ShellTheme = ShellTheme.loadSaved()
 
-    /// True while the Alternate theme is on (the short form views use).
-    static var isAlternate: Bool { current == .alternate }
+    /// True while the Alternate layout is on: the Alternate theme, and Glass (which is the
+    /// Alternate layout drawn in glass). The short form views use.
+    static var isAlternate: Bool { current != .classic }
+
+    /// True while the Glass theme is on (UI/Glass.swift).
+    static var isGlass: Bool { current == .glass }
 
     /// An unknown or missing ID (a newer build's theme, a corrupted preference) is Classic.
     static func resolve(_ raw: String?) -> ShellTheme {
@@ -116,7 +127,7 @@ struct AltTonePicker: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            Text("Works with Classic and Alternate. Grey and White draw the shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change.")
+            Text("Works with every theme. Grey and White draw the shell with dark text. Plug-in faces and 500-series units stay as they are; meters, track colours and Record red do not change.")
                 .font(.system(size: 11)).foregroundStyle(p.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -218,7 +229,8 @@ private struct ShellThemeMiniature: View {
     let palette: ColorPalette
 
     var body: some View {
-        let alt = theme == .alternate
+        let alt = theme != .classic
+        let glass = theme == .glass
         VStack(spacing: 3) {
             // Top bar
             HStack(spacing: 3) {
@@ -243,7 +255,7 @@ private struct ShellThemeMiniature: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 11)
-            .background(palette.panel)
+            .background(glass ? palette.panel.opacity(0.35) : palette.panel)
             // Window header (Alternate) or dock bar (Classic)
             HStack(spacing: 3) {
                 if alt {
@@ -266,7 +278,7 @@ private struct ShellThemeMiniature: View {
             .frame(maxHeight: .infinity)
         }
         .padding(.bottom, 3)
-        .background(palette.canvas)
+        .background { if glass { GlassWallpaper(palette: palette) } else { palette.canvas } }
         .accessibilityHidden(true)
     }
 
@@ -303,8 +315,8 @@ private struct ShellThemeMiniature: View {
         }
         .padding(3)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: alt ? 4 : 1).strokeBorder(alt && i == 1 ? palette.accent : Color.clear, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(theme == .glass ? palette.panel.opacity(0.35) : alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: alt ? 4 : 1).strokeBorder(alt && i == 1 ? palette.accent : (theme == .glass ? Color.white.opacity(0.35) : Color.clear), lineWidth: 1))
     }
 }
 
@@ -314,7 +326,8 @@ enum ShellThemeSelfTest {
     @MainActor static func failures() -> [String] {
         var f: [String] = []
         if ShellTheme.resolve(nil) != .classic || ShellTheme.resolve("vaporwave") != .classic { f.append("Theme: an unknown or missing ID must fall back to Classic") }
-        if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic { f.append("Theme: stable IDs must round-trip") }
+        if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic || ShellTheme.resolve("glass") != .glass { f.append("Theme: stable IDs must round-trip") }
+        if ShellTheme.allCases != [.classic, .alternate, .glass] { f.append("Theme: the picker lists Classic, Alternate and Glass, in that order") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
@@ -325,6 +338,15 @@ enum ShellThemeSelfTest {
         if store.paletteID != palette { f.append("Theme: switching the theme must leave the colour palette alone") }
         store.selectTheme(before)
         if ShellTheme.current != before || ShellTheme.loadSaved() != before { f.append("Theme: selecting the old theme must restore it") }
+        // Glass is the Alternate layout drawn in glass: every Alternate view branch follows it.
+        store.selectTheme(.glass)
+        if !ShellTheme.isGlass || !ShellTheme.isAlternate || ShellTheme.loadSaved() != .glass { f.append("Theme: Glass must save and use the Alternate layout") }
+        if ColorPalette.face.isLight || store.paletteID != palette { f.append("Theme: Glass must leave the palette and plug-in faces alone") }
+        store.selectTheme(.alternate)
+        if ShellTheme.isGlass || !ShellTheme.isAlternate { f.append("Theme: Alternate is not Glass") }
+        store.selectTheme(.classic)
+        if ShellTheme.isGlass || ShellTheme.isAlternate { f.append("Theme: Classic is neither Alternate nor Glass") }
+        store.selectTheme(before)
         // The tones: selecting one saves it and recolours the shell in both themes.
         let tone = store.altTone
         let otherTone: AltTone = tone == .white ? .grey : .white

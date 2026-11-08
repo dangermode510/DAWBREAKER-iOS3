@@ -18,7 +18,7 @@ struct TrackInspectorPanel: View {
     @ViewBuilder private var gestureBody: some View {
         VStack(spacing: 0) {
             header
-            Rectangle().fill(Hardware.hairline).frame(height: 1)
+            if !ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(height: 1) }
             if let id = session.selectedChannelID, let track = session.project.track(id) {
                 ScrollView {
                     VStack(spacing: 0) {
@@ -33,7 +33,8 @@ struct TrackInspectorPanel: View {
                             TrackInspectorView(channelID: id).frame(height: 420)
                         }
                     }
-                    .padding(.horizontal, 10).padding(.top, 6)
+                    .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 10).padding(.top, 6)
+                    .padding(.bottom, ShellTheme.isAlternate ? 12 : 0)
                     .stillWhileKnobsTurn()
                 }
             } else {
@@ -41,7 +42,8 @@ struct TrackInspectorPanel: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Hardware.rail)
+        .background { if ShellTheme.isAlternate { LibraryPaneBackground() } else { Hardware.rail } }
+        .overlay(alignment: .trailing) { if ShellTheme.isAlternate { Rectangle().fill(Hardware.hairline).frame(width: 1) } }
     }
 
     private var header: some View {
@@ -53,7 +55,7 @@ struct TrackInspectorPanel: View {
             .buttonStyle(.plain)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text("Track").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    Text("Track").font(.system(size: ShellTheme.isAlternate ? 22 : 16, weight: ShellTheme.isAlternate ? .bold : .semibold)).foregroundStyle(Hardware.textPrimary)
                     Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
                 }
                 Text(name).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -61,7 +63,7 @@ struct TrackInspectorPanel: View {
             Spacer()
             Image(systemName: "pin").font(.system(size: 14)).foregroundStyle(Hardware.textSecondary)
         }
-        .padding(.horizontal, 12).frame(height: 56)
+        .padding(.horizontal, ShellTheme.isAlternate ? 14 : 12).frame(height: ShellTheme.isAlternate ? 58 : 56)
     }
 
     // MARK: General
@@ -251,6 +253,21 @@ struct TrackInspectorPanel: View {
 
     private func section<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
         VStack(spacing: 0) {
+            if ShellTheme.isAlternate {
+                // The Library's look (UI/LibraryLook.swift): a rounded folder header, the rows
+                // on a soft plate under it.
+                Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+                    LibraryFolderHeader(title: title, open: open.wrappedValue)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 8)
+                if open.wrappedValue {
+                    VStack(spacing: 0) { content() }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
+                        .padding(.top, 8)
+                }
+            } else {
             Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
                 HStack {
                     Text(title).font(.system(size: 18, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
@@ -266,6 +283,7 @@ struct TrackInspectorPanel: View {
                     .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.panel))
             }
             Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.top, 8)
+            }
         }
     }
 

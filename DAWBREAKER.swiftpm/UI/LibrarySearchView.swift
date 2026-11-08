@@ -35,7 +35,7 @@ struct LibrarySearchField: View {
                 }
             }
             .padding(.horizontal, 14).frame(height: 46)
-            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+            .neuInset(paletteWatch.control, corner: AltShell.corner, depth: 2)
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(Hardware.textSecondary)
@@ -136,7 +136,17 @@ struct LibrarySearchView: View {
         return "Select a track to add to · tap a sound to hear it · drag to add"
     }
 
-    private func header(_ g: LibraryResultGroup) -> some View {
+    @ViewBuilder private func header(_ g: LibraryResultGroup) -> some View {
+        if alt {
+            // The Library's rounded folder header (UI/LibraryLook.swift).
+            LibraryFolderHeader(title: g.group.title, count: g.items.count, height: 42)
+                .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
+        } else {
+            classicHeader(g)
+        }
+    }
+
+    private func classicHeader(_ g: LibraryResultGroup) -> some View {
         HStack(spacing: 8) {
             Text(alt ? g.group.title : g.group.title.uppercased())
                 .font(.system(size: alt ? 15 : 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)

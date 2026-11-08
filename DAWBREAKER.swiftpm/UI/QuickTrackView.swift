@@ -48,8 +48,30 @@ struct QuickTrackArea: View {
             .animation(.easeInOut(duration: 0.2), value: session.pluginTab)
             .animation(.spring(response: 0.35, dampingFraction: 0.88), value: session.quickAuxID)
         }
-        .background(Hardware.surround)
+        // Alternate / Glass: the Library's look (UI/LibraryLook.swift): the slot's panel (a glass
+        // pane in Glass), soft raised cards and keys.
+        .background { if ShellTheme.isAlternate { LibraryPaneBackground() } else { Hardware.surround } }
         .onChange(of: session.selectedChannelID) { _ in session.quickAuxID = nil }
+    }
+}
+
+/// A Quick Track card or tile in the Alternate layout: a soft raised plate (pressed in when
+/// `lit`), washed with the card's colour.
+private struct QuickPlate: ViewModifier {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var tint: Color? = nil
+    var tintAmount: Double = 0.16
+    var lit = false
+    func body(content: Content) -> some View {
+        content
+            .background { if let tint { RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tint.opacity(tintAmount)) } }
+            .background(NeuSurface(style: lit ? .inset : .raised, fill: paletteWatch.panelRaised, corner: 10, depth: 2))
+    }
+}
+
+private extension View {
+    func quickPlate(tint: Color? = nil, amount: Double = 0.16, lit: Bool = false) -> some View {
+        modifier(QuickPlate(tint: tint, tintAmount: amount, lit: lit))
     }
 }
 
@@ -60,6 +82,7 @@ private struct QuickTrackHeader: View {
     @Binding var editing: Bool
     @EnvironmentObject var session: Session
     @State private var pull: CGFloat = 0
+    private var alt: Bool { ShellTheme.isAlternate }
 
     var body: some View {
         let auxMode = session.quickAuxID != nil
@@ -75,23 +98,38 @@ private struct QuickTrackHeader: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(onOutput ? "Channel" : "Track").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(onOutput ? "Stereo Out" : (track?.name ?? "—")).font(.system(size: alt ? 18 : 15, weight: alt ? .bold : .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
             }
             .frame(width: 170, alignment: .leading)
             Spacer()
             if !auxMode {
                 HStack(spacing: 2) {
                     ForEach(Array(["Track", "Sends", "Output"].enumerated()), id: \.offset) { i, title in
+                        if alt {
+                            // Soft segmented keys, as on the Library and the Mixer.
+                            let on = session.pluginTab == i
+                            Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
+                                Text(title).font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(on ? paletteWatch.accentInk : Hardware.textPrimary)
+                                    .frame(width: 84, height: 32)
+                                    .neuKey(on: on, fill: paletteWatch.control, onFill: paletteWatch.accent, corner: AltShell.corner, depth: 2)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.horizontal, 2)
+                            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                        } else {
                         Button { withAnimation(.easeInOut(duration: 0.2)) { session.pluginTab = i } } label: {
                             Text(title).font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(session.pluginTab == i ? Hardware.textPrimary : Hardware.textSecondary)
                                 .padding(.horizontal, 12).frame(height: 28)
                                 .background(RoundedRectangle(cornerRadius: 6).fill(session.pluginTab == i ? Hardware.panelLight : Color.clear))
                         }.buttonStyle(.plain)
+                        }
                     }
                 }
                 .padding(2)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Hardware.shade(0.35)))
+                .background { if !alt { RoundedRectangle(cornerRadius: 8).fill(Hardware.shade(0.35)) } }
             }
             Spacer()
             HStack(spacing: 10) {
@@ -99,8 +137,11 @@ private struct QuickTrackHeader: View {
                 Button { withAnimation(.easeInOut(duration: 0.2)) { editing.toggle() } } label: {
                     Image(systemName: "pencil").font(.system(size: 15))
                         .foregroundStyle(editing ? Hardware.onAccent : Hardware.textPrimary)
-                        .frame(width: 36, height: 28)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.accent : Hardware.panelLight))
+                        .frame(width: alt ? 40 : 36, height: alt ? 32 : 28)
+                        .background {
+                            if alt { NeuSurface(style: editing ? .inset : .raised, fill: editing ? Hardware.accent : paletteWatch.control, corner: AltShell.corner, depth: 2) }
+                            else { RoundedRectangle(cornerRadius: 6).fill(editing ? Hardware.accent : Hardware.panelLight) }
+                        }
                 }.buttonStyle(.plain)
                 .accessibilityLabel(editing ? "Done editing" : "Edit plug-ins")
                 let id = onOutput ? session.project.master.id : (track?.id ?? session.project.master.id)
@@ -120,6 +161,8 @@ private struct QuickTrackHeader: View {
                             Image(systemName: "chevron.up.chevron.down").font(.system(size: 8)).foregroundStyle(Hardware.textSecondary)
                         }
                     }
+                    .padding(.horizontal, alt ? 10 : 0).frame(height: alt ? 40 : nil)
+                    .background { if alt { NeuSurface(style: .raised, fill: paletteWatch.control, corner: AltShell.corner, depth: 2) } }
                 }
                 Menu {
                     if let t = track {
@@ -130,13 +173,16 @@ private struct QuickTrackHeader: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 36, height: 36).contentShape(Rectangle())
+                        .frame(width: 36, height: 36)
+                        .background { if alt { NeuCircle(style: .raised, fill: paletteWatch.control, depth: 2) } }
+                        .contentShape(Rectangle())
                 }
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 52)
-        .background(Hardware.panel)
+        .frame(height: alt ? 58 : 52)
+        // Alternate: the header sits on the slot's own panel (or glass), like the Library's title.
+        .background { if !alt { Hardware.panel } }
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
         .offset(y: max(0, pull) * 0.35)
@@ -218,7 +264,9 @@ private struct QuickChainRow: View {
                             Image(systemName: "wand.and.stars").font(.system(size: 22, weight: .light)).foregroundStyle(Hardware.textPrimary)
                             Text("Mastering").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                         }
-                        .frame(width: 96, height: 104).contentShape(Rectangle())
+                        .frame(width: 96, height: 104)
+                        .modifier(QuickTileLook())
+                        .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
                 QuickDivider()
@@ -229,7 +277,9 @@ private struct QuickChainRow: View {
                         Text("Efx Rack").font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
                         Text("\(channel.rack.loadedCount)/\(Rack.slotCount)").font(.system(size: 11, weight: .semibold, design: .monospaced)).foregroundStyle(Hardware.capBlue)
                     }
-                    .frame(width: 90, height: 104).contentShape(Rectangle())
+                    .frame(width: 90, height: 104)
+                    .modifier(QuickTileLook())
+                    .contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 .accessibilityLabel("Open Efx Rack, \(channel.rack.loadedCount) of 8")
             }
@@ -245,6 +295,14 @@ private struct QuickChainRow: View {
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
     private var chainSignature: [UUID] {
         channel.midiRack.loaded.map(\.instanceID) + [channel.instrument?.instanceID].compactMap { $0 } + channel.rack.quickLoaded.map(\.instanceID)
+    }
+}
+
+/// Alternate layout: a tile (+, Mastering, Efx Rack) is a soft raised plate; Classic: bare.
+private struct QuickTileLook: ViewModifier {
+    var lit = false
+    func body(content: Content) -> some View {
+        if ShellTheme.isAlternate { content.quickPlate(lit: lit) } else { content }
     }
 }
 
@@ -268,10 +326,12 @@ private struct QuickAddTile: View {
             VStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
+                    .background { if !ShellTheme.isAlternate { RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear) } }
                 Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
             }
-            .frame(width: 96, height: 104).contentShape(Rectangle())
+            .frame(width: 96, height: 104)
+            .modifier(QuickTileLook(lit: open))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Add \(title)")
@@ -455,7 +515,11 @@ private struct QuickCard: View {
                     Image(systemName: "power").font(.system(size: 10, weight: .bold))
                         .foregroundStyle(Color.black.opacity(bypassed ? 0.5 : 0.85))
                         .frame(width: 18, height: 18)
-                        .background(Circle().fill(bypassed ? Hardware.panelLight : tint))
+                        .background {
+                            // Alternate: a soft round key, pressed in and lit while the plug-in runs.
+                            if ShellTheme.isAlternate { NeuCircle(style: bypassed ? .raised : .inset, fill: bypassed ? paletteWatch.control : tint, depth: 1.5) }
+                            else { Circle().fill(bypassed ? Hardware.panelLight : tint) }
+                        }
                 }
                 .buttonStyle(.plain)
                 .disabled(onBypass == nil)
@@ -478,8 +542,7 @@ private struct QuickCard: View {
         }
         .padding(10)
         .frame(width: specs.isEmpty ? 170 : CGFloat(max(170, specs.count * 54 + 24)), height: 96, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(bypassed ? 0.08 : 0.20)))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+        .modifier(QuickCardLook(tint: tint, bypassed: bypassed))
         .opacity(bypassed ? 0.65 : 1)
         .overlay(alignment: .topTrailing) {
             if editing {
@@ -522,6 +585,22 @@ private struct QuickCard: View {
                 .environmentObject(session)
                 .paletteScene()
             }
+        }
+    }
+}
+
+/// A plug-in card's face: Alternate, a soft raised plate washed with the card's colour (no
+/// outline); Classic, the tinted card with its coloured edge.
+private struct QuickCardLook: ViewModifier {
+    let tint: Color
+    let bypassed: Bool
+    func body(content: Content) -> some View {
+        if ShellTheme.isAlternate {
+            content.quickPlate(tint: tint, amount: bypassed ? 0.06 : 0.18)
+        } else {
+            content
+                .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(bypassed ? 0.08 : 0.20)))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.45), lineWidth: 1))
         }
     }
 }
@@ -597,7 +676,10 @@ private struct QuickControl: View {
                     Text(live.value >= 0.5 ? "On" : "Off").font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(live.value >= 0.5 ? Color.black.opacity(0.85) : Hardware.textPrimary)
                         .frame(width: 40, height: 24)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(live.value >= 0.5 ? tint : Hardware.panelLight))
+                        .background {
+                            if ShellTheme.isAlternate { NeuSurface(style: live.value >= 0.5 ? .inset : .raised, fill: live.value >= 0.5 ? tint : paletteWatch.control, corner: 6, depth: 1.5) }
+                            else { RoundedRectangle(cornerRadius: 5).fill(live.value >= 0.5 ? tint : Hardware.panelLight) }
+                        }
                 }.buttonStyle(.plain)
             } else {
                 HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: tint, diameter: 30, showLabel: false, onBegin: begin, onEnd: end)
@@ -674,8 +756,7 @@ private struct QuickSendCard: View {
         }
         .padding(10)
         .frame(width: 200, height: 96)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(SendModeColors.color(mode).opacity(0.45)))
+        .modifier(QuickSendCardLook(color: SendModeColors.color(mode)))
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .dawContextMenu {
             // Copy the send (aux, level, mode) and paste it onto another track's send.
@@ -686,6 +767,21 @@ private struct QuickSendCard: View {
                 Button(role: .destructive) { session.removeSend(track.id, slot: slot) } label: { Label("Remove", systemImage: "minus.circle") }
             }
             Section("Send mode") { SendModeMenuItems(channelID: track.id, bus: bus, current: mode) }
+        }
+    }
+}
+
+/// A send card's face: Alternate, a soft raised plate washed with its send mode's colour;
+/// Classic, the panel card with the mode's coloured edge.
+private struct QuickSendCardLook: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        if ShellTheme.isAlternate {
+            content.quickPlate(tint: color, amount: 0.12)
+        } else {
+            content
+                .background(RoundedRectangle(cornerRadius: 10).fill(Hardware.panel))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(color.opacity(0.45)))
         }
     }
 }
@@ -725,10 +821,12 @@ private struct QuickSendAddTile: View {
             VStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear))
+                    .background { if !ShellTheme.isAlternate { RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear) } }
                 Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
             }
-            .frame(width: 96, height: 104).contentShape(Rectangle())
+            .frame(width: 96, height: 104)
+            .modifier(QuickTileLook(lit: open))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .dawContextMenu {

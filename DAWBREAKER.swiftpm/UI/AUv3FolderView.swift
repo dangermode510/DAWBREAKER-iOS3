@@ -40,6 +40,12 @@ struct AUv3FolderView: View {
                             let plugins = company.plugins.filter { needle.isEmpty || $0.component.name.lowercased().contains(needle) || company.name.lowercased().contains(needle) }
                             if !plugins.isEmpty {
                                 Button { withAnimation(.easeOut(duration: 0.15)) { openCompany = openCompany == company.name ? nil : company.name } } label: {
+                                    if alt {
+                                        // The Library's rounded folder header (UI/LibraryLook.swift).
+                                        LibraryFolderHeader(title: company.name, icon: "folder", appIcon: registry.icon(for: company), iconTint: Hardware.amber,
+                                                            count: plugins.count, open: openCompany == company.name || !needle.isEmpty)
+                                            .padding(.top, 8)
+                                    } else {
                                     HStack(spacing: 10) {
                                         AppIconTile(image: registry.icon(for: company), fallback: openCompany == company.name || !needle.isEmpty ? "folder.fill" : "folder",
                                                     tint: Hardware.amber, size: 28)
@@ -50,18 +56,22 @@ struct AUv3FolderView: View {
                                     }
                                     .padding(.horizontal, 14).frame(height: 40).background(Hardware.panel)
                                     .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
+                                    }
                                 }.buttonStyle(.plain)
                                 if openCompany == company.name || !needle.isEmpty {
                                     ForEach(plugins) { plugin in pluginRow(plugin) }
                                 }
                             }
                         }
-                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
+                        Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: alt ? 11 : 9)).foregroundStyle(Hardware.textSecondary).padding(12)
                     }
+                    .padding(.horizontal, alt ? LibraryLook.inset : 0)
                 }
             }
         }
     }
+
+    private var alt: Bool { ShellTheme.isAlternate }
 
     private var kindName: String { kind == .instrument ? "instrument" : (kind == .midiEffect ? "MIDI effect" : "audio effect") }
 
@@ -75,8 +85,9 @@ struct AUv3FolderView: View {
                 Spacer()
                 Text("AUv3").font(Hardware.label(7)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.leading, 34).padding(.trailing, 14).frame(height: 36).background(Hardware.surround)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 34) }
+            .padding(.leading, alt ? 18 : 34).padding(.trailing, 14).frame(height: alt ? 44 : 36).background(alt ? Color.clear : Hardware.surround)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, alt ? 18 : 34) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .dawContextMenu {

@@ -94,7 +94,8 @@ struct PluginListView: View {
                     internalSection
                     if !(series500Only && kind == .audioEffect) { externalSection }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
+                .padding(.top, ShellTheme.isAlternate ? 4 : 0)
                 .padding(.bottom, 20)
             }
         }
@@ -108,7 +109,7 @@ struct PluginListView: View {
                     chip(items[i].0, selected: items[i].1) { select(i) }
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
             .padding(.vertical, 10)
         }
     }
@@ -226,7 +227,12 @@ struct PluginListView: View {
                 .font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
         }
         ForEach(companies) { company in
-            EngravedLabel(text: company.name.uppercased(), size: 9, color: Hardware.textPrimary).padding(.top, 8)
+            if ShellTheme.isAlternate {
+                LibraryFolderHeader(title: company.name, icon: "folder", iconTint: Hardware.accent, count: company.plugins.count, height: 40)
+                    .padding(.top, 8)
+            } else {
+                EngravedLabel(text: company.name.uppercased(), size: 9, color: Hardware.textPrimary).padding(.top, 8)
+            }
             ForEach(company.plugins) { plugin in
                 Button { onPick(.auv3(plugin.component)) } label: {
                     row(name: plugin.component.name, subtitle: company.name, tag: "AUv3", enabled: true)
@@ -238,7 +244,17 @@ struct PluginListView: View {
         }
     }
 
-    private func sectionHeader(_ text: String, color: Color) -> some View {
+    @ViewBuilder private func sectionHeader(_ text: String, color: Color) -> some View {
+        if ShellTheme.isAlternate {
+            // The Library's rounded folder header (UI/LibraryLook.swift).
+            LibraryFolderHeader(title: text, icon: color == Hardware.capBlue ? "puzzlepiece.extension" : "shippingbox", iconTint: color)
+                .padding(.top, 6)
+        } else {
+            classicSectionHeader(text, color: color)
+        }
+    }
+
+    private func classicSectionHeader(_ text: String, color: Color) -> some View {
         HStack(spacing: 8) {
             Rectangle().fill(color).frame(width: 3, height: 12)
             EngravedLabel(text: text, size: 9, color: color)
@@ -247,7 +263,15 @@ struct PluginListView: View {
         .padding(.top, 6)
     }
 
-    private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    @ViewBuilder private func chip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        if ShellTheme.isAlternate {
+            LibraryChip(title: title, selected: selected, action: action)
+        } else {
+            classicChip(title, selected: selected, action: action)
+        }
+    }
+
+    private func classicChip(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(Hardware.label(9)).kerning(1)
                 .foregroundStyle(selected ? Hardware.onAccent : Hardware.textPrimary)
@@ -296,6 +320,17 @@ struct BrowserPanel: View {
         case auInstruments = "AUv3 Instruments", auMidiEffects = "AUv3 MIDI FX", auAudioEffects = "AUv3 Effects"
         case sampleFolders = "Sample Folders", yourInstrumentPatches = "Your Instrument Patches", yourAudioPatches = "Your Audio Patches", yourStackPatches = "Your Track Stack Patches", favorites = "Favorites"
         var id: String { rawValue }
+        /// The page's title in the Alternate layout (the names on the Library's list).
+        var altTitle: String {
+            switch self {
+            case .instruments: return "Instruments"
+            case .midiEffects: return "MIDI Effects"
+            case .audioEffects: return "Audio Effects"
+            case .yourInstrumentPatches: return "Patches"
+            case .yourStackPatches: return "Track Stack Patches"
+            default: return rawValue
+            }
+        }
         var icon: String {
             switch self {
             case .instrumentPatches, .yourInstrumentPatches: return "pianokeys"
@@ -345,10 +380,14 @@ struct BrowserPanel: View {
 
     var body: some View {
         Group {
-            if ShellTheme.isAlternate && page == nil {
-                altRoot
-                    .onAppear { takeRequestedPage() }
-                    .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
+            if ShellTheme.isAlternate {
+                // Alternate / Glass: the list of pages and every page share one look
+                // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
+                Group {
+                    if let page { altPage(page) } else { altRoot }
+                }
+                .onAppear { takeRequestedPage() }
+                .onChange(of: session.browserRequestedPage) { _ in takeRequestedPage() }
             } else {
                 classicBody
             }
@@ -375,30 +414,13 @@ struct BrowserPanel: View {
 
     private var altRoot: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Browser").font(.system(size: 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                Button { registry.rescan() } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                        .frame(width: 40, height: 40).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Rescan plug-ins")
-                Button { session.browserVisible = false } label: {
-                    Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close library")
-            }
-            .padding(.horizontal, 14).frame(height: 58)
+            altTitleBar("Browser", back: false)
             LibrarySearchField(query: $query)
-                .padding(.horizontal, 12).padding(.bottom, 10)
+                .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
             if !searching {
                 ScrollView {
                     VStack(spacing: 8) {
-                        VStack(spacing: 0) {
+                        VStack(spacing: 8) {
                             altRow("Instruments", icon: "pianokeys", page: .instruments)
                             altRow("Audio Effects", icon: "waveform.path", page: .audioEffects)
                             altRow("MIDI Effects", icon: "circle.grid.3x3", page: .midiEffects)
@@ -420,7 +442,7 @@ struct BrowserPanel: View {
                         }
                         altSection("EXTERNAL", open: $externalOpen)
                         if externalOpen {
-                            VStack(spacing: 0) {
+                            VStack(spacing: 8) {
                                 altRow("AUv3 Instruments", icon: "pianokeys.inverse", page: .auInstruments)
                                 altRow("AUv3 MIDI FX", icon: "arrow.triangle.branch", page: .auMidiEffects)
                                 altRow("AUv3 Effects", icon: "slider.vertical.3", page: .auAudioEffects, last: true)
@@ -429,46 +451,81 @@ struct BrowserPanel: View {
                                 .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
                         }
                     }
-                    .padding(.horizontal, 12).padding(.bottom, 12)
+                    .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
                 }
             } else {
                 // Search: everything in the Library (UI/LibrarySearchView.swift).
                 searchResults
             }
         }
-        .background(Hardware.panel)
+        .background(LibraryPaneBackground())
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
+    /// The Library title bar in the Alternate layout: ‹ back (on a page), the title, rescan, ✕.
+    private func altTitleBar(_ title: String, back: Bool) -> some View {
+        HStack(spacing: 4) {
+            if back {
+                Button { withAnimation(.easeOut(duration: 0.15)) { page = nil } } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 40, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Back to the Library")
+            }
+            Text(title).font(.system(size: back ? 22 : 26, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Button { registry.rescan() } label: {
+                Image(systemName: "arrow.clockwise").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                    .frame(width: 40, height: 40).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Rescan plug-ins")
+            Button { session.browserVisible = false } label: {
+                Image(systemName: "xmark").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close library")
+        }
+        .padding(.leading, back ? 4 : 14).padding(.trailing, 14).frame(height: 58)
+    }
+
+    /// A page in the Alternate layout: the same title bar and search field as the list of
+    /// pages, then the page itself on the same background.
+    private func altPage(_ p: Page) -> some View {
+        VStack(spacing: 0) {
+            altTitleBar(p.altTitle, back: true)
+            LibrarySearchField(query: $query)
+                .padding(.horizontal, LibraryLook.inset).padding(.bottom, 10)
+            if searching {
+                searchResults
+            } else {
+                pageView(p)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(LibraryPaneBackground())
+        .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
+    }
+
+    /// A page of the Library: a rounded folder header that opens it.
     private func altRow(_ title: String, icon: String, page p: Page, last: Bool = false) -> some View {
         Button { withAnimation(.easeOut(duration: 0.15)) { page = p } } label: {
-            HStack(spacing: 14) {
-                Image(systemName: icon).font(.system(size: 19)).foregroundStyle(Hardware.textPrimary).frame(width: 28)
-                Text(title).font(.system(size: 18)).foregroundStyle(Hardware.textPrimary)
-                Spacer()
-                Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-            }
-            .padding(.horizontal, 12).frame(height: 52)
-            .overlay(alignment: .bottom) { if !last { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 54) } }
-            .contentShape(Rectangle())
+            LibraryFolderHeader(title: title, icon: icon, goes: true, height: 50)
         }
         .buttonStyle(.plain)
     }
 
+    /// INTERNAL / EXTERNAL: a rounded folder header that opens and closes its group.
     private func altSection(_ title: String, open: Binding<Bool>) -> some View {
         Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
-            HStack {
-                Text(title).font(.system(size: 16, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                Spacer()
-                Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-            }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control.opacity(0.6)))
-            .contentShape(Rectangle())
+            LibraryFolderHeader(title: title, icon: title == "INTERNAL" ? "shippingbox" : "puzzlepiece.extension", open: open.wrappedValue)
         }
         .buttonStyle(.plain)
         .padding(.top, 8)
-        .accessibilityValue(open.wrappedValue ? "Expanded" : "Collapsed")
     }
 
     /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
@@ -477,7 +534,7 @@ struct BrowserPanel: View {
             Image(systemName: d.typeID.contains("sampler") ? "square.grid.3x3.fill" : "pianokeys")
                 .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 52, height: 52)
-                .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+                .neuInset(Hardware.control, corner: AltShell.corner, depth: 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.displayName).font(.system(size: 18, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Text(d.subtitle).font(.system(size: 13)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -486,13 +543,13 @@ struct BrowserPanel: View {
             Button { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) } label: {
                 Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background(RoundedRectangle(cornerRadius: AltShell.corner, style: .continuous).fill(Hardware.control))
+                    .neuRaised(Hardware.control, corner: AltShell.corner, depth: 2)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("New track with \(d.displayName)")
         }
         .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Hardware.surround.opacity(0.6)))
+        .neuRaised(paletteWatch.panelRaised, corner: 10, depth: 2)
         .accessibilityElement(children: .contain)
     }
 

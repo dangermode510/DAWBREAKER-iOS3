@@ -47,8 +47,11 @@ struct LibraryImportBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: action) {
                 HStack(spacing: 4) { Image(systemName: "square.and.arrow.down"); Text("IMPORT FROM FILES") }.font(Hardware.label(9)).kerning(1)
-                    .foregroundStyle(Hardware.onAccent).padding(.horizontal, 8).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.accent))
+                    .foregroundStyle(Hardware.onAccent).padding(.horizontal, ShellTheme.isAlternate ? 12 : 8).frame(height: ShellTheme.isAlternate ? 32 : 26)
+                    .background {
+                        if ShellTheme.isAlternate { NeuSurface(style: .raised, fill: Hardware.accent, corner: AltShell.corner, depth: 2) }
+                        else { RoundedRectangle(cornerRadius: 4).fill(Hardware.accent) }
+                    }
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -149,6 +152,11 @@ struct ImportedSoundsPage: View {
 
     private func folderRow(_ url: URL) -> some View {
         Button { preview.unload(); path.append(url) } label: {
+            if ShellTheme.isAlternate {
+                // The Library's rounded folder header (UI/LibraryLook.swift).
+                LibraryFolderHeader(title: url.lastPathComponent, icon: "folder", iconTint: Hardware.accent, goes: true, height: 44)
+                    .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
+            } else {
             HStack(spacing: 10) {
                 Image(systemName: "folder").foregroundStyle(Hardware.accent).frame(width: 22)
                 Text(url.lastPathComponent).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
@@ -158,6 +166,7 @@ struct ImportedSoundsPage: View {
             .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
             .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
             .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.plain)
         .dawContextMenu {
@@ -228,9 +237,16 @@ struct PluginPresetsPage: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(plugins, id: \.self) { plugin in
-                            Text(plugin.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
-                                .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
-                                .accessibilityAddTraits(.isHeader)
+                            if ShellTheme.isAlternate {
+                                // The Library's rounded folder header (UI/LibraryLook.swift).
+                                LibraryFolderHeader(title: plugin, icon: "folder", iconTint: Hardware.accent,
+                                                    count: presets.filter { $0.pluginName == plugin }.count, height: 42)
+                                    .padding(.horizontal, LibraryLook.inset).padding(.top, 12).padding(.bottom, 4)
+                            } else {
+                                Text(plugin.uppercased()).font(.system(size: 11, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
+                                    .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                                    .accessibilityAddTraits(.isHeader)
+                            }
                             ForEach(presets.filter { $0.pluginName == plugin }) { row($0) }
                         }
                     }
