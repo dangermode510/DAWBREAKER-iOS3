@@ -1,0 +1,62 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import SwiftUI
+
+// MARK: - Meter leaves
+//
+// A `ChannelMeter` publishes up to once per display frame (120 a second on a ProMotion iPad).
+// Whatever view watches it is rebuilt that often, so only these small leaves watch it; a strip,
+// the master, the Fader dock or a track header takes the meter as a plain `let` and hands it
+// down. A strip full of knobs, plug-in slots and keys then never rebuilds while music plays.
+
+/// One side of a channel meter (or the louder of the two).
+enum MeterSide { case left, right, louder }
+
+/// An `LEDBar` that reads its own level from the meter.
+struct MeterLEDBar: View {
+    @ObservedObject var meter: ChannelMeter
+    var side: MeterSide = .louder
+    var segments = 14
+    var width: CGFloat = 8
+
+    var body: some View {
+        let dB: Double = {
+            switch side {
+            case .left: return meter.leftDecibels
+            case .right: return meter.rightDecibels
+            case .louder: return max(meter.leftDecibels, meter.rightDecibels)
+            }
+        }()
+        LEDBar(decibels: dB, segments: segments, width: width)
+    }
+}
+
+/// The output's held peak in a value window ("-3.2 dBTP").
+struct MeterPeakWindow: View {
+    @ObservedObject var meter: ChannelMeter
+    var width: CGFloat = 110
+
+    var body: some View {
+        ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: width)
+    }
+}
+
+/// A console strip's COMP or GATE lamp column: green while the section is in, yellow past 2 dB
+/// of gain reduction, red past 6 dB. Only the lamp watches the meter.
+struct ConsoleGRLamp: View {
+    let label: String
+    let on: Bool
+    @ObservedObject var meter: ChannelMeter
+
+    var body: some View {
+        let gr = meter.consoleGR
+        VStack(spacing: 1) {
+            Text(label).font(.system(size: 5, weight: .bold)).foregroundStyle(Analog.engraving)
+            VStack(spacing: 1) {
+                Circle().fill(on && gr > 6 ? Analog.recordRed : Analog.recordRed.opacity(0.15)).frame(width: 6, height: 6)
+                Circle().fill(on && gr > 2 ? Color.yellow : Color.yellow.opacity(0.15)).frame(width: 6, height: 6)
+                Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.15)).frame(width: 6, height: 6)
+            }
+            .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
+        }
+    }
+}

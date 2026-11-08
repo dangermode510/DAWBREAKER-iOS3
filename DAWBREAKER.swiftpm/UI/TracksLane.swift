@@ -173,9 +173,12 @@ struct StackLaneBand: View {
                             .offset(x: CGFloat((r.startBeats - startBeat) * pointsPerBeat), y: CGFloat(track.laneHeight) - 14)
                     }
                 }
+                // Centred on the screen, not on the lane (the lane is drawn a page wider than the
+                // screen and moved by the scroll; the name stays put while it moves).
                 Text(track.name).font(.system(size: 12, weight: .semibold)).foregroundStyle(track.color.color)
                     .lineLimit(1)
-                    .frame(width: width, height: CGFloat(track.laneHeight))
+                    .frame(width: max(1, width - CGFloat(ArrangePage.quantum)), height: CGFloat(track.laneHeight))
+                    .modifier(ArrangePin(scroll: session.arrangeScroll, anchorBeat: startBeat))
             }
             .frame(width: width, height: CGFloat(track.laneHeight), alignment: .topLeading)
             .clipped()

@@ -43,7 +43,9 @@ private struct ConsoleStripBody: View {
     let channelID: UUID
     let slotRows: PluginSlotRows
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    /// Passed down only: the fader's meter, the GR lamps and the readouts watch it themselves,
+    /// so a meter tick never rebuilds the strip's knobs, slots and keys.
+    let meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var showDynamics = false
     @State private var stripPrompt: MixerStripPrompt? = nil
@@ -144,8 +146,8 @@ private struct ConsoleStripBody: View {
                             ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
                                       onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
                         }
-                        lamp("COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, gr: meter.consoleGR)
-                        lamp("GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, gr: meter.consoleGR)
+                        ConsoleGRLamp(label: "COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, meter: meter)
+                        ConsoleGRLamp(label: "GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, meter: meter)
                         Button { showDynamics = true } label: {
                             Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
                                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
@@ -306,18 +308,6 @@ private struct ConsoleStripBody: View {
         session.setParameter(instance: channelID, "desk.comp.in", value: v > 0.01 ? 1 : 0)
         session.setParameter(instance: channelID, "desk.comp.thresh", value: -v * 40)
     }
-
-    private func lamp(_ label: String, on: Bool, gr: Double) -> some View {
-        VStack(spacing: 1) {
-            Text(label).font(.system(size: 5, weight: .bold)).foregroundStyle(Analog.engraving)
-            VStack(spacing: 1) {
-                Circle().fill(on && gr > 6 ? Analog.recordRed : Analog.recordRed.opacity(0.15)).frame(width: 6, height: 6)
-                Circle().fill(on && gr > 2 ? Color.yellow : Color.yellow.opacity(0.15)).frame(width: 6, height: 6)
-                Circle().fill(on ? Analog.midiGreen : Analog.midiGreen.opacity(0.15)).frame(width: 6, height: 6)
-            }
-            .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
-        }
-    }
 }
 
 /// A console knob bound to a ParameterLive through the parameter map's own taper.
@@ -440,15 +430,17 @@ struct StripFader: View {
 /// A long fader whose recessed track carries the channel's L/R meters and a live signal trail,
 /// drawn on the same dB scale as the fader's own lines (user's call: meters and signal INSIDE
 /// the fader, between the lines). A level therefore reads against the very line the cap uses.
+///
+/// The fader itself never watches the meter: only `StripFaderMeters` (the trail and the two
+/// bars) redraws on a meter tick, so the cap, the gestures and the printed scale stay put.
 struct MeteredStripFader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter
     var tint: Color = Analog.audioBlue
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     @State private var start: Double? = nil
-    @State private var trail = SignalTrail()
 
     static let capHeight: CGFloat = 36
     /// The printed scale lines, dB.
@@ -465,7 +457,7 @@ struct MeteredStripFader: View {
             let w = geo.size.width, h = geo.size.height
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 3).fill(Hardware.shade(0.88))
-                Canvas { ctx, size in draw(ctx, size) }
+                StripFaderMeters(meter: meter, tint: tint)
                 IvoryCap(width: min(30, w * 0.4), height: Self.capHeight)
                     .position(x: w / 2, y: Self.y(forDecibels: decibels, height: h))
             }
@@ -478,63 +470,107 @@ struct MeteredStripFader: View {
                 .onEnded { _ in start = nil; onEnd() })
             .onTapGesture(count: 2) { onBegin(); decibels = 0; onEnd() }
         }
-        .onChange(of: meter.leftDecibels) { _ in trail.push(max(meter.leftDecibels, meter.rightDecibels)) }
         .accessibilityElement()
         .accessibilityLabel("Volume")
         .accessibilityValue(decibels <= -119 ? "minus infinity" : String(format: "%.1f dB", decibels))
     }
+}
 
-    private func draw(_ ctx: GraphicsContext, _ size: CGSize) {
-        let w = size.width, h = size.height, mid = w / 2
-        let top = Self.capHeight / 2, bottom = h - Self.capHeight / 2
-        // Live signal trail: a mirrored waveform scrolling up from the bottom, oldest at the top.
-        let points = trail.values
-        if points.count > 1 {
-            let span = bottom - top
-            let step = span / CGFloat(SignalTrail.capacity - 1)
-            var path = Path()
-            for (i, dB) in points.enumerated() {
-                let y = bottom - CGFloat(points.count - 1 - i) * step
-                let amp = CGFloat(min(1, pow(10, max(-90, dB) / 20)))
-                let half = max(0.5, amp * (mid - 3))
-                path.addRect(CGRect(x: mid - half, y: y - step / 2, width: half * 2, height: max(1, step)))
+/// The trail and the L / R bars inside a MeteredStripFader: the only part of the strip that
+/// watches the meter. The printed scale between them is its own view with no inputs, so a tick
+/// redraws two small canvases and nothing else.
+private struct StripFaderMeters: View {
+    @ObservedObject var meter: ChannelMeter
+    let tint: Color
+    @State private var trail = SignalTrailBox()
+
+    var body: some View {
+        // The trail moves on as the left level does (as it always has).
+        let points = trail.advance(left: meter.leftDecibels, right: meter.rightDecibels)
+        let l = meter.leftDecibels, r = meter.rightDecibels, hl = meter.holdLeft, hr = meter.holdRight
+        ZStack {
+            Canvas { ctx, size in StripFaderMeters.drawTrail(ctx, size, points: points, tint: tint) }
+            StripFaderScale()
+            Canvas { ctx, size in
+                let mid = size.width / 2
+                StripFaderMeters.bar(ctx, x: mid - 13, width: 5, decibels: l, hold: hl, height: size.height)
+                StripFaderMeters.bar(ctx, x: mid + 8, width: 5, decibels: r, hold: hr, height: size.height)
             }
-            ctx.fill(path, with: .color(tint.opacity(0.35)))
         }
-        // Scale lines and their numbers.
-        for m in Self.marks {
-            let y = Self.y(forDecibels: m, height: h)
-            ctx.fill(Path(CGRect(x: 2, y: y - 0.25, width: w - 4, height: 0.5)), with: .color(Hardware.ink.opacity(m == 0 ? 0.45 : 0.22)))
-            let label = m > 0 ? "+\(Int(m))" : "\(Int(m))"
-            ctx.draw(Text(label).font(.system(size: 6, weight: .semibold)).foregroundColor(Hardware.ink.opacity(0.6)),
-                     at: CGPoint(x: 3, y: y - 1), anchor: .bottomLeading)
-        }
-        // The fader slot.
-        ctx.fill(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.black))
-        ctx.stroke(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(Hardware.ink.opacity(0.18)), lineWidth: 0.5)
-        // L / R meters either side of the slot, on the fader's scale.
-        bar(ctx, x: mid - 13, width: 5, decibels: meter.leftDecibels, hold: meter.holdLeft, height: h)
-        bar(ctx, x: mid + 8, width: 5, decibels: meter.rightDecibels, hold: meter.holdRight, height: h)
+        .allowsHitTesting(false)
     }
 
-    private func bar(_ ctx: GraphicsContext, x: CGFloat, width: CGFloat, decibels dB: Double, hold: Double, height h: CGFloat) {
-        let bottom = Self.y(forDecibels: -120, height: h), top = Self.y(forDecibels: 6, height: h)
+    /// Live signal trail: a mirrored waveform scrolling up from the bottom, oldest at the top.
+    static func drawTrail(_ ctx: GraphicsContext, _ size: CGSize, points: [Double], tint: Color) {
+        guard points.count > 1 else { return }
+        let mid = size.width / 2
+        let top = MeteredStripFader.capHeight / 2, bottom = size.height - MeteredStripFader.capHeight / 2
+        let span = bottom - top
+        let step = span / CGFloat(SignalTrail.capacity - 1)
+        var path = Path()
+        for (i, dB) in points.enumerated() {
+            let y = bottom - CGFloat(points.count - 1 - i) * step
+            let amp = CGFloat(min(1, pow(10, max(-90, dB) / 20)))
+            let half = max(0.5, amp * (mid - 3))
+            path.addRect(CGRect(x: mid - half, y: y - step / 2, width: half * 2, height: max(1, step)))
+        }
+        ctx.fill(path, with: .color(tint.opacity(0.35)))
+    }
+
+    private static let bands: [(lo: Double, hi: Double, color: Color)] = [
+        (-120, -12, Color(red: 0.25, green: 0.85, blue: 0.3)),
+        (-12, -3, Color(red: 0.95, green: 0.82, blue: 0.2)),
+        (-3, 6, Analog.recordRed)
+    ]
+
+    static func bar(_ ctx: GraphicsContext, x: CGFloat, width: CGFloat, decibels dB: Double, hold: Double, height h: CGFloat) {
+        let bottom = MeteredStripFader.y(forDecibels: -120, height: h), top = MeteredStripFader.y(forDecibels: 6, height: h)
         ctx.fill(Path(CGRect(x: x, y: top, width: width, height: bottom - top)), with: .color(Hardware.ink.opacity(0.06)))
         // Green to -12, yellow to -3, red above: each band filled up to the level.
-        let bands: [(lo: Double, hi: Double, color: Color)] = [
-            (-120, -12, Color(red: 0.25, green: 0.85, blue: 0.3)),
-            (-12, -3, Color(red: 0.95, green: 0.82, blue: 0.2)),
-            (-3, 6, Analog.recordRed)
-        ]
         for band in bands where dB > band.lo {
-            let y0 = Self.y(forDecibels: band.lo, height: h)
-            let y1 = Self.y(forDecibels: min(dB, band.hi), height: h)
+            let y0 = MeteredStripFader.y(forDecibels: band.lo, height: h)
+            let y1 = MeteredStripFader.y(forDecibels: min(dB, band.hi), height: h)
             ctx.fill(Path(CGRect(x: x, y: y1, width: width, height: max(0, y0 - y1))), with: .color(band.color))
         }
         if hold > -89 {
-            let y = Self.y(forDecibels: min(hold, 6), height: h)
+            let y = MeteredStripFader.y(forDecibels: min(hold, 6), height: h)
             ctx.fill(Path(CGRect(x: x, y: y - 0.75, width: width, height: 1.5)), with: .color(hold > -3 ? Analog.recordRed : .white))
         }
+    }
+}
+
+/// MeteredStripFader's printed scale lines, numbers and slot. No inputs but the palette, so a
+/// meter tick around it never redraws it.
+private struct StripFaderScale: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height, mid = w / 2
+            let top = MeteredStripFader.capHeight / 2, bottom = h - MeteredStripFader.capHeight / 2
+            for m in MeteredStripFader.marks {
+                let y = MeteredStripFader.y(forDecibels: m, height: h)
+                ctx.fill(Path(CGRect(x: 2, y: y - 0.25, width: w - 4, height: 0.5)), with: .color(Hardware.ink.opacity(m == 0 ? 0.45 : 0.22)))
+                let label = m > 0 ? "+\(Int(m))" : "\(Int(m))"
+                ctx.draw(Text(label).font(.system(size: 6, weight: .semibold)).foregroundColor(Hardware.ink.opacity(0.6)),
+                         at: CGPoint(x: 3, y: y - 1), anchor: .bottomLeading)
+            }
+            ctx.fill(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(.black))
+            ctx.stroke(Path(roundedRect: CGRect(x: mid - 2.5, y: top, width: 5, height: bottom - top), cornerRadius: 2.5), with: .color(Hardware.ink.opacity(0.18)), lineWidth: 0.5)
+        }
+    }
+}
+
+/// Holds a SignalTrail across redraws without being a published state: it moves on when the
+/// left level changes (one step per meter reading, as before) and is read in the same pass.
+final class SignalTrailBox {
+    private var trail = SignalTrail()
+    private var lastLeft: Double? = nil
+    func advance(left: Double, right: Double) -> [Double] {
+        if lastLeft != left {
+            lastLeft = left
+            trail.push(max(left, right))
+        }
+        return trail.values
     }
 }
 
@@ -563,7 +599,8 @@ private struct MasterConsoleBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    /// Passed down only (see ConsoleStripBody): the VUs, ladders and readout watch it.
+    let meter: ChannelMeter
     @EnvironmentObject var session: Session
     @State private var monitor: Double = 0.9
     @State private var dim = false
@@ -588,12 +625,12 @@ private struct MasterConsoleBody: View {
             }.buttonStyle(.plain)
             Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             HStack(spacing: 3) {
-                LEDBar(decibels: meter.leftDecibels, segments: 22, width: 8)
+                MeterLEDBar(meter: meter, side: .left, segments: 22, width: 8)
                 VStack(spacing: 0) { ForEach(["+6", "+3", "0", "-3", "-6", "-10", "-20", "-36", "-60"], id: \.self) { Text($0).font(.system(size: 7)).foregroundStyle(Hardware.ink.opacity(0.8)).frame(height: 15) } }
-                LEDBar(decibels: meter.rightDecibels, segments: 22, width: 8)
+                MeterLEDBar(meter: meter, side: .right, segments: 22, width: 8)
             }.frame(height: 140)
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-            ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: 110)
+            MeterPeakWindow(meter: meter, width: 110)
             HStack(spacing: 4) {
                 Button { session.setMonoCheck(!session.monoCheck) } label: { IlluminatedKey(title: "MONO", lit: session.monoCheck, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
                 Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: { IlluminatedKey(title: "DIM", lit: dim, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)

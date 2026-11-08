@@ -59,30 +59,49 @@ struct DockScopeView: View {
     var width: CGFloat = 56
     var height: CGFloat = 44
 
-    private struct Item {
+    fileprivate struct Item {
         let region: Region
         let buffer: ClipBuffer?
         let color: Color
     }
 
-    // Watches the display clock's small box only (UI/DisplayClock.swift), so only this view redraws.
-    var body: some View { TransportReader(clock.position) { _ in clockedBody } }
-
-    @ViewBuilder private var clockedBody: some View {
+    // The clips, their buffers and colours are worked out here, when the session changes; only
+    // `DockScopeMotion` below watches the display clock (it redraws every frame while playing).
+    var body: some View {
         let sources = DockScope.sources(in: session.project, selectedRegionID: session.selectedRegionID, channelID: channelID)
         let items: [Item] = sources.map { s in
             let tint = AppSettings.shared.regionColor == .asTrackColor ? s.track.color.color : (s.region.color ?? s.track.color).color
             let buffer = s.region.kind == .audio ? session.engine.playBuffer(for: s.region) : nil
             return Item(region: s.region, buffer: buffer, color: tint.lighter(0.45))
         }
-        let beat = max(0, clock.transport.positionBeats)
-        let tempo = session.project.tempo
-        let sampleRate = session.engine.sampleRate
+        let engine = session.engine
+        DockScopeMotion(position: clock.position, items: items, lookup: { engine.playBuffer(for: $0) },
+                        selected: session.selectedRegionID != nil,
+                        tempo: session.project.tempo, sampleRate: session.engine.sampleRate,
+                        width: width, height: height)
+    }
+}
+
+/// The moving part of DockScopeView: the clips drawn around the playhead.
+private struct DockScopeMotion: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var position: TransportPositionBox
+    let items: [DockScopeView.Item]
+    /// A clip whose audio was still loading when the list was made is looked up again here.
+    let lookup: (Region) -> ClipBuffer?
+    let selected: Bool
+    let tempo: Double
+    let sampleRate: Double
+    let width: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        let beat = max(0, position.value.positionBeats)
         let rail = Hardware.rail
         let line = Hardware.accent
         let edge = Hardware.shade(0.6)
-        let under = sources.first { beat >= $0.region.startBeats && beat < $0.region.endBeats }?.region
-        let label = (session.selectedRegionID != nil ? sources.first?.region.name : under?.name) ?? (sources.isEmpty ? "NO CLIP" : "")
+        let under = items.first { beat >= $0.region.startBeats && beat < $0.region.endBeats }?.region
+        let label = (selected ? items.first?.region.name : under?.name) ?? (items.isEmpty ? "NO CLIP" : "")
 
         VStack(spacing: 2) {
             Canvas { context, size in
@@ -97,7 +116,7 @@ struct DockScopeView: View {
                     let r = item.region
                     guard r.endBeats > left, r.startBeats < left + span else { continue }
                     let color = r.muted ? item.color.opacity(0.35) : item.color
-                    if r.kind == .audio, let buffer = item.buffer, !buffer.peaks.isEmpty {
+                    if r.kind == .audio, let buffer = item.buffer ?? lookup(r), !buffer.peaks.isEmpty {
                         let peaks = buffer.peaks
                         let contentBeats = max(0.001, Double(buffer.frames) / max(sampleRate, 1) * tempo / 60)
                         let gain = Gain.linear(fromDecibels: r.gainDecibels)

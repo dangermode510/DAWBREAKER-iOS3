@@ -167,9 +167,11 @@ private struct TrackReorderRow: ViewModifier {
     @ObservedObject var motion: TrackReorderMotion
     let id: UUID
     let axis: ReorderAxis
+    /// Screen points per content point (a mixer strip drawn scaled slides that much further).
+    var scale: CGFloat = 1
 
     func body(content: Content) -> some View {
-        let off = CGFloat(motion.offset(id, axis: axis))
+        let off = CGFloat(motion.offset(id, axis: axis)) * scale
         let lifted = motion.isLifted(id, axis: axis)
         content
             .offset(x: axis == .horizontal ? off : 0, y: axis == .vertical ? off : 0)
@@ -321,8 +323,10 @@ extension View {
     func scrollHeldDuringTrackReorder(_ box: TrackReorderBox) -> some View { modifier(HoldScrollDuringReorder(box: box)) }
 
     /// This view slides with a track drag (all of a track's rows use the same id).
-    func trackReorderRow(_ id: UUID, axis: ReorderAxis, box: TrackReorderBox) -> some View {
-        modifier(TrackReorderRow(motion: box.motion, id: id, axis: axis))
+    /// `scale`: put on a mixer strip after it is scaled up, the drawing scale (its slide is in
+    /// strip widths, like the drag).
+    func trackReorderRow(_ id: UUID, axis: ReorderAxis, box: TrackReorderBox, scale: CGFloat = 1) -> some View {
+        modifier(TrackReorderRow(motion: box.motion, id: id, axis: axis, scale: scale))
     }
 
     /// Hold here, then drag, to move the track.

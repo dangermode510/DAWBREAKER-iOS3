@@ -105,9 +105,16 @@ struct RegionView: View {
                     .overlay(shape.strokeBorder(isSelected ? Hardware.textPrimary : tint.darker(0.35), lineWidth: isSelected ? 2 : 1))
                 content(height: h, lo: lo, width: sw)
                 VStack(alignment: .leading, spacing: 0) {
+                    // The name's dark edge is a second copy under it, not a blurred shadow: a
+                    // shadow cost every clip on screen an extra render pass on each scroll frame.
                     Text(region.name + (region.looped ? " ⟳" : ""))
-                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white).shadow(color: .black.opacity(0.5), radius: 1)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.white)
                         .lineLimit(1)
+                        .background(alignment: .topLeading) {
+                            Text(region.name + (region.looped ? " ⟳" : ""))
+                                .font(.system(size: 12, weight: .medium)).foregroundStyle(Color.black.opacity(0.45))
+                                .lineLimit(1).offset(x: 0.5, y: 0.75)
+                        }
                     // Key Detect / tempo label on an analysed audio clip.
                     if let tag = session.analysisLabel(for: region) {
                         Text(tag).font(.system(size: 10, weight: .bold, design: .monospaced))

@@ -158,6 +158,37 @@ enum EditDragRule {
 /// side, never the whole clip. Zoomed in close a clip can be many screens wide; drawn whole (a
 /// rounded clip, an outline, a drawing) it went past the GPU's size limit and was drawn out of
 /// place (clips seemed to slide with a zoom or scroll, then jump back).
+/// The Tracks area's scroll in pages. The lanes are drawn from the page's start (`anchorBeat`,
+/// `anchorY`), not from the exact scroll, and the whole stack is shifted by what is left over
+/// (`shiftX`, `shiftY`, always 0 ≤ shift < `quantum`). A scroll step then only moves the drawn
+/// lanes and headers as one piece; they are rebuilt when the scroll crosses into another page
+/// (every `quantum` points) or the zoom changes. The lanes are drawn `quantum` wider than the
+/// screen so the shift never shows an undrawn edge.
+struct ArrangePage: Equatable {
+    /// Page size, points.
+    static let quantum = 512.0
+    let anchorBeat: Double
+    let anchorY: Double
+    let pointsPerBeat: Double
+
+    init(beats: Double, y: Double, pointsPerBeat: Double) {
+        let ppb = max(pointsPerBeat, 1e-9)
+        let x = max(0, beats) * ppb
+        anchorBeat = (x / Self.quantum).rounded(.down) * Self.quantum / ppb
+        anchorY = (max(0, y) / Self.quantum).rounded(.down) * Self.quantum
+        self.pointsPerBeat = pointsPerBeat
+    }
+
+    /// The beat map the drawn lanes use (x from the page's start).
+    var map: BeatMap { BeatMap(startBeat: anchorBeat, pointsPerBeat: pointsPerBeat) }
+    /// How far the drawn lanes are moved left for the exact scroll `beats`.
+    func shiftX(beats: Double) -> Double { max(0, (max(0, beats) - anchorBeat) * pointsPerBeat) }
+    /// How far the drawn lanes and headers are moved up for the exact scroll `y`.
+    func shiftY(y: Double) -> Double { max(0, max(0, y) - anchorY) }
+    /// How wide each lane is drawn for a screen `width` wide.
+    static func laneWidth(screen width: Double) -> Double { width + quantum }
+}
+
 enum ClipSlice {
     static let margin = 64.0
     /// `left`: the clip's left edge, points from the lane's left edge; `width`: the clip's width;

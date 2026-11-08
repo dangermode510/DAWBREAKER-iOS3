@@ -59,23 +59,34 @@ struct ShiftKeyLatch: Equatable {
 }
 
 /// Where tracks sit on screen (window points): track headers, mixer strips, Quick Track rows
-/// register their frames, and a Shift-drag of a plug-in or a channel strip asks which track is
+/// register themselves, and a Shift-drag of a plug-in or a channel strip asks which track is
 /// under the finger when it is let go. Windows drawn over them (the floating rack) register as
 /// shields: a point under a shield is on no track. Not observed by anything.
+///
+/// A target is read only when a drop asks (`reader`, the view's frame right now): nothing is
+/// recorded while lanes and strips scroll (every row used to report its frame on every scroll
+/// step). A reader that returns nil (its view has gone) counts as no target.
 final class TrackDropTargets {
-    private var frames: [UUID: (track: UUID, frame: CGRect)] = [:]
-    private var shields: [UUID: CGRect] = [:]
+    private var frames: [UUID: (track: UUID, reader: () -> CGRect?)] = [:]
+    private var shields: [UUID: () -> CGRect?] = [:]
 
-    func set(_ key: UUID, track: UUID, frame: CGRect) { frames[key] = (track, frame) }
-    func setShield(_ key: UUID, frame: CGRect) { shields[key] = frame }
+    func set(_ key: UUID, track: UUID, frame: CGRect) { frames[key] = (track, { frame }) }
+    func set(_ key: UUID, track: UUID, reader: @escaping () -> CGRect?) { frames[key] = (track, reader) }
+    func setShield(_ key: UUID, frame: CGRect) { shields[key] = { frame } }
+    func setShield(_ key: UUID, reader: @escaping () -> CGRect?) { shields[key] = reader }
     func remove(_ key: UUID) { frames[key] = nil; shields[key] = nil }
 
     /// The track under `p`, other than `excluding`; nil over empty space or under a shield.
     func track(at p: CGPoint, excluding: UUID? = nil, ignoringShield shield: UUID? = nil) -> UUID? {
-        if shields.contains(where: { $0.key != shield && $0.value.contains(p) }) { return nil }
+        if shields.contains(where: { $0.key != shield && ($0.value()?.contains(p) ?? false) }) { return nil }
         // The smallest frame wins (a Quick Track row inside a larger panel, a strip in a mixer).
-        let hits = frames.values.filter { $0.frame.contains(p) && $0.track != excluding }
-        return hits.min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }?.track
+        var best: (track: UUID, area: CGFloat)? = nil
+        for (_, entry) in frames where entry.track != excluding {
+            guard let f = entry.reader(), f.contains(p) else { continue }
+            let area = f.width * f.height
+            if best == nil || area < best!.area { best = (entry.track, area) }
+        }
+        return best?.track
     }
 }
 

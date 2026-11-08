@@ -137,6 +137,42 @@ enum TimelineSelfTest {
             check(gone.hi <= gone.lo, "R CLIP SLICE: a clip off screen draws nothing")
         }
 
+        // Scrolling by pages (ArrangePage): the lanes are drawn from the page start and moved by
+        // the rest; every beat lands on the same screen x as the live map puts it; the drawn
+        // lanes always cover the screen; the page changes only every `quantum` points.
+        do {
+            var exact = true, covered = true, inPage = true
+            for (beats, ppb) in [(0.0, 24.0), (3.7, 24), (1234.567, 61.3), (17.2, 2000), (0.001, 4)] {
+                let page = ArrangePage(beats: beats, y: 0, pointsPerBeat: ppb)
+                let live = BeatMap(startBeat: beats, pointsPerBeat: ppb)
+                let shift = page.shiftX(beats: beats)
+                if shift < 0 || shift >= ArrangePage.quantum + 1e-6 { inPage = false }
+                for b in [beats, beats + 1, beats + 13.25, page.anchorBeat] {
+                    if abs(Double(page.map.x(b)) - shift - Double(live.x(b))) > 1e-6 { exact = false }
+                }
+                let screen = 1180.0
+                if shift + screen > ArrangePage.laneWidth(screen: screen) + 1e-9 { covered = false }
+            }
+            check(exact, "R SMOOTH SCROLL: a beat drawn on a page and moved by the shift lands where the live scroll puts it")
+            check(inPage, "R SMOOTH SCROLL: the shift inside a page is never negative and never a whole page")
+            check(covered, "R SMOOTH SCROLL: the drawn lanes reach the screen's right edge at every shift")
+            var flips = 0
+            var last = ArrangePage(beats: 0, y: 0, pointsPerBeat: 24)
+            for step in 1...2400 {                   // 2,400 one-point scroll steps
+                let p = ArrangePage(beats: Double(step) / 24, y: Double(step) * 0.5, pointsPerBeat: 24)
+                if p != last { flips += 1; last = p }
+            }
+            check(flips <= 2400 / Int(ArrangePage.quantum) + 2400 / 2 / Int(ArrangePage.quantum) + 2,
+                  "R SMOOTH SCROLL: lanes and headers are rebuilt about once a page, not on every scroll step (\(flips) for 2,400 steps)")
+            let up = ArrangePage(beats: 0, y: 700, pointsPerBeat: 24)
+            check(up.anchorY == ArrangePage.quantum && up.shiftY(y: 700) == 700 - ArrangePage.quantum,
+                  "R SMOOTH SCROLL: the up / down scroll pages the same way")
+            check(ArrangePage(beats: 5, y: 0, pointsPerBeat: 24) != ArrangePage(beats: 5, y: 0, pointsPerBeat: 30),
+                  "R SMOOTH SCROLL: a zoom step always redraws the lanes")
+            check(ArrangePage(beats: -4, y: -9, pointsPerBeat: 24).anchorBeat == 0,
+                  "R SMOOTH SCROLL: never a page before bar 1")
+        }
+
         // Vertical zoom resizes every track evenly; headers shrink to fit their rows.
         do {
             let h = [80.0, 104, 64]

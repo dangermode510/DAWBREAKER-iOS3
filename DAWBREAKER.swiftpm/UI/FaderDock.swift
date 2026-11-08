@@ -38,7 +38,8 @@ struct FaderDock: View {
         @PaletteWatch() private var paletteWatch: ColorPalette
         let channelID: UUID
         @ObservedObject var live: ChannelLive
-        @ObservedObject var meter: ChannelMeter
+        /// Handed to the peak light and the fader's meter, which watch it themselves.
+        let meter: ChannelMeter
         @EnvironmentObject var session: Session
         @State private var showRouting = false
 
@@ -115,7 +116,8 @@ struct FaderDock: View {
 struct DockFader: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var decibels: Double
-    @ObservedObject var meter: ChannelMeter
+    /// Only the meter bar beside the slot watches it.
+    let meter: ChannelMeter
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
     @State private var start: Double? = nil
@@ -146,7 +148,7 @@ struct DockFader: View {
                 IvoryCap(width: 30, height: capH)
                     .offset(y: travel * (1 - pos))
                 // Meter, to the right
-                HStack { Spacer(); LEDBar(decibels: max(meter.leftDecibels, meter.rightDecibels), segments: 20, width: 3).frame(height: h) }
+                HStack { Spacer(); MeterLEDBar(meter: meter, side: .louder, segments: 20, width: 3).frame(height: h) }
                     .frame(width: 52)
             }
             .frame(width: geo.size.width)

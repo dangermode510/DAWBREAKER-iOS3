@@ -108,9 +108,12 @@ final class ReadoutLive: ObservableObject {
 /// The Tracks area's scroll position and horizontal zoom (see `Session.arrangeScroll`). The zoom
 /// lives here, not on the session, so a pinch redraws only the Tracks area, never the whole app.
 final class ArrangeScroll: ObservableObject {
-    @Published var beats: Double = 0
-    @Published var y: Double = 0
-    @Published var pointsPerBeat: Double = 24
+    @Published var beats: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
+    @Published var y: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
+    @Published var pointsPerBeat: Double = 24 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
+    /// The scroll in whole pages (ArrangePage): the lanes and headers are rebuilt only when it
+    /// changes; every step between moves them as a whole (TracksAreaView).
+    let page = ArrangePageBox()
     /// The beat ↔ x mapping every part of the Tracks area draws with (Model/Timeline.swift).
     var map: BeatMap { BeatMap(startBeat: max(0, beats), pointsPerBeat: pointsPerBeat) }
     /// Zoom and scroll together (one zoom step).
@@ -126,6 +129,16 @@ final class ArrangeScroll: ObservableObject {
     /// view moved under the drag, so the drag was a scroll and is taken back (ScrollEditRule).
     private(set) var handMoves = 0
     func handMoved() { handMoves &+= 1 }
+}
+
+/// The Tracks area's scroll rounded to pages (Model/Timeline.swift › ArrangePage). Published
+/// only when the page changes, or on a zoom step.
+final class ArrangePageBox: ObservableObject {
+    @Published private(set) var value = ArrangePage(beats: 0, y: 0, pointsPerBeat: 24)
+    func follow(beats: Double, y: Double, pointsPerBeat: Double) {
+        let next = ArrangePage(beats: beats, y: y, pointsPerBeat: pointsPerBeat)
+        if next != value { value = next }
+    }
 }
 
 /// The playhead while it is being dragged (its head, its line or the ruler's bar numbers).

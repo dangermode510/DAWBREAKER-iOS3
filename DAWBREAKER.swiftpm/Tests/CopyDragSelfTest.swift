@@ -79,5 +79,17 @@ enum CopyDragSelfTest {
         check(t.track(at: CGPoint(x: 200, y: 20)) == t1, "R COPY DRAG: a shield must only cover its own frame")
         t.remove(shield); t.remove(strip)
         check(t.track(at: CGPoint(x: 20, y: 20)) == t1, "R COPY DRAG: removed targets and shields must be forgotten")
+        // Targets are read when a drop asks (nothing is recorded while views scroll): a target
+        // that moved is found where it is now; one whose view has gone counts as nothing.
+        var laneFrame = CGRect(x: 0, y: 200, width: 300, height: 60)
+        var alive = true
+        let lane = UUID(), t3 = UUID()
+        t.set(lane, track: t3, reader: { alive ? laneFrame : nil })
+        check(t.track(at: CGPoint(x: 20, y: 220)) == t3, "R COPY DRAG: a drop on a live target lands on its track")
+        laneFrame.origin.y = 500                 // scrolled
+        check(t.track(at: CGPoint(x: 20, y: 220)) == nil && t.track(at: CGPoint(x: 20, y: 520)) == t3,
+              "R COPY DRAG: a target is found where it is when the drop lands, not where it was")
+        alive = false
+        check(t.track(at: CGPoint(x: 20, y: 520)) == nil, "R COPY DRAG: a target whose view has gone takes no drop")
     }
 }

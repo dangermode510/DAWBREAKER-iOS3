@@ -390,19 +390,19 @@ struct LEDMeterView: View {
     }
 
     private func ladder(_ dB: Double, hold: Double) -> some View {
-        GeometryReader { geo in
+        // One Canvas per ladder (it was 24 views, all rebuilt on every meter tick).
+        Canvas { ctx, size in
             let segments = 24
             let gap: CGFloat = 1.5
-            let segH = (geo.size.height - gap * CGFloat(segments - 1)) / CGFloat(segments)
-            VStack(spacing: gap) {
-                ForEach((0..<segments).reversed(), id: \.self) { i in
-                    let threshold = LEDMeterView.threshold(segment: i, of: segments)
-                    let lit = dB >= threshold
-                    let isHold = hold >= threshold && hold < LEDMeterView.threshold(segment: i + 1, of: segments)
-                    Rectangle()
-                        .fill(color(for: threshold).opacity(lit || isHold ? 1 : 0.14))
-                        .frame(height: max(segH, 1))
-                }
+            let segH = max((size.height - gap * CGFloat(segments - 1)) / CGFloat(segments), 1)
+            for i in 0..<segments {
+                let threshold = LEDMeterView.threshold(segment: i, of: segments)
+                let lit = dB >= threshold
+                let isHold = hold >= threshold && hold < LEDMeterView.threshold(segment: i + 1, of: segments)
+                // Segment 0 sits at the bottom.
+                let y = size.height - CGFloat(i + 1) * segH - CGFloat(i) * gap
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: segH)),
+                         with: .color(LEDMeterView.color(for: threshold).opacity(lit || isHold ? 1 : 0.14)))
             }
         }
         .frame(width: 5)
@@ -416,7 +416,7 @@ struct LEDMeterView: View {
         return table[max(0, i)]
     }
 
-    private func color(for dB: Double) -> Color {
+    static func color(for dB: Double) -> Color {
         if dB >= -2 { return Hardware.ledRed }
         if dB >= -7 { return Hardware.ledYellow }
         return Hardware.ledGreen
@@ -430,11 +430,12 @@ struct LEDMeterView: View {
 /// ballistics come from `ChannelMeter.vuDecibels`.
 struct VUMeterView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
+    /// Read only by the needle (`VUNeedle`), so a meter tick redraws the needle, not the face.
+    let meter: ChannelMeter
     let caption: String
     var referenceDBFS: Double = -18
 
-    private func angle(forVU vu: Double) -> Double {
+    static func angle(forVU vu: Double) -> Double {
         // -20 VU at -42°, 0 VU at +18°, +3 VU at +42°: a non-linear scale like a real VU.
         let v = min(max(vu, -20), 3)
         if v <= 0 {
@@ -446,15 +447,15 @@ struct VUMeterView: View {
 
     private static let marks: [Double] = [-20, -10, -5, -3, 0, 1, 2, 3]
 
-    private func point(vu: Double, scale: Double, pivot: CGPoint, radius: CGFloat) -> CGPoint {
+    static func point(vu: Double, scale: Double, pivot: CGPoint, radius: CGFloat) -> CGPoint {
         let a = angle(forVU: vu) * Double.pi / 180
         return CGPoint(x: pivot.x + CGFloat(sin(a)) * radius * scale, y: pivot.y - CGFloat(cos(a)) * radius * scale)
     }
 
     private func scaleMark(_ mark: Double, pivot: CGPoint, radius: CGFloat) -> some View {
-        let p1 = point(vu: mark, scale: 0.86, pivot: pivot, radius: radius)
-        let p2 = point(vu: mark, scale: 0.95, pivot: pivot, radius: radius)
-        let label = point(vu: mark, scale: 1.04, pivot: pivot, radius: radius)
+        let p1 = Self.point(vu: mark, scale: 0.86, pivot: pivot, radius: radius)
+        let p2 = Self.point(vu: mark, scale: 0.95, pivot: pivot, radius: radius)
+        let label = Self.point(vu: mark, scale: 1.04, pivot: pivot, radius: radius)
         let color: Color = mark > 0 ? Hardware.capRed : Color.black.opacity(0.75)
         return ZStack {
             Path { path in path.move(to: p1); path.addLine(to: p2) }
@@ -467,9 +468,6 @@ struct VUMeterView: View {
     }
 
     var body: some View {
-        // Each needle reads its own side ("L" / "R"); any other caption reads both.
-        let measured = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
-        let vu = measured - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
         ZStack {
             RoundedRectangle(cornerRadius: 3).fill(Hardware.rail)
             RoundedRectangle(cornerRadius: 2)
@@ -483,17 +481,15 @@ struct VUMeterView: View {
                 ForEach(VUMeterView.marks, id: \.self) { mark in
                     scaleMark(mark, pivot: pivot, radius: radius)
                 }
-                // Needle
-                Path { path in
-                    path.move(to: pivot)
-                    path.addLine(to: point(vu: vu, scale: 0.98, pivot: pivot, radius: radius))
-                }
-                .stroke(Color.black.opacity(0.9), lineWidth: 1.2)
-                .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
+                .accessibilityHidden(true)
+                // Needle (the only part that moves)
+                VUNeedle(meter: meter, caption: caption, referenceDBFS: referenceDBFS, pivot: pivot, radius: radius)
                 Circle().fill(Color.black.opacity(0.85)).frame(width: 6, height: 6).position(pivot)
+                    .accessibilityHidden(true)
                 Text("VU").font(.system(size: 9, weight: .bold, design: .serif))
                     .foregroundStyle(Color.black.opacity(0.75))
                     .position(x: w / 2, y: h * 0.72)
+                    .accessibilityHidden(true)
             }
             .padding(4)
             // Glass
@@ -501,10 +497,42 @@ struct VUMeterView: View {
                 .fill(LinearGradient(colors: [Color.white.opacity(0.10), .clear, Color.white.opacity(0.03)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .padding(4)
+                .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
-            EngravedLabel(text: caption, size: 8).offset(y: 12)
+            EngravedLabel(text: caption, size: 8).offset(y: 12).accessibilityHidden(true)
         }
+    }
+}
+
+/// A VUMeterView's needle: the only part of the meter that watches the levels. Its shadow is a
+/// second, offset stroke (a blurred shadow on a line that moves every frame cost a blur pass
+/// per frame).
+private struct VUNeedle: View {
+    @ObservedObject var meter: ChannelMeter
+    let caption: String
+    let referenceDBFS: Double
+    let pivot: CGPoint
+    let radius: CGFloat
+
+    var body: some View {
+        // Each needle reads its own side ("L" / "R"); any other caption reads both.
+        let measured = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
+        let vu = measured - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
+        let tip = VUMeterView.point(vu: vu, scale: 0.98, pivot: pivot, radius: radius)
+        ZStack {
+            Path { path in
+                path.move(to: CGPoint(x: pivot.x + 1, y: pivot.y + 1))
+                path.addLine(to: CGPoint(x: tip.x + 1, y: tip.y + 1))
+            }
+            .stroke(Color.black.opacity(0.22), lineWidth: 2)
+            Path { path in
+                path.move(to: pivot)
+                path.addLine(to: tip)
+            }
+            .stroke(Color.black.opacity(0.9), lineWidth: 1.2)
+        }
+        .allowsHitTesting(false)
         .accessibilityElement()
         .accessibilityLabel("VU \(caption)")
         .accessibilityValue(String(format: "%.0f VU", vu))

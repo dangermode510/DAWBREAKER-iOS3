@@ -282,14 +282,13 @@ struct PlayheadView: View {
         ZStack(alignment: .top) {
             Rectangle().fill(Hardware.amber).frame(width: 2, height: height)
             // Head: a grab handle sitting in the ruler.
-            Path { p in
-                p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 18, y: 0))
-                p.addLine(to: CGPoint(x: 18, y: 12)); p.addLine(to: CGPoint(x: 9, y: 20)); p.addLine(to: CGPoint(x: 0, y: 12))
-                p.closeSubpath()
+            // The head's shadow is a darker copy drawn 1 pt lower in the same shape (a blurred
+            // shadow on a view that moves every frame cost an extra render pass per frame).
+            ZStack(alignment: .topLeading) {
+                PlayheadHead().fill(Color.black.opacity(0.35)).offset(y: 1)
+                PlayheadHead().fill(Hardware.amber)
             }
-            .fill(Hardware.amber)
-            .frame(width: 18, height: 20)
-            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+            .frame(width: 18, height: 21, alignment: .top)
         }
         .frame(width: 28, height: height)
         .contentShape(Rectangle())
@@ -307,5 +306,16 @@ struct PlayheadView: View {
         .offset(x: x - 14)
         .opacity(x < -1 ? 0 : 1)
         .allowsHitTesting(x >= -1)
+    }
+}
+
+/// The playhead's grab handle: a pentagon pointing down at the line.
+struct PlayheadHead: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 0, y: 0)); p.addLine(to: CGPoint(x: 18, y: 0))
+        p.addLine(to: CGPoint(x: 18, y: 12)); p.addLine(to: CGPoint(x: 9, y: 20)); p.addLine(to: CGPoint(x: 0, y: 12))
+        p.closeSubpath()
+        return p
     }
 }

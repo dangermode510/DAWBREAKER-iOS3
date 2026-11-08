@@ -33,36 +33,15 @@ struct TracksAreaView: View {
     /// The ruler grows by Label Punch's strip while it is on (UI/TracksRuler.swift).
     private var rulerHeight: CGFloat { RulerView.height(punch: session.project.transport.punchEnabled) }
 
-    // Watches the scroll box as well as the session: scrolling redraws the Tracks area, not every
-    // view that watches the session (Model/Session.swift, `arrangeScroll`); drag steps the same
-    // way (Model/GestureBox.swift).
-    var body: some View { Watching(session.arrangeScroll) { Watching(session.gesture) { scrolledBody } } }
-
-    @ViewBuilder private var scrolledBody: some View {
+    // The toolbar watches the session only. The headers and lanes below it watch the scroll in
+    // whole pages (Model/Timeline.swift › ArrangePage) and the drag box (Model/GestureBox.swift):
+    // a scroll step moves them as one piece (ArrangeShift) and redraws only the ruler, the grid
+    // and the playhead; they are rebuilt only when the scroll crosses into another page.
+    var body: some View {
         let _ = session.structureVersion
         VStack(spacing: 0) {
             if ShellTheme.isAlternate { altToolbar } else { toolbar }
-            GeometryReader { geo in
-                let headerWidth = CGFloat(session.headerWidth)
-                HStack(spacing: 0) {
-                    headers
-                        .frame(width: headerWidth)
-                        // Two fingers over the track headers scroll the tracks up / down too (Logic),
-                        // and a pinch one above the other sets the track height; one-finger taps
-                        // and drags on the headers are untouched.
-                        .overlay(TracksGestures(
-                            pan: { _, dy in scrollTracks(dy: dy, areaHeight: geo.size.height) },
-                            // A pinch over the track headers (any direction, fingers or trackpad)
-                            // resizes every track evenly; over the lanes it zooms time (Logic).
-                            pinch: { scale, _, _ in
-                                if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
-                            },
-                            touchPinch: { on in session.touchPinchActive = on },
-                            touchScroll: { on in session.touchScrollActive = on }))
-                    HeaderWidthToggle()
-                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
-                }
-            }
+            Watching(session.arrangeScroll.page) { Watching(session.gesture) { pagedArea } }
         }
         .background(Hardware.surround)
         .fileImporter(isPresented: $showImporter, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
@@ -96,6 +75,31 @@ struct TracksAreaView: View {
             Button("Cancel", role: .cancel) {}
         }
         .onAppear { clock.wake() }
+    }
+
+    @ViewBuilder private var pagedArea: some View {
+        let _ = session.structureVersion
+        GeometryReader { geo in
+                let headerWidth = CGFloat(session.headerWidth)
+                HStack(spacing: 0) {
+                    headers
+                        .frame(width: headerWidth)
+                        // Two fingers over the track headers scroll the tracks up / down too (Logic),
+                        // and a pinch one above the other sets the track height; one-finger taps
+                        // and drags on the headers are untouched.
+                        .overlay(TracksGestures(
+                            pan: { _, dy in scrollTracks(dy: dy, areaHeight: geo.size.height) },
+                            // A pinch over the track headers (any direction, fingers or trackpad)
+                            // resizes every track evenly; over the lanes it zooms time (Logic).
+                            pinch: { scale, _, _ in
+                                if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
+                            },
+                            touchPinch: { on in session.touchPinchActive = on },
+                            touchScroll: { on in session.touchScrollActive = on }))
+                    HeaderWidthToggle()
+                    lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height))
+                }
+            }
     }
 
     // MARK: Local toolbar (tool matrix)
@@ -343,7 +347,8 @@ struct TracksAreaView: View {
                 // share one y however tall the area is.
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-                .offset(y: -session.scrollY)
+                // Moved by the scroll as one piece (only this offset follows each scroll step).
+                .modifier(ArrangeShift(scroll: session.arrangeScroll, anchorBeat: nil))
                 // clipped() hides what overflows but SwiftUI still hit-tests it; the content shape
                 // keeps headers scrolled above the area from taking the ruler's or toolbar's taps.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
@@ -401,10 +406,13 @@ struct TracksAreaView: View {
     /// selected track and any lane a clip is being dragged out of. The rest keep their height as
     /// empty space and draw nothing, so scrolling a big session redraws only what can be seen
     /// (every lane and header used to redraw on each scroll step, 100+ tracks at 120 Hz).
+    /// Worked out from the scroll's page (ArrangePage), so it changes only when the page does;
+    /// the window reaches a page further down to cover every scroll inside the page.
     private var shownRows: Set<UUID> {
         let extra = session.automationView ? automationLaneHeight + 2 : 0
         let screen = Double(UIScreen.main.bounds.height)
-        let lo = session.scrollY - screen, hi = session.scrollY + 2 * screen
+        let pageTop = session.arrangeScroll.page.value.anchorY
+        let lo = pageTop - screen, hi = pageTop + ArrangePage.quantum + 2 * screen
         var top = 0.0
         var out = Set<UUID>()
         for t in session.project.arrangeTracks {
@@ -458,10 +466,17 @@ struct TracksAreaView: View {
     private func lanes(size: CGSize) -> some View {
         // One beat ↔ x mapping for the ruler, the grid, every region and the playhead
         // (Model/Timeline.swift), so they line up at every zoom.
-        let map = session.arrangeScroll.map
+        // The lanes are drawn from the page's start (`anchor`) and `laneWidth` wide, and moved by
+        // the rest of the scroll as one piece (ArrangeShift). The ruler, the grids and the
+        // playhead are drawn on the screen with the live scroll (`ArrangeLive`).
+        let page = session.arrangeScroll.page.value
+        let map = page.map
+        let anchor = page.anchorBeat
         let ppb = map.pointsPerBeat
         let bpb = session.beatsPerBar
         let visibleBeats = map.visibleBeats(width: size.width)
+        let laneWidth = CGFloat(ArrangePage.laneWidth(screen: Double(size.width)))
+        let scroll = session.arrangeScroll
         // Zoom: horizontal keeps the beat under the fingers / pointer (`anchorX`, points from the
         // lanes' left edge) under them for the whole pinch (ZoomLock: the beat is taken when the
         // pinch starts and follows the fingers), and nothing else moves the view; vertical
@@ -479,20 +494,22 @@ struct TracksAreaView: View {
         let zoomEnded = { session.arrangeScroll.zoomLock.end() }
         return ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                RulerView(map: map, beatsPerBar: bpb, width: size.width,
-                          loop: session.project.transport, height: rulerHeight)
+                ArrangeLive(scroll: scroll) { live in
+                    RulerView(map: live, beatsPerBar: bpb, width: size.width,
+                              loop: session.project.transport, height: rulerHeight)
+                }
                 ZStack(alignment: .topLeading) {
                     // Settings › App › View › Grid Lines › Placement: Background (behind the
                     // regions, here) or Foreground (over them, below).
                     if AppSettings.shared.gridPlacement == .background {
-                        GridView(map: map, beatsPerBar: bpb)
+                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
                     }
                     let shown = shownRows
                     VStack(spacing: 2) {
                         ForEach(session.project.arrangeTracks) { track in
                             Group {
                                 if shown.contains(track.id) {
-                                    TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
+                                    TrackLaneView(track: track, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb,
                                              onRename: { region in
                                                  renameTarget = (region.id, track.id, region.name)
                                                  renameText = region.name
@@ -511,7 +528,7 @@ struct TracksAreaView: View {
                             if session.automationView {
                                 Group {
                                     if shown.contains(track.id) {
-                                        AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                        AutomationLaneView(track: track, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb)
                                     } else { Color.clear }
                                 }
                                     .frame(height: automationLaneHeight)
@@ -523,25 +540,27 @@ struct TracksAreaView: View {
                             // The master holds no regions; its lane is the output's timeline.
                             ZStack(alignment: .leading) {
                                 Rectangle().fill(Analog.graphite.opacity(0.6))
+                                // Stays at the screen's left edge while the lane moves under it.
                                 Text("STEREO OUT").font(.system(size: 10, weight: .bold)).kerning(1.5)
                                     .foregroundStyle(Hardware.textSecondary).padding(.leading, 10)
+                                    .modifier(ArrangePin(scroll: scroll, anchorBeat: anchor))
                             }
-                            .frame(height: master.laneHeight)
+                            .frame(width: laneWidth, height: master.laneHeight)
                             .onTapGesture { session.select(master.id) }
                             if session.automationView {
-                                AutomationLaneView(track: master, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                AutomationLaneView(track: master, width: laneWidth, startBeat: anchor, pointsPerBeat: ppb)
                                     .frame(height: automationLaneHeight)
                             }
                         }
                         // Empty space under the last track (a drop target); a fixed height so the
                         // stack keeps its natural size (see below).
-                        Rectangle().fill(Color.clear).frame(maxWidth: .infinity).frame(height: max(120, size.height)).contentShape(Rectangle())
+                        Rectangle().fill(Color.clear).frame(width: laneWidth).frame(height: max(120, size.height)).contentShape(Rectangle())
                             // Pointer drag here draws the drag-select box too (an empty song
                             // is all this space); a click clears the selection.
                             .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(RubberBandDrag.space))
                                 .onChanged { g in
                                     guard session.activeTool(.tracks) == .pointer else { return }
-                                    RubberBandDrag.changed(g, session: session, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                    RubberBandDrag.changed(g, session: session, startBeat: anchor, pointsPerBeat: ppb)
                                 }
                                 .onEnded { _ in RubberBandDrag.ended(session) })
                             .simultaneousGesture(TapGesture().onEnded {
@@ -557,27 +576,26 @@ struct TracksAreaView: View {
                                 }
                             }
                     }
-                    // Grid Lines in the Foreground: drawn over the regions, taking no touches
-                    // (a decoration on purpose, listed in docs/STATUS.md).
-                    .overlay(alignment: .topLeading) {
-                        if AppSettings.shared.gridPlacement == .foreground {
-                            GridView(map: map, beatsPerBar: bpb)
-                                .allowsHitTesting(false)
-                        }
-                    }
                     // Content space for the drag-select (x from the lanes' left, y from the first
                     // lane's top, unaffected by scrolling) and the box itself, drawn above the
                     // lanes only while a drag is on; it takes no touches.
                     .coordinateSpace(name: RubberBandDrag.space)
                     .overlay(alignment: .topLeading) {
-                        RubberBandBox(startBeat: session.scrollBeats, pointsPerBeat: ppb).allowsHitTesting(false)
+                        RubberBandBox(startBeat: anchor, pointsPerBeat: ppb).allowsHitTesting(false)
                     }
                     // Pin the lanes to the top at their natural height. Without this, when the
                     // area got shorter than the tracks (a dock opening) the overflowing stack was
                     // centred, pushing every clip up off its track header (user's bug).
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .offset(y: -session.scrollY)
+                    // Moved by the scroll as one piece (only this offset follows each step).
+                    .modifier(ArrangeShift(scroll: scroll, anchorBeat: anchor))
+                    // Grid Lines in the Foreground: drawn over the regions, taking no touches
+                    // (a decoration on purpose, listed in docs/STATUS.md).
+                    if AppSettings.shared.gridPlacement == .foreground {
+                        ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
+                            .allowsHitTesting(false)
+                    }
                 }
                 // A fixed size, not maxHeight: .infinity. The lanes stack above is taller than the
                 // area on purpose (tracks + a screen of empty drop space); a flexible frame reports
@@ -588,7 +606,7 @@ struct TracksAreaView: View {
                 // never take taps meant for the ruler, the toolbar or the docks.
                 .clipped().contentShape(Rectangle()).dawMenuClip()
             }
-            PlayheadView(map: map, height: size.height)
+            ArrangeLive(scroll: scroll) { live in PlayheadView(map: live, height: size.height) }
             ArrangeFollower(visibleBeats: visibleBeats)
             // Two-finger scroll and pinch zoom sit over everything but take no single touches.
             TracksGestures(
@@ -719,4 +737,42 @@ extension TracksAreaView {
             ? "Saves the whole stack as one track stack patch: the main and every subtrack with their instruments, MIDI FX, Audio FX, Efx Rack, console, sends, auxes and routing."
             : "Saves this track's instrument, MIDI FX, Audio FX and console settings."
     }
+}
+
+// MARK: - Scrolling by moving, not rebuilding (Model/Timeline.swift › ArrangePage)
+
+/// Moves the Tracks area's drawn lanes (or headers, `anchorBeat` nil: up / down only) by the live
+/// scroll. Only this offset follows each scroll step; what it moves is rebuilt on a new page.
+struct ArrangeShift: ViewModifier {
+    @ObservedObject var scroll: ArrangeScroll
+    /// The beat the lanes are drawn from (the page's start); nil = no sideways move.
+    let anchorBeat: Double?
+
+    func body(content: Content) -> some View {
+        let x: CGFloat = anchorBeat.map { a in -CGFloat(max(0, (max(0, scroll.beats) - a) * scroll.pointsPerBeat)) } ?? 0
+        content.offset(x: x, y: -CGFloat(scroll.y))
+    }
+}
+
+/// Keeps a label inside a moving lane at the same place on screen (the lane's name, STEREO OUT):
+/// the opposite of the lane's sideways move.
+struct ArrangePin: ViewModifier {
+    @ObservedObject var scroll: ArrangeScroll
+    let anchorBeat: Double
+
+    func body(content: Content) -> some View {
+        content.offset(x: CGFloat(max(0, (max(0, scroll.beats) - anchorBeat) * scroll.pointsPerBeat)))
+    }
+}
+
+/// Draws its content with the live scroll's beat map (the ruler, the grid, the playhead): these
+/// small views redraw on every scroll step, the lanes don't.
+struct ArrangeLive<Content: View>: View {
+    @ObservedObject var scroll: ArrangeScroll
+    let content: (BeatMap) -> Content
+    init(scroll: ArrangeScroll, @ViewBuilder content: @escaping (BeatMap) -> Content) {
+        self.scroll = scroll
+        self.content = content
+    }
+    var body: some View { content(scroll.map) }
 }

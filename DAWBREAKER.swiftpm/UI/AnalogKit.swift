@@ -155,21 +155,29 @@ struct LEDBar: View {
     var segments = 14
     var width: CGFloat = 8
     var body: some View {
-        GeometryReader { geo in
-            VStack(spacing: 1.5) {
-                ForEach(0..<segments, id: \.self) { i in
-                    let top = segments - 1 - i
-                    let threshold = -48 + Double(top) * (54.0 / Double(segments - 1))
-                    let color: Color = threshold > -3 ? Analog.recordRed : (threshold > -12 ? Color(red: 0.95, green: 0.82, blue: 0.2) : Color(red: 0.25, green: 0.85, blue: 0.3))
-                    Rectangle().fill(decibels >= threshold ? color : color.opacity(0.12))
-                        .frame(height: max(1, (geo.size.height - CGFloat(segments - 1) * 1.5) / CGFloat(segments)))
-                }
+        // One Canvas for the whole ladder (it was a view per segment, every one rebuilt on each
+        // meter tick): the same segments, gaps and colours.
+        let n = max(1, segments), dB = decibels
+        Canvas { ctx, size in
+            let segH = max(1, (size.height - CGFloat(n - 1) * 1.5) / CGFloat(n))
+            for i in 0..<n {
+                let top = n - 1 - i
+                let threshold = -48 + Double(top) * (54.0 / Double(max(1, n - 1)))
+                let color = LEDBar.color(threshold)
+                let y = CGFloat(i) * (segH + 1.5)
+                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: segH)),
+                         with: .color(dB >= threshold ? color : color.opacity(0.12)))
             }
         }
         .frame(width: width)
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
     }
+
+    private static let red = Analog.recordRed
+    private static let yellow = Color(red: 0.95, green: 0.82, blue: 0.2)
+    private static let green = Color(red: 0.25, green: 0.85, blue: 0.3)
+    static func color(_ threshold: Double) -> Color { threshold > -3 ? red : (threshold > -12 ? yellow : green) }
 }
 
 /// Dark recessed value window.

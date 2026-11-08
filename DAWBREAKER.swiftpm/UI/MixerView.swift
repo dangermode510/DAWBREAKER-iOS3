@@ -48,22 +48,32 @@ struct MixerView: View {
                     // track 1 to the left edge (and the strips to the top) instead (user's call).
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                            FixedScale(scale: ConsoleStripView.mixerScale) {
-                                HStack(alignment: .bottom, spacing: 3) {
-                                    ForEach(session.project.tracks) { track in
-                                        ConsoleStripView(channelID: track.id, slotRows: slotRows)
-                                            // A Shift-dragged plug-in or channel strip let go here lands on it.
-                                            .trackDropTarget(track.id, in: session.trackTargets)
-                                            // Hold a track's strip, then drag sideways: it moves (Logic).
-                                            .trackReorderRow(track.id, axis: .horizontal, box: session.trackReorder)
+                            // Lazy: only the strips on screen (and a little either side) exist,
+                            // so only their meters are updated while music plays and a scroll
+                            // never lays out the whole console. Each strip is scaled on its own
+                            // (ScaledContent: no measuring pass, so a strip scrolled in is the
+                            // right size on its first frame).
+                            let k = ConsoleStripView.mixerScale
+                            let tracks = session.project.tracks, buses = session.project.buses
+                            let entries = tracks.map { MixerEntry(id: $0.id, isBus: false) } + buses.map { MixerEntry(id: $0.id, isBus: true) }
+                            LazyHStack(alignment: .bottom, spacing: 3 * k) {
+                                ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
+                                    ScaledContent(scale: k) {
+                                        ConsoleStripView(channelID: entry.id, slotRows: slotRows)
                                     }
-                                    // SEND 1 / SEND 2 … aux returns, immediately left of the master.
-                                    Rectangle().fill(Hardware.edge).frame(width: 3)
-                                    ForEach(session.project.buses) { bus in
-                                        ConsoleStripView(channelID: bus.id, slotRows: slotRows)
-                                            .trackDropTarget(bus.id, in: session.trackTargets)
-                                    }
-                                    AddTrackStrip()
+                                    // Hold a track's strip, then drag sideways: it moves (Logic).
+                                    .modifier(MixerStripReorder(id: entry.id, on: !entry.isBus, box: session.trackReorder, scale: k))
+                                    // A Shift-dragged plug-in or channel strip let go here lands on it.
+                                    .trackDropTarget(entry.id, in: session.trackTargets)
+                                    // SEND 1 / SEND 2 … aux returns sit after a divider, immediately
+                                    // left of the master; NEW TRACK closes the row.
+                                    .modifier(MixerRowEdges(scale: k,
+                                                            dividerBefore: entry.isBus && i == tracks.count,
+                                                            dividerAfter: i == entries.count - 1 && !entry.isBus && !tracks.isEmpty,
+                                                            addAfter: i == entries.count - 1))
+                                }
+                                if entries.isEmpty {
+                                    ScaledContent(scale: k) { AddTrackStrip() }
                                 }
                             }
                             .padding(6)
@@ -114,7 +124,7 @@ private struct StripBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter   // handed to the meter views only (they watch it)
     @Binding var showInspector: Bool
     @EnvironmentObject var session: Session
 
@@ -248,7 +258,7 @@ private struct MasterBody: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
     @ObservedObject var live: ChannelLive
-    @ObservedObject var meter: ChannelMeter
+    let meter: ChannelMeter   // handed to the meter views only (they watch it)
     @Binding var showInspector: Bool
     @EnvironmentObject var session: Session
     @State private var monitorLevel: Double = 0.9
@@ -415,6 +425,99 @@ struct TrackInspectorView: View {
     }
 }
 
+
+/// One strip in the mixer's row: a track or an aux return.
+private struct MixerEntry { let id: UUID; let isBus: Bool }
+
+/// A track strip slides while a track is dragged sideways; aux returns don't (they aren't in the
+/// track order).
+private struct MixerStripReorder: ViewModifier {
+    let id: UUID
+    let on: Bool
+    let box: TrackReorderBox
+    let scale: CGFloat
+    func body(content: Content) -> some View {
+        if on { content.trackReorderRow(id, axis: .horizontal, box: box, scale: scale) } else { content }
+    }
+}
+
+/// The divider before the aux returns and the NEW TRACK strip after the last strip, carried by
+/// the strip beside them so they are exactly as tall as it (a lazy row can't stretch a lone
+/// divider to its neighbours' height). Same spacing as before: 3 points (scaled) either side.
+private struct MixerRowEdges: ViewModifier {
+    let scale: CGFloat
+    let dividerBefore: Bool
+    let dividerAfter: Bool
+    let addAfter: Bool
+
+    func body(content: Content) -> some View {
+        let gap = 3 * scale
+        let addWidth = 122 * scale
+        let trailing = (dividerAfter ? gap * 2 : 0) + (addAfter ? gap + addWidth : 0)
+        content
+            .padding(.leading, dividerBefore ? gap * 2 : 0)
+            .padding(.trailing, trailing)
+            .overlay(alignment: .leading) {
+                if dividerBefore { Rectangle().fill(Hardware.edge).frame(width: gap) }
+            }
+            .overlay(alignment: .trailing) {
+                HStack(spacing: gap) {
+                    if dividerAfter { Rectangle().fill(Hardware.edge).frame(width: gap) }
+                    if addAfter {
+                        ScaledFill(scale: scale) { AddTrackStrip() }
+                            .frame(width: addWidth)
+                    }
+                }
+            }
+    }
+}
+
+/// Draws `content` at its natural (ideal) size times `scale`, and takes that scaled size in
+/// layout. A Layout, not a measured @State size, so it is right on the very first frame (a
+/// strip a lazy row brings in never jumps) and costs no geometry reader per scroll step.
+struct ScaledContent<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScaledContentLayout(scale: scale) { content.scaleEffect(scale, anchor: .topLeading) }
+    }
+}
+
+private struct ScaledContentLayout: Layout {
+    let scale: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let s = subviews.first else { return .zero }
+        let n = s.sizeThatFits(.unspecified)
+        return CGSize(width: n.width * scale, height: n.height * scale)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let s = subviews.first else { return }
+        let n = s.sizeThatFits(.unspecified)
+        s.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(n))
+    }
+}
+
+/// Fills whatever it is given, drawing `content` laid out at that size divided by `scale` and
+/// scaled up to fit (the NEW TRACK strip, as tall as the strip beside it).
+struct ScaledFill<Content: View>: View {
+    let scale: CGFloat
+    @ViewBuilder let content: Content
+    var body: some View {
+        ScaledFillLayout(scale: scale) { content.scaleEffect(scale, anchor: .topLeading) }
+    }
+}
+
+private struct ScaledFillLayout: Layout {
+    let scale: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let s = subviews.first, scale > 0 else { return }
+        s.place(at: bounds.origin, anchor: .topLeading,
+                proposal: ProposedViewSize(width: bounds.width / scale, height: bounds.height / scale))
+    }
+}
 
 /// Shows `content` at its natural size, scaled down (never up) to fit `available` height.
 /// Layout takes the scaled size, so neighbours and scroll views see the real footprint.
