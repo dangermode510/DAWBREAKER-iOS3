@@ -101,5 +101,12 @@ enum TimelineSelfTest {
                   && ScrubRule.shown(dragging: nil, released: 7.5, releasedAt: 10, now: 11, engine: 2) == 2,
                   "R SCRUB: after the release the playhead waits for the engine, then follows it")
         }
+
+        // A clip drag while the view is scrolled by hand (a trackpad two-finger scroll reaching
+        // the clip's drag) is that scroll: the edit is taken back.
+        do {
+            check(ScrollEditRule.editStands(handMovesAtStart: 4, now: 4), "R SCROLL EDIT: a drag with the view held still is an edit")
+            check(!ScrollEditRule.editStands(handMovesAtStart: 4, now: 5), "R SCROLL EDIT: a drag during a hand scroll / zoom must never move or trim a clip")
+        }
     }
 }

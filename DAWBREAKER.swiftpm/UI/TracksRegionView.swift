@@ -26,6 +26,8 @@ struct RegionView: View {
     /// Counts drags, so a late clean-up never touches a newer drag.
     @State private var dragSerial = 0
     @State private var dragDY: CGFloat = 0
+    /// The view's hand-scroll count when this drag began (ScrollEditRule, Model/Timeline.swift).
+    @State private var handMovesAtStart = 0
 
     private enum Mode { case none, move, copy, trimLeft, trimRight, stretchLeft, stretchRight, scissors, loop, marquee, fadeIn, fadeOut }
     @State private var dragDX: CGFloat = 0
@@ -355,7 +357,11 @@ struct RegionView: View {
                 // A trackpad / mouse two-finger scroll reaches this drag too, with nothing pressed:
                 // that is a scroll, never a move or trim (PressDown, UI/ToolCursor.swift).
                 if dragMode == .none, !PressDown.dragIsEdit(pressed: PressDown.isDown) { return }
-                if session.touchScrollActive || session.touchPinchActive || PressDown.count >= 2 {
+                // The view was scrolled or zoomed by hand since this drag began: the drag is that
+                // scroll (a trackpad scroll moved the clip along with the view), so it is taken back.
+                let viewMoved = dragMode != .none
+                    && !ScrollEditRule.editStands(handMovesAtStart: handMovesAtStart, now: session.arrangeScroll.handMoves)
+                if viewMoved || session.touchScrollActive || session.touchPinchActive || PressDown.count >= 2 {
                     // A scroll or pinch (fingers, trackpad or mouse wheel): this drag is never a
                     // move or trim, not even after the scroll stops (momentum, the last finger).
                     takeBackDrag(from: g.startLocation)
@@ -363,6 +369,7 @@ struct RegionView: View {
                 }
                 let beatAtFinger = map.beat(at: g.location.x)
                 if dragMode == .none {
+                    handMovesAtStart = session.arrangeScroll.handMoves
                     session.selectTrackForRegion(track.id)
                     // A drag picks the region (or keeps the selection it is in): a Shift-drag on a
                     // region that isn't picked copies that region, not the old selection with it.
@@ -442,7 +449,9 @@ struct RegionView: View {
                 }
             }
             .onEnded { g in
-                if takenBack || session.touchScrollActive || session.touchPinchActive {
+                let viewMoved = dragMode != .none
+                    && !ScrollEditRule.editStands(handMovesAtStart: handMovesAtStart, now: session.arrangeScroll.handMoves)
+                if takenBack || viewMoved || session.touchScrollActive || session.touchPinchActive {
                     if dragMode != .none { takeBackDrag(from: g.startLocation) }
                     takenBack = false
                     return

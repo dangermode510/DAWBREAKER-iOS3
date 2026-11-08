@@ -439,6 +439,7 @@ struct TracksAreaView: View {
         let zoom: (CGFloat, Bool, CGFloat) -> Void = { scale, horizontal, anchorX in
             if horizontal {
                 let box = session.arrangeScroll
+                box.handMoved()
                 let next = box.zoomLock.step(box.map, scale: Double(scale), at: Double(anchorX), width: Double(size.width))
                 box.set(next)
             } else if scale != 1 {
@@ -553,6 +554,7 @@ struct TracksAreaView: View {
             TracksGestures(
                 pan: { dx, dy in
                     if abs(dx) > 2, clock.transport.playing { session.arrangeFollowPause.scrolled() }   // scrolling pauses Catch for a moment
+                    if dx != 0 || dy != 0 { session.arrangeScroll.handMoved() }   // clip drags under it are scrolls
                     session.scrollBeats = BeatMap.scrollAfterPan(start: session.scrollBeats, by: Double(dx) / ppb)
                     scrollTracks(dy: dy, areaHeight: size.height)
                 },

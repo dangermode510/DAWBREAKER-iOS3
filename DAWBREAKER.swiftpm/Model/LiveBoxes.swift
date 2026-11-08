@@ -114,6 +114,11 @@ final class ArrangeScroll: ObservableObject {
     }
     /// The pinch that is running (Model/Timeline.swift › ZoomLock). Not published.
     var zoomLock = ZoomLock()
+    /// Counts hand scrolls and zoom steps (two fingers, trackpad, mouse wheel, pinch). Not
+    /// published. A clip drag notes it when it begins; if it has changed by the next step, the
+    /// view moved under the drag, so the drag was a scroll and is taken back (ScrollEditRule).
+    private(set) var handMoves = 0
+    func handMoved() { handMoves &+= 1 }
 }
 
 /// The playhead while it is being dragged (its head, its line or the ruler's bar numbers).

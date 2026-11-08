@@ -114,3 +114,12 @@ enum ScrubRule {
         max(0, map.beat(at: fingerX - grabOffset))
     }
 }
+
+/// A clip edit (move, copy, trim, stretch, loop, fade, cut, box) only stands while the view
+/// stays where it was when the drag began. iPadOS hands a trackpad or mouse two-finger scroll
+/// to the clips' drags as well as to the scroll: if the view was scrolled or zoomed by hand
+/// during the drag, the drag was that scroll and nothing it did is kept. (Follow Playhead
+/// paging doesn't count: only hand scrolls and zooms are counted.)
+enum ScrollEditRule {
+    static func editStands(handMovesAtStart: Int, now: Int) -> Bool { handMovesAtStart == now }
+}
