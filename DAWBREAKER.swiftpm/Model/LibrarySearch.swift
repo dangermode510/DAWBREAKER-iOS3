@@ -294,7 +294,7 @@ final class LibraryIndex: ObservableObject {
         for kit in DrumKitLibrary.kits {
             let names = kit.sounds.map(\.name)
             items.append(LibraryItem(id: "kit." + kit.id, group: .kits, title: kit.name,
-                                     subtitle: "\(kit.bank.capitalized) · \(kit.tab.capitalized) · \(kit.genre) · \(kit.sounds.count) sounds",
+                                     subtitle: (kit.bank == DrumKitLibrary.Bank.machineEra.rawValue ? "Vintage · Drum Machine Era" : kit.bank.capitalized) + " · \(kit.tab.capitalized) · \(kit.genre) · \(kit.sounds.count) sounds",
                                      icon: "square.grid.3x3.fill", keywords: [kit.bank, kit.tab, kit.genre, "drum kit", "kit"] + names,
                                      action: .kit(kit.id)))
             for sound in kit.sounds where seenSounds.insert(sound.file).inserted {

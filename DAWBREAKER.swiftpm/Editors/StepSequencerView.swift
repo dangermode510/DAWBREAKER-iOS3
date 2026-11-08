@@ -163,7 +163,7 @@ struct SequencerStackView: View {
                                 }
                             }
                         } label: {
-                            if kit.map(DrumKitLibrary.bank(of:)) == folder.bank { MenuCheckedLabel(folder.bank.title) } else { Text(folder.bank.title) }
+                            if kit != nil && mode == folder.bank { MenuCheckedLabel(folder.bank.title) } else { Text(folder.bank.title) }
                         }
                     }
                 } label: { dropChip("KIT · \(mode.title)", kit?.name ?? "CHOOSE A KIT", width: 150) }

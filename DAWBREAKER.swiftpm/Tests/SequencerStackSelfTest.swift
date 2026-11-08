@@ -233,8 +233,14 @@ import Foundation
             let modernKits = DrumKitLibrary.kitOrder(for: .modern)
             check(!modernKits.isEmpty && !modernKits.contains { $0.bank == "VINTAGE" || DrumKitLibrary.liveDrummerGenres.contains($0.genre) },
                   "R SEQ KITS: Modern must list no Vintage or live-drummer kits")
-            check(DrumKitLibrary.kitOrder(for: .vintage).allSatisfy { $0.bank == "VINTAGE" } && !DrumKitLibrary.kitOrder(for: .vintage).isEmpty,
-                  "R SEQ KITS: Vintage must list only its own kits")
+            check(DrumKitLibrary.kitOrder(for: .vintage).allSatisfy { $0.bank == "VINTAGE" || $0.bank == "DRUM MACHINE ERA" } && !DrumKitLibrary.kitOrder(for: .vintage).isEmpty,
+                  "R SEQ KITS: Vintage must list only its own and the Drum Machine Era kits")
+            let era = DrumKitLibrary.kits.filter { $0.bank == "DRUM MACHINE ERA" }
+            check(!era.isEmpty && era.allSatisfy { k in k.sounds.allSatisfy { $0.file.hasPrefix("dm_") } && DrumKitLibrary.mode(forKit: k.id) == .vintage },
+                  "R SEQ KITS: Drum Machine Era kits must play synthesized sounds and play in Vintage")
+            check(!DrumKitLibrary.kitOrder(for: .modern).contains { $0.bank == "DRUM MACHINE ERA" } && !DrumKitLibrary.kitOrder(for: .texture).contains { $0.bank == "DRUM MACHINE ERA" }
+                  && !DrumKitLibrary.kitMenu.contains { $0.bank != .vintage && $0.tabs.contains { $0.tab == "DRUM MACHINE ERA" } },
+                  "R SEQ KITS: Drum Machine Era kits must appear only in Vintage")
             check(Set(DrumKitLibrary.styles(for: .vintage)) == DrumKitLibrary.vintageStyles
                   && Set(DrumKitLibrary.styles(for: .modern)).isDisjoint(with: DrumKitLibrary.vintageStyles)
                   && DrumKitLibrary.styles(for: .texture).count == DrumKitLibrary.styles.count,

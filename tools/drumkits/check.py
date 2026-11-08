@@ -4,7 +4,8 @@
   1. No Modern kit plays an acoustic sound (ac_*, va_*); listed Vintage kits play only acoustic sounds.
   2. The 13 live-drummer styles exist; the Modern KIT list holds no live-drummer genre.
   3. West Coast / Bay Area kits outside Vintage play only the sounds in west_coast_sounds.txt.
-  4. Every kit sound file is in Samples/, every Samples/ file is used, one sound never on two pads of a kit,
+  4. The Drum Machine Era kits play only synthesized sounds (machine_era.py).
+  5. Every kit sound file is in Samples/, every Samples/ file is used, one sound never on two pads of a kit,
      no old product name in any kit, sound, style or pattern name.
 
 Usage: tools/drumkits/check.py   (from the repo root)
@@ -33,6 +34,11 @@ check(not bad, f"no Modern kit plays an acoustic sound {bad[:5]}")
 bad = [k["id"] for k in shown if k["bank"] == "VINTAGE" and not all(acoustic(s["file"]) for s in k["sounds"])]
 check(not bad, f"listed Vintage kits play acoustic sounds only {bad[:5]}")
 check(any(k["bank"] == "VINTAGE" for k in shown), "Vintage has kits")
+era = [k for k in kits if k["bank"] == "DRUM MACHINE ERA"]
+check(len(era) == 8 and all(s["file"].startswith("dm_") for k in era for s in k["sounds"]),
+      "the 8 Drum Machine Era kits play only synthesized sounds (dm_*)")
+check(not any(s["file"].startswith("dm_") for k in kits if k["bank"] != "DRUM MACHINE ERA" for s in k["sounds"]),
+      "synthesized sounds belong to the Drum Machine Era kits only")
 check(VINTAGE_STYLES <= {p["style"] for p in patterns}, "the 13 live-drummer styles are in the pattern bank")
 check(not any(k["bank"] == "MODERN" and k["genre"] in LIVE_DRUMMER_GENRES and any(acoustic(s["file"]) for s in k["sounds"]) for k in kits),
       "Modern's rock kits play stock sounds")

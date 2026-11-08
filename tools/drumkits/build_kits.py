@@ -13,7 +13,8 @@ Sound organization (kept exactly as the source commit has it):
     leaves the live-drummer genres out of Modern (DrumKitLibrary.liveDrummerGenres).
   - Every WEST COAST kit outside Vintage plays only @prod.by.iiinfinite sounds (plus the Bay Area 808).
   - Vintage's TRAP / WEST COAST tabs are hidden (kept for old projects); its drum-machine-era genres
-    form their own DRUM MACHINE ERA bank.
+    form their own DRUM MACHINE ERA bank, listed only with Vintage, and play synthesized sounds
+    (machine_era.py) instead of the source's samples.
 The script checks those rules before it writes anything.
 
 No product names go into the data: "BK " prefixes are dropped from sound, style and pattern names.
@@ -78,6 +79,17 @@ for kid, info in table.items():
         k["hidden"] = True
     kits[kid] = k
 
+# DRUM MACHINE ERA kits play synthesized sounds (machine_era.py), not the source's samples.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machine_era
+os.makedirs(os.path.join(out, "Samples"), exist_ok=True)
+synthesized = machine_era.kits(os.path.join(out, "Samples"))
+for kid, k in kits.items():
+    if k["bank"] == "DRUM MACHINE ERA":
+        assert kid in synthesized, f"no synthesized sounds for {kid}"
+        k["sounds"] = synthesized[kid]
+synth_files = {s["file"] for v in synthesized.values() for s in v}
+
 # Browser order (KitLibrary.browserOrder): Modern, Vintage, Texture tab by tab, then DRUM MACHINE ERA,
 # then the hidden kits (old projects only).
 def rank(k):
@@ -108,12 +120,16 @@ assert not bad, f"Vintage kits with non-acoustic sounds: {bad[:5]}"
 bad = [(k["id"], s["file"]) for k in ordered if k["tab"] == "WEST COAST" and k["bank"] != "VINTAGE"
        for s in k["sounds"] if s["file"] not in iiinfinite and s["file"] != BAY_AREA_808]
 assert not bad, f"West Coast kits with other sounds: {bad[:5]}"
+bad = [(k["id"], s["file"]) for k in ordered if k["bank"] == "DRUM MACHINE ERA" for s in k["sounds"] if s["file"] not in synth_files]
+assert not bad, f"Drum Machine Era kits with sampled sounds: {bad[:5]}"
 styles = {p["style"] for p in patterns}
 assert VINTAGE_STYLES <= styles, f"missing styles: {VINTAGE_STYLES - styles}"
 
 os.makedirs(os.path.join(out, "Samples"), exist_ok=True)
 files = sorted({s["file"] for k in ordered for s in k["sounds"]})
 for f in files:
+    if f in synth_files:
+        continue
     dest = os.path.join(out, "Samples", f)
     data = show(f"{res}/StockSamples/{f}", binary=True)
     if not os.path.exists(dest) or open(dest, "rb").read() != data:
