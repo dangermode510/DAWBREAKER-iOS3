@@ -132,6 +132,7 @@ private struct FloatingPluginWindow: View {
             .background(Hardware.surround)
         } else {
             PluginWindowView(instanceID: instanceID, chrome: .floating).id(instanceID)
+                .environment(\.floatingWindowShield, shieldID)
         }
     }
 
@@ -144,6 +145,14 @@ private struct FloatingPluginWindow: View {
                 Text(kind.label).font(.system(size: 8, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
             }
             Spacer(minLength: 4)
+            if session.isTune(instanceID) {
+                // TUNE: its NOTES page (the track's recordings as notes) ⇄ its face.
+                let notes = session.tuneNotesPages.contains(instanceID)
+                barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
+                       label: notes ? "Show TUNE's face" : "Show the notes of this track's recordings", alwaysTitled: true) {
+                    session.toggleTuneNotes(instanceID)
+                }
+            }
             barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid") { session.tilePluginWindows() }
             barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides") { session.tuckPluginWindows() }
             barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen") { session.togglePluginWindowFullScreen(instanceID) }
@@ -159,11 +168,11 @@ private struct FloatingPluginWindow: View {
     }
 
     /// A bar key: an icon (and a short word while the window is wide enough for it).
-    private func barKey(icon: String, title: String?, label: String, action: @escaping () -> Void) -> some View {
+    private func barKey(icon: String, title: String?, label: String, alwaysTitled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
-                if let title, (live ?? frame).width >= 520 { Text(title).font(.system(size: 10, weight: .bold)) }
+                if let title, alwaysTitled || (live ?? frame).width >= 520 { Text(title).font(.system(size: 10, weight: .bold)) }
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)

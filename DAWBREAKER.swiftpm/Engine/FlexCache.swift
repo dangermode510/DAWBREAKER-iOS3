@@ -23,6 +23,8 @@ struct FlexKey: Hashable {
     let sourceTempo: Double
     let markers: [WarpMarker]
     let transients: [Double]?
+    /// The note edits the stretched audio was rendered with (TUNE's NOTES page), nil = the clip as recorded.
+    var tune: NoteTuneDoc? = nil
 }
 
 final class FlexCache {

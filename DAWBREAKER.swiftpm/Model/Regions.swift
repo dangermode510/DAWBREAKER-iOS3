@@ -239,6 +239,9 @@ struct AudioClip: Codable, Equatable, Identifiable {
     var transients: [Double]? = nil
     /// The Sensitivity they were found with (0 … 1).
     var transientSensitivity: Double? = nil
+    /// TUNE's NOTES page (Model/NoteTune.swift): the notes found in the recording and the edits
+    /// made to them (nil until the notes are detected). Every region of this clip plays them.
+    var noteTune: NoteTuneDoc? = nil
 
     var seconds: Double { Double(frames) / max(sampleRate, 1) }
     func lengthBeats(tempo: Double) -> Double { seconds * tempo / 60 }

@@ -187,6 +187,10 @@ final class Session: ObservableObject {
     @Published var clipJobs: [UUID: ClipJob] = [:]
     /// Follow Tempo stretches rendering, by clip: how far (0 … 1). Model/FlexTimeEdits.swift.
     @Published var flexProgress: [UUID: Double] = [:]
+    /// TUNE's note edits rendering, per clip (0 … 1; Engine/NoteTuneCache.swift).
+    @Published var noteTuneProgress: [UUID: Double] = [:]
+    /// TUNE instances showing their NOTES page instead of the face (Editors/TuneNoteEditorView.swift).
+    @Published var tuneNotesPages: Set<UUID> = []
     /// Live pitch / note / tempo of the incoming audio (Engine/LiveInputAnalyzer.swift).
     lazy var liveAnalyzer = LiveInputAnalyzer(engine: engine)
     /// The Tracks toolbar's mode. Loop / Split / Text hand the pointer back from a pie tool, so
@@ -294,6 +298,16 @@ final class Session: ObservableObject {
         engine.flex.onProgress = { [weak self] clipID, fraction in
             guard let self else { return }
             if let fraction { self.flexProgress[clipID] = fraction } else { self.flexProgress[clipID] = nil }
+        }
+        // TUNE's note edits: a render finished; play it (no undo step) and redraw its waveform.
+        engine.noteTune.onReady = { [weak self] in
+            guard let self, !self.engine.offlineRenderActive else { return }
+            self.engine.apply(self.project)
+            self.structureVersion += 1
+        }
+        engine.noteTune.onProgress = { [weak self] clipID, fraction in
+            guard let self else { return }
+            if let fraction { self.noteTuneProgress[clipID] = fraction } else { self.noteTuneProgress[clipID] = nil }
         }
         engine.feedbackDetected = { [weak self] in self?.feedbackDetected() }
         engine.stockStateEdited = { [weak self] instance, data, phase, label, changes in

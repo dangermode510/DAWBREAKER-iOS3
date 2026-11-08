@@ -55,6 +55,7 @@ extension Session {
         if let job = clipJobs[id] { return RegionProgress(title: job.title, fraction: job.fraction) }
         if analyzingClipIDs.contains(id) { return RegionProgress(title: "ANALYSING", fraction: nil) }
         if region.followTempo, let f = flexProgress[id] { return RegionProgress(title: "FOLLOW TEMPO", fraction: f) }
+        if let f = noteTuneProgress[id] { return RegionProgress(title: "TUNE NOTES", fraction: f) }
         return nil
     }
 

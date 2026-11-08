@@ -113,6 +113,8 @@ final class AudioEngine {
     let clips = AudioClipStore()
     /// Follow Tempo's stretched clips (Engine/FlexCache.swift).
     let flex = FlexCache()
+    /// Clips played with the note edits made in TUNE's NOTES page (Engine/NoteTuneCache.swift).
+    let noteTune = NoteTuneCache()
     /// Main thread: the buffer each audio region played in the last snapshot (stretched when it
     /// follows the tempo), so its waveform is drawn from what is heard.
     private(set) var regionPlayBuffers: [UUID: ClipBuffer] = [:]
@@ -124,18 +126,27 @@ final class AudioEngine {
         return region.audioClipID.flatMap { clips.buffer(for: $0) }
     }
 
-    /// Main thread, while a snapshot is built: the buffer an audio region plays. A region that
-    /// follows the tempo gets its stretch from the cache (rendering it if needed; the clip
-    /// itself plays meanwhile).
+    /// Main thread, while a snapshot is built: the buffer an audio region plays. A clip with
+    /// note edits (TUNE's NOTES page) plays its edited render; a region that follows the tempo
+    /// gets its stretch of that from the cache (rendering it if needed; the clip itself, or its
+    /// last render, plays meanwhile).
     private func regionBuffer(_ region: Region, project: Project) -> ClipBuffer? {
-        guard let clipID = region.audioClipID, let raw = clips.buffer(for: clipID) else { return nil }
+        guard let clipID = region.audioClipID, let original = clips.buffer(for: clipID) else { return nil }
+        let clip = project.audioClips.first(where: { $0.id == clipID })
+        var raw = original
+        var tuned: NoteTuneDoc? = nil
+        if region.kind == .audio, let doc = clip?.noteTune, doc.audible,
+           let b = noteTune.buffer(for: NoteTuneKey(clipID: clipID, sampleRate: sampleRate, doc: doc), source: original) {
+            raw = b.buffer
+            tuned = b.doc       // the notes this render really has (the last one, while a newer edit renders)
+        }
         guard region.kind == .audio, region.followTempo, region.sourceTempo > 0, project.settings.flexMode.flexOn,
-              let clip = project.audioClips.first(where: { $0.id == clipID }) else { return raw }
+              let clip else { return raw }
         let map = FlexTimeMap(sourceTempo: region.sourceTempo, markers: region.warpMarkers)
         let timeline = map.timeline(sourceFrames: raw.frames, sampleRate: sampleRate, projectTempo: project.tempo)
         if timeline.isIdentity && region.stretchMode != .varispeed { return raw }
         let key = FlexKey(clipID: clipID, mode: region.stretchMode, sampleRate: sampleRate, projectTempo: project.tempo,
-                          sourceTempo: map.sourceTempo, markers: map.markers, transients: clip.transients)
+                          sourceTempo: map.sourceTempo, markers: map.markers, transients: clip.transients, tune: tuned)
         let marks = (clip.transients ?? []).map { Int($0 * sampleRate) }
         return flex.buffer(for: key, source: raw, timeline: timeline, transientFrames: marks) ?? raw
     }
@@ -852,9 +863,11 @@ final class AudioEngine {
         lastAppliedProject = project
         if let audioFolder { clips.load(project.audioClips, folder: audioFolder, sampleRate: sampleRate) }
         flex.beginApply()
+        noteTune.beginApply()
         nextRegionPlayBuffers.removeAll(keepingCapacity: true)
         defer {
             flex.endApply()
+            noteTune.endApply()
             regionPlayBuffers = nextRegionPlayBuffers
         }
         let old = rebuildingAll ? nil : uiSnapshot
@@ -1653,7 +1666,7 @@ final class AudioEngine {
         offlineRenderActive = true
         avEngine.pause()
         if let renderProject { apply(renderProject) }
-        // Follow Tempo stretches still rendering: wait for them, so the render hears the audio
+        // Follow Tempo stretches and note-edit renders still running: wait for them, so the render hears the audio
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
             self?.runOfflineBody(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
@@ -1666,10 +1679,10 @@ final class AudioEngine {
     /// Main thread: runs `body` once no Follow Tempo stretch is rendering, after re-applying the
     /// project so the snapshot holds the finished stretches.
     private func waitForFlex(_ body: @escaping () -> Void) {
-        guard flex.isRendering else { body(); return }
+        guard flex.isRendering || noteTune.isRendering else { body(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self else { return }
-            if self.flex.isRendering { self.waitForFlex(body); return }
+            if self.flex.isRendering || self.noteTune.isRendering { self.waitForFlex(body); return }
             if let p = self.lastAppliedProject { self.applyInternal(p, rebuildingAll: false) }
             body()
         }

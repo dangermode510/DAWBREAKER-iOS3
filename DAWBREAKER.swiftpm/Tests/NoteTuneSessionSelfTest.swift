@@ -1,0 +1,80 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: TUNE's NOTES page through a real Session
+//
+// The DSP and edit maths are NoteTuneSelfTest (also run on Linux by tools/notetune/check.sh);
+// these are the session's side: a note edit is one undo step, a live drag reaches undo only when
+// it ends, A / B keeps the edits, old projects open without notes, and a region shows its clip's
+// seconds on the right beats (trimmed, looped and following the tempo).
+
+@MainActor extension SelfTest {
+    static func noteTuneRegressions(_ check: (Bool, String) -> Void) {
+        NoteTuneSelfTest.run(check)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-NOTES-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let s = Session(engine: AudioEngine(), store: ProjectStore(root: folder))
+        var clip = AudioClip(name: "Vocal", fileName: "vocal.wav", sampleRate: 48000, frames: 192_000, channels: 1)   // 4 s
+        let note = TunedNote(start: 1, end: 1.5, pitch: 60.2, cents: [Int16](repeating: 6020, count: 50))
+        clip.noteTune = NoteTuneDoc(notes: [note])
+        var t = Track(name: "Lead", kind: .audio)
+        let r = Region(kind: .audio, name: "Vocal", startBeats: 8, lengthBeats: 8, audioClipID: clip.id)
+        t.regions = [r]
+        s.edit("notes setup") { p in p.tempo = 120; p.audioClips.append(clip); p.tracks.append(t) }
+        func doc() -> NoteTuneDoc? { s.noteTuneDoc(clip.id) }
+
+        s.editNotes(clipID: clip.id, "Note Pitch") { d in d.update([note.id]) { n in n.pitchShift = -0.2 } }
+        check(abs((doc()?.notes.first?.targetPitch ?? 0) - 60) < 1e-9, "R NOTE TUNE SESSION: a pitch edit lands on the clip's notes")
+        check(doc()?.audible == true, "R NOTE TUNE SESSION: an edited clip plays its edits")
+        s.undo()
+        check(doc()?.notes.first?.pitchShift == 0, "R NOTE TUNE SESSION: one undo takes the edit back")
+
+        // A drag: live steps, then one commit.
+        s.editNotes([clip.id: [note.id]], "Note Time", live: true) { d, _, ids in d.update(ids) { n in n.move = 0.1 } }
+        s.editNotes([clip.id: [note.id]], "Note Time", live: true) { d, _, ids in d.update(ids) { n in n.move = 0.2 } }
+        s.editNotes([clip.id: [note.id]], "Note Time") { d, _, ids in d.update(ids) { n in n.move = 0.2 } }
+        check(doc()?.notes.first?.move == 0.2, "R NOTE TUNE SESSION: a drag's last step is kept")
+        s.undo()
+        check(doc()?.notes.first?.move == 0, "R NOTE TUNE SESSION: a whole drag is one undo step")
+
+        s.editNotes(clipID: clip.id, "Note Level") { d in d.update([note.id]) { n in n.gain = -3 } }
+        s.setNoteTuneBypass(trackID: t.id, true)
+        check(doc()?.audible == false && doc()?.hasEdits == true && s.noteTuneBypassed(trackID: t.id),
+              "R NOTE TUNE A/B: hearing the original keeps the edits")
+        s.setNoteTuneBypass(trackID: t.id, false)
+        check(doc()?.audible == true, "R NOTE TUNE A/B: and B brings them back")
+
+        // Old projects: clips decode without notes.
+        if let data = try? JSONEncoder().encode(AudioClip(name: "Old", fileName: "old.wav", sampleRate: 44100, frames: 10, channels: 1)),
+           var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            json["noteTune"] = nil
+            if let back = try? JSONSerialization.data(withJSONObject: json),
+               let old = try? JSONDecoder().decode(AudioClip.self, from: back) {
+                check(old.noteTune == nil, "R NOTE TUNE SAVE: older clips open with no notes")
+            } else { check(false, "R NOTE TUNE SAVE: an older clip must still decode") }
+        }
+
+        // Region maths: 120 BPM, region at beat 8 trimmed by 1 beat, looped over 16 beats of an 8-beat clip.
+        var looped = r
+        looped.offsetBeats = 1
+        looped.looped = true
+        looped.lengthBeats = 16
+        let map = NoteTuneRegionMap(region: looped, tempo: 120, clipSeconds: 4)
+        check(abs(map.beat(at: 1) - 9) < 1e-9, "R NOTE TUNE MAP: second 1 of the clip sounds at beat 9 (start 8 + 2 − trim 1)")
+        check(map.beats(at: 1).count == 2 && abs(map.beats(at: 1)[1] - 17) < 1e-9, "R NOTE TUNE MAP: a looped region shows the note every pass")
+        check(abs(map.second(atBeat: 17) - 1) < 1e-9, "R NOTE TUNE MAP: beats fold back into the clip on later passes")
+        var follow = r
+        follow.followTempo = true
+        follow.sourceTempo = 90
+        let fmap = NoteTuneRegionMap(region: follow, tempo: 120, clipSeconds: 4)
+        check(abs(fmap.beat(at: 2) - 11) < 1e-9, "R NOTE TUNE MAP: Follow Tempo measures the file in its own beats (2 s at 90 BPM = 3 beats)")
+
+        // TUNE's NOTES page toggles per instance.
+        let id = UUID()
+        s.toggleTuneNotes(id)
+        check(s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: NOTES opens the page")
+        s.toggleTuneNotes(id)
+        check(!s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: FACE goes back to the face")
+    }
+}

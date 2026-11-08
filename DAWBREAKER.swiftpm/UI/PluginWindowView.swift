@@ -36,6 +36,21 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
+                if module?.typeID == Session.tuneTypeID {
+                    let notes = session.tuneNotesPages.contains(instanceID)
+                    Button { session.toggleTuneNotes(instanceID) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: notes ? "slider.vertical.3" : "pianokeys").font(.system(size: 11, weight: .heavy))
+                            Text(notes ? "FACE" : "NOTES").font(Hardware.label(11))
+                        }
+                        .foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 92, height: Self.keyHeight)
+                        .background(PaletteRaised(corner: 4))
+                        .contentShape(Rectangle().inset(by: -6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(notes ? "Show TUNE's face" : "Show the notes of this track's recordings")
+                }
                 Button { session.togglePluginWindowFullScreen() } label: {
                     Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                         .font(.system(size: 13, weight: .heavy))
@@ -76,6 +91,10 @@ struct PluginWindowView: View {
                     FittedPluginFace { stock.makeFace().pluginFace() }
                         .background(Color.black)
                 }
+            } else if let module, module.typeID == Session.tuneTypeID, session.tuneNotesPages.contains(instanceID) {
+                // TUNE's NOTES page (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
+                TuneNoteEditorView(instanceID: instanceID)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let module {
                 GeometryReader { g in
                     ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24))

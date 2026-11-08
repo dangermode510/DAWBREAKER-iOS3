@@ -9,6 +9,6 @@ mkdir -p "$OUT"
 SWIFTC=${SWIFTC:-swiftc}
 # ClipBuffer, lifted out of AudioClips.swift (the rest of that file needs AVFoundation).
 { echo "import Foundation"; awk '/^final class ClipBuffer/,/^}/' $APP/Engine/AudioClips.swift; } > "$OUT/clipbuffer.swift"
-"$SWIFTC" -O $APP/Engine/WavePeaks.swift $APP/Engine/TransientDetector.swift $APP/Engine/StretchEngine.swift $APP/Model/FlexTime.swift \
+"$SWIFTC" -O $APP/Engine/WavePeaks.swift $APP/Engine/TransientDetector.swift $APP/Engine/StretchEngine.swift $APP/Model/FlexTime.swift $APP/Model/NoteTune.swift \
   $APP/Engine/FlexCache.swift "$OUT/clipbuffer.swift" $APP/Tests/FlexSelfTest.swift main.swift -o "$OUT/flex"
 "$OUT/flex"
