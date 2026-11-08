@@ -8,8 +8,8 @@ import Combine
 // ring 60 times a second: instant attack, a fast fall, peak hold. It publishes only while there
 // is something to draw, so a silent plug-in costs nothing. `FaceSpectrumLayer` draws it: a
 // filled body in the plug-in's colour that brightens with the level, a glowing edge, and the
-// held peaks as a thin line above. TRUEPHASE EQ, MIRROR EQ and the kit effect displays
-// (QUADPRESS, HALO, MANGLE, FINISHER's old display) all use it.
+// held peaks as a thin line above. TRUEPHASE EQ, MIRROR EQ, QUADPRESS, HALO and MANGLE draw it
+// behind their curves.
 
 final class FaceSpectrumFeed: ObservableObject {
     struct Frame: Equatable {
@@ -112,5 +112,38 @@ struct FaceSpectrumLayer: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Whether sound is going through a plug-in right now (its scope ring is being written): the
+/// faces' ACTIVE / IDLE badges. Polls 10 times a second, publishes only on change.
+final class FaceActivity: ObservableObject {
+    @Published private(set) var active = false
+    private weak var instance: KitInstance?
+    private var timer: Timer?
+    private var last = -1
+    private var quietTicks = 0
+
+    init(_ instance: KitInstance) {
+        self.instance = instance
+        let t = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+    deinit { timer?.invalidate() }
+
+    private func tick() {
+        guard let ring = instance?.mailbox.scope else { return }
+        let w = ring.written
+        if w != last {
+            last = w
+            // Silence still writes the ring until the slot sleeps: count only real sound.
+            let loud = KitPreview.peak(ring.read(512), floor: 0) > 1e-4
+            quietTicks = loud ? 0 : quietTicks + 1
+        } else {
+            quietTicks += 1
+        }
+        let now = quietTicks < 5
+        if now != active { active = now }
     }
 }

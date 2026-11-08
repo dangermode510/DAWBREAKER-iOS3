@@ -124,6 +124,13 @@ enum KitSelfTest {
         play(62, 90)
         check(host.mailbox.meters[KitFaceMeters.notes] == 1 && host.mailbox.meters[KitFaceMeters.lastNote] == 62
               && abs(host.mailbox.meters[KitFaceMeters.lastVelocity] - 90.0 / 127) < 1e-4, "R KIT FACES: a note moves the count, note and velocity")
+        check(host.mailbox.meters[2] == 1, "R KIT FACES: HORNLINE reports the keyswitched articulation")
+        // CHAMBER's screen and ARTICULATION keys read the articulation playing now (meter 2).
+        let strings = KitSynthHost(index: Chamber.ix, dsp: ChamberSynth(), mailbox: KitMailbox(values: Chamber.ix.defaults))
+        strings.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+        events[0] = .init(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(KitKeyswitch.first + 4), b2: 100)
+        strings.render(StereoBlock(left: l, right: r, frames: block), midi: events, midiCount: 1)
+        check(strings.mailbox.meters[2] == 4, "R KIT FACES: CHAMBER E0 shows MARCATO as the articulation playing")
 
         // Every instrument previews offline: sound while held, bounded, and the pictures work.
         for (name, make, index, pitch) in allInstruments {

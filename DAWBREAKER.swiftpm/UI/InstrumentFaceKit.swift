@@ -124,6 +124,30 @@ final class FaceHold<T: AnyObject>: ObservableObject {
     init(_ value: T) { self.value = value }
 }
 
+/// A status lamp: lit, it breathes with a soft halo (a Core Animation loop, no redraws).
+struct FaceLamp: View {
+    @PaletteWatch() private var palette: ColorPalette
+    @Environment(\.faceAccent) private var accent
+    let on: Bool
+    var size: CGFloat = 8
+    @State private var breathe = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(accent.opacity(on ? (breathe ? 0.45 : 0.12) : 0))
+                .frame(width: size * 2.4, height: size * 2.4)
+                .scaleEffect(on && breathe ? 1 : 0.6)
+            Circle().fill(on ? accent : palette.textDisabled).frame(width: size, height: size)
+        }
+        .frame(width: size * 2.4, height: size * 2.4)
+        .animation(on ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true) : .easeOut(duration: 0.2), value: breathe)
+        .onAppear { breathe = on }
+        .onChange(of: on) { breathe = $0 }
+        .accessibilityHidden(true)
+    }
+}
+
 // MARK: Layout
 
 enum KitFaceLayout {
@@ -387,7 +411,7 @@ struct FaceHeader<Trailing: View>: View {
             Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 34)
             HStack(spacing: 8) {
                 if let lamp {
-                    Circle().fill(lamp ? accent : palette.textDisabled).frame(width: 8, height: 8)
+                    FaceLamp(on: lamp, size: 8)
                 }
                 Text(status)
                     .font(.system(size: 12.5, weight: .semibold))
@@ -520,11 +544,13 @@ struct FaceDial: View {
             KnobArc(from: origin, to: normalized)
                 .stroke(accent, style: StrokeStyle(lineWidth: ring, lineCap: .round))
                 .frame(width: size - ring, height: size - ring)
+                .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
             Capsule()
                 .fill(palette.textPrimary.opacity(0.85))
                 .frame(width: max(2, ring * 0.45), height: ring * 1.9)
                 .offset(y: -(size - ring) / 2)
                 .rotationEffect(.degrees(KnobTurn.angle(normalized)))
+                .animation(turning ? nil : .easeOut(duration: 0.22), value: normalized)
             Color.clear
                 .frame(width: capD, height: capD)
                 .background(NeuCircle(style: .raised, fill: palette.control, depth: max(1.5, size * 0.035)))
@@ -699,9 +725,13 @@ struct FaceKeySurface: View {
             NeuSurface(style: on ? .inset : .raised, fill: on ? palette.well : palette.control, corner: corner, depth: 2)
             if on {
                 shape.fill(look == .solid ? accent : accent.opacity(0.16))
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
                 shape.strokeBorder(accent.opacity(look == .solid ? 0.6 : 0.85), lineWidth: 1.5)
+                    .transition(.opacity)
             }
         }
+        // A key lights and goes out with a short glide, not a jump.
+        .animation(.easeOut(duration: 0.16), value: on)
     }
 }
 
@@ -851,6 +881,7 @@ struct FaceSwitch: View {
                     .padding(2)
             }
             .frame(width: 50, height: 26)
+            .animation(.spring(response: 0.26, dampingFraction: 0.72), value: on)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

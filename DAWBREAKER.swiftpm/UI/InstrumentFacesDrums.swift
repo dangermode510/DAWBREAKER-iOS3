@@ -57,6 +57,9 @@ private struct KitDrumPad<Picture: View>: View {
         .padding(8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DrumPadSurface(on: down || lit, selected: selected, accent: accent))
+        // A hit pushes the pad in and springs it back.
+        .scaleEffect(down || lit ? 0.95 : 1)
+        .animation(.spring(response: 0.18, dampingFraction: 0.55), value: down || lit)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { _ in
@@ -247,10 +250,12 @@ final class FacePadPreviews: ObservableObject {
 private struct PadWave: View {
     @Environment(\.faceAccent) private var accent
     let pairs: [Float]
+    var lit = false
 
     var body: some View {
         let color = accent
         let pairs = self.pairs
+        let lit = self.lit
         Canvas { ctx, size in
             let n = pairs.count / 2
             guard n > 1 else { return }
@@ -267,7 +272,8 @@ private struct PadWave: View {
             var mid = Path()
             mid.move(to: CGPoint(x: 0, y: size.height / 2)); mid.addLine(to: CGPoint(x: size.width, y: size.height / 2))
             ctx.stroke(mid, with: .color(color.opacity(0.5)), lineWidth: 1)
-            ctx.stroke(p, with: .color(color), lineWidth: 1.3)
+            if lit { ctx.stroke(p, with: .color(color.opacity(0.35)), lineWidth: 4) }
+            ctx.stroke(p, with: .color(color), lineWidth: lit ? 1.8 : 1.3)
         }
         .frame(height: 34)
         .allowsHitTesting(false)
@@ -310,12 +316,10 @@ private struct PulseFace: View {
                                 if i < Pulse.pads.count {
                                     KitDrumPad(instance: instance, prefix: "pulse", index: i, name: Pulse.pads[i].name,
                                             note: Pulse.pads[i].notes[0], lit: flashing == i) {
-                                        PadWave(pairs: previews.waves.indices.contains(i) ? previews.waves[i] : [])
+                                        PadWave(pairs: previews.waves.indices.contains(i) ? previews.waves[i] : [], lit: flashing == i)
                                     }
                                 } else {
-                                    Color.clear
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                        .neuRaised(palette.control, corner: 12, depth: 2.5)
+                                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                                 }
                             }
                         }

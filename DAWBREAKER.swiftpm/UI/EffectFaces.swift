@@ -31,7 +31,7 @@ extension InstrumentFaces {
 // MARK: Shared: frequency screen
 
 /// Where a frequency screen plots (dB labels on the left, Hz labels under it).
-private enum EQPlot {
+enum EQPlot {
     static let hzMarks: [(Double, String)] = [(20, "20 Hz"), (50, "50 Hz"), (100, "100 Hz"), (200, "200 Hz"), (500, "500 Hz"),
                                               (1000, "1 kHz"), (2000, "2 kHz"), (5000, "5 kHz"), (10000, "10 kHz"), (20000, "20 kHz")]
     static func rect(_ size: CGSize, top: CGFloat) -> CGRect {
@@ -75,7 +75,7 @@ private enum EQPlot {
 }
 
 /// The plot's area inside a screen, as padding (the live spectrum sits exactly in it).
-private func plotInsets(top: CGFloat) -> EdgeInsets { EdgeInsets(top: top, leading: 54, bottom: 26, trailing: 16) }
+func plotInsets(top: CGFloat) -> EdgeInsets { EdgeInsets(top: top, leading: 54, bottom: 26, trailing: 16) }
 
 // MARK: FINISHER
 
@@ -126,7 +126,7 @@ private final class FinisherMeters: ObservableObject {
 
 /// A row of lamp segments (LED meter) in a dark well, filled from the left (or, for gain
 /// reduction, from the right), with a held peak.
-private struct FaceSegmentMeter: View {
+struct FaceSegmentMeter: View {
     @Environment(\.faceAccent) private var accent
     let value: Float
     let hold: Float
@@ -264,7 +264,7 @@ private struct FinisherFace: View {
             Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 42)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Circle().fill(m.listening ? accent : palette.textDisabled).frame(width: 8, height: 8)
+                    FaceLamp(on: m.listening, size: 8)
                     Text(status).font(.system(size: 13.5, weight: .bold)).foregroundStyle(palette.textPrimary)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }

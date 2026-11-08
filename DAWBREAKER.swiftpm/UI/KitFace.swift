@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 
 // MARK: - The kit plug-ins' face (soft / neumorphic)
 //
-// Every kit instrument and effect (Stock/Kit) draws this face. It follows the shell's look
+// A kit plug-in without its own face (`KitDefinition.face`) draws this one: today that is OFFSET,
+// and the generic view any kit plug-in falls back to. It follows the shell's look
 // rather than the dark plug-in face palette: the window's surface colour, soft raised
 // section plates lit from the upper left, an inset well for the plug-in's own display, soft
 // keys that press in when on, and virtual knobs (VirtualKnob + KnobTurn: up / down only,
@@ -420,22 +421,6 @@ enum KitPlot {
     static func hz(_ x: CGFloat, _ w: CGFloat) -> Double { 20 * pow(1000, Double(min(max(x / max(w, 1), 0), 1))) }
     static func y(_ db: Double, _ h: CGFloat, range: Double) -> CGFloat { h / 2 - CGFloat(db / range) * (h / 2 - 6) }
     static func db(_ y: CGFloat, _ h: CGFloat, range: Double) -> Double { Double((h / 2 - y) / max(h / 2 - 6, 1)) * range }
-}
-
-/// A live spectrum of the plug-in's output behind a display's curve, in the plug-in's colour:
-/// jumps with every hit and falls back fast (UI/FaceSpectrum.swift).
-struct KitSpectrumView: View {
-    let instance: KitInstance
-    var dbRange: Double = 24
-
-    init(instance: KitInstance, dbRange: Double = 24) {
-        self.instance = instance
-        self.dbRange = dbRange
-    }
-
-    var body: some View {
-        FaceSpectrumLayer(instance: instance, color: instance.definition.accent, top: -6, bottom: -84, strength: 0.75)
-    }
 }
 
 extension KitDefinition {
