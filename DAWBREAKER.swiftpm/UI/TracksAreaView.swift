@@ -291,8 +291,15 @@ struct TracksAreaView: View {
                     // A collapsed stack hides its subtracks (Model/TrackStacks.swift); the
                     // numbers stay the tracks' own, like Logic.
                     let allTracks = session.project.tracks
+                    let shown = shownRows
                     ForEach(session.project.arrangeTracks) { track in
-                        TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
+                        Group {
+                            if shown.contains(track.id) {
+                                TrackHeaderRow(track: track, index: allTracks.firstIndex { $0.id == track.id } ?? 0, live: session.live(track.id))
+                            } else {
+                                Color.clear      // far off screen: holds its place, draws nothing
+                            }
+                        }
                             .frame(height: track.laneHeight)
                             // Touch and hold, then drag up / down: the track moves (Logic).
                             .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
@@ -300,7 +307,10 @@ struct TracksAreaView: View {
                             .trackDropTarget(track.id, in: session.trackTargets)
                             .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                         if session.automationView {
-                            AutomationHeaderCell(track: track).frame(height: automationLaneHeight)
+                            Group {
+                                if shown.contains(track.id) { AutomationHeaderCell(track: track) } else { Color.clear }
+                            }
+                                .frame(height: automationLaneHeight)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                         }
                     }
@@ -387,6 +397,26 @@ struct TracksAreaView: View {
         } label: { label() }
     }
 
+    /// The tracks drawn in full: those within a screen above or below what is in view, plus the
+    /// selected track and any lane a clip is being dragged out of. The rest keep their height as
+    /// empty space and draw nothing, so scrolling a big session redraws only what can be seen
+    /// (every lane and header used to redraw on each scroll step, 100+ tracks at 120 Hz).
+    private var shownRows: Set<UUID> {
+        let extra = session.automationView ? automationLaneHeight + 2 : 0
+        let screen = Double(UIScreen.main.bounds.height)
+        let lo = session.scrollY - screen, hi = session.scrollY + 2 * screen
+        var top = 0.0
+        var out = Set<UUID>()
+        for t in session.project.arrangeTracks {
+            let bottom = top + t.laneHeight + 2 + extra
+            if bottom >= lo && top <= hi { out.insert(t.id) }
+            top = bottom
+        }
+        if let id = session.selectedChannelID { out.insert(id) }
+        out.formUnion(session.gesture.liftedLanes)
+        return out
+    }
+
     /// The track whose header is at `y` (points from the top of the first header, scrolling
     /// included); nil below the last track.
     private func headerTrack(atY y: CGFloat) -> UUID? {
@@ -458,14 +488,21 @@ struct TracksAreaView: View {
                     if AppSettings.shared.gridPlacement == .background {
                         GridView(map: map, beatsPerBar: bpb)
                     }
+                    let shown = shownRows
                     VStack(spacing: 2) {
                         ForEach(session.project.arrangeTracks) { track in
-                            TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
-                                     onRename: { region in
-                                         renameTarget = (region.id, track.id, region.name)
-                                         renameText = region.name
-                                         showRename = true
-                                     })
+                            Group {
+                                if shown.contains(track.id) {
+                                    TrackLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb,
+                                             onRename: { region in
+                                                 renameTarget = (region.id, track.id, region.name)
+                                                 renameText = region.name
+                                                 showRename = true
+                                             })
+                                } else {
+                                    Color.clear      // far off screen: holds its place, draws nothing
+                                }
+                            }
                                 .frame(height: track.laneHeight)
                                 .trackDropTarget(track.id, in: session.trackTargets)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
@@ -473,7 +510,11 @@ struct TracksAreaView: View {
                                 // clip is seen landing on the track above or below.
                                 .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : 0)
                             if session.automationView {
-                                AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                Group {
+                                    if shown.contains(track.id) {
+                                        AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
+                                    } else { Color.clear }
+                                }
                                     .frame(height: automationLaneHeight)
                                     .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
                             }

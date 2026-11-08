@@ -310,6 +310,8 @@ struct RollGestures: UIViewRepresentable {
 
         private var session = TwoFingerSession()
         private var twoDown: Bool { session.twoDown }
+        /// The glide after a two-finger flick or a trackpad swipe (Editors/ScrollMomentum.swift).
+        private let momentum = ScrollMomentum()
 
         func fingersChanged(_ g: TwoFingerTracker) {
             guard let area else { return }
@@ -343,8 +345,11 @@ struct RollGestures: UIViewRepresentable {
         private func perform(_ events: [TwoFingerSession.Event]) {
             for e in events {
                 switch e {
-                case .fingers(let on): parent.onTwoFingers?(on)
-                case .pan(let d): parent.onPan(d.x, d.y)
+                case .fingers(let on):
+                    // Fingers down stop a glide; fingers up after a flick glide on.
+                    if on { momentum.touched() } else { momentum.released { [weak self] d in self?.parent.onPan(d.x, d.y) } }
+                    parent.onTwoFingers?(on)
+                case .pan(let d): parent.onPan(d.x, d.y); momentum.moved(d)
                 case .zoom(let scale, let horizontal, let at):
                     if parent.pinchOwner?.claim(.uikit) ?? true { parent.onPinch(scale, horizontal, at) }
                 case .zoomEnded: parent.pinchOwner?.release(.uikit)
@@ -384,8 +389,10 @@ struct RollGestures: UIViewRepresentable {
             let t = g.translation(in: v)
             // A trackpad / mouse scroll reaches SwiftUI's drags too (iPadOS): while it runs, note
             // and region drags stand aside and take back anything they started, as for two fingers.
-            if g.state == .began { lastScroll = .zero; scrollLock.begin(); parent.onTwoFingers?(true) }
+            if g.state == .began { lastScroll = .zero; scrollLock.begin(); momentum.touched(); parent.onTwoFingers?(true) }
             if g.state == .ended || g.state == .cancelled || g.state == .failed { parent.onTwoFingers?(false) }
+            // A swipe on the trackpad glides on like the fingers on the glass.
+            if g.state == .ended { momentum.released { [weak self] d in self?.parent.onPan(d.x, d.y) } }
             guard g.state == .changed else { return }
             let mods = g.modifierFlags
             if mods.contains(.alternate) { parent.onOptionScroll?() }
@@ -401,7 +408,7 @@ struct RollGestures: UIViewRepresentable {
             }
             lastScroll = t
             let d = scrollLock.step(translation: t, command: mods.contains(.command))
-            if d != .zero { parent.onPan(d.x, d.y) }
+            if d != .zero { parent.onPan(d.x, d.y); momentum.moved(d) }
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { true }

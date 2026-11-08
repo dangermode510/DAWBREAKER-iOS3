@@ -130,6 +130,8 @@ struct TracksGestures: UIViewRepresentable {
         // many recognizers see it)
 
         private var session = TwoFingerSession()
+        /// The glide after a two-finger flick or a trackpad swipe (Editors/ScrollMomentum.swift).
+        private let momentum = ScrollMomentum()
 
         func fingersChanged(_ g: TwoFingerTracker) {
             guard let area else { return }
@@ -150,11 +152,13 @@ struct TracksGestures: UIViewRepresentable {
             for e in events {
                 switch e {
                 case .fingers(let on):
+                    // Fingers down stop a glide; fingers up after a flick glide on.
+                    if on { momentum.touched() } else { momentum.released { [weak self] d in self?.parent.pan(d.x, d.y) } }
                     // One-finger region drags, drag-select and the trackpad zoom stand aside.
                     parent.touchScroll?(on)
                     touchPinchActive?(on)
                     parent.pinchEnded?()   // a new touch takes a new zoom anchor
-                case .pan(let d): parent.pan(d.x, d.y)
+                case .pan(let d): parent.pan(d.x, d.y); momentum.moved(d)
                 case .zoom(let scale, let horizontal, let at): parent.pinch(CGFloat(scale), horizontal, at.x)
                 case .zoomEnded: parent.pinchEnded?()
                 }
@@ -168,7 +172,7 @@ struct TracksGestures: UIViewRepresentable {
             let p = g.translation(in: area)
             switch g.state {
             case .began:
-                lastScroll = .zero; scrollLock.begin()
+                lastScroll = .zero; scrollLock.begin(); momentum.touched()
                 // iPadOS also feeds a trackpad / mouse two-finger scroll to SwiftUI drags: the clip
                 // under the pointer took it as a move and slid along with the scroll. While the
                 // scroll runs, clip drags, drag-select and automation drags stand aside (and a clip
@@ -189,10 +193,12 @@ struct TracksGestures: UIViewRepresentable {
                 } else {
                     lastScroll = p
                     let d = scrollLock.step(translation: p, command: mods.contains(.command))
-                    if d != .zero { parent.pan(d.x, d.y) }
+                    if d != .zero { parent.pan(d.x, d.y); momentum.moved(d) }
                 }
             default:
                 parent.touchScroll?(false)
+                // A swipe on the trackpad glides on like the fingers on the glass.
+                if g.state == .ended { momentum.released { [weak self] d in self?.parent.pan(d.x, d.y) } }
             }
         }
 

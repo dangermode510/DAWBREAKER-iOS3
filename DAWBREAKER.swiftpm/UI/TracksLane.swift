@@ -76,6 +76,21 @@ struct TrackLaneView: View {
         }
     }
 
+    /// The clips drawn: those within a screen's width left or right of what is in view, plus
+    /// any clip that is selected or being dragged (its drag must not end if it slides out). The
+    /// rest draw nothing, so a horizontal scroll redraws only clips that can be seen.
+    private var shownRegions: [Region] {
+        guard pointsPerBeat > 0, width > 0 else { return track.regions }
+        let span = Double(width) / pointsPerBeat
+        let lo = startBeat - span, hi = startBeat + 2 * span
+        let picked = session.selectedRegionIDs
+        let one = session.selectedRegionID
+        let dragged = session.gesture.regionGroupDrag?.ids ?? []
+        return track.regions.filter { r in
+            (r.startBeats + r.lengthBeats >= lo && r.startBeats <= hi) || r.id == one || picked.contains(r.id) || dragged.contains(r.id)
+        }
+    }
+
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
 
@@ -103,7 +118,7 @@ struct TrackLaneView: View {
             // Earliest clip first, so a later clip is drawn (and takes touches) over the one before
             // it: where two clips touch or overlap, the right clip's left grabber is on top and
             // trims the right clip, and the left clip's right grabber still has its own side.
-            ForEach(RegionEdge.layered(track.regions)) { region in
+            ForEach(RegionEdge.layered(shownRegions)) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
             }
             marqueeOverlay

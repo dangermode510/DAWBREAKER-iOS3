@@ -16,6 +16,7 @@ import Foundation
         graphLookupRegressions(check)
         displayPublishRegressions(check)
         gesturePublishRegressions(check)
+        scrollGlideRegressions(check)
         let r = EngineStressTest.run(tracks: 8, withPlugins: true, seconds: 0.25)
         check(r.audioSeconds > 0.2 && r.cpuSeconds >= 0 && r.load.isFinite, "R PERF: the stress test must render and time a mix")
         multiCoreRegressions(check)
@@ -251,5 +252,28 @@ import Foundation
         check(sessionSends > 0 && s.history.undoLabel.hasPrefix("Move"), "R GESTURE: the drag's last step must publish from the session once, as one undo step")
         s.tracksMarquee = nil; s.rollMarquee = nil; s.regionGroupDrag = nil
         a.cancel(); b.cancel()
+    }
+
+    /// Two-finger flicks glide on like a system scroll view and stop on their own.
+    static func scrollGlideRegressions(_ check: (Bool, String) -> Void) {
+        var v = CGPoint(x: 1000, y: 0), travelled = 0.0, frames = 0
+        while Double(hypot(v.x, v.y)) >= ScrollGlide.stopSpeed && frames < 10_000 {
+            let s = ScrollGlide.step(velocity: v, dt: 1.0 / 120)
+            travelled += Double(s.move.x); v = s.velocity; frames += 1
+        }
+        // A 1000 pt/s flick runs about 500 pt (UIScrollView's normal rate) in a few seconds.
+        check(abs(travelled - 494) < 15 && frames > 120 && frames < 600 && v.y == 0,
+              "R SCROLL GLIDE: a flick must slow like a system scroll view and stop (went \(Int(travelled)) pt in \(frames) frames)")
+        let a = ScrollGlide.step(velocity: CGPoint(x: 0, y: -800), dt: 1.0 / 60)
+        var b = (move: CGPoint.zero, velocity: CGPoint(x: 0, y: -800))
+        var twoHalves = 0.0
+        for _ in 0..<2 { b = ScrollGlide.step(velocity: b.velocity, dt: 1.0 / 120); twoHalves += Double(b.move.y) }
+        check(abs(Double(a.move.y) - twoHalves) < 1e-6 && abs(Double(a.velocity.y) - Double(b.velocity.y)) < 1e-6,
+              "R SCROLL GLIDE: the glide must be the same at 60 and 120 Hz")
+        check(ScrollGlide.launch(velocity: CGPoint(x: 50, y: 0), sinceLastMove: 0.01) == nil
+              && ScrollGlide.launch(velocity: CGPoint(x: 2000, y: 0), sinceLastMove: 0.2) == nil
+              && ScrollGlide.launch(velocity: CGPoint(x: 2000, y: 0), sinceLastMove: 0.01) == CGPoint(x: 2000, y: 0)
+              && ScrollGlide.launch(velocity: CGPoint(x: 0, y: 50_000), sinceLastMove: 0.01) == CGPoint(x: 0, y: ScrollGlide.maxSpeed),
+              "R SCROLL GLIDE: slow moves and a finger held still must not glide; a wild flick is capped")
     }
 }
