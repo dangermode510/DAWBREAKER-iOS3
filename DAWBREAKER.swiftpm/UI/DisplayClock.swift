@@ -42,6 +42,9 @@ final class DisplayClock: ObservableObject {
     private var lateTicks = 0
     private var channelMeters: [UUID: ChannelMeter] = [:]
     private var moduleMeters: [UUID: ModuleMeter] = [:]
+    /// Meter pace (MeterPace): the tick count, and the next meter's turn.
+    private var frame = 0
+    private var nextPhase = 0
     /// The PROJECTS deck's tape: its counter and VU needles advance on this clock's tick.
     weak var tapeDeck: TapeDeck?
     private var healthCountdown = 0
@@ -80,6 +83,7 @@ final class DisplayClock: ObservableObject {
     func meter(_ channelID: UUID) -> ChannelMeter {
         if let m = channelMeters[channelID] { return m }
         let m = ChannelMeter()
+        m.phase = nextPhase; nextPhase &+= 1
         channelMeters[channelID] = m
         return m
     }
@@ -87,6 +91,7 @@ final class DisplayClock: ObservableObject {
     func meter(module instanceID: UUID) -> ModuleMeter {
         if let m = moduleMeters[instanceID] { return m }
         let m = ModuleMeter()
+        m.phase = nextPhase; nextPhase &+= 1
         moduleMeters[instanceID] = m
         return m
     }
@@ -151,13 +156,19 @@ final class DisplayClock: ObservableObject {
             engine.ensureRunning()
         }
         var anyActive = false
+        // Meters are shown at the meter pace (60 a second, 30 while a scroll moves), each on
+        // its own turn, so a scroll keeps every frame while music plays (MeterPace).
+        frame &+= 1
+        let clockHz = Int(reducedRate ? Self.screenHz / 2 : Self.screenHz)
+        let every = idling ? 1 : MeterPace.every(clockHz: clockHz, scrolling: ScrollMotion.isMoving)
         for (id, t) in engine.publishedChannels {
             let m = meter(id)
-            m.apply(t, dt: dt, fresh: fresh)
+            m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
             if m.isActive { anyActive = true }
         }
         for (id, t) in engine.publishedModules {
-            meter(module: id).apply(t, dt: dt, fresh: fresh)
+            let m = meter(module: id)
+            m.apply(t, dt: dt, fresh: fresh, publish: MeterPace.due(frame: frame, phase: m.phase, every: every))
         }
         if immersiveMeter.watchers > 0 {
             immersiveMeter.apply(engine.immersiveBus.fetch(), dt: dt)
@@ -403,6 +414,10 @@ final class ChannelMeter: ObservableObject {
     private var lastRMS: (both: Double, left: Double, right: Double) = (0, 0, 0)
     private var staleSeconds = 0.0
     private(set) var isActive = false
+    /// Which clock frames this meter redraws on (MeterPace: meters take turns).
+    var phase = 0
+    /// The readings moved on a tick that wasn't this meter's turn to redraw.
+    private var unshown = false
 
     /// Release: 20 dB per second (a common digital peak-meter fall). VU: a single-pole
     /// average with a 300 ms-class response (tau chosen so a step reaches 99 % in ~300 ms).
@@ -433,8 +448,14 @@ final class ChannelMeter: ObservableObject {
             && t.sumSquares == 0 && t.consoleGR == 0 && t.compGR == 0 && t.gateGR == 0 && !t.clipped
     }
 
-    func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool) {
-        if atRest && (!fresh || ChannelMeter.isSilent(t)) { isActive = false; return }
+    /// One clock tick. The ballistics run every tick; `publish` false keeps a change unshown
+    /// until the meter's next turn (MeterPace), so its views redraw at the meter pace.
+    func apply(_ t: ChannelTelemetry, dt: Double, fresh: Bool, publish: Bool = true) {
+        if atRest && (!fresh || ChannelMeter.isSilent(t)) {
+            isActive = false
+            if unshown && publish { unshown = false; objectWillChange.send() }
+            return
+        }
         let pre = MeterSettings.point == .pre
         let peakL = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakLeft : t.peakLeft)) : -90
         let peakR = fresh ? Gain.decibels(fromLinear: Double(pre ? t.prePeakRight : t.peakRight)) : -90
@@ -498,8 +519,12 @@ final class ChannelMeter: ObservableObject {
         let changed = left != leftDecibels || right != rightDecibels || hL != holdLeft || hR != holdRight
             || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR || cGR != compGR || gGR != gateGR
             || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
-        guard changed else { return }
-        objectWillChange.send()
+        guard changed else {
+            if unshown && publish { unshown = false; objectWillChange.send() }
+            return
+        }
+        if publish { objectWillChange.send() }
+        unshown = !publish
         leftDecibels = left; rightDecibels = right; holdLeft = hL; holdRight = hR
         clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr; compGR = cGR; gateGR = gGR
         vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
@@ -520,8 +545,11 @@ final class ModuleMeter: ObservableObject {
     private(set) var detectedHz: Double = 0
     private(set) var referenceHz: Double = 440
     private(set) var readout: Double = 0
+    /// Which clock frames this meter redraws on (MeterPace), and a change still unshown.
+    var phase = 0
+    private var unshown = false
 
-    func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool) {
+    func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool, publish: Bool = true) {
         var hz = detectedHz, ref = referenceHz, ro = readout
         var out = outputDecibels, gr = gainReductionDecibels, wet = effectiveWet
         if fresh {
@@ -539,8 +567,12 @@ final class ModuleMeter: ObservableObject {
             if abs(w - wet) > 0.01 { wet = w }
         }
         guard hz != detectedHz || ref != referenceHz || ro != readout || out != outputDecibels
-                || gr != gainReductionDecibels || wet != effectiveWet else { return }
-        objectWillChange.send()
+                || gr != gainReductionDecibels || wet != effectiveWet else {
+            if unshown && publish { unshown = false; objectWillChange.send() }
+            return
+        }
+        if publish { objectWillChange.send() }
+        unshown = !publish
         detectedHz = hz; referenceHz = ref; readout = ro
         outputDecibels = out; gainReductionDecibels = gr; effectiveWet = wet
     }

@@ -92,6 +92,7 @@ struct MixerView: View {
                         }
                         .padding(6)
                         .stillWhileKnobsTurn()
+                        .reportsScrollMotion()
                     }
                     .fixedSize(horizontal: true, vertical: false)
                 }

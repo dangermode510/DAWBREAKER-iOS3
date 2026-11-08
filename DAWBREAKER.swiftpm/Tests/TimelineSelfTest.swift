@@ -13,6 +13,30 @@ import CoreGraphics
 
 enum TimelineSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        // R METER PACE: meters redraw at most 60 a second, 30 while a scroll moves, spread over frames.
+        do {
+            check(MeterPace.every(clockHz: 120, scrolling: false) == 2 && MeterPace.every(clockHz: 120, scrolling: true) == 4
+                  && MeterPace.every(clockHz: 60, scrolling: false) == 1 && MeterPace.every(clockHz: 60, scrolling: true) == 2
+                  && MeterPace.every(clockHz: 30, scrolling: true) == 1,
+                  "R METER PACE: 120 Hz clock shows meters every 2nd tick (4th while scrolling); 60 Hz every tick (2nd while scrolling)")
+            var spread = true, each = true
+            for every in 1...4 {
+                var perFrame = [Int](repeating: 0, count: every)
+                for phase in 0..<40 {
+                    var shown = 0
+                    for frame in 0..<(every * 10) where MeterPace.due(frame: frame, phase: phase, every: every) {
+                        shown += 1; perFrame[frame % every] += 1
+                    }
+                    if shown != 10 { each = false }
+                }
+                if (perFrame.max() ?? 0) - (perFrame.min() ?? 0) > 10 { spread = false }
+            }
+            check(each, "R METER PACE: every meter redraws exactly once per pace period")
+            check(spread, "R METER PACE: meters take turns, so each frame redraws about the same number")
+            check(MeterPace.scrolling(now: 10.1, lastMove: 10) && !MeterPace.scrolling(now: 10.5, lastMove: 10)
+                  && !MeterPace.scrolling(now: 9, lastMove: 10),
+                  "R METER PACE: a scroll counts as moving for 0.2 s after its last step")
+        }
         // Lines sit exactly on whole multiples of their step, however far along and however fine.
         do {
             var exact = true, count = 0

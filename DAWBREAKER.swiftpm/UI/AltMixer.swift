@@ -50,7 +50,6 @@ struct AltMixerView: View {
                                         .padding(30)
                                 }
                             }
-                            .neuRaised(paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
                             .scrollLockedToOneAxis()
@@ -58,6 +57,15 @@ struct AltMixerView: View {
                             .mixerReorderScrollHost(session.trackReorder)
                         }
                         .scrollHeldDuringTrackReorder(session.trackReorder)
+                        // The soft panel stays put behind the strips, the size of the view, and the
+                        // strips scroll across it inside its edge. (Drawn on the scrolled content
+                        // it was one soft shape as wide as every strip together, redrawn while
+                        // the meters moved.)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous).inset(by: 6))
+                        .background(
+                            NeuSurface(style: .raised, fill: paletteWatch.panel, corner: 12, depth: Neu.panelDepth)
+                                .padding(6)
+                        )
                     }
                     ScrollView(.vertical, showsIndicators: true) {
                         let masterRows = AltMasterSection.rows(for: session.project.master)
@@ -66,6 +74,7 @@ struct AltMixerView: View {
                             .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12))
                             .padding(6)
                             .stillWhileKnobsTurn()
+                            .reportsScrollMotion()
                     }
                     .frame(width: AltMasterSection.width + 12)
                 }

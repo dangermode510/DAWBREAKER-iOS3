@@ -59,6 +59,12 @@ enum ScrollAxisLock {
 }
 
 extension View {
+    /// Put on the content of a one-way ScrollView whose content holds meters (the master strip):
+    /// while it scrolls the meters are redrawn at the scrolling pace (MeterPace).
+    func reportsScrollMotion() -> some View {
+        background(ScrollMotionProbe().frame(width: 0, height: 0).allowsHitTesting(false))
+    }
+
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
     func scrollLockedToOneAxis() -> some View {
         background(AxisLockProbe().frame(width: 0, height: 0).allowsHitTesting(false))
@@ -111,6 +117,7 @@ private struct AxisLockProbe: UIViewRepresentable {
             s.isDirectionalLockEnabled = true
             s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
             observation = s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
+                ScrollMotion.moved()     // meters slow down while the mixer scrolls (MeterPace)
                 self?.offsetChanged(s)
             }
         }
@@ -187,6 +194,42 @@ private struct AxisLockProbe: UIViewRepresentable {
             clamping = true
             s.contentOffset = want
             clamping = false
+        }
+    }
+}
+
+/// Finds the UIScrollView SwiftUI made for the ScrollView around it and tells `ScrollMotion`
+/// whenever it moves. Draws nothing, takes no touches.
+private struct ScrollMotionProbe: UIViewRepresentable {
+    func makeUIView(context: Context) -> ProbeView {
+        let v = ProbeView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        return v
+    }
+
+    func updateUIView(_ v: ProbeView, context: Context) {}
+
+    static func dismantleUIView(_ v: ProbeView, coordinator: ()) { v.stopWatching() }
+
+    final class ProbeView: UIView {
+        private var observation: NSKeyValueObservation?
+        private weak var watched: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { stopWatching(); return }
+            var v = superview
+            while let s = v, !(s is UIScrollView) { v = s.superview }
+            guard let scroll = v as? UIScrollView, scroll !== watched else { return }
+            stopWatching()
+            watched = scroll
+            observation = scroll.observe(\.contentOffset, options: [.new]) { _, _ in ScrollMotion.moved() }
+        }
+
+        func stopWatching() {
+            observation?.invalidate(); observation = nil
+            watched = nil
         }
     }
 }

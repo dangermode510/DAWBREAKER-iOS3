@@ -234,3 +234,41 @@ enum HeaderFit {
         return max(0.3, min(1, rowHeight / design))
     }
 }
+
+// MARK: - Meter pace (smooth scrolling while music plays)
+//
+// The display clock runs at the screen's rate (120 Hz on ProMotion), but a meter redrawn that
+// often costs the main thread a SwiftUI update for every meter on screen, every frame: with the
+// mixer open that was enough to make scrolls drop every other frame. Meters keep their ballistics
+// every tick but are SHOWN at most 60 times a second, 30 while a scroll view moves, and each
+// meter takes its turn on a different frame (its phase), so the redraws are spread evenly
+// instead of landing together. Pure, checked by the self-test (R METER PACE).
+enum MeterPace {
+    /// Redraws a second at most: resting and while a scroll moves.
+    static let restingHz = 60
+    static let scrollingHz = 30
+    /// How long after the last scroll step the scroll still counts as moving.
+    static let scrollQuietSeconds = 0.2
+
+    /// Clock ticks between one meter's redraws (1 = every tick).
+    static func every(clockHz: Int, scrolling: Bool) -> Int {
+        max(1, clockHz / (scrolling ? scrollingHz : restingHz))
+    }
+
+    /// Whether the meter with `phase` may redraw on clock tick `frame`.
+    static func due(frame: Int, phase: Int, every: Int) -> Bool {
+        every <= 1 || (frame &+ phase) % every == 0
+    }
+
+    static func scrolling(now: Double, lastMove: Double) -> Bool {
+        now - lastMove < scrollQuietSeconds && now >= lastMove
+    }
+}
+
+/// When any scroll view last moved (the mixer, the master, the Tracks area). The display clock
+/// reads it to slow the meters while a scroll is under way.
+enum ScrollMotion {
+    private(set) static var lastMove: Double = -1_000
+    static func moved() { lastMove = ProcessInfo.processInfo.systemUptime }
+    static var isMoving: Bool { MeterPace.scrolling(now: ProcessInfo.processInfo.systemUptime, lastMove: lastMove) }
+}

@@ -108,8 +108,8 @@ final class ReadoutLive: ObservableObject {
 /// The Tracks area's scroll position and horizontal zoom (see `Session.arrangeScroll`). The zoom
 /// lives here, not on the session, so a pinch redraws only the Tracks area, never the whole app.
 final class ArrangeScroll: ObservableObject {
-    @Published var beats: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
-    @Published var y: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
+    @Published var beats: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat); if beats != oldValue { ScrollMotion.moved() } } }
+    @Published var y: Double = 0 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat); if y != oldValue { ScrollMotion.moved() } } }
     @Published var pointsPerBeat: Double = 24 { didSet { page.follow(beats: beats, y: y, pointsPerBeat: pointsPerBeat) } }
     /// The scroll in whole pages (ArrangePage): the lanes and headers are rebuilt only when it
     /// changes; every step between moves them as a whole (TracksAreaView).
