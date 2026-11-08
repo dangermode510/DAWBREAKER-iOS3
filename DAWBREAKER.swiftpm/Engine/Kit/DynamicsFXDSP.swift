@@ -1,0 +1,539 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - QUADPRESS, MANGLE and FINISHER (DSP)
+
+// MARK: QUADPRESS: four-band compressor / expander
+
+enum QuadPress {
+    static let bands = 4
+    static let params: [KitParam] = {
+        var p: [KitParam] = [
+            .knob("quadpress.x1", "LOW / LO-MID", 30, 1000, 120, .hertz, log: true),
+            .knob("quadpress.x2", "LO-MID / HI-MID", 150, 6000, 1000, .hertz, log: true),
+            .knob("quadpress.x3", "HI-MID / HIGH", 1000, 16000, 5000, .hertz, log: true),
+            .steps("quadpress.detect", "DETECT", ["PEAK", "RMS"], 1),
+            .knob("quadpress.output", "OUTPUT", -24, 24, 0, .decibels),
+            .knob("quadpress.mix", "MIX", 0, 100, 100, .percent)
+        ]
+        let names = ["LOW", "LO-MID", "HI-MID", "HIGH"]
+        for b in 1...bands {
+            let n = names[b - 1]
+            p.append(.knob("quadpress.thresh\(b)", "\(n) THRESH", -60, 0, -18, .decibels))
+            p.append(.knob("quadpress.ratio\(b)", "\(n) RATIO", 1, 20, 2.5, log: true))
+            p.append(.knob("quadpress.attack\(b)", "\(n) ATTACK", 0.1, 200, b == 1 ? 20 : 8, .milliseconds, log: true))
+            p.append(.knob("quadpress.release\(b)", "\(n) RELEASE", 5, 2000, b == 1 ? 250 : 120, .milliseconds, log: true))
+            p.append(.knob("quadpress.expand\(b)", "\(n) EXPAND", -90, -20, -90, .decibels))
+            p.append(.knob("quadpress.gain\(b)", "\(n) GAIN", -24, 24, 0, .decibels))
+            p.append(.toggle("quadpress.solo\(b)", "\(n) SOLO", auto: false))
+            p.append(.toggle("quadpress.bypass\(b)", "\(n) BYPASS"))
+        }
+        return p
+    }()
+    static let ix = KitIndex(params)
+    static let x1 = ix["quadpress.x1"], x2 = ix["quadpress.x2"], x3 = ix["quadpress.x3"], detect = ix["quadpress.detect"]
+    static let output = ix["quadpress.output"], mix = ix["quadpress.mix"], firstBand = ix["quadpress.thresh1"]
+    static let fields = 8
+
+    /// The three crossovers as they play: in order, at least a third of an octave apart.
+    static func crossovers(_ a: Double, _ b: Double, _ c: Double) -> (Double, Double, Double) {
+        let gap = pow(2, 1.0 / 3)
+        let f1 = a
+        let f2 = max(b, f1 * gap)
+        let f3 = max(c, f2 * gap)
+        return (f1, f2, min(f3, 20_000))
+    }
+}
+
+final class QuadPressDSP: KitEffectDSP {
+    private var xo = [[KitCrossover]](repeating: [KitCrossover](repeating: KitCrossover(), count: 3), count: 2)
+    private var ap = [[KitCrossoverAllpass]](repeating: [KitCrossoverAllpass](repeating: KitCrossoverAllpass(), count: 4), count: 2)
+    private var comps = [KitCompressor](repeating: KitCompressor(), count: 4)
+    private var rmsEnv = [Float](repeating: 0, count: 4)
+    private var key: [Double] = []
+    private var rate: Double = 48_000
+    private var gr = [Float](repeating: 0, count: 4)
+    private var lv = [Float](repeating: 0, count: 4)
+    var latencySamples: Int { 0 }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) { rate = sampleRate; key = []; reset() }
+    func reset() {
+        for c in 0..<2 { for k in 0..<3 { xo[c][k].reset() }; for k in 0..<4 { ap[c][k].reset() } }
+        for b in 0..<4 { comps[b].reset(); rmsEnv[b] = 0 }
+    }
+
+    func process(_ block: StereoBlock, _ v: KitValues) {
+        var watch: [Double] = [v[QuadPress.x1], v[QuadPress.x2], v[QuadPress.x3]]
+        for b in 0..<4 {
+            let base = QuadPress.firstBand + b * QuadPress.fields
+            watch.append(v[base + 2]); watch.append(v[base + 3])
+        }
+        if watch != key {
+            key = watch
+            let (f1, f2, f3) = QuadPress.crossovers(watch[0], watch[1], watch[2])
+            for c in 0..<2 {
+                xo[c][0].set(hz: f1, sampleRate: rate); xo[c][1].set(hz: f2, sampleRate: rate); xo[c][2].set(hz: f3, sampleRate: rate)
+                // Band 1 (low) passes the phase of crossovers 2 and 3; band 2 that of crossover 3.
+                ap[c][0].set(hz: f2, sampleRate: rate); ap[c][1].set(hz: f3, sampleRate: rate); ap[c][2].set(hz: f3, sampleRate: rate)
+            }
+            for b in 0..<4 {
+                let base = QuadPress.firstBand + b * QuadPress.fields
+                comps[b].set(attackMs: v[base + 2], releaseMs: v[base + 3], sampleRate: rate)
+            }
+        }
+        let rms = v.int(QuadPress.detect) == 1
+        let out = KitMath.dbGain(v.f(QuadPress.output)), mix = v.f(QuadPress.mix) / 100
+        var anySolo = false
+        for b in 0..<4 where v.on(QuadPress.firstBand + b * QuadPress.fields + 6) { anySolo = true }
+        let rmsCoef = expf(-1 / (0.01 * Float(rate)))
+        var maxGR: (Float, Float, Float, Float) = (0, 0, 0, 0)
+        var maxLv: (Float, Float, Float, Float) = (0, 0, 0, 0)
+        for i in 0..<block.frames {
+            let inL = block.left[i], inR = block.right[i]
+            var bandsL: (Float, Float, Float, Float) = (0, 0, 0, 0), bandsR = bandsL
+            for c in 0..<2 {
+                let x = c == 0 ? inL : inR
+                let s1 = xo[c][0].split(x)
+                let s2 = xo[c][1].split(s1.high)
+                let s3 = xo[c][2].split(s2.high)
+                let b0 = ap[c][1].process(ap[c][0].process(s1.low))
+                let b1 = ap[c][2].process(s2.low)
+                if c == 0 { bandsL = (b0, b1, s3.low, s3.high) } else { bandsR = (b0, b1, s3.low, s3.high) }
+            }
+            var yL: Float = 0, yR: Float = 0
+            for b in 0..<4 {
+                let base = QuadPress.firstBand + b * QuadPress.fields
+                let l: Float, r: Float
+                switch b {
+                case 0: l = bandsL.0; r = bandsR.0
+                case 1: l = bandsL.1; r = bandsR.1
+                case 2: l = bandsL.2; r = bandsR.2
+                default: l = bandsL.3; r = bandsR.3
+                }
+                var g: Float = 1
+                if !v.on(base + 7) {
+                    var level = max(abs(l), abs(r))
+                    if rms {
+                        let sq = (l * l + r * r) * 0.5
+                        rmsEnv[b] = sq + rmsCoef * (rmsEnv[b] - sq)
+                        level = sqrtf(max(rmsEnv[b], 0)) * 1.414
+                    }
+                    let exp = v.f(base + 4)
+                    g = comps[b].gain(level: level, thresholdDB: v.f(base), ratio: v.f(base + 1), kneeDB: 6,
+                                      expandBelowDB: exp <= -89.5 ? -200 : exp, expandRatio: 2) * KitMath.dbGain(v.f(base + 5))
+                }
+                let soloed = v.on(base + 6)
+                let audible = !anySolo || soloed
+                if audible { yL += l * g; yR += r * g }
+                let red = comps[b].reductionDB
+                let lev = max(abs(l), abs(r)) * g
+                switch b {
+                case 0: maxGR.0 = min(maxGR.0, red); maxLv.0 = max(maxLv.0, lev)
+                case 1: maxGR.1 = min(maxGR.1, red); maxLv.1 = max(maxLv.1, lev)
+                case 2: maxGR.2 = min(maxGR.2, red); maxLv.2 = max(maxLv.2, lev)
+                default: maxGR.3 = min(maxGR.3, red); maxLv.3 = max(maxLv.3, lev)
+                }
+            }
+            block.left[i] = (inL * (1 - mix) + yL * mix) * out
+            block.right[i] = (inR * (1 - mix) + yR * mix) * out
+        }
+        gr[0] = maxGR.0; gr[1] = maxGR.1; gr[2] = maxGR.2; gr[3] = maxGR.3
+        lv[0] = max(maxLv.0, lv[0] * 0.8); lv[1] = max(maxLv.1, lv[1] * 0.8); lv[2] = max(maxLv.2, lv[2] * 0.8); lv[3] = max(maxLv.3, lv[3] * 0.8)
+    }
+
+    var gainReductionDB: Float { min(min(gr[0], gr[1]), min(gr[2], gr[3])) }
+    func meter(_ out: UnsafeMutablePointer<Float>) {
+        for b in 0..<4 { out[b] = gr[b]; out[4 + b] = lv[b] }
+    }
+}
+
+// MARK: MANGLE: drive, filter, squash and thump in one box
+
+enum Mangle {
+    static let drives = ["TUBE", "FUZZ", "FOLD", "RECTIFY", "BITS"]
+    static let modes = ["LOW", "BAND", "HIGH", "NOTCH"]
+    static let shapes = ["SINE", "TRI", "SQUARE", "SAW", "RANDOM"]
+    static let divisions = ["4 BARS", "2 BARS", "1 BAR", "1/2", "1/4", "1/8", "1/16", "1/32"]
+    static let divisionBeats: [Double] = [16, 8, 4, 2, 1, 0.5, 0.25, 0.125]
+    static let params: [KitParam] = [
+        .steps("mangle.order", "ORDER", ["DRIVE › FILTER", "FILTER › DRIVE"], 0),
+        .steps("mangle.drive", "DRIVE TYPE", drives, 0),
+        .knob("mangle.amount", "DRIVE", 0, 100, 35, .percent),
+        .knob("mangle.tone", "TONE", 1000, 20000, 9000, .hertz, log: true),
+        .steps("mangle.mode", "FILTER", modes, 0),
+        .knob("mangle.cutoff", "CUTOFF", 30, 18000, 4000, .hertz, log: true),
+        .knob("mangle.reso", "RESONANCE", 0, 100, 25, .percent),
+        .knob("mangle.envamt", "ENV AMOUNT", -100, 100, 0, .percent),
+        .knob("mangle.envatk", "ENV ATTACK", 0.5, 200, 5, .milliseconds, log: true),
+        .knob("mangle.envrel", "ENV RELEASE", 10, 2000, 200, .milliseconds, log: true),
+        .knob("mangle.lfoamt", "LFO AMOUNT", 0, 100, 0, .percent),
+        .knob("mangle.lforate", "LFO RATE", 0.05, 20, 1, .hertz, log: true),
+        .toggle("mangle.lfosync", "SYNC", on: true),
+        .steps("mangle.lfodiv", "DIVISION", divisions, 4),
+        .steps("mangle.lfoshape", "SHAPE", shapes, 0),
+        .knob("mangle.squash", "SQUASH", 0, 100, 20, .percent),
+        .knob("mangle.thump", "THUMP", 0, 12, 0, .decibels),
+        .knob("mangle.mix", "MIX", 0, 100, 100, .percent),
+        .knob("mangle.output", "OUTPUT", -24, 12, 0, .decibels)
+    ]
+    static let ix = KitIndex(params)
+    static let order = ix["mangle.order"], drive = ix["mangle.drive"], amount = ix["mangle.amount"], tone = ix["mangle.tone"]
+    static let mode = ix["mangle.mode"], cutoff = ix["mangle.cutoff"], reso = ix["mangle.reso"]
+    static let envAmt = ix["mangle.envamt"], envAtk = ix["mangle.envatk"], envRel = ix["mangle.envrel"]
+    static let lfoAmt = ix["mangle.lfoamt"], lfoRate = ix["mangle.lforate"], lfoSync = ix["mangle.lfosync"]
+    static let lfoDiv = ix["mangle.lfodiv"], lfoShape = ix["mangle.lfoshape"], squash = ix["mangle.squash"]
+    static let thump = ix["mangle.thump"], mix = ix["mangle.mix"], output = ix["mangle.output"]
+
+    /// The drive stage (one sample; `held` keeps the bit crusher's sample-and-hold).
+    @inline(__always) static func shape(_ x: Float, type: Int, amount: Float, held: inout Float, count: inout Int) -> Float {
+        let g = 1 + amount * amount * 40
+        switch type {
+        case 1: return Shaper.fuzz(x * g) * 0.8
+        case 2:
+            // Wavefolder: sin folding.
+            return sinf(x * g * 0.5 * .pi) * 0.9
+        case 3:
+            let y = Shaper.tanhFast(x * g)
+            return (abs(y) * 1.6 - 0.5) * 0.8 * (amount > 0 ? 1 : 0) + (amount > 0 ? 0 : x)
+        case 4:
+            // Bits: fewer levels and a lower sample rate as DRIVE rises.
+            let bits = 16 - amount * 13
+            let q = powf(2, bits)
+            let hold = 1 + Int(amount * 24)
+            count += 1
+            if count >= hold { count = 0; held = (x * q).rounded() / q }
+            return held
+        default: return Shaper.tube(x * g, bias: 0.15) / max(1, Shaper.tanhFast(g * 0.5))
+        }
+    }
+}
+
+final class MangleDSP: KitEffectDSP {
+    private var svf = [KitSVF](repeating: KitSVF(), count: 2)
+    private var tone = [DAWOnePole](repeating: DAWOnePole(), count: 2)
+    private var toneHz: Double = -1
+    private var thumpEQ = DAWStereoBiquad()
+    private var thumpKey: Double = -100
+    private var follower = DAWEnvelopeFollower()
+    private var follow: (Double, Double) = (-1, -1)
+    private var comp = KitCompressor()
+    private var lfo = LFO()
+    private var held: (Float, Float) = (0, 0)
+    private var counts: (Int, Int) = (0, 0)
+    private var rate: Double = 48_000
+    private var dc = (DCBlocker(), DCBlocker())
+    private var reduction: Float = 0
+    private var cutoffNow: Float = 0
+    var latencySamples: Int { 0 }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        rate = sampleRate
+        comp.set(attackMs: 3, releaseMs: 80, sampleRate: sampleRate)
+        toneHz = -1; thumpKey = -100; follow = (-1, -1)
+        reset()
+    }
+    func reset() {
+        svf[0].reset(); svf[1].reset(); tone[0].reset(); tone[1].reset(); thumpEQ.reset(); follower.reset(); comp.reset()
+        lfo.reset()
+    }
+
+    func process(_ block: StereoBlock, _ v: KitValues) {
+        let sr = Float(rate)
+        if toneHz != v[Mangle.tone] { toneHz = v[Mangle.tone]; tone[0].setLowpass(frequency: toneHz, sampleRate: rate); tone[1].setLowpass(frequency: toneHz, sampleRate: rate) }
+        if thumpKey != v[Mangle.thump] { thumpKey = v[Mangle.thump]; thumpEQ.set(.lowShelf, frequency: 90, q: 0.8, gainDB: thumpKey, sampleRate: rate) }
+        if follow != (v[Mangle.envAtk], v[Mangle.envRel]) {
+            follow = (v[Mangle.envAtk], v[Mangle.envRel])
+            follower.set(attack: follow.0 / 1000, release: follow.1 / 1000, sampleRate: rate)
+        }
+        lfo.shape = LFO.Shape(rawValue: v.int(Mangle.lfoShape)) ?? .sine
+        let hz = v.on(Mangle.lfoSync)
+            ? ModuleClock.tempo / 60 / Mangle.divisionBeats[min(max(v.int(Mangle.lfoDiv), 0), Mangle.divisionBeats.count - 1)]
+            : v[Mangle.lfoRate]
+        lfo.set(rateHz: hz, sampleRate: rate)
+        let driveFirst = v.int(Mangle.order) == 0
+        let type = v.int(Mangle.drive)
+        let amount = v.f(Mangle.amount) / 100
+        let mode = KitSVF.mode(min(v.int(Mangle.mode), 3))
+        let baseCut = v.f(Mangle.cutoff)
+        let reso = v.f(Mangle.reso) / 100 * 0.97
+        let envAmt = v.f(Mangle.envAmt) / 100
+        let lfoAmt = v.f(Mangle.lfoAmt) / 100
+        let squash = v.f(Mangle.squash) / 100
+        let mix = v.f(Mangle.mix) / 100
+        let out = KitMath.dbGain(v.f(Mangle.output))
+        var red: Float = 0
+        for i in 0..<block.frames {
+            let dryL = block.left[i], dryR = block.right[i]
+            let env = follower.process((dryL + dryR) * 0.5)
+            let l = lfo.next()
+            // Cutoff moves in octaves: ±5 for the envelope, ±3 for the LFO.
+            let oct = envAmt * min(env * 4, 1) * 5 + lfoAmt * l * 3
+            let cut = max(20, min(baseCut * powf(2, oct), sr * 0.45))
+            if i & 15 == 0 { svf[0].set(cutoff: cut, resonance: reso, sampleRate: sr); svf[1].set(cutoff: cut, resonance: reso, sampleRate: sr); cutoffNow = cut }
+            var xl = dryL, xr = dryR
+            if driveFirst {
+                xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
+                xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
+                xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
+            } else {
+                xl = svf[0].process(xl, mode); xr = svf[1].process(xr, mode)
+                xl = tone[0].process(Mangle.shape(xl, type: type, amount: amount, held: &held.0, count: &counts.0))
+                xr = tone[1].process(Mangle.shape(xr, type: type, amount: amount, held: &held.1, count: &counts.1))
+            }
+            xl = dc.0.process(xl); xr = dc.1.process(xr)
+            if squash > 0 {
+                let g = comp.gain(level: max(abs(xl), abs(xr)), thresholdDB: -6 - squash * 30, ratio: 1 + squash * 9, kneeDB: 4)
+                let makeup = KitMath.dbGain(squash * 12)
+                xl *= g * makeup; xr *= g * makeup
+                red = min(red, comp.reductionDB)
+            }
+            xl = thumpEQ.l.process(xl); xr = thumpEQ.r.process(xr)
+            block.left[i] = (dryL * (1 - mix) + xl * mix) * out
+            block.right[i] = (dryR * (1 - mix) + xr * mix) * out
+        }
+        reduction = red
+    }
+
+    var gainReductionDB: Float { reduction }
+    var readout: Float { cutoffNow }
+    func meter(_ out: UnsafeMutablePointer<Float>) { out[0] = cutoffNow }
+}
+
+// MARK: FINISHER: listen, then master
+
+enum Finisher {
+    static let eqHz: [Double] = [60, 150, 400, 2500, 6000, 12000]
+    static let eqNames = ["SUB", "LOW", "LOW MID", "PRESENCE", "BITE", "AIR"]
+    static let characters = ["CLEAN", "WARM", "PUNCH", "OPEN"]
+    static let targets = ["-16 LUFS", "-14 LUFS", "-11 LUFS", "-9 LUFS"]
+    static let targetLUFS: [Double] = [-16, -14, -11, -9]
+    static let lookahead = 64
+
+    static let params: [KitParam] = {
+        var p: [KitParam] = [
+            .toggle("finisher.analyze", "LISTEN", auto: false),
+            .steps("finisher.target", "LOUDNESS", targets, 1, auto: false),
+            .steps("finisher.character", "CHARACTER", characters, 0),
+            .knob("finisher.eqamount", "EQ AMOUNT", 0, 150, 100, .percent)
+        ]
+        for (i, n) in eqNames.enumerated() { p.append(.knob("finisher.eq\(i + 1)", n, -9, 9, 0, .decibels)) }
+        p += [
+            .knob("finisher.glue", "GLUE", 0, 100, 30, .percent),
+            .knob("finisher.width", "WIDTH", 0, 200, 100, .percent),
+            .knob("finisher.gain", "LOUDNESS GAIN", 0, 24, 0, .decibels),
+            .knob("finisher.ceiling", "CEILING", -6, 0, -1, .decibels),
+            .toggle("finisher.on", "POWER", on: true)
+        ]
+        return p
+    }()
+    static let ix = KitIndex(params)
+    static let analyze = ix["finisher.analyze"], target = ix["finisher.target"], character = ix["finisher.character"]
+    static let eqAmount = ix["finisher.eqamount"], eq1 = ix["finisher.eq1"], glue = ix["finisher.glue"], width = ix["finisher.width"]
+    static let gain = ix["finisher.gain"], ceiling = ix["finisher.ceiling"], power = ix["finisher.on"]
+
+    /// The finished settings from what was heard: EQ moves toward a balanced tilt for the
+    /// CHARACTER, and the gain into the limiter that reaches the LOUDNESS target.
+    static func settings(spectrum: [Double], integratedLUFS: Double, character: Int, target: Int) -> (eq: [Double], gain: Double) {
+        guard spectrum.count == MirrorEQ.bands, integratedLUFS > -70 else { return ([0, 0, 0, 0, 0, 0], 0) }
+        let db = spectrum.map { 10 * log10(max($0, 1e-20)) }
+        // A balanced mix falls about 4.5 dB per octave per bin above ~120 Hz and holds below.
+        func targetDB(_ hz: Double) -> Double {
+            var t = -4.5 * log2(max(hz, 120) / 1000)
+            switch character {
+            case 1: t += 1.5 * exp(-pow(log2(hz / 200), 2)) - 1.0 * (hz > 8000 ? 1 : 0)   // WARM: fuller low mids, softer top
+            case 2: t += 1.5 * exp(-pow(log2(hz / 80), 2)) + 1.0 * exp(-pow(log2(hz / 3000), 2))  // PUNCH
+            case 3: t += 2.0 * (hz > 8000 ? 1 : 0) + 0.8 * exp(-pow(log2(hz / 5000), 2))   // OPEN: air
+            default: break
+            }
+            return t
+        }
+        var diffs: [Double] = []
+        for b in 0..<MirrorEQ.bands { diffs.append(db[b] - targetDB(MirrorEQ.bandHz(b))) }
+        let mean = diffs.reduce(0, +) / Double(diffs.count)
+        let eq = eqHz.map { f -> Double in
+            // Average deviation over an octave around the band.
+            var s = 0.0, n = 0.0
+            for b in 0..<MirrorEQ.bands {
+                let hz = MirrorEQ.bandHz(b)
+                if abs(log2(hz / f)) <= 0.5 { s += diffs[b] - mean; n += 1 }
+            }
+            let dev = n > 0 ? s / n : 0
+            return max(-6, min(6, (-dev * 0.5 * 2).rounded() / 2))
+        }
+        let gain = max(0, min(24, targetLUFS[min(max(target, 0), 3)] - integratedLUFS))
+        return (eq, (gain * 2).rounded() / 2)
+    }
+
+    /// Integrated loudness (BS.1770 style gating) from 400 ms block mean squares.
+    static func integrated(_ blocks: [Double]) -> Double {
+        let loud = blocks.map { -0.691 + 10 * log10(max($0, 1e-12)) }
+        let abs = zip(blocks, loud).filter { $0.1 > -70 }
+        guard !abs.isEmpty else { return -120 }
+        let pre = -0.691 + 10 * log10(abs.map(\.0).reduce(0, +) / Double(abs.count))
+        let rel = abs.filter { $0.1 > pre - 10 }
+        guard !rel.isEmpty else { return pre }
+        return -0.691 + 10 * log10(rel.map(\.0).reduce(0, +) / Double(rel.count))
+    }
+}
+
+/// K-weighting (BS.1770 pre-filter) for one channel.
+struct KitKWeight {
+    private var shelf = DAWBiquad(), hp = DAWBiquad()
+    mutating func set(sampleRate: Double) {
+        shelf.set(.highShelf, frequency: 1681, q: 0.71, gainDB: 4, sampleRate: sampleRate)
+        hp.set(.highpass, frequency: 38, q: 0.5, sampleRate: sampleRate)
+    }
+    mutating func reset() { shelf.reset(); hp.reset() }
+    @inline(__always) mutating func process(_ x: Float) -> Float { hp.process(shelf.process(x)) }
+}
+
+final class FinisherDSP: KitEffectDSP {
+    static let maxBlocks = 4096
+    private var eq = [DAWStereoBiquad](repeating: DAWStereoBiquad(), count: 6)
+    private var eqKey: [Double] = []
+    private var glue = KitCompressor()
+    private var la = (KitDelay(capacity: 8), KitDelay(capacity: 8))
+    private var limGain: Float = 1
+    private var holdMin: Float = 1
+    private var peakRing = [Float](repeating: 0, count: Finisher.lookahead)
+    private var ringPos = 0
+    private var rate: Double = 48_000
+    private var kIn = (KitKWeight(), KitKWeight()), kOut = (KitKWeight(), KitKWeight())
+    // Analysis (read by the main thread when LISTEN ends).
+    private(set) var analyser = MirrorAnalyser(sampleRate: 48_000)
+    /// Raw storage: the main thread reads it while the audio thread writes (never an Array,
+    /// whose copy-on-write could allocate on the audio thread).
+    private let blocks: UnsafeMutablePointer<Double> = {
+        let p = UnsafeMutablePointer<Double>.allocate(capacity: FinisherDSP.maxBlocks)
+        p.initialize(repeating: 0, count: FinisherDSP.maxBlocks)
+        return p
+    }()
+    deinit { blocks.deallocate() }
+    private(set) var blockCount = 0
+    private var acc: Double = 0
+    private var accN = 0
+    private(set) var listening = false
+    // Output meters.
+    private var momentary: Double = 0
+    private var outAcc: Double = 0
+    private var outN = 0
+    private var outPeak: Float = 0
+    private var reduction: Float = 0
+    var latencySamples: Int { Finisher.lookahead }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) {
+        if sampleRate != rate || analyser.frames == 0 { analyser = MirrorAnalyser(sampleRate: sampleRate) }
+        rate = sampleRate
+        la = (KitDelay(capacity: Finisher.lookahead + 8), KitDelay(capacity: Finisher.lookahead + 8))
+        kIn.0.set(sampleRate: sampleRate); kIn.1.set(sampleRate: sampleRate)
+        kOut.0.set(sampleRate: sampleRate); kOut.1.set(sampleRate: sampleRate)
+        glue.set(attackMs: 30, releaseMs: 250, sampleRate: sampleRate)
+        eqKey = []
+        reset()
+    }
+
+    func reset() {
+        for b in 0..<6 { eq[b].reset() }
+        glue.reset(); la.0.reset(); la.1.reset(); limGain = 1
+        for i in peakRing.indices { peakRing[i] = 0 }
+    }
+
+    func process(_ block: StereoBlock, _ v: KitValues) {
+        let sr = rate
+        // LISTEN: measure the input (spectrum + loudness) while the key is on.
+        let listen = v.on(Finisher.analyze)
+        if listen && !listening { analyser.clear(); blockCount = 0; acc = 0; accN = 0 }
+        listening = listen
+        let blockLen = Int(0.4 * sr)
+        if listen {
+            for i in 0..<block.frames {
+                let l = block.left[i], r = block.right[i]
+                analyser.feed((l + r) * 0.5)
+                let kl = kIn.0.process(l), kr = kIn.1.process(r)
+                acc += Double(kl * kl + kr * kr)
+                accN += 1
+                if accN >= blockLen {
+                    if blockCount < FinisherDSP.maxBlocks { blocks[blockCount] = acc / Double(accN); blockCount += 1 }
+                    acc = 0; accN = 0
+                }
+            }
+        }
+        guard v.on(Finisher.power) else {
+            // Bypassed: still the same latency.
+            for i in 0..<block.frames {
+                la.0.push(block.left[i]); la.1.push(block.right[i])
+                block.left[i] = la.0.readInt(Finisher.lookahead); block.right[i] = la.1.readInt(Finisher.lookahead)
+            }
+            reduction = 0
+            return
+        }
+        let character = v.int(Finisher.character)
+        let amount = v[Finisher.eqAmount] / 100
+        var key = (0..<6).map { v[Finisher.eq1 + $0] * amount }
+        key.append(Double(character))
+        if key != eqKey {
+            eqKey = key
+            for b in 0..<6 {
+                let kind: DAWBiquad.Kind = b == 0 ? .lowShelf : (b == 5 ? .highShelf : .peak)
+                eq[b].set(kind, frequency: Finisher.eqHz[b], q: b == 0 || b == 5 ? 0.7 : 0.9, gainDB: key[b], sampleRate: sr)
+            }
+        }
+        let glueAmt = v.f(Finisher.glue) / 100
+        let width = v.f(Finisher.width) / 100
+        let drive = KitMath.dbGain(v.f(Finisher.gain))
+        let ceiling = KitMath.dbGain(v.f(Finisher.ceiling))
+        let release = Float(exp(-1 / (0.08 * sr)))
+        var red: Float = 0
+        for i in 0..<block.frames {
+            var l = block.left[i], r = block.right[i]
+            for b in 0..<6 { l = eq[b].l.process(l); r = eq[b].r.process(r) }
+            if glueAmt > 0 {
+                let g = glue.gain(level: max(abs(l), abs(r)), thresholdDB: -8 - glueAmt * 16, ratio: 1.5 + glueAmt * 2.5, kneeDB: 10)
+                l *= g; r *= g
+            }
+            switch character {
+            case 1: l = Shaper.tape(l * 1.2) / 1.2; r = Shaper.tape(r * 1.2) / 1.2
+            case 2: l = Shaper.tube(l, bias: 0.05); r = Shaper.tube(r, bias: 0.05)
+            default: break
+            }
+            let mid = (l + r) * 0.5, side = (l - r) * 0.5 * width
+            l = (mid + side) * drive; r = (mid - side) * drive
+            // Look-ahead limiter: the gain is set by the loudest peak in the next 64 samples.
+            la.0.push(l); la.1.push(r)
+            let peak = max(abs(l), abs(r))
+            peakRing[ringPos] = peak
+            ringPos = (ringPos + 1) % Finisher.lookahead
+            var maxPeak: Float = 0
+            for p in peakRing { maxPeak = max(maxPeak, p) }
+            let want = maxPeak > ceiling ? ceiling / maxPeak : 1
+            limGain = want < limGain ? want : want + release * (limGain - want)
+            let ol = la.0.readInt(Finisher.lookahead) * limGain, orr = la.1.readInt(Finisher.lookahead) * limGain
+            block.left[i] = max(-ceiling, min(ceiling, ol))
+            block.right[i] = max(-ceiling, min(ceiling, orr))
+            red = min(red, 20 * log10f(max(limGain, 1e-4)))
+            let kl = kOut.0.process(block.left[i]), kr = kOut.1.process(block.right[i])
+            outAcc += Double(kl * kl + kr * kr)
+            outN += 1
+            outPeak = max(outPeak * 0.99999, abs(block.left[i]), abs(block.right[i]))
+            if outN >= blockLen { momentary = outAcc / Double(outN); outAcc = 0; outN = 0 }
+        }
+        reduction = red
+    }
+
+    var gainReductionDB: Float { reduction }
+    var readout: Float { Float(-0.691 + 10 * log10(max(momentary, 1e-12))) }
+
+    func meter(_ out: UnsafeMutablePointer<Float>) {
+        out[0] = readout
+        out[1] = 20 * log10f(max(outPeak, 1e-6))
+        out[2] = reduction
+        out[3] = Float(blockCount) * 0.4
+        out[4] = listening ? 1 : 0
+    }
+
+    /// Main thread, after LISTEN: what was heard.
+    func heard() -> (spectrum: [Double], lufs: Double) {
+        let n = min(blockCount, FinisherDSP.maxBlocks)
+        return (analyser.average, Finisher.integrated(Array(UnsafeBufferPointer(start: blocks, count: n))))
+    }
+}

@@ -494,6 +494,8 @@ enum SelfTest {
         tapeDeckRegressions(check)
         TapeReelSelfTest.run(check)
         DownshiftSelfTest.run(check)
+        KitSelfTest.run(check)
+        kitRegistryRegressions(check)
         TimelineSelfTest.run(check)
         LibrarySearchSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
@@ -2767,5 +2769,49 @@ extension AudioEngine {
             peak = max(peak, abs(l.pointer[i]), abs(r.pointer[i]))
         }
         return peak
+    }
+}
+
+// MARK: - Kit plug-ins in the catalog
+
+extension SelfTest {
+    /// Every kit plug-in is listed once, opens, saves and restores, and the effects are regular
+    /// Audio FX (Quick Track slots, own window), never 500-series.
+    @MainActor static func kitRegistryRegressions(_ check: (Bool, String) -> Void) {
+        let defs = KitEffects.all + KitInstruments.all
+        let ids = defs.map(\.typeID)
+        check(Set(ids).count == ids.count && ids.allSatisfy { id in StockCatalog.all.filter { $0.typeID == id }.count == 1 },
+              "R KIT: every kit plug-in is in the stock catalog once")
+        check(KitInstruments.all.count == 11 && KitInstruments.all.allSatisfy { $0.kind == .instrument && $0.makeSynth != nil },
+              "R KIT: the eleven kit instruments are instruments")
+        for d in KitEffects.all {
+            let src = PluginSource.internalModule(typeID: d.typeID)
+            check(d.kind == .audioEffect && !Rack.isSeries500(src) && Rack.zone(for: src) == .quick && Session.opensWindowOnLoad(src),
+                  "R KIT: \(d.name) is a regular Audio FX, never 500-series")
+        }
+        for d in defs {
+            // Every control on the face names a real parameter.
+            for section in d.sections {
+                for c in section.controls {
+                    let id: String
+                    switch c {
+                    case .knob(let x), .big(let x), .keys(let x), .stepKnob(let x), .toggle(let x): id = x
+                    }
+                    check(d.lookup(id) != nil, "R KIT: \(d.name) control \(id) is a parameter")
+                }
+            }
+            // Save → restore keeps every value.
+            let a = KitInstance(d)
+            var moved = d.defaults
+            for i in moved.indices where d.params[i].automatable {
+                let s = d.params[i].spec
+                moved[i] = s.clamped(s.minimum + (s.maximum - s.minimum) * 0.37)
+            }
+            a.model.setMany("test") { v, _ in v = moved }
+            let b = KitInstance(d)
+            if let data = a.stateData() { b.restore(data) }
+            check(b.model.values == a.model.values, "R KIT: \(d.name) restores what it saved")
+            check(d.descriptor.automation?.specs(nil).isEmpty == false, "R KIT: \(d.name) has automatable parameters")
+        }
     }
 }

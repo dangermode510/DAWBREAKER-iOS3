@@ -1,0 +1,330 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Self-test: the kit instruments and effects (R KIT)
+//
+// Real DSP in 128-frame blocks at 48 kHz: every effect must pass sound without NaNs or
+// runaway levels and do its job (TRUEPHASE: flat = a delayed wire, a cut cuts; OFFSET: exact
+// sample delays; TAPGRID: taps where they are set; HALO: a tail that decays and FREEZE that
+// holds; QUADPRESS: flat bands sum back, compression reduces; MANGLE and FINISHER: bounded,
+// the limiter holds its ceiling); every instrument must sound on a note, stop after the
+// release, follow pitch and survive all-notes-off. Pure: also run on Linux by tools/kit/check.sh.
+
+enum KitSelfTest {
+    static let rate = 48_000.0
+    static let block = 128
+
+    /// Runs `seconds` of `signal` through an effect with `values`; returns (left, right).
+    static func runEffect(_ dsp: KitEffectDSP, _ index: KitIndex, _ set: [String: Double] = [:], seconds: Double,
+                          change: (seconds: Double, values: [String: Double])? = nil,
+                          signal: (Int) -> (Float, Float)) -> ([Float], [Float]) {
+        var values = index.defaults
+        for (k, v) in set { values[index[k]] = v }
+        let mailbox = KitMailbox(values: values)
+        dsp.prepare(sampleRate: rate, maximumFrames: block)
+        let total = Int(seconds * rate)
+        var outL = [Float](), outR = [Float]()
+        outL.reserveCapacity(total); outR.reserveCapacity(total)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        defer { l.deallocate(); r.deallocate() }
+        var n = 0
+        while n < total {
+            let frames = min(block, total - n)
+            if let change, n <= Int(change.seconds * rate), n + frames > Int(change.seconds * rate) {
+                for (k, v) in change.values { values[index[k]] = v }
+                mailbox.publish(values)
+            }
+            for i in 0..<frames { let s = signal(n + i); l[i] = s.0; r[i] = s.1 }
+            let v = mailbox.pull { dsp.take($0) }
+            dsp.process(StereoBlock(left: l, right: r, frames: frames), v)
+            for i in 0..<frames { outL.append(l[i]); outR.append(r[i]) }
+            n += frames
+        }
+        return (outL, outR)
+    }
+
+    static func sine(_ hz: Double, _ amp: Float = 0.5) -> (Int) -> (Float, Float) {
+        { i in let s = amp * Float(sin(2 * Double.pi * hz * Double(i) / rate)); return (s, s) }
+    }
+
+    static func rms(_ x: ArraySlice<Float>) -> Float {
+        guard !x.isEmpty else { return 0 }
+        return sqrtf(x.reduce(0) { $0 + $1 * $1 } / Float(x.count))
+    }
+
+    static func sane(_ x: [Float], limit: Float = 8) -> Bool { x.allSatisfy { $0.isFinite && abs($0) < limit } }
+
+    static func run(_ check: (Bool, String) -> Void) {
+        effects(check)
+        instruments(check)
+        keyswitches(check)
+    }
+
+    // MARK: Effects
+
+    static func effects(_ check: (Bool, String) -> Void) {
+        // TRUEPHASE: identity until a curve arrives, then the curve.
+        do {
+            let dsp = TruePhaseDSP()
+            let lat = dsp.latencySamples
+            let (l, _) = runEffect(dsp, TruePhaseEQ.ix, seconds: 0.3) { i in i == 100 ? (1, 1) : (0, 0) }
+            check(abs(l[100 + lat] - 1) < 1e-3 && abs(l[99 + lat]) < 1e-3, "R KIT: TRUEPHASE flat is a wire delayed by its latency (\(lat))")
+            var v = TruePhaseEQ.ix.defaults
+            v[TruePhaseEQ.ix["truephase.on8"]] = 1
+            v[TruePhaseEQ.ix["truephase.freq8"]] = 1000
+            let k = TruePhaseEQ.kernel(v, sampleRate: rate)
+            let at200 = KitFIRDesign.response(k.taps, hz: 200, sampleRate: rate), at8k = KitFIRDesign.response(k.taps, hz: 8000, sampleRate: rate)
+            check(abs(at200 - 1) < 0.05 && at8k < 0.01, "R KIT: TRUEPHASE high cut at 1 kHz passes 200 Hz (\(at200)) and cuts 8 kHz (\(at8k))")
+            let dsp2 = TruePhaseDSP()
+            dsp2.prepare(sampleRate: rate, maximumFrames: block)
+            dsp2.take(k)
+            let (o, _) = runEffect(dsp2, TruePhaseEQ.ix, seconds: 0.5, signal: sine(8000))
+            check(rms(o[20_000...]) < 0.01, "R KIT: TRUEPHASE high cut removes an 8 kHz sine (\(rms(o[20_000...])))")
+            let curveDB = TruePhaseEQ.db(at: 1000, { var x = TruePhaseEQ.ix.defaults; x[TruePhaseEQ.ix["truephase.gain4"]] = 6; x[TruePhaseEQ.ix["truephase.freq4"]] = 1000; return x }(), sampleRate: rate)
+            check(abs(curveDB - 6) < 0.1, "R KIT: TRUEPHASE bell +6 dB at its frequency (\(curveDB))")
+        }
+        // MIRROR: equal spectra make a flat curve; a darker reference cuts the top.
+        do {
+            let flat = [Double](repeating: 1, count: MirrorEQ.bands)
+            let dark = (0..<MirrorEQ.bands).map { MirrorEQ.bandHz($0) > 2000 ? 0.01 : 1 }
+            let c0 = MirrorEQ.curve(reference: flat, current: flat, amount: 100, smoothing: 0.4, range: 12, low: 20, high: 20000)
+            let c1 = MirrorEQ.curve(reference: dark, current: flat, amount: 100, smoothing: 0, range: 12, low: 20, high: 20000)
+            check(c0.allSatisfy { abs($0) < 1e-9 }, "R KIT: MIRROR identical spectra = flat")
+            check(c1[MirrorEQ.bands - 10] < c1[10] - 6, "R KIT: MIRROR a darker reference cuts the top")
+            let dsp = MirrorDSP()
+            let (o, _) = runEffect(dsp, MirrorEQ.ix, ["mirror.learn": 2], seconds: 0.5, signal: sine(440))
+            check(sane(o) && dsp.analyser.frames > 10, "R KIT: MIRROR learns while LEARN is on (\(dsp.analyser.frames) frames)")
+            let spec = dsp.analyser.average
+            let peak = spec.indices.max { spec[$0] < spec[$1] } ?? 0
+            check(abs(MirrorEQ.bandHz(peak) - 440) < 60, "R KIT: MIRROR's analyser finds a 440 Hz sine (\(MirrorEQ.bandHz(peak)))")
+        }
+        // OFFSET: exact delays.
+        do {
+            let (l, r) = runEffect(OffsetDSP(), Offset.ix, ["offset.left": 37, "offset.right": 0, "offset.flipR": 1], seconds: 0.02) { i in i == 10 ? (1, 1) : (0, 0) }
+            check(l[47] == 1 && l[46] == 0 && r[10] == -1, "R KIT: OFFSET delays the left by 37 samples and flips the right")
+        }
+        // TAPGRID: a single tap at 100 ms (unsynced) lands there.
+        do {
+            let (l, _) = runEffect(TapGridDSP(), TapGrid.ix, ["tapgrid.taps": 1, "tapgrid.sync": 0, "tapgrid.time1": 100, "tapgrid.level1": 0,
+                                                             "tapgrid.pan1": 0, "tapgrid.mix": 100, "tapgrid.feedback": 0,
+                                                             "tapgrid.lowcut": 20, "tapgrid.highcut": 20000], seconds: 0.2) { i in i == 0 ? (1, 1) : (0, 0) }
+            let at = l.indices.max { abs(l[$0]) < abs(l[$1]) } ?? 0
+            check(abs(at - 4800) < 20, "R KIT: TAPGRID tap at 100 ms (peak at \(at))")
+            let synced = TapGrid.playedMs(260, sync: true, grid: 7, tempo: 120)
+            check(abs(synced - 500) < 1e-9, "R KIT: TAPGRID sync snaps to the grid (\(synced))")
+            let (fb, _) = runEffect(TapGridDSP(), TapGrid.ix, ["tapgrid.taps": 26, "tapgrid.feedback": 95, "tapgrid.pitch3": 7, "tapgrid.pitch5": -12], seconds: 3, signal: sine(220))
+            check(sane(fb, limit: 4), "R KIT: TAPGRID 26 taps, pitch and 95 % feedback stay bounded")
+        }
+        // HALO: a tail that decays; FREEZE holds.
+        do {
+            let (l, _) = runEffect(HaloDSP(), Halo.ix, ["halo.decay": 1.0, "halo.mix": 100, "halo.predelay": 0], seconds: 3) { i in i < 480 ? (0.5, 0.5) : (0, 0) }
+            let early = rms(l[4800..<14_400]), late = rms(l[120_000..<144_000])
+            check(sane(l) && early > 0.001 && late < early * 0.01, "R KIT: HALO tail decays (early \(early), late \(late))")
+            let (f, _) = runEffect(HaloDSP(), Halo.ix, ["halo.decay": 1.0, "halo.mix": 100, "halo.predelay": 0], seconds: 3,
+                                   change: (1.2, ["halo.freeze": 1])) { i in (i < 48_000 ? 0.3 : 0, i < 48_000 ? 0.3 : 0) }
+            let held = rms(f[Int(2.5 * rate)...])
+            check(sane(f) && held > 0.005, "R KIT: HALO FREEZE holds the tail (\(held))")
+            for room in 0..<Halo.rooms.count {
+                let (x, _) = runEffect(HaloDSP(), Halo.ix, ["halo.room": Double(room), "halo.decay": 30, "halo.mix": 100], seconds: 1, signal: sine(300))
+                check(sane(x), "R KIT: HALO \(Halo.rooms[room]) at 30 s decay stays bounded")
+            }
+        }
+        // QUADPRESS: with no compression the bands sum back to the input level.
+        do {
+            for hz in [60.0, 500, 3000, 12000] {
+                let (l, _) = runEffect(QuadPressDSP(), QuadPress.ix, ["quadpress.thresh1": 0, "quadpress.thresh2": 0, "quadpress.thresh3": 0, "quadpress.thresh4": 0,
+                                                                     "quadpress.ratio1": 1, "quadpress.ratio2": 1, "quadpress.ratio3": 1, "quadpress.ratio4": 1],
+                                       seconds: 0.5, signal: sine(hz, 0.25))
+                let level = rms(l[12_000...]) / (0.25 / sqrtf(2))
+                check(abs(level - 1) < 0.08, "R KIT: QUADPRESS bands sum flat at \(Int(hz)) Hz (\(level))")
+            }
+            let dsp = QuadPressDSP()
+            let (c, _) = runEffect(dsp, QuadPress.ix, ["quadpress.thresh2": -30, "quadpress.ratio2": 8], seconds: 0.5, signal: sine(500, 0.5))
+            check(rms(c[12_000...]) < 0.25 && dsp.gainReductionDB < -6, "R KIT: QUADPRESS compresses its band (GR \(dsp.gainReductionDB) dB)")
+        }
+        // MANGLE: every drive type and filter mode bounded.
+        do {
+            for t in 0..<Mangle.drives.count {
+                for m in 0..<Mangle.modes.count {
+                    let (l, _) = runEffect(MangleDSP(), Mangle.ix, ["mangle.drive": Double(t), "mangle.mode": Double(m), "mangle.amount": 100,
+                                                                   "mangle.reso": 100, "mangle.lfoamt": 100, "mangle.envamt": 100, "mangle.thump": 12],
+                                           seconds: 0.2, signal: sine(110, 0.8))
+                    check(sane(l, limit: 6), "R KIT: MANGLE \(Mangle.drives[t]) / \(Mangle.modes[m]) bounded")
+                }
+            }
+        }
+        // FINISHER: the limiter holds its ceiling; LISTEN measures loudness.
+        do {
+            let dsp = FinisherDSP()
+            let (l, _) = runEffect(dsp, Finisher.ix, ["finisher.gain": 18, "finisher.ceiling": -1, "finisher.analyze": 1], seconds: 2, signal: sine(100, 0.5))
+            let peak = l[4800...].map { abs($0) }.max() ?? 0
+            check(peak <= KitMath.dbGain(-1) + 1e-4, "R KIT: FINISHER limiter holds −1 dB (\(20 * log10(peak)) dB)")
+            let heard = dsp.heard()
+            check(heard.lufs > -20 && heard.lufs < 0, "R KIT: FINISHER measures loudness (\(heard.lufs) LUFS)")
+            let s = Finisher.settings(spectrum: heard.spectrum, integratedLUFS: -20, character: 0, target: 1)
+            check(abs(s.gain - 6) < 0.6 && s.eq.count == 6, "R KIT: FINISHER sets the gain for −14 LUFS from −20 (\(s.gain))")
+        }
+    }
+
+    // MARK: Instruments
+
+    /// Plays `notes` (note, start s, length s, velocity) through an instrument; returns left.
+    static func play(_ dsp: KitSynthDSP, _ index: KitIndex, _ set: [String: Double] = [:], seconds: Double,
+                     notes: [(Int, Double, Double, Int)]) -> [Float] {
+        var values = index.defaults
+        for (k, v) in set { values[index[k]] = v }
+        let mailbox = KitMailbox(values: values)
+        let host = KitSynthHost(index: index, dsp: dsp, mailbox: mailbox)
+        let clock = HostClockBox()
+        clock.sampleRate = rate
+        host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+        let total = Int(seconds * rate)
+        var out = [Float]()
+        out.reserveCapacity(total)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 64)
+        defer { l.deallocate(); r.deallocate(); events.deallocate() }
+        var n = 0
+        while n < total {
+            let frames = min(block, total - n)
+            var count = 0
+            for (note, start, length, vel) in notes {
+                let on = Int(start * rate), off = Int((start + length) * rate)
+                if on >= n && on < n + frames { events[count] = .init(sampleOffset: Int32(on - n), length: 3, b0: 0x90, b1: UInt8(note), b2: UInt8(vel)); count += 1 }
+                if off >= n && off < n + frames { events[count] = .init(sampleOffset: Int32(off - n), length: 3, b0: 0x80, b1: UInt8(note), b2: 0); count += 1 }
+            }
+            // Events in time order.
+            if count > 1 {
+                var sorted = (0..<count).map { events[$0] }
+                sorted.sort { $0.sampleOffset < $1.sampleOffset }
+                for i in 0..<count { events[i] = sorted[i] }
+            }
+            host.render(StereoBlock(left: l, right: r, frames: frames), midi: events, midiCount: count)
+            for i in 0..<frames { out.append(l[i]) }
+            n += frames
+        }
+        return out
+    }
+
+    /// The fundamental of a stretch (normalised autocorrelation; the first lag within 90 % of
+    /// the best, so a strong octave never wins over the fundamental).
+    static func pitch(_ x: ArraySlice<Float>) -> Double {
+        let a = Array(x)
+        let minLag = Int(rate / 1000), maxLag = min(Int(rate / 50), a.count / 2)
+        guard maxLag > minLag else { return 0 }
+        var scores = [Double](repeating: 0, count: maxLag + 1)
+        let n = a.count - maxLag
+        for lag in minLag...maxLag {
+            var s = 0.0, e1 = 0.0, e2 = 0.0
+            for i in 0..<n { s += Double(a[i] * a[i + lag]); e1 += Double(a[i] * a[i]); e2 += Double(a[i + lag] * a[i + lag]) }
+            scores[lag] = s / max(sqrt(e1 * e2), 1e-12)
+        }
+        let best = scores.max() ?? 0
+        guard best > 0.3 else { return 0 }
+        var lag = minLag
+        for l in minLag...maxLag where scores[l] >= best * 0.9 {
+            // The top of this first peak.
+            var k = l
+            while k + 1 <= maxLag && scores[k + 1] > scores[k] { k += 1 }
+            lag = k
+            break
+        }
+        return rate / Double(lag)
+    }
+
+    static func instruments(_ check: (Bool, String) -> Void) {
+        for (name, make, index, pitchNote) in KitSelfTest.allInstruments {
+            let note = pitchNote ?? 38
+            let out = play(make(), index, seconds: 3, notes: [(note, 0.1, 1.0, 100)])
+            let during = rms(out[Int(0.12 * rate)..<Int(0.6 * rate)])
+            let after = rms(out[Int(2.6 * rate)...])
+            check(sane(out, limit: 4), "R KIT: \(name) stays bounded")
+            check(during > 0.003, "R KIT: \(name) sounds on a note (\(during))")
+            check(after < max(during * 0.05, 0.0005), "R KIT: \(name) stops after the release (\(after))")
+            if pitchNote != nil {
+                let f = pitch(out[Int(0.4 * rate)..<Int(0.8 * rate)])
+                check(abs(f - 220) < 12, "R KIT: \(name) plays A3 at 220 Hz (\(f))")
+            } else {
+                // Every mapped note from 35 to 81 sounds and stays bounded.
+                var silent: [Int] = []
+                let hits = (35...81).map { ($0, Double($0 - 35) * 0.05, 0.04, 110) }
+                let all = play(make(), index, seconds: 5, notes: hits)
+                for n in 35...81 {
+                    let at = Int(Double(n - 35) * 0.05 * rate)
+                    if rms(all[at..<min(all.count, at + 2400)]) < 0.0005 { silent.append(n) }
+                }
+                check(sane(all, limit: 6), "R KIT: \(name) every piece stays bounded")
+                check(silent.count < 12, "R KIT: \(name) most notes 35–81 sound (silent: \(silent))")
+            }
+            let chord = play(make(), index, seconds: 1, notes: [(48, 0, 0.5, 90), (55, 0, 0.5, 90), (60, 0, 0.5, 90), (64, 0, 0.5, 90), (67, 0, 0.5, 90), (72, 0, 0.5, 127)])
+            check(sane(chord, limit: 6), "R KIT: \(name) chord stays bounded")
+        }
+    }
+
+    /// Keyswitches pick the articulation; face notes play through the mailbox.
+    static func keyswitches(_ check: (Bool, String) -> Void) {
+        // CHAMBER: D0 picks pizzicato, which dies away while the key is still held.
+        let held = play(ChamberSynth(), Chamber.ix, seconds: 3, notes: [(57, 0.1, 2.8, 100)])
+        let pizz = play(ChamberSynth(), Chamber.ix, seconds: 3, notes: [(KitKeyswitch.first + 2, 0.02, 0.05, 100), (57, 0.1, 2.8, 100)])
+        let heldLate = rms(held[Int(2.4 * rate)..<Int(2.8 * rate)]), pizzLate = rms(pizz[Int(2.4 * rate)..<Int(2.8 * rate)])
+        check(heldLate > 0.003 && pizzLate < heldLate * 0.1, "R KIT: CHAMBER D0 keyswitch plays pizzicato (\(pizzLate) vs \(heldLate))")
+        check(rms(pizz[0..<Int(0.09 * rate)]) < 1e-5, "R KIT: CHAMBER keyswitch notes make no sound")
+        // HORNLINE: C#0 picks STAB, which stops while the key is held.
+        let horn = play(HornlineSynth(), Hornline.ix, seconds: 2, notes: [(KitKeyswitch.first + 1, 0.02, 0.05, 100), (57, 0.1, 1.8, 100)])
+        check(rms(horn[Int(1.2 * rate)..<Int(1.8 * rate)]) < 0.001, "R KIT: HORNLINE C#0 keyswitch plays a stab")
+        // A note from the face (drum pad, keys) sounds through the host.
+        let mailbox = KitMailbox(values: Pulse.ix.defaults)
+        let host = KitSynthHost(index: Pulse.ix, dsp: PulseSynth(), mailbox: mailbox)
+        let clock = HostClockBox()
+        clock.sampleRate = rate
+        host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 1)
+        defer { l.deallocate(); r.deallocate(); events.deallocate() }
+        mailbox.audition(0x90, 36, 110)
+        var energy: Float = 0
+        for _ in 0..<20 {
+            host.render(StereoBlock(left: l, right: r, frames: block), midi: events, midiCount: 0)
+            for i in 0..<block { energy += l[i] * l[i] }
+        }
+        check(energy > 0.01, "R KIT: a pad tapped on the face sounds (\(energy))")
+    }
+
+    /// CPU: seconds of work per second of audio at 48 kHz, 256-frame blocks. Instruments play
+    /// an 8-note chord (drums: hits every 1/16 at 120 BPM); effects run on noise. Returns
+    /// (name, percent of one core).
+    static func cpu(seconds: Double = 4) -> [(String, Double)] {
+        var out: [(String, Double)] = []
+        for (name, make, index, pitchNote) in allInstruments {
+            let notes: [(Int, Double, Double, Int)] = pitchNote != nil
+                ? [48, 52, 55, 59, 60, 64, 67, 71].map { ($0, 0.0, seconds - 0.5, 100) }
+                : (0..<Int(seconds * 8)).map { (36 + ($0 * 5) % 24, Double($0) * 0.125, 0.1, 110) }
+            let dsp = make()
+            let t0 = Date()
+            _ = play(dsp, index, seconds: seconds, notes: notes)
+            out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
+        }
+        var rng = UInt32(1)
+        for (name, make, index) in allEffects {
+            let t0 = Date()
+            _ = runEffect(make(), index, seconds: seconds) { _ in
+                rng = rng &* 1_664_525 &+ 1_013_904_223
+                let x = Float(Int32(bitPattern: rng)) / Float(Int32.max) * 0.3
+                return (x, x)
+            }
+            out.append((name, Date().timeIntervalSince(t0) / seconds * 100))
+        }
+        return out
+    }
+
+    /// Every kit effect: name, factory, parameters.
+    static var allEffects: [(String, () -> KitEffectDSP, KitIndex)] {
+        [("TRUEPHASE EQ", { TruePhaseDSP() }, TruePhaseEQ.ix), ("MIRROR EQ", { MirrorDSP() }, MirrorEQ.ix),
+         ("QUADPRESS", { QuadPressDSP() }, QuadPress.ix), ("HALO", { HaloDSP() }, Halo.ix),
+         ("TAPGRID", { TapGridDSP() }, TapGrid.ix), ("OFFSET", { OffsetDSP() }, Offset.ix),
+         ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix)]
+    }
+
+    /// Every kit instrument: name, factory, parameters, whether it plays a steady pitch.
+    static var allInstruments: [(String, () -> KitSynthDSP, KitIndex, Int?)] { KitInstrumentList.all }
+}

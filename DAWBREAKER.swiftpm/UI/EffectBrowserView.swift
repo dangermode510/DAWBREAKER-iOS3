@@ -128,8 +128,7 @@ struct PluginListView: View {
             ? EffectCatalog.plannedMidi.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.name) }
             : []
         let plannedInstruments: [String] = kind == .instrument
-            ? ["VOLT", "VECTOR", "PHASE", "SPECTRA", "GRAIN", "STRINGLAB", "VAULT", "CHOP", "PADWORK", "PULSE", "SUBLINE", "KITROOM",
-               "GRAND", "TINES", "ROTARY", "CHAMBER", "POCKET", "VOXFORM"].filter { matches($0) }
+            ? ["PHASE", "STRINGLAB", "CHOP", "PADWORK", "TINES", "ROTARY", "POCKET", "VOXFORM"].filter { matches($0) }
             : []
 
         // Built in: Danger Audio's apps compiled into DAWBREAKER.

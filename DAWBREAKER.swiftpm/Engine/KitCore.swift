@@ -1,0 +1,380 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The stock plug-in kit: the parts the audio thread uses
+//
+// Foundation only (the Linux checks compile it: tools/kit/check.sh). The definitions, model,
+// instance and face are in Stock/Kit/KitPlugin.swift and UI/KitFace.swift.
+
+// MARK: Parameters
+
+struct KitParam {
+    let spec: ParameterSpec
+    var automatable = true
+
+    static func knob(_ id: String, _ label: String, _ lo: Double, _ hi: Double, _ d: Double,
+                     _ unit: ParameterUnit = .none, log: Bool = false, auto: Bool = true) -> KitParam {
+        KitParam(spec: ParameterSpec(id: ParameterID(id), label: label, minimum: lo, maximum: hi, defaultValue: d,
+                                     unit: unit, taper: log ? .logarithmic : .linear), automatable: auto)
+    }
+    static func steps(_ id: String, _ label: String, _ names: [String], _ d: Int = 0, auto: Bool = true) -> KitParam {
+        KitParam(spec: .steps(ParameterID(id), label: label, names: names, defaultIndex: d), automatable: auto)
+    }
+    /// A whole number shown as itself (samples, tap numbers, voices).
+    static func count(_ id: String, _ label: String, _ lo: Int, _ hi: Int, _ d: Int, auto: Bool = true) -> KitParam {
+        KitParam(spec: ParameterSpec(id: ParameterID(id), label: label, minimum: Double(lo), maximum: Double(hi), defaultValue: Double(d),
+                                     unit: .steps, smoothingSeconds: 0), automatable: auto)
+    }
+    static func toggle(_ id: String, _ label: String, on: Bool = false, auto: Bool = true) -> KitParam {
+        KitParam(spec: .toggle(ParameterID(id), label: label, defaultOn: on), automatable: auto)
+    }
+}
+
+/// The values the audio thread reads, by parameter index.
+struct KitValues {
+    let base: UnsafePointer<Double>
+    @inline(__always) subscript(_ i: Int) -> Double { base[i] }
+    @inline(__always) func f(_ i: Int) -> Float { Float(base[i]) }
+    @inline(__always) func int(_ i: Int) -> Int { Int(base[i].rounded()) }
+    @inline(__always) func on(_ i: Int) -> Bool { base[i] >= 0.5 }
+}
+
+/// State that is not a knob: named number lists (learned curves, zone tables) and strings
+/// (sample files).
+struct KitExtras: Codable, Equatable {
+    var numbers: [String: [Double]] = [:]
+    var strings: [String: String] = [:]
+}
+
+/// What a kit plug-in saves with the project (and what undo steps hold).
+struct KitState: Codable, Equatable {
+    var values: [String: Double] = [:]
+    var extras = KitExtras()
+
+    func encoded() -> Data? {
+        let e = JSONEncoder()
+        e.outputFormatting = .sortedKeys
+        return try? e.encode(self)
+    }
+    static func decoded(_ data: Data?) -> KitState? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(KitState.self, from: data)
+    }
+}
+
+/// A plug-in's parameter list with its id → index map.
+struct KitIndex {
+    let params: [KitParam]
+    private let map: [String: Int]
+    init(_ params: [KitParam]) {
+        self.params = params
+        var m: [String: Int] = [:]
+        for (i, p) in params.enumerated() { m[p.spec.id.rawValue] = i }
+        map = m
+    }
+    var count: Int { params.count }
+    /// Traps on a typo (every plug-in's self-test touches every index).
+    subscript(_ id: String) -> Int {
+        guard let n = map[id] else { preconditionFailure("kit parameter \(id) missing") }
+        return n
+    }
+    func lookup(_ id: String) -> Int? { map[id] }
+    var defaults: [Double] { params.map(\.spec.defaultValue) }
+}
+
+// MARK: DSP protocols
+
+protocol KitEffectDSP: AnyObject {
+    /// Fixed for a sample rate (the slot delays the dry path by it).
+    var latencySamples: Int { get }
+    func prepare(sampleRate: Double, maximumFrames: Int)
+    func reset()
+    /// Audio thread. In place.
+    func process(_ block: StereoBlock, _ v: KitValues)
+    /// Audio thread: an object the instance prepared on the main thread.
+    func take(_ object: AnyObject)
+    var gainReductionDB: Float { get }
+    var readout: Float { get }
+    /// Audio thread, after each block: up to `KitMailbox.meterCount` numbers for the face.
+    func meter(_ out: UnsafeMutablePointer<Float>)
+}
+
+extension KitEffectDSP {
+    func take(_ object: AnyObject) {}
+    func meter(_ out: UnsafeMutablePointer<Float>) {}
+    var gainReductionDB: Float { 0 }
+    var readout: Float { 0 }
+}
+
+protocol KitSynthDSP: AnyObject {
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox)
+    /// Audio thread: one MIDI message at the current render position.
+    func midi(_ m: KitMIDI, _ v: KitValues)
+    /// Audio thread: ADD frames `from ..< to` of every sounding voice into the block.
+    func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int, _ v: KitValues)
+    func allNotesOff()
+    func take(_ object: AnyObject)
+    /// Audio thread, after each block: up to `KitMailbox.meterCount` numbers for the face.
+    func meter(_ out: UnsafeMutablePointer<Float>)
+}
+
+extension KitSynthDSP {
+    func take(_ object: AnyObject) {}
+    func meter(_ out: UnsafeMutablePointer<Float>) {}
+}
+
+// MARK: Mailbox
+
+final class KitMailbox {
+    let count: Int
+    private let lock = RealtimeLock()
+    // Main side (under the lock).
+    private let pending: UnsafeMutablePointer<Double>
+    private var version: UInt64 = 1
+    private let pendingMask: UnsafeMutablePointer<Bool>
+    private var maskVersion: UInt64 = 1
+    private var pendingObject: AnyObject?
+    private var objectVersion: UInt64 = 0
+    private var retained: [AnyObject] = []
+    private let shown: UnsafeMutablePointer<Double>
+    private var shownReadout: Float = 0
+    private var shownGR: Float = 0
+    // Audio side.
+    private let base: UnsafeMutablePointer<Double>
+    private let effective: UnsafeMutablePointer<Double>
+    private let auto: UnsafeMutablePointer<Double>
+    private let mask: UnsafeMutablePointer<Bool>
+    private var seen: UInt64 = 0
+    private var maskSeen: UInt64 = 0
+    private var objectSeen: UInt64 = 0
+    private var dirty = true
+    /// The newest sound out (for the face's spectrum).
+    let scope = KitScopeRing()
+    /// Written by the audio thread, read by faces (no lock: one word).
+    var readout: Float = 0
+    var gainReduction: Float = 0
+    /// Numbers the DSP writes after each block for its face (gain reductions, playheads…).
+    static let meterCount = 64
+    let meters: UnsafeMutablePointer<Float> = {
+        let p = UnsafeMutablePointer<Float>.allocate(capacity: KitMailbox.meterCount)
+        p.initialize(repeating: 0, count: KitMailbox.meterCount)
+        return p
+    }()
+    /// Notes played from the face (drum pads, the face's keys): main → audio, packed
+    /// status | d1 << 8 | d2 << 16, at most `auditionCapacity` per block.
+    static let auditionCapacity = 32
+    private let auditionQueue: UnsafeMutablePointer<UInt32> = .allocate(capacity: KitMailbox.auditionCapacity)
+    private var auditionCount = 0
+
+    /// Main thread: play a MIDI message from the face (dropped when 32 are already waiting).
+    func audition(_ status: UInt8, _ d1: UInt8, _ d2: UInt8) {
+        lock.withLock {
+            guard auditionCount < KitMailbox.auditionCapacity else { return }
+            auditionQueue[auditionCount] = UInt32(status) | UInt32(d1) << 8 | UInt32(d2) << 16
+            auditionCount += 1
+        }
+    }
+
+    /// Audio thread: the face's waiting notes (they wait a block when the lock is busy).
+    @inline(__always) func drainAudition(_ play: (UInt8, UInt8, UInt8) -> Void) {
+        guard lock.tryLock() else { return }
+        for i in 0..<auditionCount {
+            let m = auditionQueue[i]
+            play(UInt8(m & 0xFF), UInt8(m >> 8 & 0xFF), UInt8(m >> 16 & 0xFF))
+        }
+        auditionCount = 0
+        lock.unlock()
+    }
+
+    /// Main thread: a copy of the meters.
+    func readMeters() -> [Float] { Array(UnsafeBufferPointer(start: meters, count: KitMailbox.meterCount)) }
+
+    init(values: [Double]) {
+        count = values.count
+        pending = .allocate(capacity: max(count, 1)); pending.initialize(repeating: 0, count: max(count, 1))
+        base = .allocate(capacity: max(count, 1)); base.initialize(repeating: 0, count: max(count, 1))
+        effective = .allocate(capacity: max(count, 1)); effective.initialize(repeating: 0, count: max(count, 1))
+        auto = .allocate(capacity: max(count, 1)); auto.initialize(repeating: .nan, count: max(count, 1))
+        shown = .allocate(capacity: max(count, 1)); shown.initialize(repeating: .nan, count: max(count, 1))
+        pendingMask = .allocate(capacity: max(count, 1)); pendingMask.initialize(repeating: false, count: max(count, 1))
+        mask = .allocate(capacity: max(count, 1)); mask.initialize(repeating: false, count: max(count, 1))
+        for i in 0..<count { pending[i] = values[i]; base[i] = values[i]; effective[i] = values[i] }
+    }
+
+    deinit {
+        pending.deallocate(); base.deallocate(); effective.deallocate(); auto.deallocate()
+        shown.deallocate(); pendingMask.deallocate(); mask.deallocate(); meters.deallocate()
+        auditionQueue.deallocate()
+    }
+
+    /// Main thread: the face's values.
+    func publish(_ values: [Double]) {
+        lock.withLock {
+            for i in 0..<min(count, values.count) { pending[i] = values[i] }
+            version &+= 1
+        }
+    }
+
+    /// Main thread: which parameters have automation lanes.
+    func setAutomated(_ on: [Bool]) {
+        lock.withLock {
+            for i in 0..<min(count, on.count) { pendingMask[i] = on[i] }
+            maskVersion &+= 1
+        }
+    }
+
+    /// Main thread: hand the DSP an object. The mailbox keeps the last few alive so the audio
+    /// thread never frees one.
+    func hand(_ object: AnyObject) {
+        lock.withLock {
+            pendingObject = object
+            objectVersion &+= 1
+        }
+        retained.append(object)
+        if retained.count > 4 { retained.removeFirst(retained.count - 4) }
+    }
+
+    /// Main thread: the automated values the audio is running with (NaN = not automated).
+    func automatedNow() -> [Double] {
+        lock.withLock { Array(UnsafeBufferPointer(start: shown, count: count)) }
+    }
+
+    /// Audio thread, start of each block: new values / mask / object when there are any.
+    @inline(__always) func pull(_ take: (AnyObject) -> Void) -> KitValues {
+        var object: AnyObject? = nil
+        if lock.tryLock() {
+            if version != seen {
+                for i in 0..<count { base[i] = pending[i] }
+                seen = version
+                dirty = true
+            }
+            if maskVersion != maskSeen {
+                for i in 0..<count {
+                    mask[i] = pendingMask[i]
+                    if !mask[i] { auto[i] = .nan }
+                }
+                maskSeen = maskVersion
+                dirty = true
+            }
+            if objectVersion != objectSeen {
+                object = pendingObject
+                objectSeen = objectVersion
+            }
+            for i in 0..<count { shown[i] = mask[i] ? auto[i] : .nan }
+            lock.unlock()
+        }
+        if let object { take(object) }
+        if dirty {
+            dirty = false
+            for i in 0..<count { effective[i] = mask[i] && !auto[i].isNaN ? auto[i] : base[i] }
+        }
+        return KitValues(base: UnsafePointer(effective))
+    }
+
+    /// Audio thread: an automation lane's value (already in the parameter's units).
+    @inline(__always) func setAutomated(index i: Int, _ value: Double) {
+        guard i >= 0, i < count, value.isFinite, auto[i] != value else { return }
+        auto[i] = value
+        dirty = true
+    }
+}
+
+// MARK: The engine-facing wrappers
+
+/// A kit effect as a rack processor.
+final class KitEffectProcessor: AudioProcessor {
+    let typeID: String
+    let dsp: KitEffectDSP
+    let mailbox: KitMailbox
+    private let index: KitIndex
+    private var peakL: Float = 0, peakR: Float = 0
+
+    init(typeID: String, index: KitIndex, dsp: KitEffectDSP, mailbox: KitMailbox) {
+        self.typeID = typeID
+        self.index = index
+        self.dsp = dsp
+        self.mailbox = mailbox
+    }
+
+    var latencySamples: Int { dsp.latencySamples }
+    func prepare(sampleRate: Double, maximumFrames: Int) { dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames) }
+    func reset() { dsp.reset() }
+
+    func setParameter(_ id: ParameterID, value: Double) {
+        guard let i = index.lookup(id.rawValue) else { return }
+        mailbox.setAutomated(index: i, index.params[i].spec.clamped(value))
+    }
+
+    func process(_ block: StereoBlock) {
+        let dsp = self.dsp
+        let v = mailbox.pull { dsp.take($0) }
+        dsp.process(block, v)
+        mailbox.scope.write(block.left, block.right, frames: block.frames)
+        var pl: Float = 0, pr: Float = 0
+        for i in 0..<block.frames { pl = max(pl, abs(block.left[i])); pr = max(pr, abs(block.right[i])) }
+        peakL = pl; peakR = pr
+        mailbox.readout = dsp.readout
+        mailbox.gainReduction = dsp.gainReductionDB
+        dsp.meter(mailbox.meters)
+    }
+
+    func publishTelemetry(into slot: inout ModuleTelemetry) {
+        slot.peakLeft = peakL
+        slot.peakRight = peakR
+        slot.gainReductionDecibels = dsp.gainReductionDB
+        slot.readout = dsp.readout
+    }
+}
+
+/// A kit instrument as the engine drives it.
+final class KitSynthHost: StockInstrument, StockAutomatedInstrument {
+    let dsp: KitSynthDSP
+    let mailbox: KitMailbox
+    private let index: KitIndex
+    private var panic = false
+
+    init(index: KitIndex, dsp: KitSynthDSP, mailbox: KitMailbox) {
+        self.index = index
+        self.dsp = dsp
+        self.mailbox = mailbox
+    }
+
+    func prepare(sampleRate: Double, maximumFrames: Int, clock: HostClockBox) {
+        dsp.prepare(sampleRate: sampleRate, maximumFrames: maximumFrames, clock: clock)
+    }
+
+    func render(_ block: StereoBlock, midi: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount: Int) {
+        let n = block.frames
+        for i in 0..<n { block.left[i] = 0; block.right[i] = 0 }
+        let dsp = self.dsp
+        let v = mailbox.pull { dsp.take($0) }
+        if panic { panic = false; dsp.allNotesOff() }
+        mailbox.drainAudition { dsp.midi(KitMIDI.decode(status: $0, $1, $2), v) }
+        var done = 0, e = 0
+        while done < n {
+            while e < midiCount && Int(max(0, midi[e].sampleOffset)) <= done {
+                let m = midi[e]
+                if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), v) }
+                e += 1
+            }
+            let next = e < midiCount ? min(n, max(done + 1, Int(midi[e].sampleOffset))) : n
+            dsp.render(block.left, block.right, from: done, to: next, v)
+            done = next
+        }
+        while e < midiCount {
+            let m = midi[e]
+            if m.length > 0 { dsp.midi(KitMIDI.decode(status: m.b0, m.b1, m.b2), v) }
+            e += 1
+        }
+        mailbox.scope.write(block.left, block.right, frames: n)
+        dsp.meter(mailbox.meters)
+    }
+
+    func allNotesOff() { dsp.allNotesOff() }
+
+    func setAutomatedValue(_ id: String, _ value: Double) {
+        guard let i = index.lookup(id) else { return }
+        mailbox.setAutomated(index: i, index.params[i].spec.clamped(value))
+    }
+}
+
