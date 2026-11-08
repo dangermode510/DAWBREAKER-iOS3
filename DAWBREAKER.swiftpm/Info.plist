@@ -30,6 +30,15 @@
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>DAWBREAKER connects to Bluetooth MIDI keyboards and controllers you pick in Settings.</string>
 
+    <!-- Settings › App Settings › MIDI › Network MIDI: the iPad's RTP-MIDI session (Wi-Fi) is
+         advertised over Bonjour so a Mac or PC can connect to it. -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>DAWBREAKER connects to MIDI keyboards, controllers and computers on your Wi-Fi network.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_apple-midi._udp</string>
+    </array>
+
     <!-- Audio keeps running when the iPad is locked or another app is in front
          (Settings › App Settings › General › Run in Background turns this off). -->
     <key>UIBackgroundModes</key>

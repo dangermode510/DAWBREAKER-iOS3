@@ -48,6 +48,15 @@ enum InternalMIDISelfTest {
             check(false, "R INTERNAL MIDI: a track with the settings must save and open")
         }
 
+        // MIDI Input / MIDI In Channel (Model/MIDIInputRouting.swift) are saved too.
+        var keyed = Track(name: "K", kind: .midi)
+        keyed.midiInputDevice = "KeyStep 37"; keyed.midiInputChannel = 10
+        if let data = try? JSONEncoder().encode(keyed), let back = try? JSONDecoder().decode(Track.self, from: data) {
+            check(back.midiInputDevice == "KeyStep 37" && back.midiInputChannel == 10, "R MIDI KEYBOARDS: a track's MIDI Input and MIDI In Channel are saved")
+        } else {
+            check(false, "R MIDI KEYBOARDS: a track with an input device must save and open")
+        }
+
         // Map to Whites is not applied to another track's MIDI (its notes are real pitches).
         let player = MidiTrackPlayer()
         let dMin = MusicScale.named("minor").mask(root: 2)

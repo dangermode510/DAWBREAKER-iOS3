@@ -386,6 +386,9 @@ final class AppSettings: ObservableObject {
     // MIDI
     /// Input ports switched off for recording / playing (by display name).
     @Published var disabledMIDIInputs: Set<String> { didSet { save("disabledMIDIInputs", Array(disabledMIDIInputs)) } }
+    /// Network MIDI (RTP-MIDI over Wi-Fi): the iPad's network session is on and takes connections.
+    /// Off until switched on, so iOS only asks for Local Network access when it is wanted.
+    @Published var networkMIDI: Bool { didSet { save("networkMIDI", networkMIDI) } }
     @Published var articulationRemote: Bool { didSet { save("articulationRemote", articulationRemote) } }
     @Published var articulationRemoteScope: ArticulationScope { didSet { save("articulationRemoteScope", articulationRemoteScope.rawValue) } }
     @Published var articulationChannel: Int { didSet { save("articulationChannel", articulationChannel) } }
@@ -437,6 +440,7 @@ final class AppSettings: ObservableObject {
         overlapCycleOn = MIDIOverlapMode(rawValue: string("overlapCycleOn", "")) ?? .merge
         overlapCycleOff = MIDIOverlapMode(rawValue: string("overlapCycleOff", "")) ?? .merge
         disabledMIDIInputs = Set(d.stringArray(forKey: AppSettings.prefix + "disabledMIDIInputs") ?? [])
+        networkMIDI = bool("networkMIDI", false)
         articulationRemote = bool("articulationRemote", false)
         articulationRemoteScope = ArticulationScope(rawValue: string("articulationRemoteScope", "")) ?? .global
         articulationChannel = min(max(int("articulationChannel", 0), 0), 16)

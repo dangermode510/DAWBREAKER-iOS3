@@ -1184,6 +1184,9 @@ final class AudioEngine {
                 p.scaleRoot = project.key.root
                 p.mapToWhites = project.key.mapToWhites
                 p.rejectOut = project.key.rejectOut
+                // Track Inspector › MIDI Input / MIDI In Channel (Model/MIDIInputRouting.swift).
+                p.inputFilter = MIDIInputRouting.filter(device: track.midiInputDevice, channel: track.midiInputChannel,
+                                                        portID: midiInput.portID(named:))
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
                 if let cached = midiPlanCache[track.id], cached.regions == track.regions {

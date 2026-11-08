@@ -1,0 +1,186 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - External MIDI keyboards self-tests (Model/MIDIInputRouting.swift, Model/MidiControls.swift)
+//
+// A track's MIDI Input / MIDI In Channel filter (the iPad's own keys always pass), device port
+// numbers that survive unplugging, what an unplugged keyboard leaves cleared, and recorded
+// controller data: sustain / mod wheel / pitch bend recorded by the player while a take runs,
+// placed in regions, played back at the right frame, chased on a locate and put back at stop.
+// Pure enough to run on Linux: tools/midikeys/check.sh.
+
+enum MIDIKeyboardSelfTest {
+    static func run(_ check: (Bool, String) -> Void) {
+        routing(check)
+        controls(check)
+        player(check)
+    }
+
+    // MARK: Routing
+
+    private static func routing(_ check: (Bool, String) -> Void) {
+        var ids = MIDIPortIDs()
+        let keyA = ids.id(for: "KeyStep 37"), pads = ids.id(for: "Launchpad"), again = ids.id(for: "KeyStep 37")
+        check(keyA == 1 && pads == 2 && again == 1, "R MIDI KEYBOARDS: each device keeps one port number (got \(keyA), \(pads), \(again))")
+        check(keyA != MIDIPortIDs.onScreen, "R MIDI KEYBOARDS: no device shares the iPad's own port")
+
+        let all = MIDIInputFilter.all
+        check(all.accepts(port: keyA, status: 0x90) && all.accepts(port: pads, status: 0x9F), "R MIDI KEYBOARDS: All takes every device and channel")
+        let onlyKeys = MIDIInputRouting.filter(device: "KeyStep 37", channel: nil, portID: { ids.id(for: $0) })
+        check(onlyKeys.accepts(port: keyA, status: 0x90) && !onlyKeys.accepts(port: pads, status: 0x90),
+              "R MIDI KEYBOARDS: a track set to one device ignores the others")
+        check(onlyKeys.accepts(port: MIDIPortIDs.onScreen, status: 0x90), "R MIDI KEYBOARDS: the typing keyboard and Play Surface always play")
+        let ch10 = MIDIInputRouting.filter(device: nil, channel: 10, portID: { ids.id(for: $0) })
+        check(ch10.accepts(port: pads, status: 0x99) && !ch10.accepts(port: pads, status: 0x90) && !ch10.accepts(port: keyA, status: 0xB0),
+              "R MIDI KEYBOARDS: MIDI In Channel 10 takes channel 10 only")
+        let both = MIDIInputRouting.filter(device: "Launchpad", channel: 2, portID: { ids.id(for: $0) })
+        check(both.accepts(port: pads, status: 0xE1) && !both.accepts(port: pads, status: 0xE0) && !both.accepts(port: keyA, status: 0xE1),
+              "R MIDI KEYBOARDS: device and channel together")
+        let later = MIDIInputRouting.filter(device: "Not Plugged In Yet", channel: nil, portID: { ids.id(for: $0) })
+        check(later.port == ids.id(for: "Not Plugged In Yet") && later.port != 0,
+              "R MIDI KEYBOARDS: a device not plugged in yet has its number ready, so it plays the moment it connects")
+
+        let choices = MIDIInputRouting.deviceChoices(connected: ["KeyStep 37", "Network Session 1"], current: "Old Keyboard")
+        check(choices.map(\.label) == ["KeyStep 37", "Network Session 1", "Old Keyboard (not connected)"],
+              "R MIDI KEYBOARDS: the menu lists connected devices and keeps the track's own (got \(choices.map(\.label)))")
+        check(MIDIInputRouting.deviceChoices(connected: ["A", "A"], current: "A").count == 1, "R MIDI KEYBOARDS: no repeats in the menu")
+
+        let release = MIDIInputRouting.releaseMessages()
+        check(release.count == 48 && release.contains { $0 == (0xB3, 64, 0) } && release.contains { $0 == (0xEF, 0, 64) } && release.contains { $0 == (0xB0, 123, 0) },
+              "R MIDI KEYBOARDS: an unplugged keyboard leaves pedal up, bend centred, notes off on all 16 channels")
+    }
+
+    // MARK: Controller data
+
+    private static func controls(_ check: (Bool, String) -> Void) {
+        let pedal = MidiControl.from(status: 0xB0, data1: 64, data2: 127, beat: 1)
+        let bend = MidiControl.from(status: 0xE0, data1: 0, data2: 0x60, beat: 2)
+        let press = MidiControl.from(status: 0xD0, data1: 50, data2: 0, beat: 3)
+        check(pedal == MidiControl(beat: 1, controller: 64, value: 127), "R MIDI CONTROLS: sustain pedal is recorded")
+        check(bend?.controller == MidiControl.pitchBend && bend?.value == 0x60 << 7, "R MIDI CONTROLS: pitch bend keeps 14 bits")
+        check(press?.controller == MidiControl.pressure && press?.value == 50, "R MIDI CONTROLS: channel pressure is recorded")
+        check(MidiControl.from(status: 0xB0, data1: 123, data2: 0, beat: 0) == nil && MidiControl.from(status: 0x90, data1: 60, data2: 1, beat: 0) == nil,
+              "R MIDI CONTROLS: All Notes Off and notes are not controller data")
+        if let bend {
+            let b = bend.bytes
+            check(b == (0xE0, 0, 0x60), "R MIDI CONTROLS: a bend plays back as it came in")
+        }
+
+        // Window: a pedal left down at a region's end is let up there; mod wheel is left alone.
+        var placed: [(Double, MidiControl)] = []
+        let cs = [MidiControl(beat: 0.5, controller: 64, value: 127), MidiControl(beat: 1, controller: 1, value: 90),
+                  MidiControl(beat: 6, controller: 64, value: 0)]
+        MidiControls.window(cs, offset: 0, windowEnd: 4, base: 8) { placed.append(($0, $1)) }
+        check(placed.count == 3 && placed[0].0 == 8.5 && placed[2].0 == 12 && placed[2].1.controller == 64 && placed[2].1.value == 0,
+              "R MIDI CONTROLS: a trimmed region lets the pedal up at its end (got \(placed.map { ($0.0, $0.1.controller, $0.1.value) }))")
+
+        // A looped region repeats its controls.
+        var r = Region(kind: .midi, name: "R", startBeats: 4, lengthBeats: 8)
+        r.looped = true; r.loopLengthBeats = 4
+        r.controls = [MidiControl(beat: 0, controller: 64, value: 127), MidiControl(beat: 3, controller: 64, value: 0)]
+        let played = r.playedControls()
+        check(played.map(\.beat) == [4, 7, 8, 11], "R MIDI CONTROLS: a loop plays its pedal every repeat (got \(played.map(\.beat)))")
+
+        // Replace recording and time order.
+        let old = [MidiControl(beat: 1, controller: 64, value: 127), MidiControl(beat: 2, controller: 1, value: 3), MidiControl(beat: 3, controller: 64, value: 0)]
+        let kept = MidiControls.replacing(old, controller: 64, from: 0, to: 2.5)
+        check(kept.count == 2 && kept[0].controller == 1 && kept[1].beat == 3, "R MIDI CONTROLS: Replace clears only that controller's moves it recorded over")
+        let ins = MidiControls.inserted(MidiControl(beat: 2, controller: 7, value: 1), into: old)
+        check(ins.map(\.beat) == [1, 2, 2, 3] && ins[2].controller == 7, "R MIDI CONTROLS: a move lands in time order")
+        let sum = MidiControls.summary(old)
+        check(sum == [MidiControls.Summary(controller: 1, count: 1), MidiControls.Summary(controller: 64, count: 2)], "R MIDI CONTROLS: the menu counts each controller")
+
+        // Saved and opened again; stretched with its region.
+        if let data = try? JSONEncoder().encode(r), let back = try? JSONDecoder().decode(Region.self, from: data) {
+            check(back.controls == r.controls, "R MIDI CONTROLS: controller data is saved with the project")
+        } else {
+            check(false, "R MIDI CONTROLS: a region with controller data must save and open")
+        }
+        let wide = r.stretched(toStart: 4, end: 20)
+        check(wide.controls.map(\.beat) == [0, 6], "R MIDI CONTROLS: ⌥-stretching a clip stretches its controller data")
+
+        // The plan: controls sorted, a reset added at the window end.
+        var plain = Region(kind: .midi, name: "P", startBeats: 0, lengthBeats: 4)
+        plain.notes = [MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1, velocity: 100)]
+        plain.controls = [MidiControl(beat: 0, controller: 64, value: 127)]
+        let plan = MidiPlan.build(regions: [plain])
+        check(plan.controls.count == 2 && plan.controls[0].b0 == 0xB0 && plan.controls[1].beat == 4 && plan.controls[1].b2 == 0,
+              "R MIDI CONTROLS: the plan plays the pedal and lets it up at the clip's end")
+        check(plan.controlSlots == [64], "R MIDI CONTROLS: the plan knows which controllers to chase")
+    }
+
+    // MARK: The player
+
+    private static func player(_ check: (Bool, String) -> Void) {
+        let frames = 480                          // 120 BPM, 48 kHz: 24 000 frames a beat
+        let inbox = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 8)
+        let out = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 256)
+        defer { inbox.deallocate(); out.deallocate() }
+        func host(beat: Double, frame: Int64, playing: Bool = true, recording: Bool = false) -> HostTiming {
+            HostTiming(tempo: 120, beat: beat, playing: playing, recording: recording, sampleRate: 48000, valid: true, frame: frame)
+        }
+        func events(_ n: Int) -> [(UInt8, UInt8, UInt8)] { (0..<n).map { (out[$0].b0, out[$0].b1, out[$0].b2) } }
+
+        // The track's input filter drops another device's keys.
+        let p = MidiTrackPlayer()
+        p.inputFilter = MIDIInputFilter(port: 2, channel: 0)
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 60, b2: 100, port: 1)
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 62, b2: 80, port: 2)
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 64, b2: 70, port: 0)
+        var n = p.process(frames: frames, host: host(beat: 0, frame: 0, playing: false), plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
+        let got = events(n)
+        check(got.count == 2 && got[0] == (0x90, 62, 80) && got[1] == (0x90, 64, 70),
+              "R MIDI KEYBOARDS: the track plays its device and the iPad's keys only, velocity kept (got \(got))")
+
+        // Sustain, mod wheel and bend pass through live and are recorded while a take runs.
+        let rec = MidiTrackPlayer()
+        inbox[0] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0xB0, b1: 64, b2: 127, port: 1)
+        inbox[1] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0xB0, b1: 1, b2: 90, port: 1)
+        inbox[2] = AUv3Unit.MIDIEventBytes(sampleOffset: 240, length: 3, b0: 0xE0, b1: 0, b2: 0x50, port: 1)
+        inbox[3] = AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0xB0, b1: 123, b2: 0, port: 0)
+        var h = host(beat: 4, frame: 96_000, recording: true)
+        h.recordFromBeat = 4
+        n = rec.process(frames: frames, host: h, plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
+        check(events(n).count == 3, "R MIDI CONTROLS: pedal, mod wheel and bend reach the instrument")
+        var recorded: [BeatEventRing.Item] = []
+        rec.recordRing.drain { recorded.append($0) }
+        check(recorded.count == 3 && recorded[0].beat == 4 && recorded[0].data1 == 64 && abs(recorded[1].beat - 4.01) < 1e-9 && recorded[2].status == 0xE0,
+              "R MIDI CONTROLS: the take records them at their beats (got \(recorded.map { ($0.beat, $0.status, $0.data1) }))")
+        // During the count-in, moves are kept on the first beat; not recording: nothing kept.
+        var countIn = host(beat: 2, frame: 48_000, recording: true)
+        countIn.recordFromBeat = 4
+        n = rec.process(frames: frames, host: countIn, plan: .empty, incoming: inbox, incomingCount: 1, out: out, capacity: 256)
+        recorded = []; rec.recordRing.drain { recorded.append($0) }
+        check(recorded.count == 1 && recorded[0].beat == 4, "R MIDI CONTROLS: a pedal pressed in the count-in is down from the first beat")
+        n = rec.process(frames: frames, host: host(beat: 6, frame: 144_000 + 480), plan: .empty, incoming: inbox, incomingCount: 3, out: out, capacity: 256)
+        recorded = []; rec.recordRing.drain { recorded.append($0) }
+        check(recorded.isEmpty, "R MIDI CONTROLS: nothing is recorded without a take")
+
+        // Playback: the recorded pedal goes down at its frame, before the chord on the same beat.
+        var region = Region(kind: .midi, name: "T", startBeats: 0, lengthBeats: 8)
+        region.notes = [MidiNote(pitch: 60, startBeats: 1, lengthBeats: 1, velocity: 100)]
+        region.controls = [MidiControl(beat: 1, controller: 64, value: 127), MidiControl(beat: 3, controller: 64, value: 0),
+                           MidiControl(beat: 5, controller: 64, value: 127)]
+        let plan = MidiPlan.build(regions: [region])
+        let play = MidiTrackPlayer()
+        // Block covering beat 1 (frame 24 000): start just before it.
+        n = play.process(frames: frames, host: host(beat: 1 - 0.01, frame: 24_000 - 240), plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        let first = events(n)
+        check(first.count == 2 && first[0] == (0xB0, 64, 127) && first[1].0 == 0x90 && out[0].sampleOffset == 240,
+              "R MIDI CONTROLS: the pedal plays at its frame, ahead of the note (got \(first), at \(n > 0 ? Int(out[0].sampleOffset) : -1))")
+        // Locate into the middle of the second press (beat 6): the pedal is chased down at frame 0.
+        let chase = MidiTrackPlayer()
+        n = chase.process(frames: frames, host: host(beat: 6, frame: 144_000), plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        let chased = events(n)
+        check(chased.contains { $0 == (0xB0, 64, 127) } && out[0].sampleOffset == 0, "R MIDI CONTROLS: starting mid-pedal chases it down (got \(chased))")
+        // Locate to beat 4 (between the first release and the second press): chased up.
+        n = chase.process(frames: frames, host: host(beat: 4, frame: 96_000), plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        let moved = events(n)
+        check(moved.first.map { $0 == (0xB0, 64, 0) } == true && !moved.contains { $0 == (0xB0, 64, 127) },
+              "R MIDI CONTROLS: locating past a release lets the pedal up (got \(moved))")
+        // Stop while the plan holds the pedal: it is let up.
+        _ = chase.process(frames: frames, host: host(beat: 6, frame: 144_000), plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        n = chase.process(frames: frames, host: host(beat: 6.01, frame: 144_480, playing: false), plan: plan, incoming: inbox, incomingCount: 0, out: out, capacity: 256)
+        check(events(n).contains { $0 == (0xB0, 64, 0) }, "R MIDI CONTROLS: stop lets a recorded pedal up (got \(events(n)))")
+    }
+}

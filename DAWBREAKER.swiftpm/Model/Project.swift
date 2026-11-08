@@ -199,6 +199,11 @@ struct Track: Codable, Equatable, Identifiable {
     var internalMidiIn: UUID? = nil
     /// Track Inspector › MIDI Out Channel (MIDI tracks): 1–16, nil = All (unchanged).
     var midiOutChannel: Int? = nil
+    /// Track Inspector › MIDI Input (MIDI tracks): the one keyboard / controller this track takes,
+    /// by its CoreMIDI display name; nil = All (Model/MIDIInputRouting.swift).
+    var midiInputDevice: String? = nil
+    /// Track Inspector › MIDI In Channel (MIDI tracks): 1–16, nil = All.
+    var midiInputChannel: Int? = nil
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -513,6 +518,8 @@ extension Track {
         immersive = (try? c.decodeIfPresent(ImmersivePlacement.self, forKey: .immersive)) ?? ImmersivePlacement()
         internalMidiIn = (try? c.decodeIfPresent(UUID.self, forKey: .internalMidiIn)) ?? nil
         midiOutChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiOutChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
+        midiInputDevice = (try? c.decodeIfPresent(String.self, forKey: .midiInputDevice)) ?? nil
+        midiInputChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiInputChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
     }
 }
 

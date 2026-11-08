@@ -113,6 +113,11 @@ extension Session {
             var m = n; m.id = UUID(); m.startBeats = n.startBeats - start; return m
         }
         r.notes = mergedOverlaps(played)
+        // Recorded pedal / wheels / bend as heard (Model/MidiControls.swift), in time order.
+        r.controls = parts.filter { !$0.muted }.flatMap { $0.playedControls() }
+            .map { c in var m = c; m.beat = c.beat - start; return m }
+            .enumerated().sorted { $0.element.beat < $1.element.beat || ($0.element.beat == $1.element.beat && $0.offset < $1.offset) }
+            .map(\.element)
         return r
     }
 

@@ -514,7 +514,17 @@ struct MIDIInOut: View {
                 }
                 .buttonStyle(.plain)
             }
-            SettingsSection(footer: "Turn MIDI devices and ports on or off for MIDI recording. Keyboards play the armed track's instrument, or the selected track's when none is armed.") {
+            SettingsSection(footer: networkFooter) {
+                SettingsRow(title: "Network MIDI (Wi-Fi)") {
+                    SettingsSwitch(isOn: Binding(get: { app.networkMIDI }, set: { session.setNetworkMIDI($0) }))
+                        .frame(width: 70)
+                }
+                SettingsRow(title: "Connected Computers", last: true) {
+                    Text(midi.networkConnections.isEmpty ? "None" : midi.networkConnections.joined(separator: ", "))
+                        .font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            SettingsSection(footer: "Every USB, Bluetooth and network MIDI keyboard is found as it connects, and all of them play together. Turn a device off here to ignore it. Keyboards play the armed track's instrument, or the selected track's when none is armed; a track's MIDI Input and MIDI In Channel (Track Inspector) can limit it to one device or channel.") {
                 TableHeader(columns: [("MIDI Input Devices and Ports", nil), ("Use", 70)])
                 if midi.sourceNames.isEmpty {
                     SettingsRow(title: "No MIDI inputs connected", last: true) { EmptyView() }
@@ -539,6 +549,13 @@ struct MIDIInOut: View {
                 }
             }
         }
+        .onAppear { midi.refresh(); midi.refreshNetworkStatus() }
+    }
+
+    private var networkFooter: String {
+        midi.networkEnabled
+            ? "This iPad is on the network as “\(midi.networkName)”. On a Mac, open Audio MIDI Setup › Window › Show MIDI Studio › Network, pick it under Directory and press Connect (rtpMIDI on Windows). Its MIDI then plays here like a keyboard."
+            : "Turn on to send MIDI from a Mac or PC to this iPad over Wi-Fi."
     }
 }
 

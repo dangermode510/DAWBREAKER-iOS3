@@ -227,6 +227,9 @@ final class Session: ObservableObject {
     var takeStartBeat: Double = 0
     var lastRecordedBeat: Double = -Double.infinity
     var passNoteIDs = Set<UUID>()
+    /// Recorded controllers (Model/MidiControls.swift): each one's last move written in this pass
+    /// (song beats). Replace clears what an earlier pass left between two moves.
+    var passControlLast: [Int: Double] = [:]
     /// Piano roll selection (note IDs) in the selected region.
     @Published var selectedNoteIDs: Set<UUID> = []
     /// The velocity window: one value shared by the piano roll's VEL, the Play Surface's VEL and

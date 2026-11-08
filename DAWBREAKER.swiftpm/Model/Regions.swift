@@ -93,6 +93,9 @@ struct Region: Codable, Equatable, Identifiable {
     var audioClipID: UUID? = nil
     /// MIDI regions own their notes (times relative to the region's content start, in beats).
     var notes: [MidiNote] = []
+    /// MIDI regions: recorded controller data (sustain pedal, mod wheel, pitch bend, any CC,
+    /// channel pressure), content beats like notes, in time order (Model/MidiControls.swift).
+    var controls: [MidiControl] = []
     var muted = false
     var gainDecibels: Double = 0
     /// Audio regions: fade-in / fade-out lengths in beats (Fade tool), 0 = none.
@@ -162,6 +165,7 @@ struct Region: Codable, Equatable, Identifiable {
             m.lengthBeats = max(MidiNote.minimumLengthBeats, n.lengthBeats * f)
             return m
         }
+        r.controls = controls.map { c in var m = c; m.beat = c.beat * f; return m }
         return r
     }
 }
@@ -292,6 +296,7 @@ extension Region {
         loopLengthBeats = try c.decodeIfPresent(Double.self, forKey: .loopLengthBeats) ?? 0
         audioClipID = try c.decodeIfPresent(UUID.self, forKey: .audioClipID)
         notes = try c.decodeIfPresent([MidiNote].self, forKey: .notes) ?? []
+        controls = (try? c.decodeIfPresent([MidiControl].self, forKey: .controls)) ?? []
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         gainDecibels = try c.decodeIfPresent(Double.self, forKey: .gainDecibels) ?? 0
         fadeInBeats = try c.decodeIfPresent(Double.self, forKey: .fadeInBeats) ?? 0

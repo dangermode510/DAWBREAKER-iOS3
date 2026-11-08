@@ -91,6 +91,7 @@ extension Session {
             applyInputGain()
         }
         engine.midiInput.setDisabledSources(app.disabledMIDIInputs)
+        engine.midiInput.setNetworkSessionEnabled(app.networkMIDI)
         pushMIDITarget()
         engine.apply(project)
         syncInputMonitoring()

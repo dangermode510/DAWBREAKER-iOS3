@@ -200,6 +200,7 @@ extension Session {
         takeStartBeat = start
         lastRecordedBeat = -Double.infinity
         passNoteIDs.removeAll()
+        passControlLast.removeAll()
         punchTakeRegions.removeAll()
         startRecordLoop()
         // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
@@ -328,6 +329,11 @@ extension Session {
                 if punch { end = PunchRange.clippedEnd(start: open.0, end: end, punchOut: punchOut, minimumLength: MidiNote.minimumLengthBeats) }
                 writeRecordedNote(trackID: id, pitch: pitch, start: open.0, end: end, velocity: open.1)
                 changed = true
+            case 0xB0, 0xD0, 0xE0:
+                // Sustain pedal, mod wheel, any CC, pitch bend, pressure (Model/MidiControls.swift).
+                guard let c = MidiControl.from(status: item.status, data1: item.data1, data2: item.data2, beat: item.beat) else { return }
+                writeRecordedControl(trackID: id, c)
+                changed = true
             default: break
             }
         }
@@ -353,29 +359,13 @@ extension Session {
         // A cycle pass starts again when a note lands well before the last one (the playhead wrapped).
         if cycling && start < lastRecordedBeat - 0.25 {
             passNoteIDs.removeAll()
+            passControlLast.removeAll()
             if mode == .newRegion { recordRegionID = nil }
             lastRecordedBeat = start
         } else {
             lastRecordedBeat = max(lastRecordedBeat, start)
         }
-        // The region: the one being recorded into, else (Merge / Replace) the region under the
-        // note, else a new one. New Region always starts its own.
-        var regionID = recordRegionID
-        if regionID == nil, mode != .newRegion, let t = project.track(trackID) {
-            regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
-        }
-        if regionID == nil {
-            let passStart = project.transport.punchEnabled ? project.transport.punchInBeats
-                          : (cycling ? project.transport.loopStartBeats : takeStartBeat)
-            let barStart = mode == .newRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
-                                              : floor(start / beatsPerBar) * beatsPerBar
-            let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
-            project.update(trackID) { $0.regions.append(r) }
-            regionID = r.id
-            history.push(project, label: "Record")
-        }
-        guard let rid = regionID else { return }
-        recordRegionID = rid
+        guard let rid = takeRegion(trackID: trackID, start: start, mode: mode, cycling: cycling) else { return }
         // Read everything from `self` BEFORE the in-place update: touching `project` (beatsPerBar
         // reads it) inside its own mutation is a Swift exclusivity violation and aborts the app.
         let beatsPerBar = self.beatsPerBar
@@ -398,6 +388,60 @@ extension Session {
                 // Grow to whole bars so the take keeps going past the region's end.
                 let needed = end - r.startBeats
                 if needed > r.lengthBeats { r.lengthBeats = (needed / beatsPerBar).rounded(.up) * beatsPerBar }
+                if r.looped { r.loopLengthBeats = r.lengthBeats }
+            }
+        }
+        if let r = project.track(trackID)?.region(rid) { growSong(to: r.endBeats) }
+    }
+
+    /// The region a take writes into: the one being recorded into, else (Merge / Replace) the
+    /// region under `start`, else a new one. New Region always starts its own.
+    private func takeRegion(trackID: UUID, start: Double, mode: MIDIOverlapMode, cycling: Bool) -> UUID? {
+        var regionID = recordRegionID
+        if regionID == nil, mode != .newRegion, let t = project.track(trackID) {
+            regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
+        }
+        if regionID == nil {
+            let passStart = project.transport.punchEnabled ? project.transport.punchInBeats
+                          : (cycling ? project.transport.loopStartBeats : takeStartBeat)
+            let barStart = mode == .newRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
+                                              : floor(start / beatsPerBar) * beatsPerBar
+            let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
+            project.update(trackID) { $0.regions.append(r) }
+            regionID = r.id
+            history.push(project, label: "Record")
+        }
+        if let rid = regionID { recordRegionID = rid }
+        return regionID
+    }
+
+    /// One recorded controller move (`c.beat` in song beats) into the take's region. Replace: the
+    /// same controller's moves an earlier pass left since this pass's last move (or the pass
+    /// start) go, so a re-recorded pedal isn't doubled with the old one.
+    private func writeRecordedControl(trackID: UUID, _ c: MidiControl) {
+        let cycling = project.transport.loopEnabled
+        let mode = cycling ? AppSettings.shared.overlapCycleOn : AppSettings.shared.overlapCycleOff
+        // The playhead wrapped (cycle): every controller starts a fresh pass. Regions follow the
+        // notes' passes (`writeRecordedNote`).
+        if let last = passControlLast[c.controller], c.beat < last - 0.25 { passControlLast.removeAll() }
+        guard let rid = takeRegion(trackID: trackID, start: c.beat, mode: mode, cycling: cycling) else { return }
+        let beatsPerBar = self.beatsPerBar
+        let replaceFrom = project.transport.punchEnabled ? project.transport.punchInBeats
+                        : (project.transport.loopEnabled ? project.transport.loopStartBeats : takeStartBeat)
+        let prior = passControlLast[c.controller]
+        passControlLast[c.controller] = c.beat
+        project.update(trackID) { t in
+            t.update(region: rid) { r in
+                var m = c
+                m.beat = max(0, c.beat - r.startBeats + r.offsetBeats)
+                if mode == .replace {
+                    let from = (prior ?? replaceFrom) - r.startBeats + r.offsetBeats
+                    r.controls = MidiControls.replacing(r.controls, controller: c.controller, from: prior == nil ? from : from + 1e-9, to: m.beat)
+                }
+                r.controls = MidiControls.inserted(m, into: r.controls)
+                // A move on (or past) the region's end grows it to whole bars so it is played.
+                let needed = c.beat - r.startBeats
+                if needed >= r.lengthBeats { r.lengthBeats = (floor(needed / beatsPerBar) + 1) * beatsPerBar }
                 if r.looped { r.loopLengthBeats = r.lengthBeats }
             }
         }

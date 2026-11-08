@@ -11,6 +11,14 @@ import Foundation
 // instrument without touching the main thread. Which track receives them is the engine's
 // `midiTarget` (the selected track, or the armed one).
 //
+// Any class-compliant device: USB keyboards, Bluetooth LE MIDI (paired in Settings › MIDI ›
+// Bluetooth MIDI Devices, CoreAudioKit's pairing screen), network sessions (RTP-MIDI over
+// Wi-Fi: `setNetworkSessionEnabled`, Settings › MIDI › Network MIDI) and other apps' virtual
+// ports. CoreMIDI tells the client when anything is added or removed, and the list is read
+// again, so devices plugged in while the app runs are connected at once. Every source is
+// merged; each event carries its device's port number (Model/MIDIInputRouting.swift) so a
+// track can take one device or one channel only.
+//
 // Settings › App › MIDI:
 //   In/Out                 a port switched off there is still listed but its notes are ignored.
 //   Articulation Switches  with MIDI Remote on, the 12 keys from the octave offset (on the chosen
@@ -38,6 +46,8 @@ final class MIDIInput: ObservableObject {
     // Settings (main thread writes under `parserLock`; the MIDI thread reads under it).
     private var disabledNames = Set<String>()
     private var sourceNamesByRef: [UInt: String] = [:]
+    private var sourcePortsByRef: [UInt: UInt8] = [:]
+    private var portIDs = MIDIPortIDs()
     private var remote = ArticulationRemote()
     /// Main thread: a remote key was pressed (its note number).
     var onArticulationKey: ((Int) -> Void)?
@@ -71,6 +81,38 @@ final class MIDIInput: ObservableObject {
 
     func refresh() { refreshSources() }
 
+    /// Main thread. A device's port number (Track Inspector › MIDI Input), made now if the device
+    /// hasn't been seen yet, so a track set to it hears it the moment it is plugged in.
+    func portID(named name: String) -> UInt8 {
+        parserLock.lock(); defer { parserLock.unlock() }
+        return portIDs.id(for: name)
+    }
+
+    // MARK: Network MIDI
+
+    @Published private(set) var networkEnabled = false
+    @Published private(set) var networkName = ""
+    @Published private(set) var networkConnections: [String] = []
+
+    /// Main thread. Network MIDI (RTP-MIDI over Wi-Fi): the iPad's session is on and takes
+    /// connections from anyone on the network (a Mac's Audio MIDI Setup › Network, rtpMIDI on
+    /// Windows). Its MIDI arrives through the "Network Session 1" source like any keyboard.
+    func setNetworkSessionEnabled(_ on: Bool) {
+        let session = MIDINetworkSession.default()
+        guard session.isEnabled != on else { refreshNetworkStatus(); return }
+        session.isEnabled = on
+        session.connectionPolicy = on ? .anyone : .noOne
+        refreshNetworkStatus()
+        refreshSources()
+    }
+
+    func refreshNetworkStatus() {
+        let session = MIDINetworkSession.default()
+        networkEnabled = session.isEnabled
+        networkName = session.networkName
+        networkConnections = session.connections().map { $0.host.name }.sorted()
+    }
+
     // MARK: Audio thread
 
     /// Copies up to `capacity` pending events into `into` and returns how many. Never waits.
@@ -91,8 +133,10 @@ final class MIDIInput: ObservableObject {
 
     private func createMIDIClient() {
         var newClient = MIDIClientRef()
+        // Any setup change (a device plugged in or out, a Bluetooth keyboard connecting, a network
+        // session joining) reads the sources again: hot-plugging needs nothing from the player.
         let clientStatus = MIDIClientCreateWithBlock("DAWBREAKER" as CFString, &newClient) { [weak self] _ in
-            DispatchQueue.main.async { self?.refreshSources() }
+            DispatchQueue.main.async { self?.refreshSources(); self?.refreshNetworkStatus() }
         }
         guard clientStatus == noErr else {
             statusText = "MIDI client error: \(clientStatus)"
@@ -117,6 +161,14 @@ final class MIDIInput: ObservableObject {
         let sourceCount = MIDIGetNumberOfSources()
         var names: [String] = []
         var byRef: [UInt: String] = [:]
+        var portsByRef: [UInt: UInt8] = [:]
+        parserLock.lock()
+        for index in 0..<sourceCount {
+            let source = MIDIGetSource(index)
+            guard source != 0 else { continue }
+            portsByRef[UInt(source)] = portIDs.id(for: displayName(for: source, fallbackIndex: index + 1))
+        }
+        parserLock.unlock()
         var currentlyVisible = Set<MIDIEndpointRef>()
         for index in 0..<sourceCount {
             let source = MIDIGetSource(index)
@@ -133,15 +185,16 @@ final class MIDIInput: ObservableObject {
                 if status == noErr { connectedSources.insert(source) }
             }
         }
-        parserLock.lock(); sourceNamesByRef = byRef; parserLock.unlock()
+        parserLock.lock(); sourceNamesByRef = byRef; sourcePortsByRef = portsByRef; parserLock.unlock()
         let disappeared = connectedSources.subtracting(currentlyVisible)
         for source in disappeared {
             MIDIPortDisconnectSource(inputPort, source)
             connectedSources.remove(source)
         }
         if !disappeared.isEmpty {
-            // A keyboard unplugged while keys were down never sends their note-offs.
-            push(status: 0xB0, data1: 123, data2: 0)   // All Notes Off, channel 1
+            // A keyboard unplugged while keys (or the pedal, or the bend wheel) were down never
+            // sends their release: pedal up, bend centred, all notes off on every channel.
+            for (b0, b1, b2) in MIDIInputRouting.releaseMessages() { push(status: b0, data1: b1, data2: b2) }
         }
         DispatchQueue.main.async { [weak self] in
             self?.sourceNames = names
@@ -164,6 +217,7 @@ final class MIDIInput: ObservableObject {
             return
         }
         let remote = self.remote
+        let port = sourcePortsByRef[source] ?? MIDIPortIDs.onScreen
         var parser = parsers[source] ?? MIDIByteParser()
         var messages: [MIDIMessage] = []
         var system: [(MIDIMessage, UInt64)] = []
@@ -195,12 +249,13 @@ final class MIDIInput: ObservableObject {
             // A controller with a Learn MIDI assignment (or Learn listening) drives its target
             // on the main thread instead of playing.
             if controlRouter.take(status: m.status, data1: m.data1, data2: m.data2) { continue }
-            push(status: m.status, data1: m.data1, data2: m.data2)
+            push(status: m.status, data1: m.data1, data2: m.data2, port: port)
         }
     }
 
     /// Any thread. Drops the event if the ring is full (the audio thread drains it every block).
-    func push(status: UInt8, data1: UInt8, data2: UInt8) {
+    /// `port`: the device it came from (0 = the iPad's own keys, which every track takes).
+    func push(status: UInt8, data1: UInt8, data2: UInt8, port: UInt8 = MIDIPortIDs.onScreen) {
         let command = status & 0xF0
         let length = (command == 0xC0 || command == 0xD0) ? 2 : 3
         if command == 0x80 || command == 0x90 || command == 0xB0 { heldKeys.note(status: status, data1: data1, data2: data2) }
@@ -210,6 +265,7 @@ final class MIDIInput: ObservableObject {
             e.sampleOffset = 0
             e.length = length
             e.b0 = status; e.b1 = data1; e.b2 = data2
+            e.port = port
             ring[(ringHead + ringCount) % ringCapacity] = e
             ringCount += 1
         }

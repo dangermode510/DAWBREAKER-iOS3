@@ -95,9 +95,9 @@ struct TrackInspectorPanel: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(track.kind == .midi ? Hardware.capGreen : track.color.color))
         }
         row("Default Region Type") { value(track.kind == .midi ? "MIDI" : "Audio") }
-        row("MIDI Input") { value(track.kind == .midi ? "All" : "—") }
+        row("MIDI Input") { midiInputDevice(track) }
         row("Internal MIDI In") { internalMidiIn(track) }
-        row("MIDI In Channel") { value(track.kind == .midi ? "All" : "—") }
+        row("MIDI In Channel") { midiInputChannel(track) }
         row("MIDI Out Channel") { midiOutChannel(track) }
         row("Delay") { notBuilt("Milestone 4") }
     }
@@ -121,6 +121,39 @@ struct TrackInspectorPanel: View {
                 }
             } label: {
                 pickerKey(current?.name ?? "Off", lit: current != nil)
+            }
+        } else {
+            value("—")
+        }
+    }
+
+    /// MIDI Input (Model/MIDIInputRouting.swift): All (every keyboard, merged) or one device;
+    /// the list follows devices as they are plugged in and out.
+    @ViewBuilder
+    private func midiInputDevice(_ track: Track) -> some View {
+        if track.kind == .midi {
+            MIDIInputDeviceMenu(midi: session.engine.midiInput, track: track) { text, lit in AnyView(pickerKey(text, lit: lit)) }
+        } else {
+            value("—")
+        }
+    }
+
+    /// MIDI In Channel: All or 1–16 (the iPad's own keys always play).
+    @ViewBuilder
+    private func midiInputChannel(_ track: Track) -> some View {
+        if track.kind == .midi {
+            Menu {
+                Button { session.setMidiInputChannel(track.id, channel: nil) } label: {
+                    if track.midiInputChannel == nil { Label("All", systemImage: "checkmark") } else { Text("All") }
+                }
+                Divider()
+                ForEach(1...16, id: \.self) { ch in
+                    Button { session.setMidiInputChannel(track.id, channel: ch) } label: {
+                        if track.midiInputChannel == ch { Label("\(ch)", systemImage: "checkmark") } else { Text("\(ch)") }
+                    }
+                }
+            } label: {
+                pickerKey(MIDIInputRouting.channelLabel(track.midiInputChannel), lit: track.midiInputChannel != nil)
             }
         } else {
             value("—")
@@ -306,6 +339,31 @@ struct InputAnalysisReadout: View {
                 }
                 .padding(.horizontal, 12).frame(minHeight: 46)
             }
+        }
+    }
+}
+
+/// Track Inspector › MIDI Input: watches the MIDI input so devices plugged in or out show at once.
+private struct MIDIInputDeviceMenu: View {
+    @EnvironmentObject var session: Session
+    @ObservedObject var midi: MIDIInput
+    let track: Track
+    let key: (String, Bool) -> AnyView
+
+    var body: some View {
+        let choices = MIDIInputRouting.deviceChoices(connected: midi.sourceNames, current: track.midiInputDevice)
+        Menu {
+            Button { session.setMidiInputDevice(track.id, device: nil) } label: {
+                if track.midiInputDevice == nil { Label("All", systemImage: "checkmark") } else { Text("All") }
+            }
+            if !choices.isEmpty { Divider() }
+            ForEach(choices) { c in
+                Button { session.setMidiInputDevice(track.id, device: c.name) } label: {
+                    if track.midiInputDevice == c.name { Label(c.label, systemImage: "checkmark") } else { Text(c.label) }
+                }
+            }
+        } label: {
+            key(MIDIInputRouting.deviceLabel(track.midiInputDevice), track.midiInputDevice != nil)
         }
     }
 }

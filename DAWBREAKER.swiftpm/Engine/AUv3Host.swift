@@ -69,6 +69,8 @@ final class AUv3Unit {
         var sampleOffset: Int32 = 0
         var length: Int = 0
         var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0
+        /// Live input: the device it came from (Model/MIDIInputRouting.swift; 0 = the iPad's own keys).
+        var port: UInt8 = 0
     }
 
     init(component: AUv3Component, kind: PluginKind, maximumFrames: Int) {

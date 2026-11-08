@@ -35,7 +35,8 @@ struct HostTiming {
     var liveShiftBeats: Double = 0
 }
 
-/// Every note-on and note-off of a track's regions, in song beats, sorted. Immutable once built.
+/// Every note-on and note-off of a track's regions, in song beats, sorted, and their recorded
+/// controller data (Model/MidiControls.swift). Immutable once built.
 final class MidiPlan {
     struct Event {
         let beat: Double
@@ -45,15 +46,35 @@ final class MidiPlan {
         var chance: UInt8 = 100
     }
     let events: [Event]
+    /// Recorded controllers (sustain, wheels, bend, pressure) as channel messages, sorted by beat.
+    struct Control {
+        let beat: Double
+        let b0: UInt8, b1: UInt8, b2: UInt8
+        /// Index into the chase table (`MidiTrackPlayer.chase`): 0–119 CCs, 120 bend, 121 pressure.
+        let slot: UInt8
+    }
+    let controls: [Control]
+    /// Every chase slot the controls use (the player only chases these on a jump).
+    let controlSlots: [UInt8]
 
-    init(events: [Event]) { self.events = events.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) } }
+    init(events: [Event], controls: [Control] = []) {
+        self.events = events.sorted { $0.beat < $1.beat || ($0.beat == $1.beat && $0.velocity < $1.velocity) }
+        // Stable: window-end resets added after a window's own controls keep that order.
+        self.controls = controls.enumerated().sorted { $0.element.beat < $1.element.beat || ($0.element.beat == $1.element.beat && $0.offset < $1.offset) }.map(\.element)
+        controlSlots = Array(Set(controls.map(\.slot))).sorted()
+    }
 
     static let empty = MidiPlan(events: [])
+
+    static func slot(_ controller: Int) -> UInt8 {
+        controller == MidiControl.pitchBend ? 120 : (controller == MidiControl.pressure ? 121 : UInt8(max(0, min(119, controller))))
+    }
 
     /// Main thread. Regions → events. A looped region repeats its first `loopLengthBeats` of
     /// content to fill its length; every note is clipped to the region it sits in.
     static func build(regions: [Region]) -> MidiPlan {
         var events: [Event] = []
+        var controls: [Control] = []
         // Beats on a 1e-9 grid: a note cut in two with Scissors ends where the next piece starts,
         // but start + length can land a hair past the cut in floating point. Unrounded, that
         // note-off sorted after the next piece's note-on and silenced it. Rounded, the two share
@@ -75,11 +96,17 @@ final class MidiPlan {
                     events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity))), chance: chance))
                     events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))
                 }
+                if !r.controls.isEmpty {
+                    MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart) { beat, c in
+                        let (b0, b1, b2) = c.bytes
+                        controls.append(Control(beat: q(beat), b0: b0, b1: b1, b2: b2, slot: slot(c.controller)))
+                    }
+                }
                 if period == .infinity { break }
                 repeatStart += period
             }
         }
-        return MidiPlan(events: events)
+        return MidiPlan(events: events, controls: controls)
     }
 }
 
@@ -171,11 +198,23 @@ final class MidiTrackPlayer {
     var scaleRoot = 0
     var mapToWhites = false
     var rejectOut = false
+    /// Track Inspector › MIDI Input / MIDI In Channel: the live input this track takes
+    /// (Model/MIDIInputRouting.swift). Written at graph build, read next block.
+    var inputFilter = MIDIInputFilter.all
     let recordRing = BeatEventRing()
     /// Flashback Capture: live notes played while no take records them (Engine/Flashback.swift).
     let flashback = FlashbackMIDIRing()
 
     private var cursor = 0
+    /// The next recorded controller in `plan.controls`.
+    private var controlCursor = 0
+    /// What the plan's controls left set: the pedal down, the bend off centre, pressure on
+    /// (stop / locate puts them back so a pedal never hangs).
+    private var planPedalDown = false
+    private var planBendOff = false
+    private var planPressureOn = false
+    /// Chase scratch: which slots were found walking back from the playhead (never reallocated).
+    private var chaseFound = [Bool](repeating: false, count: 122)
     private var lastPlan: ObjectIdentifier? = nil
     /// The frame where the previous block ended (Int64.min = none). Continuity is checked in
     /// whole frames: the old beat comparison failed on rounding in about a third of all
@@ -241,6 +280,9 @@ final class MidiTrackPlayer {
         // recorded, and nor is its note-off.
         for i in 0..<incomingCount {
             let e = incoming[i]
+            // MIDI Input / MIDI In Channel: another device's or channel's keys don't play this track
+            // (the iPad's own keys always do). Internal MIDI In is the source track's choice.
+            if !fromTrack && !inputFilter.accepts(port: e.port, status: e.b0) { continue }
             let kind = e.b0 & 0xF0
             let frame = Int(e.sampleOffset)
             switch kind {
@@ -310,6 +352,18 @@ final class MidiTrackPlayer {
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
+                // Recorded too (Model/MidiControls.swift): the pedal, wheels and bend go into the take.
+                // Moves during the count-in are kept at the take's first beat (the last one wins),
+                // so a pedal held down before the downbeat is down in the recording.
+                guard host.recording && host.playing, MidiControl.from(status: e.b0, data1: e.b1, data2: e.b2, beat: 0) != nil else { continue }
+                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
+                if host.punchInBeat.isFinite {
+                    if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
+                        recordRing.push(beat: at, status: e.b0, data1: e.b1, data2: e.b2)
+                    }
+                } else {
+                    recordRing.push(beat: max(at, host.recordFromBeat), status: e.b0, data1: e.b1, data2: e.b2)
+                }
             }
         }
 
@@ -353,6 +407,8 @@ final class MidiTrackPlayer {
             // one that starts on the cycle start (same pitch or not) never cancel each other.
             releasePlan(out, &n, capacity: capacity, frame: 0)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfter: b0)
+            chaseControls(plan, out, &n, capacity: capacity)
             pickUpEarlyNotes(plan.events, before: b0, framesPerBeat: framesPerBeat, sampleRate: host.sampleRate,
                              out, &n, capacity: capacity)
         } else if ObjectIdentifier(plan) != lastPlan {
@@ -360,6 +416,7 @@ final class MidiTrackPlayer {
             // our place in it BY BEAT. Keeping the old index replayed notes already played — a
             // just-recorded note fired again behind the playhead and choked the one being held.
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
+            controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfter: b0)
             // A note taken out of the clip while it sounds (a step cleared in a sequencer, a note
             // deleted in the piano roll) stops now (Nov 6): its note-off left with it, so
             // it used to ring until the next stop.
@@ -368,7 +425,20 @@ final class MidiTrackPlayer {
         lastPlan = ObjectIdentifier(plan)
         wasPlaying = true
         let events = plan.events
-        while cursor < events.count {
+        let controls = plan.controls
+        while true {
+            // Recorded controllers, merged in time order (one at the same beat as a note goes first:
+            // the pedal is down before the chord it holds).
+            if controlCursor < controls.count {
+                let c = controls[controlCursor]
+                if c.beat < b1 && (cursor >= events.count || c.beat <= events[cursor].beat) {
+                    let frame = max(0, min(frames - 1, Int(((c.beat - b0) * framesPerBeat).rounded(.down))))
+                    playControl(c, out, &n, capacity: capacity, frame: frame)
+                    controlCursor += 1
+                    continue
+                }
+            }
+            guard cursor < events.count else { break }
             let ev = events[cursor]
             if ev.beat >= b1 { break }
             let frame = max(0, min(frames - 1, Int(((ev.beat - b0) * framesPerBeat).rounded(.down))))
@@ -478,6 +548,55 @@ final class MidiTrackPlayer {
             emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
             planSounding[p] = 0
         }
+        // What the recorded controllers left set goes back to rest (after the note-offs).
+        if planPedalDown { emit(out, &n, capacity: capacity, frame: frame, 0xB0, 64, 0); planPedalDown = false }
+        if planBendOff { emit(out, &n, capacity: capacity, frame: frame, 0xE0, 0, 64); planBendOff = false }
+        if planPressureOn { emit(out, &n, capacity: capacity, frame: frame, 0xD0, 0, 0); planPressureOn = false }
+    }
+
+    /// Audio thread. One recorded controller out, keeping track of what it leaves set.
+    @inline(__always) private func playControl(_ c: MidiPlan.Control, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                               _ n: inout Int, capacity: Int, frame: Int) {
+        emit(out, &n, capacity: capacity, frame: frame, c.b0, c.b1, c.b2)
+        switch c.slot {
+        case 64: planPedalDown = c.b2 >= 64
+        case 120: planBendOff = c.b1 != 0 || c.b2 != 64
+        case 121: planPressureOn = c.b1 != 0
+        default: break
+        }
+    }
+
+    /// Audio thread, on a jump only (start, locate, cycle wrap). Every controller the plan uses is
+    /// sent at the value it has at the playhead (its last move before it), like Logic's chase:
+    /// start in the middle of a held pedal and the pedal is down. Walks back from the cursor and
+    /// stops once every controller has been found.
+    @inline(__always) private func chaseControls(_ plan: MidiPlan, _ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>,
+                                                 _ n: inout Int, capacity: Int) {
+        let slots = plan.controlSlots
+        guard !slots.isEmpty, controlCursor > 0 else { return }
+        let controls = plan.controls
+        var left = slots.count
+        var i = controlCursor - 1
+        while i >= 0 && left > 0 {
+            let c = controls[i]
+            let s = Int(c.slot)
+            if !chaseFound[s] {
+                chaseFound[s] = true
+                left -= 1
+                playControl(c, out, &n, capacity: capacity, frame: 0)
+            }
+            i -= 1
+        }
+        for s in slots { chaseFound[Int(s)] = false }
+    }
+
+    @inline(__always) private static func firstControl(in controls: [MidiPlan.Control], atOrAfter beat: Double) -> Int {
+        var lo = 0, hi = controls.count
+        while lo < hi {
+            let mid = (lo + hi) / 2
+            if controls[mid].beat < beat { lo = mid + 1 } else { hi = mid }
+        }
+        return lo
     }
 
     @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {

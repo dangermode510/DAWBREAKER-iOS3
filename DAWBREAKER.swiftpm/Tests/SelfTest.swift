@@ -49,6 +49,9 @@ enum SelfTest {
         "Settings › App › Audio: Autoselect off then pick an input; plug in a USB interface (Autoselect on switches to it); the output row opens the route picker; iPad Microphone orientation and Input Gain change the recorded level",
         "Settings › App › Recording: record a take as AIFF 16-bit and CAF 32-bit Float; both play and show in Files; Cycle On = Replace re-records each pass, New Region makes a region per pass",
         "Settings › App › MIDI: Bluetooth MIDI Devices opens iOS's pairing screen; switching a port off silences that keyboard only; Articulation MIDI Remote on, the lowest 12 keys switch a keyswitched AUv3's articulation, are not recorded, and the articulation comes back on Play",
+        "MIDI keyboards: plug a USB keyboard in while the app runs (it plays the armed track at once, velocity follows how hard you play); pair a Bluetooth MIDI keyboard in Settings › MIDI; turn on Network MIDI and connect from a Mac's Audio MIDI Setup; all three play together; unplug one while holding the pedal and a chord (nothing hangs)",
+        "MIDI keyboards: Track Inspector › MIDI Input set to one keyboard: the other keyboards no longer play that track, the Play Surface and typing keys still do; MIDI In Channel 10 takes only a pad controller on channel 10; the choice is kept after relaunch and after unplugging the keyboard",
+        "MIDI keyboards: record a piano part with the sustain pedal, mod wheel and pitch bend; play it back from the start and from the middle of a held pedal (it is down), stop mid-pedal (nothing rings on), loop the region (the pedal repeats); region menu › Controller Data › Delete Sustain removes only the pedal",
         "Settings › App › Automation: Always / Never / Ask while dragging a region with volume automation under it (Ask shows the question; Move Automation is its own undo step)",
         "Settings › App › View: Region Color As Track Color hides region colours (colouring a region colours the track); Grid Lines Foreground draws the grid over regions without blocking taps; Display as Percent shows velocity in %",
         "Settings › App › General: Run in Background off, switch apps (audio stops), come back (audio restarts); Select Regions on Track Selection / Select Track on Region Selection behave as named",
@@ -463,6 +466,7 @@ enum SelfTest {
         scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
         InternalMIDISelfTest.run(check)
+        MIDIKeyboardSelfTest.run(check)
         midiLearnRegressions(check)
         libraryPagesRegressions(check)
         punchRegressions(check)

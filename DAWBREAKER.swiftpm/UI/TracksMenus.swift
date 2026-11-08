@@ -74,6 +74,20 @@ struct RegionMenu: View {
                 }
             }
         } label: { Label("Name and Color", systemImage: "paintpalette") }
+        if region.kind == .midi && !region.controls.isEmpty {
+            // Recorded pedal / wheels / bend (Model/MidiControls.swift).
+            Menu {
+                ForEach(MidiControls.summary(region.controls), id: \.controller) { s in
+                    Button(role: .destructive) { session.deleteControllerData(region.id, trackID: track.id, controller: s.controller) } label: {
+                        Label("Delete \(MidiControl.name(s.controller)) (\(s.count))", systemImage: "trash")
+                    }
+                }
+                Divider()
+                Button(role: .destructive) { session.deleteControllerData(region.id, trackID: track.id, controller: nil) } label: {
+                    Label("Delete All Controller Data", systemImage: "trash")
+                }
+            } label: { Label("Controller Data (\(region.controls.count))", systemImage: "slider.horizontal.3") }
+        }
         Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
             Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
         }
