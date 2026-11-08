@@ -150,7 +150,6 @@ struct TracksAreaView: View {
                 iconKey("scissors", lit: session.trackTool == .split) { session.trackTool = .split }
                 iconKey("arrow.left.and.right", lit: session.trackTool == .stretch) { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
             }
-            iconKey("textformat", lit: session.trackTool == .text) { session.trackTool = .text }
             Menu {
                 Button("Import audio file…") { showImporter = true }
                 Button("New MIDI region at playhead") {
@@ -244,7 +243,6 @@ struct TracksAreaView: View {
                 AltIconKey(icon: "arrow.triangle.2.circlepath", lit: session.trackTool == .loop, width: k, height: 40, name: "Loop") { session.trackTool = .loop }
                 AltIconKey(icon: "scissors", lit: session.trackTool == .split, width: k, height: 40, name: "Scissors") { session.trackTool = .split }
                 AltIconKey(icon: "arrow.left.and.right", lit: session.trackTool == .stretch, width: k, height: 40, name: "Stretch") { session.trackTool = session.trackTool == .stretch ? .pointer : .stretch }
-                AltIconKey(icon: "textformat", lit: session.trackTool == .text, width: k, height: 40, name: "Text") { session.trackTool = .text }
             }
             AltRule()
             if !compact { Text("Snap").font(.system(size: 16)).foregroundStyle(Hardware.textPrimary) }

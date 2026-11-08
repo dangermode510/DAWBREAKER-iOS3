@@ -55,7 +55,7 @@ enum SelfTest {
         "Settings › App › Automation: Always / Never / Ask while dragging a region with volume automation under it (Ask shows the question; Move Automation is its own undo step)",
         "Settings › App › View: Region Color As Track Color hides region colours (colouring a region colours the track); Grid Lines Foreground draws the grid over regions without blocking taps; Display as Percent shows velocity in %",
         "Settings › App › General: Run in Background off, switch apps (audio stops), come back (audio restarts); Select Regions on Track Selection / Select Track on Region Selection behave as named",
-        "Menus (app-drawn): open the track menu over a red clip, the region menu, Name and Color › Color, the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; touch-and-hold and right-click both open context menus; dragging a plug-in out of the browser still works",
+        "Menus (app-drawn): open the track menu over a red clip, the region menu, Color › (a colour), the snap menu and Audio Editor › Functions; panels are the palette's popover colour, the current choice has a checkmark and accent edge, ‹ goes back, Esc and tapping outside close; touch-and-hold and right-click both open context menus; dragging a plug-in out of the browser still works",
         "Colour palette: Settings › Appearance › Color Palette, cycle Studio Black / Graphite / Midnight Blue during playback; audio never drops, faders stay put, armed / muted / soloed / selected tracks stay so, the open picker recolours too; relaunch and open another project, the choice is kept",
         "Colour palette: Browser beside Mixer, New Track, a nested track menu over a red clip, the docked Audio Editor and the rack above the Mixer show no stale pale panel or old accent in any palette (already-open and newly opened windows)",
         "Colour palette: in Settings switch every palette with the keyboard shown and hidden; the app recolours in place and never goes blank; scroll Settings top to bottom, no label overlaps, the three preview cards are flat with outlines matching their content",
@@ -86,7 +86,7 @@ enum SelfTest {
         "Freeze a MIDI track with an instrument: ❄ lights, it plays the same, CPU drops; Unfreeze brings everything back",
         "Every track header (both themes, wide and narrow) shows ❄ after R; the keys line up down the column; select 3 tracks, press ❄ on one: all three freeze one after another; ❄ on a frozen one unfreezes them",
         "Frozen track: dragging its regions, adding notes, loading or turning a plug-in, arming it all say it is frozen; fader, pan, sends, mute and solo still work. Inspector › Freeze Mode Source Only: freeze a synth with a reverb on it, the reverb's knobs still work",
-        "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Name and Color, Mute Region",
+        "Region menu: Cut / Copy / Paste / Delete, Loop, Split at Playhead, Bounce in Place (new BNC track, original muted), Join (Marquee 2+ regions), Rename…, Color, Mute Region",
         "Empty grid menu: Create Track, Paste, Insert Silence / Delete Section (Marquee selection or Cycle)",
         "Piano roll right-click: Quantize, Velocity… slider, Transpose, Nudge",
         "Piano roll + Tracks: playhead shows; FOLLOW / Catch pages with playback; scrolling by hand while playing turns it off",
@@ -1251,6 +1251,8 @@ enum SelfTest {
         check(EditTool.allCases.filter { $0 != .pointer }.allSatisfy { t in
                   ToolCursorShape.polygons(t).allSatisfy { ToolCursorShape.signedArea(ToolCursorShape.clockwise($0)) > 0 } },
               "R TOOLS: every tool's pointer shape must be wound one way so its pieces fill as one")
+        check(TrackTool.allCases.map(\.rawValue) == ["POINTER", "LOOP", "SPLIT", "STRETCH"],
+              "R TOOLS: the Tracks edit bar has no Text (Aa) tool; clips and tracks are renamed from their right-click menu")
         s.trackTool = .loop
         check(s.tracksTool == .pointer, "R TOOLS: a Tracks toolbar mode must hand the pointer back from a pie tool")
         s.trackTool = .pointer

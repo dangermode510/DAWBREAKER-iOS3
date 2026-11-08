@@ -87,7 +87,7 @@ extension Session {
 
     // MARK: The track menu, on every selected track
 
-    /// Name, Color, and Icon › Rename: one track takes the name; several take it numbered
+    /// Track menu › Rename…: one track takes the name; several take it numbered
     /// (NAME 1, NAME 2 …), like Logic.
     func renameTracks(_ ids: [UUID], _ name: String) {
         let n = name.trimmingCharacters(in: .whitespaces).uppercased()

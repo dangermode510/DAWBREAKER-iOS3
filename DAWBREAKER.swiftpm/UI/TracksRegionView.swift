@@ -68,7 +68,7 @@ struct RegionView: View {
         return (CGFloat(s.lo), CGFloat(s.hi))
     }
     private var isSelected: Bool { session.selectedRegionID == region.id || session.selectedRegionIDs.contains(region.id) }
-    /// Name and Color › Color: the region's own color, else the track's.
+    /// Region menu › Color: the region's own color, else the track's.
     /// Settings › App › View › Region Color: Individual (the region's own colour, else the
     /// track's) or As Track Color (always the track's).
     private var tint: Color {
@@ -218,7 +218,7 @@ struct RegionView: View {
                 // Scissors (⌘ tool, touch tool, or the toolbar's split): cut where clicked.
                 if session.activeTool(.tracks) == .scissors || session.trackTool == .split {
                     session.splitRegion(trackID: track.id, atBeat: map.beat(at: e.location.x))
-                } else if session.trackTool == .text { onRename(region) }
+                }
             })
         }
     }

@@ -58,8 +58,10 @@ struct RegionMenu: View {
             }
             .disabled(joinCount < 2)
         } label: { Label("Bounce and Join", systemImage: "square.stack.3d.down.right") }
+        // Rename sits in the menu itself (there is no Text tool): right-click / touch and hold
+        // a MIDI or audio clip › Rename….
+        Button { onRename(region) } label: { Label("Rename…", systemImage: "character.cursor.ibeam") }
         Menu {
-            Button("Rename…") { onRename(region) }
             Menu("Color") {
                 if AppSettings.shared.regionColor == .asTrackColor {
                     // Regions show their track's colour (Settings › App › View): colour the track.
@@ -73,7 +75,7 @@ struct RegionMenu: View {
                     }
                 }
             }
-        } label: { Label("Name and Color", systemImage: "paintpalette") }
+        } label: { Label("Color", systemImage: "paintpalette") }
         if region.kind == .midi && !region.controls.isEmpty {
             // Recorded pedal / wheels / bend (Model/MidiControls.swift).
             Menu {
@@ -128,8 +130,11 @@ struct TrackMenu: View {
         let ids = session.menuTracks(for: track.id)
         let many = ids.count > 1
         Text(many ? "\(ids.count) Tracks" : track.name)
+        // Rename sits in the menu itself: right-click / touch and hold a track header › Rename….
+        Button { session.renameTrackRequest = track.id } label: {
+            Label(many ? "Name \(ids.count) Tracks…" : "Rename…", systemImage: "character.cursor.ibeam")
+        }
         Menu {
-            Button(many ? "Name \(ids.count) Tracks…" : "Rename…") { session.renameTrackRequest = track.id }
             Menu("Color") {
                 ForEach(TrackColor.allCases, id: \.self) { c in
                     Button(c.rawValue.capitalized) { session.setTracksColor(ids, c) }
@@ -141,7 +146,7 @@ struct TrackMenu: View {
                     Button { session.setTracksIcon(ids, name) } label: { Label(name, systemImage: name) }
                 }
             }
-        } label: { Label("Name, Color, and Icon", systemImage: "pencil") }
+        } label: { Label("Color and Icon", systemImage: "paintpalette") }
         Button { session.duplicateTracks(ids, withContent: false) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
         Button { session.duplicateTracks(ids, withContent: true) } label: { Label("Duplicate with Content", systemImage: "square.on.square") }
         Divider()

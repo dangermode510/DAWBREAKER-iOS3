@@ -69,13 +69,13 @@ struct MarqueeRange: Equatable {
 }
 
 enum TrackTool: String, CaseIterable {
-    case pointer = "POINTER", loop = "LOOP", split = "SPLIT", text = "TEXT", stretch = "STRETCH"
+    // No Text tool: clips and tracks are renamed from their right-click menu (Rename…).
+    case pointer = "POINTER", loop = "LOOP", split = "SPLIT", stretch = "STRETCH"
     var symbol: String {
         switch self {
         case .pointer: return "cursorarrow"
         case .loop: return "arrow.triangle.2.circlepath"
         case .split: return "scissors"
-        case .text: return "textformat"
         case .stretch: return "arrow.left.and.right.square"
         }
     }
@@ -105,7 +105,7 @@ struct Region: Codable, Equatable, Identifiable {
     /// Audio regions: fade-in / fade-out lengths in beats (Fade tool), 0 = none.
     var fadeInBeats: Double = 0
     var fadeOutBeats: Double = 0
-    /// Name and Color › Color: the region's own color (nil = the track's).
+    /// Region menu › Color: the region's own color (nil = the track's).
     var color: TrackColor? = nil
     /// Audio take folder (Takes and Folders, Model/AudioEditing.swift): every take, the active one
     /// mirrored in audioClipID / offsetBeats / gainDecibels. Empty = a plain region.
