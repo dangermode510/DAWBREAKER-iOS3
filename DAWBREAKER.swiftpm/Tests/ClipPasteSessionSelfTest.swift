@@ -63,6 +63,13 @@ import Foundation
         check(s.laneShift(from: a1.id, y: 900) == nil, "R CLIP PASTE: below the last lane the copy must follow the finger")
         s.copyRegion(ar.id, fromTrack: a1.id, rows: s.laneRows(from: a1.id, y: 190), toBeat: 28)
         check(s.project.track(a2.id)?.regions.contains { $0.startBeats == 28 } == true, "R CLIP PASTE: Shift-drag must copy an audio clip onto the audio track under the finger")
+        // And back up: a clip on AUD2 dragged up past the tall MIDI lane lands on AUD1.
+        check(s.laneRows(from: a2.id, y: -150) == -2 && s.laneShift(from: a2.id, y: -150) == -184,
+              "R CLIP PASTE: a drag up from AUD2 past the tall MIDI lane must land on AUD1, drawn in its lane")
+        if let up = s.project.track(a2.id)?.regions.first(where: { $0.startBeats == 28 }) {
+            s.copyRegion(up.id, fromTrack: a2.id, rows: s.laneRows(from: a2.id, y: -150), toBeat: 32)
+        }
+        check(s.project.track(a1.id)?.regions.contains { $0.startBeats == 32 } == true, "R CLIP PASTE: Shift-drag up must copy a clip onto the track above")
         let n = s.project.tracks.flatMap(\.regions).count
         s.copyRegion(ar.id, fromTrack: a1.id, rows: s.laneRows(from: a1.id, y: 100), toBeat: 28)
         check(s.project.tracks.flatMap(\.regions).count == n, "R CLIP PASTE: Shift-drag of an audio clip onto a MIDI lane must be refused")

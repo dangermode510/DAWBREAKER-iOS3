@@ -28,6 +28,9 @@ final class GestureBox: ObservableObject {
     @Published var rubberBand: RubberBand? = nil
     /// Dragging one region of a multi-selection: how far the others follow on screen.
     @Published var regionGroupDrag: RegionGroupDrag? = nil
+    /// Lanes a clip is being dragged (moved or Shift-copied) out of: drawn over the other lanes
+    /// and their automation lanes, so the clip stays in sight dragged up or down onto any track.
+    @Published var liftedLanes: Set<UUID> = []
     /// Marquee range in the piano roll.
     @Published var rollMarquee: MarqueeRange? = nil
     /// The slice the pointer (or finger) is pointing at in the tool pie.

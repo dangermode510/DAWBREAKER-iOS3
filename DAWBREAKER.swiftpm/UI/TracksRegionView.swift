@@ -277,6 +277,7 @@ struct RegionView: View {
         stretchOriginal = nil
         if group != nil { session.regionGroupDrag = nil }
         group = nil
+        if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }
         cutPreviewBeat = nil
         dragDY = 0
         dragDX = 0
@@ -394,6 +395,10 @@ struct RegionView: View {
                     if [.move, .copy].contains(dragMode), let ids = session.groupSelection(containing: region.id) {
                         group = session.regionOrigins(ids)
                     }
+                    // A clip on its way up or down is drawn over every other lane (TracksAreaView).
+                    if [.move, .copy].contains(dragMode) {
+                        session.gesture.liftedLanes = Set([track.id]).union(group?.values.map(\.track) ?? [])
+                    }
                 }
                 if dragMode == .move || dragMode == .copy { followCopyKey(); lastDrag = g }
                 switch dragMode {
@@ -471,6 +476,7 @@ struct RegionView: View {
                 stretchOriginal = nil
                 if group != nil { session.regionGroupDrag = nil }
                 group = nil
+                if !session.gesture.liftedLanes.isEmpty { session.gesture.liftedLanes = [] }
                 cutPreviewBeat = nil
                 dragDY = 0
                 dragDX = 0

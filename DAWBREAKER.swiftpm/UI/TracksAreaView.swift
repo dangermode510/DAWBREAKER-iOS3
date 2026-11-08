@@ -468,6 +468,9 @@ struct TracksAreaView: View {
                                 .frame(height: track.laneHeight)
                                 .trackDropTarget(track.id, in: session.trackTargets)
                                 .trackReorderRow(track.id, axis: .vertical, box: session.trackReorder)
+                                // The lane a clip is dragged out of sits over the others, so the
+                                // clip is seen landing on the track above or below.
+                                .zIndex(session.gesture.liftedLanes.contains(track.id) ? 1 : 0)
                             if session.automationView {
                                 AutomationLaneView(track: track, width: size.width, startBeat: session.scrollBeats, pointsPerBeat: ppb)
                                     .frame(height: automationLaneHeight)
