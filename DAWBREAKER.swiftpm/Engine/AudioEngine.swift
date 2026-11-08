@@ -1248,7 +1248,11 @@ final class AudioEngine {
                 frozenEntry.keyTap = taps[track.id]
                 return frozenEntry
             }
-            var entry = ChannelEntry(node: n, slots: newSlots, midiStages: midiStages, instrument: instrument, stockInstrument: stockInstrument,
+            // An instrument turned off stays loaded (state, window) but is left out of the
+            // chain; `hasInstrument` above still counts it, so the preview synth stays quiet too.
+            let instrumentOn = track.instrument?.bypassed != true
+            var entry = ChannelEntry(node: n, slots: newSlots, midiStages: midiStages,
+                                     instrument: instrumentOn ? instrument : nil, stockInstrument: instrumentOn ? stockInstrument : nil,
                                      inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
             entry.keyTap = taps[track.id]

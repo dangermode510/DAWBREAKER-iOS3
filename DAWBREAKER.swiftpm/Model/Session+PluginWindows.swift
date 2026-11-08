@@ -166,6 +166,26 @@ extension Session {
     /// The plug-in the full-screen copy shows (the front window).
     var fullScreenPluginWindow: UUID? { openPluginWindows.last { pluginWindowKind($0) != nil } }
 
+    /// On / off (the power key on a plug-in window's bar): nil when no channel holds it.
+    func pluginIsOn(_ instanceID: UUID) -> Bool? {
+        guard let p = pluginPlace(instanceID), let t = project.track(p.channelID) else { return nil }
+        switch p.place {
+        case .instrument: return t.instrument.map { !$0.bypassed }
+        case .midiFX(let i): return t.midiRack.slots.indices.contains(i) ? t.midiRack.slots[i].map { !$0.bypassed } : nil
+        case .audioFX(let i): return t.rack.slots.indices.contains(i) ? t.rack.slots[i].map { !$0.bypassed } : nil
+        }
+    }
+
+    /// The power key: turns the plug-in off (kept loaded, out of the sound) or back on. One undo step.
+    func togglePluginOn(_ instanceID: UUID) {
+        guard let p = pluginPlace(instanceID), let on = pluginIsOn(instanceID) else { return }
+        switch p.place {
+        case .instrument: setInstrumentBypass(channelID: p.channelID, on)
+        case .midiFX(let i): setMidiBypass(channelID: p.channelID, at: i, on)
+        case .audioFX(let i): setBypass(channelID: p.channelID, at: i, on)
+        }
+    }
+
     /// "PRISM EQ · VOCALS": which plug-in, on which channel.
     func pluginWindowTitle(_ instanceID: UUID) -> String {
         for c in project.allChannels {

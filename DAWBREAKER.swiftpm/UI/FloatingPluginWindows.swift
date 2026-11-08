@@ -132,6 +132,8 @@ private struct FloatingPluginWindow: View {
             .background(Hardware.surround)
         } else {
             PluginWindowView(instanceID: instanceID, chrome: .floating).id(instanceID)
+                // Off: the face stays usable, dimmed so it reads as out of the sound.
+                .opacity(session.pluginIsOn(instanceID) == false ? 0.55 : 1)
                 .environment(\.floatingWindowShield, shieldID)
         }
     }
@@ -145,6 +147,7 @@ private struct FloatingPluginWindow: View {
                 Text(kind.label).font(.system(size: 8, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
             }
             Spacer(minLength: 4)
+            PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: (live ?? frame).width >= 520)
             if session.isTune(instanceID) {
                 // TUNE: its NOTES page (the track's recordings as notes) ⇄ its face.
                 let notes = session.tuneNotesPages.contains(instanceID)
@@ -251,7 +254,7 @@ private struct PluginWindowTab: View {
                 shape.strokeBorder(kind.tint.opacity(0.85), lineWidth: 1)
                 Text(session.pluginWindowTitle(instanceID))
                     .font(.system(size: 9, weight: .bold)).kerning(0.5)
-                    .foregroundStyle(paletteWatch.textPrimary)
+                    .foregroundStyle(session.pluginIsOn(instanceID) == false ? paletteWatch.textSecondary : paletteWatch.textPrimary)
                     .lineLimit(1).truncationMode(.tail)
                     .frame(width: max(10, rect.height - 14))
                     .rotationEffect(.degrees(left ? 90 : -90))
@@ -267,6 +270,35 @@ private struct PluginWindowTab: View {
         .shadow(color: .black.opacity(0.35), radius: 6, x: left ? 2 : -2, y: 0)
         .position(x: rect.midX, y: rect.midY)
         .accessibilityLabel("\(session.pluginWindowTitle(instanceID)), tucked. Show the plug-in windows")
+    }
+}
+
+/// ⏻ ON / OFF on a plug-in window's bar (and the full-screen title row): turns the plug-in
+/// out of the sound and back in (Audio FX and MIDI FX bypass, instrument off), one undo step.
+/// Lit in the kind's colour while on.
+struct PluginPowerKey: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let instanceID: UUID
+    let tint: Color
+    var wide = true
+    var height: CGFloat = 24
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let on = session.pluginIsOn(instanceID) ?? true
+        Button { session.togglePluginOn(instanceID) } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "power").font(.system(size: 11, weight: .heavy))
+                if wide { Text(on ? "ON" : "OFF").font(.system(size: 10, weight: .bold)) }
+            }
+            .foregroundStyle(on ? Color.white : paletteWatch.textSecondary)
+            .padding(.horizontal, 8).frame(minWidth: 32).frame(height: height)
+            .background(PaletteRaised(corner: 5, pressed: on, lit: on ? tint : nil))
+            .contentShape(Rectangle().inset(by: -4))
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel(on ? "Turn the plug-in off" : "Turn the plug-in on")
     }
 }
 

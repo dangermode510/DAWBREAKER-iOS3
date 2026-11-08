@@ -97,6 +97,28 @@ import Foundation
                   "R PLUG-IN WINDOWS: a lone window follows the selected track and keeps its place")
         } else { check(false, "R PLUG-IN WINDOWS: the MIDI track must take an instrument") }
         s.closeAllPluginWindows()
+        // The power key on a window's bar: off and on again, each one undo step, for every kind.
+        if let inst = s.project.track(t.id)?.instrument?.instanceID {
+            for id in [m, a2, inst] {
+                s.togglePluginOn(id)
+                let off = s.pluginIsOn(id) == false
+                s.undo()
+                let undone = s.pluginIsOn(id) == true
+                s.togglePluginOn(id); s.togglePluginOn(id)
+                check(off && undone && s.pluginIsOn(id) == true, "R PLUG-IN WINDOWS: the power key turns a \(s.pluginWindowKind(id)?.label ?? "plug-in") off and on (one undo step)")
+            }
+            s.togglePluginOn(inst)
+            check(s.project.track(t.id)?.instrument?.bypassed == true && s.project.track(t.id)?.instrument?.instanceID == inst,
+                  "R PLUG-IN WINDOWS: an instrument turned off stays loaded on its track")
+            s.togglePluginOn(inst)
+        }
+        // Projects saved before the instrument had a power key open with it on.
+        if let old = #"{"instanceID":"3F2504E0-4F89-11D3-9A0C-0305E82C3301","source":{"internalModule":{"typeID":"danger.ms26"}}}"#.data(using: .utf8) {
+            let slot = try? JSONDecoder().decode(InstrumentSlot.self, from: old)
+            let fresh = InstrumentSlot(source: .internalModule(typeID: "danger.ms26"))
+            let round = (try? JSONEncoder().encode(fresh)).flatMap { try? JSONDecoder().decode(InstrumentSlot.self, from: $0) }
+            check((slot == nil || slot?.bypassed == false) && round == fresh, "R PLUG-IN WINDOWS: an instrument saved without a power state opens on")
+        }
         // A removed plug-in's window goes.
         s.openPluginWindow(m)
         s.removeMidiEffect(channelID: t.id, at: 0)

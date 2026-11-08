@@ -331,11 +331,13 @@ private struct PluginInstrumentRow: View {
                 .foregroundStyle(Color.white)
                 .padding(.horizontal, theme == .classic ? 2 : 4)
                 .frame(height: CGFloat(m.row))
-                .background(RoundedRectangle(cornerRadius: theme.corner).fill(PluginSlotKind.instrument.tint.darker(0.25)))
+                .background(RoundedRectangle(cornerRadius: theme.corner).fill(inst.bypassed ? Hardware.shade(0.3) : PluginSlotKind.instrument.tint.darker(0.25)))
+                .opacity(inst.bypassed ? 0.6 : 1)
                 .contentShape(Rectangle())
                 .onTapGesture { session.openPluginWindow(inst.instanceID) }
                 .dawContextMenu {
                     Button { session.openPluginWindow(inst.instanceID) } label: { Label("Open", systemImage: "macwindow") }
+                    Button { session.setInstrumentBypass(channelID: channelID, !inst.bypassed) } label: { Label(inst.bypassed ? "Turn On" : "Turn Off", systemImage: "power") }
                     Button { session.select(channelID); replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
                     Button(role: .destructive) { session.setInstrument(nil, channelID: channelID) } label: { Label("Remove", systemImage: "minus.circle") }
                 }

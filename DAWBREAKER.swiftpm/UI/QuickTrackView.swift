@@ -184,9 +184,10 @@ private struct QuickChainRow: View {
                     if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
                     QuickDivider()
                     if let inst = channel.instrument {
-                        QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: false, editing: editing,
+                        QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: inst.bypassed, editing: editing,
                                   instance: inst.instanceID, specs: [], caption: inst.source.companyName,
-                                  onOpen: { session.openPluginWindow(inst.instanceID) }, onBypass: nil,
+                                  onOpen: { session.openPluginWindow(inst.instanceID) },
+                                  onBypass: { session.setInstrumentBypass(channelID: id, !inst.bypassed) },
                                   onRemove: { withAnimation(.spring()) { session.setInstrument(nil, channelID: id) } },
                                   replaceKind: .instrument, channelID: id)
                         .transition(.scale(scale: 0.85).combined(with: .opacity))

@@ -36,6 +36,9 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
+                if let kind = session.pluginWindowKind(instanceID) {
+                    PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
+                }
                 if module?.typeID == Session.tuneTypeID {
                     let notes = session.tuneNotesPages.contains(instanceID)
                     Button { session.toggleTuneNotes(instanceID) } label: {

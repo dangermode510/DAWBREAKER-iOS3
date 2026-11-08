@@ -291,6 +291,12 @@ extension Session {
         edit(bypassed ? "Bypass MIDI FX" : "Enable MIDI FX") { p in p.update(channelID) { $0.midiRack.slots[index]?.bypassed = bypassed } }
     }
 
+    /// The instrument's power key: off keeps it loaded but silent (one undo step).
+    func setInstrumentBypass(channelID: UUID, _ bypassed: Bool) {
+        guard project.track(channelID)?.instrument != nil else { return }
+        edit(bypassed ? "Turn Off Instrument" : "Turn On Instrument") { p in p.update(channelID) { $0.instrument?.bypassed = bypassed } }
+    }
+
     /// Built-in instruments are `.internalModule(typeID)`; AUv3 instruments are `.auv3`.
     func setInstrument(_ source: PluginSource?, channelID: UUID) {
         edit(source == nil ? "Remove instrument" : "Load \(source!.displayName)") { p in

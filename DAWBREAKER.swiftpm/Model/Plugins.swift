@@ -107,8 +107,24 @@ struct InstrumentSlot: Codable, Equatable, Identifiable {
     /// `AUAudioUnit.fullState`, as a property list, so the plug-in reopens where it was.
     var auState: Data? = nil
     var volumeDecibels: Double = 0
+    /// Off (the power key on its plug-in window, Quick Track card or mixer slot): the instrument
+    /// stays loaded with its state but no longer plays; the track is silent from it.
+    var bypassed = false
 
     var displayName: String { source.displayName }
+}
+
+extension InstrumentSlot {
+    /// Projects saved before an instrument could be turned off open with it on.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        instanceID = try c.decodeIfPresent(UUID.self, forKey: .instanceID) ?? UUID()
+        source = try c.decode(PluginSource.self, forKey: .source)
+        parameters = try c.decodeIfPresent(ParameterValues.self, forKey: .parameters) ?? [:]
+        auState = try c.decodeIfPresent(Data.self, forKey: .auState)
+        volumeDecibels = try c.decodeIfPresent(Double.self, forKey: .volumeDecibels) ?? 0
+        bypassed = try c.decodeIfPresent(Bool.self, forKey: .bypassed) ?? false
+    }
 }
 
 // MARK: - The MIDI FX chain
