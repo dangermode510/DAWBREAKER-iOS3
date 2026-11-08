@@ -513,6 +513,7 @@ enum SelfTest {
         KitSelfTest.run(check)
         kitRegistryRegressions(check)
         TimelineSelfTest.run(check)
+        CycleSelfTest.run(check)
         LibrarySearchSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         do {
@@ -1106,6 +1107,29 @@ enum SelfTest {
         s.setLoopRange(start: 8, end: 16, commit: true)
         check((engine.uiSnapshot?.generation ?? 0) > gen && s.project.transport.loopStartBeats == 8,
               "R CYCLE: a dragged cycle range must reach the engine")
+        // The ruler's drags (Model/CycleRuler.swift): a move keeps the length, one undo step;
+        // a press that was a scroll puts the cycle back with no undo step.
+        do {
+            let before = s.project.transport
+            s.setLoopRange(start: 12, end: 20, commit: false, snapped: true)
+            s.setLoopRange(start: 13, end: 21, commit: false, snapped: true)
+            s.setLoopRange(start: 13, end: 21, commit: true, snapped: true)
+            check(s.project.transport.loopStartBeats == 13 && s.project.transport.loopEndBeats == 21 && s.project.transport.loopEnabled,
+                  "R CYCLE RULER: a dragged cycle must land where it was let go, Cycle on")
+            s.undo()
+            check(s.project.transport.loopStartBeats == before.loopStartBeats && s.project.transport.loopEndBeats == before.loopEndBeats,
+                  "R CYCLE RULER: one undo must put the whole cycle drag back")
+            let label = s.history.undoLabel
+            s.setLoopRange(start: 40, end: 48, commit: false, snapped: true)
+            s.restoreLoop(before)
+            s.restoreLoop(before, commit: true)
+            check(s.project.transport == before && s.history.undoLabel == label,
+                  "R CYCLE RULER: a press that was a scroll must leave the cycle as it was, with no undo step")
+            s.setLoopRange(start: 8, end: 8.01, commit: true, snapped: true)
+            check(s.project.transport.loopEndBeats - s.project.transport.loopStartBeats >= s.cycleMinimumBeats - 1e-9,
+                  "R CYCLE RULER: a cycle is never shorter than one snap step")
+            s.edit("Cycle back") { $0.transport = before }
+        }
 
         // Adding an AUv3 must not loop (the unit is registered once and reused).
         var audio = Track(name: "A", kind: .audio)

@@ -10,15 +10,42 @@ import UIKit
 extension Session {
     // MARK: Transport
 
-    /// Cycle range (the yellow bar on the ruler).
-    func setLoopRange(start: Double, end: Double, commit: Bool) {
-        let s = max(0, snapBeat(start)), e = max(s + beatsPerBar, snapBeat(end))
+    /// Cycle range (the yellow bar on the ruler). `snapped`: the beats are already on the snap
+    /// (the ruler's drags, Model/CycleRuler.swift); otherwise both ends are put on it here.
+    /// `commit` = the drag's last step (one undo step). The live steps reach the engine at once
+    /// (tempo-slider style, transport settings only), so a playing cycle follows the drag as in
+    /// Logic; while a take runs the laps keep the cycle they started with until the drag ends.
+    func setLoopRange(start: Double, end: Double, commit: Bool, snapped: Bool = false) {
+        let minLen = cycleMinimumBeats
+        let s = max(0, snapped ? start : snapBeat(start))
+        let e = max(s + minLen, snapped ? end : snapBeat(end))
         if commit {
             edit("Cycle range") { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
         } else {
             liveEdit { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+            if !takeInProgress {
+                engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
+            }
         }
     }
+
+    /// A press on the cycle row that turned out to be a scroll: the cycle goes back to how it was
+    /// (on or off, where it was). `commit` on the press's end: no undo step (nothing changed).
+    func restoreLoop(_ before: TransportState, commit: Bool = false) {
+        let put: (inout Project) -> Void = { p in
+            p.transport.loopStartBeats = before.loopStartBeats
+            p.transport.loopEndBeats = before.loopEndBeats
+            p.transport.loopEnabled = before.loopEnabled
+        }
+        if commit { edit("Cycle range", put); return }
+        liveEdit(put)
+        if !takeInProgress {
+            engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
+        }
+    }
+
+    /// The shortest cycle with the arrangement's snap (one snap step, never under a sixteenth).
+    var cycleMinimumBeats: Double { CycleRange.minimumLength(snapBeats: arrangementSnapBeats) }
 
     func setCycle(toRegion id: UUID, trackID: UUID) {
         guard let r = project.track(trackID)?.region(id) else { return }

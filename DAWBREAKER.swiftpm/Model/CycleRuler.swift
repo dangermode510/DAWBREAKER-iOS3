@@ -1,0 +1,126 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The cycle (the yellow band in the bar ruler), the pure rules
+//
+// Works like Logic's cycle area:
+//
+//   Move        drag the band: both locators move together, the length stays exactly the same,
+//               the start lands on the arrangement's snap
+//   Resize      drag either end: that locator follows the finger / pointer on the snap; the band
+//               never gets shorter than one snap step (and never shorter than a sixteenth)
+//   Draw        drag along an empty stretch of the cycle row: a new cycle from where the drag
+//               began to where it is, in either direction
+//   Tap         a tap (or click) anywhere in the cycle row turns Cycle on or off; a drag never
+//               toggles it, and a drag always leaves Cycle on
+//   Grab        the end nearest the press wins when both ends are in reach (a narrow band); the
+//               grab point is kept, so an end never jumps to the finger
+//   Laps        a take with Cycle on writes each lap as its own pass: the audio is cut on the
+//               lap's exact frame (in the take's own time, latency included), and the session
+//               packs every lap into one take folder, newest take playing
+//
+// Everything here is pure numbers so the ruler, the audio thread and the Linux check
+// (tools/cycle/check.sh) share one set of rules.
+
+enum CycleRange {
+    /// The shortest cycle, whatever the snap (a sixteenth note).
+    static let minimumBeats = 0.25
+    /// How far (points) from an end a press still grabs that end.
+    static let grabSlop = 14.0
+    /// How far (points) a press may move and still be a tap.
+    static let tapSlop = 4.0
+
+    /// The shortest cycle with this snap step (beats; 0 or less = snap off).
+    static func minimumLength(snapBeats: Double) -> Double { max(minimumBeats, snapBeats.isFinite ? snapBeats : 0) }
+
+    /// What a press in the cycle row grabs.
+    enum Grab: Equatable {
+        /// The start locator; `offset` = press beat − locator beat.
+        case start(offset: Double)
+        /// The end locator; `offset` = press beat − locator beat.
+        case end(offset: Double)
+        /// The whole band; `offset` = press beat − cycle start.
+        case body(offset: Double)
+        /// An empty stretch: a tap toggles Cycle, a drag draws a new cycle from `anchor`.
+        case empty(anchor: Double)
+    }
+
+    /// What a press at `x` grabs. `x0` / `x1`: the band's ends on screen; `beatAt` maps x to a beat.
+    static func grab(x: Double, x0: Double, x1: Double, beatAt: (Double) -> Double, start: Double, end: Double) -> Grab {
+        let b = beatAt(x)
+        let dl = abs(x - x0), dr = abs(x - x1)
+        if min(dl, dr) < grabSlop {
+            // Both ends in reach (a narrow band): the nearer one; a tie inside the band goes to the
+            // end on the side of the press, so a band one point wide can still be widened either way.
+            if dl < dr || (dl == dr && x <= (x0 + x1) / 2) { return .start(offset: b - start) }
+            return .end(offset: b - end)
+        }
+        if x > x0 && x < x1 { return .body(offset: b - start) }
+        return .empty(anchor: max(0, b))
+    }
+
+    /// The cycle after one drag step. `beat` = the beat under the finger now; `snap` puts a beat on
+    /// the arrangement's snap; `minLength` from `minimumLength(snapBeats:)`.
+    static func dragged(_ grab: Grab, beat: Double, start: Double, end: Double, minLength: Double,
+                        snap: (Double) -> Double) -> (start: Double, end: Double) {
+        let len = max(minLength, end - start)
+        switch grab {
+        case .start(let off):
+            let s = max(0, min(snap(beat - off), end - minLength))
+            return (s, max(end, s + minLength))
+        case .end(let off):
+            return (start, max(snap(beat - off), start + minLength))
+        case .body(let off):
+            let s = max(0, snap(beat - off))
+            return (s, s + len)
+        case .empty(let anchor):
+            let a = max(0, snap(anchor)), b = max(0, snap(beat))
+            let lo = min(a, b), hi = max(a, b)
+            return (lo, max(hi, lo + minLength))
+        }
+    }
+
+    /// True when a press that moved `distance` points is a tap (no drag ever started).
+    static func isTap(distance: Double) -> Bool { distance < tapSlop }
+
+    /// The locator lines through the lanes: shown while the cycle is dragged (as in Logic), not
+    /// otherwise, so they never sit over the clips.
+    static func linesShown(dragging: Bool, cycleOn: Bool) -> Bool { dragging && cycleOn }
+}
+
+/// Audio thread. Cycle takes cut into laps: one pass per lap, so each lap becomes its own take.
+enum CycleLaps {
+    /// How many of `count` input frames still belong to the lap that `next` (the take's time of
+    /// the next frame to write) is in. Fewer than `count`: the lap ends inside this buffer, the
+    /// rest starts the next lap at the cycle start. 0: the lap is already over.
+    @inline(__always)
+    static func framesInLap(next: Int64, count: Int, cycleStart: Int64, cycleEnd: Int64) -> Int {
+        guard cycleEnd > cycleStart, count > 0 else { return max(0, count) }
+        return Int(max(0, min(Int64(count), cycleEnd - next)))
+    }
+
+    /// The take's frames for `count` input frames written from `next`, cut into laps: each piece
+    /// is (take frame it starts at, frames, starts a new lap). Pure form of what the engine does
+    /// per device buffer (the self-test checks it).
+    static func pieces(next: Int64, count: Int, cycleStart: Int64, cycleEnd: Int64) -> [(at: Int64, frames: Int, newLap: Bool)] {
+        var out: [(at: Int64, frames: Int, newLap: Bool)] = []
+        var at = next, left = count, newLap = false, guardSteps = 0
+        while left > 0 && guardSteps < 64 {
+            guardSteps += 1
+            let n = framesInLap(next: at, count: left, cycleStart: cycleStart, cycleEnd: cycleEnd)
+            if n > 0 { out.append((at, n, newLap)); at += Int64(n); left -= n; newLap = false }
+            if left > 0 { at = cycleStart; newLap = true }
+        }
+        return out
+    }
+}
+
+/// A press on the rulers (cycle row, bar numbers, punch ruler) is a scroll, never an edit, when
+/// nothing was ever pressed (a trackpad or mouse two-finger scroll that iPadOS hands to the
+/// ruler's drag too), a second finger joined, or the view was scrolled or zoomed by hand while
+/// it ran. A scroll is taken back: the cycle, the punch locators and the playhead stay put.
+enum RulerPress {
+    static func isScroll(sawPress: Bool, multiTouched: Bool, handMovesAtStart: Int, handMovesNow: Int) -> Bool {
+        !sawPress || multiTouched || handMovesAtStart != handMovesNow
+    }
+}

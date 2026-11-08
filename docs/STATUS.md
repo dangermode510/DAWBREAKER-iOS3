@@ -13,6 +13,21 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 
 
 
+## Cycle band drags like Logic, and every cycle lap is its own take (2026-11-08)
+
+- **Move the cycle:** drag the yellow cycle band in the bar ruler to slide it along the timeline. Both ends move together, the length stays exactly the same and the start lands on the arrangement's snap.
+- **Move a loop point:** drag either end of the band to move just that locator, on the snap. The end you grab stays under the finger or pointer (no jump), and the band can be as short as one snap step (a beat with 1/4 snap), down to a sixteenth. On a narrow band the end nearest the press is the one that moves.
+- **Draw a new cycle:** drag along an empty part of the cycle row, left or right, to draw a fresh cycle there.
+- **Tap:** a tap or click anywhere in the cycle row turns Cycle on or off. Dragging never toggles it, and any drag leaves Cycle on.
+- **Locator lines:** while the band is being dragged, a thin yellow line runs down through the tracks from each end, so you can line the loop up with the clips. The lines go away when you let go and never take touches.
+- **Playing while you drag:** a playing cycle follows the drag right away, and playback keeps looping from the end straight back to the start on the exact frame. During a take the laps keep the cycle they started with until the drag ends.
+- **Trackpad scrolls stay scrolls:** a two-finger trackpad or mouse scroll over the ruler no longer moves the cycle, the punch locators or the playhead. Two fingers on the ruler, or a scroll during a press, put everything back with no undo step.
+- **Cycle recording on audio tracks:** with Cycle on, each lap is recorded as its own take. The moment the playhead reaches the cycle end and jumps back, that lap closes on its exact frame and the next lap starts recording, with nothing lost or doubled at the seam (the round-trip latency is taken into account). All the laps go into one take folder on each armed track, with the newest take playing; open the folder to pick another lap. Before, a cycle take was one long recording. MIDI cycle recording works as before (Merge by default; Settings › App › Recording › Overlapping MIDI Recordings › Cycle On › New Region gives each lap its own region).
+- **Label Punch:** the punch ruler under the bar ruler is unchanged and works alongside the cycle: with both on, every lap still plays the whole cycle and records only between the punch locators, each lap into the same take folder.
+- **Checks:** new R CYCLE RULER self-test (Tests/CycleSelfTest.swift, tools/cycle/check.sh): grabbing ends, band and empty stretches, snapped moves and resizes, minimum length, tap, drawing either way, scroll rejection, lap cuts on exact frames (including cycles shorter than one buffer) and the record ring's lap bookkeeping; session checks for one undo step per drag and no undo step for a scroll.
+
+Checks before this push (Linux, Swift 6.0.3): all 36 `tools/*/check.sh` pass (new cycle 34/34; punch 32/32, timeline 46/46, motion 65/65, theme 29/29) and drum kits 15/15. CPU: perf bench 0.12 % of one core for 100 tracks' region reads (vector path), multicore 3.5x on 4 cores, every built-in plug-in under 2 % of one core (highest TUNE 1.20 %), 1,000 plug-ins on 1,000 tracks 6.51 % in all. Cutting a take into laps is a few integer steps per audio buffer with no allocation; the locator lines are drawn only while the band is dragged. Not checked here: the SwiftUI build and the feel on an iPad (no Xcode in this environment).
+
 ## Label Punch gets its own punch ruler (2026-11-08)
 
 - **Punch ruler:** with Label Punch on (Cycle key's menu or Shift-C), a second ruler opens under the bar ruler, in its own row, with the same bar lines as the grid. The red punch band and its two locators live there now, separate from the yellow cycle band, which is back to its full height. The track headers get a matching LABEL PUNCH row.

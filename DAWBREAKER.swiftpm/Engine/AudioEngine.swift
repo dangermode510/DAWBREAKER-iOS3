@@ -1586,8 +1586,8 @@ final class AudioEngine {
             tempo = max(20, min(400, t))
             beatsPerBar = max(1, bpb)
             loopEnabled = tr.loopEnabled
-            loopStartFrames = Int64(tr.loopStartBeats * 60 / tempo * sampleRate)
-            loopEndFrames = Int64(tr.loopEndBeats * 60 / tempo * sampleRate)
+            loopStartFrames = Int64((tr.loopStartBeats * 60 / tempo * sampleRate).rounded())
+            loopEndFrames = Int64((tr.loopEndBeats * 60 / tempo * sampleRate).rounded())
             punchEnabled = tr.punchEnabled
             punchInFrames = Int64((tr.punchInBeats * 60 / tempo * sampleRate).rounded())
             punchOutFrames = Int64((tr.punchOutBeats * 60 / tempo * sampleRate).rounded())
@@ -1663,13 +1663,14 @@ final class AudioEngine {
         // played against what was heard lands where it was heard (Model/InputMonitoring.swift).
         let recordPosition = positionFrames - recordLatencyFrames - compensationDelayFrames
         if !punchEnabled {
-            // A pass starts once the take's time reaches the first frame it may keep, and runs on
-            // as before (a cycle wrap does not cut it).
+            // A pass starts once the take's time reaches the first frame it may keep. With Cycle
+            // on, every lap is its own pass (Model/CycleRuler.swift › CycleLaps), cut on the lap's
+            // exact frame in the take's own time, so each lap becomes a take in one take folder.
             let shouldRecord = takeLive && (recordingAudio ? positionFrames >= max(0, recordFromFrames)
                                                            : recordPosition >= max(0, recordFromFrames))
             if shouldRecord && !recordingAudio { beginRecordPass(at: recordPosition) }
             if !shouldRecord { recordingAudio = false }
-            if recordingAudio { recordRing.push(inputL, inputR, count: inFrames) }
+            if recordingAudio { recordCycleLaps(count: inFrames) }
         } else if !takeLive {
             recordingAudio = false
         }
@@ -2068,8 +2069,30 @@ final class AudioEngine {
     @inline(__always) private func beginRecordPass(at frame: Int64) {
         recordingAudio = true
         recordStartFrames = frame
+        recordPassNextFrame = frame
         recordPass &+= 1
         recordPassStartTotal = recordRing.pushedTotal
+    }
+
+    /// Audio thread. A take without Label Punch: the input goes to the record ring. With Cycle on
+    /// the take is cut into laps: the take's time runs on (latency included) past the wrap, and the
+    /// frame where it reaches the cycle end starts a new pass at the cycle start. Without Cycle it
+    /// is one pass. No allocation, at most a few steps per buffer.
+    @inline(__always) private func recordCycleLaps(count: Int) {
+        let cycling = loopEnabled && loopEndFrames > loopStartFrames
+        var done = 0, steps = 0
+        while done < count && steps < 8 {
+            steps += 1
+            let n = cycling ? CycleLaps.framesInLap(next: recordPassNextFrame, count: count - done,
+                                                    cycleStart: loopStartFrames, cycleEnd: loopEndFrames)
+                            : count - done
+            if n > 0 {
+                recordRing.push(inputL + done, inputR + done, count: n)
+                done += n
+                recordPassNextFrame += Int64(n)
+            }
+            if done < count { beginRecordPass(at: loopStartFrames) }   // the lap ended: the next lap's pass
+        }
     }
 
     /// Audio thread. Label Punch: only the frames of this sub-block inside the punch range go to

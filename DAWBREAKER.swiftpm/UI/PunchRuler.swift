@@ -27,8 +27,11 @@ struct PunchRulerView: View {
     let transport: TransportState
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
-    private enum Drag: Equatable { case none, punchIn, punchOut, body(offset: Double), drawing(from: Double), waiting }
+    private enum Drag: Equatable { case none, punchIn, punchOut, body(offset: Double), drawing(from: Double), waiting, scroll }
     @State private var drag: Drag = .none
+    /// The locators and the hand-scroll count when the press began: a press that turns out to be
+    /// a scroll (Model/CycleRuler.swift › RulerPress) puts the locators back.
+    @State private var before: (punchIn: Double, punchOut: Double, handMoves: Int)? = nil
 
     /// The punch ruler's row height.
     static let height: CGFloat = 30
@@ -108,13 +111,27 @@ struct PunchRulerView: View {
         .clipped()
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { g in step(g, px0: px0, px1: px1, tabs: tabs) }
+            .onChanged { g in
+                if before == nil { before = (transport.punchInBeats, transport.punchOutBeats, session.arrangeScroll.handMoves) }
+                guard drag != .scroll, let b = before else { return }
+                if RulerPress.isScroll(sawPress: PressDown.isDown, multiTouched: PressDown.multiTouched,
+                                       handMovesAtStart: b.handMoves, handMovesNow: session.arrangeScroll.handMoves) {
+                    // A trackpad scroll (or two fingers) reaching the ruler: the locators stay put.
+                    if drag != .none && drag != .waiting { session.setPunchRange(punchIn: b.punchIn, punchOut: b.punchOut, commit: false) }
+                    drag = .scroll
+                    return
+                }
+                step(g, px0: px0, px1: px1, tabs: tabs)
+            }
             .onEnded { _ in
                 switch drag {
                 case .none, .waiting: break
+                case .scroll:
+                    if let b = before { session.setPunchRange(punchIn: b.punchIn, punchOut: b.punchOut, commit: true) }
                 default: session.setPunchRange(punchIn: transport.punchInBeats, punchOut: transport.punchOutBeats, commit: true)
                 }
                 drag = .none
+                before = nil
             })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Punch ruler")
@@ -127,6 +144,7 @@ struct PunchRulerView: View {
         let minLen = max(PunchRange.minimumBeats, session.arrangementSnapBeats)
         let t = transport
         switch drag {
+        case .scroll: return
         case .none:
             let sx = g.startLocation.x
             let onInTab = sx >= CGFloat(tabs.inTab) && sx <= CGFloat(tabs.inTab) + PunchRulerView.inTabWidth

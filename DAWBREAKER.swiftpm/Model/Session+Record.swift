@@ -203,6 +203,7 @@ extension Session {
         passNoteIDs.removeAll()
         passControlLast.removeAll()
         punchTakeRegions.removeAll()
+        takeCycles = tr.loopEnabled && tr.loopEndBeats > tr.loopStartBeats
         startRecordLoop()
         // Count-in (Settings › Project › Recording): a full, evenly timed count (1 bar in 4/4 =
         // 1-2-3-4) that ends exactly on the take's first frame, wherever the playhead sits (may
@@ -222,7 +223,8 @@ extension Session {
             }
             return
         }
-        flash(countInOn ? "COUNT IN \(countIn.label.uppercased())… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)")
+        let laps = takeCycles && project.track(id)?.kind == .audio ? " — CYCLE \(Int(tr.loopStartBeats / beatsPerBar) + 1)–\(Int(tr.loopEndBeats / beatsPerBar) + 1), EACH LAP A TAKE" : ""
+        flash((countInOn ? "COUNT IN \(countIn.label.uppercased())… RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)" : "RECORDING FROM BAR \(Int(start / beatsPerBar) + 1)") + laps)
     }
 
     /// Stop ends the take: MIDI notes still held are closed, the audio take is written as a clip.
@@ -285,9 +287,10 @@ extension Session {
                              sampleRate: w.sampleRate, frames: w.framesWritten, channels: 2)
         let startBeat = Double(w.startFrame) / w.sampleRate * project.tempo / 60
         let length = clip.lengthBeats(tempo: project.tempo)
-        // Label Punch over a cycle: each pass after the first is packed with the first pass's
-        // region into a take folder (newest take plays), like Logic's cycle takes.
-        let punching = project.transport.punchEnabled
+        // Cycle takes (with or without Label Punch): each pass after the first is packed with the
+        // first pass's region into a take folder (newest take plays), like Logic's cycle takes.
+        // A plain take with Cycle off is one pass, so it never packs.
+        let punching = project.transport.punchEnabled || takeCycles
         var folded = 0
         var made: [UUID: UUID] = [:]
         let earlier = punchTakeRegions

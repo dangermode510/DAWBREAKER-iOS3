@@ -641,6 +641,15 @@ struct TracksAreaView: View {
                         ArrangeLive(scroll: scroll) { live in GridView(map: live, beatsPerBar: bpb) }
                             .allowsHitTesting(false)
                     }
+                    // While the cycle band is dragged, its two locators run down through the lanes
+                    // as thin lines, as in Logic; they take no touches and go when the drag ends.
+                    if CycleRange.linesShown(dragging: session.gesture.cycleDragging, cycleOn: session.project.transport.loopEnabled) {
+                        ArrangeLive(scroll: scroll) { live in
+                            CycleLocatorLines(map: live, start: session.project.transport.loopStartBeats,
+                                              end: session.project.transport.loopEndBeats)
+                        }
+                        .allowsHitTesting(false)
+                    }
                 }
                 // A fixed size, not maxHeight: .infinity. The lanes stack above is taller than the
                 // area on purpose (tracks + a screen of empty drop space); a flexible frame reports
