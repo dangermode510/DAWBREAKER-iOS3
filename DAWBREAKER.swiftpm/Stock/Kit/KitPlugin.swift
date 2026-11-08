@@ -73,6 +73,11 @@ final class KitDefinition {
     var keyboard = false
     /// The face's accent: each plug-in's own colour.
     var accent: Color = Hardware.amber
+    /// The plug-in's own face (UI/InstrumentFaces*.swift); nil draws the shared KitFace.
+    var face: (@MainActor (KitInstance) -> AnyView)?
+    /// Fills in values a state saved by an older version lacks (new knobs that took over part
+    /// of an old one's job), before missing ones fall back to their defaults.
+    var migrate: ((inout [String: Double]) -> Void)?
     let index: KitIndex
 
     init(typeID: String, name: String, subtitle: String, kind: PluginKind, category: EffectCategory?, tags: [String],
@@ -101,7 +106,9 @@ final class KitDefinition {
 
     /// The values a saved state holds, missing ones at their default, every one in range.
     func values(from state: KitState?) -> [Double] {
-        params.map { p in p.spec.clamped(state?.values[p.spec.id.rawValue] ?? p.spec.defaultValue) }
+        var saved = state?.values ?? [:]
+        migrate?(&saved)
+        return params.map { p in p.spec.clamped(saved[p.spec.id.rawValue] ?? p.spec.defaultValue) }
     }
 
     func state(values: [Double], extras: KitExtras) -> KitState {
@@ -296,7 +303,10 @@ final class KitInstance: StockInstance, StockProjectState {
         mailbox.setAutomated(definition.params.map { ids.contains($0.spec.id) })
     }
 
-    @MainActor func makeFace() -> AnyView { AnyView(KitFace(instance: self)) }
+    @MainActor func makeFace() -> AnyView {
+        if let face = definition.face { return face(self) }
+        return AnyView(KitFace(instance: self))
+    }
 
     /// Main thread: copies an audio file in (the caller has its scope open) and hands it to the plug-in.
     func importAudio(_ url: URL) {

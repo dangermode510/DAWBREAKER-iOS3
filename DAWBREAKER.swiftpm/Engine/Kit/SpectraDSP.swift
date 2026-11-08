@@ -12,8 +12,12 @@ import Foundation
 //             tone), COLOR = brightness, MOTION = shimmer (each band's level wanders).
 //   CLOUD     eight overlapping grains read from the table. SHAPE = position, COLOR = density,
 //             MOTION = pitch and position scatter.
-// MORPH crossfades A → B (moved by its envelope and the LFO); the PERFORM pad adds to MORPH
-// (x) and the filter (y). Then a filter, envelopes, chorus and a room.
+// MORPH crossfades A → B, moved by its own envelope (MORPH ENV) and its own LFO (MORPH LFO);
+// the PERFORM pad adds to MORPH (x) and the filter (y). The filter has its own envelope
+// (FILTER ENV); the MOD ENVELOPE moves both sources' MOTION. Then chorus and a room.
+// Projects saved before the morph and filter envelopes had their own knobs load with both
+// set from the MOD ENVELOPE and the morph LFO at the LFO's rate (`migrate`), so they sound
+// as they did.
 
 enum Spectra {
     static let engines = ["TABLE", "ADDITIVE", "SPECTRAL", "CLOUD"]
@@ -58,10 +62,32 @@ enum Spectra {
             .knob("spectra.lfoRate", "LFO RATE", 0.02, 20, 0.4, .hertz, log: true),
             .knob("spectra.vibrato", "VIBRATO", 0, 100, 0, .percent),
             .knob("spectra.chorus", "CHORUS", 0, 100, 30, .percent),
-            .knob("spectra.space", "SPACE", 0, 100, 25, .percent)
+            .knob("spectra.space", "SPACE", 0, 100, 25, .percent),
+            // Added after the first release: appended so saved indexes never move.
+            .knob("spectra.pA", "MORPH ATTACK", 0.001, 10, 0.4, log: true),
+            .knob("spectra.pD", "MORPH DECAY", 0.005, 10, 1.5, log: true),
+            .knob("spectra.pS", "MORPH SUSTAIN", 0, 100, 40, .percent),
+            .knob("spectra.pR", "MORPH RELEASE", 0.005, 10, 1, log: true),
+            .knob("spectra.fA", "F ATTACK", 0.001, 10, 0.4, log: true),
+            .knob("spectra.fD", "F DECAY", 0.005, 10, 1.5, log: true),
+            .knob("spectra.fS", "F SUSTAIN", 0, 100, 40, .percent),
+            .knob("spectra.fR", "F RELEASE", 0.005, 10, 1, log: true),
+            .knob("spectra.morphRate", "MORPH LFO RATE", 0.02, 20, 0.4, .hertz, log: true),
+            .knob("spectra.envMotion", "ENV › MOTION", -100, 100, 0, .percent)
         ]
         return p
     }()
+
+    /// A state saved before MORPH ENV, FILTER ENV and the MORPH LFO had their own knobs: both
+    /// envelopes take the MOD ENVELOPE's values and the morph LFO the LFO's rate (the sound
+    /// those projects were made with).
+    static func migrate(_ v: inout [String: Double]) {
+        guard !v.isEmpty, v["spectra.pA"] == nil else { return }
+        for (to, from) in [("pA", "mA"), ("pD", "mD"), ("pS", "mS"), ("pR", "mR"), ("fA", "mA"), ("fD", "mD"), ("fS", "mS"), ("fR", "mR"),
+                           ("morphRate", "lfoRate")] {
+            if let x = v["spectra." + from] { v["spectra." + to] = x }
+        }
+    }
     static let ix = KitIndex(params)
     static let common = KitCommon(ix, prefix: "spectra")
     static let engineA = ix["spectra.engineA"], engineB = ix["spectra.engineB"]
@@ -71,6 +97,9 @@ enum Spectra {
     static let mA = ix["spectra.mA"], mD = ix["spectra.mD"], mS = ix["spectra.mS"], mR = ix["spectra.mR"]
     static let aA = ix["spectra.aA"], aD = ix["spectra.aD"], aS = ix["spectra.aS"], aR = ix["spectra.aR"]
     static let lfoRate = ix["spectra.lfoRate"], vibrato = ix["spectra.vibrato"], chorus = ix["spectra.chorus"], space = ix["spectra.space"]
+    static let pA = ix["spectra.pA"], pD = ix["spectra.pD"], pS = ix["spectra.pS"], pR = ix["spectra.pR"]
+    static let fA = ix["spectra.fA"], fD = ix["spectra.fD"], fS = ix["spectra.fS"], fR = ix["spectra.fR"]
+    static let morphRate = ix["spectra.morphRate"], envMotion = ix["spectra.envMotion"]
 
     static let bank = KitWavetable.bank(tableNames)
 }
@@ -268,9 +297,9 @@ struct SpectraSource {
 struct SpectraVoice: KitVoice {
     var a = SpectraSource(), b = SpectraSource()
     var filter = KitSVF()
-    var mEnv = KitADSR(), aEnv = KitADSR()
+    var mEnv = KitADSR(), aEnv = KitADSR(), pEnv = KitADSR(), fEnv = KitADSR()
     var glide = KitGlide()
-    var lfo = LFO()
+    var lfo = LFO(), morphLFO = LFO()
     var vel: Float = 1
     var note = 60
     /// Controls (pitch, morph, filter) move every `sub` samples; the amp envelope every sample.
@@ -283,6 +312,8 @@ struct SpectraVoice: KitVoice {
         let sr = Double(c.sampleRate)
         mEnv.set(attack: v[Spectra.mA], decay: v[Spectra.mD], sustain: v[Spectra.mS] / 100, release: v[Spectra.mR], sampleRate: sr)
         aEnv.set(attack: v[Spectra.aA], decay: v[Spectra.aD], sustain: v[Spectra.aS] / 100, release: v[Spectra.aR], sampleRate: sr)
+        pEnv.set(attack: v[Spectra.pA], decay: v[Spectra.pD], sustain: v[Spectra.pS] / 100, release: v[Spectra.pR], sampleRate: sr)
+        fEnv.set(attack: v[Spectra.fA], decay: v[Spectra.fD], sustain: v[Spectra.fS] / 100, release: v[Spectra.fR], sampleRate: sr)
     }
 
     mutating func start(note n: Int, velocity: Float, legato: Bool, _ c: KitSynthContext, _ v: KitValues) {
@@ -291,19 +322,24 @@ struct SpectraVoice: KitVoice {
         envs(c, v)
         if !legato {
             vel = velocity
-            mEnv.start(); aEnv.start()
+            mEnv.start(); aEnv.start(); pEnv.start(); fEnv.start()
             a.reset(); b.reset(); filter.reset()
         }
     }
 
-    mutating func release(_ c: KitSynthContext, _ v: KitValues) { envs(c, v); mEnv.gate(false); aEnv.gate(false) }
-    mutating func kill() { aEnv.kill(); mEnv.kill() }
+    mutating func release(_ c: KitSynthContext, _ v: KitValues) {
+        envs(c, v)
+        mEnv.gate(false); aEnv.gate(false); pEnv.gate(false); fEnv.gate(false)
+    }
+    mutating func kill() { aEnv.kill(); mEnv.kill(); pEnv.kill(); fEnv.kill() }
 
     mutating func render(_ l: UnsafeMutablePointer<Float>, _ r: UnsafeMutablePointer<Float>, from: Int, to: Int,
                          _ c: KitSynthContext, _ v: KitValues) {
         guard let bufA = c.scratchA, let bufB = c.scratchB, let work = c.scratch4 else { return }
         let sr = c.sampleRate
         lfo.set(rateHz: v[Spectra.lfoRate] * Double(SpectraVoice.sub), sampleRate: Double(sr))
+        morphLFO.set(rateHz: v[Spectra.morphRate] * Double(SpectraVoice.sub), sampleRate: Double(sr))
+        let envMotion = v.f(Spectra.envMotion) / 100
         let ea = v.int(Spectra.engineA), eb = v.int(Spectra.engineB)
         let base = Spectra.engineA
         let tuneA = v.f(base + 1), shA = v.f(base + 2) / 100, coA = v.f(base + 3) / 100, moA = v.f(base + 4) / 100, lvA = v.f(base + 5) / 100
@@ -320,17 +356,21 @@ struct SpectraVoice: KitVoice {
         var i = from
         while i < to {
             let n = min(SpectraVoice.sub, to - i)
-            let lf = lfo.next()
-            var me: Float = 0
-            for _ in 0..<n { me = mEnv.next() }
+            let lf = lfo.next(), ml = morphLFO.next()
+            var me: Float = 0, pe: Float = 0, fe: Float = 0
+            for _ in 0..<n { me = mEnv.next(); pe = pEnv.next(); fe = fEnv.next() }
+            // MOD ENVELOPE › MOTION, in 64 steps (the ADDITIVE partials are only recomputed
+            // when the motion they were made for changes).
+            let mm = envMotion == 0 ? 0 : (me * envMotion * 64).rounded() / 64
+            let motA = mm == 0 ? moA : KitMath.clamp(moA + mm, 0, 1), motB = mm == 0 ? moB : KitMath.clamp(moB + mm, 0, 1)
             var nn: Float = 0
             for _ in 0..<n { nn = glide.next() }
             nn += c.bend + lf * vib
-            let m = KitMath.clamp(morph0 + me * mEnvAmt + lf * mLfo * 0.5, 0, 1)
+            let m = KitMath.clamp(morph0 + pe * mEnvAmt + ml * mLfo * 0.5, 0, 1)
             let ga = m < 0.999 ? lvA * (1 - m) : 0, gb = m > 0.001 ? lvB * m : 0
-            if ga > 0 { a.render(engine: ea, hz: KitMath.midiHz(nn + tuneA), sr: sr, shape: shA, color: coA, motion: moA, lfo: lf, into: bufA, n, work: work) }
-            if gb > 0 { b.render(engine: eb, hz: KitMath.midiHz(nn + tuneB), sr: sr, shape: shB, color: coB, motion: moB, lfo: lf, into: bufB, n, work: work) }
-            filter.set(cutoff: cut * powf(2, fAmt * me * 5 + keyOct), resonance: res, sampleRate: sr)
+            if ga > 0 { a.render(engine: ea, hz: KitMath.midiHz(nn + tuneA), sr: sr, shape: shA, color: coA, motion: motA, lfo: lf, into: bufA, n, work: work) }
+            if gb > 0 { b.render(engine: eb, hz: KitMath.midiHz(nn + tuneB), sr: sr, shape: shB, color: coB, motion: motB, lfo: lf, into: bufB, n, work: work) }
+            filter.set(cutoff: cut * powf(2, fAmt * fe * 5 + keyOct), resonance: res, sampleRate: sr)
             for k in 0..<n {
                 let s = (ga > 0 ? bufA[k] * ga : 0) + (gb > 0 ? bufB[k] * gb : 0)
                 let y = filter.process(s, mode) * aEnv.next() * g

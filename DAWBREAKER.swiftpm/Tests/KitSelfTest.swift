@@ -59,6 +59,80 @@ enum KitSelfTest {
         instruments(check)
         keyswitches(check)
         sleeping(check)
+        faces(check)
+    }
+
+    /// What the instrument faces read: the scope ring's running count (only new samples), the
+    /// note telemetry (meters 61 – 63), the offline preview of every instrument, the picture
+    /// helpers, and SPECTRA's own morph / filter envelopes with old projects migrated.
+    static func faces(_ check: (Bool, String) -> Void) {
+        // Scope ring: readNew returns exactly what came since the mark.
+        let ring = KitScopeRing()
+        var mark = -1
+        check(ring.readNew(since: &mark).isEmpty && mark == 0, "R KIT FACES: first readNew only sets the mark")
+        let a = (0..<300).map { Float($0) }, z = [Float](repeating: 0, count: 300)
+        a.withUnsafeBufferPointer { ap in z.withUnsafeBufferPointer { zp in ring.write(ap.baseAddress!, zp.baseAddress!, frames: 300) } }
+        let got = ring.readNew(since: &mark)
+        check(got.count == 300 && abs(got[0]) < 1e-6 && abs(got[299] - 149.5) < 1e-3 && mark == 300, "R KIT FACES: readNew returns the new samples in order")
+        check(ring.readNew(since: &mark).isEmpty, "R KIT FACES: nothing new, nothing read")
+        let big = [Float](repeating: 0.25, count: 9000)
+        big.withUnsafeBufferPointer { bp in ring.write(bp.baseAddress!, bp.baseAddress!, frames: 9000) }
+        check(ring.readNew(since: &mark).count == KitScopeRing.size, "R KIT FACES: more than the ring holds = the newest ring's worth")
+
+        // Note telemetry through the host: keyswitches are not notes.
+        let host = KitSynthHost(index: Hornline.ix, dsp: HornlineSynth(), mailbox: KitMailbox(values: Hornline.ix.defaults))
+        let clock = HostClockBox()
+        host.prepare(sampleRate: rate, maximumFrames: block, clock: clock)
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: block), r = UnsafeMutablePointer<Float>.allocate(capacity: block)
+        let events = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 4)
+        defer { l.deallocate(); r.deallocate(); events.deallocate() }
+        func play(_ note: UInt8, _ vel: UInt8) {
+            events[0] = .init(sampleOffset: 0, length: 3, b0: 0x90, b1: note, b2: vel)
+            host.render(StereoBlock(left: l, right: r, frames: block), midi: events, midiCount: 1)
+        }
+        play(UInt8(KitKeyswitch.first + 1), 100)
+        check(host.mailbox.meters[KitFaceMeters.notes] == 0, "R KIT FACES: a keyswitch is not a note")
+        play(62, 90)
+        check(host.mailbox.meters[KitFaceMeters.notes] == 1 && host.mailbox.meters[KitFaceMeters.lastNote] == 62
+              && abs(host.mailbox.meters[KitFaceMeters.lastVelocity] - 90.0 / 127) < 1e-4, "R KIT FACES: a note moves the count, note and velocity")
+
+        // Every instrument previews offline: sound while held, bounded, and the pictures work.
+        for (name, make, index, pitch) in allInstruments {
+            let note = pitch ?? 38
+            let x = KitPreview.render(make, values: index.defaults, note: note, seconds: 0.5, hold: 0.3, sampleRate: rate)
+            check(x.count == Int(0.5 * rate), "R KIT FACES: \(name) preview length")
+            check(sane(x, limit: 4) && rms(x[0..<Int(0.3 * rate)]) > 1e-4, "R KIT FACES: \(name) preview sounds and stays bounded")
+            let env = KitPreview.envelope(x, columns: 120)
+            check(env.count == 240 && zip(stride(from: 0, to: 240, by: 2), stride(from: 1, to: 240, by: 2)).allSatisfy { env[$0] <= env[$1] },
+                  "R KIT FACES: \(name) envelope min ≤ max")
+        }
+        let sineWave = (0..<4800).map { Float(sin(2 * Double.pi * 220 * Double($0) / rate)) }
+        let cyc = KitPreview.cycles(sineWave, from: 100, count: 1000)
+        check(cyc.count == 1000 && cyc[0] > 0 && cyc[0] < 0.05, "R KIT FACES: cycles start on an upward zero crossing")
+        var hit = [Float](repeating: 0, count: 1000)
+        for i in 400..<1000 { hit[i] = Float(0.8 * sin(Double(i) * 0.3)) }
+        check(abs(KitPreview.onset(hit) - 400) <= 3, "R KIT FACES: onset finds where the note starts")
+
+        // SPECTRA: old states load with the new envelopes copied from the MOD ENVELOPE.
+        var old: [String: Double] = ["spectra.mA": 0.7, "spectra.mD": 2, "spectra.mS": 55, "spectra.mR": 3, "spectra.lfoRate": 1.5]
+        Spectra.migrate(&old)
+        check(old["spectra.pA"] == 0.7 && old["spectra.fD"] == 2 && old["spectra.pS"] == 55 && old["spectra.fR"] == 3 && old["spectra.morphRate"] == 1.5,
+              "R KIT FACES: SPECTRA old projects keep their morph / filter envelope")
+        var fresh: [String: Double] = ["spectra.pA": 0.1, "spectra.mA": 0.7]
+        Spectra.migrate(&fresh)
+        check(fresh["spectra.pA"] == 0.1, "R KIT FACES: SPECTRA new projects are left alone")
+        // The filter envelope opens the filter on its own: a slow FILTER ENV attack keeps the
+        // first moments darker than an instant one.
+        func bright(_ fA: Double) -> Float {
+            var v = Spectra.ix.defaults
+            v[Spectra.fA] = fA; v[Spectra.fEnv] = 100; v[Spectra.cutoff] = 300; v[Spectra.aA] = 0.001
+            v[Spectra.chorus] = 0; v[Spectra.space] = 0
+            let x = KitPreview.render({ SpectraSynth() }, values: v, note: 57, seconds: 0.12, hold: 0.12, sampleRate: rate)
+            var d: Float = 0
+            for i in 1..<x.count { d += abs(x[i] - x[i - 1]) }
+            return d / max(rms(x[0...]) * Float(x.count), 1e-9)
+        }
+        check(bright(0.001) > bright(5) * 1.2, "R KIT FACES: SPECTRA FILTER ENV attack shapes the filter")
     }
 
     /// Every instrument sleeps two seconds after its last sound (no work while silent) and

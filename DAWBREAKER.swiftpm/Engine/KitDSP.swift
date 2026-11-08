@@ -973,6 +973,9 @@ final class KitScopeRing {
     static let size = 4096
     private let buf: UnsafeMutablePointer<Float>
     private var w = 0
+    /// Samples written since the ring was made (audio thread writes, faces read: one word).
+    /// A face that remembers it reads only what is new (`readNew`).
+    private(set) var written = 0
 
     init() {
         buf = .allocate(capacity: KitScopeRing.size)
@@ -988,6 +991,26 @@ final class KitScopeRing {
             if j >= KitScopeRing.size { j = 0 }
         }
         w = j
+        written &+= frames
+    }
+
+    /// Main thread: the samples written since `mark` (at most the ring's size, the newest
+    /// when more came), oldest first; moves `mark` to now. A first call (`mark` < 0) returns
+    /// nothing and only sets the mark.
+    func readNew(since mark: inout Int) -> [Float] {
+        let now = written
+        defer { mark = now }
+        guard mark >= 0 else { return [] }
+        let n = min(max(now &- mark, 0), KitScopeRing.size)
+        guard n > 0 else { return [] }
+        // The newest n end at the write position (a block written in between only shifts
+        // the window by that block: a face never waits for the audio thread).
+        let end = w
+        return (0..<n).map { i in
+            var j = end - n + i
+            while j < 0 { j += KitScopeRing.size }
+            return buf[j % KitScopeRing.size]
+        }
     }
 
     /// Main thread: the newest `count` samples, oldest first.

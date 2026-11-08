@@ -102,6 +102,11 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     private var monoNote = -1
     /// Output level for the face (peak of the last block).
     var level: Float = 0
+    /// Notes started (keyswitches not counted), the newest one and its velocity: faces see a
+    /// new note when the count moves (meters 61 – 63, see `meter`).
+    private(set) var notesStarted = 0
+    private(set) var lastNote = -1
+    private(set) var lastVelocity: Float = 0
 
     init(maxVoices: Int, common: KitCommon) {
         voices = KitVoiceStore({ Voice() }, count: maxVoices)
@@ -145,6 +150,9 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
         case .noteOn(let note, let velocity):
             if keyswitch(note, v) { return }
             let vel = Float(velocity) / 127
+            notesStarted = (notesStarted + 1) % 1_000_000
+            lastNote = note
+            lastVelocity = vel
             if v.on(common.mono) {
                 let legato = monoNote >= 0 && voices[0].active
                 _ = alloc.allocate(note, voiceLimit: 1)
@@ -240,7 +248,25 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     func meter(_ out: UnsafeMutablePointer<Float>) {
         out[0] = level
         out[1] = Float(sounding)
+        var held = 0
+        for slot in alloc.slots where slot.active && (slot.held || slot.sustained) { held += 1 }
+        out[KitFaceMeters.held] = Float(held)
+        out[KitFaceMeters.notes] = Float(notesStarted)
+        out[KitFaceMeters.lastNote] = Float(lastNote)
+        out[KitFaceMeters.lastVelocity] = lastVelocity
     }
+}
+
+/// The meters every kit instrument writes for its face (after the plug-in's own, which start at 2).
+enum KitFaceMeters {
+    static let level = 0
+    static let voices = 1
+    /// Keys down (or held by the sustain pedal): envelope pictures move to RELEASE at 0.
+    static let held = 60
+    /// Notes started so far (wraps at a million): a face sees a new note when it moves.
+    static let notes = 61
+    static let lastNote = 62
+    static let lastVelocity = 63
 }
 
 // MARK: Shared voice pieces
