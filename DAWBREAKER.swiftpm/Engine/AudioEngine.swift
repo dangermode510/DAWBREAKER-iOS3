@@ -27,9 +27,15 @@ final class AudioEngine {
     /// slower than Release; the DSP meter shows when that's too much.
     static let defaultBufferFrames: Int = 128
 
-    private let avEngine = AVAudioEngine()
+    /// Made again only after iOS resets its media services (the old engine is dead then).
+    private var avEngine = AVAudioEngine()
     private var sourceNode: AVAudioSourceNode?
     private var observers: [NSObjectProtocol] = []
+    /// The configuration-change observer belongs to one AVAudioEngine (made again with it).
+    private var engineConfigObserver: NSObjectProtocol?
+    /// Device hot-plug: bursts of notifications become one pass (Engine/DeviceRoute.swift).
+    private var deviceGate = DeviceChangeGate()
+    private var deviceRetries = 0
 
     // Snapshot hand-over (guarded by snapshotLock).
     private let snapshotLock = RealtimeLock()
@@ -271,7 +277,7 @@ final class AudioEngine {
     /// Quick Sampler's Recorder mode: the input callback copies here while it records.
     let samplerTap = InputAnalysisTap()
     /// The input's own rate (what the taps above carry). Main thread.
-    var inputSampleRate: Double { avEngine.inputNode.outputFormat(forBus: 0).sampleRate }
+    var inputSampleRate: Double { sinkNode != nil ? sinkRate : (inputEnabled ? avEngine.inputNode.inputFormat(forBus: 0).sampleRate : 0) }
     private var inputL: UnsafeMutablePointer<Float>
     private var inputR: UnsafeMutablePointer<Float>
     private var anyArmedAudio = false
@@ -412,15 +418,26 @@ final class AudioEngine {
         return AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
     }
 
-    /// Main thread, with the device stopped (or about to restart): connect the source node again
-    /// in the current format.
+    /// Main thread: connect the source node again in the current format. The device is stopped
+    /// first (a running graph is never edited), and nothing is disconnected that isn't connected:
+    /// AVAudioEngine throws (and the app aborts) on either after a device came or went.
     private func reconnectSourceNode() {
-        guard let node = sourceNode else { return }
+        guard let node = sourceNode, node.engine === avEngine else { return }
+        if avEngine.isRunning { avEngine.stop() }
+        let hardware = Int(avEngine.outputNode.outputFormat(forBus: 0).channelCount)
+        if outputChannels > 2, hardware > 0, hardware < outputChannels { outputChannels = 2 }   // interface pulled out
         let format = outputFormat()
-        avEngine.disconnectNodeOutput(node)
+        disconnectOutputIfConnected(node)
         avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
-        avEngine.disconnectNodeOutput(avEngine.mainMixerNode)
-        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: outputChannels > 2 ? format : nil)
+        disconnectOutputIfConnected(avEngine.mainMixerNode)
+        let multichannel = DeviceRoute.multichannelMixAllowed(outputChannels: outputChannels, hardwareChannels: hardware)
+        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: multichannel ? format : nil)
+    }
+
+    private func disconnectOutputIfConnected(_ node: AVAudioNode) {
+        guard node.engine === avEngine else { return }
+        guard !avEngine.outputConnectionPoints(for: node, outputBus: 0).isEmpty else { return }
+        avEngine.disconnectNodeOutput(node, bus: 0)
     }
 
     /// The metronome on Output 3-4 (or higher) needs the interface's channels: the source node
@@ -433,11 +450,8 @@ final class AudioEngine {
     /// Opens every output the click pair or the immersive speakers need (all the interface has),
     /// or goes back to 1-2.
     private func reconfigureOutputs() {
-        let hardware = AudioDevices.outputChannels
-        let pair = clickPairWanted
-        let click = (pair > 0 && hardware >= (pair + 1) * 2) ? hardware : 2
-        let speakers = (immersiveOutputsWanted > 2 && hardware > 2) ? hardware : 2
-        let wanted = max(click, speakers)
+        let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
+                                                immersiveWanted: immersiveOutputsWanted)
         guard wanted != outputChannels, sourceNode != nil, !offlineRenderActive else { return }
         avEngine.stop()
         if wanted > 2 { try? AVAudioSession.sharedInstance().setPreferredOutputNumberOfChannels(wanted) }
@@ -638,6 +652,8 @@ final class AudioEngine {
                 self.configureSession()
                 self.installSinkNode()
                 do { try self.avEngine.start(); self.health.running = true } catch { self.health.statusText = "Input failed: \(error.localizedDescription)" }
+                // A device still settling has no input yet: the sink comes when it does.
+                if self.sinkNode == nil || !self.avEngine.isRunning { self.deviceChanged() }
                 self.refreshHealth()
                 done(true)
             }
@@ -687,25 +703,41 @@ final class AudioEngine {
     /// The output ports in use (raw port types, for MonitorRoute.classify).
     var outputPortTypes: [String] { AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue } }
 
-    /// After a route change (a mic or interface plugged in or out): the input's format may have
-    /// changed, so the sink is made again for it. The device must be stopped.
-    private func reinstallSinkNodeIfNeeded() {
-        guard inputEnabled, let old = sinkNode else { return }
-        let format = avEngine.inputNode.outputFormat(forBus: 0)
-        guard format.channelCount != sinkChannels || abs(format.sampleRate - sinkRate) > 0.5 else { return }
-        avEngine.disconnectNodeInput(old)
-        avEngine.detach(old)
-        sinkNode = nil
-        installSinkNode()
+    /// After a device change (a mic, interface or dongle plugged in or out): what the input sink
+    /// needs for the input the device has now (DeviceRoute.sinkStep). Read before any edit.
+    private func plannedSinkStep() -> DeviceRoute.SinkStep {
+        guard inputEnabled else { return sinkNode == nil ? .keep : .remove }
+        let format = avEngine.inputNode.inputFormat(forBus: 0)
+        return DeviceRoute.sinkStep(inputEnabled: true, hasSink: sinkNode != nil, sinkChannels: Int(sinkChannels),
+                                    sinkRate: sinkRate, inputChannels: Int(format.channelCount), inputRate: format.sampleRate)
     }
+
+    /// Applies a sink step. The device must be stopped.
+    private func applySinkStep(_ step: DeviceRoute.SinkStep) {
+        if step == .remove || step == .reinstall { removeSinkNode() }
+        if step == .install || step == .reinstall { installSinkNode() }
+    }
+
+    private func removeSinkNode() {
+        guard let old = sinkNode else { return }
+        sinkNode = nil
+        sinkChannels = 0
+        sinkRate = 0
+        guard old.engine === avEngine else { return }
+        if avEngine.inputConnectionPoint(for: old, inputBus: 0) != nil { avEngine.disconnectNodeInput(old, bus: 0) }
+        avEngine.detach(old)
+    }
+
     private var sinkChannels: AVAudioChannelCount = 0
     private var sinkRate: Double = 0
 
     private func installSinkNode() {
         guard sinkNode == nil else { return }
         let input = avEngine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.channelCount > 0 else { return }
+        // The device's own input format (a USB mic may be mono, an interface 2-32 channels, at
+        // its own rate); nothing is connected while a dongle still reports none.
+        let format = input.inputFormat(forBus: 0)
+        guard format.channelCount > 0, DeviceRoute.usableRate(format.sampleRate) != nil else { return }
         let ring = inputRing
         let tap = analysisTap
         let samplerTap = self.samplerTap
@@ -729,17 +761,11 @@ final class AudioEngine {
     private func installSourceNodeIfNeeded() {
         guard sourceNode == nil else { return }
         if renderWorkers == nil { renderWorkers = RenderWorkers() }
-        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        let node = AVAudioSourceNode(format: format) { [unowned self] _, timestamp, frameCount, bufferList -> OSStatus in
-            self.render(frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
-            return noErr
-        }
-        sourceNode = node
-        avEngine.attach(node)
-        avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
-        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: nil)
-        avEngine.mainMixerNode.outputVolume = 1
+        attachSourceNode()
 
+        // Every device notification only schedules a pass (deviceChanged); the graph is never
+        // edited inside a notification. Route changes, configuration changes and media resets
+        // come in bursts when a USB-C device is plugged in or pulled out.
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             self?.handleInterruption(note)
@@ -747,13 +773,58 @@ final class AudioEngine {
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.handleRouteChange()
         })
-        observers.append(center.addObserver(forName: .AVAudioEngineConfigurationChange, object: avEngine, queue: .main) { [weak self] _ in
-            self?.restartAfterConfigurationChange()
-        })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.configureSession()
-            self?.restartAfterConfigurationChange()
+            self?.rebuildAfterMediaServicesReset()
         })
+        observeEngineConfiguration()
+    }
+
+    /// The source node into the main mixer, the mixer into the output (stereo; outputs above 2
+    /// are opened by reconfigureOutputs).
+    private func attachSourceNode() {
+        let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+        let node = AVAudioSourceNode(format: format) { [unowned self] _, timestamp, frameCount, bufferList -> OSStatus in
+            self.render(frameCount: Int(frameCount), bufferList: bufferList, hostTime: timestamp.pointee.mHostTime)
+            return noErr
+        }
+        sourceNode = node
+        outputChannels = 2
+        avEngine.attach(node)
+        avEngine.connect(node, to: avEngine.mainMixerNode, format: format)
+        avEngine.connect(avEngine.mainMixerNode, to: avEngine.outputNode, format: nil)
+        avEngine.mainMixerNode.outputVolume = 1
+    }
+
+    private func observeEngineConfiguration() {
+        if let old = engineConfigObserver { NotificationCenter.default.removeObserver(old) }
+        engineConfigObserver = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
+                                                                      object: avEngine, queue: .main) { [weak self] _ in
+            self?.deviceChanged()
+        }
+    }
+
+    /// iOS restarted its media services (an uncertified device can crash them): the old
+    /// AVAudioEngine and its nodes are dead, so a new one is made with the same render, the
+    /// session is set up again and every plug-in is rebuilt on the next apply.
+    private func rebuildAfterMediaServicesReset() {
+        guard sourceNode != nil, !offlineRenderActive else { return }
+        avEngine.stop()
+        sourceNode = nil
+        sinkNode = nil
+        sinkChannels = 0
+        sinkRate = 0
+        avEngine = AVAudioEngine()
+        observeEngineConfiguration()
+        configureSession()
+        attachSourceNode()
+        if inputEnabled { installSinkNode() }
+        rebuildProcessorsOnNextApply = true
+        pluginStateChanged?()
+        if !suspendedForBackground { startDevice() }
+        let wanted = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
+                                                immersiveWanted: immersiveOutputsWanted)
+        if wanted != outputChannels { reconfigureOutputs() }
+        refreshHealth()
     }
 
     private func handleInterruption(_ note: Notification) {
@@ -772,8 +843,35 @@ final class AudioEngine {
     }
 
     private func handleRouteChange() {
-        // Headphones in or out, an interface plugged: the sample rate may change.
+        // Headphones in or out, a mic, interface or dongle plugged: the rate, the outputs and
+        // the input may all change.
+        deviceChanged()
+    }
+
+    /// Main thread, from any device notification: one pass after the burst settles.
+    private func deviceChanged() {
+        guard deviceGate.request() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + DeviceRoute.settleSeconds) { [weak self] in
+            self?.runDeviceChange()
+        }
+    }
+
+    private func runDeviceChange() {
+        guard deviceGate.begin() else { return }
         restartAfterConfigurationChange()
+        if deviceGate.end() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + DeviceRoute.settleSeconds) { [weak self] in
+                self?.runDeviceChange()
+            }
+        }
+    }
+
+    /// A pass that could not finish (the device still settling, or start failed) is tried
+    /// again a few times; after that Play and the display clock's watchdog keep trying.
+    private func retryDeviceChange() {
+        guard let wait = DeviceRoute.retryDelay(attempt: deviceRetries) else { return }
+        deviceRetries += 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.deviceChanged() }
     }
 
     /// Main thread. True while iOS is running the audio device.
@@ -792,36 +890,70 @@ final class AudioEngine {
         return avEngine.isRunning
     }
 
+    /// Main thread. Brings the device back after any change: a new rate, fewer or more outputs,
+    /// an input that came, went or changed format. The device is stopped before any graph edit
+    /// and nothing is edited inside a notification (see deviceChanged).
     private func restartAfterConfigurationChange() {
         guard !offlineRenderActive else { return }  // the render's finish restarts the device
         guard !suspendedForBackground else { return }
+        guard sourceNode != nil else { return }      // start() has not run yet
         let session = AVAudioSession.sharedInstance()
-        let newRate = session.sampleRate > 0 ? session.sampleRate : sampleRate
+        guard let newRate = DeviceRoute.usableRate(session.sampleRate) else {
+            // The device is still switching (some dongles report 0 Hz for a moment).
+            health.running = avEngine.isRunning
+            health.statusText = "Waiting for the audio device…"
+            retryDeviceChange()
+            return
+        }
         let rateChanged = abs(newRate - sampleRate) > 0.5
+        let channels = DeviceRoute.outputChannels(hardware: AudioDevices.outputChannels, clickPair: clickPairWanted,
+                                                  immersiveWanted: immersiveOutputsWanted)
+        let channelsChanged = channels != outputChannels
+        let sinkStep = plannedSinkStep()
+        if rateChanged || channelsChanged || sinkStep != .keep, avEngine.isRunning { avEngine.stop() }
         if rateChanged {
             sampleRate = newRate
             metronome.prepare(sampleRate: newRate)
+            monitorGain.configure(smoothingSeconds: 0.01, sampleRate: newRate)
             for p in previews.values { p.prepare(sampleRate: newRate) }
-            reconnectSourceNode()
+        }
+        if channelsChanged {
+            if channels > 2 { try? session.setPreferredOutputNumberOfChannels(channels) }
+            outputChannels = channels
+        }
+        if rateChanged || channelsChanged { reconnectSourceNode() }
+        applySinkStep(sinkStep)
+        if rateChanged {
             // Every processor and AUv3 is rebuilt for the new rate on the next apply, as a
             // brand-new snapshot; nothing the audio thread holds is touched in place.
             rebuildProcessorsOnNextApply = true
             pluginStateChanged?()   // the session re-applies the project, which rebuilds everything
             monitorLevel.configure(smoothingSeconds: 0.02, sampleRate: newRate)
         }
-        if !avEngine.isRunning {
-            reinstallSinkNodeIfNeeded()
-            do {
-                try session.setActive(true)
-                try avEngine.start()
-                health.running = true
-                health.statusText = "Running"
-            } catch {
-                health.running = false
-                health.statusText = "Could not resume audio: \(error.localizedDescription)"
-            }
+        let started = avEngine.isRunning ? true : startDevice()
+        var inputMissing = false
+        if inputEnabled {
+            let f = avEngine.inputNode.inputFormat(forBus: 0)
+            inputMissing = DeviceRoute.inputMissing(inputEnabled: true, inputChannels: Int(f.channelCount), inputRate: f.sampleRate)
         }
+        if started && !inputMissing { deviceRetries = 0 } else { retryDeviceChange() }
         refreshHealth()
+    }
+
+    /// Main thread. Starts the stopped device; false (with the reason shown) when iOS refuses.
+    @discardableResult
+    private func startDevice() -> Bool {
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            try avEngine.start()
+            health.running = true
+            health.statusText = "Running"
+            return true
+        } catch {
+            health.running = false
+            health.statusText = "Could not resume audio: \(error.localizedDescription)"
+            return false
+        }
     }
 
     /// Main thread. Re-reads the negotiated configuration so the UI can show the truth, not

@@ -480,6 +480,7 @@ enum SelfTest {
         MIDITakeSelfTest.run(check)
         InternalMIDISelfTest.run(check)
         MIDIKeyboardSelfTest.run(check)
+        DeviceRouteSelfTest.run(check)
         midiLearnRegressions(check)
         libraryPagesRegressions(check)
         auv3PresetRegressions(check)

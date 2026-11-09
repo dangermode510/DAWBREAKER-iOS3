@@ -43,6 +43,8 @@ enum AudioDevices {
             try? session.setPreferredInput(nil)
             return
         }
+        // Asked only when it isn't already the input: asking again posts another route change.
+        guard session.currentRoute.inputs.first?.uid != uid else { return }
         if let port = session.availableInputs?.first(where: { $0.uid == uid }) {
             try? session.setPreferredInput(port)
         }
