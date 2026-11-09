@@ -141,8 +141,6 @@ final class KitMailbox {
     private var objectVersion: UInt64 = 0
     private var retained: [AnyObject] = []
     private let shown: UnsafeMutablePointer<Double>
-    private var shownReadout: Float = 0
-    private var shownGR: Float = 0
     // Audio side.
     private let base: UnsafeMutablePointer<Double>
     private let effective: UnsafeMutablePointer<Double>

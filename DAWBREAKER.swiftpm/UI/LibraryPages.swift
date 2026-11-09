@@ -132,6 +132,7 @@ struct ImportedSoundsPage: View {
                         .padding(14)
                     }
                 }
+                .reportsScrollMotion(.library)
             }
             if preview.fileURL != nil {
                 Rectangle().fill(Hardware.hairline).frame(height: 1)
@@ -279,6 +280,7 @@ struct PluginPresetsPage: View {
                             .padding(14)
                         }
                     }
+                    .reportsScrollMotion(.library)
                     .padding(.bottom, 12)
                 }
                 }
@@ -402,6 +404,7 @@ struct PluginPresetsPage: View {
                     ForEach(presets.filter { $0.pluginName == plugin }) { row($0) }
                 }
             }
+            .reportsScrollMotion(.library)
             .padding(.bottom, 12)
         }
     }

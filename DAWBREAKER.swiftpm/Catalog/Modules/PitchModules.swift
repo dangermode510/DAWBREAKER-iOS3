@@ -165,7 +165,6 @@ struct PeriodShifter {
     mutating func reset() { lineL.reset(); lineR.reset(); delay = Float(baseDelay); fadeLeft = 0; ratio = 1; quiet = 0 }
     mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
     /// The delay the head sits at right now (samples behind the input, reading after the push).
-    var currentDelay: Float { delay - 1 }
 
     /// One stereo sample. `period` is the sung period in samples (0 = none found).
     @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {

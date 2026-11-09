@@ -73,7 +73,7 @@ struct BeatSequencerLayer: View {
                     .transition(.floatingWindow)
             }
         }
-        .animation(Motion.window, value: session.floatingSequencerID)
+        .motion(.window, value: session.floatingSequencerID)
     }
 }
 

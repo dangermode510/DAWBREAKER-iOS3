@@ -23,27 +23,26 @@ enum KitLinearPhase {
     }
 }
 
-/// The stereo convolver both EQs run.
+/// The stereo convolver both EQs run (one kernel, both channels in one FFT).
 final class KitLinearPhaseCore {
-    private let l = KitConvolver(block: KitLinearPhase.block, maxPartitions: KitLinearPhase.partitions)
-    private let r = KitConvolver(block: KitLinearPhase.block, maxPartitions: KitLinearPhase.partitions)
+    private let conv = KitConvolver(block: KitLinearPhase.block, maxPartitions: KitLinearPhase.partitions)
     private var started = false
 
     func prepare() {
         if !started {
-            let id = KitLinearPhase.identity()
-            l.setKernel(id); r.setKernel(id)
+            conv.setKernel(KitLinearPhase.identity())
             started = true
         }
-        l.reset(); r.reset()
+        conv.reset()
     }
-    func reset() { l.reset(); r.reset() }
-    func take(_ k: KitKernel) { l.setKernel(k); r.setKernel(k) }
+    func reset() { conv.reset() }
+    func take(_ k: KitKernel) { conv.setKernel(k) }
 
     @inline(__always) func process(_ block: StereoBlock, gain: Float) {
         for i in 0..<block.frames {
-            block.left[i] = l.process(block.left[i]) * gain
-            block.right[i] = r.process(block.right[i]) * gain
+            let (l, r) = conv.process(block.left[i], block.right[i])
+            block.left[i] = l * gain
+            block.right[i] = r * gain
         }
     }
 }

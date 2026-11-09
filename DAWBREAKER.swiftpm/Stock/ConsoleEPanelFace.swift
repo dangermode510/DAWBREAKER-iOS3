@@ -27,7 +27,7 @@ struct ConsoleEPanelFace: View {
         GeometryReader { geo in
             let s = PanelZoom.scale(panel: Self.size, in: geo.size, zoom: panelZoom)
             ScrollView(.vertical, showsIndicators: true) {
-                CEPanel(model: model, meterState: model.meterState, scale: s)
+                CEPanel(model: model, scale: s)
                     .frame(width: Self.size.width, height: Self.size.height)
                     .scaleEffect(s, anchor: .topLeading)
                     .frame(width: Self.size.width * s, height: Self.size.height * s, alignment: .topLeading)
@@ -47,7 +47,6 @@ struct ConsoleEPanelFace: View {
 
 private struct CEPanel: View {
     @ObservedObject var model: StripModel
-    @ObservedObject var meterState: StripMeterState
     let scale: CGFloat
 
     var body: some View {
@@ -67,13 +66,22 @@ private struct CEPanel: View {
                 let l = CEPanelLayout.lamps[i]
                 CEPanelLamp(on: model.isOn(l.parameter), color: l.color, radius: 10).position(x: l.x, y: l.y)
             }
-            meterViews
+            // Only the lamps and ladders watch the meters (30 times a second while sound
+            // passes); the knobs, buttons and fader redraw only when the model changes.
+            CEPanelMeters(model: model, meterState: model.meterState)
             CEPanelFader(model: model)
         }
         .frame(width: 793, height: 1983, alignment: .topLeading)
     }
 
-    @ViewBuilder private var meterViews: some View {
+}
+
+/// The panel's GATE / COMP lamps, HEADROOM lamp, L / R ladders and peak readouts.
+private struct CEPanelMeters: View {
+    @ObservedObject var model: StripModel
+    @ObservedObject var meterState: StripMeterState
+
+    var body: some View {
         let m = meterState.meters
         // GATE / COMP reduction: lights from the top, 1 · 3 · 6 · 10 · 15 · 20 dB.
         let steps: [Float] = [1, 3, 6, 10, 15, 20]

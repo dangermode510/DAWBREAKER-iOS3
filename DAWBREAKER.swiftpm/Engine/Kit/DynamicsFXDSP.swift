@@ -46,35 +46,37 @@ enum QuadPress {
 }
 
 final class QuadPressDSP: KitEffectDSP {
-    private var xo = [[KitCrossover]](repeating: [KitCrossover](repeating: KitCrossover(), count: 3), count: 2)
-    private var ap = [[KitCrossoverAllpass]](repeating: [KitCrossoverAllpass](repeating: KitCrossoverAllpass(), count: 4), count: 2)
-    private var comps = [KitCompressor](repeating: KitCompressor(), count: 4)
-    private var rmsEnv = [Float](repeating: 0, count: 4)
-    private var key: [Double] = []
+    /// Per channel: three crossovers (index c × 3 + k) and the allpasses that keep bands 1 and 2
+    /// in phase with the higher crossovers (c × 3 + k).
+    private let xo = KitStore(repeating: KitCrossover(), count: 6)
+    private let ap = KitStore(repeating: KitCrossoverAllpass(), count: 6)
+    private let comps = KitStore(repeating: KitCompressor(), count: 4)
+    private let rmsEnv = KitStore(repeating: Float(0), count: 4)
+    /// The crossover frequencies and each band's attack / release (set again only when they move).
+    private let watch = KitWatch([QuadPress.x1, QuadPress.x2, QuadPress.x3] + (0..<4).flatMap { b -> [Int] in
+        let base = QuadPress.firstBand + b * QuadPress.fields
+        return [base + 2, base + 3]
+    })
     private var rate: Double = 48_000
     private var gr = [Float](repeating: 0, count: 4)
     private var lv = [Float](repeating: 0, count: 4)
     var latencySamples: Int { 0 }
 
-    func prepare(sampleRate: Double, maximumFrames: Int) { rate = sampleRate; key = []; reset() }
+    deinit { xo.free(); ap.free(); comps.free(); rmsEnv.free(); watch.free() }
+
+    func prepare(sampleRate: Double, maximumFrames: Int) { rate = sampleRate; watch.forget(); reset() }
     func reset() {
-        for c in 0..<2 { for k in 0..<3 { xo[c][k].reset() }; for k in 0..<4 { ap[c][k].reset() } }
+        for i in xo.indices { xo[i].reset(); ap[i].reset() }
         for b in 0..<4 { comps[b].reset(); rmsEnv[b] = 0 }
     }
 
     func process(_ block: StereoBlock, _ v: KitValues) {
-        var watch: [Double] = [v[QuadPress.x1], v[QuadPress.x2], v[QuadPress.x3]]
-        for b in 0..<4 {
-            let base = QuadPress.firstBand + b * QuadPress.fields
-            watch.append(v[base + 2]); watch.append(v[base + 3])
-        }
-        if watch != key {
-            key = watch
-            let (f1, f2, f3) = QuadPress.crossovers(watch[0], watch[1], watch[2])
+        if watch.changed(v) {
+            let (f1, f2, f3) = QuadPress.crossovers(v[QuadPress.x1], v[QuadPress.x2], v[QuadPress.x3])
             for c in 0..<2 {
-                xo[c][0].set(hz: f1, sampleRate: rate); xo[c][1].set(hz: f2, sampleRate: rate); xo[c][2].set(hz: f3, sampleRate: rate)
+                xo[c * 3].set(hz: f1, sampleRate: rate); xo[c * 3 + 1].set(hz: f2, sampleRate: rate); xo[c * 3 + 2].set(hz: f3, sampleRate: rate)
                 // Band 1 (low) passes the phase of crossovers 2 and 3; band 2 that of crossover 3.
-                ap[c][0].set(hz: f2, sampleRate: rate); ap[c][1].set(hz: f3, sampleRate: rate); ap[c][2].set(hz: f3, sampleRate: rate)
+                ap[c * 3].set(hz: f2, sampleRate: rate); ap[c * 3 + 1].set(hz: f3, sampleRate: rate); ap[c * 3 + 2].set(hz: f3, sampleRate: rate)
             }
             for b in 0..<4 {
                 let base = QuadPress.firstBand + b * QuadPress.fields
@@ -83,59 +85,56 @@ final class QuadPressDSP: KitEffectDSP {
         }
         let rms = v.int(QuadPress.detect) == 1
         let out = KitMath.dbGain(v.f(QuadPress.output)), mix = v.f(QuadPress.mix) / 100
+        // Each band's settings for the whole block (threshold, ratio, expander, make-up, bypass, solo).
         var anySolo = false
-        for b in 0..<4 where v.on(QuadPress.firstBand + b * QuadPress.fields + 6) { anySolo = true }
+        var threshold: (Float, Float, Float, Float) = (0, 0, 0, 0), ratio = threshold, expand = threshold, makeup = threshold
+        var bypass: (Bool, Bool, Bool, Bool) = (false, false, false, false), solo = bypass
+        for b in 0..<4 {
+            let base = QuadPress.firstBand + b * QuadPress.fields
+            let e = v.f(base + 4)
+            let t = v.f(base), r = v.f(base + 1), x: Float = e <= -89.5 ? -200 : e, m = KitMath.dbGain(v.f(base + 5))
+            let by = v.on(base + 7), so = v.on(base + 6)
+            if so { anySolo = true }
+            switch b {
+            case 0: threshold.0 = t; ratio.0 = r; expand.0 = x; makeup.0 = m; bypass.0 = by; solo.0 = so
+            case 1: threshold.1 = t; ratio.1 = r; expand.1 = x; makeup.1 = m; bypass.1 = by; solo.1 = so
+            case 2: threshold.2 = t; ratio.2 = r; expand.2 = x; makeup.2 = m; bypass.2 = by; solo.2 = so
+            default: threshold.3 = t; ratio.3 = r; expand.3 = x; makeup.3 = m; bypass.3 = by; solo.3 = so
+            }
+        }
         let rmsCoef = expf(-1 / (0.01 * Float(rate)))
         var maxGR: (Float, Float, Float, Float) = (0, 0, 0, 0)
         var maxLv: (Float, Float, Float, Float) = (0, 0, 0, 0)
+        /// One band's gain for a sample (its compressor, or 1 when bypassed) and its meters.
+        @inline(__always) func band(_ b: Int, _ l: Float, _ r: Float, _ t: Float, _ ra: Float, _ ex: Float, _ mk: Float,
+                                    _ by: Bool, _ so: Bool, _ y: inout (Float, Float), _ gr: inout Float, _ lv: inout Float) {
+            var g: Float = 1
+            if !by {
+                var level = max(abs(l), abs(r))
+                if rms {
+                    let sq = (l * l + r * r) * 0.5
+                    rmsEnv[b] = sq + rmsCoef * (rmsEnv[b] - sq)
+                    level = sqrtf(max(rmsEnv[b], 0)) * 1.414
+                }
+                g = comps[b].gain(level: level, thresholdDB: t, ratio: ra, kneeDB: 6, expandBelowDB: ex, expandRatio: 2) * mk
+            }
+            if !anySolo || so { y.0 += l * g; y.1 += r * g }
+            gr = min(gr, comps[b].reductionDB)
+            lv = max(lv, max(abs(l), abs(r)) * g)
+        }
         for i in 0..<block.frames {
             let inL = block.left[i], inR = block.right[i]
-            var bandsL: (Float, Float, Float, Float) = (0, 0, 0, 0), bandsR = bandsL
-            for c in 0..<2 {
-                let x = c == 0 ? inL : inR
-                let s1 = xo[c][0].split(x)
-                let s2 = xo[c][1].split(s1.high)
-                let s3 = xo[c][2].split(s2.high)
-                let b0 = ap[c][1].process(ap[c][0].process(s1.low))
-                let b1 = ap[c][2].process(s2.low)
-                if c == 0 { bandsL = (b0, b1, s3.low, s3.high) } else { bandsR = (b0, b1, s3.low, s3.high) }
-            }
-            var yL: Float = 0, yR: Float = 0
-            for b in 0..<4 {
-                let base = QuadPress.firstBand + b * QuadPress.fields
-                let l: Float, r: Float
-                switch b {
-                case 0: l = bandsL.0; r = bandsR.0
-                case 1: l = bandsL.1; r = bandsR.1
-                case 2: l = bandsL.2; r = bandsR.2
-                default: l = bandsL.3; r = bandsR.3
-                }
-                var g: Float = 1
-                if !v.on(base + 7) {
-                    var level = max(abs(l), abs(r))
-                    if rms {
-                        let sq = (l * l + r * r) * 0.5
-                        rmsEnv[b] = sq + rmsCoef * (rmsEnv[b] - sq)
-                        level = sqrtf(max(rmsEnv[b], 0)) * 1.414
-                    }
-                    let exp = v.f(base + 4)
-                    g = comps[b].gain(level: level, thresholdDB: v.f(base), ratio: v.f(base + 1), kneeDB: 6,
-                                      expandBelowDB: exp <= -89.5 ? -200 : exp, expandRatio: 2) * KitMath.dbGain(v.f(base + 5))
-                }
-                let soloed = v.on(base + 6)
-                let audible = !anySolo || soloed
-                if audible { yL += l * g; yR += r * g }
-                let red = comps[b].reductionDB
-                let lev = max(abs(l), abs(r)) * g
-                switch b {
-                case 0: maxGR.0 = min(maxGR.0, red); maxLv.0 = max(maxLv.0, lev)
-                case 1: maxGR.1 = min(maxGR.1, red); maxLv.1 = max(maxLv.1, lev)
-                case 2: maxGR.2 = min(maxGR.2, red); maxLv.2 = max(maxLv.2, lev)
-                default: maxGR.3 = min(maxGR.3, red); maxLv.3 = max(maxLv.3, lev)
-                }
-            }
-            block.left[i] = (inL * (1 - mix) + yL * mix) * out
-            block.right[i] = (inR * (1 - mix) + yR * mix) * out
+            let s1L = xo[0].split(inL), s2L = xo[1].split(s1L.high), s3L = xo[2].split(s2L.high)
+            let s1R = xo[3].split(inR), s2R = xo[4].split(s1R.high), s3R = xo[5].split(s2R.high)
+            let b0L = ap[1].process(ap[0].process(s1L.low)), b1L = ap[2].process(s2L.low)
+            let b0R = ap[4].process(ap[3].process(s1R.low)), b1R = ap[5].process(s2R.low)
+            var y: (Float, Float) = (0, 0)
+            band(0, b0L, b0R, threshold.0, ratio.0, expand.0, makeup.0, bypass.0, solo.0, &y, &maxGR.0, &maxLv.0)
+            band(1, b1L, b1R, threshold.1, ratio.1, expand.1, makeup.1, bypass.1, solo.1, &y, &maxGR.1, &maxLv.1)
+            band(2, s3L.low, s3R.low, threshold.2, ratio.2, expand.2, makeup.2, bypass.2, solo.2, &y, &maxGR.2, &maxLv.2)
+            band(3, s3L.high, s3R.high, threshold.3, ratio.3, expand.3, makeup.3, bypass.3, solo.3, &y, &maxGR.3, &maxLv.3)
+            block.left[i] = (inL * (1 - mix) + y.0 * mix) * out
+            block.right[i] = (inR * (1 - mix) + y.1 * mix) * out
         }
         // The meters hold the deepest reduction and give it back at 30 dB/s (the mixer's GR
         // meters' rate), so a reduction shorter than a screen frame is still shown.
@@ -445,7 +444,6 @@ final class FinisherDSP: KitEffectDSP {
     private var glue = KitCompressor()
     private var la = (KitDelay(capacity: 8), KitDelay(capacity: 8))
     private var limGain: Float = 1
-    private var holdMin: Float = 1
     private var peakRing = [Float](repeating: 0, count: Finisher.lookahead)
     private var ringPos = 0
     private var rate: Double = 48_000

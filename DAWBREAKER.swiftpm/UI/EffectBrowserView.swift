@@ -99,6 +99,7 @@ struct PluginListView: View {
                     internalSection
                     if !(series500Only && kind == .audioEffect) { externalSection }
                 }
+                .reportsScrollMotion(.library)
                 .padding(.horizontal, ShellTheme.isAlternate ? LibraryLook.inset : 16)
                 .padding(.top, ShellTheme.isAlternate ? 4 : 0)
                 .padding(.bottom, 20)
@@ -478,6 +479,7 @@ struct BrowserPanel: View {
                             }
                         }
                     }
+                    .reportsScrollMotion(.library)
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 4).padding(.bottom, 12)
                 }
             } else {
@@ -688,6 +690,7 @@ struct BrowserPanel: View {
                 row(.sampleFolders); row(.yourInstrumentPatches); row(.yourAudioPatches); row(.yourStackPatches); row(.favorites)
                 Text("\(registry.totalCount) AUv3 extensions found").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).padding(12)
             }
+            .reportsScrollMotion(.library)
         }
     }
 
@@ -790,6 +793,7 @@ struct SavedPatchesView: View {
                             }
                         }
                     }
+                    .reportsScrollMotion(.library)
                 }
             }
         }
@@ -845,6 +849,7 @@ struct SavedStackPatchesView: View {
                             }
                         }
                     }
+                    .reportsScrollMotion(.library)
                 }
             }
         }

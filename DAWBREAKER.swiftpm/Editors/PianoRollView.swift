@@ -116,6 +116,7 @@ struct PianoRollView: View {
                     .overlay(RollGestures(onPinch: { scale, horizontal, anchor in
                         zoom(scale, horizontal: horizontal, at: anchor, geo)
                     }, onPan: { dx, dy in
+                        ScrollMotion.moved(.pianoRoll)
                         if abs(dx) > 2, clock.transport.playing { session.rollFollowPause.scrolled() }   // scrolling pauses Follow for a moment
                         scrollBeats = max(0, scrollBeats - Double(dx) / session.editorPointsPerBeat)
                         scrollRows = RollGeometry.clampedScrollRows(scrollRows + Double(dy) / session.editorRowHeight,
@@ -191,6 +192,7 @@ struct PianoRollView: View {
     /// Zoom time (`horizontal`) or the rows by `scale`, keeping the beat / pitch under `p`
     /// (points in the keyboard + grid area) where it is.
     private func zoom(_ scale: Double, horizontal: Bool, at p: CGPoint, _ geo: GeometryProxy) {
+        ScrollMotion.moved(.pianoRoll)
         if horizontal {
             let gx = Double(min(max(p.x - keyWidth, 0), max(0, geo.size.width - keyWidth)))
             let old = session.editorPointsPerBeat

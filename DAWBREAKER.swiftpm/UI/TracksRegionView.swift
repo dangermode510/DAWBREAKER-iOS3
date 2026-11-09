@@ -622,10 +622,14 @@ struct MiniNotesView: View {
             let notes = region.notes
             guard !notes.isEmpty, size.width > 0 else { return }
             let full = fullWidth ?? size.width
-            let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 12)
+            var lowest = Int.max, highest = Int.min
+            for n in notes { lowest = min(lowest, n.pitch); highest = max(highest, n.pitch) }
+            let lo = lowest, hi = max(highest + 1, lo + 12)
             let rowH = (size.height - 14) / CGFloat(hi - lo)
             let ppb = full / CGFloat(max(region.lengthBeats, 0.001))
             let period = region.looped ? max(region.loopLengthBeats > 0 ? region.loopLengthBeats : region.lengthBeats, Region.minimumLengthBeats) : .infinity
+            // Every note on screen in one path, filled once (one draw for the clip, not one per note).
+            var shapes = Path()
             var pass = 0.0
             repeat {
                 let windowEnd = min(period, region.lengthBeats - pass)
@@ -636,11 +640,12 @@ struct MiniNotesView: View {
                     let rect = CGRect(x: CGFloat(start + pass) * ppb - from, y: 12 + CGFloat(hi - 1 - n.pitch) * rowH,
                                       width: max(1, CGFloat(len) * ppb), height: max(1, rowH - 1))
                     guard rect.maxX >= 0, rect.minX <= size.width else { continue }
-                    context.fill(Path(rect), with: .color(color))
+                    shapes.addRect(rect)
                 }
                 if period == .infinity { break }
                 pass += period
             } while pass < region.lengthBeats && pass < 10_000
+            context.fill(shapes, with: .color(color))
         }
     }
 }

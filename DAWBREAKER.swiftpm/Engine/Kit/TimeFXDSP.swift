@@ -261,30 +261,41 @@ enum Halo {
 
 final class HaloDSP: KitEffectDSP {
     private static let lines = 8
+    /// The tank's lines and the diffusers (made in `prepare`; `process` takes each list once per
+    /// block). Per line: length, damping filters, band gains, last read, edited in place.
     private var delays: [KitDelay] = []
-    private var lineLen = [Float](repeating: 1, count: 8)
-    private var lp = [DAWOnePole](repeating: DAWOnePole(), count: 8)
-    private var hp = [DAWOnePole](repeating: DAWOnePole(), count: 8)
-    private var gLow = [Float](repeating: 0, count: 8), gMid = [Float](repeating: 0, count: 8), gHigh = [Float](repeating: 0, count: 8)
-    private var state = [Float](repeating: 0, count: 8)
+    private let lineLen = KitStore(repeating: Float(1), count: HaloDSP.lines)
+    private let lp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
+    private let hp = KitStore(repeating: DAWOnePole(), count: HaloDSP.lines)
+    private let gLow = KitStore(repeating: Float(0), count: HaloDSP.lines)
+    private let gMid = KitStore(repeating: Float(0), count: HaloDSP.lines)
+    private let gHigh = KitStore(repeating: Float(0), count: HaloDSP.lines)
+    private let state = KitStore(repeating: Float(0), count: HaloDSP.lines)
     private var pre = KitDelay(capacity: 8)
     private var diffusers: [KitDelay] = []
     private let diffMs: [Double] = [4.77, 3.59, 12.73, 9.31]
-    private var diffLen = [Float](repeating: 1, count: 4)
+    private let diffLen = KitStore(repeating: Float(1), count: 4)
     private var lfoPhase: Float = 0
     private var outLow = DAWStereoBiquad(), outHigh = DAWStereoBiquad()
     private var attackEnv: Float = 0
     private var rate: Double = 48_000
-    private var key: [Double] = []
+    private let watch = KitWatch([Halo.room, Halo.decay, Halo.size, Halo.lowMult, Halo.lowFreq, Halo.highMult, Halo.highFreq,
+                                  Halo.lowCut, Halo.highCut, Halo.density, Halo.freeze])
     private var currentDecay: Float = 0
     var latencySamples: Int { 0 }
+
+    deinit {
+        watch.free()
+        for s in [lineLen, gLow, gMid, gHigh, state, diffLen] { s.free() }
+        lp.free(); hp.free()
+    }
 
     func prepare(sampleRate: Double, maximumFrames: Int) {
         rate = sampleRate
         delays = (0..<HaloDSP.lines).map { _ in KitDelay(capacity: Int(0.25 * sampleRate)) }
         diffusers = diffMs.map { _ in KitDelay(capacity: Int(0.05 * sampleRate)) }
         pre = KitDelay(capacity: Int(0.3 * sampleRate))
-        key = []
+        watch.forget()
         reset()
     }
 
@@ -298,10 +309,7 @@ final class HaloDSP: KitEffectDSP {
     }
 
     private func configure(_ v: KitValues) {
-        let watched = [v[Halo.room], v[Halo.decay], v[Halo.size], v[Halo.lowMult], v[Halo.lowFreq], v[Halo.highMult], v[Halo.highFreq],
-                       v[Halo.lowCut], v[Halo.highCut], v[Halo.density], v[Halo.freeze]]
-        guard watched != key else { return }
-        key = watched
+        guard watch.changed(v) else { return }
         let sr = rate
         let size = 0.35 + v[Halo.size] / 100 * 1.3
         let ms = Halo.lineMs(v.int(Halo.room))
@@ -340,6 +348,9 @@ final class HaloDSP: KitEffectDSP {
         let freeze = v.on(Halo.freeze)
         let room = v.int(Halo.room)
         let n = HaloDSP.lines
+        let tank = delays, diffusion = diffusers
+        guard tank.count == n, diffusion.count == 4 else { return }
+        tank.withUnsafeBufferPointer { delays in diffusion.withUnsafeBufferPointer { diffusers in
         for i in 0..<block.frames {
             let dryL = block.left[i], dryR = block.right[i]
             pre.push(freeze ? 0 : (dryL + dryR) * 0.5)
@@ -389,6 +400,7 @@ final class HaloDSP: KitEffectDSP {
             block.left[i] = dryL * (1 - mix) + wl * mix
             block.right[i] = dryR * (1 - mix) + wr * mix
         }
+        } }
     }
 
     var readout: Float { currentDecay }

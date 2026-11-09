@@ -49,6 +49,25 @@ enum TimelineSelfTest {
                   && !MeterPace.scrolling(now: 9, lastMove: 10),
                   "R METER PACE: a scroll counts as moving for 0.2 s after its last step")
         }
+        // R FRAME WATCH: each area's dropped frames, counted from the display clock's tick gaps.
+        do {
+            let f = 1.0 / 120
+            check(FrameTally.missed(gap: f, frameSeconds: f) == 0 && FrameTally.missed(gap: f * 1.4, frameSeconds: f) == 0
+                  && FrameTally.missed(gap: f * 2, frameSeconds: f) == 1 && FrameTally.missed(gap: f * 3.1, frameSeconds: f) == 2
+                  && FrameTally.missed(gap: 5, frameSeconds: f) == 120 && FrameTally.missed(gap: 1, frameSeconds: 0) == 0,
+                  "R FRAME WATCH: an on-time tick misses nothing, a late one misses the frames in its gap (at most 120)")
+            var t = FrameTally()
+            for _ in 0..<98 { t.add(.mixer, gap: f, frameSeconds: f) }
+            t.add(.mixer, gap: f * 2, frameSeconds: f); t.add(.mixer, gap: f * 2, frameSeconds: f)
+            for _ in 0..<50 { t.add(.tracks, gap: f, frameSeconds: f) }
+            check(abs((t.dropShare(.mixer) ?? 0) - 2.0 / 102) < 1e-9 && t.dropShare(.tracks) == 0 && t.dropShare(.library) == nil
+                  && t.ranked == [.mixer, .tracks],
+                  "R FRAME WATCH: drop share = dropped / (shown + dropped); areas never moved are left out; worst first")
+            ScrollMotion.moved(.pianoRoll)
+            check(ScrollMotion.movingArea(now: ScrollMotion.lastMove + 0.1) == .pianoRoll
+                  && ScrollMotion.movingArea(now: ScrollMotion.lastMove + 0.5) == nil,
+                  "R FRAME WATCH: a scroll counts against its area while it moves, then nothing does")
+        }
         // Lines sit exactly on whole multiples of their step, however far along and however fine.
         do {
             var exact = true, count = 0

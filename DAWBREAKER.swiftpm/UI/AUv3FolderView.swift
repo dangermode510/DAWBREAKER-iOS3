@@ -68,6 +68,7 @@ struct AUv3FolderView: View {
                         }
                         Text("\(registry.totalCount) Audio Units on this iPad").font(.system(size: alt ? 11 : 9)).foregroundStyle(Hardware.textSecondary).padding(12)
                     }
+                    .reportsScrollMotion(.library)
                     .padding(.horizontal, alt ? LibraryLook.inset : 0)
                 }
             }

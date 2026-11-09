@@ -73,26 +73,29 @@ struct RulerView: View {
             // centred on its exact x, as the grid's are.
             Canvas { context, size in
                 let lineStep = ZoomGrid.lineBeats(pointsPerBeat: Double(ppb), beatsPerBar: beatsPerBar)
-                let numberedBars = Set(numbered.map { Int(($0 / beatsPerBar).rounded()) })
+                // Numbered bars are every `barStep` bars counted from bar 1 (no set built per frame).
+                let numberedEvery = Double(barStep)
+                // One path per kind of tick, each filled once.
+                var bars = Path(), beats = Path(), fine = Path(), numberedTicks = Path()
                 for b in map.lines(step: lineStep, width: size.width) {
                     let x = map.x(b)
-                    let h: CGFloat, opacity: Double
                     if BeatMap.lands(b, on: beatsPerBar) {
-                        if numberedBars.contains(Int((b / beatsPerBar).rounded())) { continue }
-                        h = 9; opacity = 0.6
+                        let bar = (b / beatsPerBar).rounded()
+                        if bar.truncatingRemainder(dividingBy: numberedEvery) == 0 { continue }
+                        bars.addRect(CGRect(x: x - 0.5, y: size.height - 9, width: 1, height: 9))
                     } else if BeatMap.lands(b, on: 1) {
-                        h = 7; opacity = 0.45
+                        beats.addRect(CGRect(x: x - 0.5, y: size.height - 7, width: 1, height: 7))
                     } else {
-                        h = 4; opacity = 0.3
+                        fine.addRect(CGRect(x: x - 0.5, y: size.height - 4, width: 1, height: 4))
                     }
-                    context.fill(Path(CGRect(x: x - 0.5, y: size.height - h, width: 1, height: h)),
-                                 with: .color(Hardware.textSecondary.opacity(opacity)))
                 }
+                context.fill(bars, with: .color(Hardware.textSecondary.opacity(0.6)))
+                context.fill(beats, with: .color(Hardware.textSecondary.opacity(0.45)))
+                context.fill(fine, with: .color(Hardware.textSecondary.opacity(0.3)))
                 for b in numbered {
-                    let x = map.x(b)
-                    context.fill(Path(CGRect(x: x - 0.5, y: numbersY, width: 1, height: size.height - numbersY)),
-                                 with: .color(Hardware.textSecondary))
+                    numberedTicks.addRect(CGRect(x: map.x(b) - 0.5, y: numbersY, width: 1, height: size.height - numbersY))
                 }
+                context.fill(numberedTicks, with: .color(Hardware.textSecondary))
             }
             .frame(width: width, height: height)
             .allowsHitTesting(false)
@@ -337,17 +340,19 @@ struct GridView: View {
             // Lines at the zoom's grid (Logic-style: finer as you zoom in, down to 1/128 beat);
             // bars strongest, beats medium, finer lines faint. Each line is a whole multiple of
             // the step, centred on its exact x, the same x the ruler's tick has.
+            // One path per kind of line, each stroked once (a frame of scrolling draws three
+            // strokes, not one per line).
             let step = ZoomGrid.lineBeats(pointsPerBeat: map.pointsPerBeat, beatsPerBar: beatsPerBar)
+            var bars = Path(), beats = Path(), fine = Path()
             for b in map.lines(step: step, width: size.width) {
-                let isBar = BeatMap.lands(b, on: beatsPerBar)
-                let isBeat = BeatMap.lands(b, on: 1)
                 let x = map.x(b)
-                var path = Path()
-                path.move(to: CGPoint(x: x, y: 0))
-                path.addLine(to: CGPoint(x: x, y: size.height))
-                let c = isBar ? Hardware.textSecondary.opacity(0.6) : (isBeat ? Hardware.textSecondary.opacity(0.28) : Hardware.textSecondary.opacity(0.13))
-                context.stroke(path, with: .color(c), lineWidth: isBar ? 1 : 0.6)
+                if BeatMap.lands(b, on: beatsPerBar) { bars.move(to: CGPoint(x: x, y: 0)); bars.addLine(to: CGPoint(x: x, y: size.height)) }
+                else if BeatMap.lands(b, on: 1) { beats.move(to: CGPoint(x: x, y: 0)); beats.addLine(to: CGPoint(x: x, y: size.height)) }
+                else { fine.move(to: CGPoint(x: x, y: 0)); fine.addLine(to: CGPoint(x: x, y: size.height)) }
             }
+            context.stroke(fine, with: .color(Hardware.textSecondary.opacity(0.13)), lineWidth: 0.6)
+            context.stroke(beats, with: .color(Hardware.textSecondary.opacity(0.28)), lineWidth: 0.6)
+            context.stroke(bars, with: .color(Hardware.textSecondary.opacity(0.6)), lineWidth: 1)
         }
     }
 }

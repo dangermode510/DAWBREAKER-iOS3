@@ -482,6 +482,9 @@ final class StereoMeterState {
             if pdb >= hold[n] { hold[n] = pdb; timers[n] = 0.6 }
         }
     }
+
+    /// Both strips dark and every hold marker gone (the meters' redraw may rest).
+    var isResting: Bool { levels.allSatisfy { $0 < 1e-5 } && hold.allSatisfy { $0 <= -60 } }
 }
 
 /// Two LED strips in the picture's meter slots. Positions are the faceplate pixels used by the
@@ -506,12 +509,12 @@ struct PlateMeters: View {
     }
 
     var body: some View {
-        TimelineView(.animation) { ctx in
-            let _ = state.update(shared, now: ctx.date)
+        RestingTimeline(moving: { state.update(shared, now: Date()); return !state.isResting }) { date in
+            let _ = state.update(shared, now: date)
             // SwiftUI only redraws a Canvas whose captured values changed, so it takes this frame's
             // readings and time as values; reading the (unchanged) state object inside it would
             // leave the strips frozen on their first, empty frame.
-            let levels = state.levels, hold = state.hold, frame = ctx.date
+            let levels = state.levels, hold = state.hold, frame = date
             Canvas { g, _ in
                 _ = frame
                 let ox = geometry.frame.minX
@@ -556,8 +559,8 @@ struct PlateClipNumber: View {
     var center = CGPoint(x: 738 - 591, y: 428 - 402)
     var fontSize: CGFloat = 38
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { ctx in
-            let _ = reader.update(ctx.date)
+        RestingTimeline(minimumInterval: 1.0 / 20.0, moving: { reader.update(Date()); return !reader.isResting }) { date in
+            let _ = reader.update(date)
             Text(String(format: "%.1f", reader.reduction))
                 .font(.system(size: fontSize, weight: .medium))
                 .monospacedDigit()

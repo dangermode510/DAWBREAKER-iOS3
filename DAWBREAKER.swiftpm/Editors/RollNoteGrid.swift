@@ -145,7 +145,7 @@ struct NoteGrid: View {
                     guard p >= 0 && p <= 127 else { continue }
                     let yy = y(forPitch: p)
                     let inScale = MusicScale.inScale(p, mask: mask)
-                    let black = [1, 3, 6, 8, 10].contains(p % 12)
+                    let black = RollGeometry.isBlackKey(p)
                     var c = black ? Hardware.wash(0.02) : Hardware.wash(0.05)
                     if inScale { c = p % 12 == root ? Hardware.capAmber.opacity(0.10) : Hardware.wash(0.09) }
                     ctx.fill(Path(CGRect(x: 0, y: yy, width: sz.width, height: rowH - 0.5)), with: .color(c))
@@ -180,15 +180,20 @@ struct NoteGrid: View {
                     ctx.fill(shape, with: .color(tint.opacity(0.26)))
                     ctx.stroke(shape, with: .color(tint.opacity(0.55)), lineWidth: 0.8)
                 }
-                // This region's notes.
+                // This region's notes (only those on screen are drawn: a long region scrolls and
+                // zooms at the cost of what is in view, not of every note in it).
+                let selected = session.selectedNoteIDs
+                let base = track.color.color
                 for n in region.notes {
                     let s = region.startBeats + n.startBeats - region.offsetBeats
                     let r = CGRect(x: x(forBeat: s), y: y(forPitch: n.pitch) + 1, width: max(3, CGFloat(n.lengthBeats * ppb) - 1), height: rowH - 2)
-                    let sel = session.selectedNoteIDs.contains(n.id)
+                    guard r.maxX >= 0, r.minX <= sz.width, r.maxY >= rulerHeight, r.minY <= sz.height else { continue }
+                    let sel = selected.contains(n.id)
                     let v = Double(n.velocity) / 127
-                    let fill = sel ? Hardware.accent : track.color.color.opacity(0.45 + 0.55 * v)
-                    ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(fill))
-                    ctx.stroke(Path(roundedRect: r, cornerRadius: 2), with: .color(.black.opacity(0.6)), lineWidth: 0.8)
+                    let fill = sel ? Hardware.accent : base.opacity(0.45 + 0.55 * v)
+                    let shape = Path(roundedRect: r, cornerRadius: 2)
+                    ctx.fill(shape, with: .color(fill))
+                    ctx.stroke(shape, with: .color(.black.opacity(0.6)), lineWidth: 0.8)
                     // No grabber drawn on a note (2026-11-04): the Pointer trims at either end by itself.
                 }
                 // Stamp Chord: the chord about to be placed, outlined (nothing is written yet).

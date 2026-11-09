@@ -281,7 +281,7 @@ struct ScopeFace: View {
     @State private var scratch = ScopeScratch()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
+        RestingTimeline(minimumInterval: 1.0 / 30, moving: { scratch.moving(module) }) { _ in
             Canvas { ctx, size in
                 let a = scratch.refresh(from: module)
                 let spectrum = mode == 1 ? ScopeFace.bands(a, sampleRate: clock.transport.sampleRate) : []

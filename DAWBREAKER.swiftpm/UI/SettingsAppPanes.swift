@@ -214,6 +214,7 @@ struct AppAudioPane: View {
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
         dspByTrackRows(h)
+        SmoothnessSection(watch: clock.frameWatch)
         StressTestSection()
     }
 
@@ -326,6 +327,38 @@ struct AppAudioPane: View {
     private func statusRow(_ title: String, _ value: String, last: Bool = false) -> some View {
         SettingsRow(title: title, last: last) {
             Text(value).font(Hardware.readout(12)).foregroundStyle(Hardware.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
+}
+
+/// Settings › General › Smoothness: frames dropped while each part of the app moves (scrolls,
+/// zooms, windows opening and closing), measured on this iPad by the display clock, worst first.
+struct SmoothnessSection: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @ObservedObject var watch: FrameWatchBox
+
+    var body: some View {
+        let t = watch.shown
+        let areas = t.ranked
+        SettingsSection(header: "Smoothness",
+                        footer: "Counted while you use the app: every frame the screen should have shown while that part moved, and how many it missed because the app was busy. Under 1 % looks smooth. Scroll, zoom and open windows for a while, then read the worst first.") {
+            if areas.isEmpty {
+                SettingsRow(title: "Nothing measured yet", subtitle: "Scroll the Tracks area, the piano roll, the mixer or the Library", last: false) { EmptyView() }
+            }
+            ForEach(areas, id: \.self) { a in
+                let share = t.dropShare(a) ?? 0
+                SettingsRow(title: a.title, subtitle: "\(t.shown[a.rawValue] + t.dropped[a.rawValue]) frames, \(t.dropped[a.rawValue]) dropped") {
+                    Text(String(format: "%.1f %% dropped", share * 100)).font(Hardware.readout(12))
+                        .foregroundStyle(share < 0.01 ? Hardware.textSecondary : Hardware.amberInk)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            SettingsRow(title: "Start Again", last: true) {
+                Button { watch.reset() } label: {
+                    Text("Reset").font(.system(size: 15, weight: .semibold)).foregroundStyle(Hardware.accent)
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

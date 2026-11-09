@@ -152,19 +152,23 @@ enum Motion {
         return .timingCurve(c.c0x, c.c0y, c.c1x, c.c1y, duration: c.duration)
     }
 
-    static var panel: Animation { animation(.panel) }
-    static var dock: Animation { animation(.dock) }
-    static var window: Animation { animation(.window) }
-    static var modal: Animation { animation(.modal) }
-    static var page: Animation { animation(.page) }
-    static var folder: Animation { animation(.folder) }
-    static var menu: Animation { animation(.menu) }
-    static var submenu: Animation { animation(.submenu) }
+    static func duration(_ k: MotionSpec.Kind) -> Double { MotionSpec.curve(k, reduced: reduced).duration }
+
 
     /// Makes a change with a kind's move: a folder opening, a page pushed, a panel shown.
     @discardableResult
     static func run<R>(_ k: MotionSpec.Kind, _ body: () throws -> R) rethrows -> R {
-        try withAnimation(animation(k), body)
+        ScrollMotion.animated(seconds: duration(k))
+        return try withAnimation(animation(k), body)
+    }
+}
+
+extension View {
+    /// The kind's animation for changes of `value`, also counted as a window opening or
+    /// closing (Settings › General › Smoothness), for as long as it runs.
+    func motion<V: Equatable>(_ k: MotionSpec.Kind, value: V) -> some View {
+        animation(Motion.animation(k), value: value)
+            .onChange(of: value) { _ in ScrollMotion.animated(seconds: Motion.duration(k)) }
     }
 }
 

@@ -7,6 +7,51 @@ import Foundation
 // (tools/kit/check.sh). Everything that allocates does it in `init` / `prepare` on the main
 // thread; every `process` / `next` is allocation-free and safe on the audio thread.
 
+// MARK: Audio-thread storage
+
+/// A fixed row of values (voices, filters, envelopes) edited in place: no copy, uniqueness or
+/// exclusivity checks per access on the audio thread, which a Swift array stored in a class
+/// costs on every element touched. The owner makes it in `init` and calls `free()` in `deinit`.
+struct KitStore<V> {
+    let base: UnsafeMutablePointer<V>
+    let count: Int
+    init(_ make: () -> V, count: Int) {
+        base = .allocate(capacity: count)
+        for i in 0..<count { (base + i).initialize(to: make()) }
+        self.count = count
+    }
+    init(repeating v: V, count: Int) { self.init({ v }, count: count) }
+    var indices: Range<Int> { 0..<count }
+    subscript(_ i: Int) -> V {
+        unsafeAddress { UnsafePointer(base + i) }
+        nonmutating unsafeMutableAddress { base + i }
+    }
+    func free() { base.deinitialize(count: count); base.deallocate() }
+}
+
+/// Watches a few knobs and says when any of them moved since the last look, without building
+/// an array each block (the audio thread never allocates). The first look always reports a
+/// change; `forget()` makes the next one report again.
+struct KitWatch {
+    private let indices: [Int]
+    private let last: KitStore<Double>
+    init(_ indices: [Int]) {
+        self.indices = indices
+        last = KitStore(repeating: .nan, count: indices.count)
+    }
+    func forget() { for i in last.indices { last[i] = .nan } }
+    func changed(_ v: KitValues) -> Bool {
+        var moved = false
+        indices.withUnsafeBufferPointer { ix in
+            for k in 0..<ix.count where v[ix[k]] != last[k] || last[k].isNaN {
+                last[k] = v[ix[k]]; moved = true
+            }
+        }
+        return moved
+    }
+    func free() { last.free() }
+}
+
 // MARK: Complex FFT (radix 2, in place)
 
 /// A complex FFT of a fixed power-of-two size with its twiddles and bit-reversal table made once.
@@ -35,11 +80,13 @@ final class KitFFT {
 
     /// In place. `inverse` = true runs the conjugate transform and divides by n.
     func transform(_ re: UnsafeMutablePointer<Float>, _ im: UnsafeMutablePointer<Float>, inverse: Bool) {
-        for i in 0..<n {
-            let j = rev[i]
-            if j > i {
-                let tr = re[i]; re[i] = re[j]; re[j] = tr
-                let ti = im[i]; im[i] = im[j]; im[j] = ti
+        rev.withUnsafeBufferPointer { rv in
+            for i in 0..<n {
+                let j = rv[i]
+                if j > i {
+                    let tr = re[i]; re[i] = re[j]; re[j] = tr
+                    let ti = im[i]; im[i] = im[j]; im[j] = ti
+                }
             }
         }
         let sign: Float = inverse ? -1 : 1
@@ -115,21 +162,31 @@ final class KitKernel {
     }
 }
 
-/// Uniformly partitioned overlap-save convolution of one channel. Output is exactly `block`
-/// samples late. A new kernel (same block, at most `maxPartitions`) is taken at the next hop
-/// and crossfaded in over that hop, so swapping kernels never clicks.
+/// Uniformly partitioned overlap-save convolution of a stereo pair through one kernel. Output
+/// is exactly `block` samples late. Both channels ride one complex FFT (left = real part,
+/// right = imaginary part): the kernel is real, so its spectrum keeps the two apart and the
+/// inverse gives left back in the real part and right in the imaginary part. That halves the
+/// FFTs and the spectrum multiplies of two mono convolvers. A new kernel (same block, at most
+/// `maxPartitions`) is taken at the next hop and crossfaded in over that hop, so swapping
+/// kernels never clicks. Every buffer is a raw pointer made in `init` (no copy, uniqueness or
+/// exclusivity checks per sample on the audio thread).
 final class KitConvolver {
     let block: Int
     let maxPartitions: Int
     private let fft: KitFFT
-    private var fdlRe: [[Float]]
-    private var fdlIm: [[Float]]
+    /// The input spectra, newest at `fdlIndex`: `maxPartitions` rows of 2 × block.
+    private let fdlRe: UnsafeMutablePointer<Float>
+    private let fdlIm: UnsafeMutablePointer<Float>
     private var fdlIndex = 0
-    private var history: [Float]
-    private var inBuf: [Float]
-    private var outBuf: [Float]
+    /// The last two blocks in (left, right), the block coming in, the block going out.
+    private let histL: UnsafeMutablePointer<Float>, histR: UnsafeMutablePointer<Float>
+    private let inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>
+    private let outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>
     private var pos = 0
-    private var wRe: [Float], wIm: [Float], aRe: [Float], aIm: [Float], bRe: [Float], bIm: [Float]
+    /// Work spectra: the new kernel's sum, and the old one's while crossfading.
+    private let aRe: UnsafeMutablePointer<Float>, aIm: UnsafeMutablePointer<Float>
+    private let bRe: UnsafeMutablePointer<Float>, bIm: UnsafeMutablePointer<Float>
+    private let buffers: [UnsafeMutablePointer<Float>]
     private(set) var kernel: KitKernel?
     private var pending: KitKernel?
     private var hasPending = false
@@ -141,13 +198,19 @@ final class KitConvolver {
         self.maxPartitions = max(1, maxPartitions)
         fft = KitFFT(size: block * 2)
         let n = block * 2
-        fdlRe = (0..<self.maxPartitions).map { _ in [Float](repeating: 0, count: n) }
-        fdlIm = (0..<self.maxPartitions).map { _ in [Float](repeating: 0, count: n) }
-        history = [Float](repeating: 0, count: n)
-        inBuf = [Float](repeating: 0, count: block)
-        outBuf = [Float](repeating: 0, count: block)
-        wRe = [Float](repeating: 0, count: n); wIm = wRe; aRe = wRe; aIm = wRe; bRe = wRe; bIm = wRe
+        func make(_ count: Int) -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: count)
+            p.initialize(repeating: 0, count: count)
+            return p
+        }
+        fdlRe = make(n * self.maxPartitions); fdlIm = make(n * self.maxPartitions)
+        histL = make(n); histR = make(n)
+        inL = make(block); inR = make(block); outL = make(block); outR = make(block)
+        aRe = make(n); aIm = make(n); bRe = make(n); bIm = make(n)
+        buffers = [fdlRe, fdlIm, histL, histR, inL, inR, outL, outR, aRe, aIm, bRe, bIm]
     }
+
+    deinit { for b in buffers { b.deallocate() } }
 
     /// Audio thread (or main before playing). Takes effect at the next hop.
     func setKernel(_ k: KitKernel?) {
@@ -156,64 +219,69 @@ final class KitConvolver {
     }
 
     func reset() {
-        for p in 0..<maxPartitions { for i in 0..<(2 * block) { fdlRe[p][i] = 0; fdlIm[p][i] = 0 } }
-        for i in 0..<(2 * block) { history[i] = 0 }
-        for i in 0..<block { inBuf[i] = 0; outBuf[i] = 0 }
+        let n = 2 * block
+        fdlRe.update(repeating: 0, count: n * maxPartitions); fdlIm.update(repeating: 0, count: n * maxPartitions)
+        histL.update(repeating: 0, count: n); histR.update(repeating: 0, count: n)
+        for p in [inL, inR, outL, outR] { p.update(repeating: 0, count: block) }
         pos = 0
         if hasPending { kernel = pending; hasPending = false }
     }
 
-    /// One sample in, one sample out (`block` samples late).
-    @inline(__always) func process(_ x: Float) -> Float {
-        let y = outBuf[pos]
-        inBuf[pos] = x
+    /// One stereo sample in, one out (`block` samples late).
+    @inline(__always) func process(_ l: Float, _ r: Float) -> (Float, Float) {
+        let y = (outL[pos], outR[pos])
+        inL[pos] = l; inR[pos] = r
         pos += 1
         if pos == block { pos = 0; hop() }
         return y
     }
 
-    private func accumulate(_ k: KitKernel, _ outRe: inout [Float], _ outIm: inout [Float]) {
+    /// The kernel's partitions times the input spectra, summed, back to time (real = left,
+    /// imaginary = right).
+    private func accumulate(_ k: KitKernel, _ outRe: UnsafeMutablePointer<Float>, _ outIm: UnsafeMutablePointer<Float>) {
         let n = 2 * block
-        for i in 0..<n { outRe[i] = 0; outIm[i] = 0 }
+        outRe.update(repeating: 0, count: n); outIm.update(repeating: 0, count: n)
         let parts = min(k.partitions, maxPartitions)
         for p in 0..<parts {
             var j = fdlIndex - p
             if j < 0 { j += maxPartitions }
-            k.re[p].withUnsafeBufferPointer { hr in k.im[p].withUnsafeBufferPointer { hi in
-                fdlRe[j].withUnsafeBufferPointer { xr in fdlIm[j].withUnsafeBufferPointer { xi in
-                    for i in 0..<n {
-                        outRe[i] += hr[i] * xr[i] - hi[i] * xi[i]
-                        outIm[i] += hr[i] * xi[i] + hi[i] * xr[i]
-                    }
-                } }
+            let xr = fdlRe + j * n, xi = fdlIm + j * n
+            k.re[p].withUnsafeBufferPointer { hrb in k.im[p].withUnsafeBufferPointer { hib in
+                let hr = hrb.baseAddress!, hi = hib.baseAddress!
+                for i in 0..<n {
+                    outRe[i] += hr[i] * xr[i] - hi[i] * xi[i]
+                    outIm[i] += hr[i] * xi[i] + hi[i] * xr[i]
+                }
             } }
         }
-        outRe.withUnsafeMutableBufferPointer { r in outIm.withUnsafeMutableBufferPointer { i in fft.transform(r.baseAddress!, i.baseAddress!, inverse: true) } }
+        fft.transform(outRe, outIm, inverse: true)
     }
 
     private func hop() {
         let b = block, n = 2 * block
-        for i in 0..<b { history[i] = history[i + b]; history[i + b] = inBuf[i] }
+        histL.update(from: histL + b, count: b); (histL + b).update(from: inL, count: b)
+        histR.update(from: histR + b, count: b); (histR + b).update(from: inR, count: b)
         fdlIndex += 1
         if fdlIndex >= maxPartitions { fdlIndex = 0 }
-        for i in 0..<n { wRe[i] = history[i]; wIm[i] = 0 }
-        wRe.withUnsafeMutableBufferPointer { r in wIm.withUnsafeMutableBufferPointer { i in fft.transform(r.baseAddress!, i.baseAddress!, inverse: false) } }
-        for i in 0..<n { fdlRe[fdlIndex][i] = wRe[i]; fdlIm[fdlIndex][i] = wIm[i] }
+        let xr = fdlRe + fdlIndex * n, xi = fdlIm + fdlIndex * n
+        xr.update(from: histL, count: n); xi.update(from: histR, count: n)
+        fft.transform(xr, xi, inverse: false)
         let old = kernel
         if hasPending { kernel = pending; hasPending = false }
         guard let k = kernel else {
-            for i in 0..<b { outBuf[i] = 0 }
+            outL.update(repeating: 0, count: b); outR.update(repeating: 0, count: b)
             return
         }
-        accumulate(k, &aRe, &aIm)
+        accumulate(k, aRe, aIm)
         if let old, old !== k {
-            accumulate(old, &bRe, &bIm)
+            accumulate(old, bRe, bIm)
             for i in 0..<b {
                 let t = Float(i) / Float(b)
-                outBuf[i] = aRe[b + i] * t + bRe[b + i] * (1 - t)
+                outL[i] = aRe[b + i] * t + bRe[b + i] * (1 - t)
+                outR[i] = aIm[b + i] * t + bIm[b + i] * (1 - t)
             }
         } else {
-            for i in 0..<b { outBuf[i] = aRe[b + i] }
+            outL.update(from: aRe + b, count: b); outR.update(from: aIm + b, count: b)
         }
     }
 }
@@ -680,30 +748,7 @@ final class KitDelay {
     }
 }
 
-// MARK: Two-pole resonator (modal synthesis)
-
-/// A decaying sine excited by an input: y = 2r cos(w) y1 − r² y2 + x.
-struct KitResonator {
-    private var b1: Float = 0, b2: Float = 0, y1: Float = 0, y2: Float = 0
-    var gain: Float = 1
-
-    mutating func set(hz: Float, decaySeconds: Float, sampleRate: Float) {
-        let w = 2 * Float.pi * min(hz, sampleRate * 0.45) / sampleRate
-        let r = expf(-1 / max(decaySeconds * sampleRate, 1) * 6.9)
-        b1 = 2 * r * cosf(w)
-        b2 = -r * r
-    }
-    /// Change only the decay (damping) while ringing.
-    mutating func damp(_ factor: Float) { b1 *= factor; b2 *= factor * factor }
-    mutating func reset() { y1 = 0; y2 = 0 }
-    var energy: Float { abs(y1) + abs(y2) }
-
-    @inline(__always) mutating func process(_ x: Float) -> Float {
-        let y = b1 * y1 + b2 * y2 + x
-        y2 = y1; y1 = y
-        return y * gain
-    }
-}
+// MARK: Two-pole resonators (modal synthesis)
 
 /// Four two-pole resonators side by side (one SIMD lane each): the modal banks of the
 /// modelled instruments. `run` rings a pair of banks over a block into a four-lane sum (two
@@ -760,15 +805,7 @@ struct KitResonatorBank4 {
 
 struct KitNoise {
     private var rng = AudioRandom()
-    private var pink: (Float, Float, Float) = (0, 0, 0)
     @inline(__always) mutating func white() -> Float { Float.random(in: -1...1, using: &rng) }
-    @inline(__always) mutating func pinkish() -> Float {
-        let w = white()
-        pink.0 = 0.99765 * pink.0 + w * 0.0990460
-        pink.1 = 0.96300 * pink.1 + w * 0.2965164
-        pink.2 = 0.57000 * pink.2 + w * 1.0526913
-        return (pink.0 + pink.1 + pink.2 + w * 0.1848) * 0.25
-    }
     @inline(__always) mutating func unit() -> Float { Float.random(in: 0...1, using: &rng) }
     /// Cheap white noise −1…1 for per-sample use in voices (a 32-bit LCG).
     private var lcg: UInt32 = 0x9E37_79B9
@@ -780,13 +817,6 @@ struct KitNoise {
 
 /// Four-lane helpers for block-rate voice code.
 enum KitSIMD {
-    /// `KitMath.fastSin` on four phases (0…1).
-    @inline(__always) static func sin4(_ p: SIMD4<Float>) -> SIMD4<Float> {
-        var x = p * 2
-        x.replace(with: x - 2, where: p .>= 0.5)
-        let y = 4 * x * (1 - abs4(x))
-        return y * (0.775 + 0.225 * abs4(y))
-    }
     /// sin and cos of four angles in 0…π (half-angle Taylor series, error below 1e-5).
     @inline(__always) static func sinCos4(_ w: SIMD4<Float>) -> (sin: SIMD4<Float>, cos: SIMD4<Float>) {
         let one = SIMD4<Float>(repeating: 1)
@@ -806,9 +836,6 @@ enum KitSIMD {
         let sinW: SIMD4<Float> = 2 * st * ct
         let cosW: SIMD4<Float> = ct * ct - st * st
         return (sinW, cosW)
-    }
-    @inline(__always) static func abs4(_ x: SIMD4<Float>) -> SIMD4<Float> {
-        x.replacing(with: -x, where: x .< 0)
     }
 }
 
@@ -889,7 +916,6 @@ struct KitVoiceAllocator {
         }
     }
 
-    mutating func setBend(_ b: Float) { bend = max(-1, min(1, b)) }
     mutating func setMod(_ m: Float) { modWheel = max(0, min(1, m)) }
     mutating func setExpression(_ e: Float) { expression = max(0, min(1, e)) }
     mutating func clear() {
@@ -974,12 +1000,12 @@ struct KitCrossover {
 
 /// An allpass with the same phase as a crossover at `hz` (keeps the bands of a 3+ way split aligned).
 struct KitCrossoverAllpass {
-    private var a = DAWBiquad(), b = DAWBiquad()
+    private var a = DAWBiquad()
     mutating func set(hz: Double, sampleRate: Double) {
         // LR4's phase = a 2nd-order allpass at the crossover with Q = 1/√2; applied once.
         a.set(.allpass, frequency: hz, q: 1 / sqrt(2.0), sampleRate: sampleRate)
     }
-    mutating func reset() { a.reset(); b.reset() }
+    mutating func reset() { a.reset() }
     @inline(__always) mutating func process(_ x: Float) -> Float { a.process(x) }
 }
 

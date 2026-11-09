@@ -59,10 +59,10 @@ enum ScrollAxisLock {
 }
 
 extension View {
-    /// Put on the content of a one-way ScrollView whose content holds meters (the master strip):
-    /// while it scrolls the meters are redrawn at the scrolling pace (MeterPace).
-    func reportsScrollMotion() -> some View {
-        background(ScrollMotionProbe().frame(width: 0, height: 0).allowsHitTesting(false))
+    /// Put on the content of a one-way ScrollView: while it scrolls the meters are redrawn at
+    /// the scrolling pace (MeterPace) and its frames count against `area` (Settings › Smoothness).
+    func reportsScrollMotion(_ area: FrameArea = .mixer) -> some View {
+        background(ScrollMotionProbe(area: area).frame(width: 0, height: 0).allowsHitTesting(false))
     }
 
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
@@ -104,7 +104,7 @@ private struct AxisLockProbe: UIViewRepresentable {
             s.isDirectionalLockEnabled = true
             s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
             observation = s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
-                ScrollMotion.moved()     // meters slow down while the mixer scrolls (MeterPace)
+                ScrollMotion.moved(.mixer)     // meters slow down while the mixer scrolls (MeterPace)
                 self?.viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
                 self?.offsetChanged(s)
             }
@@ -190,7 +190,12 @@ private struct AxisLockProbe: UIViewRepresentable {
 /// Finds the UIScrollView SwiftUI made for the ScrollView around it and tells `ScrollMotion`
 /// whenever it moves. Draws nothing, takes no touches.
 private struct ScrollMotionProbe: UIViewRepresentable {
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    let area: FrameArea
+    func makeCoordinator() -> Coordinator {
+        let c = Coordinator()
+        c.area = area
+        return c
+    }
 
     func makeUIView(context: Context) -> EnclosingScrollProbe { EnclosingScrollProbe(follower: context.coordinator) }
 
@@ -201,12 +206,13 @@ private struct ScrollMotionProbe: UIViewRepresentable {
     final class Coordinator: EnclosingScrollFollower {
         private var observation: NSKeyValueObservation?
         private weak var watched: UIScrollView?
+        var area = FrameArea.mixer
 
         func attach(_ scroll: UIScrollView) {
             guard scroll !== watched else { return }
             detach()
             watched = scroll
-            observation = scroll.observe(\.contentOffset, options: [.new]) { _, _ in ScrollMotion.moved() }
+            observation = scroll.observe(\.contentOffset, options: [.new]) { [weak self] _, _ in ScrollMotion.moved(self?.area ?? .mixer) }
         }
 
         func detach() {

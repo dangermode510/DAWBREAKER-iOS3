@@ -426,7 +426,7 @@ struct TuneNoteEditorView: View {
             guard Double(p) >= Self.lowestPitch - 1 else { break }
             let yy = y(Double(p)) - CGFloat(rowHeight) / 2
             let pc = ((p % 12) + 12) % 12
-            let black = [1, 3, 6, 8, 10].contains(pc)
+            let black = RollGeometry.isBlackKey(pc)
             let inScale = mask & (1 << UInt16(pc)) != 0
             let r = CGRect(x: 0, y: yy, width: size.width, height: CGFloat(rowHeight))
             if black { ctx.fill(Path(r), with: .color(Color.black.opacity(pal.isLight ? 0.06 : 0.22))) }
@@ -557,7 +557,7 @@ struct TuneNoteEditorView: View {
                 let p = top - k
                 let yy = y(Double(p)) - CGFloat(rowHeight) / 2
                 let pc = ((p % 12) + 12) % 12
-                let black = [1, 3, 6, 8, 10].contains(pc)
+                let black = RollGeometry.isBlackKey(pc)
                 let r = CGRect(x: 0, y: yy, width: size.width, height: CGFloat(rowHeight))
                 ctx.fill(Path(r.insetBy(dx: 0, dy: 0.25)), with: .color(black ? Color.black.opacity(0.75) : Hardware.ivory))
                 if pc == 0 || rowHeight >= 16 {

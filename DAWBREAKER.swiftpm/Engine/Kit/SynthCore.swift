@@ -71,26 +71,8 @@ struct KitCommon {
     }
 }
 
-/// The voices, edited in place (no copy, no uniqueness or exclusivity checks per access on
-/// the audio thread). Owned by the synth, freed in its deinit.
-struct KitVoiceStore<V> {
-    let base: UnsafeMutablePointer<V>
-    let count: Int
-    init(_ make: () -> V, count: Int) {
-        base = .allocate(capacity: count)
-        for i in 0..<count { (base + i).initialize(to: make()) }
-        self.count = count
-    }
-    var indices: Range<Int> { 0..<count }
-    subscript(_ i: Int) -> V {
-        unsafeAddress { UnsafePointer(base + i) }
-        nonmutating unsafeMutableAddress { base + i }
-    }
-    func free() { base.deinitialize(count: count); base.deallocate() }
-}
-
 class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
-    let voices: KitVoiceStore<Voice>
+    let voices: KitStore<Voice>
     var alloc: KitVoiceAllocator
     var context = KitSynthContext()
     let common: KitCommon
@@ -109,7 +91,7 @@ class KitPolySynth<Voice: KitVoice>: KitSynthDSP {
     private(set) var lastVelocity: Float = 0
 
     init(maxVoices: Int, common: KitCommon) {
-        voices = KitVoiceStore({ Voice() }, count: maxVoices)
+        voices = KitStore({ Voice() }, count: maxVoices)
         alloc = KitVoiceAllocator(voices: maxVoices)
         self.common = common
         released.reserveCapacity(maxVoices)

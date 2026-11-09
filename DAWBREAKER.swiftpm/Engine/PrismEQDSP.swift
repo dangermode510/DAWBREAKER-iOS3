@@ -125,7 +125,6 @@ struct PrismBand: Codable, Equatable {
     }
 
     /// Whether this band changes the sound at all.
-    var isAudible: Bool { used && enabled }
 }
 
 /// The whole EQ: what the project saves.

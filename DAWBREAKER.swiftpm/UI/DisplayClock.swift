@@ -31,6 +31,9 @@ final class DisplayClock: ObservableObject {
     let engineHealth = EngineHealthBox()
     /// The immersive master's 12 meters and loudness (only while the Immersive window shows them).
     let immersiveMeter = ImmersiveMeterBox()
+    /// Frames shown and dropped while each area scrolls or a window animates (Settings › General ›
+    /// Smoothness), published about once a second.
+    let frameWatch = FrameWatchBox()
     var transport: TransportTelemetry { position.value }
     var health: EngineHealth { engineHealth.health }
     var renderDrops: Int { engineHealth.renderDrops }
@@ -70,6 +73,9 @@ final class DisplayClock: ObservableObject {
 
     init(engine: AudioEngine) {
         self.engine = engine
+        // A scroll or a window animation starting wakes the clock from its idle rate, so the
+        // playhead and meters move with it and its frames are counted from the first one.
+        ScrollMotion.onStart = { [weak self] in self?.wake() }
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.stop()   // the screen is gone; audio continues on its own
@@ -130,6 +136,10 @@ final class DisplayClock: ObservableObject {
         let now = link.timestamp
         let dt = lastTick == 0 ? 1.0 / Double(Self.screenHz) : min(max(now - lastTick, 1.0 / 240.0), 0.25)
         let expected = 1.0 / Double(reducedRate ? Self.screenHz / 2 : Self.screenHz)
+        let moving = ScrollMotion.movingArea(now: ProcessInfo.processInfo.systemUptime)
+        if let area = moving, !idling, lastTick != 0 {
+            frameWatch.tally.add(area, gap: now - lastTick, frameSeconds: expected)
+        }
         if !idling, lastTick != 0, now - lastTick > expected * 1.8 {
             engineHealth.renderDrops += 1
             lateTicks += 1
@@ -193,13 +203,14 @@ final class DisplayClock: ObservableObject {
             engine.refreshHealth()
             engine.drainRetired()
             if engine.health != engineHealth.health { engineHealth.health = engine.health }
+            frameWatch.publish()
         }
 
         // Nothing audible, nothing moving, not playing: idle at 10 Hz instead of stopping.
         // (Stopping left the playhead and every meter frozen when Play was pressed later,
         // because nothing on the transport path woke the clock.) The first tick that sees
         // playback or signal goes straight back to full rate.
-        if !anyActive && !newTransport.playing {
+        if !anyActive && !newTransport.playing && moving == nil {
             idleTicks += 1
             if idleTicks > 3 * Int(Self.screenHz) && !idling {     // 3 s
                 idling = true
@@ -243,6 +254,15 @@ struct PlayState: Equatable {
 final class PlayStateBox: ObservableObject {
     @Published private(set) var value = PlayState()
     func update(_ s: PlayState) { if s != value { value = s } }
+}
+
+/// Each area's frames while it moves (Model/Timeline.swift › FrameTally). The clock adds to
+/// `tally` every tick without publishing; `shown` follows it about once a second.
+final class FrameWatchBox: ObservableObject {
+    var tally = FrameTally()
+    @Published private(set) var shown = FrameTally()
+    func publish() { if shown != tally { shown = tally } }
+    func reset() { tally = FrameTally(); shown = tally }
 }
 
 /// Engine health for the DSP lamp and Settings › General › Engine.

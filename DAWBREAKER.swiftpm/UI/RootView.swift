@@ -63,7 +63,7 @@ struct RootView: View {
                                 }
                             }
                             .frame(width: side.browser)
-                            .animation(Motion.panel, value: session.leftPanel)
+                            .motion(.panel, value: session.leftPanel)
                             .clipped().contentShape(Rectangle()).dawMenuClip()
                             Grabber(axis: .vertical,
                                     onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
@@ -159,18 +159,18 @@ struct RootView: View {
                         }
                     }
                     // Windows slide up from the bottom edge and back down behind the ones below.
-                    .animation(Motion.dock, value: session.openDocks)
-                    .animation(Motion.dock, value: session.fullScreenDock)
-                    .animation(Motion.dock, value: session.pluginDockContent)
+                    .motion(.dock, value: session.openDocks)
+                    .motion(.dock, value: session.fullScreenDock)
+                    .motion(.dock, value: session.pluginDockContent)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Side panels slide in from the left and back out; the Tracks area glides to make room.
-            .animation(Motion.panel, value: session.browserOpen)
-            .animation(Motion.panel, value: session.inspectorOpen)
-            .animation(Motion.panel, value: session.faderDockOpen)
-            .animation(Motion.panel, value: session.fullScreenDock)
+            .motion(.panel, value: session.browserOpen)
+            .motion(.panel, value: session.inspectorOpen)
+            .motion(.panel, value: session.faderDockOpen)
+            .motion(.panel, value: session.fullScreenDock)
             }
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
@@ -198,7 +198,7 @@ struct RootView: View {
                 .transition(.dockWindow)
             }
         }
-        .animation(Motion.dock, value: session.playSurfaceOpen)
+        .motion(.dock, value: session.playSurfaceOpen)
         // The bottom bar (or Play Surfaces) reaches the screen's bottom edge: no empty strip of
         // background under it. The bar keeps its keys above the home indicator by filling the
         // home-indicator strip with its own surface (`BottomBar`). The keyboard inset still applies.
@@ -214,7 +214,7 @@ struct RootView: View {
             ZStack {
                 if let job = session.renderJob { RenderProgressCard(job: job) }
             }
-            .animation(Motion.modal, value: session.renderJob == nil)
+            .motion(.modal, value: session.renderJob == nil)
         }
         .overlay(alignment: .bottom) {
             // Learn MIDI keeps its line up while it listens (⌘L ends it).
@@ -252,7 +252,7 @@ struct RootView: View {
                     .transition(.modalCard)
             }
         }
-        .animation(Motion.modal, value: session.exportWindowOpen)
+        .motion(.modal, value: session.exportWindowOpen)
         // The Immersive panner (UI/ImmersiveWindow.swift): the room, the selected channel's place,
         // monitoring and the immersive meters, on the same scrim as every modal card.
         .overlay {
@@ -260,7 +260,7 @@ struct RootView: View {
                 ImmersiveWindow().transition(.modalCard)
             }
         }
-        .animation(Motion.modal, value: session.immersiveWindowOpen)
+        .motion(.modal, value: session.immersiveWindowOpen)
         // The wrench: the Settings window (UI/SettingsWindow.swift), drawn over the workspace with
         // its scrim (the one intentional cover: a tap on it closes the window).
         .overlay {
@@ -269,7 +269,7 @@ struct RootView: View {
                     .transition(.modalCard)
             }
         }
-        .animation(Motion.modal, value: showSettings)
+        .motion(.modal, value: showSettings)
     }
 
     private var automationMoveShown: Binding<Bool> {

@@ -73,8 +73,8 @@ private struct RCPanel: View {
                 RCPanelButton(params: params, button: RCPanelLayout.buttons[i])
             }
             // Meters and CLIP readout, from Red Clip's own meter reader (24 dB/s fall, hold).
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: false)) { tl in
-                let _ = face.meters.update(tl.date)
+            RestingTimeline(minimumInterval: 1.0 / 30, moving: { face.meters.update(Date()); return !face.meters.isResting }) { date in
+                let _ = face.meters.update(date)
                 let m = face.meters
                 ZStack(alignment: .topLeading) {
                     RCPanelLadder(level: m.inL).position(x: 53, y: 322)

@@ -120,6 +120,7 @@ struct LibrarySearchView: View {
                             Text("Still looking through your Sample Folders…").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
                         }
                     }
+                    .reportsScrollMotion(.library)
                     .padding(.bottom, 12)
                 }
             }

@@ -55,7 +55,7 @@ struct FloatingRackLayer: View {
                     .transition(.floatingWindow)
             }
         }
-        .animation(Motion.window, value: session.floatingRackID)
+        .motion(.window, value: session.floatingRackID)
     }
 }
 

@@ -608,8 +608,8 @@ struct DAWMenuOverlay: View {
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
             }
         }
-        .animation(Motion.menu, value: presenter.isOpen)
-        .animation(Motion.submenu, value: presenter.pages.count)
+        .motion(.menu, value: presenter.isOpen)
+        .motion(.submenu, value: presenter.pages.count)
         .allowsHitTesting(presenter.isOpen)
         // While a menu is open its catch layer takes the touches, scrolls too (UI/GestureShield.swift).
         .shieldsGestures(presenter.isOpen)

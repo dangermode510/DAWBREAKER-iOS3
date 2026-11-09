@@ -27,7 +27,7 @@ struct KeyboardColumn: View {
                 guard pitch >= 0 && pitch <= 127 else { continue }
                 let y = CGFloat(i) * rowHeight + (scrollRows - Double(top)) * rowHeight
                 let rect = CGRect(x: 0, y: y, width: size.width - 2, height: rowHeight - 1)
-                let black = [1, 3, 6, 8, 10].contains(pitch % 12)
+                let black = RollGeometry.isBlackKey(pitch)
                 let inScale = MusicScale.inScale(pitch, mask: mask)
                 let isRoot = pitch % 12 == root
                 var fill: Color = black ? Hardware.capBlack : Hardware.ivory
@@ -86,6 +86,9 @@ final class NoteAudition {
 // MARK: - Rows ↔ pitches (shared by the grid and the keyboard column; checked by the self-test)
 
 enum RollGeometry {
+    /// C♯, D♯, F♯, G♯ and A♯ (a bit per pitch class: no array is made per row drawn).
+    @inline(__always) static func isBlackKey(_ pitch: Int) -> Bool { (0b0101_0100_1010 >> (((pitch % 12) + 12) % 12)) & 1 == 1 }
+
     /// Vertical scroll limits: the top row can go up to the highest MIDI note (127) and down
     /// until the lowest note (0) sits on the bottom row — the whole range, nothing past it.
     static func clampedScrollRows(_ rows: Double, visibleRows: Double) -> Double {

@@ -62,10 +62,10 @@ struct FloatingPluginLayer: View {
                 }
             }
         }
-        .animation(Motion.window, value: session.pluginWindowsTucked)
-        .animation(Motion.window, value: session.pluginTabsHidden)
-        .animation(Motion.window, value: session.openPluginWindows)
-        .animation(Motion.window, value: session.pluginWindowFrames)
+        .motion(.window, value: session.pluginWindowsTucked)
+        .motion(.window, value: session.pluginTabsHidden)
+        .motion(.window, value: session.openPluginWindows)
+        .motion(.window, value: session.pluginWindowFrames)
     }
 }
 

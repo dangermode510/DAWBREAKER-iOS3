@@ -265,12 +265,95 @@ enum MeterPace {
     }
 }
 
-/// When any scroll view last moved (the mixer, the master, the Tracks area). The display clock
-/// reads it to slow the meters while a scroll is under way.
+/// When any scroll view last moved (the Tracks area, the piano roll, the mixer, the Library) and
+/// which one, and when a window last opened or closed. The display clock reads it to slow the
+/// meters while something moves, to keep ticking at the screen's rate while it does (so the
+/// moving picture and the playhead stay in step), and to count each area's dropped frames
+/// (Settings › General › Smoothness).
 enum ScrollMotion {
     private(set) static var lastMove: Double = -1_000
-    static func moved() { lastMove = ProcessInfo.processInfo.systemUptime }
-    static var isMoving: Bool { MeterPace.scrolling(now: ProcessInfo.processInfo.systemUptime, lastMove: lastMove) }
+    private(set) static var area = FrameArea.tracks
+    /// A window's open / close animation: which area and until when (uptime seconds).
+    private(set) static var animating = FrameArea.windows
+    private(set) static var animatingUntil: Double = -1_000
+    /// Called when motion starts after a rest (the display clock wakes from its idle rate).
+    static var onStart: (() -> Void)?
+
+    static func moved(_ area: FrameArea) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let resting = movingArea(now: now) == nil
+        lastMove = now
+        self.area = area
+        if resting { onStart?() }
+    }
+
+    /// A window opening or closing for `seconds` (its animation's length).
+    static func animated(_ area: FrameArea = .windows, seconds: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let resting = movingArea(now: now) == nil
+        animating = area
+        animatingUntil = max(animatingUntil, now + seconds)
+        if resting { onStart?() }
+    }
+
+    static var isMoving: Bool { movingArea(now: ProcessInfo.processInfo.systemUptime) != nil }
+
+    /// What is moving at `now`: a scroll first, else a window animation, else nothing.
+    static func movingArea(now: Double) -> FrameArea? {
+        if MeterPace.scrolling(now: now, lastMove: lastMove) { return area }
+        if now < animatingUntil && now + 10 > animatingUntil { return animating }
+        return nil
+    }
+}
+
+// MARK: - Smoothness per area (frames shown and dropped while each one moves)
+//
+// The display clock ticks once per screen refresh. A tick that comes late means the main
+// thread missed frames (a slow view update, a heavy redraw): the number missed is the gap over
+// one frame's time. While a scroll or a window animation is under way, every tick is counted
+// against that area, so Settings can show, on the iPad itself, which part of the app keeps its
+// frames and which drops them. Pure (R FRAME WATCH).
+
+enum FrameArea: Int, CaseIterable {
+    case tracks, pianoRoll, mixer, library, windows
+
+    var title: String {
+        switch self {
+        case .tracks: return "Tracks Area Scroll / Zoom"
+        case .pianoRoll: return "Piano Roll Scroll / Zoom"
+        case .mixer: return "Mixer Scroll"
+        case .library: return "Library Scroll"
+        case .windows: return "Windows Opening / Closing"
+        }
+    }
+}
+
+struct FrameTally: Equatable {
+    private(set) var shown = [Int](repeating: 0, count: FrameArea.allCases.count)
+    private(set) var dropped = [Int](repeating: 0, count: FrameArea.allCases.count)
+
+    /// Frames missed between two ticks `gap` seconds apart at `frameSeconds` a frame (a gap of
+    /// up to 1.5 frames is on time: the display's own jitter).
+    static func missed(gap: Double, frameSeconds: Double) -> Int {
+        guard frameSeconds > 0, gap > frameSeconds * 1.5 else { return 0 }
+        return min(Int((gap / frameSeconds).rounded()) - 1, 120)
+    }
+
+    mutating func add(_ area: FrameArea, gap: Double, frameSeconds: Double) {
+        shown[area.rawValue] += 1
+        dropped[area.rawValue] += FrameTally.missed(gap: gap, frameSeconds: frameSeconds)
+    }
+
+    /// Dropped frames as a share of all the frames the area should have had (0…1), nil before any.
+    func dropShare(_ area: FrameArea) -> Double? {
+        let total = shown[area.rawValue] + dropped[area.rawValue]
+        return total > 0 ? Double(dropped[area.rawValue]) / Double(total) : nil
+    }
+
+    /// Areas with frames, worst first.
+    var ranked: [FrameArea] {
+        FrameArea.allCases.filter { dropShare($0) != nil }.sorted { (dropShare($0) ?? 0) > (dropShare($1) ?? 0) }
+    }
 }
 
 // MARK: - Mixer warm-up (no strip is ever built mid-scroll)

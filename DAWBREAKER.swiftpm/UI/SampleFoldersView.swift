@@ -193,6 +193,7 @@ struct SampleFoldersView: View {
                         }
                     }
                 }
+                .reportsScrollMotion(.library)
             }
             .background(LibraryPageFill())
             .id(open?.id ?? "")

@@ -59,10 +59,11 @@ struct PunchRulerView: View {
             // Bar lines, on the same x as the grid's and the bar ruler's.
             Canvas { context, size in
                 let barStep = beatsPerBar * Double(RulerBars.step(pointsPerBar: map.pointsPerBeat * beatsPerBar))
+                var bars = Path()
                 for b in map.lines(step: barStep, width: size.width) {
-                    context.fill(Path(CGRect(x: map.x(b) - 0.5, y: 0, width: 1, height: size.height)),
-                                 with: .color(Hardware.textSecondary.opacity(0.22)))
+                    bars.addRect(CGRect(x: map.x(b) - 0.5, y: 0, width: 1, height: size.height))
                 }
+                context.fill(bars, with: .color(Hardware.textSecondary.opacity(0.22)))
                 // The divider from the bar ruler above.
                 context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 1)), with: .color(Color.black.opacity(0.35)))
             }

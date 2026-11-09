@@ -661,7 +661,7 @@ private struct QSPlayhead: View {
     static let stale = 0.25
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60)) { _ in
+        RestingTimeline(minimumInterval: 1.0 / 60, moving: { heads.count > 0 && QSPlayheads.now() - heads.stamp < QSPlayhead.stale }) { _ in
             Canvas { ctx, size in
                 let live = heads.read()
                 guard !live.isEmpty, size.width > 0 else { return }

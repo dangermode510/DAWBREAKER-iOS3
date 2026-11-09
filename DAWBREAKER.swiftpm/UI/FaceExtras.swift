@@ -135,9 +135,9 @@ struct ScopeScreen500: View {
         let green = Color(red: 0.45, green: 1.0, blue: 0.85)
         let view = Int(mode.value.rounded())
         let g = Float(pow(10, gain.value / 20))
-        // Redrawn every display frame (also while stopped: a live input or a held note still
-        // moves the trace), straight from what the module captured.
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: module == nil)) { _ in
+        // Redrawn every display frame while the trace moves (also while stopped: a live input or a
+        // held note still moves it), straight from what the module captured; rests on a flat trace.
+        RestingTimeline(minimumInterval: 1.0 / 60, moving: { scratch.moving(module) }) { _ in
             Canvas { ctx, sz in
                 let a = scratch.refresh(from: module)
                 // Phosphor glass (covers the art's demo trace), then the graticule.
@@ -322,10 +322,15 @@ struct VinylView500: View {
 /// without touching view state).
 final class ScopeScratch {
     private(set) var a = [Float](repeating: 0, count: ScopeBuffer.size)
-    func refresh(from module: ScopeModule?) -> [Float] {
+    /// The last refresh held nothing above -100 dB (a flat trace: the screen's redraw may rest).
+    private(set) var quiet = true
+    @discardableResult func refresh(from module: ScopeModule?) -> [Float] {
         module?.bufferA.copy(into: &a)
+        quiet = a.withUnsafeBufferPointer { b in !b.contains { abs($0) > 1e-5 } }
         return a
     }
+    /// For a resting screen: refreshes and says whether the trace moves.
+    func moving(_ module: ScopeModule?) -> Bool { refresh(from: module); return !quiet }
 }
 
 /// LISSAJOUS (goniometer): each L, R pair is one point. Mono sits on the vertical line, wide
