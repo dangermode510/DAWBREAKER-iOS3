@@ -146,13 +146,18 @@ struct NeuCapsule: View {
 
 /// A full-width bar (top bar, bottom bar, header rails): its fill with a soft light edge on top
 /// and a soft shade line at the bottom, both inside the bar's own frame.
+///
+/// Glass theme: a bar that sits right on the still wallpaper (`onWallpaper`: the top and bottom
+/// bars) is a system glass pane; every other bar (window title bars, rack units, the Tracks
+/// area, editors) is a painted glass sheet, so nothing blurs the live arrangement under a window.
 struct NeuBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Environment(\.pluginFace) private var onFace
     var fill: Color
+    var onWallpaper = false
     var body: some View {
         if ShellTheme.isGlass && !onFace {
-            GlassPane(topEdge: true)
+            if GlassLook.systemPane(onWallpaper: onWallpaper) { GlassPane(topEdge: true) } else { GlassSheet(topEdge: true) }
         } else {
             softBar
         }

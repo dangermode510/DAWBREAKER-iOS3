@@ -263,7 +263,7 @@ struct AltTopBar: View {
             ScrollView(.horizontal, showsIndicators: false) { bar(compact: true, live: shown == 2) }.onAppear { shown = 2 }
         }
         .frame(height: 62)
-        .background(NeuBar(fill: paletteWatch.canvas))
+        .background(NeuBar(fill: paletteWatch.canvas, onWallpaper: true))
     }
 
     /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
@@ -616,7 +616,7 @@ struct AltViewBar: View {
         .frame(height: AltViewBar.height)
         // The home-indicator strip: the bar's own surface runs on under the keys to the edge.
         .padding(.bottom, max(0, homeInset))
-        .background { if deckLook { barFill } else { NeuBar(fill: barFill) } }
+        .background { if deckLook { barFill } else { NeuBar(fill: barFill, onWallpaper: true) } }
         .overlay(alignment: .top) { if deckLook { Rectangle().fill(lineColor).frame(height: 1) } }
     }
 

@@ -60,6 +60,21 @@ users=$(grep -rln "GlassPane(" --include=*.swift . | grep -v "^./UI/Glass.swift$
 [ "$users" = "./UI/LibraryLook.swift ./UI/Neumorphism.swift " ] && ok || bad "glass panes only via NeuBar and the Library slot (found: $users)"
 heavy=$(grep -ln "GlassPane\|GlassWallpaper\|LibraryPaneBackground" UI/Tracks*.swift UI/AltMixer.swift UI/MixerView.swift Editors/*.swift UI/ModuleFace500.swift UI/ApprovedFaces*.swift 2>/dev/null | wc -l)
 [ "$heavy" -eq 0 ] && ok || bad "no glass panes in the Tracks area, editors, Mixer or faces"
+# Windows float over the live Tracks area: no bar in a window, rack unit, editor or the Tracks
+# area may blur what is behind it (it would be blurred again every frame). Only the top and
+# bottom bars, which sit on the still wallpaper, ask NeuBar for system glass.
+wall=$(grep -rln "NeuBar(.*onWallpaper: true" --include=*.swift . | sort | tr '\n' ' ')
+[ "$wall" = "./UI/AltShell.swift " ] && ok || bad "only the Alternate top / bottom bars may sit on the wallpaper (found: $wall)"
+wallN=$(grep -c "NeuBar(.*onWallpaper: true" UI/AltShell.swift || true)
+[ "$wallN" -eq 2 ] && ok || bad "exactly the top bar and the bottom bar draw system glass ($wallN)"
+awk '/^struct NeuBar/,/^}/' UI/Neumorphism.swift | grep -q "GlassSheet(" && ok || bad "NeuBar off the wallpaper must be a painted GlassSheet"
+awk '/^struct NeuBar/,/^}/' UI/Neumorphism.swift | grep -q "var onWallpaper = false" && ok || bad "NeuBar defaults to the painted sheet"
+sheetBlur=$(awk '/^struct GlassSheet/,/^}/' UI/Glass.swift | grep -c "Material\|glassEffect\|blur\|shadow" || true)
+[ "$sheetBlur" -eq 0 ] && ok || bad "a glass sheet draws no blur, material or shadow"
+for f in UI/FloatingPluginWindows.swift UI/FloatingRackWindow.swift UI/FloatingSequencerWindow.swift UI/RackDrawerView.swift UI/ExportMixWindow.swift UI/SettingsWindow.swift UI/ImmersiveWindow.swift; do
+  [ -f "$f" ] || continue
+  grep -q "onWallpaper\|GlassPane\|LibraryPaneBackground" "$f" && bad "$f is a window: no system glass in it" || ok
+done
 guards=$(grep -c "ShellTheme.isGlass && !onFace" UI/Neumorphism.swift || true)
 [ "$guards" -eq 4 ] && ok || bad "NeuSurface, NeuCircle, NeuCapsule and NeuBar keep the plug-in face guard ($guards)"
 grep -q "\.shadow(" UI/Glass.swift && bad "glass caps must not use shadows" || ok
@@ -75,7 +90,7 @@ capShadows=$(awk '/struct GlassCap/,/^}/' UI/Glass.swift | grep -c "shadow\|blur
 echo "cost: soft key shadow passes = $neuShadows (raised+inset branches), glass cap shadow/blur passes = $capShadows"
 [ "$capShadows" -eq 0 ] && ok || bad "glass caps draw no shadow or blur"
 panes=$(grep -rn "GlassPane(\|LibraryPaneBackground()" --include=*.swift UI | grep -v "UI/Glass.swift\|UI/LibraryLook.swift:.*struct" | wc -l)
-echo "cost: places that draw a system glass pane = $panes (top bar, bottom bar, window bars, Library / Inspector slot, Quick Track)"
+echo "cost: places that draw a system glass pane = $panes (Library / Inspector slot, Quick Track) + 2 bars on the wallpaper (top, bottom); window bars are painted sheets"
 
 echo "theme: $pass passed, $fail failed"
 rm -rf "$work"
