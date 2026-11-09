@@ -305,20 +305,20 @@ struct KnobTurnModifier: ViewModifier {
     }
 
     @ViewBuilder func body(content: Content) -> some View {
-        let sized = content.background(
-            GeometryReader { geo in
-                ZStack {
-                    Color.clear
-                        .onAppear { size = geo.size; screenFrame = geo.frame(in: .global) }
-                        .onChange(of: geo.size) { size = $0 }
-                    // Measured only when a touch lands, so scrolling a page of knobs costs nothing.
-                    if measureNow {
+        // The knob's size comes from its own layout (KnobSizeReader: runs only when the knob is
+        // laid out, never while a scroll view moves it). Its place on screen is read only when a
+        // touch lands: the GeometryReader below exists just for that one measurement. (A
+        // GeometryReader behind every knob was re-run for every knob on every scroll step.)
+        let sized = KnobSizeReader(known: size, onSize: { size = $0 }) {
+            content.background {
+                if measureNow {
+                    GeometryReader { geo in
                         Color.clear.onAppear { measured(geo.frame(in: .global)) }
                     }
+                    .allowsHitTesting(false)
                 }
             }
-            .allowsHitTesting(false)
-        )
+        }
         // A knob that goes away mid-turn (strip closed, window shut) still lets scroll views go.
         .onDisappear {
             if holding { holding = false; KnobTurnActivity.end() }
@@ -329,6 +329,26 @@ struct KnobTurnModifier: ViewModifier {
         } else {
             sized.gesture(drag)
         }
+    }
+}
+
+/// Lays out its one view exactly as it would be on its own, and reports the size it was given
+/// when that changes. Layout runs when the view is sized, not when a scroll view moves it.
+struct KnobSizeReader: Layout {
+    /// The size last reported (nothing is reported while it still matches).
+    let known: CGSize
+    let onSize: (CGSize) -> Void
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        let s = bounds.size
+        guard s != known else { return }
+        let report = onSize
+        DispatchQueue.main.async { report(s) }
     }
 }
 

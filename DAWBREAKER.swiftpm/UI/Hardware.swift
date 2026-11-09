@@ -224,12 +224,14 @@ struct MachinedKnob: View {
                 // Cap (rotates) with pointer.
                 Circle()
                     .fill(
+                        // The drop shade is part of the cap's fill (drawn with it in one pass;
+                        // a .shadow on the view drew the knob off screen again on every redraw).
                         RadialGradient(colors: [cap.opacity(1.0), cap.opacity(0.75)],
                                        center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: diameter / 2)
+                            .shadow(.drop(color: .black.opacity(0.6), radius: 2, x: 1.5, y: 2))
                     )
                     .overlay(Circle().strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
                     .frame(width: diameter, height: diameter)
-                    .shadow(color: .black.opacity(0.6), radius: 2, x: 1.5, y: 2)
                     .overlay(
                         Capsule()
                             .fill(Hardware.ivory)
@@ -325,11 +327,11 @@ struct LongFader: View {
                     .fill(
                         LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom],
                                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                            .shadow(.drop(color: .black.opacity(0.6), radius: 2, x: 1, y: 2))
                     )
                     .overlay(Rectangle().fill(paletteWatch.textPrimary).frame(height: 2).padding(.horizontal, 4))
                     .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Hardware.shade(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
                     .frame(width: 26, height: capH)
-                    .shadow(color: .black.opacity(0.6), radius: 2, x: 1, y: 2)
                     .offset(y: travel * (1 - pos))
             }
             .contentShape(Rectangle())
@@ -766,9 +768,12 @@ struct KnobValueTag: View {
                 .lineLimit(1)
                 .foregroundStyle(active ? Color.black : Color(red: 1.0, green: 0.86, blue: 0.58))
                 .padding(.horizontal, size * 0.4).padding(.vertical, size * 0.12)
-                .background(RoundedRectangle(cornerRadius: size * 0.3).fill(active ? Hardware.amber : Color.black.opacity(0.78)))
+                // The lifted tag's shade is part of its plate's fill (one pass). A .shadow here,
+                // even a clear one, drew every knob's tag off screen again on each redraw.
+                .background(RoundedRectangle(cornerRadius: size * 0.3)
+                    .fill(active ? AnyShapeStyle(Hardware.amber.shadow(.drop(color: .black.opacity(0.5), radius: 3, y: 2)))
+                                 : AnyShapeStyle(Color.black.opacity(0.78))))
                 .fixedSize()
-                .shadow(color: .black.opacity(active ? 0.5 : 0), radius: 3, y: 2)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

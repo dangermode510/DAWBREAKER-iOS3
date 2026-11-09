@@ -174,8 +174,16 @@ private struct TrackReorderRow: ViewModifier {
         let off = CGFloat(motion.offset(id, axis: axis)) * scale
         let lifted = motion.isLifted(id, axis: axis)
         content
+            // The lifted row's shade exists only while it is lifted, as its own soft shape
+            // behind it. (A .shadow on the row itself, even a clear one, made every header, lane
+            // and mixer strip draw its whole content off screen again on every meter tick.)
+            .background {
+                if lifted {
+                    Rectangle().fill(Color.black.opacity(0.45)).blur(radius: 8).offset(y: 3)
+                        .allowsHitTesting(false)
+                }
+            }
             .offset(x: axis == .horizontal ? off : 0, y: axis == .vertical ? off : 0)
-            .shadow(color: .black.opacity(lifted ? 0.55 : 0), radius: lifted ? 8 : 0, y: lifted ? 3 : 0)
             .scaleEffect(lifted ? 1.02 : 1)
             .zIndex(lifted ? 30 : 0)
             .animation(lifted ? nil : .easeOut(duration: 0.15), value: off)

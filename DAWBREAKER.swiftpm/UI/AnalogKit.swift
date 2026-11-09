@@ -135,7 +135,9 @@ struct IvoryCap: View {
         ZStack {
             // A raised cap in the palette's control role: upper-left highlight, short lower-right
             // shadow, and one bright index line so the fader position reads at a glance.
-            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+            // The drop shade is part of the cap's fill (one pass; no off-screen .shadow).
+            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [paletteWatch.controlTop, paletteWatch.controlBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .shadow(.drop(color: .black.opacity(0.55), radius: 2, x: 1, y: 2)))
             if horizontal {
                 Rectangle().fill(paletteWatch.textPrimary).frame(width: 2).padding(.vertical, 4)
             } else {
@@ -144,7 +146,6 @@ struct IvoryCap: View {
             RoundedRectangle(cornerRadius: 3).strokeBorder(LinearGradient(colors: [paletteWatch.highlight, Color.black.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
         }
         .frame(width: width, height: height)
-        .shadow(color: .black.opacity(0.55), radius: 2, x: 1, y: 2)
     }
 }
 
