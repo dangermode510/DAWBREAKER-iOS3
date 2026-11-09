@@ -33,8 +33,7 @@ final class MixerClipDrag: ObservableObject {
     private var tiles: [ObjectIdentifier: Tile] = [:]
     private var finger: CGPoint = .zero
     private weak var session: Session?
-    private var link: CADisplayLink? = nil
-    private var lastTick: CFTimeInterval = 0
+    private let edge = MixerEdgeScroll()
 
     func register(_ v: UIView, track: UUID) { tiles[ObjectIdentifier(v)] = Tile(view: v, track: track) }
     func unregister(_ v: UIView) { tiles[ObjectIdentifier(v)] = nil }
@@ -46,14 +45,13 @@ final class MixerClipDrag: ObservableObject {
         sourceTrack = track
         targetTrack = nil
         tapBlockedUntil = .distantFuture
-        let l = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l; lastTick = 0
+        edge.start(session: session) { [weak self] in self?.retarget() }
     }
 
     /// The finger moved (window points).
     func move(to p: CGPoint) {
         finger = p
+        edge.finger = p
         retarget()
     }
 
@@ -65,7 +63,7 @@ final class MixerClipDrag: ObservableObject {
     }
 
     func cancel() {
-        link?.invalidate(); link = nil
+        edge.stop()
         sourceRegion = nil
         if sourceTrack != nil { sourceTrack = nil }
         if targetTrack != nil { targetTrack = nil }
@@ -89,23 +87,6 @@ final class MixerClipDrag: ObservableObject {
             return tile.track
         }
         return nil
-    }
-
-    /// Edge auto-scroll, as when a strip is dragged (ReorderAutoScroll).
-    fileprivate func tick(_ l: CADisplayLink) {
-        let dt = lastTick == 0 ? 0 : min(0.05, l.timestamp - lastTick)
-        lastTick = l.timestamp
-        guard dt > 0, let host = session?.trackReorder.horizontalHost else { return }
-        let f = host.frame()
-        let v = ReorderAutoScroll.speed(finger: Double(finger.x), lo: Double(f.minX), hi: Double(f.maxX))
-        guard v != 0, host.scrollBy(v * dt) != 0 else { return }
-        retarget()
-    }
-
-    private final class LinkTarget: NSObject {
-        weak var drag: MixerClipDrag?
-        init(_ drag: MixerClipDrag) { self.drag = drag }
-        @objc func tick(_ l: CADisplayLink) { if let drag { drag.tick(l) } else { l.invalidate() } }
     }
 }
 

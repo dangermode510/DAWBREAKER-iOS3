@@ -52,6 +52,7 @@ extension Session {
         guard let t = projectWithLiveStates().track(channelID), t.rack.slots.indices.contains(index),
               let slot = t.rack.slots[index] else { return }
         fxClipboard = .audio(slot)
+        lastCopySource = .plugin
         flash("COPIED \(slot.displayName.uppercased())")
     }
 
@@ -59,6 +60,7 @@ extension Session {
         guard let t = projectWithLiveStates().track(channelID), t.midiRack.slots.indices.contains(index),
               let slot = t.midiRack.slots[index] else { return }
         fxClipboard = .midi(slot)
+        lastCopySource = .plugin
         flash("COPIED \(slot.displayName.uppercased())")
     }
 

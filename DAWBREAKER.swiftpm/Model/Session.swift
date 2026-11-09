@@ -162,6 +162,8 @@ final class Session: ObservableObject {
             else if !selectedRegionIDs.isEmpty { selectedRegionIDs = [] }
             // A region picked: the automation points' selection ends (Delete acts on the region).
             if selectedRegionID != nil, !selectedAutomationPoints.isEmpty { selectedAutomationPoints = [] }
+            // A region picked: ⌘C copies it, not the mixer slot picked before it.
+            if selectedRegionID != nil { pluginSlotFocus = nil }
         }
     }
     /// The beat under the pointer in the Tracks area, for the right-click menu's Create … Region.
@@ -262,9 +264,12 @@ final class Session: ObservableObject {
     /// Copied notes (Cmd-C), relative to the earliest one.
     var noteClipboard: [MidiNote] = []
     /// What the last Cut / Copy took, so ⌘V pastes that: clips in the Tracks area, notes in the
-    /// piano roll, or regions in the audio Editor.
-    enum CopySource { case regions, notes, audioEditor }
+    /// piano roll, regions in the audio Editor, or a plug-in (FXClipboard).
+    enum CopySource { case regions, notes, audioEditor, plugin }
     var lastCopySource: CopySource = .regions
+    /// The mixer slot last tapped or held (its plug-in's instance ID): ⌘C copies it, ⌘V pastes
+    /// after it (Model/Session+PluginSlotDrop.swift). Not published: nothing redraws for it.
+    var pluginSlotFocus: UUID?
     /// The notes the last arrow-key transpose is sounding, and which press they belong to (so a
     /// quick run of presses never cuts the newest one short). Session+Notes.swift.
     let transposeAudition = NoteAudition()

@@ -68,8 +68,8 @@ enum ShortcutTable {
         Shortcut(.editing, "Undo", "z", .command, label: "Cmd-Z"),
         Shortcut(.editing, "Redo", "z", [.command, .shift], label: "Shift-Cmd-Z"),
         Shortcut(.editing, "Cut (clips, or notes in the editor)", "x", .command, label: "Cmd-X"),
-        Shortcut(.editing, "Copy (clips, or notes in the editor)", "c", .command, label: "Cmd-C"),
-        Shortcut(.editing, "Paste (clips on the selected track at the playhead)", "v", .command, label: "Cmd-V"),
+        Shortcut(.editing, "Copy (clips, notes in the editor, or the mixer plug-in)", "c", .command, label: "Cmd-C"),
+        Shortcut(.editing, "Paste (clips at the playhead, or a plug-in, on the selected track)", "v", .command, label: "Cmd-V"),
         Shortcut(.editing, "Delete selection", .delete, label: "Delete"),
         Shortcut(.editing, "Transpose notes up a semitone", .upArrow, label: "↑"),
         Shortcut(.editing, "Transpose notes down a semitone", .downArrow, label: "↓"),
@@ -189,21 +189,23 @@ struct ShortcutLayer: View {
         case "Undo": session.undo()
         case "Redo": session.redo()
         // ⌘X / ⌘C act on what is picked: notes in the open piano roll, regions in the open audio
-        // Editor, else the clips picked in the Tracks area. ⌘V pastes whatever was copied last;
-        // clips go on the selected track at the playhead (pick another track first to copy a
-        // clip onto it, audio on audio and MIDI on MIDI).
+        // Editor, the plug-in slot last tapped in the open mixer, else the clips picked in the
+        // Tracks area. ⌘V pastes whatever was copied last; clips go on the selected track at the
+        // playhead (pick another track first to copy a clip onto it, audio on audio and MIDI on
+        // MIDI); a plug-in goes on the selected track after its picked slot or at the end.
         case "Cut (clips, or notes in the editor)":
             if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty {
                 session.copySelectedNotes(regionID: rid, trackID: tid); session.deleteSelectedNotes(regionID: rid, trackID: tid)
             } else if let id = audioEditorTrack, audioEditorPicked { session.audioCut(id) }
             else if let (rid, tid) = pickedClip { session.cutRegion(rid, trackID: tid) }
             else { session.flash("PICK A CLIP OR NOTES TO CUT") }
-        case "Copy (clips, or notes in the editor)":
+        case "Copy (clips, notes in the editor, or the mixer plug-in)":
             if let (rid, tid) = editingRegion, !session.selectedNoteIDs.isEmpty { session.copySelectedNotes(regionID: rid, trackID: tid) }
             else if let id = audioEditorTrack, audioEditorPicked { session.audioCopy(id) }
+            else if session.mixerPaneOpen, session.copyFocusedPluginSlot() {}
             else if let (rid, tid) = pickedClip { session.copyRegionToClipboard(rid, trackID: tid) }
             else { session.flash("PICK A CLIP OR NOTES TO COPY") }
-        case "Paste (clips on the selected track at the playhead)":
+        case "Paste (clips at the playhead, or a plug-in, on the selected track)":
             switch session.lastCopySource {
             case .notes where editingRegion != nil:
                 if let (rid, tid) = editingRegion, let r = session.project.track(tid)?.region(rid) {
@@ -211,6 +213,8 @@ struct ShortcutLayer: View {
                 }
             case .audioEditor where audioEditorTrack != nil:
                 session.audioPaste(audioEditorTrack!)
+            case .plugin:
+                session.pastePluginOnSelectedTrack()
             default:
                 if session.regionClipboard != nil {
                     session.pasteRegion(onTrack: nil, atBeat: clock.transport.positionBeats)

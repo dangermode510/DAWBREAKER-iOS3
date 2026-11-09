@@ -44,5 +44,36 @@ let rows = PluginSlotRows.uniform([.init(midiLoaded: 1, audioLoaded: 4), .init(m
 check(c.totalHeight(rows) == c.totalHeight(PluginSlotRows(midi: 4, audio: 5)), "uniform heights")
 check(c.pitch == 22 && a.pitch == 34, "drag pitch")
 
+// Insert / remove (a slot dragged onto another strip, ⌘V)
+let q: [String?] = ["x", nil, "a", nil, "b", nil]
+check(PluginChainOrder.inserted(q, range: 1..<6, item: "n", at: 1) == ["x", "a", "n", "b", nil, nil], "insert between, packed")
+check(PluginChainOrder.inserted(q, range: 1..<6, item: "n", at: 0) == ["x", "n", "a", "b", nil, nil], "insert at the top")
+check(PluginChainOrder.inserted(q, range: 1..<6, item: "n", at: 99) == ["x", "a", "b", "n", nil, nil], "past the end = last")
+check(PluginChainOrder.inserted(q, range: 1..<6, item: "n", at: -3) == ["x", "n", "a", "b", nil, nil], "below zero = first")
+check(PluginChainOrder.inserted(["a", "b"], range: 0..<2, item: "n", at: 0) == nil, "a full range refuses")
+check(PluginChainOrder.inserted(q, range: 1..<9, item: "n", at: 0) == nil, "insert: range outside the slots")
+let rm = PluginChainOrder.removed(q, range: 1..<6, at: 0)
+check(rm?.item == "a" && rm?.slots == ["x", "b", nil, nil, nil, nil], "remove packs the rest")
+check(PluginChainOrder.removed(q, range: 1..<6, at: 2) == nil, "remove past the loaded slots")
+// Where a slot lands in a box under the finger (classic: pad 3, row 20, gap 2).
+check(PluginSlotDrop.position(y: 0, metrics: c, loaded: 3) == 0, "top of the box = first")
+check(PluginSlotDrop.position(y: 3 + 22 * 1 - 1, metrics: c, loaded: 3) == 1, "between slot 1 and 2")
+check(PluginSlotDrop.position(y: 3 + 22 * 1 + 8, metrics: c, loaded: 3) == 1, "upper half of slot 2 goes before it")
+check(PluginSlotDrop.position(y: 3 + 22 * 1 + 16, metrics: c, loaded: 3) == 2, "lower half of slot 2 goes after it")
+check(PluginSlotDrop.position(y: 500, metrics: c, loaded: 3) == 3, "below the slots = last")
+check(PluginSlotDrop.position(y: 30, metrics: c, loaded: 0) == 0, "an empty box = first")
+check(PluginSlotDrop.position(y: .nan, metrics: c, loaded: 2) == 0, "no number = first")
+// Verdicts
+check(PluginSlotDrop.verdict(section: .audioFX, sameTrack: false, copy: false, takesPlugins: true, takesMidi: false, loaded: 3) == .accepts, "audio onto a bus")
+check(PluginSlotDrop.verdict(section: .midiFX, sameTrack: false, copy: false, takesPlugins: true, takesMidi: false, loaded: 0) == .refuses("MIDI TRACKS ONLY"), "MIDI FX onto a bus")
+check(PluginSlotDrop.verdict(section: .audioFX, sameTrack: false, copy: false, takesPlugins: false, takesMidi: true, loaded: 0) == .refuses("NO PLUG-INS"), "folder main")
+check(PluginSlotDrop.verdict(section: .audioFX, sameTrack: false, copy: false, takesPlugins: true, takesMidi: true, loaded: 8) == .refuses("FULL"), "full box refuses")
+check(PluginSlotDrop.verdict(section: .audioFX, sameTrack: true, copy: false, takesPlugins: true, takesMidi: true, loaded: 8) == .accepts, "a move inside a full chain")
+check(PluginSlotDrop.verdict(section: .audioFX, sameTrack: true, copy: true, takesPlugins: true, takesMidi: true, loaded: 8) == .refuses("FULL"), "a copy inside a full chain")
+// Moves inside the own chain
+check(PluginSlotDrop.movedPosition(from: 0, insertAt: 2) == 1, "down one")
+check(PluginSlotDrop.movedPosition(from: 2, insertAt: 0) == 0, "to the top")
+check(PluginSlotDrop.movedPosition(from: 1, insertAt: 1) == nil && PluginSlotDrop.movedPosition(from: 1, insertAt: 2) == nil, "its own place = no move")
+
 print("pluginslots: \(passed) passed, \(failures) failed")
 exit(failures == 0 ? 0 : 1)

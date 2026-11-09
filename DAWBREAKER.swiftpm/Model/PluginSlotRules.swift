@@ -25,9 +25,84 @@ enum PluginChainOrder {
         guard items.indices.contains(from), to >= 0, to < items.count else { return nil }
         let m = items.remove(at: from)
         items.insert(m, at: to)
+        return packed(slots, range: range, items)
+    }
+
+    /// `slots` with `item` put in at position `at` among the loaded entries in `range` (clamped:
+    /// past the end = last), packed as in `moved`. nil: the range is full or not inside `slots`.
+    static func inserted<T>(_ slots: [T?], range: Range<Int>, item: T, at: Int) -> [T?]? {
+        guard range.lowerBound >= 0, range.upperBound <= slots.count else { return nil }
+        var items = range.compactMap { slots[$0] }
+        guard items.count < range.count else { return nil }
+        items.insert(item, at: min(max(0, at), items.count))
+        return packed(slots, range: range, items)
+    }
+
+    /// `slots` without the loaded entry at position `at` in `range`, packed, and that entry.
+    static func removed<T>(_ slots: [T?], range: Range<Int>, at: Int) -> (slots: [T?], item: T)? {
+        guard range.lowerBound >= 0, range.upperBound <= slots.count else { return nil }
+        var items = range.compactMap { slots[$0] }
+        guard items.indices.contains(at) else { return nil }
+        let item = items.remove(at: at)
+        return (packed(slots, range: range, items), item)
+    }
+
+    /// `items` written into `range` from its start, the rest of `range` empty.
+    private static func packed<T>(_ slots: [T?], range: Range<Int>, _ items: [T]) -> [T?] {
         var out = slots
         for (k, i) in range.enumerated() { out[i] = k < items.count ? items[k] : nil }
         return out
+    }
+}
+
+// MARK: - Dragging a slot onto another strip (Logic's channel strip drag)
+//
+// Hold a slot, then drag it: inside its own box it slides up or down (the move above); over the
+// same kind of box on another strip it goes in there, between the slots nearest the finger.
+// Letting go MOVES it (it leaves the strip it came from); with Shift or ⌥ held at release it
+// COPIES (a fresh instance with the same settings; the original stays). Shift-letting-go inside
+// its own box copies it there too. Audio FX only onto Audio FX, MIDI FX only onto MIDI FX.
+
+enum PluginSlotDrop {
+    enum Section: Equatable { case midiFX, audioFX }
+
+    /// The landing place under the finger: `position` = how many loaded slots go before it.
+    struct Spot: Equatable {
+        var track: UUID
+        var section: Section
+        var position: Int
+    }
+
+    /// What a box under the finger says to the slot held over it.
+    enum Verdict: Equatable {
+        case accepts
+        case refuses(String)
+    }
+
+    /// The place between slots nearest `y` (content points from the top of the box) in a box
+    /// holding `loaded` slots: 0 = above the first, `loaded` = after the last.
+    static func position(y: Double, metrics: PluginSlotMetrics, loaded: Int) -> Int {
+        guard metrics.pitch > 0 else { return 0 }
+        let k = ((y - metrics.pad + metrics.gap / 2) / metrics.pitch).rounded()
+        guard k.isFinite else { return 0 }
+        return min(max(0, Int(k)), max(0, loaded))
+    }
+
+    /// Whether a box takes the slot. `sameTrack` + no copy = a move inside the chain (never
+    /// refused for room); anything else needs a free slot there.
+    static func verdict(section: Section, sameTrack: Bool, copy: Bool, takesPlugins: Bool,
+                        takesMidi: Bool, loaded: Int, capacity: Int = 8) -> Verdict {
+        guard takesPlugins else { return .refuses("NO PLUG-INS") }
+        if section == .midiFX, !takesMidi { return .refuses("MIDI TRACKS ONLY") }
+        if !(sameTrack && !copy), loaded >= capacity { return .refuses("FULL") }
+        return .accepts
+    }
+
+    /// A move inside its own chain from position `from` to the place `insertAt` (counted with
+    /// the moving slot still in): the chain position it ends at, nil when it stays put.
+    static func movedPosition(from: Int, insertAt: Int) -> Int? {
+        let to = insertAt > from ? insertAt - 1 : insertAt
+        return to == from ? nil : to
     }
 }
 
