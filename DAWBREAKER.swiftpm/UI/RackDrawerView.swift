@@ -356,6 +356,9 @@ struct RackUnitGrip: ViewModifier {
                     if !held {
                         held = true
                         TrackReorderHold.begin()          // the rack's scroll lets go of the finger
+                        // A lifted unit owns the finger: no touch-and-hold menu (here or behind
+                        // the window) may open and cancel the drag.
+                        DAWMenuHold.suppressed = true
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
                     guard let drag = dragValue else { return }
@@ -372,11 +375,11 @@ struct RackUnitGrip: ViewModifier {
                 .onEnded { _ in finish(commit: true) })
             .onReceive(copyKey.$held) { on in if active != nil { box.copying = on } }
             .onChange(of: pressing) { on in if !on, active != nil || held { finish(commit: false) } }
-            .onDisappear { if held { held = false; TrackReorderHold.end() } }
+            .onDisappear { if held { held = false; TrackReorderHold.end(); DAWMenuHold.suppressed = false } }
     }
 
     private func finish(commit: Bool) {
-        if held { held = false; TrackReorderHold.end() }
+        if held { held = false; TrackReorderHold.end(); DAWMenuHold.suppressed = false }
         guard let p = active else { return }
         active = nil
         DAWMenuHold.suppressed = false

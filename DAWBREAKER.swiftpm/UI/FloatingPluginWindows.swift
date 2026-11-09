@@ -13,7 +13,7 @@ import UIKit
 //   bar      ▦ TILE puts every window back in the grid · HIDE tucks every window to the sides ·
 //            ⤢ fills the screen with this plug-in · ✕ closes this window (nothing is unloaded).
 //   tucked   Each window is a slim tab on the screen's edge (MIDI FX and instruments left,
-//            Audio FX right); tap one, swipe down with three fingers or press Shift-V and they
+//            Audio FX right); tap one, swipe down with three fingers (Shift-V hides them with every other window) and they
 //            come back where they were. A tucked window draws nothing but its tab.
 //   swipe    Three fingers down on the screen shows / hides them (no three-finger up: iPadOS
 //            closes the app with it)
@@ -35,7 +35,10 @@ struct FloatingPluginLayer: View {
         let _ = session.structureVersion
         GeometryReader { geo in
             let layout = session.pluginWindowLayout(in: geo.size)
-            if session.pluginWindowsTucked {
+            if session.pluginWindowsTucked && session.pluginTabsHidden {
+                // Shift-V: nothing but the arrangement, not even the tabs.
+                EmptyView()
+            } else if session.pluginWindowsTucked {
                 let sideOf: (UUID) -> PluginWindowSide = { session.pluginWindowKind($0)?.side ?? .right }
                 let left = PluginWindowLayout.tabs(order: layout.order, side: .left, sideOf: sideOf, in: geo.size)
                 let right = PluginWindowLayout.tabs(order: layout.order, side: .right, sideOf: sideOf, in: geo.size)
@@ -60,6 +63,7 @@ struct FloatingPluginLayer: View {
             }
         }
         .animation(Motion.window, value: session.pluginWindowsTucked)
+        .animation(Motion.window, value: session.pluginTabsHidden)
         .animation(Motion.window, value: session.openPluginWindows)
         .animation(Motion.window, value: session.pluginWindowFrames)
     }
@@ -317,7 +321,7 @@ struct PluginPowerKey: View {
 /// closes the app with it. It never takes touches from anything (simultaneous,
 /// cancels nothing); one- and two-finger gestures never reach it. iPadOS keeps three-finger
 /// TRACKPAD swipes for itself (Home, App Switcher, switching apps) and sends apps none, so
-/// on a trackpad the same jobs are Shift-V and the HIDE key / tabs.
+/// on a trackpad the same jobs are the HIDE key / tabs (and Shift-V, which hides every window).
 struct PluginWindowSwipeHost: UIViewRepresentable {
     let session: Session
 

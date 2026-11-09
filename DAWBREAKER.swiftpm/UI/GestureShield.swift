@@ -26,13 +26,7 @@ import UIKit
 // lanes behind them keep still. Docked windows (Editor, Plug-ins, Mixer, Play Surfaces) never
 // overlap the lanes, so the lanes' own bounds already keep their scrolling apart.
 
-/// The rule, apart from UIKit (checked by the self-test).
-enum GestureShieldRule {
-    /// A point (window coordinates) is shielded when any marked window covers it.
-    static func blocks(_ p: CGPoint, shields: [CGRect]) -> Bool {
-        shields.contains { $0.contains(p) }
-    }
-}
+// The rule itself (pure, also checked on Linux): Model/GestureShieldRule.swift.
 
 /// The frames of the windows drawn over the workspace (SwiftUI global = window coordinates).
 /// Main thread only; never published.
@@ -42,6 +36,9 @@ enum GestureShields {
     static func set(_ id: UUID, _ frame: CGRect?) {
         if let frame, frame.width > 0, frame.height > 0 { frames[id] = frame } else { frames[id] = nil }
     }
+
+    /// The marked windows over `p` (window coordinates).
+    static func covering(_ p: CGPoint) -> Set<UUID> { GestureShieldRule.covering(p, shields: frames) }
 
     /// Something sits over `p` (window coordinates) in `window`: a marked window, or a view that
     /// UIKit presented over the app's own screen.
@@ -74,16 +71,40 @@ extension View {
     /// (a closed menu layer) takes the mark off.
     /// `id`: a fixed id, so lanes inside this window can leave its own shield out
     /// (`RollGestures(shieldID:)`).
+    /// Everything drawn inside it is tagged with the window's layer (`\.gestureShieldLayer`), so
+    /// a touch-and-hold or a right-click over the window opens only the window's own menus and
+    /// selects only its own items, never the arrangement's behind it (UI/DAWMenu.swift).
     func shieldsGestures(_ active: Bool = true, id: UUID? = nil) -> some View {
-        background(GestureShieldMark(active: active, fixedID: id))
+        modifier(GestureShieldModifier(active: active, fixedID: id))
+    }
+}
+
+private struct GestureShieldLayerKey: EnvironmentKey { static let defaultValue: UUID? = nil }
+
+extension EnvironmentValues {
+    /// The window (shield id) the view is drawn in; nil = the workspace itself.
+    var gestureShieldLayer: UUID? {
+        get { self[GestureShieldLayerKey.self] }
+        set { self[GestureShieldLayerKey.self] = newValue }
+    }
+}
+
+private struct GestureShieldModifier: ViewModifier {
+    let active: Bool
+    var fixedID: UUID? = nil
+    @State private var ownID = UUID()
+
+    func body(content: Content) -> some View {
+        let id = fixedID ?? ownID
+        content
+            .environment(\.gestureShieldLayer, id)
+            .background(GestureShieldMark(active: active, id: id))
     }
 }
 
 private struct GestureShieldMark: View {
     let active: Bool
-    var fixedID: UUID? = nil
-    @State private var ownID = UUID()
-    private var id: UUID { fixedID ?? ownID }
+    let id: UUID
 
     var body: some View {
         GeometryReader { g in

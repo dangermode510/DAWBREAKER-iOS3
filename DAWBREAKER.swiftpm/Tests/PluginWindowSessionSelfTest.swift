@@ -5,7 +5,7 @@ import Foundation
 // MARK: - Self-test: plug-in windows through a Session, R PLUG-IN WINDOWS
 //
 // Every plug-in opens in its own floating window; several stay open side by side; Quick Track
-// stays in the dock; TILE, tuck (three-finger swipe down / Shift-V) and bring back (swipe down again)
+// stays in the dock; TILE, tuck (three-finger swipe down / HIDE) and bring back (swipe down again)
 // keep each window's place; a lone window follows the selected track, several never do.
 // The pure rules: Tests/PluginWindowSelfTest.swift (also on Linux).
 
@@ -67,7 +67,7 @@ import Foundation
         check(!s.pluginWindowsTucked && s.pluginWindowLayout(in: ws).frames == before,
               "R PLUG-IN WINDOWS: three fingers down again brings every window back exactly where it was")
         s.togglePluginWindowsTucked()
-        check(s.pluginWindowsTucked, "R PLUG-IN WINDOWS: Shift-V tucks")
+        check(s.pluginWindowsTucked, "R PLUG-IN WINDOWS: the tuck toggle tucks")
         s.openPluginWindow(a2)
         check(!s.pluginWindowsTucked, "R PLUG-IN WINDOWS: opening a plug-in brings the tucked windows back with it")
 
@@ -119,6 +119,30 @@ import Foundation
             let round = (try? JSONEncoder().encode(fresh)).flatMap { try? JSONDecoder().decode(InstrumentSlot.self, from: $0) }
             check((slot == nil || slot?.bypassed == false) && round == fresh, "R PLUG-IN WINDOWS: an instrument saved without a power state opens on")
         }
+        // Shift-V: nothing but the arrangement; again brings back exactly what it cleared.
+        s.closeAllPluginWindows()
+        s.openPluginWindow(m)
+        s.openRackChannelID = t.id
+        s.mixerPaneOpen = true
+        s.browserOpen = true
+        s.playSurfaceOpen = true
+        s.arrangementOnlyPress()
+        check(s.floatingRackID == nil && s.openRackChannelID == nil && !s.mixerPaneOpen && !s.browserOpen && !s.playSurfaceOpen
+              && !s.pluginAreaOpen && s.pluginWindowsTucked && s.pluginTabsHidden && s.hasPluginWindows
+              && !s.arrangementOnlyNow().anythingShowing,
+              "R PLUG-IN WINDOWS: Shift-V hides the FX rack and plug-in windows (tabs too) and closes every other window and panel")
+        s.arrangementOnlyPress()
+        check(s.openRackChannelID == t.id && s.mixerPaneOpen && s.browserOpen && s.playSurfaceOpen && s.pluginAreaOpen
+              && !s.pluginWindowsTucked && !s.pluginTabsHidden && s.livePluginWindows == [m],
+              "R PLUG-IN WINDOWS: Shift-V again brings back the rack, the plug-in windows and every window it closed")
+        var settingsShown = true
+        s.arrangementOnlyPress(settingsOpen: true, closeSettings: { settingsShown = false })
+        check(!settingsShown, "R PLUG-IN WINDOWS: Shift-V closes Settings too")
+        s.arrangementOnlyPress()
+        s.openRackChannelID = nil
+        s.mixerPaneOpen = false; s.browserOpen = false; s.playSurfaceOpen = false; s.pluginAreaOpen = true
+        s.closeAllPluginWindows()
+
         // A removed plug-in's window goes.
         s.openPluginWindow(m)
         s.removeMidiEffect(channelID: t.id, at: 0)

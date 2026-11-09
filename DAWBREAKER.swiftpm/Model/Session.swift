@@ -698,7 +698,12 @@ final class Session: ObservableObject {
     /// Frames of plug-in windows moved or resized by hand (the rest sit in the grid).
     @Published var pluginWindowFrames: [UUID: CGRect] = [:]
     /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe down, which also brings them back).
-    @Published var pluginWindowsTucked = false
+    @Published var pluginWindowsTucked = false { didSet { if !pluginWindowsTucked { pluginTabsHidden = false } } }
+    /// Shift-V cleared the screen down to the arrangement: tucked windows draw no tabs either
+    /// (Model/Session+ArrangementOnly.swift). Showing the windows again brings the tabs back.
+    @Published var pluginTabsHidden = false
+    /// What the last Shift-V cleared, for the next Shift-V to bring back (nil = nothing).
+    var arrangementOnlySaved: ArrangementOnlyView? = nil
     /// When each window was opened (the grid's order breaks ties with it).
     var pluginWindowOpenOrder: [UUID: Int] = [:]
     var pluginWindowOpenCounter = 0

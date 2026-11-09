@@ -44,6 +44,9 @@ final class DAWMenuPresenter: ObservableObject {
         /// The clipping container it is drawn in (`.dawMenuClip()`): a clip scrolled out of
         /// view never answers a touch over something else.
         var clip: DAWMenuClipBox? = nil
+        /// The window it is drawn in (`\.gestureShieldLayer`; nil = the workspace itself). Over a
+        /// window only that window's own areas answer (UI/GestureShield.swift).
+        var layer: UUID? = nil
         func contains(_ p: CGPoint) -> Bool {
             frame.width > 0 && frame.height > 0 && frame.contains(p) && (clip?.contains(p) ?? true)
         }
@@ -71,9 +74,18 @@ final class DAWMenuPresenter: ObservableObject {
         dragObserver = NotificationCenter.default.addObserver(forName: DragPayload.dragBegan, object: nil, queue: nil) { [weak self] _ in
             self?.close()
         }
+        // Shift-V (nothing but the arrangement) closes an open menu too.
+        clearObserver = NotificationCenter.default.addObserver(forName: ArrangementOnly.cleared, object: nil, queue: nil) { [weak self] _ in
+            self?.close()
+        }
     }
 
-    deinit { if let dragObserver { NotificationCenter.default.removeObserver(dragObserver) } }
+    private var clearObserver: NSObjectProtocol?
+
+    deinit {
+        if let dragObserver { NotificationCenter.default.removeObserver(dragObserver) }
+        if let clearObserver { NotificationCenter.default.removeObserver(clearObserver) }
+    }
 
     func open(anchor: CGRect, content: AnyView) {
         self.anchor = anchor
@@ -116,8 +128,8 @@ final class DAWMenuPresenter: ObservableObject {
     }
 
     // Context-menu areas: plain storage (no publishing), updated as views lay out.
-    func register(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox? = nil, build: @escaping () -> AnyView) {
-        areas[id] = Area(frame: frame, build: build, clip: clip)
+    func register(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox? = nil, layer: UUID? = nil, build: @escaping () -> AnyView) {
+        areas[id] = Area(frame: frame, build: build, clip: clip, layer: layer)
     }
 
     func updateBuild(_ id: UUID, _ build: @escaping () -> AnyView) {
@@ -131,34 +143,40 @@ final class DAWMenuPresenter: ObservableObject {
     struct OpenHook {
         var frame: CGRect
         var clip: DAWMenuClipBox?
+        var layer: UUID? = nil
         var action: (CGPoint) -> Void
     }
     private(set) var openHooks: [UUID: OpenHook] = [:]
-    func registerOpenHook(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox?, action: @escaping (CGPoint) -> Void) {
-        openHooks[id] = OpenHook(frame: frame, clip: clip, action: action)
+    func registerOpenHook(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox?, layer: UUID? = nil, action: @escaping (CGPoint) -> Void) {
+        openHooks[id] = OpenHook(frame: frame, clip: clip, layer: layer, action: action)
     }
     func updateOpenHook(_ id: UUID, _ action: @escaping (CGPoint) -> Void) { openHooks[id]?.action = action }
     func unregisterOpenHook(_ id: UUID) { openHooks[id] = nil }
 
-    /// Runs every hook under `p` with the point in that view's own space.
-    func runOpenHooks(at p: CGPoint) {
-        for h in openHooks.values where h.frame.width > 0 && h.frame.height > 0 && h.frame.contains(p) && (h.clip?.contains(p) ?? true) {
+    /// Runs every hook under `p` with the point in that view's own space. `covering`: the windows
+    /// over the point (UI/GestureShield.swift); a region behind a window is never selected.
+    func runOpenHooks(at p: CGPoint, covering: Set<UUID> = []) {
+        for h in openHooks.values where h.frame.width > 0 && h.frame.height > 0 && h.frame.contains(p) && (h.clip?.contains(p) ?? true)
+            && GestureShieldRule.answers(layer: h.layer, covering: covering) {
             h.action(CGPoint(x: p.x - h.frame.minX, y: p.y - h.frame.minY))
         }
     }
 
     /// The innermost area under the point: the smallest frame that contains it (a region
     /// inside its lane, a lane inside the arrangement).
-    func area(at p: CGPoint) -> Area? {
+    /// `covering`: the windows over the point (UI/GestureShield.swift). Over a floating window
+    /// only that window's own areas answer: a hold or right-click in the FX rack, a plug-in
+    /// window or Settings never opens the arrangement's menu behind it.
+    func area(at p: CGPoint, covering: Set<UUID> = []) -> Area? {
         areas.values
-            .filter { $0.contains(p) }
+            .filter { $0.contains(p) && GestureShieldRule.answers(layer: $0.layer, covering: covering) }
             .min { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
     @discardableResult
-    func openContextMenu(at p: CGPoint) -> Bool {
-        guard let a = area(at: p) else { return false }
-        runOpenHooks(at: p)
+    func openContextMenu(at p: CGPoint, covering: Set<UUID> = []) -> Bool {
+        guard let a = area(at: p, covering: covering) else { return false }
+        runOpenHooks(at: p, covering: covering)
         open(anchor: CGRect(x: p.x, y: p.y, width: 1, height: 1), content: a.build())
         return true
     }
@@ -648,6 +666,7 @@ struct DAWContextMenuOpenHook: ViewModifier {
     let action: (CGPoint) -> Void
     @Environment(\.dawMenuClip) private var clip
     @Environment(\.dawMenuPresenter) private var presenter
+    @Environment(\.gestureShieldLayer) private var layer
     @State private var id = UUID()
 
     func body(content: Content) -> some View {
@@ -657,8 +676,8 @@ struct DAWContextMenuOpenHook: ViewModifier {
                 .background(GeometryReader { g in
                     let f = g.frame(in: .named(DAWMenuPresenter.space))
                     Color.clear
-                        .onAppear { presenter.registerOpenHook(id, frame: f, clip: clip, action: action) }
-                        .onChange(of: f) { presenter.registerOpenHook(id, frame: $0, clip: clip, action: action) }
+                        .onAppear { presenter.registerOpenHook(id, frame: f, clip: clip, layer: layer, action: action) }
+                        .onChange(of: f) { presenter.registerOpenHook(id, frame: $0, clip: clip, layer: layer, action: action) }
                 })
                 .onDisappear { presenter.unregisterOpenHook(id) }
         } else {
@@ -699,6 +718,7 @@ struct DAWContextMenu<Items: View>: ViewModifier {
     let items: () -> Items
     @Environment(\.dawMenuClip) private var clip
     @Environment(\.dawMenuPresenter) private var presenter
+    @Environment(\.gestureShieldLayer) private var layer
     @Environment(\.self) private var env
     @State private var id = UUID()
 
@@ -710,8 +730,8 @@ struct DAWContextMenu<Items: View>: ViewModifier {
                 .background(GeometryReader { g in
                     let f = g.frame(in: .named(DAWMenuPresenter.space))
                     Color.clear
-                        .onAppear { presenter.register(id, frame: f, clip: clip, build: build) }
-                        .onChange(of: f) { presenter.register(id, frame: $0, clip: clip, build: build) }
+                        .onAppear { presenter.register(id, frame: f, clip: clip, layer: layer, build: build) }
+                        .onChange(of: f) { presenter.register(id, frame: $0, clip: clip, layer: layer, build: build) }
                 })
                 .onDisappear { presenter.unregister(id) }
                 .accessibilityAction(named: "Show menu") {
@@ -838,7 +858,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             switch g.state {
             case .began:
                 holdStart = p
-                presenter?.openContextMenu(at: p)
+                presenter?.openContextMenu(at: p, covering: covering(g))
             case .changed:
                 // Moving on after the menu opened is a drag (a plug-in or sample being
                 // dragged out): the menu gets out of the way, like the system menu did.
@@ -853,12 +873,19 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
         @objc func clicked(_ g: UIGestureRecognizer) {
             // A secondary click opens on release (a tap); a Control-click as the button goes down.
             guard g is ControlClickRecognizer ? g.state == .began : g.state == .ended else { return }
-            presenter?.openContextMenu(at: g.location(in: self))
+            presenter?.openContextMenu(at: g.location(in: self), covering: covering(g))
+        }
+
+        /// The floating windows over the touch (UI/GestureShield.swift): over one, only its own
+        /// menus answer and the arrangement behind it keeps still.
+        private func covering(_ g: UIGestureRecognizer) -> Set<UUID> {
+            guard let window else { return [] }
+            return GestureShields.covering(g.location(in: window))
         }
 
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard g.view === attachedTo, !DAWMenuHold.suppressed, let presenter, !presenter.isOpen, owns(g) else { return false }
-            return presenter.area(at: g.location(in: self)) != nil
+            return presenter.area(at: g.location(in: self), covering: covering(g)) != nil
         }
 
         /// The touch is inside this presenter's content and on its hierarchy (not on a sheet,
@@ -932,6 +959,19 @@ enum DAWMenuSelfTest {
         let lanes = DAWMenuClipBox(); lanes.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
         p.register(region, frame: CGRect(x: -150, y: 5, width: 120, height: 50), clip: lanes, build: { AnyView(Text("hidden")) })
         if p.area(at: CGPoint(x: -100, y: 30))?.frame.width != 200 { f.append("MENUS: a clip scrolled under the headers must not take the header's menu") }
+        // A floating window (the FX rack) over the lane: a hold there opens only the window's
+        // own menu, never the lane's behind it, and selects nothing behind it.
+        let rackLayer = UUID(), rackArea = UUID(), hookID = UUID()
+        var hookRan = false
+        p.registerOpenHook(hookID, frame: CGRect(x: 0, y: 0, width: 800, height: 60), clip: nil, action: { _ in hookRan = true })
+        if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer]) != nil { f.append("MENUS: a hold in a window must never open the arrangement's menu behind it") }
+        p.register(rackArea, frame: CGRect(x: 450, y: 0, width: 200, height: 300), layer: rackLayer, build: { AnyView(Text("rack")) })
+        if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer])?.layer != rackLayer { f.append("MENUS: a window's own menu must still open inside it") }
+        if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 200 { f.append("MENUS: with no window over the point the smallest area still wins") }
+        p.runOpenHooks(at: CGPoint(x: 500, y: 30), covering: [rackLayer])
+        if hookRan { f.append("MENUS: a right-click in a window must not select the item behind it") }
+        p.unregisterOpenHook(hookID)
+        p.unregister(rackArea)
         p.unregister(region)
         if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 800 { f.append("MENUS: a removed area must stop answering") }
         if !p.openContextMenu(at: CGPoint(x: 150, y: 30)) || !p.isOpen { f.append("MENUS: touch-and-hold over an area must open its menu") }

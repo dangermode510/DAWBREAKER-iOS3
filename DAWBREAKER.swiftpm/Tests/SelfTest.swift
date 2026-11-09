@@ -2012,6 +2012,8 @@ enum SelfTest {
                   "R ROLL TWO-FINGER: the roll's window-level recognizers must take touches on the visible roll only")
             // A window over the lanes (the floating FX rack, Settings, an open menu) keeps its
             // scrolls: the lanes behind it take nothing there, and everything again once it goes.
+            // Presses, holds and right-clicks in a window stay with it; Shift-V (Tests/WindowIsolationSelfTest.swift).
+            WindowIsolationSelfTest.run(check)
             let liveShields = GestureShields.frames          // a rack restored at launch must not count here
             GestureShields.frames = [:]
             let rack = UUID()

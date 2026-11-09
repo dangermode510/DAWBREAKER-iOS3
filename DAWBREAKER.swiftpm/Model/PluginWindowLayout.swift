@@ -16,9 +16,9 @@ import Foundation
 //             right (signal order). A cell never grows past `maximumCell`; the grid sits
 //             centred across and on the bottom of the workspace, so the top of the arrangement
 //             stays in view when only a few windows are open.
-//   side      Swipe down with three fingers (or Shift-V, or the ⇤⇥ key on a window's bar) tucks
+//   side      Swipe down with three fingers (or the ⇤⇥ key on a window's bar) tucks
 //             every window into a slim tab on the screen's edge: MIDI FX and instruments on the
-//             left, Audio FX on the right. Swipe down (Shift-V, or a tab) brings them back exactly
+//             left, Audio FX on the right. Swipe down (or a tab) brings them back exactly
 //             where they were. The tabs are the only thing left on screen; they stack down the
 //             edge in the same order as the grid.
 //
