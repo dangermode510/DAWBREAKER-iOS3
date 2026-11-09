@@ -272,3 +272,29 @@ enum ScrollMotion {
     static func moved() { lastMove = ProcessInfo.processInfo.systemUptime }
     static var isMoving: Bool { MeterPace.scrolling(now: ProcessInfo.processInfo.systemUptime, lastMove: lastMove) }
 }
+
+// MARK: - Mixer warm-up (no strip is ever built mid-scroll)
+//
+// A channel strip is a big view (plug-in slots, sends, a Console E section full of knobs).
+// Built lazily, each strip was made the moment it scrolled into sight, and making one takes
+// longer than a frame: a sideways scroll stuttered every time a new strip came in. A mixer of
+// up to `eagerLimit` strips now builds every strip ahead of time: the ones on screen at once,
+// then the rest one at a time in the background (one every `stepSeconds`), so by the time a
+// strip is scrolled to it already exists and the scroll only moves pictures. Bigger mixers stay
+// lazy (building hundreds of strips up front would cost more than it saves). Pure (R MIXER WARM).
+enum MixerWarm {
+    /// Most strips built ahead of time; above this the mixer builds strips as they come into sight.
+    static let eagerLimit = 24
+    /// One more strip is built this often until all are (about every third frame at 120 Hz).
+    static let stepSeconds = 0.025
+    /// Wait this long after the mixer opens before building the rest (its slide-in stays smooth).
+    static let startDelaySeconds = 0.45
+
+    static func eager(count: Int) -> Bool { count <= eagerLimit }
+
+    /// Strips built straight away: the ones that fit on screen, plus one either side.
+    static func firstBuilt(viewportWidth: Double, stripWidth: Double, count: Int) -> Int {
+        guard stripWidth > 0, viewportWidth.isFinite else { return count }
+        return min(count, max(1, Int((viewportWidth / stripWidth).rounded(.up)) + 2))
+    }
+}

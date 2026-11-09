@@ -115,7 +115,12 @@ private struct FloatingPluginWindow: View {
         .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: L.edge).padding(.horizontal, 30) }
         .overlay(alignment: .bottomTrailing) { cornerGrip }
         .shieldsGestures(id: shieldID)
-        .shadow(color: .black.opacity(front ? 0.5 : 0.3), radius: front ? 18 : 10, x: 0, y: 6)
+        // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
+        // itself drew the whole live face (meters, screens, step lights) off screen again on every
+        // change while music played.
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(front ? 0.5 : 0.3), radius: front ? 18 : 10, x: 0, y: 6)))
+            .allowsHitTesting(false))
         // A touch anywhere on a back window brings it forward (the face still gets the touch).
         .simultaneousGesture(TapGesture().onEnded { session.bringPluginWindowToFront(instanceID) })
         .position(x: f.midX, y: f.midY)

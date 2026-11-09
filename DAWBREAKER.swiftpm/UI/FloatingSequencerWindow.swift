@@ -118,7 +118,12 @@ private struct FloatingSequencerWindow: View {
         .overlay(alignment: .bottomTrailing) { cornerGrip }
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here.
         .shieldsGestures(id: shieldID)
-        .shadow(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)
+        // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
+        // itself drew the whole live face (meters, screens, step lights) off screen again on every
+        // change while music played.
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
+            .allowsHitTesting(false))
         .position(x: f.midX, y: f.midY)
         .onChange(of: bounds) { _ in
             if let r = session.sequencerWindowFrame {

@@ -13,6 +13,18 @@ import CoreGraphics
 
 enum TimelineSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
+        // R MIXER WARM: small mixers build every strip ahead of time, on-screen ones first.
+        do {
+            check(MixerWarm.eager(count: 12) && MixerWarm.eager(count: MixerWarm.eagerLimit) && !MixerWarm.eager(count: MixerWarm.eagerLimit + 1),
+                  "R MIXER WARM: up to \(MixerWarm.eagerLimit) strips are built ahead of time, bigger mixers stay lazy")
+            check(MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 20) == 9
+                  && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 164, count: 4) == 4
+                  && MixerWarm.firstBuilt(viewportWidth: 0, stripWidth: 164, count: 4) == 2
+                  && MixerWarm.firstBuilt(viewportWidth: 1000, stripWidth: 0, count: 7) == 7,
+                  "R MIXER WARM: the strips on screen (plus one either side) are built at once, never more than there are")
+            check(MixerWarm.stepSeconds * Double(MixerWarm.eagerLimit) < 1.5 && MixerWarm.startDelaySeconds < 1,
+                  "R MIXER WARM: a full mixer is warm within about a second and a half of opening")
+        }
         // R METER PACE: meters redraw at most 60 a second, 30 while a scroll moves, spread over frames.
         do {
             check(MeterPace.every(clockHz: 120, scrolling: false) == 2 && MeterPace.every(clockHz: 120, scrolling: true) == 4

@@ -662,7 +662,7 @@ private struct LCDView: View {
         let secs = t.positionSeconds
         let time = String(format: "%02d:%02d", Int(secs) / 60, Int(secs) % 60)
         HStack(spacing: 14) {
-            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk).shadow(color: Hardware.amber.opacity(0.6), radius: 4)
+            Text(t.barsBeatsTicks).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk.shadow(.drop(color: Hardware.amber.opacity(0.6), radius: 4)))
             Rectangle().fill(Hardware.hairline).frame(width: 1, height: 28)
             Text(time).font(.system(size: 18, weight: .medium, design: .monospaced)).foregroundStyle(Hardware.amberInk)
             Rectangle().fill(Hardware.hairline).frame(width: 1, height: 28)

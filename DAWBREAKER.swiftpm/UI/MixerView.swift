@@ -10,6 +10,8 @@ import SwiftUI
 // for the inspector: input trim, monitor mode, rename, TEST SIGNAL.
 
 struct MixerView: View {
+    /// Strips built so far (MixerWarm: every strip exists before it is scrolled to).
+    @State private var builtStrips = 0
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
@@ -51,9 +53,10 @@ struct MixerView: View {
                     // track 1 to the left edge (and the strips to the top) instead (user's call).
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                            // Lazy: only the strips on screen (and a little either side) exist,
-                            // so only their meters are updated while music plays and a scroll
-                            // never lays out the whole console. Each strip is scaled on its own
+                            // Every strip is built before it is scrolled to (MixerWarm: the ones on
+                            // screen at once, the rest one by one just after the mixer opens), so a
+                            // sideways scroll never stops to build one; a very big mixer stays
+                            // lazy. Each strip is scaled on its own
                             // (ScaledContent: no measuring pass, so a strip scrolled in is the
                             // right size on its first frame).
                             let k = ConsoleStripView.mixerScale
@@ -65,14 +68,20 @@ struct MixerView: View {
                             let folders = MixerFolders.layout(folderRows)
                             let folderBands: [UUID: [MixerFolderBand]] = folders.bands
                             let folderDepth: Int = folders.depth
-                            LazyHStack(alignment: .bottom, spacing: 3 * k) {
+                            let eager = MixerWarm.eager(count: entries.count)
+                            MixerStripRow(eager: eager, alignment: .bottom, spacing: 3 * k) {
                                 ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
                                     VStack(spacing: 0) {
                                         // The folder bands over the strip (every strip the same height).
                                         MixerFolderRail(bands: folderBands[entry.id] ?? [], depth: folderDepth, width: ConsoleStripView.naturalWidth * k,
                                                         level: MixerView.folderLevel, gap: MixerView.folderGap, bridge: 1.5 * k)
-                                        ScaledContent(scale: k) {
-                                            ConsoleStripView(channelID: entry.id, slotRows: slotRows)
+                                        if !eager || i < builtStrips {
+                                            ScaledContent(scale: k) {
+                                                ConsoleStripView(channelID: entry.id, slotRows: slotRows)
+                                            }
+                                        } else {
+                                            // Built in a moment (MixerWarm); holds the strip's place until then.
+                                            Color.clear.frame(width: ConsoleStripView.naturalWidth * k, height: 1)
                                         }
                                     }
                                     // Hold a track's strip, then drag sideways: it moves (Logic).
@@ -92,6 +101,8 @@ struct MixerView: View {
                             }
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+                            .modifier(MixerWarmup(count: entries.count, viewportWidth: viewport.size.width,
+                                                  stripWidth: (ConsoleStripView.naturalWidth + 3) * k, built: $builtStrips))
                             // Up / down or left / right, never diagonal: each drag keeps
                             // to the axis it starts on until it and its coast are over.
                             .scrollLockedToOneAxis()

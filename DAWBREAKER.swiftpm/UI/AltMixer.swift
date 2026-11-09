@@ -16,6 +16,8 @@ struct AltMixerView: View {
     @EnvironmentObject var clock: DisplayClock
     /// Tracks or Returns (the aux buses), kept on this iPad.
     @AppStorage("DAWBREAKER.AltMixerTab.v1") private var tab = "Tracks"
+    /// Strips built so far (MixerWarm: every strip exists before it is scrolled to).
+    @State private var builtStrips = 0
     /// The Console E channel section shown or folded away on every strip (kept on this iPad).
     @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
 
@@ -38,8 +40,10 @@ struct AltMixerView: View {
                 HStack(alignment: .top, spacing: 10) {
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
-                            // Lazy: only the strips on screen are built and metered (each strip
-                            // carries a full Console E section), so 100 tracks cost what 8 do.
+                            // Every strip is built before it is scrolled to (MixerWarm: the ones on
+                            // screen at once, the rest one by one just after the mixer opens; each
+                            // carries a full Console E section, too much to build mid-scroll).
+                            // A very big mixer stays lazy.
                             // Track stacks are folders here too (Model/MixerFolders.swift): a closed
                             // folder hides its subtracks' strips, as in the Tracks area.
                             let returns = tab == "Returns"
@@ -53,14 +57,20 @@ struct AltMixerView: View {
                             let folderDepth: Int = folders.depth
                             let railHeight: CGFloat = MixerFolderRail.height(depth: folderDepth, level: AltMixerView.folderLevel, gap: AltMixerView.folderGap)
                             let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: consoleOpen) + slotHeight, viewport.size.height - 12 - railHeight)
-                            LazyHStack(alignment: .top, spacing: 0) {
-                                ForEach(channels) { t in
+                            let eager = MixerWarm.eager(count: channels.count)
+                            MixerStripRow(eager: eager, alignment: .top, spacing: 0) {
+                                ForEach(Array(channels.enumerated()), id: \.element.id) { i, t in
                                     VStack(spacing: 0) {
                                         // The folder bands over the strip (every strip the same height).
                                         MixerFolderRail(bands: folderBands[t.id] ?? [], depth: folderDepth, width: AltMixerView.stripWidth,
                                                         level: AltMixerView.folderLevel, gap: AltMixerView.folderGap, bridge: 0, inset: 8)
-                                        AltStrip(channelID: t.id, slotRows: slotRows, live: session.live(t.id), meter: clock.meter(t.id))
-                                            .frame(height: stripHeight)
+                                        if !eager || i < builtStrips {
+                                            AltStrip(channelID: t.id, slotRows: slotRows, live: session.live(t.id), meter: clock.meter(t.id))
+                                                .frame(height: stripHeight)
+                                        } else {
+                                            // Built in a moment (MixerWarm); holds the strip's place until then.
+                                            Color.clear.frame(width: AltMixerView.stripWidth, height: stripHeight)
+                                        }
                                     }
                                     // A Shift-dragged plug-in or channel strip let go here lands on it.
                                     .trackDropTarget(t.id, in: session.trackTargets)
@@ -75,6 +85,8 @@ struct AltMixerView: View {
                             }
                             .padding(6)
                             .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+                            .modifier(MixerWarmup(count: channels.count, viewportWidth: viewport.size.width,
+                                                  stripWidth: AltMixerView.stripWidth, built: $builtStrips))
                             .scrollLockedToOneAxis()
                             // Dragging a strip to the mixer's left / right edge scrolls it.
                             .mixerReorderScrollHost(session.trackReorder)

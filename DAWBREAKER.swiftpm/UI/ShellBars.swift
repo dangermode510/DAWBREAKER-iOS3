@@ -92,8 +92,9 @@ struct TopBar: View {
                 // The position and time watch the clock's position box alone (UI/DisplayClock.swift),
                 // so the top bar around them doesn't redraw every frame while playing.
                 TransportReader(clock.position) { _ in
-                Text(lcdPosition).font(.system(size: 22, weight: .medium, design: .monospaced)).foregroundStyle(Analog.lcdCyan)
-                    .shadow(color: Analog.lcdCyan.opacity(0.6), radius: 4)
+                // The glow is part of the text's own fill (one pass; it changes every tick while playing).
+                Text(lcdPosition).font(.system(size: 22, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Analog.lcdCyan.shadow(.drop(color: Analog.lcdCyan.opacity(0.6), radius: 4)))
                     .lineLimit(1).fixedSize()
                     .padding(.horizontal, 10)
                 }
@@ -615,7 +616,7 @@ struct ControlBarReadout<Position: View>: View {
                 if showing {
                     Text(readout.value)
                         .font(.system(size: 26, weight: .medium, design: .monospaced)).kerning(6)
-                        .foregroundStyle(Hardware.lcdInk).shadow(color: Hardware.lcdInk.opacity(0.6), radius: 4)
+                        .foregroundStyle(Hardware.lcdInk.shadow(.drop(color: Hardware.lcdInk.opacity(0.6), radius: 4)))
                         .lineLimit(1).minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .transition(.opacity)
