@@ -31,7 +31,7 @@ final class MixerSlotDrag: ObservableObject {
     @Published private(set) var verdict: PluginSlotDrop.Verdict = .accepts
 
     private struct Box {
-        weak var view: UIView?
+        weak var view: PlaceProbeView?
         let track: UUID
         let section: PluginSlotDrop.Section
         /// The box's height and row sizes in content points (the Classic mixer is drawn scaled).
@@ -43,10 +43,13 @@ final class MixerSlotDrag: ObservableObject {
     private weak var session: Session?
     private let edge = MixerEdgeScroll()
 
-    func register(_ v: UIView, track: UUID, section: PluginSlotDrop.Section, contentHeight: Double, metrics: PluginSlotMetrics) {
-        boxes[ObjectIdentifier(v)] = Box(view: v, track: track, section: section, contentHeight: contentHeight, metrics: metrics)
+    /// A box's probe entered a window. A probe that left one reads no frame (PlaceProbeView.shownFrame)
+    /// and its entry goes once the probe is gone.
+    fileprivate func place(_ view: PlaceProbeView?, track: UUID, section: PluginSlotDrop.Section,
+                           contentHeight: Double, metrics: PluginSlotMetrics) {
+        guard let view else { return }
+        boxes[ObjectIdentifier(view)] = Box(view: view, track: track, section: section, contentHeight: contentHeight, metrics: metrics)
     }
-    func unregister(_ v: UIView) { boxes[ObjectIdentifier(v)] = nil }
 
     /// True while the finger is over another strip's box (the held slot sits still at home).
     var overOtherStrip: Bool { target != nil }
@@ -108,9 +111,8 @@ final class MixerSlotDrag: ObservableObject {
         let visible = session?.trackReorder.horizontalHost?.frame()
         if let visible, visible.width > 0, !visible.contains(p) { return nil }
         for (key, box) in boxes {
-            guard let v = box.view, v.window != nil else { boxes[key] = nil; continue }
-            let f = v.convert(v.bounds, to: nil)
-            guard f.contains(p), f.height > 0 else { continue }
+            guard let v = box.view else { boxes[key] = nil; continue }
+            guard let f = v.shownFrame(in: nil), f.contains(p), f.height > 0 else { continue }
             return (box, Double((p.y - f.minY) / f.height) * box.contentHeight)
         }
         return nil
@@ -158,27 +160,12 @@ final class MixerEdgeScroll {
     }
 }
 
-/// Tells the drag where a slot box is on screen. Fills the box, draws nothing, takes no touches.
-private struct MixerSlotBoxProbe: UIViewRepresentable {
-    let track: UUID
-    let section: PluginSlotDrop.Section
-    let contentHeight: Double
-    let metrics: PluginSlotMetrics
-
-    func makeUIView(context: Context) -> UIView {
-        let v = UIView(); v.isUserInteractionEnabled = false; v.backgroundColor = .clear
-        updateUIView(v, context: context)
-        return v
-    }
-    func updateUIView(_ v: UIView, context: Context) {
-        MixerSlotDrag.shared.register(v, track: track, section: section, contentHeight: contentHeight, metrics: metrics)
-    }
-    static func dismantleUIView(_ v: UIView, coordinator: ()) { MixerSlotDrag.shared.unregister(v) }
-}
-
 extension View {
-    /// This box takes plug-in slots dragged from other strips.
+    /// This box takes plug-in slots dragged from other strips. Its frame is read only while a
+    /// slot is dragged (UI/PlaceProbe.swift).
     func mixerSlotDropBox(track: UUID, section: PluginSlotDrop.Section, contentHeight: Double, metrics: PluginSlotMetrics) -> some View {
-        background(MixerSlotBoxProbe(track: track, section: section, contentHeight: contentHeight, metrics: metrics).allowsHitTesting(false))
+        background(PlaceProbe(key: "\(track)|\(section)|\(contentHeight)") { probe in
+            MixerSlotDrag.shared.place(probe, track: track, section: section, contentHeight: contentHeight, metrics: metrics)
+        }.allowsHitTesting(false))
     }
 }

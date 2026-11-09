@@ -40,13 +40,13 @@ import Foundation
         // Hold-and-drag: the place a slot lands.
         let ids = [UUID(), UUID(), UUID()]
         if let plan = PluginSlotReorder.plan(ids: ids, pitch: 22, moving: 0) {
-            check(PluginSlotReorder.landing(plan, before: plan.before(22 * 1.6)) == 1, "R MIXER SLOTS: dragged down past one slot lands second")
-            check(PluginSlotReorder.landing(plan, before: plan.before(22 * 5)) == 2, "R MIXER SLOTS: dragged past the end lands last")
+            check(PluginSlotDrop.movedPosition(from: 0, insertAt: PluginSlotReorder.insertion(plan, before: plan.before(22 * 1.6))) == 1, "R MIXER SLOTS: dragged down past one slot lands second")
+            check(PluginSlotDrop.movedPosition(from: 0, insertAt: PluginSlotReorder.insertion(plan, before: plan.before(22 * 5))) == 2, "R MIXER SLOTS: dragged past the end lands last")
             check(plan.isNoMove(22 * 0.3), "R MIXER SLOTS: a small drag is no move")
             check(plan.offsets(22 * 1.6)[ids[1]] == -22, "R MIXER SLOTS: the slot passed slides up to make room")
         } else { check(false, "R MIXER SLOTS: a slot drag needs a plan") }
         if let plan = PluginSlotReorder.plan(ids: ids, pitch: 22, moving: 2) {
-            check(PluginSlotReorder.landing(plan, before: plan.before(-22 * 2)) == 0, "R MIXER SLOTS: dragged up to the top lands first")
+            check(PluginSlotDrop.movedPosition(from: 2, insertAt: PluginSlotReorder.insertion(plan, before: plan.before(-22 * 2))) == 0, "R MIXER SLOTS: dragged up to the top lands first")
         } else { check(false, "R MIXER SLOTS: a slot drag needs a plan (last slot)") }
         check(PluginSlotReorder.plan(ids: ids, pitch: 22, moving: 3) == nil, "R MIXER SLOTS: no plan for a slot that isn't there")
     }

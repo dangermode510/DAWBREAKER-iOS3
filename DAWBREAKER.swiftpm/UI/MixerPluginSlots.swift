@@ -6,9 +6,11 @@ import UIKit
 //
 // Logic's channel strip: a MIDI FX box (green slots, "+ MIDI FX"), the instrument slot (amber,
 // or "+ Instrument"), an Audio FX box (blue slots, "+ Audio FX"). Each slot: power (bypass),
-// the plug-in's name, and the up / down grabber. Tap a slot to open the plug-in's window; touch
-// and hold, then drag up or down to move it in its chain (the slots it passes slide over to make
-// room, one undo step); touch and hold without moving for its menu (Open, Bypass, Replace…,
+// the plug-in's name, and the up / down grabber. Tap a slot to open the plug-in's window (it is
+// then the picked slot: ⌘C copies it, ⌘V pastes after it); touch and hold, then drag up or down
+// to move it in its chain (the slots it passes slide over to make room, one undo step), or onto
+// the same kind of box on another strip to move it there (Shift or ⌥ at release: copy it,
+// UI/MixerSlotDrag.swift); touch and hold without moving for its menu (Open, Bypass, Replace…,
 // Move Up / Move Down, Copy, Paste, Remove). Every row is a fixed-height box inside its section,
 // so nothing is drawn over anything else; every strip in a mixer gets the same rows
 // (`PluginSlotRows`), so the controls under them line up.
@@ -101,33 +103,58 @@ private struct PluginSlotSection: View {
     let scale: CGFloat
     let items: [PluginSlotItem]
     let full: Bool
-    @SessionRef private var session: Session
     /// This section's own drag (the slots slide only inside their box).
     @StateObject private var reorder = TrackReorderBox()
+    /// A slot dragged across strips: this box opens a gap for it, or lets its own slot sit still.
+    @ObservedObject private var cross = MixerSlotDrag.shared
 
     private var m: PluginSlotMetrics { theme.metrics }
+    private var section: PluginSlotDrop.Section { kind == .midiFX ? .midiFX : .audioFX }
 
     var body: some View {
+        let rowsHeight = m.sectionHeight(rows: rowCount)
         VStack(spacing: CGFloat(m.gap)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { k, item in
                 PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, theme: theme)
                     .pluginSlotGrip(PluginSlotGrip(box: reorder, scale: scale,
-                                                   plan: { PluginSlotReorder.plan(ids: items.map(\.id), pitch: m.pitch, moving: k) },
-                                                   onDrop: { to in move(from: k, to: to) }))
+                                                   source: MixerSlotDrag.Source(track: channelID, section: section, position: k),
+                                                   plan: { PluginSlotReorder.plan(ids: items.map(\.id), pitch: m.pitch, moving: k) }))
                     .trackReorderRow(item.id, axis: .vertical, box: reorder)
+                    .opacity(isCarriedAway(k) ? 0.45 : 1)
+                    .offset(y: gap(at: k))
             }
             PluginAddRow(channelID: channelID, kind: kind, full: full, theme: theme)
+                .offset(y: gap(at: items.count))
             Spacer(minLength: 0)
         }
         .padding(CGFloat(m.pad))
-        .frame(height: CGFloat(m.sectionHeight(rows: rowCount)), alignment: .top)
-        .background(RoundedRectangle(cornerRadius: theme.boxCorner).fill(Hardware.shade(0.18)))
+        .frame(height: CGFloat(rowsHeight), alignment: .top)
+        .background(box)
+        .mixerSlotDropBox(track: channelID, section: section, contentHeight: rowsHeight, metrics: m)
         .animation(.easeOut(duration: 0.15), value: items)
+        .animation(.easeOut(duration: 0.12), value: cross.target)
     }
 
-    private func move(from: Int, to: Int) {
-        if kind == .midiFX { session.moveMidiFX(channelID: channelID, from: from, to: to) }
-        else { session.moveAudioFX(channelID: channelID, from: from, to: to) }
+    /// The box, edged green while a slot from another strip would land here, red when it can't.
+    private var box: some View {
+        let shape = RoundedRectangle(cornerRadius: theme.boxCorner)
+        let edge: Color? = isTarget ? (cross.verdict == .accepts ? Hardware.capGreen : Hardware.capRed) : nil
+        return ZStack {
+            shape.fill(Hardware.shade(0.18))
+            if let edge { shape.strokeBorder(edge, lineWidth: theme == .classic ? 1.5 : 2) }
+        }
+    }
+
+    private var isTarget: Bool { cross.target?.track == channelID && cross.target?.section == section }
+
+    /// How far row `k` slides down to open the gap a slot from another strip would land in.
+    private func gap(at k: Int) -> CGFloat {
+        CGFloat(cross.offset(track: channelID, section: section, index: k, pitch: m.pitch))
+    }
+
+    /// This box's slot `k` is being carried over another strip.
+    private func isCarriedAway(_ k: Int) -> Bool {
+        cross.overOtherStrip && cross.source == MixerSlotDrag.Source(track: channelID, section: section, position: k)
     }
 }
 
@@ -179,7 +206,10 @@ private struct PluginSlotRow: View {
         .background(RoundedRectangle(cornerRadius: theme.corner).fill(item.bypassed ? Hardware.shade(0.3) : kind.tint))
         .clipShape(RoundedRectangle(cornerRadius: theme.corner))
         .contentShape(Rectangle())
-        .onTapGesture { session.openPluginWindow(item.id) }
+        .onTapGesture {
+            session.focusPluginSlot(item.id, channelID: channelID)
+            session.openPluginWindow(item.id)
+        }
         .dawContextMenu {
             ControlGroup {
                 Button { copy() } label: { Label("Copy", systemImage: "doc.on.doc") }
@@ -209,7 +239,7 @@ private struct PluginSlotRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(kind.addTitle) \(position + 1), \(item.name)\(item.bypassed ? ", bypassed" : "")")
-        .accessibilityHint("Opens the plug-in. Touch and hold, then drag up or down to move it in the chain.")
+        .accessibilityHint("Opens the plug-in. Touch and hold, then drag up or down to move it in the chain, or onto another strip to move it there. Hold Shift to copy instead.")
         .accessibilityAction(named: "Move up") { move(by: -1) }
         .accessibilityAction(named: "Move down") { move(by: 1) }
     }
@@ -235,6 +265,7 @@ private struct PluginSlotRow: View {
 
     private func copy() {
         guard let i = slotIndex else { return }
+        session.focusPluginSlot(item.id, channelID: channelID)
         if kind == .midiFX { session.copyMidiEffect(channelID: channelID, at: i) }
         else { session.copyAudioEffect(channelID: channelID, at: i) }
     }
@@ -362,10 +393,12 @@ enum PluginSlotReorder {
         return TrackReorderPlan(rows: rows, moving: ids[moving])
     }
 
-    /// The chain position a finished drag lands at (`before`: the slot it goes in front of).
-    static func landing(_ plan: TrackReorderPlan, before: UUID?) -> Int {
-        let others = plan.units.map(\.head).filter { $0 != plan.moving }
-        return before.flatMap { others.firstIndex(of: $0) } ?? others.count
+    /// The place a finished drag goes in, counted with the dragged slot still in its chain
+    /// (`before`: the slot it goes in front of; nil = after the last). PluginSlotDrop.movedPosition
+    /// turns it into a move's chain position.
+    static func insertion(_ plan: TrackReorderPlan, before: UUID?) -> Int {
+        let ids = plan.units.map(\.head)
+        return before.flatMap { ids.firstIndex(of: $0) } ?? ids.count
     }
 }
 
@@ -374,13 +407,16 @@ extension View {
 }
 
 /// Touch and hold a slot (0.3 s), then drag: it lifts and follows the finger up or down, the
-/// slots it passes slide over, and letting go puts it there. The mixer's scroll lets go of the
-/// finger once the hold lands (TrackReorderHold), as for a strip's name plate.
+/// slots it passes slide over, and letting go puts it there. Carried over another strip's box of
+/// the same kind, it sits still at home while that box opens a gap; letting go moves it there.
+/// Shift or ⌥ held at release copies instead, in its own box or another. The mixer's scroll lets
+/// go of the finger once the hold lands (TrackReorderHold), as for a strip's name plate.
 struct PluginSlotGrip: ViewModifier {
     let box: TrackReorderBox
     let scale: CGFloat
+    let source: MixerSlotDrag.Source
     let plan: () -> TrackReorderPlan?
-    let onDrop: (Int) -> Void
+    @SessionRef private var session: Session
     @State private var active: TrackReorderPlan? = nil
     @State private var held = false
     @GestureState private var pressing = false
@@ -397,28 +433,45 @@ struct PluginSlotGrip: ViewModifier {
                         TrackReorderHold.begin()
                     }
                     guard let drag = dragValue else { return }
+                    let cross = MixerSlotDrag.shared
                     if active == nil {
                         guard let p = plan() else { return }
                         active = p
                         DAWMenuHold.suppressed = true          // no slot menu while dragging
                         box.begin(p, axis: .vertical, scale: scale)
+                        cross.begin(source, session: session)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     }
-                    box.move(travel: Double(drag.translation.height / max(scale, 0.0001)), finger: drag.location)
+                    cross.move(to: drag.location)
+                    // Copy key down: the other slots stay put (the original stays too).
+                    box.copying = session.copyHeld
+                    // Over another strip the slot waits at home; that strip shows where it goes.
+                    let travel = cross.overOtherStrip ? 0 : Double(drag.translation.height / max(scale, 0.0001))
+                    box.move(travel: travel, finger: drag.location)
                 }
                 .onEnded { _ in finish(commit: true) })
             .onChange(of: pressing) { on in if !on, active != nil || held { finish(commit: false) } }
-            .onDisappear { if held { held = false; TrackReorderHold.end() } }
+            .onDisappear { if held { finish(commit: false) } }
     }
 
     private func finish(commit: Bool) {
         if held { held = false; TrackReorderHold.end() }
+        let cross = MixerSlotDrag.shared.end()
         guard let p = active else { return }
         active = nil
         DAWMenuHold.suppressed = false
-        guard let r = box.end() else { return }
-        guard commit, r.moved else { return }
-        onDrop(PluginSlotReorder.landing(p, before: r.before))
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        guard let r = box.end(), commit else { return }
+        let copy = session.copyHeld
+        let spot: PluginSlotDrop.Spot
+        if let other = cross?.spot {
+            spot = other
+        } else {
+            guard r.moved else { return }
+            spot = PluginSlotDrop.Spot(track: source.track, section: source.section,
+                                       position: PluginSlotReorder.insertion(p, before: r.before))
+        }
+        if session.dropPluginSlot(source.section, from: source.track, position: source.position, at: spot, copy: copy) {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
     }
 }
