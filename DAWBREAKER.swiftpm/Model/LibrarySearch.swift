@@ -215,6 +215,10 @@ final class LibraryIndex: ObservableObject {
                 let inside = parent.hasPrefix(root) ? String(parent.dropFirst(root.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : ""
                 var parts = [kind == .loops ? "Loop" : "Sample", url.pathExtension.uppercased()]
                 if kind == .loops, let bpm = ImportedSounds.tempo(inName: name) { parts.append("\(bpm) BPM") }
+                else if SpliceSounds.readsName(url) {
+                    let tag = SpliceSounds.info(name: url.lastPathComponent).tag
+                    if !tag.isEmpty { parts.append(tag) }
+                }
                 if !inside.isEmpty { parts.append(inside.replacingOccurrences(of: "/", with: " / ")) }
                 items.append(LibraryItem(id: LibraryFavorites.importedSoundID(url), group: .sounds, title: name,
                                          subtitle: parts.joined(separator: " · "), icon: kind == .loops ? "repeat" : "waveform",
@@ -530,9 +534,13 @@ final class LibraryIndex: ObservableObject {
                         items.append(LibraryItem(id: "folder." + folder.id, group: .folders, title: folder.name, subtitle: "In " + where_,
                                                  icon: "folder", keywords: [where_, "folder"], action: .folder(folder)))
                     } else if SampleFolders.audioExtensions.contains(url.pathExtension.lowercased()) {
+                        // Splice sounds: tempo and key from the name, shown and searchable ("88 bpm", "c# min").
+                        let tag = SpliceSounds.readsName(url) ? SpliceSounds.info(name: url.lastPathComponent).tag : ""
+                        var keywords = [where_, url.lastPathComponent]
+                        if !tag.isEmpty { keywords.append(tag.lowercased()); keywords.append("splice") }
                         items.append(LibraryItem(id: "sound." + top.id + "/" + relative, group: .sounds, title: url.deletingPathExtension().lastPathComponent,
-                                                 subtitle: "\(url.pathExtension.uppercased()) · " + where_, icon: "waveform",
-                                                 keywords: [where_, url.lastPathComponent], action: .sound(url, scope: top.scope)))
+                                                 subtitle: "\(url.pathExtension.uppercased()) · " + (tag.isEmpty ? "" : tag + " · ") + where_, icon: "waveform",
+                                                 keywords: keywords, action: .sound(url, scope: top.scope)))
                     }
                 }
             }

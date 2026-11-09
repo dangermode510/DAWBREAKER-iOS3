@@ -522,6 +522,7 @@ enum SelfTest {
         TimelineSelfTest.run(check)
         CycleSelfTest.run(check)
         LibrarySearchSelfTest.run(check)
+        SpliceSoundsSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         do {
             let src = PluginSource.internalModule(typeID: DownshiftStock.descriptor.typeID)
