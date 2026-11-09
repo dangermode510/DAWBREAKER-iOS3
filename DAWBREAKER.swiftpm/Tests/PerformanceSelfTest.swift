@@ -51,6 +51,17 @@ import Foundation
             check(!one.isEmpty && one == all && loud > 0.001,
                   "R PERF: all cores (\(multi.cores)) must sound exactly like one core\(plugins ? " with plug-ins" : "")\(mixed ? " (MIDI and audio tracks)" : "")")
         }
+        // The multi-core switch (Engine/DSPClock.swift) decides on the one-core work: one slow
+        // buffer in a light mix never turns the cores on, a heavy mix does, light again turns them off.
+        var sw = SpreadSwitch()
+        var average: Float = 0
+        func feed(_ work: Float, _ blocks: Int) { for _ in 0..<blocks { average += (work - average) * 0.02; sw.update(work: work, average: average, holdBlocks: 375) } }
+        feed(0.06, 400); feed(1.2, 1); feed(0.06, 2000)
+        let lightStays = !sw.on
+        feed(0.5, 300)
+        let heavySpreads = sw.on
+        feed(0.1, 1000)
+        check(lightStays && heavySpreads && !sw.on, "R PERF: the multi-core switch must follow the mix's work, not one slow buffer")
         // Audio-thread random numbers: white (mean near 0, every bucket used) and seeded apart.
         var rng = AudioRandom(seed: 12345), other = AudioRandom(seed: 54321)
         var buckets = [Int](repeating: 0, count: 10)

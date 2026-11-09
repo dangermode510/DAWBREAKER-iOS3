@@ -490,8 +490,19 @@ private struct QSEnvState {
 
     mutating func gate(_ on: Bool) { stage = on ? 1 : (stage == 0 ? 0 : 4) }
 
-    /// One sample of an ADSR: linear attack, exponential decay and release.
-    @inline(__always) mutating func next(_ e: QSEnvelope, _ dt: Double) -> Double {
+    /// The per-sample decay and release steps of an envelope at a sample period: the same
+    /// figures `next` used to work out with two `exp` calls per voice per sample, now once a block.
+    struct Steps {
+        var decay = 0.0, release = 0.0
+        init() {}
+        init(_ e: QSEnvelope, _ dt: Double) {
+            decay = 1 - exp(-dt / max(e.decay / 4.6, 0.0001))
+            release = 1 - exp(-dt / max(e.release / 4.6, 0.0001))
+        }
+    }
+
+    /// One sample of an ADSR: linear attack, exponential decay and release (`steps` = `Steps(e, dt)`).
+    @inline(__always) mutating func next(_ e: QSEnvelope, _ dt: Double, _ steps: Steps) -> Double {
         switch stage {
         case 1:
             if e.attack <= 0.0001 { level = 1; stage = 2 } else {
@@ -499,13 +510,13 @@ private struct QSEnvState {
                 if level >= 1 { level = 1; stage = 2 }
             }
         case 2:
-            let k = 1 - exp(-dt / max(e.decay / 4.6, 0.0001))
+            let k = steps.decay
             level += (e.sustain - level) * k
             if abs(level - e.sustain) < 0.0005 { level = e.sustain; stage = 3 }
         case 3:
             level = e.sustain
         case 4:
-            let k = 1 - exp(-dt / max(e.release / 4.6, 0.0001))
+            let k = steps.release
             level -= level * k
             if level < 0.0001 { level = 0; stage = 0 }
         default:
@@ -1008,6 +1019,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
         let last = buffer.frames - 1
         let interval = QuickSamplerEngine.controlInterval
         let r1 = lfoRate(p.lfo1), r2 = lfoRate(p.lfo2)
+        // Envelope steps: fixed for the block (the patch and the rate don't change inside it).
+        let ampSteps = QSEnvState.Steps(p.ampEnv, dt), filterSteps = QSEnvState.Steps(p.filterEnv, dt)
 
         // Mono (shared) LFOs advance once for the whole span.
         let span = Double(to - from) * dt
@@ -1090,8 +1103,8 @@ final class QuickSamplerEngine: StockInstrument, StockAutomatedInstrument {
                 var i = f
                 while i < chunkEnd {
                     // Envelopes.
-                    let a = v.amp.next(p.ampEnv, dt)
-                    _ = v.fenv.next(p.filterEnv, dt)
+                    let a = v.amp.next(p.ampEnv, dt, ampSteps)
+                    _ = v.fenv.next(p.filterEnv, dt, filterSteps)
                     if v.amp.stage == 0 && !v.gate && !v.oneShot { v.active = false; break }
 
                     // Read the sample (4-point Hermite).

@@ -35,6 +35,9 @@ struct ChannelTelemetry {
     /// the deepest of the period (the mixer's GR meters).
     var compGR: Float = 0
     var gateGR: Float = 0
+    /// DSP by Track: clock ticks (DSPClock) this channel's own processing took since the last
+    /// publish: a track's source, plug-ins and instrument; an aux's or the master's rack and fader.
+    var dspTicks: UInt64 = 0
 
     @inline(__always) mutating func accumulatePre(_ l: Float, _ r: Float) {
         let al = abs(l), ar = abs(r)
@@ -62,6 +65,7 @@ struct ChannelTelemetry {
         peakLeft = 0; peakRight = 0; sumSquares = 0; sampleCount = 0; clipped = false; active = false
         sumSquaresLeft = 0; sumSquaresRight = 0
         prePeakLeft = 0; prePeakRight = 0; consoleGR = 0; compGR = 0; gateGR = 0
+        dspTicks = 0
     }
 
     var rms: Float { sampleCount > 0 ? (sumSquares / Float(sampleCount)).squareRoot() : 0 }
@@ -108,6 +112,9 @@ struct TransportTelemetry {
     /// mixer and plug-in moves to the MIDI they were made with.
     var run: UInt32 = 0
     var lap: UInt32 = 0
+    /// Frames the engine has rendered since it started (counts while stopped too): DSP by Track
+    /// divides each channel's time by the audio this covers.
+    var clockFrames: Int64 = 0
 
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }
@@ -135,6 +142,16 @@ struct EngineHealth: Equatable {
     var dspLoad: Double = 0
     var dspPeak: Double = 0
     var dspOverloads: Int = 0
+    /// The mix's work on one core (equal to `dspLoad` unless other cores help): what the
+    /// multi-core switch decides on.
+    var dspWork: Double = 0
+    /// DSP by Track: the channels taking the most time, heaviest first (share of the buffer's
+    /// time, like `dspLoad`), over the last second or so.
+    var heaviestChannels: [ChannelDSP] = []
+    struct ChannelDSP: Equatable {
+        let id: UUID
+        let load: Double
+    }
     var snapshotGeneration: Int = 0
     /// Cores the mix renders on (1 = the audio thread alone; Engine/RenderWorkers.swift).
     var renderCores: Int = 1

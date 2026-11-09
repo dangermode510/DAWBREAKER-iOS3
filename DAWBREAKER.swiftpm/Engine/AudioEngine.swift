@@ -88,11 +88,15 @@ final class AudioEngine {
     private var dspLoadAverage: Float = 0
     private var dspLoadPeak: Float = 0
     private var dspOverloads = 0
-    private let ticksToSeconds: Double = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return Double(info.numer) / Double(info.denom) / 1_000_000_000
-    }()
+    /// The mix's work as one core would have it: the render time minus the time spent waiting
+    /// for the other cores, plus the time those cores spent on tracks (Engine/RenderWorkers.swift).
+    /// Equal to the load while one core renders. The multi-core switch decides on this, so the
+    /// waiting it adds can never keep it on.
+    private var dspWorkAverage: Float = 0
+    /// The multi-core switch (Engine/DSPClock.swift): on and off by the mix's work on one core.
+    private var spreadSwitch = SpreadSwitch()
+    /// The clock (DSPClock) read on the main thread first, so the audio thread never initialises it.
+    private let ticksToSeconds: Double = DSPClock.secondsPerTick
 
     // Plug-ins (main thread owns the dictionary; the audio thread only sees units through
     // the snapshot). `midiInput` feeds the per-block event buffer below.
@@ -191,15 +195,12 @@ final class AudioEngine {
     private let multiCore = ManagedAtomic<Bool>(true)
     /// Audio thread. The other cores join in only when the mix needs them: a light session
     /// renders on the audio thread alone (waking worker threads every buffer for a few tracks
-    /// costs more than it saves and adds jitter). On above 35 % of the buffer's time, back to
-    /// one core below 12 % (a third of that, since the cores share it).
-    private var spreading = false
-    static let spreadAbove: Float = 0.35, spreadBelow: Float = 0.12
+    /// costs more than it saves and adds jitter). `SpreadSwitch` (Engine/DSPClock.swift) turns
+    /// them on and off by the mix's work on one core (`dspWorkAverage`).
+    private var spreading: Bool { spreadSwitch.on }
     @inline(__always) private var spreadAcrossCores: Bool {
-        guard multiCore.load(ordering: .relaxed), renderWorkers != nil else { spreading = false; return false }
-        if spreading { if dspLoadAverage < AudioEngine.spreadBelow { spreading = false } }
-        else if dspLoadAverage > AudioEngine.spreadAbove || dspLoadPeak > 0.7 { spreading = true }
-        return spreading
+        guard multiCore.load(ordering: .relaxed), renderWorkers != nil else { spreadSwitch.reset(); return false }
+        return spreadSwitch.on
     }
     /// Main thread: the mix is using the other cores right now (Settings › Engine shows it).
     var isSpreading: Bool { spreading }
@@ -972,9 +973,37 @@ final class AudioEngine {
         health.dspLoad = Double(dspLoadAverage)
         health.dspPeak = Double(dspLoadPeak)
         health.dspOverloads = dspOverloads
+        health.dspWork = Double(dspWorkAverage)
+        updateHeaviestChannels()
         health.snapshotGeneration = generation
         health.running = avEngine.isRunning
         if avEngine.isRunning { health.statusText = "Running" }
+    }
+
+    /// Main thread: DSP by Track's running sums (channel → ticks) since the list was last worked
+    /// out, and the engine clock (frames rendered) at that moment.
+    private var dspTicksSinceRefresh: [UUID: UInt64] = [:]
+    private var dspRefreshClockFrames: Int64 = 0
+
+    /// Main thread. Every half second of audio or more: each channel's share of the buffer's time
+    /// over that stretch, the heaviest first (the ones over 0.05 %, at most eight).
+    private func updateHeaviestChannels() {
+        let now = publishedTransport.clockFrames
+        let span = now - dspRefreshClockFrames
+        guard sampleRate > 0 else { return }
+        if span < 0 { dspRefreshClockFrames = now; dspTicksSinceRefresh.removeAll(keepingCapacity: true); return }
+        guard Double(span) >= sampleRate / 2 else { return }
+        let seconds = Double(span) / sampleRate
+        var loads: [EngineHealth.ChannelDSP] = []
+        loads.reserveCapacity(dspTicksSinceRefresh.count)
+        for (id, ticks) in dspTicksSinceRefresh {
+            let load = Double(ticks) * ticksToSeconds / seconds
+            if load >= 0.0005 { loads.append(EngineHealth.ChannelDSP(id: id, load: load)) }
+        }
+        loads.sort { $0.load > $1.load }
+        health.heaviestChannels = Array(loads.prefix(8))
+        dspTicksSinceRefresh.removeAll(keepingCapacity: true)
+        dspRefreshClockFrames = now
     }
 
     // MARK: Building and applying a graph
@@ -1771,7 +1800,7 @@ final class AudioEngine {
 
     /// Audio thread.
     private func render(frameCount: Int, bufferList: UnsafeMutablePointer<AudioBufferList>, hostTime: UInt64) {
-        let started = mach_absolute_time()
+        let started = DSPClock.now()
         defer { measureLoad(started: started, frames: frameCount) }
         let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
         guard buffers.count >= 2,
@@ -1846,11 +1875,13 @@ final class AudioEngine {
                                     songFrame: positionFrames - recordLatencyFrames - compensationDelayFrames, playing: playing, clock: clockFrames,
                                     run: transportRun, lap: cycleLap)
             }
+            let workers = spreadAcrossCores ? renderWorkers : nil
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
                         inputL: UnsafePointer(monitored.left + min(offset, inFrames - 1)), inputR: UnsafePointer(monitored.right + min(offset, inFrames - 1)),
                         outL: outL + offset, outR: outR + offset, monoMonitor: monoMonitor, monitorInput: monitored.on,
-                        workers: spreadAcrossCores ? renderWorkers : nil)
+                        workers: workers)
+            if let workers { blockWaitTicks &+= workers.lastWaitTicks }
             renderMetronome(frames: n, buffers: buffers, offset: offset)
             midiClock.audioBlock(hostTime: hostTime &+ UInt64(Double(offset) / max(sampleRate, 1) * MIDIClockOutput.hostPerSecond),
                                  frames: n, sampleRate: sampleRate, tempo: tempo, positionFrames: positionFrames, playing: playing)
@@ -1859,7 +1890,15 @@ final class AudioEngine {
             offset += n
         }
 
-        publishTelemetry(snap)
+        // The screen reads telemetry at most 120 times a second: with small buffers (64 samples
+        // is 750 buffers a second) publishing every one is wasted work, so it goes out about
+        // every 4 ms. Nothing is lost in between: the channels and modules keep accumulating
+        // their maxima, sums and DSP time until the next publish.
+        framesSincePublish += frameCount
+        if framesSincePublish >= Int(sampleRate * 0.004) {
+            framesSincePublish = 0
+            publishTelemetry(snap)
+        }
         if snap.immersive != nil { bus.publish() }
     }
 
@@ -1867,12 +1906,24 @@ final class AudioEngine {
     /// missed its deadline: a click or "static" in the output.
     @inline(__always) private func measureLoad(started: UInt64, frames: Int) {
         guard frames > 0, sampleRate > 0 else { return }
-        let seconds = Double(mach_absolute_time() &- started) * ticksToSeconds
-        let load = Float(seconds / (Double(frames) / sampleRate))
+        let wall = DSPClock.now() &- started
+        let bufferSeconds = Double(frames) / sampleRate
+        let load = Float(Double(wall) * ticksToSeconds / bufferSeconds)
         dspLoadAverage += (load - dspLoadAverage) * 0.02          // ~50 buffers
         dspLoadPeak = max(load, dspLoadPeak * 0.999)               // falls slowly
         if load >= 1 { dspOverloads &+= 1 }
+        // The same mix on one core: without the waiting, with the other cores' track time.
+        var workTicks = wall
+        if let w = renderWorkers {
+            workTicks = (wall &- min(wall, blockWaitTicks)) &+ w.takeWorkerTicks()
+        }
+        blockWaitTicks = 0
+        let work = Float(Double(workTicks) * ticksToSeconds / bufferSeconds)
+        dspWorkAverage += (work - dspWorkAverage) * 0.02
+        spreadSwitch.update(work: work, average: dspWorkAverage, holdBlocks: Int(2 * sampleRate) / frames)
     }
+    /// Audio thread: this buffer's waiting for the other cores (summed over its sub-blocks).
+    private var blockWaitTicks: UInt64 = 0
 
     // MARK: Offline renders (Bounce, Freeze, Bounce in Place, Join)
 
@@ -2348,6 +2399,9 @@ final class AudioEngine {
         }
     }
 
+    /// Audio thread: frames rendered since the last telemetry publish (one goes out about every 4 ms).
+    private var framesSincePublish = Int.max / 2
+
     /// Audio thread. Copy accumulated maxima into the staging set and clear the accumulators,
     /// but only if the UI is not reading right now.
     private func publishTelemetry(_ snap: GraphSnapshot) {
@@ -2372,6 +2426,7 @@ final class AudioEngine {
                 staged.sampleCount += fresh.sampleCount
                 staged.clipped = staged.clipped || fresh.clipped
                 staged.active = staged.active || fresh.active
+                staged.dspTicks &+= fresh.dspTicks
                 stagingChannels[ci] = staged
             }
             c.telemetry.clearForNextPeriod()
@@ -2414,6 +2469,7 @@ final class AudioEngine {
         stagingTransport.feedbackTrips = feedbackTrips
         stagingTransport.run = transportRun
         stagingTransport.lap = cycleLap
+        stagingTransport.clockFrames = clockFrames
         stagingFresh = true
         telemetryLock.unlock()
     }
@@ -2427,6 +2483,7 @@ final class AudioEngine {
         guard stagingFresh else { return false }
         for (i, id) in stagingChannelIDs.enumerated() where i < stagingChannels.count {
             publishedChannels[id] = stagingChannels[i]
+            if stagingChannels[i].dspTicks > 0 { dspTicksSinceRefresh[id, default: 0] &+= stagingChannels[i].dspTicks }
             stagingChannels[i].clearForNextPeriod()
         }
         for (i, id) in stagingModuleIDs.enumerated() where i < stagingModules.count {

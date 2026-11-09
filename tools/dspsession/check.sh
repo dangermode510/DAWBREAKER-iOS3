@@ -1,0 +1,45 @@
+#!/bin/sh
+# The whole mixer graph on Linux (no Xcode): builds GraphSnapshot (Engine/AudioGraph.swift) with
+# the real built-in effects, Quick Sampler, the MIDI player, RenderWorkers and the DSP meter's
+# clock and multi-core switch (Engine/DSPClock.swift), plays a small session (an audio track with
+# six plug-ins, two MIDI tracks, a sequencer stack of eight lanes, a Drum Buss stack, two sends)
+# and checks: its DSP load on one core, DSP by Track timing every channel, multi-core output
+# bit-identical to one core, the work the meter counts while spread, and the switch's rules.
+# Usage: SWIFTC=path/to/swiftc tools/dspsession/check.sh   (BREAKDOWN=1 prints per-channel ticks,
+# FRAMES=64 for small buffers, SESSION_LIMIT=percent)
+set -e
+here=$(cd "$(dirname "$0")" && pwd)
+A="$here/../../DAWBREAKER.swiftpm"
+SWIFTC=${SWIFTC:-swiftc}
+W=$(mktemp -d)
+{ echo "import Foundation"; awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$A/Engine/RealtimeLock.swift"; } > "$W/buf.swift"
+sed 's/^import Accelerate$//' "$A/Catalog/Modules/SpectralModules.swift" > "$W/Spectral.swift"
+sed 's/^import Accelerate$//' "$A/Engine/FFTConvolver.swift" > "$W/FFTConvolver.swift"
+sed 's/^import Atomics$//' "$A/Engine/RenderWorkers.swift" > "$W/RenderWorkers.swift"
+# The pieces of model files the engine needs (the rest of those files needs the whole app).
+{ echo "import Foundation"; awk '/^enum TrackKind/,/^}/; /^struct TestSignal/,/^}/' "$A/Model/Project.swift"
+  awk '/^final class ClipBuffer/,/^}/; /^struct RegionPlay/,/^}/' "$A/Engine/AudioClips.swift"; } > "$W/model.swift"
+{ echo "import Foundation"; awk '/^struct MusicalKey/,/^}/' "$A/Model/Project.swift"; } > "$W/key.swift"
+{ echo "import Foundation"; awk '/^protocol StockInstrument/,/^}/; /^protocol StockAutomatedInstrument/,/^}/; /^final class HostClockBox/,/^}/' "$A/Stock/StockPlugins.swift"; } > "$W/stockp.swift"
+{ echo "import Foundation"; awk '/^enum InstrumentScale/,/^}/; /^struct TuningSettings/,/^}/' "$A/Model/Settings.swift"; } > "$W/tuneset.swift"
+{ echo "import Foundation"; awk '/^enum SendMode:/,/^}/' "$A/Model/SendModes.swift"; } > "$W/SendModes.swift"
+awk '/^extension Region \{/{exit} {print}' "$A/Model/MidiControls.swift" > "$W/MidiControls.swift"
+# MidiPlan.build(regions:) and InternalMIDI's Track / Session parts need the whole model: left out.
+awk '/static func build\(regions: \[Region\]\) -> MidiPlan \{/{skip=1} skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Engine/MidiTrackPlayer.swift" > "$W/MidiTrackPlayer.swift"
+awk '/^extension Session \{/{exit}
+     /static func sources\(_ tracks: \[Track\]\)|static func choices\(for trackID/{skip=1}
+     skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Model/InternalMIDI.swift" > "$W/InternalMIDI.swift"
+"$SWIFTC" -O -wmo -swift-version 5 -module-name DSPSession -o "$W/dspsession" \
+  "$here/stubs.swift" "$here/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "$here/main.swift" \
+  "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/model.swift" "$W/key.swift" \
+  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$W/InternalMIDI.swift" \
+  "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
+  "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Catalog/Modules/TimeModules.swift \
+  "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift \
+  "$A/Catalog/EffectCatalog.swift" "$A/Catalog/ParameterMap.swift" "$A/Model/Scales.swift" "$A/Model/Immersive.swift" \
+  "$A/Model/PunchRecording.swift" "$A/Model/MIDIInputRouting.swift" \
+  "$A/Engine/AudioGraph.swift" "$A/Engine/VectorOps.swift" "$A/Engine/Telemetry.swift" "$A/Engine/AudioProcessor.swift" \
+  "$A/Engine/PreviewSynth.swift" "$A/Engine/Sidechain.swift" "$A/Engine/ImmersiveBus.swift" "$A/Engine/Tuning.swift" \
+  "$A/Engine/DSPKit.swift" "$A/Engine/BinauralRenderer.swift" "$A/Engine/Flashback.swift" "$A/Engine/ImmersiveLoudnessMeter.swift" \
+  "$A/Engine/WavePeaks.swift" "$A/Engine/QuickSamplerDSP.swift" "$A/Engine/DSPClock.swift"
+"$W/dspsession"

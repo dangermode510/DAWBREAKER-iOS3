@@ -48,6 +48,12 @@ final class RenderWorkers {
     /// One caller at a time (the live engine); anyone else renders on one core.
     private let busy = ManagedAtomic<Bool>(false)
     private let alive = ManagedAtomic<Bool>(true)
+    /// DSP meter: the clock ticks the workers spent on tasks since the caller last took them
+    /// (`takeWorkerTicks`), added before each task counts as finished.
+    private let workerTicks = ManagedAtomic<Int>(0)
+    /// DSP meter: how long the caller waited in its last `run` for tasks still running on the
+    /// workers (caller's thread only).
+    private(set) var lastWaitTicks: UInt64 = 0
     private let wake = DispatchSemaphore(value: 0)
     private var generation = 0
     /// The block in flight. Written by the caller before the claim word is published, read by
@@ -100,6 +106,7 @@ final class RenderWorkers {
     /// and the calling thread; returns once all have finished. false = nothing ran (no workers,
     /// or another caller holds them): the caller renders those tracks itself.
     func run(_ snap: GraphSnapshot, _ blockArgs: TrackBlockArgs, count: Int) -> Bool {
+        lastWaitTicks = 0
         guard count > 1, count < 0xFFFF, workerCount > 0, alive.load(ordering: .relaxed) else { return false }
         guard busy.compareExchange(expected: false, desired: true, ordering: .acquiring).exchanged else { return false }
         snapshot = snap
@@ -108,12 +115,16 @@ final class RenderWorkers {
         remaining.store(count, ordering: .relaxed)
         claim.store(generation << 32 | count << 16, ordering: .releasing)
         for _ in 0..<min(workerCount, count - 1) { wake.signal() }
-        drain()
+        drain(timed: false)
         // Everything is claimed; wait for the tasks still running on the workers.
-        var spins = 0
-        while remaining.load(ordering: .acquiring) > 0 {
-            spins += 1
-            if spins & 1023 == 0 { sched_yield() }
+        if remaining.load(ordering: .acquiring) > 0 {
+            let waitStart = DSPClock.now()
+            var spins = 0
+            while remaining.load(ordering: .acquiring) > 0 {
+                spins += 1
+                if spins & 1023 == 0 { sched_yield() }
+            }
+            lastWaitTicks = DSPClock.now() &- waitStart
         }
         snapshot = nil
         args = nil
@@ -121,14 +132,23 @@ final class RenderWorkers {
         return true
     }
 
-    /// Claims and runs tasks of the current block until none are left.
-    private func drain() {
+    /// The caller's thread: the ticks the workers spent on tasks since the last call (the
+    /// meter adds them to the caller's own time to get the mix's work on one core).
+    func takeWorkerTicks() -> UInt64 {
+        UInt64(max(0, workerTicks.exchange(0, ordering: .relaxed)))
+    }
+
+    /// Claims and runs tasks of the current block until none are left. `timed` (the workers):
+    /// each task's time goes to `workerTicks` before the task counts as finished.
+    private func drain(timed: Bool) {
         while true {
             let word = claim.load(ordering: .acquiring)
             let count = (word >> 16) & 0xFFFF, next = word & 0xFFFF
             guard next < count else { return }
             guard claim.compareExchange(expected: word, desired: word + 1, ordering: .acquiringAndReleasing).exchanged else { continue }
+            let started = timed ? DSPClock.now() : 0
             if let snap = snapshot, let a = args { snap.renderTrackFront(task: next, a) }
+            if timed { workerTicks.wrappingIncrement(by: Int(truncatingIfNeeded: DSPClock.now() &- started), ordering: .relaxed) }
             remaining.wrappingDecrement(ordering: .releasing)
         }
     }
@@ -145,7 +165,7 @@ final class RenderWorkers {
         while true {
             wake.wait()
             guard alive.load(ordering: .acquiring) else { return }
-            drain()
+            drain(timed: true)
         }
     }
 

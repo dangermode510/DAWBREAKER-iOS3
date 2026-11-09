@@ -1,0 +1,197 @@
+import Foundation
+// A session like a typical small one: an audio track with 6 plug-ins, 2 MIDI tracks with
+// instruments, a sequencer stack (8 lanes, Quick Sampler one-shots into the SEQ main), a
+// "Drum Buss" stack with 4 tracks, 2 send buses and the master. Times GraphSnapshot.render.
+let rate = 48_000.0
+let frames = Int(ProcessInfo.processInfo.environment["FRAMES"] ?? "256")!
+let env = ProcessInfo.processInfo.environment
+setbuf(stdout, nil)
+var failures = 0
+func check(_ ok: Bool, _ msg: String) { if !ok { failures += 1; print("FAIL:", msg) } else { print("ok  ", msg) } }
+func noise(_ n: Int, decay: Float) -> ClipBuffer {
+    let l = UnsafeMutablePointer<Float>.allocate(capacity: n), r = UnsafeMutablePointer<Float>.allocate(capacity: n)
+    var s: UInt32 = 9
+    for i in 0..<n {
+        s = s &* 1_664_525 &+ 1_013_904_223
+        let x = Float(Int32(bitPattern: s)) / Float(Int32.max) * 0.3 * (decay > 0 ? expf(-Float(i) / decay) : 1)
+        l[i] = x; r[i] = x * 0.8
+    }
+    return ClipBuffer(frames: n, left: l, right: r)
+}
+let song = noise(Int(rate) * 8, decay: 0)
+let hit = noise(Int(rate * 0.4), decay: 3000)
+let tone = noise(Int(rate * 2), decay: 0)
+
+func qs(_ buf: ClipBuffer, oneShot: Bool) -> QuickSamplerEngine {
+    let q = QuickSamplerEngine()
+    q.prepare(sampleRate: rate, maximumFrames: frames, clock: HostClockBox())
+    var p = QSPatch(); p.mode = oneShot ? .oneShot : .classic
+    if !oneShot { p.loop = .forward; p.filterOn = true }
+    q.publish(QSParams(p, frames: buf.frames), runtime: QSRuntime(buffer: buf, sliceFrames: []))
+    return q
+}
+func node(_ kind: TrackKind) -> ChannelNode { let n = ChannelNode(id: UUID(), kind: kind, maximumFrames: AudioEngine.maximumFrames); n.configureSmoothing(sampleRate: rate); return n }
+func slot(_ name: String) -> SlotNode {
+    let d = EffectCatalog.all.first { $0.displayName == name }!
+    let p = d.make(); p.prepare(sampleRate: rate, maximumFrames: frames)
+    let s = SlotNode(instanceID: UUID(), processor: p, correlated: d.dryWetIsCorrelated, maximumFrames: AudioEngine.maximumFrames)
+    s.configureSmoothing(sampleRate: rate); return s
+}
+func plan(pitch: UInt8, every: Double, length: Double, chord: [UInt8] = []) -> MidiPlan {
+    var ev: [MidiPlan.Event] = []
+    var b = 0.0
+    while b < 64 {
+        for p in ([pitch] + chord) { ev.append(.init(beat: b, pitch: p, velocity: 100)); ev.append(.init(beat: b + length, pitch: p, velocity: 0)) }
+        b += every
+    }
+    return MidiPlan(events: ev)
+}
+let plugins = (env["PLUGINS"] ?? "PRESS,SCULPT,GLUE,SPACE,ECHO,GLOW").split(separator: ",").map(String.init).filter { !$0.isEmpty }
+let lanes = Int(env["LANES"] ?? "8")!, buss = Int(env["BUSS"] ?? "4")!
+let noInst = env["NOINST"] != nil
+func entry(_ n: ChannelNode, slots: [SlotNode?] = [], inst: StockInstrument? = nil, plan p: MidiPlan? = nil, regions: [RegionPlay] = []) -> ChannelEntry {
+    ChannelEntry(node: n, slots: slots, midiStages: [], instrument: nil, stockInstrument: noInst ? nil : inst, inputMonitor: false, automation: nil,
+                 player: p == nil ? nil : MidiTrackPlayer(), plan: p, preview: p == nil ? nil : PreviewSynth(), regions: regions)
+}
+func makeSession() -> GraphSnapshot {
+    var tracks: [ChannelEntry] = []
+    var targets: [Int] = [], mains: [Bool] = []
+    // 0 audio
+    tracks.append(entry(node(.audio), slots: plugins.map(slot), regions: [RegionPlay(startFrames: 0, endFrames: Int64(rate * 600), offsetFrames: 0, looped: true, gain: 1, buffer: song, contentFrames: Int64(song.frames), startBeats: 0, offsetBeats: 0, lengthBeats: 0)]))
+    targets.append(-1); mains.append(false)
+    // 1, 2 MIDI with a sampler playing 4-note chords each beat
+    for k in 0..<2 { tracks.append(entry(node(.midi), inst: qs(tone, oneShot: false), plan: plan(pitch: UInt8(48 + k * 12), every: 1, length: 0.9, chord: [UInt8(52 + k*12), UInt8(55 + k*12), UInt8(59 + k*12)]))); targets.append(-1); mains.append(false) }
+    // SEQ main + lanes
+    let seqMain = tracks.count
+    tracks.append(entry(node(.bus))); targets.append(-1); mains.append(true)
+    for k in 0..<lanes { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: 24, every: 0.25 * Double(1 + k % 3), length: 0.1))); targets.append(seqMain); mains.append(false) }
+    let bussMain = tracks.count
+    tracks.append(entry(node(.bus))); targets.append(-1); mains.append(true)
+    for k in 0..<buss { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: 24, every: 0.5 * Double(1 + k % 2), length: 0.1))); targets.append(bussMain); mains.append(false) }
+    let nt = tracks.count
+    let buses = [entry(node(.bus), slots: [slot("SPACE")]), entry(node(.bus), slots: [slot("ECHO")])]
+    for _ in buses { targets.append(-1); mains.append(false) }
+    // Render order: everything before what it feeds.
+    var order: [Int] = []
+    for i in 0..<nt where !mains[i] && targets[i] < 0 { order.append(i) }
+    for m in [seqMain, bussMain] { for i in 0..<nt where targets[i] == m { order.append(i) }; order.append(m) }
+    for k in 0..<buses.count { order.append(nt + k) }
+    // sends: audio track to bus 0
+    tracks[0].node.sends[0].set(0.3)
+    let master = entry(node(.master))
+    return GraphSnapshot(generation: 1, tracks: tracks, buses: buses, master: master, maximumFrames: AudioEngine.maximumFrames,
+                         trackTargets: targets, renderOrder: order, stackMains: mains)
+}
+
+/// Renders `snap` block by block, as the engine does (positions advance, transport playing).
+final class Player {
+    let snap: GraphSnapshot
+    let workers: RenderWorkers?
+    let outL = UnsafeMutablePointer<Float>.allocate(capacity: 8192), outR = UnsafeMutablePointer<Float>.allocate(capacity: 8192)
+    let inL = UnsafeMutablePointer<Float>.allocate(capacity: 8192)
+    let midi = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: 16)
+    var monitor = SmoothedValue(0.9)
+    var pos: Int64 = 0
+    init(_ snap: GraphSnapshot, workers: RenderWorkers?) {
+        self.snap = snap; self.workers = workers
+        inL.initialize(repeating: 0, count: 8192)
+        midi.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: 16)
+    }
+    func block() {
+        var h = HostTiming(); h.tempo = 120; h.beat = Double(pos) / rate * 2; h.playing = true; h.sampleRate = rate; h.valid = true; h.frame = pos
+        snap.render(frames: frames, playing: true, host: h, positionFrames: pos, monitorLevel: &monitor, midi: midi, midiCount: 0, midiTarget: nil,
+                    inputL: inL, inputR: inL, outL: outL, outR: outR, workers: workers)
+        pos += Int64(frames)
+    }
+    /// Percent of the buffer's time per block (best of three runs of `seconds`), and the
+    /// one-core work the meter would count (the render time minus waiting, plus the workers' time).
+    func time(seconds: Double) -> (load: Double, work: Double) {
+        var best = (Double.infinity, Double.infinity)
+        for _ in 0..<3 {
+            let blocks = Int(seconds * rate) / frames
+            var wall: UInt64 = 0, work: UInt64 = 0
+            _ = workers?.takeWorkerTicks()
+            for _ in 0..<blocks {
+                let t0 = DSPClock.now()
+                block()
+                let dt = DSPClock.now() &- t0
+                wall &+= dt
+                work &+= (dt &- min(dt, workers?.lastWaitTicks ?? 0)) &+ (workers?.takeWorkerTicks() ?? 0)
+            }
+            let audio = Double(blocks * frames) / rate
+            let l = Double(wall) * DSPClock.secondsPerTick / audio * 100, w = Double(work) * DSPClock.secondsPerTick / audio * 100
+            if l < best.0 { best = (l, w) }
+        }
+        return best
+    }
+}
+
+let names = ["audio + plug-ins", "MIDI A", "MIDI B", "SEQ main"] + (0..<lanes).map { "SEQ lane \($0 + 1)" } + ["Drum Buss"]
+    + (0..<buss).map { "Drum Buss track \($0 + 1)" } + ["Send A", "Send B", "Stereo Out"]
+
+// 1. One core: the session's DSP load, and DSP by Track (every channel that makes sound is timed).
+let one = Player(makeSession(), workers: nil)
+for _ in 0..<Int(rate * 3) / frames { one.block() }      // past the 2 s sleep wait
+for e in one.snap.allEntries { e.node.telemetry.dspTicks = 0 }
+let single = one.time(seconds: Double(env["SECONDS"] ?? "4")!)
+print(String(format: "Session on one core: %.2f %% of the buffer (%d frames, 48 kHz)", single.load, frames))
+var ticksTotal: UInt64 = 0
+for (i, e) in one.snap.allEntries.enumerated() {
+    ticksTotal &+= e.node.telemetry.dspTicks
+    if env["BREAKDOWN"] != nil { print(String(format: "  %-20@ %llu ticks", names[i], e.node.telemetry.dspTicks)) }
+}
+let timed = one.snap.tracks.indices.filter { !one.snap.stackMains[$0] }.allSatisfy { one.snap.tracks[$0].node.telemetry.dspTicks > 0 }
+check(timed && one.snap.master.node.telemetry.dspTicks > 0, "DSP by Track times every track, aux and the Stereo Out")
+let limit = Double(env["SESSION_LIMIT"] ?? "12")!
+check(single.load < limit, String(format: "the session stays under %.0f %% of one core here (%.2f %%)", limit, single.load))
+check(abs(single.work - single.load) < 1e-9, "on one core the work equals the load")
+
+// 2. All cores: the same sound, bit for bit, and the work the meter counts is the one-core work.
+let pool = RenderWorkers(workers: 3)
+let many = Player(makeSession(), workers: pool)
+let ref = Player(makeSession(), workers: nil)
+var same = true
+for _ in 0..<Int(rate * 3) / frames {
+    many.block(); ref.block()
+    for i in 0..<frames where many.outL[i].bitPattern != ref.outL[i].bitPattern || many.outR[i].bitPattern != ref.outR[i].bitPattern { same = false }
+}
+check(same, "multi-core render is bit-identical to one core")
+let spread = many.time(seconds: 2)
+print(String(format: "Session on 4 cores: %.2f %% of the buffer, one-core work %.2f %%", spread.load, spread.work))
+check(spread.work > spread.load * 0.9, "the work counted while spread covers the tracks the other cores rendered")
+pool.stop()
+
+// 3. The multi-core switch: a single slow buffer in a light mix does not keep the cores on.
+do {
+    var s = SpreadSwitch()
+    var avg: Float = 0
+    func feed(_ w: Float, _ blocks: Int) { for _ in 0..<blocks { avg += (w - avg) * 0.02; s.update(work: w, average: avg, holdBlocks: 375) } }
+    feed(0.06, 400)
+    check(!s.on, "a light mix (6 %) renders on one core")
+    feed(1.2, 1); feed(0.06, 1)
+    check(!s.on, "one slow buffer (a plug-in loading) does not turn the cores on")
+    feed(0.06, 2000)
+    check(!s.on, "a light mix stays on one core")
+    feed(0.5, 200)
+    check(s.on, "a heavy mix (50 %) spreads across the cores")
+    feed(0.3, 2000)
+    check(s.on, "it stays spread while the work is over 25 %")
+    feed(0.1, 1000)
+    check(!s.on, "and goes back to one core once the work is light again")
+    feed(0.95, 1)
+    check(!s.on, "a burst with a light average stays on one core")
+    feed(0.25, 400); feed(0.95, 1)
+    check(s.on, "a buffer near its deadline while the average is over 20 % spreads at once")
+    var t = SpreadSwitch(); avg = 0.5
+    t.update(work: 0.5, average: 0.5, holdBlocks: 10)
+    check(t.on, "on")
+    for _ in 0..<5 { t.update(work: 0.01, average: 0.01, holdBlocks: 10) }
+    check(t.on, "a change holds for its hold time (no flapping)")
+    for _ in 0..<6 { t.update(work: 0.01, average: 0.01, holdBlocks: 10) }
+    check(!t.on, "then follows the work")
+    t.reset()
+    check(!t.on, "Use All CPU Cores off: one core")
+}
+
+print(failures == 0 ? "dsp session: all checks passed" : "dsp session: \(failures) FAILED")
+exit(failures == 0 ? 0 : 1)

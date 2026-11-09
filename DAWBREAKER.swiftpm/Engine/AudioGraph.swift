@@ -1099,9 +1099,11 @@ final class GraphSnapshot {
     /// automation, its source (a stack main's input is already mixed in), the capture taps
     /// and its plug-ins. Touches only this track's node, entry and slots.
     @inline(__always) private func renderFront(_ ti: Int, _ a: TrackBlockArgs) {
+        let started = DSPClock.now()
         let t = tracks[ti]
         let n = t.node
         let frames = a.frames
+        defer { n.telemetry.dspTicks &+= DSPClock.now() &- started }
         if t.off {
             // Switched off: no MIDI out for tracks that take this one's, and its buffers are
             // cleared once (nothing mixes them on; a sidechain key from it hears silence). After
@@ -1211,12 +1213,14 @@ final class GraphSnapshot {
             if ci >= nt {
                 // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
                 let b = buses[ci - nt]
+                let busStarted = DSPClock.now()
                 b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 // Immersive: an aux that plays into the master is placed in the room instead.
                 let placed = target == -1 ? imm?.pans[ci] : nil
                 b.node.panBypassed = placed != nil
                 b.node.renderFaderAndPan(frames: frames, soloActive: soloActive)
+                b.node.telemetry.dspTicks &+= DSPClock.now() &- busStarted
                 if let placed, let imm {
                     let (pl, pr) = compensated(b, frames: frames)
                     imm.bus.place(placed, objectIndex: imm.objectIndex[ci], left: pl, right: pr,
@@ -1271,8 +1275,10 @@ final class GraphSnapshot {
             return
         }
 
+        let masterStarted = DSPClock.now()
         m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames)
         m.renderFaderAndPan(frames: frames, soloActive: false)
+        m.telemetry.dspTicks &+= DSPClock.now() &- masterStarted
 
         // A plug-in that blows up (NaN / infinity) must not reach the speakers as noise or
         // stick the device: anything non-finite leaves as silence.

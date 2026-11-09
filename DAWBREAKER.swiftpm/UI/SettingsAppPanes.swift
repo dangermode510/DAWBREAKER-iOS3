@@ -208,10 +208,12 @@ struct AppAudioPane: View {
             statusRow("Buffer (Requested)", "\(h.requestedBufferFrames) samples")
             statusRow("Render Overruns", "\(h.renderOverruns)")
             statusRow("DSP Load", String(format: "%.1f %% (peak %.1f %%)", h.dspLoad * 100, h.dspPeak * 100))
+            statusRow("DSP Work on One Core", String(format: "%.1f %%", h.dspWork * 100))
             statusRow("Missed Buffers", "\(h.dspOverloads)\(h.dspOverloads > 0 ? " · heard as clicks" : "")")
             statusRow("Display Drops", "\(clock.renderDrops)\(clock.reducedRate ? " · \(Int(DisplayClock.screenHz / 2)) Hz" : "")")
             statusRow("Graph Generation", "\(h.snapshotGeneration)", last: true)
         }
+        dspByTrackRows(h)
         StressTestSection()
     }
 
@@ -292,6 +294,33 @@ struct AppAudioPane: View {
                 }
             }
         }
+    }
+
+    /// DSP by Track: the channels taking the most of the buffer's time over the last second
+    /// (a track's source, instrument and plug-ins; an aux's or the master's plug-ins and fader).
+    @ViewBuilder private func dspByTrackRows(_ h: EngineHealth) -> some View {
+        let rows: [EngineHealth.ChannelDSP] = h.heaviestChannels
+        SettingsSection(header: "DSP by Track", footer: "The channels taking the most DSP time over the last second, as a share of each buffer's time like DSP Load. A track counts its regions or instrument and its plug-ins; an aux or the Stereo Out counts its plug-ins and fader.") {
+            if rows.isEmpty {
+                statusRow("Nothing Measurable", "under 0.05 %", last: true)
+            } else {
+                ForEach(rows.indices, id: \.self) { (index: Int) in
+                    dspRow(rows[index], last: index == rows.count - 1)
+                }
+            }
+        }
+    }
+
+    private func dspRow(_ row: EngineHealth.ChannelDSP, last: Bool) -> some View {
+        let value: String = String(format: "%.2f %%", row.load * 100)
+        return statusRow(dspChannelName(row.id), value, last: last)
+    }
+
+    private func dspChannelName(_ id: UUID) -> String {
+        let project: Project = session.project
+        if id == project.master.id { return "Stereo Out" }
+        if let t: Track = project.track(id) { return t.name }
+        return "Channel"
     }
 
     private func statusRow(_ title: String, _ value: String, last: Bool = false) -> some View {

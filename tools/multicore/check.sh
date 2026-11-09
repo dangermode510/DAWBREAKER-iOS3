@@ -12,5 +12,5 @@ let package = Package(name: "multicore",
     dependencies: [.package(url: "https://github.com/apple/swift-atomics.git", "1.2.0"..<"2.0.0")],
     targets: [.executableTarget(name: "multicore", dependencies: [.product(name: "Atomics", package: "swift-atomics")])])
 PKG
-cp ../../DAWBREAKER.swiftpm/Engine/RenderWorkers.swift stubs.swift main.swift "$OUT/Sources/multicore/"
+cp ../../DAWBREAKER.swiftpm/Engine/RenderWorkers.swift ../../DAWBREAKER.swiftpm/Engine/DSPClock.swift stubs.swift main.swift "$OUT/Sources/multicore/"
 cd "$OUT" && swift build -c release && .build/release/multicore
