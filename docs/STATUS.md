@@ -17,7 +17,7 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - The top bar, the bottom bar and the Library / Inspector slot still use real glass, because they sit on the still wallpaper and nothing moves behind them.
 - Classic and Alternate look and work exactly as before. Window touches, menus and Shift-V are unchanged.
 
-Checks before this push (Linux, Swift 6.0.3): all 48 `tools/*/check.sh` and `tools/drumkits/check.py` pass, including theme 41/41 (new: only the top and bottom bars blur, no window, rack unit, Tracks area or editor bar draws system glass, a painted sheet has no blur or shadow), plug-in windows 35/35 and type names (1,884 types, no clashes). CPU: nothing added to the audio thread; perf all passed, multicore all passed, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.54 %). Not checked here: the iPad build (Codemagic) and the frame rate on an iPad with windows open.
+Checks before this push (Linux, Swift 6.0.3): all 48 `tools/*/check.sh` and `tools/drumkits/check.py` pass, including theme 40/40 (new: only the top and bottom bars blur, no window, rack unit, Tracks area or editor bar draws system glass, a painted sheet has no blur or shadow), plug-in windows 35/35 and type names (1,890 types, no clashes). CPU: nothing added to the audio thread; perf all passed, multicore all passed, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.54 %). Not checked here: the iPad build (Codemagic) and the frame rate on an iPad with windows open.
 
 ## Ghost notes: pick which tracks show, each in its own colour (2026-11-09)
 
