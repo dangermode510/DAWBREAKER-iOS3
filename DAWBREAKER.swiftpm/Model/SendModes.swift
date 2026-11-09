@@ -18,6 +18,9 @@ import Foundation
 enum SendMode: String, Codable, CaseIterable, Equatable {
     case postPan, postFader, preFader
 
+    /// The mode of the send to bus `bus` in a channel's list (Post Pan when never set).
+    static func of(_ modes: [SendMode], bus: Int) -> SendMode { modes.indices.contains(bus) ? modes[bus] : .postPan }
+
     /// Logic's names, in Logic's menu order.
     var title: String {
         switch self {
@@ -54,7 +57,7 @@ enum SendModeLegacyKeys: String, CodingKey { case sendPre }
 
 extension Track {
     /// The mode of the send to bus `bus` (Post Pan when never set).
-    func sendMode(_ bus: Int) -> SendMode { sendModes.indices.contains(bus) ? sendModes[bus] : .postPan }
+    func sendMode(_ bus: Int) -> SendMode { SendMode.of(sendModes, bus: bus) }
 
     mutating func setSendMode(_ bus: Int, _ mode: SendMode) {
         guard bus >= 0 else { return }

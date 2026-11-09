@@ -163,17 +163,7 @@ extension Session {
         let seconds = clip.seconds
         let beatsPerBar = project.timeSignature.beatsPerBar
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var mono: [Float] = []
-            var rate = 22050.0
-            if let buffer {
-                let m = AudioAnalysis.monoDecimated(left: buffer.left, right: buffer.right, frames: buffer.frames,
-                                                    sampleRate: engineRate, maxSeconds: 240)
-                mono = m.samples; rate = m.rate
-            } else if let decoded = AudioClipStore.decode(url, to: 22050) {
-                let m = AudioAnalysis.monoDecimated(left: decoded.left, right: decoded.right, frames: decoded.frames,
-                                                    sampleRate: 22050, maxSeconds: 240)
-                mono = m.samples; rate = m.rate
-            }
+            let (mono, rate) = Session.analysisMono(buffer: buffer, engineRate: engineRate, file: url, maxSeconds: 240)
             stepped(); stepIndex += 1
             var foundTempo: Double? = nil
             if needTempo, !mono.isEmpty {
@@ -399,6 +389,20 @@ extension Session {
         edit("Align to Bar") { $0.update(trackID) { $0.update(region: regionID) { $0.startBeats = start } } }
     }
 
+    /// A clip's first `maxSeconds` as decimated mono for analysis (any thread): from its loaded
+    /// buffer, else decoded from the file at 22.05 kHz; empty when neither is there.
+    static func analysisMono(buffer: ClipBuffer?, engineRate: Double, file url: URL, maxSeconds: Double) -> (samples: [Float], rate: Double) {
+        if let buffer {
+            return AudioAnalysis.monoDecimated(left: buffer.left, right: buffer.right, frames: buffer.frames,
+                                               sampleRate: engineRate, maxSeconds: maxSeconds)
+        }
+        if let decoded = AudioClipStore.decode(url, to: 22050) {
+            return AudioAnalysis.monoDecimated(left: decoded.left, right: decoded.right, frames: decoded.frames,
+                                               sampleRate: 22050, maxSeconds: maxSeconds)
+        }
+        return ([], 22050)
+    }
+
     /// Trim Start of New Regions: the region starts at the clip's first strong onset (its first
     /// downbeat); the audio before it is trimmed off (still in the file, so it can be dragged back).
     private func trimToFirstDownbeat(clip: AudioClip, regionID: UUID, trackID: UUID, then: @escaping () -> Void) {
@@ -406,17 +410,7 @@ extension Session {
         let engineRate = engine.sampleRate
         let url = store.audioFolder.appendingPathComponent(clip.fileName)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            var mono: [Float] = []
-            var rate = 22050.0
-            if let buffer {
-                let m = AudioAnalysis.monoDecimated(left: buffer.left, right: buffer.right, frames: buffer.frames,
-                                                    sampleRate: engineRate, maxSeconds: 30)
-                mono = m.samples; rate = m.rate
-            } else if let decoded = AudioClipStore.decode(url, to: 22050) {
-                let m = AudioAnalysis.monoDecimated(left: decoded.left, right: decoded.right, frames: decoded.frames,
-                                                    sampleRate: 22050, maxSeconds: 30)
-                mono = m.samples; rate = m.rate
-            }
+            let (mono, rate) = Session.analysisMono(buffer: buffer, engineRate: engineRate, file: url, maxSeconds: 30)
             let seconds = Session.firstDownbeatSeconds(mono, sampleRate: rate)
             DispatchQueue.main.async {
                 guard let self else { return }

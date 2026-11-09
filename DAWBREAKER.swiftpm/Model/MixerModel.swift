@@ -95,7 +95,7 @@ struct MixerStripState: Equatable {
     var hasRecordKey: Bool { kind == .audio || kind == .midi }
     /// The clip tile (tracks that play regions).
     var hasClipTile: Bool { !isBus && !isMaster && stackKind == nil }
-    func sendMode(_ bus: Int) -> SendMode { sendModes.indices.contains(bus) ? sendModes[bus] : .postPan }
+    func sendMode(_ bus: Int) -> SendMode { SendMode.of(sendModes, bus: bus) }
     /// The send has a return to go to.
     func sendExists(_ bus: Int) -> Bool { bus < busCount }
 }

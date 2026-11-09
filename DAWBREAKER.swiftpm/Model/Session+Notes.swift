@@ -329,11 +329,6 @@ extension Session {
 
     // MARK: Roll tools: split, isolate
 
-    /// Scissors in the piano roll: cut one note in two at `atContentBeat` (region-content beats).
-    func splitNote(_ noteID: UUID, regionID: UUID, trackID: UUID, atContentBeat b: Double) {
-        splitNotes([noteID], regionID: regionID, trackID: trackID, atContentBeat: b)
-    }
-
     /// Scissors on a selection: every one of `noteIDs` that crosses beat `b` is cut there, in
     /// one undo step. Each cut makes a new note (same pitch and velocity) that plays its own
     /// note-on, so a note cut twice sounds three times. Notes the cut misses are left alone.

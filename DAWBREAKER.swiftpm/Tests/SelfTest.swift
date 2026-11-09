@@ -1436,7 +1436,7 @@ enum SelfTest {
         mr.notes = [longNote]
         mt.regions = [mr]
         s.edit("Self-test notes") { $0.tracks.append(mt) }
-        s.splitNote(longNote.id, regionID: mr.id, trackID: mt.id, atContentBeat: 1)
+        s.splitNotes([longNote.id], regionID: mr.id, trackID: mt.id, atContentBeat: 1)
         let cutNotes = (s.project.track(mt.id)?.region(mr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
         check(cutNotes.map(\.startBeats) == [0, 1] && cutNotes.map(\.lengthBeats) == [1, 1], "R TOOLS: Scissors must cut a note in two")
         // Every cut is a new note that retriggers (2026-11-04): one note cut twice at awkward
@@ -1447,9 +1447,9 @@ enum SelfTest {
             var cr = Region(kind: .midi, name: "Cut", startBeats: 0, lengthBeats: 4); cr.notes = [cn]
             var ct = Track(name: "Cut", kind: .midi); ct.regions = [cr]
             s.edit("Self-test cut") { $0.tracks.append(ct) }
-            s.splitNote(cn.id, regionID: cr.id, trackID: ct.id, atContentBeat: 0.3)
+            s.splitNotes([cn.id], regionID: cr.id, trackID: ct.id, atContentBeat: 0.3)
             let mid = s.project.track(ct.id)?.region(cr.id)?.notes.first { abs($0.startBeats - 0.3) < 1e-9 }
-            if let mid { s.splitNote(mid.id, regionID: cr.id, trackID: ct.id, atContentBeat: 0.7) }
+            if let mid { s.splitNotes([mid.id], regionID: cr.id, trackID: ct.id, atContentBeat: 0.7) }
             let parts = (s.project.track(ct.id)?.region(cr.id)?.notes ?? []).sorted { $0.startBeats < $1.startBeats }
             check(parts.count == 3 && parts.allSatisfy { $0.pitch == 64 && $0.velocity == 77 } && Set(parts.map(\.id)).count == 3,
                   "R TOOLS: two Scissors cuts must leave three separate notes with the same pitch and velocity")

@@ -89,10 +89,7 @@ struct AUv3Component: Codable, Equatable, Hashable {
         [type, subType, manufacturer].map { AUv3Component.fourCC($0) }.joined(separator: "/")
     }
 
-    static func fourCC(_ v: UInt32) -> String {
-        let bytes = [UInt8(v >> 24 & 0xFF), UInt8(v >> 16 & 0xFF), UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)]
-        return String(bytes.map { (32...126).contains($0) ? Character(UnicodeScalar($0)) : "?" })
-    }
+    static func fourCC(_ v: UInt32) -> String { AUv3PresetList.fourCC(v) }
 }
 
 // MARK: - The instrument slot

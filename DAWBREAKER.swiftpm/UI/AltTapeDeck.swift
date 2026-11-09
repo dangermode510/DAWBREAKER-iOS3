@@ -351,11 +351,6 @@ struct AltDeckVU: View {
         (CGPoint(x: size.width / 2, y: size.height * 1.02), min(size.width * 0.52, size.height * 0.86))
     }
 
-    static func point(_ g: (pivot: CGPoint, radius: CGFloat), degrees: Double, r: CGFloat) -> CGPoint {
-        let a = degrees * .pi / 180
-        return CGPoint(x: g.pivot.x + CGFloat(sin(a)) * g.radius * r, y: g.pivot.y - CGFloat(cos(a)) * g.radius * r)
-    }
-
     var body: some View {
         ZStack {
             Canvas { ctx, size in
@@ -367,14 +362,14 @@ struct AltDeckVU: View {
                     let long = i % 4 == 0
                     let colour = deg >= redFrom ? AltShell.meterRed : deg >= yellowFrom ? Color(red: 0.98, green: 0.84, blue: 0.20) : Color(red: 0.55, green: 0.86, blue: 0.24)
                     var p = Path()
-                    p.move(to: AltDeckVU.point(g, degrees: deg, r: long ? 0.80 : 0.85))
-                    p.addLine(to: AltDeckVU.point(g, degrees: deg, r: 0.94))
+                    p.move(to: AltArcVU.point(g, degrees: deg, r: long ? 0.80 : 0.85))
+                    p.addLine(to: AltArcVU.point(g, degrees: deg, r: 0.94))
                     ctx.stroke(p, with: .color(colour), lineWidth: long ? 2 : 1.3)
                 }
                 var arc = Path()
                 for i in 0...40 {
                     let deg = -AltDeckVU.sweep / 2 + AltDeckVU.sweep * Double(i) / 40
-                    let pt = AltDeckVU.point(g, degrees: deg, r: 0.94)
+                    let pt = AltArcVU.point(g, degrees: deg, r: 0.94)
                     if i == 0 { arc.move(to: pt) } else { arc.addLine(to: pt) }
                 }
                 ctx.stroke(arc, with: .color(Color.white.opacity(0.25)), lineWidth: 1)
@@ -403,8 +398,8 @@ private struct AltDeckVUNeedle: View {
             let g = AltDeckVU.geometry(size)
             let deg = AltDeckVU.angle(level)
             var p = Path()
-            p.move(to: AltDeckVU.point(g, degrees: deg, r: 0.42))
-            p.addLine(to: AltDeckVU.point(g, degrees: deg, r: 0.97))
+            p.move(to: AltArcVU.point(g, degrees: deg, r: 0.42))
+            p.addLine(to: AltArcVU.point(g, degrees: deg, r: 0.97))
             ctx.stroke(p, with: .color(Color(white: 0.94)), style: StrokeStyle(lineWidth: 2, lineCap: .round))
         }
         .accessibilityElement()

@@ -53,6 +53,7 @@ enum AUv3PresetList {
     /// The cache file's format; a different one is ignored (read again).
     static let cacheVersion = 1
 
+    /// A four-char code as text ("aumu"); unprintable bytes read "?". The one copy in the app.
     static func fourCC(_ v: UInt32) -> String {
         let bytes = [UInt8(v >> 24 & 0xFF), UInt8(v >> 16 & 0xFF), UInt8(v >> 8 & 0xFF), UInt8(v & 0xFF)]
         return String(bytes.map { (32...126).contains($0) ? Character(UnicodeScalar($0)) : "?" })
