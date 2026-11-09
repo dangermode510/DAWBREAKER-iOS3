@@ -178,25 +178,6 @@ extension Session {
         }
     }
 
-    func moveAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID, beat: Double, value: Double, commit: Bool) {
-        func apply(_ t: inout Track) {
-            guard let i = t.automation.firstIndex(where: { $0.target == target }),
-                  let k = t.automation[i].points.firstIndex(where: { $0.id == pointID }) else { return }
-            t.automation[i].points[k].beat = max(0, beat)
-            t.automation[i].points[k].value = value
-        }
-        if commit {
-            let before = gestureBefore ?? project
-            gestureBefore = nil
-            var copy = project; copy.update(trackID, apply)
-            if copy != before { history.push(before, label: "Move automation"); self.commit(copy) } else { project = copy; structureVersion += 1 }
-        } else {
-            if gestureBefore == nil { gestureBefore = project }
-            project.update(trackID, apply)
-            gesture.touched()
-        }
-    }
-
     func deleteAutomationPoint(trackID: UUID, target: AutomationTarget, pointID: UUID) {
         edit("Delete automation point") { p in
             p.update(trackID) { t in

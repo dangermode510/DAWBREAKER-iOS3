@@ -655,7 +655,6 @@ private struct RollScrollBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @Binding var scrollRows: Double
     let visibleRows: Double
-    @State private var grabRows: Double? = nil
 
     var body: some View {
         GeometryReader { g in

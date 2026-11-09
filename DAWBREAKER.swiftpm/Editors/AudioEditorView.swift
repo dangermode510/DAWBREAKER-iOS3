@@ -840,7 +840,7 @@ private struct AELane: View {
             return
         }
         // Shift-click adds the region to the selection or takes it out (Logic).
-        if session.shiftDown, let r = hit { toggle(r); return }
+        if session.shiftHeld, let r = hit { toggle(r); return }
         pick(hit)
         if hit == nil { session.locate(beats: beat(p.x)) }
     }

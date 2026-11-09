@@ -17,10 +17,6 @@ import SwiftUI
 // never take touches.
 //
 // Plug-in faces (500-series, the stock plug-ins, PRISM EQ, the gear faces) never use these.
-//
-// Glass theme (UI/Glass.swift): outside a plug-in face, every surface here draws as a clear
-// glass cap instead (raised = clear cap with a sheen, inset = more of its colour), and a bar
-// becomes a system glass pane. Same frames, so nothing moves when the theme changes.
 
 enum Neu {
     /// How far a raised key stands out (points of shadow offset).
@@ -52,118 +48,69 @@ enum NeuStyle {
 
 /// One soft rounded surface. Use it as a `.background` (see `neuRaised` / `neuInset`).
 struct NeuSurface: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.pluginFace) private var onFace
     var style: NeuStyle = .raised
     var fill: Color
     var corner: CGFloat = 8
     var depth: CGFloat = Neu.depth
 
     var body: some View {
-        let p = paletteWatch
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        let blur = depth * 1.6
-        if ShellTheme.isGlass && !onFace {
-            GlassCap(shape: shape, fill: fill, pressed: style == .inset)
-        } else {
-        switch style {
-        case .raised:
-            shape
-                .fill(fill
-                    .shadow(.drop(color: Neu.dark(p), radius: blur, x: depth, y: depth))
-                    .shadow(.drop(color: Neu.light(p), radius: blur, x: -depth, y: -depth)))
-                .overlay(shape.strokeBorder(Neu.rim(p), lineWidth: 1))
-        case .inset:
-            shape
-                .fill(fill
-                    .shadow(.inner(color: Neu.dark(p), radius: blur, x: depth, y: depth))
-                    .shadow(.inner(color: Neu.light(p), radius: blur, x: -depth * 0.8, y: -depth * 0.8)))
-        }
-        }
+        NeuShape(shape: RoundedRectangle(cornerRadius: corner, style: .continuous), style: style, fill: fill, depth: depth)
     }
 }
 
 /// A round soft surface (fader thumbs, round keys).
 struct NeuCircle: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.pluginFace) private var onFace
     var style: NeuStyle = .raised
     var fill: Color
     var depth: CGFloat = 2
 
-    var body: some View {
-        let p = paletteWatch
-        let blur = depth * 1.6
-        if ShellTheme.isGlass && !onFace {
-            GlassCap(shape: Circle(), fill: fill, pressed: style == .inset)
-        } else {
-        switch style {
-        case .raised:
-            Circle()
-                .fill(fill
-                    .shadow(.drop(color: Neu.dark(p), radius: blur, x: depth, y: depth))
-                    .shadow(.drop(color: Neu.light(p), radius: blur, x: -depth, y: -depth)))
-                .overlay(Circle().strokeBorder(Neu.rim(p), lineWidth: 1))
-        case .inset:
-            Circle()
-                .fill(fill
-                    .shadow(.inner(color: Neu.dark(p), radius: blur, x: depth, y: depth))
-                    .shadow(.inner(color: Neu.light(p), radius: blur, x: -depth * 0.8, y: -depth * 0.8)))
-        }
-        }
-    }
+    var body: some View { NeuShape(shape: Circle(), style: style, fill: fill, depth: depth) }
 }
 
-/// A soft capsule (slider and fader slots).
+/// A soft capsule (slider and fader slots). No rim: the slot reads as a groove.
 struct NeuCapsule: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.pluginFace) private var onFace
     var style: NeuStyle = .inset
     var fill: Color
     var depth: CGFloat = 1.5
 
+    var body: some View { NeuShape(shape: Capsule(), style: style, fill: fill, depth: depth, rim: false) }
+}
+
+/// The one drawing every soft surface shares: raised = two drop shadows inside the fill and a
+/// light rim; inset = two inner shadows. Shape-style shadows only (never the view modifier).
+private struct NeuShape<S: InsettableShape>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let shape: S
+    let style: NeuStyle
+    let fill: Color
+    let depth: CGFloat
+    var rim = true
+
     var body: some View {
         let p = paletteWatch
         let blur = depth * 1.6
-        if ShellTheme.isGlass && !onFace {
-            GlassCap(shape: Capsule(), fill: fill, pressed: style == .inset)
-        } else {
         switch style {
         case .raised:
-            Capsule()
+            shape
                 .fill(fill
                     .shadow(.drop(color: Neu.dark(p), radius: blur, x: depth, y: depth))
                     .shadow(.drop(color: Neu.light(p), radius: blur, x: -depth, y: -depth)))
+                .overlay { if rim { shape.strokeBorder(Neu.rim(p), lineWidth: 1) } }
         case .inset:
-            Capsule()
+            shape
                 .fill(fill
                     .shadow(.inner(color: Neu.dark(p), radius: blur, x: depth, y: depth))
                     .shadow(.inner(color: Neu.light(p), radius: blur, x: -depth * 0.8, y: -depth * 0.8)))
-        }
         }
     }
 }
 
 /// A full-width bar (top bar, bottom bar, header rails): its fill with a soft light edge on top
 /// and a soft shade line at the bottom, both inside the bar's own frame.
-///
-/// Glass theme: a bar that sits right on the still wallpaper (`onWallpaper`: the top and bottom
-/// bars) is a system glass pane; every other bar (window title bars, rack units, the Tracks
-/// area, editors) is a painted glass sheet, so nothing blurs the live arrangement under a window.
 struct NeuBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @Environment(\.pluginFace) private var onFace
     var fill: Color
-    var onWallpaper = false
     var body: some View {
-        if ShellTheme.isGlass && !onFace {
-            if GlassLook.systemPane(onWallpaper: onWallpaper) { GlassPane(topEdge: true) } else { GlassSheet(topEdge: true) }
-        } else {
-            softBar
-        }
-    }
-
-    private var softBar: some View {
         let p = paletteWatch
         return fill
             .overlay(alignment: .top) {

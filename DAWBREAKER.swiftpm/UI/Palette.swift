@@ -183,12 +183,6 @@ struct ColorPalette: Equatable {
         }
     }
 
-    /// What the shell draws: the palette in the picked tone (Dark, Grey or White), in either
-    /// theme. `theme` is kept so call sites read the same; both themes follow the tone.
-    static func resolved(_ id: PaletteID, theme: ShellTheme, tone: AltTone) -> ColorPalette {
-        make(id, tone: tone)
-    }
-
     static func make(_ id: PaletteID) -> ColorPalette {
         switch id {
         case .studioBlack:
@@ -206,7 +200,7 @@ struct ColorPalette: Equatable {
     static let all: [ColorPalette] = PaletteID.allCases.map { ColorPalette.make($0) }
 
     /// The palette every token reads. Written only by `PaletteStore` on the main thread.
-    static var current: ColorPalette = resolved(PaletteStore.loadSavedID(), theme: ShellTheme.loadSaved(), tone: AltTone.loadSaved())
+    static var current: ColorPalette = make(PaletteStore.loadSavedID(), tone: AltTone.loadSaved())
 
     /// The dark palette the plug-in faces read (500-series, Quick Sampler, the stock faces):
     /// the same in every theme and tone, so a light shell never restyles a face.
@@ -239,8 +233,6 @@ struct ColorPalette: Equatable {
     var controlBottom: Color { controlRGB.mixed(with: panelRGB, 0.55).color }
     /// A pressed control: flatter and a step darker.
     var controlPressed: Color { controlRGB.mixed(with: wellRGB, 0.35).color }
-    /// Disabled control fill.
-    var controlDisabled: Color { controlRGB.mixed(with: panelRGB, 0.6).color }
     /// Top and bottom of a bar (control bar, bottom bar, dock drag bars).
     var barTop: Color { panelRGB.mixed(with: controlRGB, 0.25).color }
     var barBottom: Color { canvasRGB.mixed(with: panelRGB, 0.4).color }
@@ -260,14 +252,9 @@ struct ColorPalette: Equatable {
     /// The scrim behind modal sheets and cards. Dark enough that bright regions behind it
     /// never compete with the labels on the card.
     var backdrop: Color { Color.black.opacity(isLight ? 0.32 : 0.62) }
-    /// Grid lines on the timeline and in editors (crisp, flat).
-    var gridLine: Color { textPrimary.opacity(0.07) }
-    var gridLineStrong: Color { textPrimary.opacity(0.16) }
 
     // MARK: UIKit
     var accentUIColor: UIColor { accentRGB.uiColor }
-    var popoverUIColor: UIColor { popoverRGB.uiColor }
-    var canvasUIColor: UIColor { canvasRGB.uiColor }
 }
 
 // MARK: - The store
@@ -294,7 +281,7 @@ final class PaletteStore: ObservableObject {
         paletteID = savedID
         theme = savedTheme
         altTone = savedTone
-        ColorPalette.current = ColorPalette.resolved(savedID, theme: savedTheme, tone: savedTone)
+        ColorPalette.current = ColorPalette.make(savedID, tone: savedTone)
         ColorPalette.face = ColorPalette.make(savedID)
         ShellTheme.current = savedTheme
         // Another window (scene) or a Settings change made elsewhere: follow it.
@@ -317,10 +304,9 @@ final class PaletteStore: ObservableObject {
     }
 
     private func applyTheme(_ t: ShellTheme, save: Bool) {
-        // The tokens first, then publish, so every re-evaluated body reads the new theme (and
-        // the colours it draws in: Classic is always dark, Alternate follows its tone).
+        // The token first, then publish, so every re-evaluated body reads the new theme. The
+        // colours stay: both themes draw the picked tone.
         ShellTheme.current = t
-        ColorPalette.current = ColorPalette.resolved(paletteID, theme: t, tone: altTone)
         if save { UserDefaults.standard.set(t.rawValue, forKey: ShellTheme.storageKey) }
         theme = t
         PaletteStore.applyToWindows()
@@ -333,7 +319,7 @@ final class PaletteStore: ObservableObject {
     }
 
     private func applyTone(_ t: AltTone, save: Bool) {
-        ColorPalette.current = ColorPalette.resolved(paletteID, theme: theme, tone: t)
+        ColorPalette.current = ColorPalette.make(paletteID, tone: t)
         if save { UserDefaults.standard.set(t.rawValue, forKey: AltTone.storageKey) }
         altTone = t
         PaletteStore.applyToWindows()
@@ -352,7 +338,7 @@ final class PaletteStore: ObservableObject {
 
     private func apply(_ id: PaletteID, save: Bool) {
         // Tokens first, then publish, so every body re-evaluated by the publish reads the new colours.
-        ColorPalette.current = ColorPalette.resolved(id, theme: theme, tone: altTone)
+        ColorPalette.current = ColorPalette.make(id, tone: altTone)
         ColorPalette.face = ColorPalette.make(id)
         if save { UserDefaults.standard.set(id.rawValue, forKey: PaletteStore.storageKey) }
         paletteID = id
@@ -547,23 +533,8 @@ struct PaletteFocusRing: ViewModifier {
     }
 }
 
-/// A checked list or menu row: checkmark plus a 3 pt accent edge on the leading side.
-struct PaletteCheckedRow: ViewModifier {
-    let checked: Bool
-    @PaletteWatch() private var palette: ColorPalette
-    func body(content: Content) -> some View {
-        content
-            .background(checked ? palette.selectionFill : Color.clear)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(palette.accent).frame(width: 3).opacity(checked ? 1 : 0)
-            }
-            .accessibilityAddTraits(checked ? .isSelected : [])
-    }
-}
-
 extension View {
     func paletteFocusRing(_ focused: Bool, corner: CGFloat = 6) -> some View { modifier(PaletteFocusRing(focused: focused, corner: corner)) }
-    func paletteChecked(_ checked: Bool) -> some View { modifier(PaletteCheckedRow(checked: checked)) }
 }
 
 // MARK: - Settings › Appearance › Color Palette
@@ -733,9 +704,8 @@ enum PaletteSelfTest {
         if AltTone.resolve(nil) != .dark || AltTone.resolve("sepia") != .dark || AltTone.resolve("white") != .white { f.append("Palette: an unknown tone must fall back to Dark") }
         for id in PaletteID.allCases {
             if ColorPalette.make(id, tone: .dark) != ColorPalette.make(id) { f.append("Palette: the Dark tone must be the palette itself") }
-            if !ColorPalette.resolved(id, theme: .classic, tone: .white).isLight { f.append("Palette: Classic White must be light") }
-            if ColorPalette.resolved(id, theme: .classic, tone: .dark).isLight { f.append("Palette: Classic Dark must be dark") }
-            if !ColorPalette.resolved(id, theme: .alternate, tone: .grey).isLight { f.append("Palette: Alternate Grey must be light") }
+            if !ColorPalette.make(id, tone: .white).isLight || !ColorPalette.make(id, tone: .grey).isLight { f.append("Palette: White and Grey must be light") }
+            if ColorPalette.make(id, tone: .dark).isLight { f.append("Palette: Dark must be dark") }
             for tone in [AltTone.grey, .white] {
                 let p = ColorPalette.make(id, tone: tone)
                 let label = "\(id.name) \(tone.name)"

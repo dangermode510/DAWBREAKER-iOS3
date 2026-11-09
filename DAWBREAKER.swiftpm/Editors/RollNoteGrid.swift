@@ -344,7 +344,7 @@ struct NoteGrid: View {
                     guard g.startLocation.y >= rulerHeight else { return }
                     let tool = session.activeTool(.pianoRoll)
                     selectionAtStart = session.selectedNoteIDs
-                    shiftAtStart = session.shiftDown
+                    shiftAtStart = session.shiftHeld
                     pressedNote = nil
                     marqueeAtStart = session.rollMarquee
                     session.beginGesture()

@@ -22,7 +22,6 @@ struct MIDIInputFilter: Equatable {
     var channel: UInt8 = 0
 
     static let all = MIDIInputFilter()
-    var isAll: Bool { port == 0 && channel == 0 }
 
     /// An event from `p` with status byte `status` reaches the track.
     @inline(__always) func accepts(port p: UInt8, status: UInt8) -> Bool {

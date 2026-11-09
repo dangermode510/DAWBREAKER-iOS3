@@ -5,7 +5,7 @@ import UIKit
 // MARK: - Open and close motion (every theme)
 //
 // One set of moves for everything that opens and closes, so the whole app moves the same way
-// in Classic, Alternate and Glass:
+// in Classic, Alternate:
 //
 //   panel      the Library, Inspector and Fader slide in from the left edge and back out
 //   dock       Editor / piano roll, Plug-ins, Mixer and Play Surfaces (bar and window

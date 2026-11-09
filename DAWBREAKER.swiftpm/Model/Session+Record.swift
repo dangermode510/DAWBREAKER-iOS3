@@ -30,8 +30,6 @@ extension Session {
         engine.midiInput.push(status: 0x80, data1: UInt8(max(0, min(127, pitch))), data2: 0)
     }
 
-    func liveAllNotesOff() { engine.midiInput.push(status: 0xB0, data1: 123, data2: 0) }
-
     func prunePlayers() {
         engine.prunePlayers(keeping: Set(project.tracks.filter { $0.kind == .midi }.map(\.id)))
     }

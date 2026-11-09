@@ -40,39 +40,6 @@ extension Session {
         if !pluginAreaOpen { pluginAreaOpen = true }
     }
 
-    /// Duplicate a track (settings, rack, instrument), optionally with its regions. Every
-    /// plug-in gets a fresh instance (its own state), and automation follows the new instances.
-    func duplicateTrack(_ id: UUID, withContent: Bool) {
-        guard let i = project.tracks.firstIndex(where: { $0.id == id }) else { return }
-        var t = project.tracks[i]
-        var remap: [UUID: UUID] = [:]
-        t.id = UUID()
-        t.name = t.name + " COPY"
-        t.solo = false; t.recordArmed = false
-        t.frozenClipID = nil                               // the copy plays live (its own Freeze)
-        if t.instrument != nil { let n = UUID(); remap[t.instrument!.instanceID] = n; t.instrument!.instanceID = n }
-        for k in t.rack.slots.indices where t.rack.slots[k] != nil { let n = UUID(); remap[t.rack.slots[k]!.instanceID] = n; t.rack.slots[k]!.instanceID = n }
-        for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { let n = UUID(); remap[t.midiRack.slots[k]!.instanceID] = n; t.midiRack.slots[k]!.instanceID = n }
-        for k in t.automation.indices {
-            switch t.automation[k].target {
-            case .parameter(let inst, let pid): if let n = remap[inst] { t.automation[k].target = .parameter(instance: n, id: pid) }
-            case .dryWet(let inst): if let n = remap[inst] { t.automation[k].target = .dryWet(instance: n) }
-            default: break
-            }
-        }
-        if withContent {
-            for k in t.regions.indices {
-                t.regions[k].id = UUID()
-                for j in t.regions[k].notes.indices { t.regions[k].notes[j].id = UUID() }; t.regions[k].renewMIDITakeNoteIDs()
-            }
-        } else {
-            t.regions = []
-        }
-        let copy = t
-        edit(withContent ? "Duplicate track with content" : "Duplicate track") { $0.tracks.insert(copy, at: i + 1) }
-        select(copy.id)
-    }
-
     /// Delete Unused Tracks: every track with no regions on it.
     /// A stack's main goes too when nothing inside it has regions (an empty stack).
     func deleteUnusedTracks() {
@@ -100,10 +67,6 @@ extension Session {
                                        "waveform", "metronome", "music.quarternote.3", "tuningfork", "dial.medium",
                                        "slider.vertical.3", "bolt", "flame", "sparkles", "star", "heart", "moon", "sun.max", "cloud",
                                        "hifispeaker", "radio", "tv", "gamecontroller", "person", "person.2", "hand.raised", "music.note.list"]
-
-    func setTrackIcon(_ trackID: UUID, _ icon: String?) {
-        edit("Track icon") { $0.update(trackID) { $0.icon = icon } }
-    }
 
     /// Configure Track Header: which buttons every track header shows (Logic's list).
     enum HeaderButton: String, CaseIterable, Codable { case power = "Track On/Off", mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
@@ -313,10 +276,6 @@ extension Session {
         learnTouched(.mute(channelID))
         edit(on ? "Mute" : "Unmute") { $0.update(channelID) { $0.mute = on } }
         showReadout(channelID, "Mute", on ? "ON" : "OFF")
-    }
-
-    func clearAllSolos() {
-        edit("Clear solos") { p in for c in p.allChannels where c.solo { p.update(c.id) { $0.solo = false } } }
     }
 
     func setSolo(_ channelID: UUID, _ on: Bool) {

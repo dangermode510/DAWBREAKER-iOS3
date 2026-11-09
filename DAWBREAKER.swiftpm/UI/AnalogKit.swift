@@ -11,8 +11,6 @@ enum Analog {
     // Strip plates and frames: semantic roles from the colour palette (UI/Palette.swift).
     // The strips were satin platinum; in every palette they are now the raised panel role
     // (charcoal in Studio Black), with primary text as the engraving.
-    static var platinumTop: Color { ColorPalette.current.panelRaised }
-    static var platinumBottom: Color { ColorPalette.current.panel }
     static var graphite: Color { ColorPalette.current.panel }
     static var graphiteDeep: Color { ColorPalette.current.canvas }
     static var navyGlass: Color { ColorPalette.current.well }
@@ -48,28 +46,6 @@ struct GraphitePanel: View {
     @PaletteWatch() private var palette: ColorPalette
     var body: some View {
         NeuSurface(style: .raised, fill: palette.barBottom, corner: 6, depth: Neu.panelDepth)
-    }
-}
-
-/// A square dark metal well with a white symbol (bottom view bar, local toolbars).
-struct MetalWell: View {
-    let icon: String
-    var lit = false
-    var size: CGFloat = 54
-    /// Height; nil = the classic 0.82 × width well.
-    var height: CGFloat? = nil
-    /// Lit colour; nil = the palette accent (these wells are navigation).
-    var tint: Color? = nil
-    @PaletteWatch() private var palette: ColorPalette
-    var body: some View {
-        let tint = self.tint ?? palette.accent
-        let h = height ?? size * 0.82
-        ZStack {
-            NeuSurface(style: lit ? .inset : .raised, fill: lit ? tint : palette.control, corner: 7)
-            Image(systemName: icon).font(.system(size: min(size * 0.4, h * 0.55), weight: .regular))
-                .foregroundStyle(lit ? palette.accentInk : palette.textPrimary)
-        }
-        .frame(width: size, height: h)
     }
 }
 

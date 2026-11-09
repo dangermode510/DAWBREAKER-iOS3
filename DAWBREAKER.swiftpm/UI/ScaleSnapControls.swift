@@ -65,15 +65,7 @@ struct ScaleSnapControls: View {
             Toggle("Reject Out", isOn: Binding(get: { session.project.key.scaleLock && session.project.key.rejectOut },
                                                set: { session.setKey(rejectOut: $0) }))
             Divider()
-            ForEach(0..<12, id: \.self) { root in
-                Menu(MusicalKey.noteNames[root]) {
-                    ForEach(MusicScale.all) { sc in
-                        Button { session.setKey(root: root, scaleID: sc.id) } label: {
-                            if key.root == root && key.scale.id == sc.id { MenuCheckedLabel(sc.name) } else { Text(sc.name) }
-                        }
-                    }
-                }
-            }
+            KeyRootMenuItems(key: key)
         } label: {
             if alt {
                 AltDropdownFace(text: AltShell.keyName(key), width: compact ? 110 : 140)
@@ -88,5 +80,24 @@ struct ScaleSnapControls: View {
         }
         .accessibilityLabel("Key and scale")
         .accessibilityValue(AltShell.keyName(key))
+    }
+}
+
+/// Every key: one submenu per root note listing every scale, ticked at `key` (the key menus of
+/// the Alternate top bar and the edit bars).
+struct KeyRootMenuItems: View {
+    @EnvironmentObject var session: Session
+    let key: MusicalKey
+
+    var body: some View {
+        ForEach(0..<12, id: \.self) { root in
+            Menu(MusicalKey.noteNames[root]) {
+                ForEach(MusicScale.all) { sc in
+                    Button { session.setKey(root: root, scaleID: sc.id) } label: {
+                        if key.root == root && key.scale.id == sc.id { MenuCheckedLabel(sc.name) } else { Text(sc.name) }
+                    }
+                }
+            }
+        }
     }
 }

@@ -91,29 +91,6 @@ extension Session {
         }
     }
 
-    /// Continuous region edits (a knob or drag that changes a region as it moves):
-    /// live while dragging, one undo step on commit, like `updateNotes`.
-    func updateRegion(regionID: UUID, trackID: UUID, commit: Bool, label: String = "Edit region", _ change: (inout Region) -> Void) {
-        guard !frozenRefuses(channel: trackID, .regions) else { return }     // Model/TrackFreeze.swift
-        if commit {
-            let before = gestureBefore ?? project
-            gestureBefore = nil
-            var copy = project
-            copy.update(trackID) { $0.update(region: regionID) { change(&$0) } }
-            if copy != before {
-                history.push(before, label: label)
-                self.commit(copy)
-            } else {
-                project = copy
-                structureVersion += 1
-            }
-        } else {
-            if gestureBefore == nil { gestureBefore = project }
-            project.update(trackID) { $0.update(region: regionID) { change(&$0) } }
-            gesture.touched()
-        }
-    }
-
     /// Arrow keys in the piano roll: ±1 semitone, Shift = ±1 octave. With Scale Lock on, a
     /// semitone step moves to the next note IN the key instead, so notes never leave the scale.
     func transposeSelectedNotes(regionID: UUID, trackID: UUID, by semitones: Int) {
@@ -423,9 +400,6 @@ extension Session {
                                        swingGrid: b.swingGrid, songOffset: b.songOffset)
         updateNotes(regionID: b.regionID, trackID: b.trackID, commit: false) { $0 = out }
     }
-
-    /// Reset: every control back to its start; the notes go back to how they were.
-    func resetExpression() { setExpression(.neutral) }
 
     /// Accept: the previewed notes stay, as one undo step ("Strum / Expression").
     func acceptExpression() {

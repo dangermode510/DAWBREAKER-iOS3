@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Self-test: Shift-drag to copy through a Session, R COPY DRAG
 //
-// The copy key (keyboard Shift or ⌥, the on-screen Shift key held or latched) and what each
+// The copy key (keyboard Shift or ⌥) and what each
 // Shift-drag lands as: automation onto another parameter, a plug-in onto another track, a
 // channel strip onto another track, the reorder preview keeping still while copying.
 // The pure rules: Tests/CopyDragSelfTest.swift (also on Linux).
@@ -25,13 +25,7 @@ import Foundation
         s.setOptionHeld(true)
         check(s.copyHeld, "R COPY DRAG: ⌥ must still copy")
         s.setOptionHeld(false)
-        s.screenShiftPressed()
-        check(s.copyHeld && s.shiftDown && s.copyKey.held, "R COPY DRAG: the on-screen Shift key held must be the copy key")
-        s.screenShiftReleased()
-        s.screenShiftPressed(); s.screenShiftReleased()
-        check(s.copyHeld && s.copyKey.screenLatched, "R COPY DRAG: a double-tap on the on-screen Shift key must latch it on")
-        s.screenShiftPressed(); s.screenShiftReleased()
-        check(!s.copyHeld && !s.copyKey.held, "R COPY DRAG: a tap on the latched Shift key must let it go")
+        check(!s.copyHeld && !s.copyKey.held, "R COPY DRAG: letting go of ⌥ must end the copy")
 
         // Tracks: A with TRIM (input +4) and pan automation; B and a MIDI track M.
         let fx = PluginSource.internalModule(typeID: "danger.trim")

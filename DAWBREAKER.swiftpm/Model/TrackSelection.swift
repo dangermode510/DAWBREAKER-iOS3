@@ -107,13 +107,15 @@ extension Session {
     }
 
     /// A copy of a track for Duplicate: a new ID, fresh plug-in instances (automation follows
-    /// them), not soloed or armed; its regions (with new IDs) only with content.
+    /// them), not soloed, armed or frozen (the copy plays live); its regions (with new IDs)
+    /// only with content.
     static func duplicated(_ source: Track, withContent: Bool) -> Track {
         var t = source
         var remap: [UUID: UUID] = [:]
         t.id = UUID()
         t.name = t.name + " COPY"
         t.solo = false; t.recordArmed = false
+        t.frozenClipID = nil
         if t.instrument != nil { let n = UUID(); remap[t.instrument!.instanceID] = n; t.instrument!.instanceID = n }
         for k in t.rack.slots.indices where t.rack.slots[k] != nil { let n = UUID(); remap[t.rack.slots[k]!.instanceID] = n; t.rack.slots[k]!.instanceID = n }
         for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { let n = UUID(); remap[t.midiRack.slots[k]!.instanceID] = n; t.midiRack.slots[k]!.instanceID = n }

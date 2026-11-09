@@ -179,12 +179,7 @@ struct TrackMenu: View {
             .disabled(!ids.contains { session.project.track($0).map { $0.canHostPlugins || $0.isStackMain } == true })
         Divider()
         // DAWBREAKER's own track items (kept from the earlier menu).
-        Menu {
-            Button("Audio Track") { session.addTrack(kind: .audio) }
-            Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
-            Button("Step Sequencer") { session.createDrumSequencer() }
-            Button("Aux") { session.addSendBus() }
-        } label: { Label("New Track", systemImage: "plus") }
+        Menu { NewTrackMenuItems() } label: { Label("New Track", systemImage: "plus") }
         Menu {
             ForEach(Session.HeaderButton.allCases, id: \.self) { b in
                 Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
@@ -234,12 +229,7 @@ struct ArrangementMenu: View {
         }
         Group {
             Divider()
-            Menu {
-                Button("Audio Track") { session.addTrack(kind: .audio) }
-                Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
-                Button("Step Sequencer") { session.createDrumSequencer() }
-                Button("Aux") { session.addSendBus() }
-            } label: { Label("Create Track", systemImage: "plus") }
+            Menu { NewTrackMenuItems() } label: { Label("Create Track", systemImage: "plus") }
             Button { session.pasteRegion(onTrack: trackID, atBeat: session.playheadBeats) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
                 .disabled(session.regionClipboard == nil)
             Divider()
@@ -261,6 +251,17 @@ struct ArrangementMenu: View {
 
 /// A take folder's commands (audio or MIDI): every take (the one that plays checked), Next /
 /// Previous, Delete Active Take, Flatten, and for MIDI Unpack. Region menu and piano roll menu.
+/// The kinds of track a menu can add (the track menu and the arrangement's empty area).
+struct NewTrackMenuItems: View {
+    @EnvironmentObject var session: Session
+    var body: some View {
+        Button("Audio Track") { session.addTrack(kind: .audio) }
+        Button("Software Instrument") { session.addSoftwareInstrumentTrack() }
+        Button("Step Sequencer") { session.createDrumSequencer() }
+        Button("Aux") { session.addSendBus() }
+    }
+}
+
 struct TakeFolderMenuItems: View {
     let region: Region
     let trackID: UUID

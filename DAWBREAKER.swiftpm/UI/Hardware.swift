@@ -30,7 +30,6 @@ enum Hardware {
     static var backdrop: Color { ColorPalette.current.backdrop }
     /// The hairline between the faces' own parts. Fixed: plug-in faces use it.
     static let seam = Color.black.opacity(0.55)
-    static let bevel = Color.white.opacity(0.07)
     /// The shell's hairline between surfaces: `seam` on the dark palettes, a soft grey line on
     /// the Alternate theme's Grey and White tones.
     static var hairline: Color { ColorPalette.current.divider }
@@ -363,69 +362,6 @@ struct LongFader: View {
 
 // MARK: - LED ladder meter
 
-/// Vertical LED ladder, dBFS. 24 segments: green to -6, yellow to -1, red above. Driven only
-/// by a `ChannelMeter`; shows the floor when silent.
-struct LEDMeterView: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ChannelMeter
-    var height: CGFloat = 180
-    var stereo = true
-
-    private let marks: [Double] = [0, -3, -6, -12, -24, -60]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ladder(meter.leftDecibels, hold: meter.holdLeft)
-            if stereo { ladder(meter.rightDecibels, hold: meter.holdRight) }
-        }
-        .frame(height: height)
-        .overlay(alignment: .topTrailing) {
-            if meter.clipped {
-                Rectangle().fill(Hardware.ledRed).frame(width: stereo ? 12 : 5, height: 3)
-                    .offset(y: -5)
-                    .onTapGesture { meter.resetClip() }
-            }
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Level")
-        .accessibilityValue(String(format: "%.0f dB", max(meter.leftDecibels, meter.rightDecibels)))
-    }
-
-    private func ladder(_ dB: Double, hold: Double) -> some View {
-        // One Canvas per ladder (it was 24 views, all rebuilt on every meter tick).
-        Canvas { ctx, size in
-            let segments = 24
-            let gap: CGFloat = 1.5
-            let segH = max((size.height - gap * CGFloat(segments - 1)) / CGFloat(segments), 1)
-            for i in 0..<segments {
-                let threshold = LEDMeterView.threshold(segment: i, of: segments)
-                let lit = dB >= threshold
-                let isHold = hold >= threshold && hold < LEDMeterView.threshold(segment: i + 1, of: segments)
-                // Segment 0 sits at the bottom.
-                let y = size.height - CGFloat(i + 1) * segH - CGFloat(i) * gap
-                ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: segH)),
-                         with: .color(LEDMeterView.color(for: threshold).opacity(lit || isHold ? 1 : 0.14)))
-            }
-        }
-        .frame(width: 5)
-    }
-
-    /// Segment i (0 = bottom) lights at this dBFS: -60, -54, -48, -42, then 3 dB steps from -36
-    /// to -12, then 1 dB steps to the top segment at -1 (0 dBFS and over light the clip bar).
-    /// Past the top the next threshold is +inf, so a hold mark above -1 dB stays on the top segment.
-    static func threshold(segment i: Int, of count: Int) -> Double {
-        let table: [Double] = [-60, -54, -48, -42, -36, -33, -30, -27, -24, -21, -18, -15, -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1]
-        if i >= table.count { return .infinity }
-        return table[max(0, i)]
-    }
-
-    static func color(for dB: Double) -> Color {
-        if dB >= -2 { return Hardware.ledRed }
-        if dB >= -7 { return Hardware.ledYellow }
-        return Hardware.ledGreen
-    }
-}
-
 // MARK: - Analog VU
 
 /// The master's VU: a needle on a real pivot behind inset glass, scale -20 … +3 VU, where
@@ -725,20 +661,6 @@ extension GlyphKey where Glyph == AnyView {
         self.init(lit: lit, tint: tint, width: width, height: height) {
             AnyView(Image(systemName: icon).font(.system(size: iconSize, weight: lit ? .semibold : .regular)))
         }
-    }
-}
-
-/// Backlit LCD glass: warm amber phosphor on dark glass with an inner shadow and a faint scanline.
-struct LCDGlass<Content: View>: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-    var body: some View {
-        content
-            .foregroundStyle(Hardware.amber)
-            .background(
-                NeuSurface(style: .inset, fill: Hardware.glass, corner: 6, depth: 2)
-            )
     }
 }
 

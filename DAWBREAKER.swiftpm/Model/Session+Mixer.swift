@@ -8,7 +8,7 @@ extension Session {
     enum MixerStrips {
         /// Tracks (closed folders hide their subtracks), then the aux returns: the Classic mixer.
         case all
-        /// The Alternate / Glass mixer's tabs.
+        /// The Alternate mixer's tabs.
         case tracks, returns
     }
 

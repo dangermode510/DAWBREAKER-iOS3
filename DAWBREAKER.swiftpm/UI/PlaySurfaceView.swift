@@ -201,7 +201,6 @@ private struct PlayKeyboard: UIViewRepresentable {
         var key = MusicalKey()
         private var held: [UITouch: Int] = [:]
         private var downCount: [Int: Int] = [:]
-        private var scaleMaskCache: UInt16 = 0
 
         private static let blackOffsets: Set<Int> = [1, 3, 6, 8, 10]
         private var whiteCount: Int { octaves * 7 }

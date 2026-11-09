@@ -394,7 +394,7 @@ struct BrowserPanel: View {
     var body: some View {
         Group {
             if ShellTheme.isAlternate {
-                // Alternate / Glass: the list of pages and every page share one look
+                // Alternate: the list of pages and every page share one look
                 // (UI/LibraryLook.swift): big title, rounded search, rounded folder headers.
                 // A page slides in from the right over the list, ‹ back slides it out again
                 // and the list back in from the left (UI/Motion.swift).
@@ -485,7 +485,7 @@ struct BrowserPanel: View {
                 searchResults
             }
         }
-        .background(LibraryPaneBackground())
+        .background(Hardware.panel)
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
@@ -534,7 +534,7 @@ struct BrowserPanel: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(LibraryPaneBackground())
+        .background(Hardware.panel)
         .overlay(alignment: .trailing) { Rectangle().fill(Hardware.hairline).frame(width: 1) }
     }
 
@@ -772,31 +772,14 @@ struct SavedPatchesView: View {
                  : targets.count == 1 ? "Tap to load onto \(targets[0].name)" : "Tap to load onto \(targets.count) selected tracks")
                 .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
             if patches.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text("No saved \(instrument ? "instrument" : "audio") patches yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                    Text("Track menu › Save Patch, or a mixer strip's menu › Save Patch").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LibraryEmptyNote(icon: instrument ? "pianokeys" : "waveform", title: "No saved \(instrument ? "instrument" : "audio") patches yet",
+                                 detail: "Track menu › Save Patch, or a mixer strip's menu › Save Patch")
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(patches, id: \.name) { patch in
                             Button { session.loadPatchOntoSelectedTracks(patch) } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: instrument ? "pianokeys" : "waveform").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                                        Text(summary(patch)).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 14).frame(height: 48)
-                                .background(Hardware.panel)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-                                .contentShape(Rectangle())
+                                LibraryItemRow(icon: instrument ? "pianokeys" : "waveform", title: patch.name, subtitle: summary(patch))
                             }
                             .buttonStyle(.plain)
                             .dawContextMenu {
@@ -843,32 +826,14 @@ struct SavedStackPatchesView: View {
             Text(below.map { "Tap to add the stack below \($0.name)" } ?? "Tap to add the stack at the bottom")
                 .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).padding(12)
             if patches.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "square.stack.3d.up").font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
-                    Text("No saved track stack patches yet").font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
-                    Text("Select a Folder or Summing Stack's main, then Track menu › Save Patch (or its mixer strip's menu › Save Patch)")
-                        .font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.horizontal, 20)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                LibraryEmptyNote(icon: "square.stack.3d.up", title: "No saved track stack patches yet",
+                                 detail: "Select a Folder or Summing Stack's main, then Track menu › Save Patch (or its mixer strip's menu › Save Patch)")
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(patches, id: \.name) { patch in
                             Button { session.loadStackPatch(patch) } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: patch.kind == .folder ? "folder" : "sum").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(patch.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                                        Text(patch.summary).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 14).frame(height: 48)
-                                .background(Hardware.panel)
-                                .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-                                .contentShape(Rectangle())
+                                LibraryItemRow(icon: patch.kind == .folder ? "folder" : "sum", title: patch.name, subtitle: patch.summary)
                             }
                             .buttonStyle(.plain)
                             .accessibilityHint(patch.summary)

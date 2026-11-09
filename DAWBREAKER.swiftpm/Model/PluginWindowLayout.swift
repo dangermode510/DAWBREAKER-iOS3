@@ -147,38 +147,13 @@ enum PluginWindowLayout {
     }
 
     /// A frame kept inside `bounds` and at least the minimum size (as much of it as fits).
-    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
-        guard bounds.width > 0, bounds.height > 0 else { return r }
-        let w = min(max(r.width, minimumSize.width), bounds.width)
-        let h = min(max(r.height, minimumSize.height), bounds.height)
-        let x = min(max(r.minX, 0), bounds.width - w)
-        let y = min(max(r.minY, 0), bounds.height - h)
-        return CGRect(x: x, y: y, width: w, height: h)
-    }
+    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect { WindowFrames.clamp(r, in: bounds, minimum: minimumSize) }
 
-    enum Handle: Equatable { case move, left, right, bottom, corner }
+    typealias Handle = WindowFrames.Handle
 
     /// A drag of `d` on `handle` from the frame `r`, kept inside `bounds`.
     static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
-        var out = r
-        switch handle {
-        case .move:
-            out.origin.x += d.width
-            out.origin.y += d.height
-        case .right:
-            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
-        case .bottom:
-            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
-        case .corner:
-            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
-            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
-        case .left:
-            let right = r.maxX
-            let x = min(max(r.minX + d.width, 0), right - minimumSize.width)
-            out.origin.x = x
-            out.size.width = right - x
-        }
-        return clamp(out, in: bounds)
+        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
     }
 
     // MARK: Faces scaled to fit
@@ -209,5 +184,45 @@ enum PluginWindowLayout {
     static func swipe(translation t: CGSize) -> Swipe? {
         guard t.height >= swipeDistance, t.height > abs(t.width) * 1.5 else { return nil }
         return .down
+    }
+}
+
+// MARK: - Moving and resizing any floating window (plug-in, Efx Rack, Step Sequencer windows)
+
+enum WindowFrames {
+    /// The frame kept inside `bounds` and at least `minimum` (as much of it as fits).
+    static func clamp(_ r: CGRect, in bounds: CGSize, minimum: CGSize) -> CGRect {
+        guard bounds.width > 0, bounds.height > 0 else { return r }
+        let w = min(max(r.width, minimum.width), bounds.width)
+        let h = min(max(r.height, minimum.height), bounds.height)
+        let x = min(max(r.minX, 0), bounds.width - w)
+        let y = min(max(r.minY, 0), bounds.height - h)
+        return CGRect(x: x, y: y, width: w, height: h)
+    }
+
+    enum Handle: Equatable { case move, left, right, bottom, corner }
+
+    /// A drag of `d` on `handle` from the frame `r`, kept inside `bounds`, never under `minimum`.
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, minimum: CGSize) -> CGRect {
+        var out = r
+        switch handle {
+        case .move:
+            out.origin.x += d.width
+            out.origin.y += d.height
+        case .right:
+            out.size.width = min(max(r.width + d.width, minimum.width), bounds.width - r.minX)
+        case .bottom:
+            out.size.height = min(max(r.height + d.height, minimum.height), bounds.height - r.minY)
+        case .corner:
+            out.size.width = min(max(r.width + d.width, minimum.width), bounds.width - r.minX)
+            out.size.height = min(max(r.height + d.height, minimum.height), bounds.height - r.minY)
+        case .left:
+            // The right edge stays put; the left edge follows the finger.
+            let right = r.maxX
+            let x = min(max(r.minX + d.width, 0), right - minimum.width)
+            out.origin.x = x
+            out.size.width = right - x
+        }
+        return clamp(out, in: bounds, minimum: minimum)
     }
 }

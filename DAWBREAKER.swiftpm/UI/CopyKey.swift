@@ -2,47 +2,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - The on-screen Shift key (Shift-drag to copy without a keyboard)
-//
-// In the control bar of both themes, beside Undo / Redo. Hold it with one finger while another
-// finger drags a region, notes, automation points, a plug-in or a channel strip: the drag copies
-// (Model/CopyDrag.swift). Let go of it before lifting the dragging finger and it is a move, as
-// with the keyboard's Shift. Double-tap it to latch it on (a mouse, a trackpad or one hand):
-// it stays lit until tapped again. Only this key watches `Session.copyKey` in the bar.
-
-/// Owns the press and the watching; each theme draws its own face (lit = Shift is down).
-struct CopyKey<Face: View>: View {
-    @EnvironmentObject var session: Session
-    @ObservedObject var live: CopyKeyLive
-    let face: (_ lit: Bool, _ latched: Bool) -> Face
-    @State private var pressing = false
-
-    init(live: CopyKeyLive, @ViewBuilder face: @escaping (_ lit: Bool, _ latched: Bool) -> Face) {
-        self.live = live
-        self.face = face
-    }
-
-    var body: some View {
-        face(live.held, live.screenLatched)
-            .contentShape(Rectangle())
-            // Down = Shift down, up = Shift up, wherever the finger goes meanwhile.
-            .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { _ in
-                    guard !pressing else { return }
-                    pressing = true
-                    session.screenShiftPressed()
-                }
-                .onEnded { _ in
-                    pressing = false
-                    session.screenShiftReleased()
-                })
-            .accessibilityElement()
-            .accessibilityLabel("Shift")
-            .accessibilityValue(live.screenLatched ? "Latched" : (live.held ? "Down" : "Up"))
-            .accessibilityHint("Hold while dragging to copy. Double-tap to latch.")
-            .accessibilityAction { session.screenShiftPressed(); session.screenShiftReleased() }
-    }
-}
+// MARK: - SHIFT in the display (Shift-drag to copy, Model/CopyDrag.swift)
 
 /// SHIFT in the control bar's display: lit while Shift is held (the copy modifier for drags).
 /// Only this word watches the copy key, so the rest of the bar doesn't redraw.
@@ -57,19 +17,6 @@ struct ShiftReadout: View {
             .lineLimit(1).fixedSize()
             .accessibilityLabel("Shift")
             .accessibilityValue(live.shift ? "Down" : "Up")
-    }
-}
-
-/// The Shift glyph: an outlined arrow, filled while Shift is down, with a bar under it while latched.
-struct ShiftGlyph: View {
-    let lit: Bool
-    let latched: Bool
-    var size: CGFloat = 17
-    var body: some View {
-        VStack(spacing: 2) {
-            Image(systemName: lit ? "shift.fill" : "shift").font(.system(size: size, weight: .semibold))
-            Capsule().frame(width: size * 0.9, height: 2).opacity(latched ? 1 : 0)
-        }
     }
 }
 

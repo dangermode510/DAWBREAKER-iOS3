@@ -69,9 +69,6 @@ extension Session {
         }
     }
 
-    /// What a region's job shows on the region while it runs ("STEMS 35 %"), nil when idle.
-    func extractionStatus(for regionID: UUID) -> String? { regionJobStatus[regionID] }
-
     private func extract(_ kind: ExtractionKind, regionID: UUID, trackID: UUID, stems: StemChoice = .allStems) {
         guard let track = project.track(trackID), let region = track.region(regionID), let clip = audioClip(for: region) else {
             flash("PICK AN AUDIO REGION"); return

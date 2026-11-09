@@ -148,8 +148,8 @@ final class Session: ObservableObject {
     /// A track being held and dragged to a new place (Tracks area or mixer). Its own box: the
     /// rows read it while the finger moves, nothing else redraws (UI/TrackReorderGesture.swift).
     let trackReorder = TrackReorderBox()
-    /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥, or
-    /// the on-screen Shift key) in its own box, so only the views that draw a copy watch it.
+    /// Shift-drag to copy (Model/CopyDrag.swift): the copy key's state (keyboard Shift or ⌥)
+    /// in its own box, so only the views that draw a copy watch it.
     let copyKey = CopyKeyLive()
     /// Where each track sits on screen (track headers, mixer strips, Quick Track rows), for a
     /// plug-in or a channel strip Shift-dragged onto another track.
@@ -200,8 +200,6 @@ final class Session: ObservableObject {
     /// The Tracks toolbar's mode. Loop / Split / Text hand the pointer back from a pie tool, so
     /// the toolbar and the pie never fight over what a click does.
     @Published var trackTool: TrackTool = .pointer { didSet { if trackTool != .pointer, tracksTool != .pointer { tracksTool = .pointer } } }
-    /// Workspace panel sizes (points), dragged by their grabbers.
-    @Published var bottomPaneHeight: Double = 420
     // Every dock has its own height (drag its bar; double-tap the bar to close it). Several docks
     // can be open at once; the Tracks area keeps whatever height is left (never below 120 pt).
     @Published var editorHeight: Double = 564
@@ -339,7 +337,7 @@ final class Session: ObservableObject {
         // A modifier released while the app was in the background never reports its key-up.
         modifierReset = NotificationCenter.default.addObserver(forName: Notification.Name("UIApplicationWillResignActiveNotification"),
                                                                object: nil, queue: .main) { [weak self] _ in
-            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; self?.copyKey.reset(); self?.syncCopyKey(); KnobTurn.fineKeyDown = false
+            self?.setCmdHeld(false); self?.setOptionHeld(false); self?.shiftHeld = false; self?.syncCopyKey(); KnobTurn.fineKeyDown = false
         }
         // Sounds coming down from iCloud for a drop / import say so in the control bar (Model/FileLoading.swift).
         fileLoadingWatch = NotificationCenter.default.addObserver(forName: FileLoading.message, object: nil, queue: .main) { [weak self] note in

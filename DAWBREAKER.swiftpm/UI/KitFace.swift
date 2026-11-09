@@ -392,37 +392,6 @@ final class KitPoll<T: Equatable>: ObservableObject {
     deinit { timer?.invalidate() }
 }
 
-/// The soft display's grid and labels for a log frequency axis (20 Hz – 20 kHz) and dB range.
-struct KitFrequencyGrid: View {
-    @PaletteWatch() private var palette: ColorPalette
-    var dbRange: Double = 24
-
-    var body: some View {
-        Canvas { ctx, size in
-            for hz in [50.0, 100, 200, 500, 1000, 2000, 5000, 10000] {
-                let x = KitPlot.x(hz, size.width)
-                var p = Path(); p.move(to: CGPoint(x: x, y: 0)); p.addLine(to: CGPoint(x: x, y: size.height))
-                ctx.stroke(p, with: .color(palette.gridLine), lineWidth: 1)
-                let t = hz >= 1000 ? "\(Int(hz / 1000))k" : "\(Int(hz))"
-                ctx.draw(Text(t).font(Hardware.label(8)).foregroundColor(palette.textSecondary), at: CGPoint(x: x + 2, y: size.height - 7), anchor: .leading)
-            }
-            for db in stride(from: -dbRange, through: dbRange, by: dbRange / 2) {
-                let y = KitPlot.y(db, size.height, range: dbRange)
-                var p = Path(); p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: size.width, y: y))
-                ctx.stroke(p, with: .color(db == 0 ? palette.gridLineStrong : palette.gridLine), lineWidth: 1)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-enum KitPlot {
-    static func x(_ hz: Double, _ w: CGFloat) -> CGFloat { CGFloat(log(max(hz, 20) / 20) / log(1000)) * w }
-    static func hz(_ x: CGFloat, _ w: CGFloat) -> Double { 20 * pow(1000, Double(min(max(x / max(w, 1), 0), 1))) }
-    static func y(_ db: Double, _ h: CGFloat, range: Double) -> CGFloat { h / 2 - CGFloat(db / range) * (h / 2 - 6) }
-    static func db(_ y: CGFloat, _ h: CGFloat, range: Double) -> Double { Double((h / 2 - y) / max(h / 2 - 6, 1)) * range }
-}
-
 extension KitDefinition {
     /// How many files one import takes (VAULT maps many, GRAIN takes one).
     var importLimit: Int { takesAudio ? (importsMany ? 128 : 1) : 0 }

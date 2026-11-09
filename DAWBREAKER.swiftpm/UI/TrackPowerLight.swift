@@ -5,7 +5,7 @@ import SwiftUI
 //
 // A round soft key with the power glyph: a green lamp while the track is on, a dark unlit key
 // while it is off. Tap = Session.toggleTrackPower (every selected track when pressed inside a
-// multi-selection). Same look in Classic, Alternate and Glass (NeuCircle follows the theme).
+// multi-selection). Same look in Classic, Alternate (NeuCircle follows the theme).
 // The lamp's glow is drawn in its own fill (a radial gradient), never a .shadow modifier.
 
 struct TrackPowerLight: View {

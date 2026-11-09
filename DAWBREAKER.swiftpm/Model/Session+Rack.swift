@@ -283,10 +283,6 @@ extension Session {
         edit("Remove MIDI FX") { p in p.update(channelID) { try? $0.midiRack.remove(at: index) } }
     }
 
-    func moveMidiEffect(channelID: UUID, from: Int, to: Int) {
-        edit("Reorder MIDI FX") { p in p.update(channelID) { try? $0.midiRack.move(from: from, to: to) } }
-    }
-
     func setMidiBypass(channelID: UUID, at index: Int, _ bypassed: Bool) {
         edit(bypassed ? "Bypass MIDI FX" : "Enable MIDI FX") { p in p.update(channelID) { $0.midiRack.slots[index]?.bypassed = bypassed } }
     }

@@ -1,28 +1,18 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - One look for every Library page and the Inspector (Alternate and Glass themes)
+// MARK: - One look for every Library page and the Inspector (Alternate theme)
 //
 // In the Alternate layout every Library page wears the Library's own look: the big title with
 // ‹ back, the rounded search field, rows on the panel, and every folder or group header a
 // rounded soft plate (raised, the control fill, the Alternate corner). The Inspector (the
 // other page of the same slot) and Quick Track use the same plates and keys, so the slot
-// looks the same whichever page is up. In Glass the plates are clear glass caps and the
-// slot's background is a glass pane (UI/Glass.swift). Classic keeps its own flat look.
+// looks the same whichever page is up, on the panel colour. Classic keeps its own flat look.
 
 enum LibraryLook {
     /// The header plate's height and its gap to the list edge.
     static let headerHeight: CGFloat = 46
     static let inset: CGFloat = 12
-}
-
-/// The Library / Inspector slot's background in the Alternate layout: the panel, or a glass
-/// pane in the Glass theme.
-struct LibraryPaneBackground: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    var body: some View {
-        if ShellTheme.isGlass { GlassPane() } else { paletteWatch.panel }
-    }
 }
 
 /// A rounded folder / group header: a soft raised plate with an icon (or app icon), the title,
@@ -100,5 +90,65 @@ struct LibraryChip: View {
 struct LibraryPageFill: View {
     var body: some View {
         if ShellTheme.isAlternate { Color.clear } else { Hardware.rail }
+    }
+}
+
+extension View {
+    /// A Library list row (Classic look): 14 pt side padding, a fixed height, the panel (or
+    /// `fill`) behind it and a hairline under it from the text's edge. The whole row takes touches.
+    func libraryRow(height: CGFloat, fill: Color = Hardware.panel) -> some View {
+        padding(.horizontal, 14).frame(height: height)
+            .background(fill)
+            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
+            .contentShape(Rectangle())
+    }
+}
+
+/// A Library item row (Classic look): an icon, the name over a one-line subtitle, anything
+/// `trailing` adds (a chevron, a favourite star), on a 48 pt `libraryRow`.
+struct LibraryItemRow<Trailing: View>: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let icon: String
+    var tint: Color = Hardware.amberInk
+    let title: String
+    let subtitle: String
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon).font(.system(size: 13)).foregroundStyle(tint).frame(width: 22)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+            trailing()
+        }
+        .libraryRow(height: 48)
+    }
+}
+
+extension LibraryItemRow where Trailing == EmptyView {
+    init(icon: String, tint: Color = Hardware.amberInk, title: String, subtitle: String) {
+        self.init(icon: icon, tint: tint, title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// What an empty Library page says: a big icon, a line, and how to fill it.
+struct LibraryEmptyNote: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let icon: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 26)).foregroundStyle(Hardware.textSecondary)
+            Text(title).font(.system(size: 13)).foregroundStyle(Hardware.textPrimary)
+            Text(detail).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

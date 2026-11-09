@@ -164,8 +164,4 @@ extension MusicalKey {
     /// The piano roll's scale highlighting (keyboard and rows): the key's scale while Scale Lock
     /// is on, nothing while it is off (2026-11-04: Scale Lock turns highlighting on too).
     var highlightMask: UInt16 { scaleLock ? mask : 0 }
-    /// What the Scale Lock box shows: the options that are on.
-    var scaleLockOptions: String {
-        [mapToWhites ? "WHITES" : nil, rejectOut ? "REJECT OUT" : nil].compactMap { $0 }.joined(separator: " · ")
-    }
 }

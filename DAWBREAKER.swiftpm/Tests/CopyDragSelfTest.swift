@@ -12,24 +12,6 @@ import CoreGraphics
 
 enum CopyDragSelfTest {
     static func run(_ check: (Bool, String) -> Void) {
-        // The on-screen Shift key: held while pressed, double-tap latches, a tap lets go.
-        var k = ShiftKeyLatch()
-        k.press(at: 10)
-        check(k.down && k.held && !k.latched, "R COPY DRAG: the Shift key must be down while it is pressed")
-        k.release(at: 12)
-        check(!k.down, "R COPY DRAG: a long hold must let go when the finger lifts (no latch)")
-        k.press(at: 20); k.release(at: 20.1)
-        check(!k.down, "R COPY DRAG: one quick tap must not latch the Shift key")
-        k.press(at: 20.3); k.release(at: 20.35)
-        check(k.down && k.latched, "R COPY DRAG: a double-tap must latch the Shift key on")
-        k.press(at: 30); k.release(at: 30.1)
-        check(!k.down, "R COPY DRAG: a tap on the latched Shift key must let it go")
-        k.press(at: 40); k.release(at: 40.1); k.press(at: 41); k.release(at: 41.1)
-        check(!k.down, "R COPY DRAG: two taps a second apart must not latch")
-        k.press(at: 50); k.release(at: 50.1); k.press(at: 50.2)
-        k.reset()
-        check(!k.down && k == ShiftKeyLatch(), "R COPY DRAG: reset must let go of the Shift key")
-
         // Notes: a move moves the originals; a copy keeps them and adds copies; flipping back
         // takes the copies away again.
         let a = MidiNote(pitch: 60, startBeats: 0, lengthBeats: 1)

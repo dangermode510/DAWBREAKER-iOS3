@@ -652,18 +652,6 @@ struct PluginStateBadge: View {
     }
 }
 
-/// A small activity lamp for the instrument, driven by its measured output peak.
-struct InstrumentLamp: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var meter: ModuleMeter
-    var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(meter.outputDecibels > -60 ? Hardware.ledGreen : Hardware.ledGreen.opacity(0.15)).frame(width: 8, height: 8)
-            EngravedLabel(text: meter.outputDecibels > -89 ? String(format: "%.0f dB", meter.outputDecibels) : "SILENT", size: 7, color: Hardware.Face.textSecondary)
-        }
-    }
-}
-
 // MARK: - TRIM face
 
 struct TrimFaceView: View {

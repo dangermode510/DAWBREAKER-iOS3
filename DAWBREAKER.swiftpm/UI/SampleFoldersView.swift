@@ -233,9 +233,7 @@ struct SampleFoldersView: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
+            .libraryRow(height: 38)
             }
         }
         .buttonStyle(.plain)
@@ -268,10 +266,7 @@ struct SampleFoldersView: View {
                         .lineLimit(1).fixedSize()
                 }
             }
-            .padding(.horizontal, 14).frame(height: 36)
-            .background(selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
+            .libraryRow(height: 36, fill: selected || isPicked ? Hardware.accent.opacity(0.18) : Hardware.panel)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected || isPicked ? .isSelected : [])

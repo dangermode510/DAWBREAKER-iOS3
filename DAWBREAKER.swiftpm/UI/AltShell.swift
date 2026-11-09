@@ -263,7 +263,7 @@ struct AltTopBar: View {
             ScrollView(.horizontal, showsIndicators: false) { bar(compact: true, live: shown == 2) }.onAppear { shown = 2 }
         }
         .frame(height: 62)
-        .background(NeuBar(fill: paletteWatch.canvas, onWallpaper: true))
+        .background(NeuBar(fill: paletteWatch.canvas))
     }
 
     /// The position (BAR.BEAT.SIXTEENTH) in the bar's big digits.
@@ -347,15 +347,7 @@ struct AltTopBar: View {
     /// ‹ Project name: tap for Projects; hold for the project menu.
     private var projectButton: some View {
         Menu {
-            Button("Save") { session.save(); session.flash("SAVED") }
-            Button("New Project") { session.newProject() }
-            Button("All Projects…") { session.save(); showOpen = true }
-            Divider()
-            Button("Export Mix…") { session.bounceMix() }
-            ImmersiveMenuItems()
-            Divider()
-            Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
-            Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)
+            ProjectMenuItems(history: history, showOpen: $showOpen)
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "chevron.left").font(.system(size: 18, weight: .semibold))
@@ -420,18 +412,7 @@ struct AltTopBar: View {
                 if session.countInOn { MenuCheckedLabel("Count-in") } else { Text("Count-in") }
             }
             Divider()
-            ForEach(CountIn.barChoices, id: \.self) { c in
-                Button { session.setCountIn(c) } label: {
-                    if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
-                }
-            }
-            Menu("Beats") {
-                ForEach(CountIn.beatChoices, id: \.self) { c in
-                    Button { session.setCountIn(c) } label: {
-                        if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
-                    }
-                }
-            }
+            CountInChoiceItems()
         } label: {
             AltKeyFace(lit: session.countInOn, tint: AltShell.countInPurple, width: 60, height: 40, whiteInk: true) {
                 Text("1234").font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
@@ -503,15 +484,7 @@ struct AltKeyMenu: View {
     var body: some View {
         let key = session.project.key
         Menu {
-            ForEach(0..<12, id: \.self) { root in
-                Menu(MusicalKey.noteNames[root]) {
-                    ForEach(MusicScale.all) { sc in
-                        Button { session.setKey(root: root, scaleID: sc.id) } label: {
-                            if key.root == root && key.scale.id == sc.id { MenuCheckedLabel(sc.name) } else { Text(sc.name) }
-                        }
-                    }
-                }
-            }
+            KeyRootMenuItems(key: key)
         } label: {
             if face {
                 AltDropdownFace(text: AltShell.keyName(key), width: width)
@@ -532,7 +505,6 @@ struct AltTempoReadout: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var dragStart: Double? = nil
-    @State private var showTapTempo = false
 
     var body: some View {
         let t = session.project.tempo
@@ -543,30 +515,7 @@ struct AltTempoReadout: View {
             .frame(height: 44)
             .padding(.horizontal, 4)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { g in
-                    if dragStart == nil {
-                        guard abs(g.translation.width) >= TempoSlider.tapSlop || abs(g.translation.height) >= TempoSlider.tapSlop else { return }
-                        dragStart = t
-                    }
-                    guard let start = dragStart else { return }
-                    let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
-                    if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
-                }
-                .onEnded { _ in
-                    if dragStart == nil { showTapTempo = true; return }
-                    dragStart = nil
-                    session.setTempoLive(session.project.tempo, commit: true, announce: false)
-                })
-            .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
-                TapTempoPanel().sessionScene(session).paletteScene()
-            }
-            .accessibilityElement()
-            .accessibilityLabel("Tempo")
-            .accessibilityValue("\(Session.tempoText(t)) BPM")
-            .accessibilityHint("Drag to change. Double-tap for Tap to Tempo.")
-            .accessibilityAction { showTapTempo = true }
-            .accessibilityAdjustableAction { dir in session.setTempo(t + (dir == .increment ? 1 : -1)) }
+            .tempoDrag(session, dragStart: $dragStart, value: "\(Session.tempoText(t)) BPM")
     }
 }
 
@@ -616,7 +565,7 @@ struct AltViewBar: View {
         .frame(height: AltViewBar.height)
         // The home-indicator strip: the bar's own surface runs on under the keys to the edge.
         .padding(.bottom, max(0, homeInset))
-        .background { if deckLook { barFill } else { NeuBar(fill: barFill, onWallpaper: true) } }
+        .background { if deckLook { barFill } else { NeuBar(fill: barFill) } }
         .overlay(alignment: .top) { if deckLook { Rectangle().fill(lineColor).frame(height: 1) } }
     }
 

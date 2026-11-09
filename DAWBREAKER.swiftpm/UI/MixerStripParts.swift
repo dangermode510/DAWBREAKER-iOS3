@@ -1,7 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - What both mixers share (Classic UI/MixerView.swift, Alternate / Glass UI/AltMixer.swift)
+// MARK: - What both mixers share (Classic UI/MixerView.swift, Alternate UI/AltMixer.swift)
 //
 // MixerStripScroller: the row of strips (scrolls both ways, one axis at a time), each with its
 // folder rail, built ahead of time (MixerWarm), movable by its name plate, a Shift-drop target,

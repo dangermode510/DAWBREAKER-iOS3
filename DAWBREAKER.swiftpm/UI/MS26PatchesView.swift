@@ -126,18 +126,7 @@ struct MS26PatchesView: View {
 
     private func presetRow(_ preset: MS26Preset) -> some View {
         Button { session.libraryLoadPreset(.ms26Preset(preset)) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "pianokeys").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(preset.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text(subtitle(preset)).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
+            LibraryItemRow(icon: "pianokeys", title: preset.name, subtitle: subtitle(preset))
         }
         .buttonStyle(.plain)
         .accessibilityHint("Loads this MS26 preset onto the selected track")

@@ -4,19 +4,11 @@ import Combine
 
 // MARK: - Shift-drag to copy: the session's side (the rules are in Model/CopyDrag.swift)
 
-/// The copy key as views see it: keyboard Shift or ⌥, or the on-screen Shift key. Only the views
-/// that draw a copy preview (and the Shift key itself) watch it.
+/// The copy key as views see it: keyboard Shift or ⌥. Only the views that draw a copy preview
+/// (and the display's SHIFT readout) watch it.
 final class CopyKeyLive: ObservableObject {
     /// Any copy key is down now.
     @Published fileprivate(set) var held = false
-    /// The on-screen Shift key (held or latched).
-    @Published private(set) var screen = ShiftKeyLatch()
-    var screenDown: Bool { screen.down }
-    var screenLatched: Bool { screen.latched }
-
-    func press(at now: TimeInterval) { screen.press(at: now) }
-    func release(at now: TimeInterval) { screen.release(at: now) }
-    func reset() { if screen != ShiftKeyLatch() { screen.reset() } }
     fileprivate func set(_ down: Bool) { if held != down { held = down } }
     /// Shift itself is down (keyboard Shift): the control bar's display shows SHIFT.
     @Published fileprivate(set) var shift = false
@@ -24,27 +16,10 @@ final class CopyKeyLive: ObservableObject {
 }
 
 extension Session {
-    /// A copy key is down: keyboard Shift or ⌥, or the on-screen Shift key (held or latched).
-    /// Every Shift-drag reads this when it is let go.
-    var copyHeld: Bool { shiftHeld || optionHeld || copyKey.screenDown }
+    /// A copy key is down: keyboard Shift or ⌥. Every Shift-drag reads this when it is let go.
+    var copyHeld: Bool { shiftHeld || optionHeld }
 
-    /// Shift from the keyboard or the on-screen key (adding to a selection).
-    var shiftDown: Bool { shiftHeld || copyKey.screenDown }
-
-    func syncCopyKey() { copyKey.set(copyHeld); copyKey.setShift(shiftDown) }
-
-    /// The on-screen Shift key (UI/CopyKey.swift).
-    func screenShiftPressed() {
-        copyKey.press(at: ProcessInfo.processInfo.systemUptime)
-        syncCopyKey()
-    }
-
-    func screenShiftReleased() {
-        let was = copyKey.screenLatched
-        copyKey.release(at: ProcessInfo.processInfo.systemUptime)
-        syncCopyKey()
-        if copyKey.screenLatched != was { flash(copyKey.screenLatched ? "SHIFT LATCHED: DRAGS COPY" : "SHIFT OFF") }
-    }
+    func syncCopyKey() { copyKey.set(copyHeld); copyKey.setShift(shiftHeld) }
 
     // MARK: Automation onto another parameter
 

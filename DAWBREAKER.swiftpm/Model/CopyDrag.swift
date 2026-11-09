@@ -24,39 +24,8 @@ import CoreGraphics
 //   Channel strip  Shift-drag a track header or a mixer strip's name plate onto another track:
 //                  the channel strip setting (plug-ins, instrument, console, input trim, as Copy
 //                  Channel Strip Setting) is copied onto it and the track order stays as it was.
-//   Touch          The Shift key in the control bar: hold it with one finger while another
-//                  drags (let go of it before lifting = a move), or double-tap it to latch it on
-//                  for a mouse or one hand (tap again to let go). Mouse and trackpad: the keyboard's
-//                  Shift, or the latched key.
-
-/// The on-screen Shift key's press rules: down while held; two quick taps latch it on, any
-/// tap while latched lets go. Pure (the self-test drives it with made-up times).
-struct ShiftKeyLatch: Equatable {
-    private(set) var held = false
-    private(set) var latched = false
-    private var pressedAt: TimeInterval = 0
-    private var lastTapAt: TimeInterval = -10
-
-    /// A press shorter than this is a tap; two taps closer than `doubleTap` latch the key.
-    static let tapTime: TimeInterval = 0.3
-    static let doubleTap: TimeInterval = 0.4
-
-    var down: Bool { held || latched }
-
-    mutating func press(at now: TimeInterval) {
-        pressedAt = now
-        held = true
-    }
-
-    mutating func release(at now: TimeInterval) {
-        held = false
-        if latched { latched = false; lastTapAt = -10; return }
-        guard now - pressedAt < ShiftKeyLatch.tapTime else { lastTapAt = -10; return }
-        if now - lastTapAt < ShiftKeyLatch.doubleTap { latched = true; lastTapAt = -10 } else { lastTapAt = now }
-    }
-
-    mutating func reset() { self = ShiftKeyLatch() }
-}
+//   Touch          Without a keyboard, the clip menu's Copy and Paste. Mouse and trackpad:
+//                  the keyboard's Shift.
 
 /// Where tracks sit on screen (window points): track headers, mixer strips, Quick Track rows
 /// register themselves, and a Shift-drag of a plug-in or a channel strip asks which track is

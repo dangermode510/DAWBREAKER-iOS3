@@ -19,9 +19,8 @@ import Combine
 //   FaceKeys / FaceOnOff / FaceSwitch / FaceLatch / FaceMenu / FaceStepper   keys and choices.
 //   FacePiano            the full-width keyboard (notes from the face, keyswitch keys tinted).
 //
-// Theme: everything reads the shell palette (Dark / Grey / White tones, Classic, Alternate and
-// Glass themes) with the plug-in's own accent: in Glass the soft surfaces are clear glass caps
-// like every soft key. The waveform screens (UI/InstrumentFaceScreens.swift) stay dark glass in
+// Theme: everything reads the shell palette (Dark / Grey / White tones, Classic and Alternate
+// themes) with the plug-in's own accent. The waveform screens (UI/InstrumentFaceScreens.swift) stay dark glass in
 // every theme, as a display would. Nothing sits over anything else: every soft surface is the
 // background of its own frame.
 

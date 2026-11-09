@@ -27,15 +27,7 @@ struct TopBar: View {
                         .frame(width: 34, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("All Projects")
                 Menu {
-                    Button("Save") { session.save(); session.flash("SAVED") }
-                    Button("New Project") { session.newProject() }
-                    Button("All Projects…") { session.save(); showOpen = true }
-                    Divider()
-                    Button("Export Mix…") { session.bounceMix() }
-                    ImmersiveMenuItems()
-                    Divider()
-                    Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
-                    Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)
+                    ProjectMenuItems(history: history, showOpen: $showOpen)
                 } label: {
                     VStack(alignment: .leading, spacing: 1) {
                         HStack(spacing: 4) {
@@ -155,18 +147,7 @@ struct TopBar: View {
                     Button { session.setCountIn(.none) } label: {
                         if session.countIn.isNone { MenuCheckedLabel("None") } else { Text("None") }
                     }
-                    ForEach(CountIn.barChoices, id: \.self) { c in
-                        Button { session.setCountIn(c) } label: {
-                            if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
-                        }
-                    }
-                    Menu("Beats") {
-                        ForEach(CountIn.beatChoices, id: \.self) { c in
-                            Button { session.setCountIn(c) } label: {
-                                if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
-                            }
-                        }
-                    }
+                    CountInChoiceItems()
                 } label: {
                     ZStack(alignment: .topTrailing) {
                         ZStack {
@@ -279,7 +260,7 @@ struct TransportCap: View {
     }
 }
 
-/// The bottom bar's measurements in every theme (Classic, Alternate, Glass), as in Logic Pro for
+/// The bottom bar's measurements in every theme (Classic, Alternate), as in Logic Pro for
 /// iPad: a 57 pt key band with the glyphs centred in it, and under the band the home-indicator
 /// strip, filled with the bar's own surface, so the home indicator never draws over a key.
 enum BottomBar {
@@ -399,7 +380,6 @@ struct TempoSlider: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
     @State private var dragStart: Double? = nil
-    @State private var showTapTempo = false
 
     /// Movement (points) under which a touch is a tap, not a drag.
     static let tapSlop: CGFloat = 4
@@ -439,34 +419,53 @@ struct TempoSlider: View {
         .frame(width: TempoSlider.width, height: 40)
         .background(RoundedRectangle(cornerRadius: 4).fill(dragStart == nil ? Color.clear : Hardware.wash(0.08)))
         .contentShape(Rectangle())
-        // One gesture decides tap vs drag, so the two never fight: a touch that never travels
-        // `tapSlop` points is a tap (pop-up); past that it drags the tempo.
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { g in
-                if dragStart == nil {
-                    guard abs(g.translation.width) >= TempoSlider.tapSlop || abs(g.translation.height) >= TempoSlider.tapSlop else { return }
-                    dragStart = t
+        .tempoDrag(session, dragStart: $dragStart, value: Session.tempoText(t))
+    }
+}
+
+/// The tempo's one drag, shared by the Classic slider and the Alternate readout. One gesture
+/// decides tap vs drag, so the two never fight: a touch that never travels `tapSlop` points is a
+/// tap (the Tap to Tempo pop-up); past that it drags the tempo live, and letting go is one undo step.
+private struct TempoDrag: ViewModifier {
+    let session: Session
+    @Binding var dragStart: Double?
+    let value: String
+    @State private var showTapTempo = false
+
+    func body(content: Content) -> some View {
+        let t = session.project.tempo
+        content
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if dragStart == nil {
+                        guard abs(g.translation.width) >= TempoSlider.tapSlop || abs(g.translation.height) >= TempoSlider.tapSlop else { return }
+                        dragStart = t
+                    }
+                    guard let start = dragStart else { return }
+                    let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
+                    if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
                 }
-                guard let start = dragStart else { return }
-                let next = TempoSlider.tempo(start: start, dx: Double(g.translation.width))
-                if next != session.project.tempo { session.setTempoLive(next, commit: false, announce: false) }
+                .onEnded { _ in
+                    if dragStart == nil { showTapTempo = true; return }
+                    dragStart = nil
+                    session.setTempoLive(session.project.tempo, commit: true, announce: false)
+                })
+            .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
+                TapTempoPanel().sessionScene(session).paletteScene()
             }
-            .onEnded { _ in
-                if dragStart == nil { showTapTempo = true; return }
-                dragStart = nil
-                session.setTempoLive(session.project.tempo, commit: true, announce: false)
-            })
-        .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
-            TapTempoPanel().sessionScene(session).paletteScene()
-        }
-        .accessibilityElement()
-        .accessibilityLabel("Tempo")
-        .accessibilityValue(Session.tempoText(t))
-        .accessibilityHint("Drag to change. Double-tap for Tap to Tempo.")
-        .accessibilityAction { showTapTempo = true }
-        .accessibilityAdjustableAction { dir in
-            session.setTempo(t + (dir == .increment ? 1 : -1))
-        }
+            .accessibilityElement()
+            .accessibilityLabel("Tempo")
+            .accessibilityValue(value)
+            .accessibilityHint("Drag to change. Double-tap for Tap to Tempo.")
+            .accessibilityAction { showTapTempo = true }
+            .accessibilityAdjustableAction { dir in session.setTempo(t + (dir == .increment ? 1 : -1)) }
+    }
+}
+
+extension View {
+    /// Drag left / right to change the tempo, tap for Tap to Tempo (`TempoDrag`).
+    func tempoDrag(_ session: Session, dragStart: Binding<Double?>, value: String) -> some View {
+        modifier(TempoDrag(session: session, dragStart: dragStart, value: value))
     }
 }
 
@@ -681,5 +680,44 @@ struct DSPLoadLamp: View {
         .frame(width: 62, height: 44)
         .accessibilityLabel("DSP load")
         .accessibilityValue(String(format: "%.1f percent at %d frames, %d missed buffers", pct, health.bufferFrames, health.dspOverloads))
+    }
+}
+
+// MARK: - Menus both control bars share
+
+/// The project name's menu (both themes): Save, New, All Projects, Export Mix, Immersive, Undo / Redo.
+struct ProjectMenuItems: View {
+    @EnvironmentObject var session: Session
+    @ObservedObject var history: UndoHistory
+    @Binding var showOpen: Bool
+
+    var body: some View {
+        Button("Save") { session.save(); session.flash("SAVED") }
+        Button("New Project") { session.newProject() }
+        Button("All Projects…") { session.save(); showOpen = true }
+        Divider()
+        Button("Export Mix…") { session.bounceMix() }
+        ImmersiveMenuItems()
+        Divider()
+        Button("Undo \(history.undoLabel)") { session.undo() }.disabled(!history.canUndo)
+        Button("Redo \(history.redoLabel)") { session.redo() }.disabled(!history.canRedo)
+    }
+}
+
+/// The count-in lengths (bars, then a Beats submenu), ticked at the project's choice.
+struct CountInChoiceItems: View {
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ForEach(CountIn.barChoices, id: \.self) { c in choice(c) }
+        Menu("Beats") {
+            ForEach(CountIn.beatChoices, id: \.self) { c in choice(c) }
+        }
+    }
+
+    private func choice(_ c: CountIn) -> some View {
+        Button { session.setCountIn(c) } label: {
+            if session.countIn == c { MenuCheckedLabel(c.label) } else { Text(c.label) }
+        }
     }
 }

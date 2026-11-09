@@ -137,10 +137,7 @@ extension Session {
     func exportImmersive(_ options: ImmersiveExportOptions, completion: @escaping (URL?) -> Void = { _ in }) {
         guard project.immersive.enabled else { flash("TURN ON MIX › IMMERSIVE FIRST"); completion(nil); return }
         guard let seconds = songRenderSeconds() else { flash("NOTHING TO EXPORT — THE SONG IS EMPTY"); completion(nil); return }
-        let folder = store.audioFolder.deletingLastPathComponent().appendingPathComponent("Bounces", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(options.fileSuffix)")
+        let out = bounceFileURL(suffix: options.fileSuffix)
         let names = project.immersiveObjectChannels().map { id in project.track(id)?.name ?? "Object" }
         let job: ImmersiveExportJob
         do {
@@ -151,17 +148,7 @@ extension Session {
         guard beginRender("EXPORTING \(options.kind.label.uppercased()) — RENDERING") else { job.cancel(); completion(nil); return }
         bounceProgress = 0
         engine.renderImmersive(job, frames: Int64(seconds * engine.sampleRate), progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] result in
-            guard let self else { return }
-            self.endRender()
-            switch result {
-            case .success(let url):
-                self.exportURL = url
-                self.flash("EXPORT DONE — \(url.lastPathComponent.uppercased())")
-                completion(url)
-            case .failure(let e):
-                self.flash("EXPORT FAILED — \(e.localizedDescription.uppercased())")
-                completion(nil)
-            }
+            self?.exportFinished(result, completion: completion)
         }
     }
 }

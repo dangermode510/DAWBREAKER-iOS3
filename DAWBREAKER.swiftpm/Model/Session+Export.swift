@@ -44,6 +44,29 @@ extension Session {
         exportWindowOpen = true
     }
 
+    /// Where an export goes: Documents/Bounces/<project> <time stamp><suffix> (the folder is made).
+    func bounceFileURL(suffix: String) -> URL {
+        let folder = store.audioFolder.deletingLastPathComponent().appendingPathComponent("Bounces", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        return folder.appendingPathComponent("\(project.name) \(stamp)\(suffix)")
+    }
+
+    /// The end of every export (stereo and immersive, main thread): the card goes away, the
+    /// file is offered for sharing, and the result is flashed.
+    func exportFinished(_ result: Result<URL, Error>, completion: (URL?) -> Void) {
+        endRender()
+        switch result {
+        case .success(let url):
+            exportURL = url
+            flash("EXPORT DONE — \(url.lastPathComponent.uppercased())")
+            completion(url)
+        case .failure(let e):
+            flash("EXPORT FAILED — \(e.localizedDescription.uppercased())")
+            completion(nil)
+        }
+    }
+
     /// Renders the whole song (to the end of the last region plus a tail) through every track,
     /// rack, bus and the master to a 32-bit float WAV, then writes it with `options` (format, bit
     /// depth, sample rate, dither, MP3 bit rate) into Documents/Bounces and opens the share sheet.
@@ -52,10 +75,7 @@ extension Session {
         guard let seconds = songRenderSeconds() else { flash("NOTHING TO EXPORT — THE SONG IS EMPTY"); completion(nil); return }
         let format = options.format
         let frames = Int64(seconds * engine.sampleRate)
-        let folder = store.audioFolder.deletingLastPathComponent().appendingPathComponent("Bounces", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let out = folder.appendingPathComponent("\(project.name) \(stamp)\(format.fileSuffix)")
+        let out = bounceFileURL(suffix: format.fileSuffix)
         let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
         let title = project.name
         guard beginRender("EXPORTING \(format.label) — RENDERING") else { completion(nil); return }
@@ -76,19 +96,8 @@ extension Session {
                     }
                 }
                 try? FileManager.default.removeItem(at: wav)
-                DispatchQueue.main.async {
-                    self.endRender()
-                    switch result {
-                    case .success(let url):
-                        self.exportURL = url
-                        self.flash("EXPORT DONE — \(url.lastPathComponent.uppercased())")
-                        completion(url)
-                    case .failure(let e):
-                        try? FileManager.default.removeItem(at: out)
-                        self.flash("EXPORT FAILED — \(e.localizedDescription.uppercased())")
-                        completion(nil)
-                    }
-                }
+                if case .failure = result { try? FileManager.default.removeItem(at: out) }
+                DispatchQueue.main.async { self.exportFinished(result, completion: completion) }
             }
         }
     }

@@ -48,9 +48,9 @@ struct QuickTrackArea: View {
             .animation(.easeInOut(duration: 0.2), value: session.pluginTab)
             .animation(.spring(response: 0.35, dampingFraction: 0.88), value: session.quickAuxID)
         }
-        // Alternate / Glass: the Library's look (UI/LibraryLook.swift): the slot's panel (a glass
-        // pane in Glass), soft raised cards and keys.
-        .background { if ShellTheme.isAlternate { LibraryPaneBackground() } else { Hardware.surround } }
+        // Alternate: the Library's look (UI/LibraryLook.swift): the slot's panel, soft raised
+        // cards and keys.
+        .background { ShellTheme.isAlternate ? Hardware.panel : Hardware.surround }
         .onChange(of: session.selectedChannelID) { _ in session.quickAuxID = nil }
     }
 }
@@ -181,7 +181,7 @@ private struct QuickTrackHeader: View {
         }
         .padding(.horizontal, 12)
         .frame(height: alt ? 58 : 52)
-        // Alternate: the header sits on the slot's own panel (or glass), like the Library's title.
+        // Alternate: the header sits on the slot's own panel, like the Library's title.
         .background { if !alt { Hardware.panel } }
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .overlay(alignment: .top) { Rectangle().fill(Hardware.wash(0.06)).frame(height: 1) }
@@ -313,6 +313,25 @@ private struct QuickDivider: View {
 
 // MARK: Add tile (+) and its plug-in menu
 
+/// The + tile's face (plug-in and send tiles): lit while its menu is open.
+private struct QuickPlusFace: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let title: String
+    let lit: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
+                .frame(width: 44, height: 44)
+                .background { if !ShellTheme.isAlternate { RoundedRectangle(cornerRadius: 8).fill(lit ? Hardware.panelLight : Color.clear) } }
+            Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
+        }
+        .frame(width: 96, height: 104)
+        .modifier(QuickTileLook(lit: lit))
+        .contentShape(Rectangle())
+    }
+}
+
 private struct QuickAddTile: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let title: String
@@ -322,17 +341,7 @@ private struct QuickAddTile: View {
     @State private var open = false
 
     var body: some View {
-        Button { open = true } label: {
-            VStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .background { if !ShellTheme.isAlternate { RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear) } }
-                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-            }
-            .frame(width: 96, height: 104)
-            .modifier(QuickTileLook(lit: open))
-            .contentShape(Rectangle())
-        }
+        Button { open = true } label: { QuickPlusFace(title: title, lit: open) }
         .buttonStyle(.plain)
         .accessibilityLabel("Add \(title)")
         .dawContextMenu {
@@ -905,17 +914,7 @@ private struct QuickSendAddTile: View {
     @State private var open = false
 
     var body: some View {
-        Button { open = true } label: {
-            VStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 24, weight: .light)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 44, height: 44)
-                    .background { if !ShellTheme.isAlternate { RoundedRectangle(cornerRadius: 8).fill(open ? Hardware.panelLight : Color.clear) } }
-                Text(title).font(.system(size: 12)).foregroundStyle(Hardware.textSecondary)
-            }
-            .frame(width: 96, height: 104)
-            .modifier(QuickTileLook(lit: open))
-            .contentShape(Rectangle())
-        }
+        Button { open = true } label: { QuickPlusFace(title: title, lit: open) }
         .buttonStyle(.plain)
         .dawContextMenu {
             Button { withAnimation(.spring()) { _ = session.pasteSend(channelID: track.id, slot: slot) } } label: {

@@ -495,7 +495,6 @@ enum DeckLook {
     static let accent = hex(0x2E9EF1)       // selected tape outline
     static let openTop = hex(0x279BFB)      // OPEN PROJECT
     static let openBottom = hex(0x1B8BFA)
-    static let playTop = hex(0x55F07A)
     static let playBottom = hex(0x32D65F)
 }
 

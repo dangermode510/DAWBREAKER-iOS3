@@ -29,7 +29,6 @@ struct VelocityLane: View {
     static func height(folded: Bool) -> CGFloat { folded ? foldedHeight : openHeight }
 
     static let red = Color(red: 0.93, green: 0.16, blue: 0.20)
-    static let redMuted = Color(red: 0.93, green: 0.16, blue: 0.20).opacity(0.35)
     private let pad: CGFloat = 8
 
     private var ppb: Double { session.editorPointsPerBeat }

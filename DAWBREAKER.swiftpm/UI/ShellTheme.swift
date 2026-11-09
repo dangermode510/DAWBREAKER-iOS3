@@ -12,10 +12,8 @@ import SwiftUI
 //               on each window (Tracks, Mixer, Piano Roll), rounded flat strips with
 //               segmented meters and arc VUs, card lists in the Browser and Projects, a
 //               Settings window with an Appearance page, and cascading context menus.
-//   Glass       the Alternate layout in Apple's own glass: the bars, the Library / Inspector
-//               slot and Quick Track are Liquid Glass panes (`glassEffect` on iOS 26, the
-//               system's thin material before that) over a soft wallpaper drawn from the
-//               palette; keys are clear glass caps with a light rim (UI/Glass.swift).
+//
+// A Glass theme existed from 2026-11-08 to 2026-11-09; a saved "glass" now opens as Alternate.
 //
 // Both themes use the same colour palette roles (UI/Palette.swift), so Studio Black /
 // Graphite / Midnight Blue recolour either one. The theme never touches the project or the
@@ -29,7 +27,6 @@ import SwiftUI
 enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     case classic
     case alternate
-    case glass
 
     var id: String { rawValue }
 
@@ -37,7 +34,6 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .classic: return "Classic"
         case .alternate: return "Alternate"
-        case .glass: return "Glass"
         }
     }
 
@@ -45,7 +41,6 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .classic: return "The console: LCD control bar, platinum strips, slim dock bars."
         case .alternate: return "Flat rounded panels, titled windows, segmented meters and arc VUs."
-        case .glass: return "The Alternate layout in Apple's glass: clear panes and keys over a soft wallpaper."
         }
     }
 
@@ -55,15 +50,13 @@ enum ShellTheme: String, CaseIterable, Identifiable, Codable {
     /// The theme every view reads. Written only by `PaletteStore` on the main thread.
     static var current: ShellTheme = ShellTheme.loadSaved()
 
-    /// True while the Alternate layout is on: the Alternate theme, and Glass (which is the
-    /// Alternate layout drawn in glass). The short form views use.
-    static var isAlternate: Bool { current != .classic }
+    /// True while the Alternate layout is on. The short form views use.
+    static var isAlternate: Bool { current == .alternate }
 
-    /// True while the Glass theme is on (UI/Glass.swift).
-    static var isGlass: Bool { current == .glass }
-
-    /// An unknown or missing ID (a newer build's theme, a corrupted preference) is Classic.
+    /// The removed Glass theme was the Alternate layout drawn in glass: its saved ID opens as
+    /// Alternate. Any other unknown or missing ID (a corrupted preference) is Classic.
     static func resolve(_ raw: String?) -> ShellTheme {
+        if raw == "glass" { return .alternate }
         guard let raw, let t = ShellTheme(rawValue: raw) else { return .classic }
         return t
     }
@@ -87,7 +80,7 @@ struct ShellThemePicker: View {
             HStack(alignment: .top, spacing: 10) {
                 ForEach(ShellTheme.allCases) { t in
                     ShellThemeCard(theme: t, selected: store.theme == t, palette: p,
-                                   preview: ColorPalette.resolved(store.paletteID, theme: t, tone: store.altTone)) { store.selectTheme(t) }
+                                   preview: ColorPalette.make(store.paletteID, tone: store.altTone)) { store.selectTheme(t) }
                         .focused($focused, equals: t)
                         .paletteFocusRing(focused == t, corner: 8)
                 }
@@ -158,20 +151,12 @@ private struct AltToneCard: View {
                 HStack(spacing: 6) {
                     Text(tone.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(selected ? palette.accent : palette.textSecondary.opacity(0.6))
+                    PickerCardCheck(selected: selected, palette: palette)
                 }
                 .frame(height: 24)
             }
-            .padding(8)
             // Fixed height (8 + 72 + 6 + 24 + 8): the outline always matches the content.
-            .frame(maxWidth: .infinity)
-            .frame(height: 118)
-            .background(RoundedRectangle(cornerRadius: 8).fill(palette.panel))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? palette.accent : palette.divider, lineWidth: selected ? 2 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .pickerCard(selected: selected, palette: palette, height: 118)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(tone.name) colors")
@@ -201,25 +186,42 @@ private struct ShellThemeCard: View {
                         Text(theme.summary).font(.system(size: 10)).foregroundStyle(palette.textSecondary).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(selected ? palette.accent : palette.textSecondary.opacity(0.6))
+                    PickerCardCheck(selected: selected, palette: palette)
                 }
                 .frame(height: 30)
             }
-            .padding(8)
             // Fixed height (8 + 92 + 6 + 30 + 8): the outline always matches the content.
-            .frame(maxWidth: .infinity)
-            .frame(height: 144)
-            .background(RoundedRectangle(cornerRadius: 8).fill(palette.panel))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? palette.accent : palette.divider, lineWidth: selected ? 2 : 1))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .contentShape(RoundedRectangle(cornerRadius: 8))
+            .pickerCard(selected: selected, palette: palette, height: 144)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(theme.name)
         .accessibilityHint(theme.summary)
         .accessibilityAddTraits(selected ? AccessibilityTraits([.isSelected, .isButton]) : AccessibilityTraits.isButton)
+    }
+}
+
+/// The tick in a Theme / Colors card's corner.
+private struct PickerCardCheck: View {
+    let selected: Bool
+    let palette: ColorPalette
+    var body: some View {
+        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(selected ? palette.accent : palette.textSecondary.opacity(0.6))
+    }
+}
+
+private extension View {
+    /// A Theme / Colors card: fixed height (so the outline always matches the content), the
+    /// panel, an accent outline when picked.
+    func pickerCard(selected: Bool, palette: ColorPalette, height: CGFloat) -> some View {
+        padding(8)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: 8).fill(palette.panel))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? palette.accent : palette.divider, lineWidth: selected ? 2 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -229,8 +231,7 @@ private struct ShellThemeMiniature: View {
     let palette: ColorPalette
 
     var body: some View {
-        let alt = theme != .classic
-        let glass = theme == .glass
+        let alt = theme == .alternate
         VStack(spacing: 3) {
             // Top bar
             HStack(spacing: 3) {
@@ -255,7 +256,7 @@ private struct ShellThemeMiniature: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 11)
-            .background(glass ? palette.panel.opacity(0.35) : palette.panel)
+            .background(palette.panel)
             // Window header (Alternate) or dock bar (Classic)
             HStack(spacing: 3) {
                 if alt {
@@ -278,7 +279,7 @@ private struct ShellThemeMiniature: View {
             .frame(maxHeight: .infinity)
         }
         .padding(.bottom, 3)
-        .background { if glass { GlassWallpaper(palette: palette) } else { palette.canvas } }
+        .background(palette.canvas)
         .accessibilityHidden(true)
     }
 
@@ -315,8 +316,8 @@ private struct ShellThemeMiniature: View {
         }
         .padding(3)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(theme == .glass ? palette.panel.opacity(0.35) : alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35)))
-        .overlay(RoundedRectangle(cornerRadius: alt ? 4 : 1).strokeBorder(alt && i == 1 ? palette.accent : (theme == .glass ? Color.white.opacity(0.35) : Color.clear), lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: alt ? 4 : 1).fill(alt ? palette.panel : Color(red: 0.72, green: 0.73, blue: 0.75).opacity(0.35)))
+        .overlay(RoundedRectangle(cornerRadius: alt ? 4 : 1).strokeBorder(alt && i == 1 ? palette.accent : Color.clear, lineWidth: 1))
     }
 }
 
@@ -326,8 +327,9 @@ enum ShellThemeSelfTest {
     @MainActor static func failures() -> [String] {
         var f: [String] = []
         if ShellTheme.resolve(nil) != .classic || ShellTheme.resolve("vaporwave") != .classic { f.append("Theme: an unknown or missing ID must fall back to Classic") }
-        if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic || ShellTheme.resolve("glass") != .glass { f.append("Theme: stable IDs must round-trip") }
-        if ShellTheme.allCases != [.classic, .alternate, .glass] { f.append("Theme: the picker lists Classic, Alternate and Glass, in that order") }
+        if ShellTheme.resolve("alternate") != .alternate || ShellTheme.resolve("classic") != .classic { f.append("Theme: stable IDs must round-trip") }
+        if ShellTheme.resolve("glass") != .alternate { f.append("Theme: a saved Glass theme must open as Alternate") }
+        if ShellTheme.allCases != [.classic, .alternate] { f.append("Theme: the picker lists Classic and Alternate, in that order") }
         // Selecting a theme saves it, publishes it and moves the token every view reads;
         // selecting it back restores everything. It never touches the palette.
         let store = PaletteStore.shared
@@ -338,14 +340,10 @@ enum ShellThemeSelfTest {
         if store.paletteID != palette { f.append("Theme: switching the theme must leave the colour palette alone") }
         store.selectTheme(before)
         if ShellTheme.current != before || ShellTheme.loadSaved() != before { f.append("Theme: selecting the old theme must restore it") }
-        // Glass is the Alternate layout drawn in glass: every Alternate view branch follows it.
-        store.selectTheme(.glass)
-        if !ShellTheme.isGlass || !ShellTheme.isAlternate || ShellTheme.loadSaved() != .glass { f.append("Theme: Glass must save and use the Alternate layout") }
-        if ColorPalette.face.isLight || store.paletteID != palette { f.append("Theme: Glass must leave the palette and plug-in faces alone") }
         store.selectTheme(.alternate)
-        if ShellTheme.isGlass || !ShellTheme.isAlternate { f.append("Theme: Alternate is not Glass") }
+        if !ShellTheme.isAlternate { f.append("Theme: Alternate uses the Alternate layout") }
         store.selectTheme(.classic)
-        if ShellTheme.isGlass || ShellTheme.isAlternate { f.append("Theme: Classic is neither Alternate nor Glass") }
+        if ShellTheme.isAlternate { f.append("Theme: Classic is not the Alternate layout") }
         store.selectTheme(before)
         // The tones: selecting one saves it and recolours the shell in both themes.
         let tone = store.altTone

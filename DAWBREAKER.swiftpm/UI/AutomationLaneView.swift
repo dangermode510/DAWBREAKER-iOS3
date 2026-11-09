@@ -212,7 +212,7 @@ struct AutomationLaneView: View {
             if let hit = point(at: g.startLocation, pts, h) {
                 let wasSelected = session.selectedAutomationPoints.contains(hit.id)
                 // Shift: the point joins the selection; a plain press on an unpicked point picks it alone.
-                if !wasSelected { session.selectAutomationPoint(hit.id, extend: session.shiftDown) }
+                if !wasSelected { session.selectAutomationPoint(hit.id, extend: session.shiftHeld) }
                 let sel = session.selectedAutomationPoints
                 let group = pts.filter { sel.contains($0.id) }
                 drag = .point(grab: hit, originals: group.isEmpty ? [hit] : group, copy: false, wasSelected: wasSelected)
@@ -283,7 +283,7 @@ struct AutomationLaneView: View {
             }
             // A click. Shift-click on a point that was already picked takes it out; a plain click
             // picks it alone; a second click within 0.35 s deletes it.
-            if session.shiftDown {
+            if session.shiftHeld {
                 if wasSelected { session.selectAutomationPoint(grab.id, extend: true) }
                 return
             }
@@ -296,7 +296,7 @@ struct AutomationLaneView: View {
             } else { lastTap = (grab.id, now) }
         case .empty:
             // A click on empty lane: with points picked it deselects them; otherwise it adds a point.
-            if !session.selectedAutomationPoints.isEmpty, !session.shiftDown { session.selectedAutomationPoints = []; return }
+            if !session.selectedAutomationPoints.isEmpty, !session.shiftHeld { session.selectedAutomationPoints = []; return }
             session.select(track.id)
             session.addAutomationPoint(trackID: track.id, target: target,
                                        beat: session.snapBeat(beat(forX: g.startLocation.x)), value: value(forY: g.startLocation.y, h))

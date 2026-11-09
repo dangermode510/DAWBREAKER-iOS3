@@ -29,31 +29,13 @@ enum KnobScrollGuard {
 private struct KnobScrollGuardProbe: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> ProbeView {
-        let v = ProbeView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        v.coordinator = context.coordinator
-        return v
-    }
+    func makeUIView(context: Context) -> EnclosingScrollProbe { EnclosingScrollProbe(follower: context.coordinator) }
 
-    func updateUIView(_ v: ProbeView, context: Context) {}
+    func updateUIView(_ v: EnclosingScrollProbe, context: Context) {}
 
-    static func dismantleUIView(_ v: ProbeView, coordinator: Coordinator) { coordinator.detach() }
+    static func dismantleUIView(_ v: EnclosingScrollProbe, coordinator: Coordinator) { coordinator.detach() }
 
-    final class ProbeView: UIView {
-        weak var coordinator: Coordinator?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard let co = coordinator else { return }
-            guard window != nil else { co.detach(); return }
-            var v = superview
-            while let s = v, !(s is UIScrollView) { v = s.superview }
-            if let scroll = v as? UIScrollView { co.attach(scroll) }
-        }
-    }
-
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, EnclosingScrollFollower {
         private weak var scroll: UIScrollView?
         private var tokens: [NSObjectProtocol] = []
 

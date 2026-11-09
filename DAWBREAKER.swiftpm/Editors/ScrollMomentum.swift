@@ -62,7 +62,6 @@ final class ScrollMomentum: NSObject {
     private var lastFrame: CFTimeInterval = 0
     private var apply: ((CGPoint) -> Void)?
 
-    var isGliding: Bool { link != nil }
 
     /// The fingers moved the view by `d` (the same delta the view was scrolled by).
     func moved(_ d: CGPoint) {

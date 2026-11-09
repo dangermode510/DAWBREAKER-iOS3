@@ -164,9 +164,7 @@ struct ImportedSoundsPage: View {
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.horizontal, 14).frame(height: 38).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
+            .libraryRow(height: 38)
             }
         }
         .buttonStyle(.plain)
@@ -190,10 +188,7 @@ struct ImportedSoundsPage: View {
                 Spacer()
                 if let bpm { Text("\(bpm) BPM").font(Hardware.readout(10)).foregroundStyle(Hardware.textSecondary) }
             }
-            .padding(.horizontal, 14).frame(height: 36)
-            .background(selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
+            .libraryRow(height: 36, fill: selected ? Hardware.accent.opacity(0.18) : Hardware.panel)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -376,18 +371,9 @@ struct PluginPresetsPage: View {
                 LibraryFolderHeader(title: title, icon: icon, appIcon: appIcon, iconTint: Hardware.accent, count: count, goes: true, height: 44)
                     .padding(.horizontal, LibraryLook.inset).padding(.top, 8)
             } else {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 13)).foregroundStyle(Hardware.accent).frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text(subtitle).font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
+            LibraryItemRow(icon: icon, tint: Hardware.accent, title: title, subtitle: subtitle) {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Hardware.textSecondary)
             }
-            .padding(.horizontal, 14).frame(height: 48).background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
             }
         }
         .buttonStyle(.plain)
@@ -422,22 +408,11 @@ struct PluginPresetsPage: View {
 
     private func row(_ p: PluginPreset) -> some View {
         Button { session.libraryLoadPluginPreset(p) } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "slider.horizontal.3").font(.system(size: 13)).foregroundStyle(Hardware.amberInk).frame(width: 22)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.name).font(.system(size: 14)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text("\(p.pluginName) · \(kindName(p.kind))")
-                        .font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
+            LibraryItemRow(icon: "slider.horizontal.3", title: p.name, subtitle: "\(p.pluginName) · \(kindName(p.kind))") {
                 if LibraryFavorites.shared.contains(LibraryFavorites.presetID(p)) {
                     Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Hardware.amberInk)
                 }
             }
-            .padding(.horizontal, 14).frame(height: 48)
-            .background(Hardware.panel)
-            .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1).padding(.leading, 46) }
-            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityHint("Tap to load onto \(p.pluginName) on the selected track.")

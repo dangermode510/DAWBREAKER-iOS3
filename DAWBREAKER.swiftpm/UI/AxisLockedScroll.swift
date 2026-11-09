@@ -78,33 +78,16 @@ private struct AxisLockProbe: UIViewRepresentable {
     let viewport: MixerViewportBox?
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> ProbeView {
-        let v = ProbeView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        v.coordinator = context.coordinator
+    func makeUIView(context: Context) -> EnclosingScrollProbe {
         context.coordinator.viewport = viewport
-        return v
+        return EnclosingScrollProbe(follower: context.coordinator)
     }
 
-    func updateUIView(_ v: ProbeView, context: Context) { context.coordinator.viewport = viewport }
+    func updateUIView(_ v: EnclosingScrollProbe, context: Context) { context.coordinator.viewport = viewport }
 
-    static func dismantleUIView(_ v: ProbeView, coordinator: Coordinator) { coordinator.detach() }
+    static func dismantleUIView(_ v: EnclosingScrollProbe, coordinator: Coordinator) { coordinator.detach() }
 
-    final class ProbeView: UIView {
-        weak var coordinator: Coordinator?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard let co = coordinator else { return }
-            guard window != nil else { co.detach(); return }
-            // The nearest scroll view above the content is the one SwiftUI made for this ScrollView.
-            var v = superview
-            while let s = v, !(s is UIScrollView) { v = s.superview }
-            if let scroll = v as? UIScrollView { co.attach(scroll) }
-        }
-    }
-
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, EnclosingScrollFollower {
         weak var viewport: MixerViewportBox?
         private weak var scroll: UIScrollView?
         private var observation: NSKeyValueObservation?
@@ -207,35 +190,60 @@ private struct AxisLockProbe: UIViewRepresentable {
 /// Finds the UIScrollView SwiftUI made for the ScrollView around it and tells `ScrollMotion`
 /// whenever it moves. Draws nothing, takes no touches.
 private struct ScrollMotionProbe: UIViewRepresentable {
-    func makeUIView(context: Context) -> ProbeView {
-        let v = ProbeView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        return v
-    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func updateUIView(_ v: ProbeView, context: Context) {}
+    func makeUIView(context: Context) -> EnclosingScrollProbe { EnclosingScrollProbe(follower: context.coordinator) }
 
-    static func dismantleUIView(_ v: ProbeView, coordinator: ()) { v.stopWatching() }
+    func updateUIView(_ v: EnclosingScrollProbe, context: Context) {}
 
-    final class ProbeView: UIView {
+    static func dismantleUIView(_ v: EnclosingScrollProbe, coordinator: Coordinator) { coordinator.detach() }
+
+    final class Coordinator: EnclosingScrollFollower {
         private var observation: NSKeyValueObservation?
         private weak var watched: UIScrollView?
 
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil else { stopWatching(); return }
-            var v = superview
-            while let s = v, !(s is UIScrollView) { v = s.superview }
-            guard let scroll = v as? UIScrollView, scroll !== watched else { return }
-            stopWatching()
+        func attach(_ scroll: UIScrollView) {
+            guard scroll !== watched else { return }
+            detach()
             watched = scroll
             observation = scroll.observe(\.contentOffset, options: [.new]) { _, _ in ScrollMotion.moved() }
         }
 
-        func stopWatching() {
+        func detach() {
             observation?.invalidate(); observation = nil
             watched = nil
         }
+    }
+}
+
+/// Follows the UIScrollView SwiftUI made for the ScrollView around an `EnclosingScrollProbe`.
+protocol EnclosingScrollFollower: AnyObject {
+    func attach(_ scroll: UIScrollView)
+    func detach()
+}
+
+/// An invisible UIView inside a SwiftUI ScrollView (draws nothing, takes no touches): when it
+/// joins a window it hands the nearest UIScrollView above it (the one SwiftUI made for that
+/// ScrollView) to its follower; leaving the window detaches. Used by the axis lock, the scroll
+/// motion watch and the knob scroll guard.
+final class EnclosingScrollProbe: UIView {
+    private weak var follower: (any EnclosingScrollFollower)?
+
+    init(follower: any EnclosingScrollFollower) {
+        self.follower = follower
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        backgroundColor = .clear
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard let f = follower else { return }
+        guard window != nil else { f.detach(); return }
+        var v = superview
+        while let s = v, !(s is UIScrollView) { v = s.superview }
+        if let scroll = v as? UIScrollView { f.attach(scroll) }
     }
 }

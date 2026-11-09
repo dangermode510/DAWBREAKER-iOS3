@@ -221,7 +221,6 @@ struct Track: Codable, Equatable, Identifiable {
         if kind != .master { self.console = ChannelConsole.newChannel }
     }
 
-    var supportsInserts: Bool { true }   // every channel kind supports the eight-slot rack
     /// Instruments and MIDI FX make sense on tracks, not on buses or the master.
     var supportsInstrument: Bool { kind == .audio || kind == .midi }
 }
@@ -434,8 +433,6 @@ struct RackSlot: Codable, Equatable, Identifiable {
     /// `AUAudioUnit.fullState` for AUv3 inserts, so they reopen where they were.
     var auState: Data? = nil
 
-    /// Internal modules only; nil for an AUv3.
-    var processorType: String { source.internalTypeID ?? "auv3" }
     var descriptor: ProcessorDescriptor? { source.internalTypeID.flatMap { EffectCatalog.descriptor(for: $0) } }
     var stockDescriptor: StockDescriptor? { source.internalTypeID.flatMap { StockCatalog.descriptor(for: $0) } }
     var isStock: Bool { stockDescriptor != nil }

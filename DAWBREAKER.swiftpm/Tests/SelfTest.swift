@@ -31,7 +31,7 @@ enum SelfTest {
         "BreakBoss stays gone: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); BREAKBOSS and the old STEP SEQUENCER MIDI FX are gone from the Library, Quick Track (B) and the MIDI FX lists; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
         "Step Sequencer: + › Step Sequencer (drum kit): SEQ n appears with a lane per kit sound and the pop-up window opens 2 bars (32 steps) wide; stretch the window: more steps show up to 64, the keys keep their size; shrink it: two fingers sideways (or a trackpad / mouse scroll) move through the steps; STEPS 16 / 32 / 64 change the length; tap keys to light them, drag along a lane to paint, pull DOWN on a key with a finger, trackpad or mouse: the key splits into 2 … 8 note repeats, push up for fewer; tap ROLL on a lane: the same notes open in the piano roll, move one there and the grid follows; drop a Library sound on a lane: that lane plays it; drop a file from the Files app on a lane, or tap FILES: sounds load (iCloud ones download first, the app keeps responding); PATTERN fills the kit lanes, SWING plays the off 16ths late (the piano roll stays on the grid), HUMANIZE moves velocity and timing a little, QUANTIZE puts timing back; while playing, lighting a step is silent until the playhead reaches it",
         "Library sound from iCloud (build 30 crash): in Files, Remove Download on a sound in an iCloud Sample Folder, then tap it in Library › Sample Folders: the app keeps responding, the panel says DOWNLOADING FROM ICLOUD…, then it plays; tap another sound meanwhile and the new one wins; in Airplane Mode a cloud sound says COULDN'T DOWNLOAD — CHECK THE CONNECTION; dragging a not-downloaded sound onto a track says DOWNLOADING SOUND FROM ICLOUD… and then places it",
-        "Bottom bar and home indicator: in Classic, Alternate and Glass, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
+        "Bottom bar and home indicator: in Classic, Alternate, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
@@ -64,10 +64,9 @@ enum SelfTest {
         "Soft surfaces: in Classic and in Alternate Dark / Grey / White, keys, bars, strips, fader caps and meter wells look raised or pressed in with no outline boxes; lit keys look pressed; plug-in faces and 500-series units look exactly as before; nothing overlaps or shifts; scrolling 100 tracks and the Mixer stays smooth",
         "Classic colours: Settings › Appearance › Colors, pick Grey then White with Classic on; the theme stays Classic and its bars, strips, keys, transport and fader scales redraw light with dark text and glyphs; plug-in faces and 500-series units stay dark; Dark brings back the old Classic",
         "FX rack window: open the floating EFX rack in Classic and Alternate (every tone); its title bar, keys, chain preset box, Close key and resize grip are soft, the units and their faces look exactly as before",
-        "Library pages (Alternate and Glass): open every Library page (Instruments, Audio Effects, MIDI Effects, Samples, Sample Folders, Loops, Instrument Patches, Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Favorites, the three AUv3 pages) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate; Classic pages look as before",
-        "Inspector and Quick Track (Alternate and Glass): the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
-        "Glass theme: Settings › App › Appearance › Theme › Glass in Dark, Grey and White with each palette: the top bar, bottom bar, Library / Inspector and Quick Track are frosted glass over a soft coloured wallpaper, keys are clear with a light rim, text reads everywhere; 500-series and plug-in faces look exactly as before; with 100 tracks playing, scrolling the Tracks area stays as smooth as in Alternate",
-        "Top bar keys (Alternate and Glass): right of the display read Low Latency Mode (gauge), Count-in (1234, purple when on) and Metronome; tap each to switch it; hold 1234 for the count-in length; hold the metronome for Simple Mode, Click While Recording, …only During Count-in, Click While Playing (each ticks and is kept with the project) and Metronome Settings…, which opens Settings on Project › Metronome; record with …only During Count-in on: the count-in clicks, then silence",
+        "Library pages (Alternate): open every Library page (Instruments, Audio Effects, MIDI Effects, Samples, Sample Folders, Loops, Instrument Patches, Patches, Audio Patches, Track Stack Patches, Plug-in Presets, Favorites, the three AUv3 pages) and search: each has the big title with ‹ back, the rounded search field, and every folder or group header is a rounded soft plate; Classic pages look as before",
+        "Inspector and Quick Track (Alternate): the Inspector page has the Library's look (rounded section headers, rows on a soft plate); Quick Track's tabs, pencil, Automation, ⋯, plug-in cards, + tiles and Efx Rack tile are soft raised keys and plates; bypass, remove, Shift-drag copy and the menus still work",
+        "Top bar keys (Alternate): right of the display read Low Latency Mode (gauge), Count-in (1234, purple when on) and Metronome; tap each to switch it; hold 1234 for the count-in length; hold the metronome for Simple Mode, Click While Recording, …only During Count-in, Click While Playing (each ticks and is kept with the project) and Metronome Settings…, which opens Settings on Project › Metronome; record with …only During Count-in on: the count-in clicks, then silence",
         "Create MIDI Region: right-click (or touch and hold) an empty part of a MIDI track's lane › Create MIDI Region: an empty one-bar region at that bar; on an audio track's lane the same item adds a new Software Instrument track right below with the region; Undo removes it in one step",
         "Normalize Audio: right-click a quiet audio clip › Normalize Audio: its waveform grows and it plays louder, peaking at 0 dBFS; select several clips and pick it on one of them: all are normalized; Undo puts the gain back",
         "Rounded clips: audio and MIDI clips have slightly rounded corners at every zoom; the outline, edge grabbers, fades and waveform / notes stay inside the corners; a very short clip stays a small rounded box; the Shift-drag copy outline is rounded too",
@@ -377,9 +376,6 @@ enum SelfTest {
         // Shell theme (Settings › App › Appearance): Classic / Alternate, saved, independent of the palette.
         let themeFailures = ShellThemeSelfTest.failures()
         check(themeFailures.isEmpty, themeFailures.joined(separator: "; "))
-        // R GLASS: the Glass theme's caps (UI/Glass.swift).
-        let glassFailures = GlassSelfTest.failures()
-        check(glassFailures.isEmpty, "R GLASS: " + glassFailures.joined(separator: "; "))
         // R MOTION: open / close motion (UI/Motion.swift): timings, curves, Reduce Motion.
         let motionFailures = MotionSelfTest.failures()
         check(motionFailures.isEmpty, "R MOTION: " + motionFailures.joined(separator: "; "))
@@ -1242,7 +1238,7 @@ enum SelfTest {
         // the keys centred in it, plus the home-indicator strip under the band in the bar's fill.
         check(ViewBar.height == BottomBar.band && AltViewBar.height == BottomBar.band && BottomBar.band == 57
               && BottomBar.height(homeInset: 20) == 77 && BottomBar.height(homeInset: 0) == 57 && BottomBar.height(homeInset: -4) == 57,
-              "R HOME BAR: the bottom bar must be a 57 pt key band in Classic, Alternate and Glass, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
+              "R HOME BAR: the bottom bar must be a 57 pt key band in Classic, Alternate, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is
@@ -1516,14 +1512,14 @@ enum SelfTest {
               "R MENUS: Paste must put a copy (new IDs, same notes) at the playhead")
         s.duplicateRegion(cr.id, trackID: ct.id)
         check(s.project.track(ct.id)?.regions.contains { $0.startBeats == 4 } == true, "R MENUS: Duplicate must place a copy right after the region")
-        s.duplicateTrack(ct.id, withContent: true)
+        s.duplicateTracks([ct.id], withContent: true)
         if let i = s.project.tracks.firstIndex(where: { $0.id == ct.id }), s.project.tracks.indices.contains(i + 1) {
             let dup = s.project.tracks[i + 1]
             let srcIDs = Set(s.project.tracks[i].rack.loaded.map(\.instanceID)), dupIDs = Set(dup.rack.loaded.map(\.instanceID))
             check(dup.id != ct.id && dup.regions.count == s.project.tracks[i].regions.count && srcIDs.isDisjoint(with: dupIDs) && !dupIDs.isEmpty,
                   "R MENUS: Duplicate with Content must copy regions and give every plug-in its own new instance")
         } else { check(false, "R MENUS: Duplicate with Content must add the copy below the track") }
-        s.duplicateTrack(ct.id, withContent: false)
+        s.duplicateTracks([ct.id], withContent: false)
         let emptyCopies = s.project.tracks.filter { $0.regions.isEmpty }.count
         s.deleteUnusedTracks()
         check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
@@ -2268,7 +2264,7 @@ enum SelfTest {
                     s.setDryWet(instance: fx.instanceID, 0.5)
                     check(s.project.track(tid)?.rack.loaded.first?.dryWet == 0.5, "R FREEZE: Source Only keeps the Audio FX editable")
                 }
-                s.duplicateTrack(tid, withContent: true)
+                s.duplicateTracks([tid], withContent: true)
                 check(s.project.tracks.last?.frozenClipID == nil, "R FREEZE: a duplicate plays live (no freeze)")
                 s.unfreeze([tid])
                 check(s.project.track(tid)?.frozenClipID == nil, "R FREEZE: Unfreeze must give the track back")

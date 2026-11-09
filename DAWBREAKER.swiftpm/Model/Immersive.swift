@@ -302,12 +302,8 @@ enum ImmersivePanner {
         let (a, b) = pair(x); return (0, a, b)
     }
 
-    /// Point gains for 7.1.4 (12 channels; LFE always 0) into `g`.
-    static func monitorPoint(x: Double, y: Double, z: Double, into g: UnsafeMutablePointer<Float>) {
-        for i in 0..<12 { g[i] = 0 }
-        let (bottom, top) = pair(z)
-        // Floor: front row L C R, side row Ls Rs, back row Lrs Rrs.
-        let (lr0, lr1) = pair((x + 1) / 2)
+    /// The floor speakers' gains (L C R, Ls Rs, Lrs Rrs; the same seven in 7.1.4 and the 7.1.2 bed).
+    @inline(__always) private static func floorRow(x: Double, y: Double, bottom: Double, lr0: Double, lr1: Double, into g: UnsafeMutablePointer<Float>) {
         if y >= 0 {
             let (side, front) = pair(y)
             let (l, c, r) = frontRow(x)
@@ -318,6 +314,15 @@ enum ImmersivePanner {
             g[4] = Float(bottom * side * lr0); g[5] = Float(bottom * side * lr1)
             g[6] = Float(bottom * back * lr0); g[7] = Float(bottom * back * lr1)
         }
+    }
+
+    /// Point gains for 7.1.4 (12 channels; LFE always 0) into `g`.
+    static func monitorPoint(x: Double, y: Double, z: Double, into g: UnsafeMutablePointer<Float>) {
+        for i in 0..<12 { g[i] = 0 }
+        let (bottom, top) = pair(z)
+        // Floor: front row L C R, side row Ls Rs, back row Lrs Rrs.
+        let (lr0, lr1) = pair((x + 1) / 2)
+        floorRow(x: x, y: y, bottom: bottom, lr0: lr0, lr1: lr1, into: g)
         // Ceiling: front tops and rear tops.
         let (rear, front) = pair((y + 1) / 2)
         g[8] = Float(top * front * lr0); g[9] = Float(top * front * lr1)
@@ -329,16 +334,7 @@ enum ImmersivePanner {
         for i in 0..<10 { g[i] = 0 }
         let (bottom, top) = pair(z)
         let (lr0, lr1) = pair((x + 1) / 2)
-        if y >= 0 {
-            let (side, front) = pair(y)
-            let (l, c, r) = frontRow(x)
-            g[0] = Float(bottom * front * l); g[2] = Float(bottom * front * c); g[1] = Float(bottom * front * r)
-            g[4] = Float(bottom * side * lr0); g[5] = Float(bottom * side * lr1)
-        } else {
-            let (side, back) = pair(-y)
-            g[4] = Float(bottom * side * lr0); g[5] = Float(bottom * side * lr1)
-            g[6] = Float(bottom * back * lr0); g[7] = Float(bottom * back * lr1)
-        }
+        floorRow(x: x, y: y, bottom: bottom, lr0: lr0, lr1: lr1, into: g)
         g[8] = Float(top * lr0); g[9] = Float(top * lr1)
     }
 

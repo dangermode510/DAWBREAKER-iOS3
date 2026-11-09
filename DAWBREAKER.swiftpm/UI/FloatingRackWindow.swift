@@ -29,40 +29,15 @@ enum FloatingRackGeometry {
 
     /// The frame kept inside `bounds` and at least the minimum size (as much of it as fits).
     /// `minimum`: another floating window's own smallest size (the Step Sequencer window).
-    static func clamp(_ r: CGRect, in bounds: CGSize, minimum minimumSize: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
-        guard bounds.width > 0, bounds.height > 0 else { return r }
-        let w = min(max(r.width, minimumSize.width), bounds.width)
-        let h = min(max(r.height, minimumSize.height), bounds.height)
-        let x = min(max(r.minX, 0), bounds.width - w)
-        let y = min(max(r.minY, 0), bounds.height - h)
-        return CGRect(x: x, y: y, width: w, height: h)
+    static func clamp(_ r: CGRect, in bounds: CGSize, minimum: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
+        WindowFrames.clamp(r, in: bounds, minimum: minimum)
     }
 
-    enum Handle { case move, left, right, bottom, corner }
+    typealias Handle = WindowFrames.Handle
 
     /// A drag of `d` on `handle`, from the frame `r`, kept inside `bounds`.
-    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, minimum minimumSize: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
-        var out = r
-        switch handle {
-        case .move:
-            out.origin.x += d.width
-            out.origin.y += d.height
-            return clamp(out, in: bounds, minimum: minimumSize)
-        case .right:
-            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
-        case .bottom:
-            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
-        case .corner:
-            out.size.width = min(max(r.width + d.width, minimumSize.width), bounds.width - r.minX)
-            out.size.height = min(max(r.height + d.height, minimumSize.height), bounds.height - r.minY)
-        case .left:
-            // The right edge stays put; the left edge follows the finger.
-            let right = r.maxX
-            let x = min(max(r.minX + d.width, 0), right - minimumSize.width)
-            out.origin.x = x
-            out.size.width = right - x
-        }
-        return clamp(out, in: bounds, minimum: minimumSize)
+    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, minimum: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
+        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimum)
     }
 }
 
