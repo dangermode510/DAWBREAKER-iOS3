@@ -32,6 +32,11 @@ struct PunchRulerView: View {
     /// The locators and the hand-scroll count when the press began: a press that turns out to be
     /// a scroll (Model/CycleRuler.swift › RulerPress) puts the locators back.
     @State private var before: (punchIn: Double, punchOut: Double, handMoves: Int)? = nil
+    /// What pressed (finger or click / Pencil) and whether a scroll ran, over the whole press.
+    @State private var pressKind: RulerPress.Kind? = nil
+    @State private var scrollSeen = false
+    /// The trackpad / mouse pointer is over a locator (its line or its tab): resize pointer.
+    @State private var hoverLocator = false
 
     /// The punch ruler's row height.
     static let height: CGFloat = 30
@@ -46,19 +51,23 @@ struct PunchRulerView: View {
     static let lineWidth: CGFloat = 2.8
     static let flagSize = CGSize(width: 15, height: 9)
 
-    var body: some View { Watching(session.gesture) { ruler } }
+    /// The transport with a running ruler drag's locators in place (Model/LiveBoxes.swift).
+    private var live: TransportState { session.loopDrag.applied(to: transport) }
+
+    // Watches the small drag box: a locator drag redraws this ruler, never the lanes.
+    var body: some View { Watching(session.loopDrag) { Watching(session.gesture) { ruler } } }
 
     @ViewBuilder private var ruler: some View {
         let h = PunchRulerView.height
-        let px0 = map.x(transport.punchInBeats)
-        let px1 = map.x(transport.punchOutBeats)
+        let px0 = map.x(live.punchInBeats)
+        let px1 = map.x(live.punchOutBeats)
         let tabs = PunchTabs.layout(inX: Double(px0), outX: Double(px1),
                                     inWidth: Double(PunchRulerView.inTabWidth), outWidth: Double(PunchRulerView.outTabWidth),
                                     gap: Double(PunchRulerView.flagSize.width / 2 + 2))   // clear of the flags
         // From Playhead (Cycle off) has no fixed run-up to shade.
-        let runUp = !transport.loopEnabled && transport.punchRunUpBars == 0 ? nil : PunchRange.runUpZone(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
-                                         playhead: .infinity, punchIn: transport.punchInBeats,
-                                         beatsPerBar: beatsPerBar, runUpBars: transport.punchRunUpBars)
+        let runUp = !live.loopEnabled && live.punchRunUpBars == 0 ? nil : PunchRange.runUpZone(cycleOn: live.loopEnabled, cycleStart: live.loopStartBeats,
+                                         playhead: .infinity, punchIn: live.punchInBeats,
+                                         beatsPerBar: beatsPerBar, runUpBars: live.punchRunUpBars)
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Hardware.rail)
             Rectangle().fill(Hardware.ledRed.opacity(0.05))
@@ -84,7 +93,7 @@ struct PunchRulerView: View {
                 // Its caption only where it has room (left of punch in's tab when that sits outside).
                 let room = (tabs.outside ? CGFloat(tabs.inTab) : px0) - max(rx0, 0) - 8
                 if room >= 52 {
-                    Text(transport.loopEnabled ? "RUN-UP (CYCLE)" : "RUN-UP")
+                    Text(live.loopEnabled ? "RUN-UP (CYCLE)" : "RUN-UP")
                         .font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textSecondary)
                         .lineLimit(1).fixedSize()
                         .frame(width: room, height: h, alignment: .center)
@@ -96,7 +105,7 @@ struct PunchRulerView: View {
             // The punch band, live while a take runs.
             TransportReader(clock.position) { t in
                 PunchLiveBand(phase: PunchPhase.of(recording: t.recording, playing: t.playing, position: t.positionBeats,
-                                                   punchIn: transport.punchInBeats, punchOut: transport.punchOutBeats),
+                                                   punchIn: live.punchInBeats, punchOut: live.punchOutBeats),
                               x0: px0, x1: px1, width: width, height: h - 6)
                     .equatable()
             }
@@ -105,10 +114,10 @@ struct PunchRulerView: View {
             // The locators: a line and a tab each.
             PunchLocatorLine(x: px0, height: h, width: width)
             PunchLocatorLine(x: px1, height: h, width: width)
-            PunchLocatorTab(title: "IN \(session.punchPosition(transport.punchInBeats))", width: PunchRulerView.inTabWidth,
+            PunchLocatorTab(title: "IN \(session.punchPosition(live.punchInBeats))", width: PunchRulerView.inTabWidth,
                             lit: drag == .punchIn)
                 .offset(x: CGFloat(tabs.inTab), y: (h - PunchRulerView.tabHeight) / 2)
-            PunchLocatorTab(title: "OUT \(session.punchPosition(transport.punchOutBeats))", width: PunchRulerView.outTabWidth,
+            PunchLocatorTab(title: "OUT \(session.punchPosition(live.punchOutBeats))", width: PunchRulerView.outTabWidth,
                             lit: drag == .punchOut)
                 .offset(x: CGFloat(tabs.outTab), y: (h - PunchRulerView.tabHeight) / 2)
         }
@@ -117,10 +126,12 @@ struct PunchRulerView: View {
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
-                if before == nil { before = (transport.punchInBeats, transport.punchOutBeats, session.arrangeScroll.handMoves) }
+                if before == nil { before = (live.punchInBeats, live.punchOutBeats, session.arrangeScroll.handMoves) }
                 guard drag != .scroll, let b = before else { return }
-                if RulerPress.isScroll(sawPress: PressDown.isDown, multiTouched: PressDown.multiTouched,
-                                       handMovesAtStart: b.handMoves, handMovesNow: session.arrangeScroll.handMoves) {
+                if let k = PressDown.rulerKind, pressKind != .pointer { pressKind = k }
+                if session.touchScrollActive { scrollSeen = true }
+                if RulerPress.isScroll(pressed: pressKind, multiTouched: PressDown.multiTouched, scrollSeen: scrollSeen,
+                                       viewMoved: b.handMoves != session.arrangeScroll.handMoves) {
                     // A trackpad scroll (or two fingers) reaching the ruler: the locators stay put.
                     if drag != .none && drag != .waiting { session.setPunchRange(punchIn: b.punchIn, punchOut: b.punchOut, commit: false) }
                     drag = .scroll
@@ -133,21 +144,41 @@ struct PunchRulerView: View {
                 case .none, .waiting: break
                 case .scroll:
                     if let b = before { session.setPunchRange(punchIn: b.punchIn, punchOut: b.punchOut, commit: true) }
-                default: session.setPunchRange(punchIn: transport.punchInBeats, punchOut: transport.punchOutBeats, commit: true)
+                default: session.setPunchRange(punchIn: live.punchInBeats, punchOut: live.punchOutBeats, commit: true)
                 }
                 drag = .none
                 before = nil
+                pressKind = nil
+                scrollSeen = false
+                ToolCursor.setRulerResize(hoverLocator)
             })
+        // Trackpad / mouse: over a locator's line or tab the pointer turns into the resize pointer.
+        .onContinuousHover { phase in
+            var over = false
+            if case .active(let p) = phase {
+                over = PunchRulerView.onLocator(x: p.x, px0: px0, px1: px1, tabs: tabs)
+            }
+            if over != hoverLocator { hoverLocator = over }
+            if before == nil { ToolCursor.setRulerResize(over) }
+        }
+        .onDisappear { ToolCursor.setRulerResize(false) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Punch ruler")
         .accessibilityValue(session.punchLabel)
+    }
+
+    /// True when `x` is on punch in's or punch out's tab or within reach of either line.
+    static func onLocator(x: CGFloat, px0: CGFloat, px1: CGFloat, tabs: (inTab: Double, outTab: Double, outside: Bool)) -> Bool {
+        let onIn = x >= CGFloat(tabs.inTab) && x <= CGFloat(tabs.inTab) + inTabWidth
+        let onOut = x >= CGFloat(tabs.outTab) && x <= CGFloat(tabs.outTab) + outTabWidth
+        return onIn || onOut || min(abs(x - px0), abs(x - px1)) < grabSlop
     }
 
     /// One step of a drag on the punch ruler.
     private func step(_ g: DragGesture.Value, px0: CGFloat, px1: CGFloat, tabs: (inTab: Double, outTab: Double, outside: Bool)) {
         let beat = map.beat(at: g.location.x)
         let minLen = max(PunchRange.minimumBeats, session.arrangementSnapBeats)
-        let t = transport
+        let t = live
         switch drag {
         case .scroll: return
         case .none:
@@ -170,8 +201,10 @@ struct PunchRulerView: View {
             let r = PunchRange.normalized(from, beat)
             session.setPunchRange(punchIn: r.punchIn, punchOut: max(r.punchOut, r.punchIn + minLen), commit: false)
         case .punchIn:
+            ToolCursor.setRulerResize(true)
             session.setPunchRange(punchIn: min(beat, t.punchOutBeats - minLen), punchOut: t.punchOutBeats, commit: false)
         case .punchOut:
+            ToolCursor.setRulerResize(true)
             session.setPunchRange(punchIn: t.punchInBeats, punchOut: max(beat, t.punchInBeats + minLen), commit: false)
         case .body(let off):
             let len = t.punchOutBeats - t.punchInBeats

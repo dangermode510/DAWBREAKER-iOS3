@@ -21,24 +21,24 @@ extension Session {
         let e = max(s + minLen, snapped ? end : snapBeat(end))
         if commit {
             edit("Cycle range") { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+            loopDrag.setCycle(nil)   // after the edit: the band never shows the old place for a frame
         } else {
-            liveEdit { $0.transport.loopStartBeats = s; $0.transport.loopEndBeats = e; $0.transport.loopEnabled = true }
+            // Live: only the small drag box changes (the rulers and the locator lines redraw, the
+            // lanes don't), and the engine follows at once so a playing cycle loops on the new range.
+            loopDrag.setCycle(.init(start: s, end: e))
             if !takeInProgress {
-                engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
+                engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
+                                               transport: loopDrag.applied(to: project.transport)))
             }
         }
     }
 
     /// A press on the cycle row that turned out to be a scroll: the cycle goes back to how it was
     /// (on or off, where it was). `commit` on the press's end: no undo step (nothing changed).
-    func restoreLoop(_ before: TransportState, commit: Bool = false) {
-        let put: (inout Project) -> Void = { p in
-            p.transport.loopStartBeats = before.loopStartBeats
-            p.transport.loopEndBeats = before.loopEndBeats
-            p.transport.loopEnabled = before.loopEnabled
-        }
-        if commit { edit("Cycle range", put); return }
-        liveEdit(put)
+    func restoreLoop(_: TransportState, commit _: Bool = false) {
+        // The project never changed during the drag (only the drag box did): clearing the box puts
+        // the cycle back on screen, and the engine gets the project's cycle again.
+        loopDrag.setCycle(nil)
         if !takeInProgress {
             engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar, transport: project.transport))
         }
@@ -163,7 +163,12 @@ extension Session {
         let change: (inout Project) -> Void = { p in
             p.transport.punchInBeats = r.punchIn; p.transport.punchOutBeats = r.punchOut; p.transport.punchEnabled = true
         }
-        if commit { edit("Punch range", change) } else { liveEdit(change) }
+        if commit {
+            edit("Punch range", change)
+            loopDrag.setPunch(nil)
+        } else {
+            loopDrag.setPunch(.init(start: r.punchIn, end: r.punchOut))   // live: the rulers only
+        }
     }
 
     /// "PUNCH 2.1 – 4.1" (bar.beat of each locator).

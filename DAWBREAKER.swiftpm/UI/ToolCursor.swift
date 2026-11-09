@@ -45,6 +45,16 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
         self.window = window
     }
 
+    /// The pointer is over a loop point (a cycle end, a punch locator) or dragging one: it shows
+    /// the resize pointer (|↔|), as Logic does, whatever the tool.
+    private(set) static var rulerResize = false
+    static func setRulerResize(_ on: Bool) {
+        guard on != rulerResize else { return }
+        rulerResize = on
+        refresh()
+    }
+    private static let rulerResizeID = "rulerResize" as NSString
+
     /// The tool, the window or ⌘ changed: the pointer re-reads its shape.
     static func refresh() {
         if Thread.isMainThread { shared.interaction?.invalidate() }
@@ -62,12 +72,16 @@ final class ToolCursor: NSObject, UIPointerInteractionDelegate {
 
     func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                             defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        if ToolCursor.rulerResize { return UIPointerRegion(rect: defaultRegion.rect, identifier: ToolCursor.rulerResizeID) }
         guard let t = shownTool else { return nil }
         // The identifier changes with the tool, so a change of tool asks for a new style.
         return UIPointerRegion(rect: defaultRegion.rect, identifier: t.rawValue as NSString)
     }
 
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        if (region.identifier as? NSString) == ToolCursor.rulerResizeID {
+            return UIPointerStyle(shape: .path(ToolCursorShape.resizePath()), constrainedAxes: [])
+        }
         guard let t = shownTool, let path = ToolCursorShape.path(t) else { return nil }
         return UIPointerStyle(shape: .path(path), constrainedAxes: [])
     }
@@ -103,6 +117,13 @@ enum PressDown {
     static func clipDragMayStart(sinceHandScroll: Double) -> Bool {
         isDown && EditDragRule.mayStart(kind: kind, heldFor: heldFor, swiped: swiped,
                                         multiTouched: multiTouched, sinceHandScroll: sinceHandScroll)
+    }
+
+    /// What is pressed now, for the rulers' scroll rule (Model/CycleRuler.swift › RulerPress):
+    /// a trackpad / mouse click or Pencil is `.pointer`, a finger `.finger`, nil = nothing seen.
+    static var rulerKind: RulerPress.Kind? {
+        guard isDown, let k = kind else { return nil }
+        return k == .finger ? .finger : .pointer
     }
 
     static func kind(of t: UITouch) -> EditDragRule.Kind {
@@ -214,6 +235,16 @@ struct ToolCursorHost: UIViewRepresentable {
 /// crosshair's centre, the pencil's tip, the scissors' blade crossing, the arrows' middle.
 /// Every piece is a polygon wound the same way, so overlapping pieces fill as one shape.
 enum ToolCursorShape {
+    /// The loop-point pointer: a bar with an arrow out to each side (|↔|).
+    static func resizePath() -> UIBezierPath {
+        let p = UIBezierPath()
+        add([pt(-12, 0), pt(-6.5, -5.5), pt(-6.5, -1.6), pt(6.5, -1.6), pt(6.5, -5.5), pt(12, 0),
+             pt(6.5, 5.5), pt(6.5, 1.6), pt(-6.5, 1.6), pt(-6.5, 5.5)], to: p)
+        add([pt(-1.2, -9), pt(1.2, -9), pt(1.2, 9), pt(-1.2, 9)], to: p)
+        p.usesEvenOddFillRule = false
+        return p
+    }
+
     static func path(_ t: EditTool) -> UIBezierPath? {
         let pieces = polygons(t)
         guard !pieces.isEmpty else { return nil }

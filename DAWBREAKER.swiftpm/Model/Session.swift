@@ -135,6 +135,8 @@ final class Session: ObservableObject {
     let gesture = GestureBox()
     /// The playhead while it is dragged (Tracks area ruler / playhead). Only the playhead watches it.
     let playheadScrub = PlayheadScrub()
+    /// The cycle / punch locators while a ruler drag runs (Model/LiveBoxes.swift).
+    let loopDrag = LoopDragBox()
     /// Follow Playhead (Logic's Catch): while playing, the Tracks area / piano roll page along
     /// so the playhead stays in view. Scrolling by hand while playing only pauses it: the view
     /// catches the playhead again a moment after the fingers stop (`FollowPause`), so the

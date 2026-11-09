@@ -169,3 +169,24 @@ final class FlashbackLive: ObservableObject {
     @Published private(set) var ready = false
     func set(_ on: Bool) { if ready != on { ready = on } }
 }
+
+/// The cycle and the punch locators while a ruler drag runs. Only the rulers and the cycle's
+/// locator lines watch this small box, so a drag step redraws those and nothing else: the lanes,
+/// headers and regions are never rebuilt while a loop point moves (the band follows the finger
+/// on every frame). The project gets the result once, as one undo step, when the drag ends.
+final class LoopDragBox: ObservableObject {
+    struct Span: Equatable { var start: Double; var end: Double }
+    @Published private(set) var cycle: Span? = nil
+    @Published private(set) var punch: Span? = nil
+
+    func setCycle(_ s: Span?) { if s != cycle { cycle = s } }
+    func setPunch(_ s: Span?) { if s != punch { punch = s } }
+
+    /// `t` with the live locators in place (Cycle on while the cycle is dragged).
+    func applied(to t: TransportState) -> TransportState {
+        var out = t
+        if let c = cycle { out.loopStartBeats = c.start; out.loopEndBeats = c.end; out.loopEnabled = true }
+        if let p = punch { out.punchInBeats = p.start; out.punchOutBeats = p.end; out.punchEnabled = true }
+        return out
+    }
+}

@@ -120,12 +120,25 @@ enum CycleLaps {
     }
 }
 
-/// A press on the rulers (cycle row, bar numbers, punch ruler) is a scroll, never an edit, when
-/// nothing was ever pressed (a trackpad or mouse two-finger scroll that iPadOS hands to the
-/// ruler's drag too), a second finger joined, or the view was scrolled or zoomed by hand while
-/// it ran. A scroll is taken back: the cycle, the punch locators and the playhead stay put.
+/// Is a press on the rulers (cycle row, bar numbers, punch ruler) a scroll? A scroll is taken
+/// back: the cycle, the punch locators and the playhead stay put.
+///
+///   Click        a trackpad or mouse click held down and dragged (or Apple Pencil) is ALWAYS an
+///                edit: nothing that scrolls or zooms the view at the same time (a glide still
+///                running, a resting finger read as a pinch) can take it back
+///   Finger       an edit, unless a second finger joined, a scroll ran, or the view was scrolled
+///                or zoomed by hand while it ran
+///   Nothing      nothing seen pressed: a scroll only while a trackpad / mouse-wheel scroll is
+///                running (iPadOS hands those to the ruler's drag too); otherwise an edit, so a
+///                click the press tracker did not see still drags
 enum RulerPress {
-    static func isScroll(sawPress: Bool, multiTouched: Bool, handMovesAtStart: Int, handMovesNow: Int) -> Bool {
-        !sawPress || multiTouched || handMovesAtStart != handMovesNow
+    enum Kind: Equatable { case finger, pointer }
+
+    static func isScroll(pressed: Kind?, multiTouched: Bool, scrollSeen: Bool, viewMoved: Bool) -> Bool {
+        switch pressed {
+        case .pointer?: return false
+        case .finger?: return multiTouched || scrollSeen || viewMoved
+        case nil: return scrollSeen || multiTouched
+        }
     }
 }

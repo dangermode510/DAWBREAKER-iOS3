@@ -34,6 +34,17 @@ Checks before this push (Linux, Swift 6.0.3): all 40 `tools/*/check.sh` pass, in
 Checks before this push (Linux, Swift 6.0.3): all 39 `tools/*/check.sh` pass, including flashback 60/60 (new: Adapt tempo from note timing, retiming, move history per track, play and cycle pass, automation points), miditakes 14/14, midikeys 34/34 and type names (1,808 types, no clashes), plus drum kits 15/15. CPU: move history is main-thread only (nothing new on the audio thread beyond the lap counter); flashback histories 0.006 % and 0.002 % of one core; perf all passed, multicore 2.8× on 4 cores, every plug-in in `tools/cpu` under 2 % of one core (highest RED CLIP 4× at 1.55 %), PRISM EQ Linear Phase MAX 1.92 %. Not checked here: the SwiftUI and engine build (Codemagic) and capture on an iPad.
 
 
+
+## Cycle and punch loop points drag smoothly with touch, trackpad and mouse (2026-11-09)
+
+- **Smooth dragging:** dragging the cycle band, either cycle end, a punch locator or the punch band now redraws only the band and the rulers. Before, every step of the drag rebuilt the whole arrangement (every track and clip), which made the band lag and skip. It now follows the finger or pointer on every frame and lands on the snap, and the tracks underneath don't move or redraw. The change goes into the project once, as one undo step, when you let go.
+- **Trackpad and mouse:** click and drag works on both cycle ends, the band, the punch locators and their tabs. A click held down is always an edit: a scroll still gliding, a pinch read from a resting finger or a zoom can no longer cancel it. A two-finger scroll still scrolls and never moves a loop point.
+- **Resize pointer:** with a trackpad or mouse, the pointer turns into a resize pointer (|↔|) over a cycle end, a punch line or a punch tab, and the cycle's grips light up, so you can see what a click will grab. It stays a resize pointer while you drag.
+- **Playhead no longer gets in the way:** the playhead used to take presses along its whole height, so a loop point under it (the cycle start after Return, for example) moved the playhead instead. The playhead now takes presses only in the bar-number row and the tracks, never in the cycle row or the punch ruler.
+- **Playing while dragging:** a playing cycle still follows the drag at once and loops on the exact frame.
+
+Checks before this push (Linux, Swift 6.0.3): all 39 `tools/*/check.sh` pass (cycle 39/39: clicks are always edits, scrolls never are) and drum kits 15/15. CPU (this machine ran about half as fast as usual): perf bench 0.17 % of one core for 100 tracks' region reads, multicore 3.6x on 4 cores, every built-in plug-in under 2 % of one core when measured alone (highest RED CLIP 4x 1.94 %, TUNE 1.85 %; RED CLIP 4x read just over 2 % once while another check ran beside it, and this change touches no plug-in or audio code), 1,000 plug-ins on 1,000 tracks 11.18 % in all. A drag step now redraws two small views instead of the whole arrangement. Not checked here: the SwiftUI build and the feel on an iPad.
+
 ## Flashback Capture: one take per cycle pass, for MIDI and audio (2026-11-09)
 
 - **Cycle on:** Shift-R (or the Capture key) no longer piles every pass onto one MIDI clip. Each cycle pass you played in becomes its own take, and the takes are packed into one take folder over the cycle, the newest playing. A pass with nothing played makes no take. Notes held over the wrap end at the cycle end. If Settings › App › Recording › Overlapping MIDI Recordings › Cycle On is New Region, each pass is its own region instead.

@@ -33,8 +33,6 @@ final class GestureBox: ObservableObject {
     @Published var liftedLanes: Set<UUID> = []
     /// Marquee range in the piano roll.
     @Published var rollMarquee: MarqueeRange? = nil
-    /// The cycle band is being dragged: its locator lines run down through the lanes (Logic).
-    @Published var cycleDragging = false
     /// The slice the pointer (or finger) is pointing at in the tool pie.
     @Published var toolPieHover: EditTool? = nil
 

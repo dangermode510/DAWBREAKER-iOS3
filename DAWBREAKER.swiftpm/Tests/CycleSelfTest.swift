@@ -85,14 +85,20 @@ enum CycleSelfTest {
               "R CYCLE RULER: the locator lines run through the lanes only while the band is dragged")
 
         // A trackpad scroll reaching the ruler is never an edit.
-        check(RulerPress.isScroll(sawPress: false, multiTouched: false, handMovesAtStart: 0, handMovesNow: 0),
-              "R CYCLE RULER: a press with nothing pressed (trackpad scroll) must not edit the cycle")
-        check(RulerPress.isScroll(sawPress: true, multiTouched: true, handMovesAtStart: 0, handMovesNow: 0),
+        check(RulerPress.isScroll(pressed: nil, multiTouched: false, scrollSeen: true, viewMoved: true),
+              "R CYCLE RULER: a trackpad / mouse-wheel scroll (nothing pressed) must not edit the cycle")
+        check(!RulerPress.isScroll(pressed: .pointer, multiTouched: false, scrollSeen: false, viewMoved: false),
+              "R CYCLE RULER: a trackpad or mouse click-and-drag on a loop point is an edit")
+        check(!RulerPress.isScroll(pressed: .pointer, multiTouched: false, scrollSeen: true, viewMoved: true),
+              "R CYCLE RULER: a click-and-drag stays an edit even while a glide or a resting finger moves the view")
+        check(!RulerPress.isScroll(pressed: nil, multiTouched: false, scrollSeen: false, viewMoved: false),
+              "R CYCLE RULER: a press the tracker missed (no scroll running) still drags")
+        check(RulerPress.isScroll(pressed: .finger, multiTouched: true, scrollSeen: false, viewMoved: false),
               "R CYCLE RULER: two fingers on the ruler are a scroll")
-        check(RulerPress.isScroll(sawPress: true, multiTouched: false, handMovesAtStart: 3, handMovesNow: 4),
-              "R CYCLE RULER: a press while the view is scrolled by hand is a scroll")
-        check(!RulerPress.isScroll(sawPress: true, multiTouched: false, handMovesAtStart: 3, handMovesNow: 3),
-              "R CYCLE RULER: a click or finger drag on the ruler is an edit")
+        check(RulerPress.isScroll(pressed: .finger, multiTouched: false, scrollSeen: false, viewMoved: true),
+              "R CYCLE RULER: a finger press while the view is scrolled by hand is a scroll")
+        check(!RulerPress.isScroll(pressed: .finger, multiTouched: false, scrollSeen: false, viewMoved: false),
+              "R CYCLE RULER: a finger drag on the ruler is an edit")
 
         // Laps: one pass per lap, cut on the lap's exact frame.
         let cs: Int64 = 96_000, ce: Int64 = 192_000
