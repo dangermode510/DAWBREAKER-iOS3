@@ -55,6 +55,17 @@ enum DeviceRouteSelfTest {
               && !DeviceRoute.inputMissing(inputEnabled: false, inputChannels: 0, inputRate: 0),
               "R DEVICES: a missing input is retried only while the input is on")
 
+        // Only a scheduled pass edits the graph.
+        check(DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: false, mediaResetPending: false, graphEditNeeded: false),
+              "R DEVICES: Play may start a stopped device whose graph already fits")
+        check(!DeviceRoute.mayStartOutsidePass(passScheduled: true, passRunning: false, mediaResetPending: false, graphEditNeeded: false)
+              && !DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: true, mediaResetPending: false, graphEditNeeded: false),
+              "R DEVICES: nothing starts the device while a device change is waiting or running")
+        check(!DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: false, mediaResetPending: true, graphEditNeeded: false),
+              "R DEVICES: after an iOS audio reset only the pass may start (it makes the new engine)")
+        check(!DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: false, mediaResetPending: false, graphEditNeeded: true),
+              "R DEVICES: a new rate, outputs or input is never rewired from Play, the watchdog, the foreground or an interruption")
+
         // Retries.
         var waits: [Double] = []
         var n = 0

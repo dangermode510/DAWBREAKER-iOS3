@@ -58,6 +58,14 @@ enum DeviceRoute {
         inputEnabled && (inputChannels <= 0 || usableRate(inputRate) == nil)
     }
 
+    /// Play, Record, the display clock's watchdog and the foreground may start a stopped device
+    /// themselves only when nothing is switching and the graph already fits the device; anything
+    /// else goes to a scheduled pass (the graph is only ever edited there).
+    static func mayStartOutsidePass(passScheduled: Bool, passRunning: Bool, mediaResetPending: Bool,
+                                    graphEditNeeded: Bool) -> Bool {
+        !passScheduled && !passRunning && !mediaResetPending && !graphEditNeeded
+    }
+
     /// Waits before each retry of a pass that could not finish (device not ready, start failed).
     /// nil = give up until the next notification, Play or the display clock's watchdog.
     static func retryDelay(attempt: Int) -> Double? {

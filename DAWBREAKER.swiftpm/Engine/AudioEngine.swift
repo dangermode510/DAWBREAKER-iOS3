@@ -36,6 +36,8 @@ final class AudioEngine {
     /// Device hot-plug: bursts of notifications become one pass (Engine/DeviceRoute.swift).
     private var deviceGate = DeviceChangeGate()
     private var deviceRetries = 0
+    /// iOS reset its media services: the next device pass makes a new engine.
+    private var mediaResetPending = false
 
     // Snapshot hand-over (guarded by snapshotLock).
     private let snapshotLock = RealtimeLock()
@@ -505,7 +507,7 @@ final class AudioEngine {
     func resumeFromBackground() {
         guard suspendedForBackground else { return }
         suspendedForBackground = false
-        restartAfterConfigurationChange()
+        deviceChanged()   // from the foreground notification: never edits the graph in it
     }
     func setRecording(_ on: Bool) { post(.record(on)) }
 
@@ -777,7 +779,8 @@ final class AudioEngine {
             self?.handleRouteChange()
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.rebuildAfterMediaServicesReset()
+            self?.mediaResetPending = true
+            self?.deviceChanged()   // the new engine is made in the pass, not in the notification
         })
         observeEngineConfiguration()
     }
@@ -810,7 +813,8 @@ final class AudioEngine {
     /// AVAudioEngine and its nodes are dead, so a new one is made with the same render, the
     /// session is set up again and every plug-in is rebuilt on the next apply.
     private func rebuildAfterMediaServicesReset() {
-        guard sourceNode != nil, !offlineRenderActive else { return }
+        guard sourceNode != nil, !offlineRenderActive else { return }   // still pending: the next pass
+        mediaResetPending = false
         avEngine.stop()
         sourceNode = nil
         sinkNode = nil
@@ -839,7 +843,7 @@ final class AudioEngine {
             health.running = false
             health.statusText = "Interrupted (call or another app)"
         case .ended:
-            restartAfterConfigurationChange()
+            deviceChanged()
         @unknown default:
             break
         }
@@ -861,7 +865,11 @@ final class AudioEngine {
 
     private func runDeviceChange() {
         guard deviceGate.begin() else { return }
-        restartAfterConfigurationChange()
+        if mediaResetPending {
+            rebuildAfterMediaServicesReset()
+        } else {
+            restartAfterConfigurationChange(inPass: true)
+        }
         if deviceGate.end() {
             DispatchQueue.main.asyncAfter(deadline: .now() + DeviceRoute.settleSeconds) { [weak self] in
                 self?.runDeviceChange()
@@ -889,17 +897,26 @@ final class AudioEngine {
         if avEngine.isRunning { return true }
         if offlineRenderActive { return false }      // paused on purpose; the render restarts it
         if suspendedForBackground { return false }   // Run in Background off: back on return
-        restartAfterConfigurationChange()
+        restartAfterConfigurationChange(inPass: false)
         return avEngine.isRunning
     }
 
     /// Main thread. Brings the device back after any change: a new rate, fewer or more outputs,
     /// an input that came, went or changed format. The device is stopped before any graph edit
     /// and nothing is edited inside a notification (see deviceChanged).
-    private func restartAfterConfigurationChange() {
+    ///
+    /// `inPass` false (Play, Record, the display clock's watchdog, the foreground): only starts a
+    /// device whose graph already fits it. Anything that needs a graph edit, or a device change
+    /// still settling, is left to a scheduled pass, so no caller edits the graph mid-switch.
+    private func restartAfterConfigurationChange(inPass: Bool) {
         guard !offlineRenderActive else { return }  // the render's finish restarts the device
         guard !suspendedForBackground else { return }
         guard sourceNode != nil else { return }      // start() has not run yet
+        if !inPass, !DeviceRoute.mayStartOutsidePass(passScheduled: deviceGate.scheduled, passRunning: deviceGate.running,
+                                                      mediaResetPending: mediaResetPending, graphEditNeeded: false) {
+            deviceChanged()
+            return
+        }
         let session = AVAudioSession.sharedInstance()
         guard let newRate = DeviceRoute.usableRate(session.sampleRate) else {
             // The device is still switching (some dongles report 0 Hz for a moment).
@@ -913,7 +930,13 @@ final class AudioEngine {
                                                   immersiveWanted: immersiveOutputsWanted)
         let channelsChanged = channels != outputChannels
         let sinkStep = plannedSinkStep()
-        if rateChanged || channelsChanged || sinkStep != .keep, avEngine.isRunning { avEngine.stop() }
+        let graphEdit = rateChanged || channelsChanged || sinkStep != .keep
+        if !inPass, !DeviceRoute.mayStartOutsidePass(passScheduled: false, passRunning: false,
+                                                      mediaResetPending: false, graphEditNeeded: graphEdit) {
+            deviceChanged()
+            return
+        }
+        if graphEdit, avEngine.isRunning { avEngine.stop() }
         if rateChanged {
             sampleRate = newRate
             metronome.prepare(sampleRate: newRate)
