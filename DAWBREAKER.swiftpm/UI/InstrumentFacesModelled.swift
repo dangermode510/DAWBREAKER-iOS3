@@ -322,7 +322,7 @@ private struct ChamberFace: View {
                     VStack(spacing: 10) {
                         FaceKeys("chamber.section", height: 34, fontSize: 11.5, look: .solid, lamp: false)
                         HStack(spacing: 8) {
-                            FaceLamp(on: meters.voices > 0, size: 9)
+                            KitFaceLamp(on: meters.voices > 0, size: 9)
                             Text(meters.voices > 0 ? "\(section)  ·  \(meters.voices) PLAYING" : "\(section)  ·  READY")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(palette.textSecondary)

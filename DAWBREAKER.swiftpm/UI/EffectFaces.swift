@@ -264,7 +264,7 @@ private struct FinisherFace: View {
             Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 42)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    FaceLamp(on: m.listening, size: 8)
+                    KitFaceLamp(on: m.listening, size: 8)
                     Text(status).font(.system(size: 13.5, weight: .bold)).foregroundStyle(palette.textPrimary)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 }

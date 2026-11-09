@@ -631,7 +631,7 @@ private struct VoltFace: View {
                     }
                 }
                 HStack(spacing: 6) {
-                    FaceLamp(on: meters.voices > 0, size: 7)
+                    KitFaceLamp(on: meters.voices > 0, size: 7)
                     Text("LIVE  |  ENGINE: \(engine)  |  VOICES: \(face.index("volt.voices"))  |  OUTPUT: \(String(format: "%.1f", face.value("volt.volume"))) dB")
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)

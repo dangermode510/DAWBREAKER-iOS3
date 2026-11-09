@@ -125,7 +125,7 @@ final class FaceHold<T: AnyObject>: ObservableObject {
 }
 
 /// A status lamp: lit, it breathes with a soft halo (a Core Animation loop, no redraws).
-struct FaceLamp: View {
+struct KitFaceLamp: View {
     @PaletteWatch() private var palette: ColorPalette
     @Environment(\.faceAccent) private var accent
     let on: Bool
@@ -411,7 +411,7 @@ struct FaceHeader<Trailing: View>: View {
             Rectangle().fill(palette.textPrimary.opacity(0.18)).frame(width: 1, height: 34)
             HStack(spacing: 8) {
                 if let lamp {
-                    FaceLamp(on: lamp, size: 8)
+                    KitFaceLamp(on: lamp, size: 8)
                 }
                 Text(status)
                     .font(.system(size: 12.5, weight: .semibold))

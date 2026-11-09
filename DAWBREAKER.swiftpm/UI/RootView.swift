@@ -23,7 +23,12 @@ struct RootView: View {
     @State private var showSettings = false
     @State private var showOpen = false
 
+    // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
+        dialogs(workspace)
+    }
+
+    private var workspace: some View {
         VStack(spacing: 0) {
             // Settings › Appearance › Theme (UI/ShellTheme.swift): the Classic or Alternate shell (Glass is the Alternate layout in glass).
             if ShellTheme.isAlternate {
@@ -261,16 +266,29 @@ struct RootView: View {
             }
         }
         .animation(Motion.modal, value: showSettings)
+    }
+
+    private var automationMoveShown: Binding<Bool> {
+        Binding<Bool>(get: { session.automationMoveOffer != nil }, set: { (on: Bool) in if !on { session.declineAutomationMove() } })
+    }
+
+    private var feedbackShown: Binding<Bool> {
+        Binding<Bool>(get: { session.feedbackAlert }, set: { (on: Bool) in if !on && session.feedbackAlert { session.keepMonitoringOffAfterFeedback() } })
+    }
+
+    /// The question dialogs, share sheet, full-screen covers and first-appear work over the workspace.
+    private func dialogs<Content: View>(_ content: Content) -> some View {
+        content
         // Settings › App › Automation › Move Track Automation with Regions = Ask.
         .confirmationDialog("Move the track automation too?",
-                            isPresented: Binding(get: { session.automationMoveOffer != nil }, set: { if !$0 { session.declineAutomationMove() } }),
+                            isPresented: automationMoveShown,
                             titleVisibility: .visible) {
             Button("Move Automation") { session.acceptAutomationMove() }
             Button("Keep in Place", role: .cancel) { session.declineAutomationMove() }
         } message: { Text("The moved regions have track automation under them. Change the default in Settings › App Settings › Automation.") }
         // Input monitoring's feedback protection (Model/Session+Monitoring.swift): a howl muted it.
         .confirmationDialog("Feedback detected",
-                            isPresented: Binding(get: { session.feedbackAlert }, set: { if !$0 && session.feedbackAlert { session.keepMonitoringOffAfterFeedback() } }),
+                            isPresented: feedbackShown,
                             titleVisibility: .visible) {
             Button("Monitor Again") { session.monitorAgainAfterFeedback() }
             Button("Keep Monitoring Off", role: .cancel) { session.keepMonitoringOffAfterFeedback() }
