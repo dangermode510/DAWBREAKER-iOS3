@@ -25,8 +25,13 @@ import Foundation
 enum CycleRange {
     /// The shortest cycle, whatever the snap (a sixteenth note).
     static let minimumBeats = 0.25
-    /// How far (points) from an end a press still grabs that end.
-    static let grabSlop = 14.0
+    /// How far (points) from an end a press still grabs that end (50 % wider than the first
+    /// 14 pt: the ends were hard to catch with a finger).
+    static let grabSlop = 21.0
+    /// The grip drawn at each end of the band (points wide).
+    static let gripWidth = 15.0
+    /// The locator lines through the lanes while dragging (points thick).
+    static let lineWidth = 1.4
     /// How far (points) a press may move and still be a tap.
     static let tapSlop = 4.0
 

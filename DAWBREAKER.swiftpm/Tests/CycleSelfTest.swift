@@ -36,6 +36,15 @@ enum CycleSelfTest {
             check(false, "R CYCLE RULER: on a narrow band the nearer end must be grabbed (end)")
         }
 
+        // Easier to grab: the ends reach 50 % further, grips 50 % wider, lines 40 % thicker.
+        check(CycleRange.grabSlop >= 21 && CycleRange.gripWidth >= 15 && abs(CycleRange.lineWidth - 1.4) < 1e-9,
+              "R CYCLE RULER: the cycle's ends must be easy to grab (21 pt reach, 15 pt grips, 1.4 pt lines)")
+        if case .start = CycleRange.grab(x: 140, x0: 160, x1: 320, beatAt: beatAt, start: 8, end: 16) {
+            check(true, "")
+        } else {
+            check(false, "R CYCLE RULER: a press 20 pt outside the start must still grab the start")
+        }
+
         // Dragging: move.
         var r = CycleRange.dragged(.body(offset: 4), beat: 13.3, start: 8, end: 16, minLength: 1, snap: quarter)
         check(r.start == 9 && r.end == 17, "R CYCLE RULER: dragging the band must move both locators on the snap, length kept (got \(r))")

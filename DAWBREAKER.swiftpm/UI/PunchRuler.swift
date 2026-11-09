@@ -36,11 +36,15 @@ struct PunchRulerView: View {
     /// The punch ruler's row height.
     static let height: CGFloat = 30
     /// The locator tabs.
-    static let tabHeight: CGFloat = 16
-    static let inTabWidth: CGFloat = 54
-    static let outTabWidth: CGFloat = 62
-    /// How far from a locator line a touch still grabs it.
-    static let grabSlop: CGFloat = 14
+    /// The locator tabs (50 % bigger than the first 16 × 54 / 62 pt, so a finger catches them).
+    static let tabHeight: CGFloat = 24
+    static let inTabWidth: CGFloat = 81
+    static let outTabWidth: CGFloat = 93
+    /// How far from a locator line a touch still grabs it (same reach as the cycle's ends).
+    static let grabSlop: CGFloat = CGFloat(CycleRange.grabSlop)
+    /// The locator line (40 % thicker than the first 2 pt) and its flag (50 % bigger than 10 × 6).
+    static let lineWidth: CGFloat = 2.8
+    static let flagSize = CGSize(width: 15, height: 9)
 
     var body: some View { Watching(session.gesture) { ruler } }
 
@@ -49,7 +53,8 @@ struct PunchRulerView: View {
         let px0 = map.x(transport.punchInBeats)
         let px1 = map.x(transport.punchOutBeats)
         let tabs = PunchTabs.layout(inX: Double(px0), outX: Double(px1),
-                                    inWidth: Double(PunchRulerView.inTabWidth), outWidth: Double(PunchRulerView.outTabWidth))
+                                    inWidth: Double(PunchRulerView.inTabWidth), outWidth: Double(PunchRulerView.outTabWidth),
+                                    gap: Double(PunchRulerView.flagSize.width / 2 + 2))   // clear of the flags
         // From Playhead (Cycle off) has no fixed run-up to shade.
         let runUp = !transport.loopEnabled && transport.punchRunUpBars == 0 ? nil : PunchRange.runUpZone(cycleOn: transport.loopEnabled, cycleStart: transport.loopStartBeats,
                                          playhead: .infinity, punchIn: transport.punchInBeats,
@@ -205,13 +210,13 @@ struct PunchLocatorLine: View {
     let width: CGFloat
 
     var body: some View {
-        if x >= -6 && x <= width + 6 {
+        if x >= -8 && x <= width + 8 {
             ZStack(alignment: .top) {
-                Rectangle().fill(Hardware.ledRed).frame(width: 2, height: height)
-                PunchFlag().fill(Hardware.ledRed).frame(width: 10, height: 6)
+                Rectangle().fill(Hardware.ledRed).frame(width: PunchRulerView.lineWidth, height: height)
+                PunchFlag().fill(Hardware.ledRed).frame(width: PunchRulerView.flagSize.width, height: PunchRulerView.flagSize.height)
             }
-            .frame(width: 10, height: height)
-            .offset(x: x - 5)
+            .frame(width: PunchRulerView.flagSize.width, height: height)
+            .offset(x: x - PunchRulerView.flagSize.width / 2)
             .allowsHitTesting(false)
         }
     }
@@ -237,13 +242,13 @@ struct PunchLocatorTab: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 9, weight: .heavy).monospacedDigit())
+            .font(.system(size: 13, weight: .heavy).monospacedDigit())
             .foregroundStyle(Color.white)
             .lineLimit(1).minimumScaleFactor(0.6)
             .frame(width: width, height: PunchRulerView.tabHeight)
             .background(ZStack {
-                RoundedRectangle(cornerRadius: 3).fill(Hardware.ledRed.opacity(lit ? 1 : 0.88))
-                RoundedRectangle(cornerRadius: 3).strokeBorder(Color.white.opacity(lit ? 0.9 : 0.35), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 4).fill(Hardware.ledRed.opacity(lit ? 1 : 0.88))
+                RoundedRectangle(cornerRadius: 4).strokeBorder(Color.white.opacity(lit ? 0.9 : 0.35), lineWidth: 1)
             })
             .allowsHitTesting(false)
     }

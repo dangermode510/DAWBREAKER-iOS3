@@ -30,6 +30,9 @@ import Foundation
         check(RulerView.height(punch: true) == RulerView.baseHeight + PunchRulerView.height && RulerView.height(punch: false) == RulerView.baseHeight,
               "R PUNCH: the ruler column must grow by the punch ruler (its own row under the bar ruler, nothing drawn over the cycle or bar numbers)")
         check(PunchRulerView.tabHeight < PunchRulerView.height, "R PUNCH: the locator tabs must fit inside the punch ruler's row")
+        check(PunchRulerView.tabHeight >= 24 && PunchRulerView.inTabWidth >= 81 && PunchRulerView.outTabWidth >= 93
+              && abs(PunchRulerView.lineWidth - 2.8) < 1e-9 && PunchRulerView.flagSize.width >= 15 && PunchRulerView.grabSlop >= 21,
+              "R PUNCH: the punch locators must be easy to grab (tabs 50 % bigger, lines 40 % thicker, 21 pt reach)")
         s.undo()
         check(!s.punchOn, "R PUNCH: undo must turn Label Punch back off")
         s.togglePunch()

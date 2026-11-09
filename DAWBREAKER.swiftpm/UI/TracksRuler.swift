@@ -105,7 +105,7 @@ struct RulerView: View {
             // Cycle bar (Logic's yellow band): drag the body to move it, an end to move that
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
-            RulerBand(x0: x0, x1: x1, width: width, minWidth: 8, grip: 10,
+            RulerBand(x0: x0, x1: x1, width: width, minWidth: 8, grip: CGFloat(CycleRange.gripWidth),
                       gripShade: press?.inCycleRow == true && press?.moved == true ? 0.4 : 0.25, corner: 3,
                       height: cycleH - 4, fill: loop.loopEnabled ? Hardware.capAmber : Hardware.capAmber.opacity(0.28))
                 .offset(y: 2)
@@ -220,7 +220,8 @@ struct CycleLocatorLines: View {
             for b in [start, end] {
                 let x = map.x(b)
                 guard x >= -1 && x <= size.width + 1 else { continue }
-                context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
+                let w = CGFloat(CycleRange.lineWidth)
+                context.fill(Path(CGRect(x: x - w / 2, y: 0, width: w, height: size.height)),
                              with: .color(Hardware.capAmber.opacity(0.9)))
             }
         }
