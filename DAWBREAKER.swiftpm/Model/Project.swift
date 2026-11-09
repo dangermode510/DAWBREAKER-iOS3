@@ -207,6 +207,9 @@ struct Track: Codable, Equatable, Identifiable {
     var midiInputDevice: String? = nil
     /// Track Inspector › MIDI In Channel (MIDI tracks): 1–16, nil = All.
     var midiInputChannel: Int? = nil
+    /// Track On/Off (the header's power light, Model/TrackPower.swift): off = silent, nothing of
+    /// it runs and its plug-ins are unloaded (kept in the project).
+    var trackOff = false
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -527,6 +530,7 @@ extension Track {
         midiOutChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiOutChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
         midiInputDevice = (try? c.decodeIfPresent(String.self, forKey: .midiInputDevice)) ?? nil
         midiInputChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiInputChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
+        trackOff = (try? c.decodeIfPresent(Bool.self, forKey: .trackOff)) ?? false
     }
 }
 

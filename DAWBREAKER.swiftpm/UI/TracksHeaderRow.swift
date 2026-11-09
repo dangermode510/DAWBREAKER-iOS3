@@ -50,8 +50,9 @@ struct TrackHeaderRow: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color)
-                        Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                        if showsPower { powerLight(22) }
+                        Image(systemName: trackIcon).font(.system(size: 13, weight: .bold)).foregroundStyle(track.color.color).opacity(dim)
+                        Text(live.name).font(.system(size: 15, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).opacity(dim)
                     }
                     HStack(spacing: 4) {
                         if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) } }
@@ -71,53 +72,11 @@ struct TrackHeaderRow: View {
                             freezeKey(w: 32, h: 28)
                         }
                     }
-                    if track.kind == .audio {
-                        Menu {
-                            // Input monitoring (Model/InputMonitoring.swift): AUTO = while armed.
-                            ForEach(MonitorMode.allCases, id: \.self) { mode in
-                                Button { session.setMonitor(track.id, mode) } label: {
-                                    MenuCheckedRowLabel(checked: live.monitor == mode) { Text("Input Monitoring \(mode.title)") }
-                                }
-                            }
-                        } label: {
-                            HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
-                                .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
-                        }
-                    } else if let kind = track.stackKind {
-                        Text(kind.title.uppercased()).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                            .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
-                    } else {
-                        Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
-                            .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
-                            .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
-                    }
+                    .opacity(dim)
+                    Group { expandedSourceLabel }.opacity(dim)
                 }
                 .frame(width: 110, alignment: .leading)
-                // Horizontal fader with scale
-                VStack(spacing: 2) {
-                    HStack { Text("-∞"); Spacer(); Text("-12"); Spacer(); Text("0"); Spacer(); Text("+12") }
-                        .font(.system(size: 8, weight: .medium)).foregroundStyle(Analog.engraving)
-                    HorizontalFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
-                                    onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                        .frame(height: 30)
-                }
-                .frame(minWidth: 90, maxWidth: 150)
-                // Pan knob in the track colour
-                VStack(spacing: 0) {
-                    PanValueText(pan: live.pan, size: 8)
-                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
-                              color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-                    HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
-                }
-                HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8)
-                if track.canHostPlugins { rackKey } else {
-                    // A Folder Stack's main hosts no plug-ins: the key's space stays, so every
-                    // header's controls line up.
-                    Color.clear.frame(width: 56, height: 50)
-                }
+                expandedMix
                 if track.isStackMain { stackChevron }
             }
             .padding(.horizontal, 12)
@@ -127,6 +86,61 @@ struct TrackHeaderRow: View {
             .fitRowHeight(84)
         }
         .clipped().contentShape(Rectangle())
+    }
+
+    /// Expanded: the input menu (audio), the stack kind (a stack's main) or the instrument name.
+    @ViewBuilder private var expandedSourceLabel: some View {
+            if track.kind == .audio {
+                Menu {
+                    // Input monitoring (Model/InputMonitoring.swift): AUTO = while armed.
+                    ForEach(MonitorMode.allCases, id: \.self) { mode in
+                        Button { session.setMonitor(track.id, mode) } label: {
+                            MenuCheckedRowLabel(checked: live.monitor == mode) { Text("Input Monitoring \(mode.title)") }
+                        }
+                    }
+                } label: {
+                    HStack { Text("IN \(index + 1)").font(.system(size: 11, weight: .semibold)); Spacer(); Image(systemName: "arrowtriangle.down.fill").font(.system(size: 7)) }
+                        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 8).frame(width: 104, height: 22)
+                        .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
+                }
+            } else if let kind = track.stackKind {
+                Text(kind.title.uppercased()).font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
+            } else {
+                Text(live.instrumentName ?? "NO INSTRUMENT").font(.system(size: 9, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
+                    .padding(.horizontal, 8).frame(width: 104, height: 22, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
+            }
+    }
+
+    /// Expanded: fader with scale, pan, meter and RACK n/8 (dimmed while the track is off).
+    @ViewBuilder private var expandedMix: some View {
+        // Horizontal fader with scale
+        VStack(spacing: 2) {
+            HStack { Text("-∞"); Spacer(); Text("-12"); Spacer(); Text("0"); Spacer(); Text("+12") }
+                .font(.system(size: 8, weight: .medium)).foregroundStyle(Analog.engraving)
+            HorizontalFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(track.id, decibels: $0) }),
+                            onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+                .frame(height: 30)
+        }
+        .frame(minWidth: 90, maxWidth: 150)
+        .opacity(dim)
+        // Pan knob in the track colour
+        VStack(spacing: 0) {
+            PanValueText(pan: live.pan, size: 8)
+            ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
+                      color: panColor, size: 34, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                      name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+            HStack { Text("L"); Spacer(); Text("R") }.font(.system(size: 7)).foregroundStyle(Analog.engraving).frame(width: 40)
+        }
+        .opacity(dim)
+        HeaderMeter(meter: clock.meter(track.id)).frame(width: 16).padding(.vertical, 8).opacity(dim)
+        if track.canHostPlugins { rackKey.opacity(dim) } else {
+            // A Folder Stack's main hosts no plug-ins: the key's space stays, so every
+            // header's controls line up.
+            Color.clear.frame(width: 56, height: 50)
+        }
     }
 
     /// RACK n/8: opens the track's rack in the Plug-ins dock.
@@ -147,16 +161,16 @@ struct TrackHeaderRow: View {
         let wide = session.headerWidth >= 300
         // Narrow header with five keys (M S I R ❄): 24 pt keys and closer spacing, so the keys
         // and the name both fit beside the icon (every row the same, so the keys line up).
-        let tight = !wide && session.headerButtons.count >= 5
+        let tight = !wide && keyCount >= 5
         let k: CGFloat = tight ? 24 : 26
         return HStack(spacing: tight ? 6 : 8) {
             // The selected track: an accent bar on the leading edge and a lifted row.
             Rectangle().fill(selected ? Hardware.accent : Color.clear).frame(width: 4)
-            Image(systemName: AltTrackIcon.name(track)).font(.system(size: 20, weight: .regular))
-                .foregroundStyle(Hardware.textPrimary).frame(width: 30)
+            altIconColumn(wide: wide)
             Text(live.name).font(.system(size: 17, weight: .medium)).foregroundStyle(Hardware.textPrimary)
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .frame(maxWidth: wide ? 120 : .infinity, alignment: .leading)
+                .opacity(dim)
             HStack(spacing: tight ? 3 : 4) {
                 if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) { session.setMute(track.id, !live.mute) } }
                 if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) { session.setSolo(track.id, !live.solo) } }
@@ -175,6 +189,7 @@ struct TrackHeaderRow: View {
                     altKey("❄", on: track.frozenClipID != nil, color: Analog.audioBlue, name: track.frozenClipID != nil ? "Unfreeze \(track.name)" : "Freeze \(track.name)", size: k) { session.toggleFreeze(track.id) }
                 }
             }
+            .opacity(dim)
             if wide {
                 // Volume: the same fader law as every fader; green up to the level.
                 AltHSlider(value: LongFader.position(forDecibels: live.faderDecibels),
@@ -183,9 +198,11 @@ struct TrackHeaderRow: View {
                            valueText: { p in let d = LongFader.decibels(forPosition: p); return d <= -119 ? "minus infinity" : String(format: "%.1f dB", d) },
                            onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
                     .frame(width: 80)
+                    .opacity(dim)
                 ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(track.id, $0 * 2 - 1) }),
                           color: Hardware.control, size: 28, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
                           name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                    .opacity(dim)
                 if track.canHostPlugins {
                     Button { session.openRack(track.id) } label: {
                         AltKeyFace(lit: session.openRackChannelID == track.id, width: 40, height: 30, corner: 6) {
@@ -194,6 +211,7 @@ struct TrackHeaderRow: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("FX rack, \(live.rackCount) of 8")
+                    .opacity(dim)
                 }
             }
             if track.isStackMain { stackChevron }
@@ -204,6 +222,28 @@ struct TrackHeaderRow: View {
         .background(selected ? Hardware.control.opacity(0.55) : Hardware.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(Hardware.hairline).frame(height: 1) }
         .clipped().contentShape(Rectangle())
+    }
+
+    /// Alternate: the track icon, with the power light. Wide headers: the light beside the icon.
+    /// Narrow headers have no width to spare (the keys fill the row), so the light sits under the
+    /// icon in the same 30 pt column when the row is tall enough, and takes the icon's place when
+    /// it is not; every row's name and keys stay where they were.
+    @ViewBuilder private func altIconColumn(wide: Bool) -> some View {
+        let icon = Image(systemName: AltTrackIcon.name(track)).foregroundStyle(Hardware.textPrimary).opacity(dim)
+        if !showsPower {
+            icon.font(.system(size: 20, weight: .regular)).frame(width: 30)
+        } else if wide {
+            powerLight(24)
+            icon.font(.system(size: 20, weight: .regular)).frame(width: 30)
+        } else if track.laneHeight >= 56 {
+            VStack(spacing: 4) {
+                icon.font(.system(size: 17, weight: .regular))
+                powerLight(20)
+            }
+            .frame(width: 30)
+        } else {
+            powerLight(22).frame(width: 30)
+        }
     }
 
     private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, action: @escaping () -> Void) -> some View {
@@ -217,6 +257,22 @@ struct TrackHeaderRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel(name)
         .accessibilityValue(on ? "On" : "Off")
+    }
+
+    // MARK: Track On/Off (Model/TrackPower.swift)
+
+    /// Configure Track Header › Track On/Off is ticked (every header shows the light, as in Logic).
+    private var showsPower: Bool { session.headerButtons.contains(.power) }
+
+    /// The keys in the M S I R ❄ row (the power light sits beside the name, not in that row).
+    private var keyCount: Int { session.headerButtons.subtracting([.power]).count }
+
+    /// Everything but the power light shows dimmed while the track is off (its own switch, or a
+    /// stack it sits in switched off).
+    private var dim: Double { TrackPowerDim.of(session.project.trackIsOff(track.id)) }
+
+    private func powerLight(_ size: CGFloat) -> some View {
+        TrackPowerLight(trackID: track.id, name: track.name, on: !track.trackOff, size: size)
     }
 
     // MARK: Track stacks (Model/TrackStacks.swift)
@@ -262,7 +318,8 @@ struct TrackHeaderRow: View {
                     HStack(spacing: 6) {
                         Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Hardware.textPrimary)
                             .frame(width: 24, height: 22).background(RoundedRectangle(cornerRadius: 3).fill(Hardware.panel))
-                        Text(live.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1)
+                        if showsPower { powerLight(20) }
+                        Text(live.name).font(.system(size: 14, weight: .bold)).foregroundStyle(Analog.engraving).lineLimit(1).opacity(dim)
                     }
                     HStack(spacing: 3) {
                         // Type well: waveform for audio, notes for MIDI, in the track colour.
@@ -272,7 +329,7 @@ struct TrackHeaderRow: View {
                         if session.headerWidth >= 150 {
                             // Five keys (M S I R ❄) fit the narrow header at 22 pt; every row uses
                             // the same size so the keys line up down the column.
-                            let k: CGFloat = session.headerButtons.count >= 5 ? 22 : 24
+                            let k: CGFloat = keyCount >= 5 ? 22 : 24
                             if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: k, h: 24) { session.setMute(track.id, !live.mute) } }
                             if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: k, h: 24) { session.setSolo(track.id, !live.solo) } }
                             if track.kind == .audio && session.headerButtons.contains(.input) {
@@ -288,10 +345,11 @@ struct TrackHeaderRow: View {
                             if track.kind != .bus && session.headerButtons.contains(.freeze) { freezeKey(w: k, h: 24) }
                         }
                     }
+                    .opacity(dim)
                 }
                 Spacer(minLength: 0)
                 if track.isStackMain { stackChevron }
-                if session.headerWidth >= 170 { HeaderMeter(meter: clock.meter(track.id)).frame(width: 18).padding(.vertical, 6) }
+                if session.headerWidth >= 170 { HeaderMeter(meter: clock.meter(track.id)).frame(width: 18).padding(.vertical, 6).opacity(dim) }
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, alignment: .leading)

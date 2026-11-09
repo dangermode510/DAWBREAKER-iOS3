@@ -190,6 +190,10 @@ struct TrackMenu: View {
                 Toggle(b.rawValue, isOn: Binding(get: { session.headerButtons.contains(b) }, set: { _ in session.toggleHeaderButton(b) }))
             }
         } label: { Label("Configure Track Header", systemImage: "switch.2") }
+        // Track On / Off acts on every selected track (Model/TrackPower.swift › TrackPowerPlan).
+        Button { session.toggleTrackPower(track.id) } label: {
+            Label((track.trackOff ? "Turn Track On" : "Turn Track Off") + (many ? " (Selected Tracks)" : ""), systemImage: "power")
+        }
         // Freeze / Unfreeze acts on every selected track (Model/TrackFreeze.swift › FreezePlan).
         if track.kind == .audio || track.kind == .midi {
             Button { session.toggleFreeze(track.id) } label: {

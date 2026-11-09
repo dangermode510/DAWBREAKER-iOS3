@@ -94,6 +94,10 @@ extension Session {
         if t.frozenClipID != nil && !(t.kind == .audio ? t.recordArmed : recordArmed) {
             flash(FreezeLock.message(track: t.name, part: .arm)); return
         }
+        // A track switched off (its power light) runs nothing, so it can't take a recording.
+        if project.trackIsOff(id) && !(t.kind == .audio ? t.recordArmed : recordArmed) {
+            flash("TURN \(t.name) ON TO RECORD"); return
+        }
         if t.kind == .audio {
             // Audio: arm the track (asks for the microphone the first time), monitor through its rack.
             let arming = !t.recordArmed
@@ -140,7 +144,7 @@ extension Session {
         }
     }
 
-    private func stopRecordLoopIfIdle() {
+    func stopRecordLoopIfIdle() {
         let anyArmed = project.tracks.contains { $0.recordArmed && $0.kind == .audio }
         guard !recordArmed && !anyArmed else { return }
         drainAudioRecording()

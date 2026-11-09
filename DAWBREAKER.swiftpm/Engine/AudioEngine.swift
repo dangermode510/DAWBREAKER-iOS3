@@ -1084,6 +1084,9 @@ final class AudioEngine {
         }
         sidechainTaps = taps
 
+        // Track On/Off (Model/TrackPower.swift): tracks switched off, or inside a stack switched off.
+        let offTracks = project.offTrackIDs
+
         func node(for track: Track) -> ChannelEntry {
             // A node the audio thread is already using is only changed through the mailbox
             // (delivered between blocks). A brand-new node is not visible to the audio thread
@@ -1094,11 +1097,15 @@ final class AudioEngine {
             if isNew { n.configureSmoothing(sampleRate: sampleRate) }
             // Only load plug-ins needed for project playback: a deferred track keeps its plug-ins
             // in the project (state and all) but none are loaded until it is needed.
-            let deferred = deferredPluginTracks.contains(track.id)
+            // Track On/Off: a track switched off loads nothing at all (its plug-ins stay in the
+            // project) and is held silent.
+            let off = offTracks.contains(track.id)
+            let deferred = deferredPluginTracks.contains(track.id) || off
 
             // Track stacks: a muted / soloed main mutes / solos what is inside it, and a soloed
             // subtrack keeps its mains sounding (Model/TrackStacks.swift).
-            let muteSolo = project.stackMuteSolo(track)
+            let stackMS = project.stackMuteSolo(track)
+            let muteSolo = (mute: stackMS.mute || off, solo: stackMS.solo && !off)
             let sends = (0..<ChannelNode.maxSends).map { track.sendLevels.count > $0 ? track.sendLevels[$0] : 0 }
             let modes = (0..<ChannelNode.maxSends).map { track.sendMode($0) }
             if isNew {
@@ -1312,7 +1319,7 @@ final class AudioEngine {
 
             var player: MidiTrackPlayer? = nil
             var plan: MidiPlan? = nil
-            if track.kind == .midi {
+            if track.kind == .midi && !off {
                 let p = self.player(for: track.id)
                 // A sequencer stack's row plays pads, not pitches: Scale Lock leaves it alone.
                 p.scaleMask = project.key.scaleLock && !project.isSequencerRow(track.id) ? project.key.mask : 0      // whole-word write, read next block
@@ -1379,6 +1386,14 @@ final class AudioEngine {
             // The preview synth only when there is nothing else to sound the track.
             let preview = (player != nil && !hasInstrument && !(deferred && track.instrument != nil)) ? previews[track.id] : nil
             if player != nil && !hasInstrument { instrumentIDs[n.id] = AudioEngine.previewInstanceID(for: track.id) }
+            if off {
+                // Switched off: nothing of the track runs (no source, plug-ins, automation, input or
+                // sends); the graph clears its buffers and skips it (GraphSnapshot.renderFront).
+                var offEntry = ChannelEntry(node: n, slots: Array(repeating: nil, count: Rack.totalSlots), midiStages: [], instrument: nil, stockInstrument: nil,
+                                            inputMonitor: false, automation: nil, player: nil, plan: nil, preview: nil, regions: [])
+                offEntry.off = true
+                return offEntry
+            }
             if let frozenPlay {
                 // Frozen (Model/TrackFreeze.swift). Pre Fader: only the render plays (it already
                 // has trim, console and every plug-in); volume / pan / send automation still runs,

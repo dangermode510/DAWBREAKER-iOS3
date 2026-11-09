@@ -2257,6 +2257,39 @@ enum SelfTest {
                 check((s.project.track(tid)?.regions.count ?? 0) > (regions?.count ?? 0), "R FREEZE: an unfrozen track is editable again")
             }
         }
+        // Track On/Off (Model/TrackPower.swift): the switch saves, takes the track out of the
+        // engine (no plug-ins, no source, silent), a press in a selection acts on all of it, a
+        // switched-off stack switches off what is inside, and the header shows the light by default.
+        do {
+            check(Session.defaultHeaderButtons.contains(.power), "R TRACK POWER: every track header must show the power light by default")
+            var t = Track(name: "PW", kind: .midi)
+            t.trackOff = true
+            let back = try? JSONDecoder().decode(Track.self, from: JSONEncoder().encode(t))
+            check(back?.trackOff == true, "R TRACK POWER: Track On/Off must save and load")
+            s.addTrack(kind: .midi)
+            if let tid = s.project.tracks.last?.id {
+                s.addMidiRegion(trackID: tid, atBeat: 0)
+                _ = s.loadEffect(typeID: "danger.tune", channelID: tid, into: 0)
+                s.select(tid)
+                s.toggleTrackPower(tid)
+                check(s.project.track(tid)?.trackOff == true && s.project.trackIsOff(tid), "R TRACK POWER: the light must switch the track off")
+                let entry = s.engine.uiSnapshot?.tracks.first { $0.node.id == tid }
+                check(entry?.off == true && entry?.slots.allSatisfy { $0 == nil } == true && entry?.regions.isEmpty == true && entry?.player == nil,
+                      "R TRACK POWER: a track switched off must run nothing (no plug-ins, regions or player)")
+                check(entry?.node.applied.mute == true, "R TRACK POWER: a track switched off must be silent")
+                s.toggleRecord()
+                check(!s.recordArmed, "R TRACK POWER: a track switched off must not arm")
+                s.undo()
+                check(s.project.track(tid)?.trackOff == false, "R TRACK POWER: switching off must be one undo step")
+                let live = s.engine.uiSnapshot?.tracks.first { $0.node.id == tid }
+                check(live?.off == false && live?.slots.contains { $0 != nil } == true, "R TRACK POWER: back on, the plug-ins must load again")
+                s.toggleTrackPower(tid); s.toggleTrackPower(tid)
+                check(s.project.track(tid)?.trackOff == false, "R TRACK POWER: a second press must switch it back on")
+            }
+            let a = UUID(), b = UUID(), c = UUID()
+            let plan = TrackPowerPlan.targets(pressed: a, group: [.init(id: a, off: false), .init(id: b, off: true), .init(id: c, off: false)])
+            check(plan.off && plan.ids == [a, c], "R TRACK POWER: a press in a selection must switch every selected track the pressed track's way")
+        }
         // Piano roll menu: Quantize, Nudge, Velocity on the notes (all when none is selected).
         do {
             s.addTrack(kind: .midi)

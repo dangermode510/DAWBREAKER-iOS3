@@ -116,6 +116,8 @@ struct TrackLaneView: View {
     // Redraws on drag steps too (Model/GestureBox.swift).
     var body: some View { Watching(session.gesture) { gestureBody } }
 
+    private var regionDim: Double { TrackPowerDim.of(session.project.trackIsOff(track.id)) }
+
     @ViewBuilder private var gestureBody: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(session.isTrackSelected(track.id) ? Hardware.accent.opacity(0.08) : Color.clear)
@@ -148,6 +150,8 @@ struct TrackLaneView: View {
             // trims the right clip, and the left clip's right grabber still has its own side.
             ForEach(RegionEdge.layered(shownRegions)) { region in
                 RegionView(track: track, region: region, startBeat: startBeat, pointsPerBeat: pointsPerBeat, laneWidth: width, onRename: onRename)
+                    // Track On/Off (Model/TrackPower.swift): a switched-off track's regions show dimmed.
+                    .opacity(regionDim)
             }
             marqueeOverlay
             if let stroke = paintStroke {

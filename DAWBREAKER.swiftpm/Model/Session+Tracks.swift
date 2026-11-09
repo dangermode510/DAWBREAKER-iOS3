@@ -106,10 +106,10 @@ extension Session {
     }
 
     /// Configure Track Header: which buttons every track header shows (Logic's list).
-    enum HeaderButton: String, CaseIterable, Codable { case mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
+    enum HeaderButton: String, CaseIterable, Codable { case power = "Track On/Off", mute = "Mute", solo = "Solo", record = "Record Enable", input = "Input Monitoring", freeze = "Freeze" }
 
-    /// Every header shows ❄ (Freeze) by default, as in Logic.
-    static let defaultHeaderButtons: Set<HeaderButton> = [.mute, .solo, .record, .input, .freeze]
+    /// Every header shows the power light (Track On/Off) and ❄ (Freeze) by default, as in Logic.
+    static let defaultHeaderButtons: Set<HeaderButton> = [.power, .mute, .solo, .record, .input, .freeze]
 
     static let headerKey = "trackheader.buttons"
 
@@ -122,7 +122,14 @@ extension Session {
             d.set(true, forKey: FreezeHeaderDefault.migratedKey)
             if let names = m.names { d.set(names, forKey: headerKey) }
         }
-        guard let raw = m.names else { return defaultHeaderButtons }
+        // The same once for the power light (Track On/Off, Model/TrackPower.swift).
+        let pm = FreezeHeaderDefault.migrate(saved: m.names, migrated: d.bool(forKey: PowerHeaderDefault.migratedKey),
+                                             freeze: HeaderButton.power.rawValue)
+        if pm.mark {
+            d.set(true, forKey: PowerHeaderDefault.migratedKey)
+            if let names = pm.names { d.set(names, forKey: headerKey) }
+        }
+        guard let raw = pm.names else { return defaultHeaderButtons }
         return Set(raw.compactMap(HeaderButton.init(rawValue:)))
     }
 
@@ -155,6 +162,9 @@ extension Session {
     /// Freezes the tracks in order, each in its own background render. Tracks with nothing to
     /// play are skipped (one track alone says so).
     func freeze(_ ids: [UUID]) {
+        // A track switched off runs nothing to render (Track On/Off, Model/TrackPower.swift).
+        if ids.count == 1, let t = project.track(ids[0]), project.trackIsOff(t.id) { flash("TURN \(t.name) ON TO FREEZE"); return }
+        let ids = ids.filter { !project.trackIsOff($0) }
         let queue = ids.filter { id in project.track(id).map { $0.frozenClipID == nil && ($0.kind == .audio || $0.kind == .midi) } == true }
         let playable = queue.filter { id in project.track(id).map { freezeFrames(for: $0) > 0 } == true }
         if playable.isEmpty {
@@ -233,6 +243,40 @@ extension Session {
             p.audioClips.removeAll { clipIDs.contains($0.id) && !stillUsed.contains($0.id) }
         }
         flash(frozen.count == 1 ? "\(frozen[0].name) UNFROZEN" : "\(frozen.count) TRACKS UNFROZEN")
+    }
+
+    // MARK: Track On/Off (Model/TrackPower.swift)
+
+    /// The power light on a header, or the track menu's Track On / Off. Pressed on a track inside
+    /// a multi-selection it acts on every selected track (Logic). Off: the track is taken out of
+    /// the engine (silent, plug-ins unloaded, record arm released); on: everything loads again as
+    /// it was. One undo step.
+    func toggleTrackPower(_ trackID: UUID) {
+        let group = menuTracks(for: trackID).compactMap { id in project.track(id).map { TrackPowerPlan.Candidate(id: id, off: $0.trackOff) } }
+        let plan = TrackPowerPlan.targets(pressed: trackID, group: group)
+        setTracksOff(plan.ids, off: plan.off)
+    }
+
+    func setTracksOff(_ ids: [UUID], off: Bool) {
+        let names = ids.compactMap { project.track($0)?.name }
+        guard !names.isEmpty else { return }
+        // A MIDI track takes the session's arm while selected: switching it off releases it.
+        if off && recordArmed, let sel = selectedChannelID, ids.contains(sel) || project.stackAncestorIDs(of: sel).contains(where: ids.contains) {
+            recordArmed = false
+        }
+        let label = names.count == 1 ? "Track \(off ? "Off" : "On"): \(names[0])" : "Track \(off ? "Off" : "On"): \(names.count) tracks"
+        edit(label) { p in
+            for id in ids { p.update(id) { $0.trackOff = off; if off { $0.recordArmed = false } } }
+            // Inside a stack switched off: the subtracks let go of their arm too.
+            if off {
+                let inside = Set(ids.flatMap { p.stackDescendantIDs(of: $0) })
+                for id in inside { p.update(id) { $0.recordArmed = false } }
+            }
+        }
+        // Back on: commit() loads the plug-ins of whatever it has to play (Only Load Needed keeps
+        // the rest waiting, as on open).
+        stopRecordLoopIfIdle()
+        flash(names.count == 1 ? "\(names[0]) \(off ? "OFF" : "ON")" : "\(names.count) TRACKS \(off ? "OFF" : "ON")")
     }
 
     /// Track Inspector › Freeze Mode. Locked while the track is frozen (its render was made in

@@ -234,6 +234,9 @@ final class ChannelNode {
     let midiOutCapacity: Int
     /// Audio thread: how many of `midiOut` this block holds (0 until the track's source runs).
     var midiOutCount = 0
+    /// Audio thread. Track On/Off: the buffers were cleared after the track was switched off
+    /// (GraphSnapshot.renderFront), so later blocks skip it.
+    var offSilenced = false
 
     // Settings › Project › Tuning (Tune) for instruments outside the built-in table: the bend
     // offset last sent to this track's instrument (audio thread).
@@ -941,6 +944,9 @@ struct ChannelEntry {
     /// Freeze: `regions` holds the track's render (already through its trim, console and
     /// plug-ins), so the rack stage is skipped. Fader, pan, sends and automation still run.
     var frozen = false
+    /// Track On/Off (Model/TrackPower.swift): the track is switched off. Nothing of it runs: its
+    /// buffers are cleared, and its fader, sends and output are skipped (the meter falls to rest).
+    var off = false
     /// Internal MIDI In (Model/InternalMIDI.swift): the index in `tracks` of the track whose MIDI
     /// out this one plays (−1 = the keyboards).
     var midiSource = -1
@@ -1057,7 +1063,8 @@ final class GraphSnapshot {
         slotsByID = slots
         let mains = self.stackMains
         func cost(_ e: ChannelEntry) -> Int {
-            (e.frozen ? 0 : e.slots.reduce(0) { $0 + ($1 == nil ? 0 : 2) })
+            if e.off { return 0 }
+            return (e.frozen ? 0 : e.slots.reduce(0) { $0 + ($1 == nil ? 0 : 2) })
                 + (e.instrument != nil || e.stockInstrument != nil ? 4 : 0) + (e.midiStages.isEmpty ? 0 : 1) + 1
         }
         let costs = tracks.map(cost)
@@ -1095,6 +1102,16 @@ final class GraphSnapshot {
         let t = tracks[ti]
         let n = t.node
         let frames = a.frames
+        if t.off {
+            // Switched off: no MIDI out for tracks that take this one's, and its buffers are
+            // cleared once (nothing mixes them on; a sidechain key from it hears silence). After
+            // that a block costs nothing.
+            n.midiOutCount = 0
+            if !n.offSilenced { n.left.clear(n.left.capacity); n.right.clear(n.right.capacity); n.offSilenced = true }
+            if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
+            return
+        }
+        n.offSilenced = false
         if a.playing, let auto = t.automation { auto.apply(node: n, beat: a.host.beat) }
         if !stackMains[ti] {
             let source = midiSources[ti]
@@ -1214,6 +1231,9 @@ final class GraphSnapshot {
             let t = tracks[ti]
             let n = t.node
             if !(frontsDone && !stackMains[ti]) { renderFront(ti, args) }
+            // Switched off: no fader, sends or output (its meter reads nothing, so it rests at
+            // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
+            if t.off { continue }
             // The channel strip's order (Logic's): Audio FX inserts (above), then the send taps,
             // fader, pan and the output.
             let sendCount = min(buses.count, ChannelNode.maxSends)
