@@ -184,10 +184,11 @@ enum MS26SelfTest {
             plain.sampleRate = 48_000; everyWave.sampleRate = 48_000; everyWave.shapesEveryWave = true
             var same = true, moved = false
             var shaped = Oscillator(); shaped.sampleRate = 48_000; shaped.shapesEveryWave = true
+            plain.tune(220); everyWave.tune(220); shaped.tune(220)
             for _ in 0..<2000 {
-                let a = plain.render(freqHz: 220, wave: wave, pulseWidth: 0.5)
-                if a != everyWave.render(freqHz: 220, wave: wave, pulseWidth: 0.5) { same = false }
-                if abs(a - shaped.render(freqHz: 220, wave: wave, pulseWidth: 0.25)) > 0.05 { moved = true }
+                let a = plain.render(wave: wave, pulseWidth: 0.5)
+                if a != everyWave.render(wave: wave, pulseWidth: 0.5) { same = false }
+                if abs(a - shaped.render(wave: wave, pulseWidth: 0.25)) > 0.05 { moved = true }
             }
             expect(same, "PW 50% changes the \(wave) wave")
             expect(moved, "PW does nothing to the \(wave) wave")
@@ -544,10 +545,11 @@ enum MS26SelfTest {
             var osc = Oscillator()
             osc.sampleRate = 44_100
             let hz = 261.625565
+            osc.tune(hz)
             let count = Int((44_100 / hz * 20).rounded())   // 20 whole cycles from a new note
             var sum = 0.0, squares = 0.0, peak = 0.0
             for _ in 0..<count {
-                let v = osc.render(freqHz: hz, wave: .triangle, pulseWidth: pw)
+                let v = osc.render(wave: .triangle, pulseWidth: pw)
                 sum += v
                 squares += v * v
                 peak = max(peak, abs(v))

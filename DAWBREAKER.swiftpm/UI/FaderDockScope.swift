@@ -63,6 +63,20 @@ struct DockScopeView: View {
         let region: Region
         let buffer: ClipBuffer?
         let color: Color
+        /// MIDI clips: the notes as they play (loops and swing applied) and the pitch rows they
+        /// span, worked out when the clip changes, never per frame.
+        var notes: [MidiNote] = []
+        var lowPitch = 48, highPitch = 60
+
+        init(region: Region, buffer: ClipBuffer?, color: Color) {
+            self.region = region
+            self.buffer = buffer
+            self.color = color
+            guard region.kind == .midi else { return }
+            notes = region.playedNotes()
+            lowPitch = region.notes.lazy.map(\.pitch).min() ?? 48
+            highPitch = max((region.notes.lazy.map(\.pitch).max() ?? 72) + 1, lowPitch + 12)
+        }
     }
 
     // The clips, their buffers and colours are worked out here, when the session changes; only
@@ -138,11 +152,9 @@ private struct DockScopeMotion: View {
                         }
                         context.stroke(path, with: .color(color), lineWidth: 1)
                     } else if r.kind == .midi {
-                        let notes = r.playedNotes().filter { $0.endBeats > left && $0.startBeats < left + span }
-                        let all = r.notes.map(\.pitch)
-                        let lo = all.min() ?? 48, hi = max((all.max() ?? 72) + 1, lo + 12)
+                        let lo = item.lowPitch, hi = item.highPitch
                         let rowH = (size.height - 4) / CGFloat(hi - lo)
-                        for n in notes {
+                        for n in item.notes where n.endBeats > left && n.startBeats < left + span {
                             let x = CGFloat((n.startBeats - left) / beatsPerPoint)
                             let w = max(1, CGFloat(n.lengthBeats / beatsPerPoint))
                             let rect = CGRect(x: x, y: 2 + CGFloat(hi - 1 - n.pitch) * rowH, width: w, height: max(1, rowH - 0.5))

@@ -2539,10 +2539,11 @@ enum SelfTest {
                           "R STRIP METER: the meters inside the fader must use the fader's own scale (+6 top, -∞ bottom)")
                     check(ConsoleStripView.faderHeight(collapsed: true) > ConsoleStripView.faderHeight(collapsed: false) * 3,
                           "R STRIP COLLAPSE: collapsing the channel section must make the fader much longer")
-                    var trail = SignalTrail()
-                    for i in 0..<(SignalTrail.capacity + 30) { trail.push(i % 2 == 0 ? -6 : -.infinity) }
-                    check(trail.values.count == SignalTrail.capacity && trail.values.allSatisfy(\.isFinite),
-                          "R STRIP METER: the signal trail must stay a fixed size and hold only finite levels")
+                    let trail = SignalTrail()
+                    for i in 0..<(SignalTrail.capacity + 31) { trail.push(i % 2 == 0 ? -6 : -.infinity) }
+                    check(trail.count == SignalTrail.capacity && (0..<trail.count).allSatisfy { trail.amplitude($0).isFinite }
+                          && abs(trail.amplitude(trail.count - 1) - Float(pow(10, -6.0 / 20))) < 1e-6,
+                          "R STRIP METER: the signal trail must stay a fixed size, hold only finite levels and end with the newest")
                     // Background renders: the transport belongs to the render while it runs.
                     check(AudioEngine.EngineMessage.play.isTransport && AudioEngine.EngineMessage.locate(beats: 4).isTransport
                           && !AudioEngine.EngineMessage.monitorLevel(0.5).isTransport && !AudioEngine.EngineMessage.monitorMono(true).isTransport,

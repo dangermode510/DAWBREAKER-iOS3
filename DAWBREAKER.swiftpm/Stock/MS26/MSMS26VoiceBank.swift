@@ -317,8 +317,10 @@ final class MS26PlayState {
 /// (main thread), only the render callback touches this.
 final class MS26VoiceBank {
     static let polyphony = 6
-    /// Voices that are fading out after being stolen or switched off.
-    private static let fadeSlots = 4
+    /// Voices that are fading out after being stolen or switched off: one per voice, so a chord
+    /// struck over the last one's release tails fades every tail out (with fewer, the extra
+    /// tails were cut off in one sample, a click on every big chord change).
+    private static let fadeSlots = polyphony
     /// How long a stolen voice takes to fade out. Cutting it off in one sample was a click.
     static let stealFadeSeconds = 0.004
 
@@ -605,7 +607,7 @@ final class MS26VoiceBank {
         }
 
         // Whatever that slot was still playing fades out over a few milliseconds.
-        if slots[chosen].voice.active { fadeOutSlot(chosen) }
+        fadeOut(&slots[chosen].voice)
 
         // Start clean, exactly like a brand-new voice, with the current knobs and cords.
         slots[chosen].voice.restartClean()
@@ -624,12 +626,12 @@ final class MS26VoiceBank {
 
     /// POLY / MONO switch: every voice lets go; the ones still sounding fade out.
     private func letGoOfEverything() {
-        if mono.active { fadeOut(&mono) }
+        fadeOut(&mono)
         mono.noteOff()
         currentNote = -1
         var index = 0
         while index < slots.count {
-            if slots[index].voice.active { fadeOutSlot(index) }
+            fadeOut(&slots[index].voice)
             slots[index].voice.noteOff()
             slots[index].note = -1
             index += 1
@@ -649,18 +651,11 @@ final class MS26VoiceBank {
         return best   // all busy: reuse the one closest to silence
     }
 
-    /// Moves the slot's voice into a fade slot (no memory moves or allocations: a swap). The slot
-    /// gets a cleaned voice back.
-    private func fadeOutSlot(_ index: Int) {
-        guard stealFadeEnabled else { return }
-        let fade = freeFadeSlot()
-        swap(&slots[index].voice, &fades[fade].voice)
-        fades[fade].remaining = fadeLength
-        slots[index].voice.restartClean()
-    }
-
+    /// Moves a sounding voice into a fade slot (no memory moves or allocations: a swap) and
+    /// hands back a cleaned voice. A voice that has not rendered a sample since it started (a
+    /// note stolen in the block it was struck) has made no sound: nothing to fade.
     private func fadeOut(_ voice: inout MS26Voice) {
-        guard stealFadeEnabled else { return }
+        guard stealFadeEnabled, voice.active, voice.sounded else { return }
         let fade = freeFadeSlot()
         swap(&voice, &fades[fade].voice)
         fades[fade].remaining = fadeLength

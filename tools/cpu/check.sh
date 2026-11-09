@@ -240,54 +240,124 @@ SWIFT
     "$app/Stock/ConsoleE/CEChannelStripDSP.swift" "$app/Stock/ConsoleE/CEConsoleParameters.swift"
 "$work/stock" || status=1
 
-# MS26: six voices (its full polyphony) of the real voice DSP (Stock/MS26/MSMS26DSP.swift) at the
-# faceplate defaults, each holding a note, rendered in 256-frame blocks as the plug-in does.
+# MS26: the real voice bank (Stock/MS26/MSMS26VoiceBank.swift + MSMS26DSP.swift) in POLY playing an
+# 8-note chord (6 voices; 2 notes stolen) for the INIT patch and the heaviest factory pads (every
+# factory patch uses cords), 256-frame blocks as the plug-in renders them. Plus: a chord struck
+# over the last chord's release tails fades every tail out (none cut off in one sample).
 M="$app/Stock/MS26"
 mkdir -p "$work/ms26"
-{ echo "import Foundation"; awk '/^enum MS26Resources/{p=1} /^enum PanelPresetMigration/{exit} p{print}' "$M/MSPanelModel.swift" \
-  | sed 's/guard let url = MS26Resources.layoutURL,/guard let url = Optional(URL(fileURLWithPath: "MS26Layout.json")),/'; } > "$work/ms26/panel.swift"
+sed 's/guard let url = MS26Resources.layoutURL,/guard let url = Optional(URL(fileURLWithPath: "MS26Layout.json")),/' "$M/MSPanelModel.swift" > "$work/ms26/panel.swift"
+{ echo "import Foundation"; awk '/^struct MS26SequencerSnapshot/{p=1} /^final class PresetStore/{exit} p{print}' "$M/MSPresetSystem.swift" | grep -v "UTType"; } > "$work/ms26/presets.swift"
+sed 's/^import os$/import Foundation/' "$M/MSMS26VoiceBank.swift" > "$work/ms26/MSMS26VoiceBank.swift"
+cat > "$work/ms26/lock.swift" <<'SWIFT'
+import Foundation
+final class MS26UnfairLock { private let l = NSLock(); func lock() { l.lock() }; func unlock() { l.unlock() }; func tryLock() -> Bool { l.try() } }
+SWIFT
 cat > "$work/ms26/main.swift" <<'SWIFT'
 import Foundation
 let rate = 48_000.0, frames = 256
-// The INIT patch, as the plug-in builds it (AudioEngineHost.initValues).
-var values = [Float](repeating: 0, count: MS26ParamID.totalParameterCount)
-for spec in PanelLayout.shared.knobs where values.indices.contains(spec.parameter) { values[spec.parameter] = Float(spec.defaultValue) }
-values[MS26ParamID.masterVolume.rawValue] = 0.82
-values[MS26ParamID.vco2PulseWidth.rawValue] = 0.5
-values[MS26ParamID.mgShape.rawValue] = 0.5
-values[MS26ParamID.espLow.rawValue] = 50
-MS26ParamDefaults.applyFaceplateDefaults(to: &values)
-values[MS26ParamID.soundEngineRevision.rawValue] = MS26ParamDefaults.currentSoundEngineRevision
-values[MS26ParamID.pwShapesAllWaves.rawValue] = 1
-values[MS26ParamID.eg1Attack.rawValue] = 0.005; values[MS26ParamID.eg1Decay.rawValue] = 0.3
-values[MS26ParamID.eg1Sustain.rawValue] = 1; values[MS26ParamID.eg1Release.rawValue] = 0.2
 let l = UnsafeMutablePointer<Double>.allocate(capacity: frames), r = UnsafeMutablePointer<Double>.allocate(capacity: frames)
-var best = Double.infinity, energy = 0.0
-for _ in 0..<3 {
-    var voices = (0..<6).map { _ in MS26Voice() }
-    for k in voices.indices {
-        voices[k].setSampleRate(rate)
-        voices[k].apply(parameters: values)
-        voices[k].prepareForRenderBlock()
-        voices[k].noteOn(freqHz: 110 * pow(2, Double(k * 4) / 12), velocity: 1)
+let chord: [UInt8] = [48, 52, 55, 59, 60, 64, 67, 71]
+
+/// A patch as the engine installs it (AudioEngineHost.applyPresetValues / renderFrames).
+struct Patch {
+    var values: [Float]
+    var routing: PanelRouting
+    let flags: PanelRoutingFlags
+    let espNeeded: Bool
+    init(_ raw: [Float], _ rawCables: [PanelCable]) {
+        let cables = PanelCable.sanitized(rawCables)
+        values = PanelPresetMigration.clampedToSafeRanges(PanelPresetMigration.values(raw, cables: cables))
+        MS26ModAmount.copyCableAmounts(cables, into: &values)
+        routing = PanelRouting(cables)
+        flags = PanelRoutingFlags(routing)
+        _ = routing.applyModAmounts(values)
+        espNeeded = values[MS26ParamID.followGateOn.rawValue] > 0.5 || flags.espPatched || values[MS26ParamID.extLevel.rawValue] > 0.0001
     }
-    var spent: UInt64 = 0
-    let blocks = Int(4 * rate) / frames
-    for _ in 0..<blocks {
-        for i in 0..<frames { l[i] = 0; r[i] = 0 }
-        let t0 = DispatchTime.now().uptimeNanoseconds
-        for k in voices.indices { voices[k].renderBlock(start: 0, end: frames, panPatched: false, left: l, right: r) }
-        spent += DispatchTime.now().uptimeNanoseconds - t0
-        for i in 0..<frames { energy += l[i] * l[i] }
-    }
-    best = min(best, Double(spent) / 1e9 / 4 * 100)
 }
-if energy < 1 { print("FAIL MS26 bench made no sound (\(energy))"); exit(1) }
-print("MS26 (6 voices)".padding(toLength: 16, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", best))
-exit(best > 2 ? 1 : 0)
+
+/// One block as AudioEngineHost.renderFrames runs it.
+func render(_ bank: MS26VoiceBank, _ play: MS26PlayState, _ p: Patch, first: Bool, frames: Int = frames) {
+    for i in 0..<frames { l[i] = 0; r[i] = 0 }
+    bank.follow(play, parameters: p.values, routing: p.routing, flags: p.flags, espNeeded: p.espNeeded)
+    guard bank.needsRendering(initialGainOn: p.values[MS26ParamID.initialGain.rawValue] > 0.0001, flags: p.flags) else { return }
+    bank.prepareVoices(parameters: first ? p.values : nil, routing: first ? p.routing : nil, flags: p.flags, espNeeded: p.espNeeded)
+    bank.render(start: 0, end: frames, panPatched: p.flags.panPatched, left: l, right: r)
+}
+
+func makeBank() -> (MS26VoiceBank, MS26PlayState) {
+    let play = MS26PlayState()
+    play.reset(polyphonic: true)
+    play.change { $0.sampleRate = rate }
+    return (MS26VoiceBank(maxFrames: frames), play)
+}
+
+/// Percent of one core: the chord held for 3 s (best of three runs).
+func percent(_ p: Patch) -> Double {
+    var best = Double.infinity, energy = 0.0
+    for _ in 0..<3 {
+        let (bank, play) = makeBank()
+        for n in chord { play.press(n, velocity: 100) }
+        var spent: UInt64 = 0
+        let blocks = Int(3 * rate) / frames
+        for b in 0..<blocks {
+            let t0 = DispatchTime.now().uptimeNanoseconds
+            render(bank, play, p, first: b == 0)
+            spent += DispatchTime.now().uptimeNanoseconds - t0
+            for i in 0..<frames { energy += l[i] * l[i] }
+        }
+        best = min(best, Double(spent) / 1e9 / 3 * 100)
+    }
+    if energy < 1 { print("FAIL MS26 bench made no sound"); exit(1) }
+    return best
+}
+
+var initValues = [Float](repeating: 0, count: MS26ParamID.totalParameterCount)
+for spec in PanelLayout.shared.knobs where initValues.indices.contains(spec.parameter) { initValues[spec.parameter] = Float(spec.defaultValue) }
+initValues[MS26ParamID.masterVolume.rawValue] = 0.82
+initValues[MS26ParamID.vco2PulseWidth.rawValue] = 0.5
+initValues[MS26ParamID.mgShape.rawValue] = 0.5
+initValues[MS26ParamID.espLow.rawValue] = 50
+MS26ParamDefaults.applyFaceplateDefaults(to: &initValues)
+initValues[MS26ParamID.soundEngineRevision.rawValue] = MS26ParamDefaults.currentSoundEngineRevision
+initValues[MS26ParamID.pwShapesAllWaves.rawValue] = 1
+initValues[MS26ParamID.eg1Attack.rawValue] = 0.005; initValues[MS26ParamID.eg1Decay.rawValue] = 0.3
+initValues[MS26ParamID.eg1Sustain.rawValue] = 1; initValues[MS26ParamID.eg1Release.rawValue] = 0.2
+
+var failed = false
+// Chord over release tails: all six tails fade (no voice cut off in one sample).
+do {
+    let factory = MS26FactoryBank.makeAll()
+    let pad = Patch(factory.first { $0.name == "Silk Chords" }!.values, factory.first { $0.name == "Silk Chords" }!.cables ?? [])
+    let (bank, play) = makeBank()
+    for n in chord { play.press(n, velocity: 100) }
+    render(bank, play, pad, first: true, frames: 32)      // 8 notes, 6 voices: 2 stolen before a sample was heard
+    let stolenFadesAtStart = bank.fadesActive
+    for _ in 0..<40 { render(bank, play, pad, first: false) }
+    for n in chord { play.release(n) }
+    render(bank, play, pad, first: false)
+    for n in chord { play.press(n &+ 2, velocity: 100) }
+    render(bank, play, pad, first: false, frames: 32)     // the fades last 4 ms: look mid-fade
+    let tails = bank.fadesActive
+    let ok = tails == MS26VoiceBank.polyphony
+    print("R MS26 STEAL FADES: \(ok ? "pass" : "FAIL") (\(tails) of \(MS26VoiceBank.polyphony) release tails fading; \(stolenFadesAtStart) fades left from unheard stolen notes)")
+    if !ok || stolenFadesAtStart != 0 { failed = true }
+}
+print("MS26 (% of one core, 8-note chord in POLY, 48 kHz, 256-frame blocks):")
+var cases: [(String, Patch)] = [("INIT", Patch(initValues, []))]
+let factory = MS26FactoryBank.makeAll()
+let heavy = ProcessInfo.processInfo.environment["MS26_PRESETS"].map { $0.components(separatedBy: ",") } ?? ["Silk Chords", "Choir Glow", "Clock Drift"]
+for name in heavy { if let f = factory.first(where: { $0.name == name }) { cases.append((name, Patch(f.values, f.cables ?? []))) } }
+for (name, patch) in cases {
+    let pct = percent(patch)
+    print(("MS26 " + name).padding(toLength: 22, withPad: " ", startingAt: 0) + String(format: "%7.3f %%", pct))
+    if pct > 2 { failed = true }
+}
+exit(failed ? 1 : 0)
 SWIFT
-cp "$here/../ms26/stubs.swift" "$work/ms26/stubs.swift"; cp "$app/Resources/MS26/MS26Layout.json" "$work/ms26/"
+cp "$app/Resources/MS26/MS26Layout.json" "$work/ms26/"
 "$swiftc" -O -wmo -swift-version 5 -module-name MS26CPU -o "$work/ms26cpu" "$work/ms26/main.swift" "$work/ms26/panel.swift" \
-    "$work/ms26/stubs.swift" "$M/MSMS26DSP.swift"
+    "$work/ms26/presets.swift" "$work/ms26/lock.swift" "$work/ms26/MSMS26VoiceBank.swift" "$M/MSMS26DSP.swift" \
+    "$M"/MSFactoryPresets*.swift "$M/MSRouterSetupsMultiCord.swift"
 (cd "$work/ms26" && "$work/ms26cpu") || status=1
 exit $status

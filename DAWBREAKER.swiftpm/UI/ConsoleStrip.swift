@@ -474,11 +474,13 @@ private struct StripFaderMeters: View {
     @State private var trail = SignalTrailBox()
 
     var body: some View {
-        // The trail moves on as the left level does (as it always has).
-        let points = trail.advance(left: meter.leftDecibels, right: meter.rightDecibels)
+        // The trail moves on as the left level does (as it always has). The canvas reads the
+        // ring in place: nothing is copied or allocated per meter tick.
+        trail.advance(left: meter.leftDecibels, right: meter.rightDecibels)
+        let ring = trail.trail
         let l = meter.leftDecibels, r = meter.rightDecibels, hl = meter.holdLeft, hr = meter.holdRight
-        ZStack {
-            Canvas { ctx, size in StripFaderMeters.drawTrail(ctx, size, points: points, tint: tint) }
+        return ZStack {
+            Canvas { ctx, size in StripFaderMeters.drawTrail(ctx, size, trail: ring, tint: tint) }
             StripFaderScale()
             Canvas { ctx, size in
                 let mid = size.width / 2
@@ -490,17 +492,16 @@ private struct StripFaderMeters: View {
     }
 
     /// Live signal trail: a mirrored waveform scrolling up from the bottom, oldest at the top.
-    static func drawTrail(_ ctx: GraphicsContext, _ size: CGSize, points: [Double], tint: Color) {
-        guard points.count > 1 else { return }
+    static func drawTrail(_ ctx: GraphicsContext, _ size: CGSize, trail: SignalTrail, tint: Color) {
+        let count = trail.count
+        guard count > 1 else { return }
         let mid = size.width / 2
         let top = MeteredStripFader.capHeight / 2, bottom = size.height - MeteredStripFader.capHeight / 2
-        let span = bottom - top
-        let step = span / CGFloat(SignalTrail.capacity - 1)
+        let step = (bottom - top) / CGFloat(SignalTrail.capacity - 1)
         var path = Path()
-        for (i, dB) in points.enumerated() {
-            let y = bottom - CGFloat(points.count - 1 - i) * step
-            let amp = CGFloat(min(1, pow(10, max(-90, dB) / 20)))
-            let half = max(0.5, amp * (mid - 3))
+        for i in 0..<count {
+            let y = bottom - CGFloat(count - 1 - i) * step
+            let half = max(0.5, CGFloat(trail.amplitude(i)) * (mid - 3))
             path.addRect(CGRect(x: mid - half, y: y - step / 2, width: half * 2, height: max(1, step)))
         }
         ctx.fill(path, with: .color(tint.opacity(0.35)))
@@ -552,24 +553,36 @@ private struct StripFaderScale: View {
 /// Holds a SignalTrail across redraws without being a published state: it moves on when the
 /// left level changes (one step per meter reading, as before) and is read in the same pass.
 final class SignalTrailBox {
-    private var trail = SignalTrail()
+    let trail = SignalTrail()
     private var lastLeft: Double? = nil
-    func advance(left: Double, right: Double) -> [Double] {
-        if lastLeft != left {
-            lastLeft = left
-            trail.push(max(left, right))
-        }
-        return trail.values
+    func advance(left: Double, right: Double) {
+        guard lastLeft != left else { return }
+        lastLeft = left
+        trail.push(max(left, right))
     }
 }
 
-/// The recent peak levels behind MeteredStripFader's signal trail (a small fixed ring).
-struct SignalTrail {
+/// The recent peak levels behind MeteredStripFader's signal trail: a fixed ring of amplitudes
+/// (0…1), each worked out once when it arrives. Pushing never allocates or shifts memory, and
+/// the trail canvas reads it where it is (every strip redraws its trail on each meter tick).
+final class SignalTrail {
     static let capacity = 120
-    private(set) var values: [Double] = []
-    mutating func push(_ decibels: Double) {
-        values.append(decibels.isFinite ? decibels : -90)
-        if values.count > Self.capacity { values.removeFirst(values.count - Self.capacity) }
+    private var ring = [Float](repeating: 0, count: SignalTrail.capacity)
+    private var head = 0
+    private(set) var count = 0
+
+    func push(_ decibels: Double) {
+        let dB = decibels.isFinite ? max(-90, decibels) : -90
+        ring[head] = Float(min(1, pow(10, dB / 20)))
+        head = head == Self.capacity - 1 ? 0 : head + 1
+        if count < Self.capacity { count += 1 }
+    }
+
+    /// The `i`th oldest amplitude held (0 = oldest).
+    func amplitude(_ i: Int) -> Float {
+        let start = head - count
+        let at = start + i
+        return ring[at < 0 ? at + Self.capacity : at]
     }
 }
 

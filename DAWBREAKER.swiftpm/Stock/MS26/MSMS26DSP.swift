@@ -253,10 +253,11 @@ private enum MS26WavetableBank {
 
     @inline(__always)
     static func sample(_ table: UnsafePointer<Double>, phase: Double) -> Double {
-        let position = phase * 256.0
-        let index0 = Int(position) & 255
+        let position = phase * 256.0                 // phase is 0..<1: truncation is floor
+        let whole = Int(position)
+        let index0 = whole & 255
         let index1 = (index0 + 1) & 255
-        let fraction = position - floor(position)
+        let fraction = position - Double(whole)
         return table[index0] + (table[index1] - table[index0]) * fraction
     }
 }
@@ -307,6 +308,18 @@ private func fastTanh(_ x: Double) -> Double {
     return x * (27.0 + x2) / (27.0 + 9.0 * x2)
 }
 
+/// sin(2π · phase) for a phase in 0..<1, within 4e-6 of `sin` (about -108 dB) at a fraction of
+/// its cost: the phase is folded onto a quarter wave and an odd polynomial does the rest. The LFO
+/// runs it for every voice on every sample.
+@inline(__always)
+private func sineOfCycle(_ phase: Double) -> Double {
+    var u = 0.5 - phase                       // sin(2π·phase) = sin(2π·(0.5 - phase))
+    if u > 0.25 { u = 0.5 - u } else if u < -0.25 { u = -0.5 - u }
+    let x = 2.0 * Double.pi * u
+    let x2 = x * x
+    return x * (1.0 + x2 * (-1.0 / 6.0 + x2 * (1.0 / 120.0 + x2 * (-1.0 / 5040.0 + x2 * (1.0 / 362_880.0)))))
+}
+
 @inline(__always)
 private func polyBLEP(_ t: Double, _ dt: Double) -> Double {
     if t < dt {
@@ -341,6 +354,11 @@ struct Oscillator {
     var sampleRate = 44_100.0
     /// PW also shapes the saw and the wavetables (parameter `pwShapesAllWaves`).
     var shapesEveryWave = false
+    /// Phase step per sample: set by `tune(_:)` at the control rate, not worked out per sample.
+    private var dt = 440.0 / 44_100.0
+    /// The wavetables, held here so a sample never goes through the tables' one-time setup check.
+    private let arcTable = MS26WavetableBank.arcSamples
+    private let edgeTable = MS26WavetableBank.edgeSamples
 
     /// PW on a saw or wavetable: the first part of the cycle (up to PW) plays the first half of
     /// the wave, the rest plays the second half. PW 50% is the plain wave, exactly; moving PW
@@ -358,8 +376,15 @@ struct Oscillator {
         phase = 0
     }
 
-    mutating func render(freqHz: Double, wave: OscWave, pulseWidth: Double) -> Double {
-        let dt = clamp(freqHz / sampleRate, 0.000001, 0.5)
+    /// The pitch for the next samples (the voice calls this on each control tick).
+    @inline(__always)
+    mutating func tune(_ freqHz: Double) {
+        dt = clamp(freqHz / sampleRate, 0.000001, 0.5)
+    }
+
+    @inline(__always)
+    mutating func render(wave: OscWave, pulseWidth: Double) -> Double {
+        let dt = self.dt
         phase += dt
         if phase >= 1.0 { phase -= 1.0 }
 
@@ -397,10 +422,10 @@ struct Oscillator {
             return value
 
         case .arcTable:
-            return MS26WavetableBank.sample(MS26WavetableBank.arcSamples, phase: warped(phase, pulseWidth))
+            return MS26WavetableBank.sample(arcTable, phase: warped(phase, pulseWidth))
 
         case .edgeTable:
-            return MS26WavetableBank.sample(MS26WavetableBank.edgeSamples, phase: warped(phase, pulseWidth))
+            return MS26WavetableBank.sample(edgeTable, phase: warped(phase, pulseWidth))
         }
     }
 }
@@ -765,11 +790,13 @@ struct MS26Voice {
     // Expensive exponential pitch/filter transforms are updated at a reduced control rate.
     // Oscillators and filters still render every sample.
     private var controlCounter = 0
-    private var cachedFrequency1 = 440.0
-    private var cachedFrequency2 = 440.0
     private var cachedHPFCutoff = 40.0
     private var cachedLPFCutoff = 4_000.0
     private var cachedKeyTrackOctaves = 0.0
+    /// 2^(tune / 12) for the last MASTER TUNE + bend + sequencer pitch: they rarely move, so the
+    /// control tick reuses it instead of raising 2 to a power again.
+    private var cachedTuneSemis = 0.0
+    private var cachedTuneRatio = 1.0
 
     // De-zipper: levels, cutoffs and resonance glide to new values over a few milliseconds
     // at control rate. A preset change or a fast knob move no longer jumps the filter or
@@ -785,6 +812,13 @@ struct MS26Voice {
     var midiModWheel = 0.0
     var midiAftertouch = 0.0
     var active = false
+    /// The voice has sounded since it last started clean. A voice that never rendered a sample
+    /// can be reused at once; one that has needs a short fade-out (see MS26VoiceBank).
+    private(set) var sounded = false
+    // What the noise source and VCO 2 need, apart from the gliding levels: worked out once per
+    // block in `prepareForRenderBlock`, not per sample.
+    private var noiseAlwaysNeeded = false
+    private var oscillator2AlwaysNeeded = false
 
     /// Follow a new set of patch cords. Safe to call on the audio thread: it copies numbers into
     /// tables this voice already owns, so nothing is allocated or freed.
@@ -882,16 +916,19 @@ struct MS26Voice {
         followInputPeak = 0
         panPosition = 0
         controlCounter = 0
-        cachedFrequency1 = 440
-        cachedFrequency2 = 440
+        vco1.tune(440)
+        vco2.tune(440)
         cachedHPFCutoff = 40
         cachedLPFCutoff = 4_000
         cachedKeyTrackOctaves = 0
+        cachedTuneSemis = 0
+        cachedTuneRatio = 1
         smHPF = 40; smLPF = 4_000; smHPk = 0; smLPk = 0
         smV1 = 0.8; smV2 = 0.7; smMaster = 0.8; smNoise = 0; smRing = 0
         smInit = 0; smDrive = 0
         midiVelocity = 1
         active = false
+        sounded = false
     }
 
     mutating func setSampleRate(_ value: Double) {
@@ -1019,6 +1056,8 @@ struct MS26Voice {
     }
 
     mutating func prepareForRenderBlock() {
+        noiseAlwaysNeeded = vco1Noise || noiseLevel > 0.0001 || legacyNoiseModActive || physicalNoiseOutputNeeded || pinkNoiseOutputNeeded
+        oscillator2AlwaysNeeded = vco2Level > 0.0001 || ringModDepth > 0.0001 || vco2Ring || (routingActive && oscBNeededByCord)
         eg1.loopEnabled = eg1Loop
         eg1.triggerMode = eg1TriggerMode
         eg2.snappy = eg2Snappy
@@ -1119,6 +1158,19 @@ struct MS26Voice {
         }
     }
 
+    /// The control tick's pitch work shared by both render paths: the glided key frequency with
+    /// MASTER TUNE, bend and sequencer pitch on it, and KB TRACK's filter offset for that key.
+    @inline(__always)
+    mutating private func tunedFrequency(_ glidedFrequency: Double, bend: Double) -> Double {
+        let semis = masterTuneSemis + bend + sequencePitchSemis
+        if semis != cachedTuneSemis {
+            cachedTuneSemis = semis
+            cachedTuneRatio = pow(2, semis / 12)
+        }
+        cachedKeyTrackOctaves = keyTrack == 0 ? 0 : keyTrack * log2(maxD(20.0, glidedFrequency) / 261.625565)
+        return glidedFrequency * cachedTuneRatio
+    }
+
     @inline(__always)
     mutating private func glidedBaseFrequency() -> Double {
         if portamentoTime <= 0.001 {
@@ -1138,7 +1190,7 @@ struct MS26Voice {
         let ph = lfoPhase
         var value: Double
         switch lfoWave {
-        case 0: value = sin(2.0 * Double.pi * ph)
+        case 0: value = sineOfCycle(ph)
         case 2: value = ph < 0.5 ? 1.0 : -1.0
         case 3: value = 1.0 - 2.0 * ph
         default: value = ph < skew ? -1 + 2 * ph / skew : 1 - 2 * (ph - skew) / (1 - skew)
@@ -1168,8 +1220,7 @@ struct MS26Voice {
     mutating private func renderUnpatchedSample() -> Double {
         let (lfo, _) = advanceLFO()
 
-        let noiseNeeded = vco1Noise || noiseLevel > 0.0001 || smNoise > 0.0001
-        let noiseRaw = noiseNeeded ? nextNoise() : 0.0
+        let noiseRaw = noiseAlwaysNeeded || smNoise > 0.0001 ? nextNoise() : 0.0
 
         let gate = keyboardGate
         if gate != previousEG2Gate {
@@ -1192,19 +1243,17 @@ struct MS26Voice {
         let updateControl = controlCounter <= 0
         if updateControl {
             advanceSmoothing(smoothK16)
-            let tunedBase = glidedFrequency * pow(2, (masterTuneSemis + performancePitch + sequencePitchSemis) / 12)
+            let tunedBase = tunedFrequency(glidedFrequency, bend: performancePitch)
             let pitch = clamp(fm * Self.maxPitchModSemitones, -96, 96)
-            cachedFrequency1 = tunedBase * pow(2, vco1Octave + pitch / 12)
-            cachedFrequency2 = tunedBase * pow(2, vco2Octave + (pitch + vco2DetuneSemis) / 12)
-            cachedKeyTrackOctaves = keyTrack * log2(maxD(20.0, glidedFrequency) / 261.625565)
+            vco1.tune(tunedBase * pow(2, vco1Octave + pitch / 12))
+            vco2.tune(tunedBase * pow(2, vco2Octave + (pitch + vco2DetuneSemis) / 12))
         }
 
         let pwmA = clamp(vco1PulseWidth + pwmModulation(source: vco1PWMSource, lfo: lfo, envelope: eg2Value) * vco1PWMAmount * pwmAmountDepth, 0.05, 0.95)
         let pwmBBase = vco2Wave.rawValue == 4 ? 0.15 : vco2PulseWidth
         let pwmB = clamp(pwmBBase + pwmModulation(source: vco2PWMSource, lfo: lfo, envelope: eg2Value) * vco2PWMAmount * pwmAmountDepth, 0.05, 0.95)
-        let oscillator1 = vco1.render(freqHz: cachedFrequency1, wave: vco1Wave, pulseWidth: pwmA)
-        let oscillator2Needed = smV2 > 0.0001 || vco2Level > 0.0001 || smRing > 0.0001 || ringModDepth > 0.0001 || vco2Ring
-        let oscillator2 = oscillator2Needed ? vco2.render(freqHz: cachedFrequency2, wave: vco2Wave, pulseWidth: pwmB) : 0.0
+        let oscillator1 = vco1.render(wave: vco1Wave, pulseWidth: pwmA)
+        let oscillator2 = oscillator2AlwaysNeeded || smV2 > 0.0001 || smRing > 0.0001 ? vco2.render(wave: vco2Wave, pulseWidth: pwmB) : 0.0
         let vco1Sample = vco1Noise ? noiseRaw : oscillator1
         let vco2Sample = vco2Ring ? (oscillator1 >= 0 ? 1.0 : -1.0) * (oscillator2 >= 0 ? 1.0 : -1.0) : oscillator2
         // (EXT IN feeds back only while FOLLOW runs, which always takes the patched path.)
@@ -1239,8 +1288,7 @@ struct MS26Voice {
     @inline(__always)
     mutating private func renderPatchedSample(_ jacks: PatchTables) -> Double {
         let (lfo, pulse) = advanceLFO()
-        let noiseNeeded = vco1Noise || noiseLevel > 0.0001 || smNoise > 0.0001 || legacyNoiseModActive || physicalNoiseOutputNeeded || pinkNoiseOutputNeeded
-        let noiseRaw = noiseNeeded ? nextNoise() : 0.0
+        let noiseRaw = noiseAlwaysNeeded || smNoise > 0.0001 ? nextNoise() : 0.0
         let keyGate = keyboardGate
         // Pitch, filter and slow CV work runs once every 8 samples (the control tick).
         let updateControl = controlCounter <= 0
@@ -1314,23 +1362,21 @@ struct MS26Voice {
         let wheelVibrato = usesWheel ? 0 : lfo * midiModWheel * (Self.modWheelVibratoSemitones / Self.maxPitchModSemitones)
         let fm = total * fmMG + jacks.input(MS26Jack.frequency.rawValue, eg2Value) * fmEG + wheelVibrato
         if updateControl {
-            let tunedBase = glidedFrequency * pow(2, (masterTuneSemis + performancePitch + sequencePitchSemis) / 12)
+            let tunedBase = tunedFrequency(glidedFrequency, bend: performancePitch)
             let cvBase = patchedVco12CV ? maxD(0.00001, jacks.input(MS26Jack.vco12CV.rawValue, 0)) * 261.625565 : tunedBase
             let cv2 = patchedVco2CV ? maxD(0.00001, jacks.input(MS26Jack.vco2CV.rawValue, 0)) * 261.625565 : cvBase
             let pitch1 = clamp((legacyModulation(0) + fm + jacks.input(MS26Jack.pitchA.rawValue, 0)) * Self.maxPitchModSemitones, -96, 96)
             let pitch2 = clamp((legacyModulation(1) + fm + jacks.input(MS26Jack.pitchB.rawValue, 0)) * Self.maxPitchModSemitones + vco2DetuneSemis, -96, 96)
-            cachedFrequency1 = cvBase * pow(2, vco1Octave + pitch1 / 12)
-            cachedFrequency2 = cv2 * pow(2, vco2Octave + pitch2 / 12)
-            cachedKeyTrackOctaves = keyTrack * log2(maxD(20.0, glidedFrequency) / 261.625565)
+            vco1.tune(cvBase * pow(2, vco1Octave + pitch1 / 12))
+            vco2.tune(cv2 * pow(2, vco2Octave + pitch2 / 12))
         }
         let cordPWM1 = jacks.input(MS26Jack.pwmA.rawValue, 0)
         let cordPWM2 = jacks.input(MS26Jack.pwmB.rawValue, 0)
         let pwmA = clamp(vco1PulseWidth + pwmModulation(source: vco1PWMSource, lfo: lfo, envelope: eg2Value) * vco1PWMAmount * pwmAmountDepth + cordPWM1 * 0.45, 0.05, 0.95)
         let pwmBBase = vco2Wave.rawValue == 4 ? 0.15 : vco2PulseWidth
         let pwmB = clamp(pwmBBase + pwmModulation(source: vco2PWMSource, lfo: lfo, envelope: eg2Value) * vco2PWMAmount * pwmAmountDepth + cordPWM2 * 0.45, 0.05, 0.95)
-        let oscillator1 = vco1.render(freqHz: cachedFrequency1, wave: vco1Wave, pulseWidth: pwmA)
-        let oscillator2Needed = smV2 > 0.0001 || vco2Level > 0.0001 || smRing > 0.0001 || ringModDepth > 0.0001 || vco2Ring || (routingActive && oscBNeededByCord)
-        let oscillator2 = oscillator2Needed ? vco2.render(freqHz: cachedFrequency2, wave: vco2Wave, pulseWidth: pwmB) : 0.0
+        let oscillator1 = vco1.render(wave: vco1Wave, pulseWidth: pwmA)
+        let oscillator2 = oscillator2AlwaysNeeded || smV2 > 0.0001 || smRing > 0.0001 ? vco2.render(wave: vco2Wave, pulseWidth: pwmB) : 0.0
         let vco1Sample = vco1Noise ? noiseRaw : oscillator1
         let vco2Sample = vco2Ring ? (oscillator1 >= 0 ? 1.0 : -1.0) * (oscillator2 >= 0 ? 1.0 : -1.0) : oscillator2
         // Feedback-style routes read the previous sample of an oscillator.
@@ -1442,6 +1488,7 @@ struct MS26Voice {
     /// and reference counting, which dominate in the unoptimised builds Swift Playgrounds makes.
     mutating func renderBlock(start: Int, end: Int, panPatched: Bool,
                               left: UnsafeMutablePointer<Double>, right: UnsafeMutablePointer<Double>) {
+        if end > start { sounded = true }
         if !routingActive && !legacyPatchActive && !espProcessingEnabled {
             var i = start
             while i < end {
