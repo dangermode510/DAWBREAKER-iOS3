@@ -219,7 +219,7 @@ extension SelfTest {
         let targets = s.project.track(t.id)?.automationTargets ?? []
         check(targets.contains(.parameter(instance: slot.instanceID, id: gainID)), "R PRISM EQ AUTOMATION: lanes must offer the bands in use")
         if let track = s.project.track(t.id) {
-            check(AutomationTarget.parameter(instance: slot.instanceID, id: gainID).range(in: track) == -30...30
+            check(AutomationTarget.parameter(instance: slot.instanceID, id: gainID).range(in: track) == -36...36
                   && AutomationTarget.parameter(instance: slot.instanceID, id: gainID).label(in: track).hasSuffix("BAND 1 GAIN"),
                   "R PRISM EQ AUTOMATION: lanes must know the range and name")
         }

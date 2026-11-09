@@ -57,7 +57,8 @@ struct PrismBand: Codable, Equatable {
     static let slopes = [6, 12, 18, 24, 36, 48, 72, 96]
     static let minFrequency = 10.0, maxFrequency = 30_000.0
     static let minQ = 0.1, maxQ = 40.0
-    static let maxGain = 30.0
+    /// Band gain limit (±36 dB), matching the widest display range.
+    static let maxGain = 36.0
 
     /// The band exists (a node on the display).
     var used = false
@@ -116,6 +117,8 @@ struct PrismBand: Codable, Equatable {
 /// The whole EQ: what the project saves.
 struct PrismPatch: Codable, Equatable {
     static let bandCount = 24
+    /// The display's ± dB grid ranges (RANGE key). Saved with the patch.
+    static let displayRanges: [Double] = [3, 6, 12, 24, 30, 36]
 
     var bands = [PrismBand](repeating: PrismBand(), count: PrismPatch.bandCount)
     var outputGain = 0.0          // dB, −24 … +24
@@ -165,7 +168,7 @@ struct PrismPatch: Codable, Equatable {
         attackMs = min(max(fin(attackMs, 15), 0.5), 500)
         releaseMs = min(max(fin(releaseMs, 150), 5), 5000)
         analyzer = min(max(analyzer, 0), 3)
-        displayRange = [3.0, 6.0, 12.0, 24.0, 30.0].contains(displayRange) ? displayRange : 12
+        displayRange = Self.displayRanges.contains(displayRange) ? displayRange : 12
         resolution = min(max(resolution, 0), PrismLinear.resolutions.count - 1)
     }
 }

@@ -499,6 +499,7 @@ enum SelfTest {
         noteTuneRegressions(check)
         prismEQRegressions(check)
         prismLinearRegressions(check)
+        prismRangeRegressions(check)
         delayCompensationRegressions(check)
         effectHardwareRegressions(check)
         audioEditorRegressions(check)

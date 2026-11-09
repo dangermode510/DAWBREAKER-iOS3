@@ -2,7 +2,7 @@
 # PRISM EQ's LINEAR PHASE and SIDECHAIN on Linux (no Xcode): compiles Engine/PrismEQDSP.swift,
 # Engine/PrismLinearPhase.swift (its Swift FFT), Engine/Sidechain.swift and the parameter map with
 # stand-ins for the engine's lock and buffers, and runs R PRISM LINEAR / R PRISM SIDECHAIN
-# (Tests/PrismLinearSelfTest.swift), and R DELAY COMPENSATION (Model/DelayCompensation.swift). Usage: tools/prism/check.sh [path/to/swiftc]
+# (Tests/PrismLinearSelfTest.swift), R PRISM EQ RANGE (Tests/PrismRangeSelfTest.swift), and R DELAY COMPENSATION (Model/DelayCompensation.swift). Usage: tools/prism/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
@@ -33,6 +33,7 @@ cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
 SelfTest.prismLinearRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+SelfTest.prismRangeRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 SelfTest.delayCompensationRegressions { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
 print("prism: \(passed) passed, \(failed.count) failed")
 print("CPU, one PRISM EQ (4 bands, 1 dynamic, Mid and Side), Swift fallback FFT on Linux:")
@@ -42,6 +43,6 @@ exit(failed.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -O -swift-version 5 -module-name PrismCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" "$here/bench.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/PrismEQDSP.swift" \
-    "$app/Engine/PrismLinearPhase.swift" "$app/Engine/Sidechain.swift" "$app/Tests/PrismLinearSelfTest.swift" \
+    "$app/Engine/PrismLinearPhase.swift" "$app/Engine/Sidechain.swift" "$app/Tests/PrismLinearSelfTest.swift" "$app/Tests/PrismRangeSelfTest.swift" \
     "$app/Model/DelayCompensation.swift" "$app/Tests/DelayCompensationSelfTest.swift"
 "$work/check"

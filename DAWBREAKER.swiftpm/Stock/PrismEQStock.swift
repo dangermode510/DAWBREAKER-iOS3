@@ -120,6 +120,8 @@ final class PrismEQModel: ObservableObject {
         f >= 10_000 ? String(format: "%.1f kHz", f / 1000) : f >= 1000 ? String(format: "%.2f kHz", f / 1000) : String(format: "%.0f Hz", f)
     }
     static func db(_ g: Double) -> String { String(format: "%+.1f dB", g) }
+    /// RANGE key labels, one per display range.
+    static let rangeLabels = PrismPatch.displayRanges.map { String(Int($0)) }
     static func q(_ q: Double) -> String { q >= 10 ? String(format: "%.1f", q) : String(format: "%.2f", q) }
 
     static func readout(_ name: String, _ b: PrismBand) -> String {

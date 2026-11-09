@@ -242,8 +242,8 @@ private struct PrismHeader: View {
             PrismSegment(title: "ANALYZER", options: ["OFF", "PRE", "POST", "BOTH"], selected: p.analyzer) { v in
                 model.update { $0.analyzer = v }
             }
-            PrismSegment(title: "RANGE", options: ["3", "6", "12", "24", "30"], selected: [3.0, 6, 12, 24, 30].firstIndex(of: p.displayRange) ?? 2) { v in
-                model.update { $0.displayRange = [3.0, 6, 12, 24, 30][v] }
+            PrismSegment(title: "RANGE", options: PrismEQModel.rangeLabels, selected: PrismPatch.displayRanges.firstIndex(of: p.displayRange) ?? 2) { v in
+                model.update { $0.displayRange = PrismPatch.displayRanges[v] }
             }
             Spacer(minLength: 4)
             PrismDial(label: "ATTACK", value: p.attackMs, range: 0.5...500, logarithmic: true, defaultValue: 15,
