@@ -353,7 +353,7 @@ private struct QuickAddTile: View {
                 session.quickAdd(source, kind: kind, channelID: channelID)
                 open = false
             }
-            .environmentObject(session)
+            .sessionScene(session)
             .paletteScene()
         }
     }
@@ -670,7 +670,7 @@ private struct QuickCard: View {
                     session.quickAdd(source, kind: kind, channelID: channelID)
                     replacing = false
                 }
-                .environmentObject(session)
+                .sessionScene(session)
                 .paletteScene()
             }
         }
@@ -818,7 +818,7 @@ private struct QuickSendCard: View {
                 HStack(spacing: 4) {
                     // The send's mode: green ring Post Pan, blue ring Post Fader, blue ring with
                     // a line Pre Fader. Tap it to change the mode.
-                    SendModeButton(channelID: track.id, bus: bus, size: 13, hit: 22)
+                    SendModeButton(channelID: track.id, bus: bus, mode: mode, size: 13, hit: 22)
                     Button { if openAux { session.quickAuxID = busTrack.id } } label: {
                         VStack(alignment: .leading, spacing: 0) {
                             Text("Send \(slot + 1) · \(mode.title)").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -837,7 +837,7 @@ private struct QuickSendCard: View {
                 }
                 .buttonStyle(.plain)
                 .popover(isPresented: $picking) {
-                    QuickSendsMenu(track: track, slot: slot) { picking = false }.environmentObject(session).paletteScene()
+                    QuickSendsMenu(track: track, slot: slot) { picking = false }.sessionScene(session).paletteScene()
                 }
             }
             QuickSendLevel(live: session.live(track.id), channelID: track.id, bus: bus)
@@ -925,7 +925,7 @@ private struct QuickSendAddTile: View {
             Button { open = true } label: { Label("Add \(title)…", systemImage: "plus") }
         }
         .popover(isPresented: $open) {
-            QuickSendsMenu(track: track, slot: slot) { open = false }.environmentObject(session).paletteScene()
+            QuickSendsMenu(track: track, slot: slot) { open = false }.sessionScene(session).paletteScene()
         }
     }
 }

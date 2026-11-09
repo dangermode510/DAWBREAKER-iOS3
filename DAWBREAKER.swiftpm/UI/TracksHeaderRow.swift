@@ -58,7 +58,7 @@ struct TrackHeaderRow: View {
                         if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue) { session.setMute(track.id, !live.mute) } }
                         if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber) { session.setSolo(track.id, !live.solo) } }
                         if track.kind == .audio && session.headerButtons.contains(.input) {
-                            MonitorKeyClassic(channelID: track.id, live: live, width: 32, height: 28)
+                            MonitorKeyClassic(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: 32, height: 28)
                         }
                         if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                             Button { session.select(track.id); session.toggleRecord() } label: {
@@ -175,7 +175,7 @@ struct TrackHeaderRow: View {
                 if session.headerButtons.contains(.mute) { altKey("M", on: live.mute, color: Analog.audioBlue, name: "Mute", size: k) { session.setMute(track.id, !live.mute) } }
                 if session.headerButtons.contains(.solo) { altKey("S", on: live.solo, color: Analog.vocalAmber, name: "Solo", size: k) { session.setSolo(track.id, !live.solo) } }
                 if track.kind == .audio && session.headerButtons.contains(.input) {
-                    MonitorKeyAlt(channelID: track.id, live: live, width: k, height: k)
+                    MonitorKeyAlt(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: k)
                 }
                 if (track.kind == .audio || track.kind == .midi) && session.headerButtons.contains(.record) {
                     altKey("R", on: live.armed || (track.kind == .midi && session.recordArmed && session.selectedChannelID == track.id), color: Analog.recordRed, name: "Record arm", size: k) {
@@ -333,7 +333,7 @@ struct TrackHeaderRow: View {
                             if session.headerButtons.contains(.mute) { key("M", live.mute, Analog.audioBlue, w: k, h: 24) { session.setMute(track.id, !live.mute) } }
                             if session.headerButtons.contains(.solo) { key("S", live.solo, Analog.vocalAmber, w: k, h: 24) { session.setSolo(track.id, !live.solo) } }
                             if track.kind == .audio && session.headerButtons.contains(.input) {
-                                MonitorKeyClassic(channelID: track.id, live: live, width: k, height: 24)
+                                MonitorKeyClassic(channelID: track.id, name: track.name, state: session.monitorKeyState(track), hold: session.monitorHold, width: k, height: 24)
                             }
                             if track.kind != .bus && session.headerButtons.contains(.record) {
                                 Button { session.select(track.id); session.toggleRecord() } label: {

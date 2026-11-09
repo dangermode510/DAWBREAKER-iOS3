@@ -11,151 +11,45 @@ import SwiftUI
 // The EQ/dynamics here are the channel's BUILT-IN console (same DSP as DESK), placed after the
 // trim and before the eight inserts. Every control writes the same channel state as the track
 // header and the Fader dock.
+//
+// The strip draws its `MixerStripState` (Model/MixerModel.swift) and never watches the session:
+// it redraws only when its state changes. Moving values are leaves: each fader, knob and readout
+// watches its own ChannelLive / ParameterLive, and only the meters watch the meter.
 
-struct ConsoleStripView: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
+struct ConsoleStripView: View, Equatable {
     /// The strip as laid out (before the mixer scales it).
     static let naturalWidth: CGFloat = 104
     /// The mixer draws every strip (and the master) at this scale, so a strip is exactly as wide
-    /// as an empty effect slot and its labels, knobs and faders grow with it (user's call).
+    /// as an empty effect slot and its labels, knobs and faders grow with it.
     static let mixerScale: CGFloat = RackDrawerView.emptySlotWidth / naturalWidth
-    /// Hides trim → automation mode on every strip (user's call), giving the fader that room.
+    /// Hides trim → automation mode on every strip, giving the fader that room.
     static let collapsedKey = "DAWBREAKER.MixerStripsCollapsed.v1"
     /// Fader travel with the channel section open, and with it collapsed: the collapsed fader
     /// takes the height the hidden section used, so the strip keeps its overall height.
     static let openFaderHeight: CGFloat = 150
     static let collapsedFaderHeight: CGFloat = 530
     static func faderHeight(collapsed: Bool) -> CGFloat { collapsed ? collapsedFaderHeight : openFaderHeight }
-    let channelID: UUID
-    /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
-    var slotRows: PluginSlotRows = PluginSlotRows(midi: nil, audio: 1)
-    @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
-    var body: some View {
-        if session.project.track(channelID) != nil {
-            ConsoleStripBody(channelID: channelID, slotRows: slotRows, live: session.live(channelID), meter: clock.meter(channelID))
-        }
-    }
-}
 
-private struct ConsoleStripBody: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let channelID: UUID
+    let state: MixerStripState
+    /// The MIDI FX / instrument / Audio FX slot rows every strip in this mixer shows.
     let slotRows: PluginSlotRows
-    @ObservedObject var live: ChannelLive
-    /// Passed down only: the fader's meter, the GR lamps and the readouts watch it themselves,
-    /// so a meter tick never rebuilds the strip's knobs, slots and keys.
+    let collapsed: Bool
+    /// Handed to the leaves only (they watch them).
+    let live: ChannelLive
     let meter: ChannelMeter
-    @EnvironmentObject var session: Session
+    /// COLLAPSE / CHANNEL: every strip at once (the mixer keeps the setting).
+    let toggleCollapsed: () -> Void
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
     @State private var showDynamics = false
     @State private var stripPrompt: MixerStripPrompt? = nil
-    @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
 
-    private var track: Track? { session.project.track(channelID) }
-
-    /// One AUX send row (knob, mode ring or dash). Its own function so the strip's body type-checks quickly.
-    @ViewBuilder private func auxRow(_ i: Int) -> some View {
-        let level: Double = live.sends.count > i ? live.sends[i] : 0
-        HStack(spacing: 2) {
-            Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-            ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(channelID, index: i, level: $0) }),
-                      color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
-                      name: "Aux \(i + 1)")
-            if i < session.project.buses.count {
-                // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
-                SendModeButton(channelID: channelID, bus: i, size: 10, hit: 20, dim: level <= 0)
-            } else {
-                Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
-            }
-            Spacer(minLength: 0)
-        }
-    }
-    /// The channel section (trim → automation mode) under COLLAPSE / CHANNEL. Its own view so
-    /// the strip's body type-checks quickly and the whole section drops down as one.
-    @ViewBuilder private var channelSection: some View {
-        VStack(spacing: 5) {
-            // Input trim
-            VStack(spacing: 1) {
-                HStack(spacing: 2) {
-                    Text("-20").font(.system(size: 6)); Spacer()
-                    ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
-                              color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
-                              name: "Trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
-                    Spacer(); Text("+20").font(.system(size: 6))
-                }.foregroundStyle(Analog.engraving)
-                ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
-            }
-            // The console section (HPF → LF) dims while the console ON key is off.
-            VStack(spacing: 5) {
-                row("HPF", consoleKnob("desk.hpf", color: Hardware.popover, size: 20), value: hzText("desk.hpf", off: 20))
-                // Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
-                HStack(spacing: 4) {
-                    VStack(spacing: 0) {
-                        Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
-                        ColorKnob(value: Binding(get: { compAmount }, set: { setComp($0) }), color: Hardware.popover, size: 22,
-                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
-                    }
-                    ConsoleGRLamp(label: "COMP", on: consoleIn && consoleValue("desk.comp.in") >= 0.5, meter: meter)
-                    ConsoleGRLamp(label: "GATE", on: consoleIn && consoleValue("desk.gate.in") >= 0.5, meter: meter)
-                    Button { showDynamics = true } label: {
-                        Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
-                            .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
-                    }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
-                }
-                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
-                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
-                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
-                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
-            }
-            .modifier(ConsoleOffDim(live: session.live(instance: channelID, parameter: ChannelConsole.offID)))
-            // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
-            if !isBus || track?.stackKind == .summing {
-                ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
-            }
-            HStack(spacing: 2) {
-                Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
-                if live.immersivePlaced {
-                    ImmersivePuck(channelID: channelID, live: live, size: 24)
-                    Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Analog.engraving).frame(minWidth: 24)
-                } else {
-                    ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(channelID, $0 * 2 - 1) }),
-                              color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
-                              name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
-                    PanValueText(pan: live.pan, size: 8)
-                }
-                Spacer(minLength: 0)
-            }
-            // Automation mode
-            if let t = track, live.kind != .master {
-                Menu {
-                    ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(channelID, m) } }
-                } label: {
-                    HStack { Text(t.automationMode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
-                        .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
-                        .background(RoundedRectangle(cornerRadius: 2).fill(t.automationMode == .latch ? Analog.recordRed : (t.automationMode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
-                }
-            }
-        }
+    static func == (a: ConsoleStripView, b: ConsoleStripView) -> Bool {
+        a.state == b.state && a.slotRows == b.slotRows && a.collapsed == b.collapsed && a.live === b.live && a.meter === b.meter
     }
 
-    private var isSelected: Bool { session.isTrackSelected(channelID) }
-    private var isBus: Bool { live.kind == .bus }
-
-    /// The name, after the folder arrow on a track stack's main.
-    @ViewBuilder private var namePlate: some View {
-        let nameText = Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-        if let t = track, t.isStackMain {
-            HStack(spacing: 0) {
-                MixerFolderArrow(mainID: channelID, collapsed: t.stackCollapsed, size: 10, hit: 22, ink: Hardware.textPrimary)
-                nameText.lineLimit(1).minimumScaleFactor(0.6)
-                Spacer(minLength: 4)
-            }
-        } else {
-            nameText.lineLimit(1).minimumScaleFactor(0.7)
-        }
-    }
-    private var busIndex: Int? { session.project.buses.firstIndex { $0.id == channelID } }
+    private var id: UUID { state.id }
+    private func param(_ p: ParameterID) -> ParameterLive { session.live(instance: id, parameter: p) }
 
     var body: some View {
         VStack(spacing: 5) {
@@ -164,60 +58,18 @@ private struct ConsoleStripBody: View {
                 .frame(maxWidth: .infinity).frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
                 .contentShape(Rectangle())
-                // A track's name plate: touch and hold, then drag sideways to move the track
-                // (the mixer is drawn scaled, so the drag is converted back to strip widths).
-                // (Returns aren't in the track list, so holding theirs does nothing.)
-                .trackReorderHandle(channelID, axis: .horizontal, scale: ConsoleStripView.mixerScale) {
-                    session.mixerReorderRows(stripLength: Double(ConsoleStripView.naturalWidth + 3))
-                }
-                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
-            // Clip preview / aux routing tile
-            if let kind = track?.stackKind {
-                // A track stack's main (Model/TrackStacks.swift): what it sums.
-                VStack(spacing: 1) {
-                    Text(kind.title.uppercased()).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text("\(session.project.stackDescendantIDs(of: channelID).count) TRACKS → ST OUT").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.85)))
-            } else if isBus {
-                VStack(spacing: 1) {
-                    Text("AUX → \(track?.rack.loaded.first?.displayName ?? "EMPTY")").font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                    Text("SEND \((busIndex ?? 0) + 1)").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
-                }
-                .frame(maxWidth: .infinity).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.85)))
-            } else {
-                ClipTile(track: track).frame(height: 34)
-            }
+                .modifier(StripHandle(id: id, prompt: $stripPrompt))
+            tile
             // Logic's plug-in slots: MIDI FX, the instrument, Audio FX (UI/MixerPluginSlots.swift).
-            MixerPluginSlots(channelID: channelID, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
-            // RACK / EFX RACK n/8: the 500-series bays, after the Audio FX (a Folder Stack's
-            // main hosts no plug-ins: same-size plate)
-            if track?.canHostPlugins == false {
-                Text("NO PLUG-INS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                    .frame(maxWidth: .infinity).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel.opacity(0.5)))
-            } else {
-                Button { session.toggleRack(channelID) } label: {
-                    VStack(spacing: 0) {
-                        Text("RACK /").font(.system(size: 8, weight: .bold))
-                        Text("EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
-                    }
-                    .foregroundStyle(session.openRackChannelID == channelID ? Color.black : Hardware.ink)
-                    .frame(maxWidth: .infinity).frame(height: 30)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
-                }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(live.rackCount) of 8")
-            }
-
+            MixerPluginSlots(state: state, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
+            rackKey
             // Collapse / expand the channel section (trim → automation mode) on every strip, and
             // the console ON key beside it (Model/ChannelConsole.swift): off skips the built-in
-            // DESK and Console E DSP, open or collapsed.
-            // The channel section is a folder: it drops down under its key and slides back up
-            // into it (UI/Motion.swift); the 5 pt gap rides inside, so closed adds nothing.
+            // DESK and Console E DSP, open or collapsed. The section is a folder: it drops down
+            // under its key and slides back up into it (UI/Motion.swift).
             VStack(spacing: 0) {
                 HStack(spacing: 2) {
-                    Button { Motion.run(.folder) { collapsed.toggle() } } label: {
+                    Button(action: toggleCollapsed) {
                         HStack(spacing: 3) {
                             Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
                                 .rotationEffect(.degrees(collapsed ? 0 : 180))
@@ -227,57 +79,37 @@ private struct ConsoleStripBody: View {
                         .frame(maxWidth: .infinity).frame(height: 16)
                         .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.12)))
                     }.buttonStyle(.plain).accessibilityLabel(collapsed ? "Show channel section" : "Collapse channel section")
-                    ConsolePowerKeyClassic(channelID: channelID, width: 30, height: 16)
+                    ConsolePowerKeyClassic(channelID: id, live: param(ChannelConsole.offID), width: 30, height: 16)
                 }
                 .zIndex(1)
                 DropDown(open: !collapsed) { channelSection.padding(.top, 5) }
             }
-            // M S I R: four equal places on every strip (an empty place where a channel has no I
-            // or R), so the keys line up across the mixer.
-            HStack(spacing: 2) {
-                Button { session.setMute(channelID, !live.mute) } label: { IlluminatedKey(title: "M", lit: live.mute, litColor: Analog.audioBlue, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
-                Button { session.setSolo(channelID, !live.solo) } label: { IlluminatedKey(title: "S", lit: live.solo, litColor: Analog.vocalAmber, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
-                if live.kind == .audio && track?.stackKind == nil {
-                    MonitorKeyClassic(channelID: channelID, live: live, width: 21, height: 22)
-                } else {
-                    Color.clear.frame(width: 21, height: 22)
-                }
-                if !isBus {
-                    Button { session.select(channelID); session.toggleRecord() } label: {
-                        IlluminatedKey(title: "R", lit: live.armed, litColor: Analog.recordRed, width: 21, height: 22, dark: false)
-                            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.7)))
-                    }.buttonStyle(.plain)
-                } else {
-                    Color.clear.frame(width: 21, height: 22)
-                }
-            }
+            keys
             // Long fader; the meters and the live signal sit INSIDE its track, on its scale lines.
-            MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                              meter: meter, tint: track?.color.color ?? Analog.audioBlue,
-                              onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
-                .frame(width: 84, height: ConsoleStripView.faderHeight(collapsed: collapsed))
-            // The strip's foot (Logic's name plate is at the bottom): same menu as the top plate.
-            ValueWindow(text: live.faderDecibels <= -119 ? "-∞" : String(format: "%.1f", live.faderDecibels), width: 70)
+            Watching(live) {
+                MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(id, decibels: $0) }),
+                                  meter: meter, tint: state.color.color,
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Volume") })
+            }
+            .frame(width: 84, height: ConsoleStripView.faderHeight(collapsed: collapsed))
+            // The strip's foot (Logic's name plate is at the bottom): moves the track, same menu.
+            Watching(live) { ValueWindow(text: StripLevel.text(live.faderDecibels), width: 70) }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-                // The foot moves the track too (Logic's name tile is at the bottom).
-                .trackReorderHandle(channelID, axis: .horizontal, scale: ConsoleStripView.mixerScale) {
-                    session.mixerReorderRows(stripLength: Double(ConsoleStripView.naturalWidth + 3))
-                }
-                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
+                .modifier(StripHandle(id: id, prompt: $stripPrompt))
         }
         .padding(6)
         .frame(width: ConsoleStripView.naturalWidth)
         .background(DAWPlatinumPlate(corner: 2))
-        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(isSelected ? Hardware.accent : .clear, lineWidth: 2))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .onTapGesture { session.clickStrip(channelID) }   // Shift-click: several tracks
-        .mixerStripPrompts($stripPrompt, channelID: channelID)
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(state.selected ? Hardware.accent : .clear, lineWidth: 2))
+        .accessibilityAddTraits(state.selected ? .isSelected : [])
+        .onTapGesture { session.clickStrip(id) }   // Shift-click: several tracks
+        .mixerStripPrompts($stripPrompt, state: state)
         .sheet(isPresented: $showDynamics) {
             VStack(spacing: 10) {
-                Text("\(live.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
+                Text("\(state.name) — CONSOLE CHANNEL (DESK)").font(Hardware.label(11)).foregroundStyle(Hardware.textPrimary)
                 if let layout = ApprovedFaces.layout(for: "danger.desk") {
-                    ApprovedFaceView(instanceID: channelID, layout: layout, descriptor: DeskModule.descriptor, height: 620)
+                    ApprovedFaceView(instanceID: id, layout: layout, descriptor: DeskModule.descriptor, height: 620)
                         .pluginFace()
                 }
                 Text("Built-in: after the input trim, before the eight Audio FX inserts.").font(.system(size: 11)).foregroundStyle(Hardware.textSecondary)
@@ -285,148 +117,275 @@ private struct ConsoleStripBody: View {
             }
             .padding(20)
             .background(Hardware.popover)
-            .environmentObject(session)
+            .sessionScene(session)
             .paletteScene()
         }
     }
 
-    // MARK: Helpers
+    // MARK: Parts
 
-    private func consoleValue(_ id: ParameterID) -> Double {
-        session.live(instance: channelID, parameter: id).value
+    /// The name, after the folder arrow on a track stack's main.
+    @ViewBuilder private var namePlate: some View {
+        let nameText = Text(state.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+        if state.isStackMain {
+            HStack(spacing: 0) {
+                MixerFolderArrow(mainID: id, collapsed: state.stackCollapsed, size: 10, hit: 22, ink: Hardware.textPrimary)
+                nameText.lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 4)
+            }
+        } else {
+            nameText.lineLimit(1).minimumScaleFactor(0.7)
+        }
     }
 
-    /// The strip's console ON key is on (Model/ChannelConsole.swift).
-    private var consoleIn: Bool { consoleValue(ChannelConsole.offID) <= 0.5 }
-
-    private func consoleKnob(_ id: ParameterID, color: Color, size: CGFloat) -> some View {
-        let spec = DeskModule.descriptor.spec(id)!
-        let live = session.live(instance: channelID, parameter: id)
-        return ConsoleKnob(live: live, spec: spec, color: color, size: size) { session.setParameter(instance: channelID, id, value: $0) }
+    /// Clip preview, a stack main's sum, or a return's routing.
+    @ViewBuilder private var tile: some View {
+        if let kind = state.stackKind {
+            plate(kind.title.uppercased(), "\(state.stackTrackCount) TRACKS → ST OUT")
+        } else if state.isBus {
+            plate("AUX → \(state.returnPlugin ?? "EMPTY")", "SEND \((state.busIndex ?? 0) + 1)")
+        } else {
+            ClipTile(trackID: id, kind: state.kind, color: state.color, clip: state.clip).frame(height: 34)
+        }
     }
 
-    private func hzText(_ id: ParameterID, off: Double? = nil) -> String {
-        let v = consoleValue(id)
-        if let off, v <= off + 0.5 { return "OFF" }
-        return v >= 1000 ? String(format: "%.1fk", v / 1000) : String(format: "%.0f", v)
+    private func plate(_ top: String, _ bottom: String) -> some View {
+        VStack(spacing: 1) {
+            Text(top).font(.system(size: 8, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
+            Text(bottom).font(.system(size: 7)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+        }
+        .frame(maxWidth: .infinity).frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.85)))
     }
 
-    private func row(_ label: String, _ knob: some View, value: String) -> some View {
-        HStack(spacing: 3) {
-            Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 22, alignment: .leading)
-            knob
-            ValueWindow(text: value, width: 38)
+    /// RACK / EFX RACK n/8: the 500-series bays, after the Audio FX (a Folder Stack's main hosts
+    /// no plug-ins: same-size plate).
+    @ViewBuilder private var rackKey: some View {
+        if !state.canHostPlugins {
+            Text("NO PLUG-INS").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textSecondary)
+                .frame(maxWidth: .infinity).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel.opacity(0.5)))
+        } else {
+            Button { session.toggleRack(id) } label: {
+                VStack(spacing: 0) {
+                    Text("RACK /").font(.system(size: 8, weight: .bold))
+                    Text("EFX RACK \(state.rackCount)/\(Rack.slotCount)").font(.system(size: 8, weight: .bold))
+                }
+                .foregroundStyle(state.rackOpen ? Color.black : Hardware.ink)
+                .frame(maxWidth: .infinity).frame(height: 30)
+                .background(RoundedRectangle(cornerRadius: 2).fill(state.rackOpen ? Hardware.accent : Hardware.panel))
+            }.buttonStyle(.plain).accessibilityLabel("Rack, audio effects \(state.rackCount) of 8")
+        }
+    }
+
+    /// M S I R: four equal places on every strip (an empty place where a channel has no I or R),
+    /// so the keys line up across the mixer.
+    private var keys: some View {
+        HStack(spacing: 2) {
+            Button { session.setMute(id, !state.mute) } label: { IlluminatedKey(title: "M", lit: state.mute, litColor: Analog.audioBlue, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
+            Button { session.setSolo(id, !state.solo) } label: { IlluminatedKey(title: "S", lit: state.solo, litColor: Analog.vocalAmber, width: 21, height: 22, dark: false) }.buttonStyle(.plain)
+            if state.hasMonitorKey {
+                MonitorKeyClassic(channelID: id, name: state.name, state: state.monitorKey, hold: state.monitorHold, width: 21, height: 22)
+            } else {
+                Color.clear.frame(width: 21, height: 22)
+            }
+            if !state.isBus {
+                Button { session.select(id); session.toggleRecord() } label: {
+                    IlluminatedKey(title: "R", lit: state.armed, litColor: Analog.recordRed, width: 21, height: 22, dark: false)
+                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Analog.recordRed.opacity(0.7)))
+                }.buttonStyle(.plain)
+            } else {
+                Color.clear.frame(width: 21, height: 22)
+            }
+        }
+    }
+
+    /// The channel section (trim → automation mode) under COLLAPSE / CHANNEL.
+    private var channelSection: some View {
+        VStack(spacing: 5) {
+            // Input trim
+            Watching(live) {
+                VStack(spacing: 1) {
+                    HStack(spacing: 2) {
+                        Text("-20").font(.system(size: 6)); Spacer()
+                        ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(id, decibels: $0 * 40 - 20) }),
+                                  color: Analog.cream, size: 30, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
+                                  name: "Trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
+                        Spacer(); Text("+20").font(.system(size: 6))
+                    }.foregroundStyle(Analog.engraving)
+                    ValueWindow(text: String(format: "%.1f", live.trimDecibels), width: 38)
+                }
+            }
+            // The console section (HPF → LF) dims while the console ON key is off.
+            VStack(spacing: 5) {
+                HStack(spacing: 3) {
+                    caption("HPF", width: 22)
+                    ConsoleKnob(channelID: id, live: param("desk.hpf"), spec: DeskModule.descriptor.spec("desk.hpf")!, color: Hardware.popover, size: 20)
+                    ParamWindow(live: param("desk.hpf"), width: 38) { ConsoleStripView.hzText($0, off: 20) }
+                }
+                dynamics
+                eqRow("HF", gain: "desk.hf.gain", freq: "desk.hf.freq", color: Analog.hf)
+                eqRow("HMF", gain: "desk.hmf.gain", freq: "desk.hmf.freq", color: Analog.hmf)
+                eqRow("LMF", gain: "desk.lmf.gain", freq: "desk.lmf.freq", color: Analog.lmf)
+                eqRow("LF", gain: "desk.lf.gain", freq: "desk.lf.freq", color: Analog.lf)
+            }
+            .modifier(ConsoleOffDim(live: param(ChannelConsole.offID)))
+            // AUX 1 / AUX 2 (a Summing Stack's main sends like a track)
+            if state.hasSends {
+                ForEach(0..<2, id: \.self) { (i: Int) in auxRow(i) }
+            }
+            Watching(live) {
+                HStack(spacing: 2) {
+                    Text(live.immersivePlaced ? "3D" : "PAN").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                    if live.immersivePlaced {
+                        ImmersivePuck(channelID: id, live: live, size: 24)
+                        Text(ImmersiveAxis.x.text(live.immersive.x)).font(.system(size: 8, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Analog.engraving).frame(minWidth: 24)
+                    } else {
+                        ColorKnob(value: Binding(get: { (live.pan + 1) / 2 }, set: { session.setPan(id, $0 * 2 - 1) }),
+                                  color: Hardware.popover, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Pan") },
+                                  name: "Pan", format: { PanReadout.text($0 * 2 - 1) })
+                        PanValueText(pan: live.pan, size: 8)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            automationMenu
+        }
+    }
+
+    /// Dynamics: COMP knob + COMP / GATE lamps; DYN opens the full DESK face.
+    private var dynamics: some View {
+        let off = param(ChannelConsole.offID), compIn = param("desk.comp.in"), thresh = param("desk.comp.thresh"), gateIn = param("desk.gate.in")
+        return HStack(spacing: 4) {
+            VStack(spacing: 0) {
+                Text("COMP").font(.system(size: 6, weight: .bold)).foregroundStyle(Analog.engraving)
+                // 0 = compressor out; turning it up switches it in and lowers the threshold.
+                Watching(compIn) {
+                    Watching(thresh) {
+                        ColorKnob(value: Binding(get: { compIn.value < 0.5 ? 0 : min(1, max(0, -thresh.value / 40)) }, set: { setComp($0) }),
+                                  color: Hardware.popover, size: 22,
+                                  onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Comp") }, defaultValue: 0, name: "Comp")
+                    }
+                }
+            }
+            Watching(off) {
+                Watching(compIn) { ConsoleGRLamp(label: "COMP", on: off.value <= 0.5 && compIn.value >= 0.5, meter: meter) }
+            }
+            Watching(off) {
+                Watching(gateIn) { ConsoleGRLamp(label: "GATE", on: off.value <= 0.5 && gateIn.value >= 0.5, meter: meter) }
+            }
+            Button { showDynamics = true } label: {
+                Text("DYN").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(width: 22, height: 18)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.panel))
+            }.buttonStyle(.plain).accessibilityLabel("Dynamics detail")
+        }
+    }
+
+    private func setComp(_ v: Double) {
+        session.setParameter(instance: id, "desk.comp.in", value: v > 0.01 ? 1 : 0)
+        session.setParameter(instance: id, "desk.comp.thresh", value: -v * 40)
+    }
+
+    /// One AUX send row (knob, mode ring or dash).
+    private func auxRow(_ i: Int) -> some View {
+        Watching(live) {
+            let level: Double = live.sends.count > i ? live.sends[i] : 0
+            HStack(spacing: 2) {
+                Text("AUX \(i + 1)").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 26, alignment: .leading)
+                ColorKnob(value: Binding(get: { live.sends.count > i ? live.sends[i] : 0 }, set: { session.setSend(id, index: i, level: $0) }),
+                          color: Analog.aux, size: 24, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Aux \(i + 1)") }, defaultValue: 0,
+                          name: "Aux \(i + 1)")
+                if state.sendExists(i) {
+                    // The send's mode ring (tap: Post Pan · Post Fader · Pre Fader).
+                    SendModeButton(channelID: id, bus: i, mode: state.sendMode(i), size: 10, hit: 20, dim: level <= 0)
+                } else {
+                    Text("—").font(.system(size: 6)).foregroundStyle(Analog.engraving)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    @ViewBuilder private var automationMenu: some View {
+        if !state.isMaster {
+            let mode = state.automationMode
+            Menu {
+                ForEach(AutomationMode.allCases, id: \.self) { m in Button(m.rawValue) { session.setAutomationMode(id, m) } }
+            } label: {
+                HStack { Text(mode.rawValue).font(.system(size: 10, weight: .bold)); Spacer(); Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)) }
+                    .foregroundStyle(Hardware.textPrimary).padding(.horizontal, 6).frame(height: 20)
+                    .background(RoundedRectangle(cornerRadius: 2).fill(mode == .latch ? Analog.recordRed : (mode == .read ? Analog.midiGreen.darker(0.2) : Color.gray.opacity(0.5))))
+            }
         }
     }
 
     private func eqRow(_ label: String, gain: ParameterID, freq: ParameterID, color: Color) -> some View {
         HStack(spacing: 2) {
-            Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: 20, alignment: .leading)
-            consoleKnob(gain, color: color, size: 24)
+            caption(label, width: 20)
+            ConsoleKnob(channelID: id, live: param(gain), spec: DeskModule.descriptor.spec(gain)!, color: color, size: 24)
             VStack(spacing: 1) {
-                consoleKnob(freq, color: Hardware.popover, size: 18)
-                ValueWindow(text: hzText(freq), width: 32)
+                ConsoleKnob(channelID: id, live: param(freq), spec: DeskModule.descriptor.spec(freq)!, color: Hardware.popover, size: 18)
+                ParamWindow(live: param(freq), width: 32) { ConsoleStripView.hzText($0) }
             }
         }
     }
 
-    /// COMP knob: 0 = compressor out; turning it up switches it in and lowers the threshold.
-    private var compAmount: Double {
-        consoleValue("desk.comp.in") < 0.5 ? 0 : min(1, max(0, -consoleValue("desk.comp.thresh") / 40))
+    private func caption(_ t: String, width: CGFloat) -> some View {
+        Text(t).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.engraving).frame(width: width, alignment: .leading)
     }
-    private func setComp(_ v: Double) {
-        session.setParameter(instance: channelID, "desk.comp.in", value: v > 0.01 ? 1 : 0)
-        session.setParameter(instance: channelID, "desk.comp.thresh", value: -v * 40)
+
+    static func hzText(_ v: Double, off: Double? = nil) -> String {
+        if let off, v <= off + 0.5 { return "OFF" }
+        return v >= 1000 ? String(format: "%.1fk", v / 1000) : String(format: "%.0f", v)
+    }
+}
+
+/// The level readout under a fader: "-∞" at the bottom.
+enum StripLevel {
+    static func text(_ dB: Double, signed: Bool = false) -> String {
+        dB <= -119 ? "-∞" : String(format: signed ? "%+.1f" : "%.1f", dB)
+    }
+}
+
+/// A name plate or foot: hold, then drag sideways to move the track (the mixer is drawn scaled,
+/// so the drag is converted back to strip widths); right-click / hold still for the strip menu.
+/// Returns aren't in the track list, so holding theirs does nothing.
+private struct StripHandle: ViewModifier {
+    let id: UUID
+    @Binding var prompt: MixerStripPrompt?
+    @SessionRef private var session: Session
+    func body(content: Content) -> some View {
+        content
+            .trackReorderHandle(id, axis: .horizontal, scale: ConsoleStripView.mixerScale) {
+                session.mixerReorderRows(stripLength: Double(ConsoleStripView.naturalWidth + 3))
+            }
+            .dawContextMenu { MixerStripMenu(channelID: id, prompt: $prompt) }
     }
 }
 
 /// A console knob bound to a ParameterLive through the parameter map's own taper.
 private struct ConsoleKnob: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
+    let channelID: UUID
     @ObservedObject var live: ParameterLive
     let spec: ParameterSpec
     let color: Color
     let size: CGFloat
-    let set: (Double) -> Void
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
     var body: some View {
-        ColorKnob(value: Binding(get: { spec.normalized(live.value) }, set: { set(spec.denormalized($0)) }),
+        ColorKnob(value: Binding(get: { spec.normalized(live.value) }, set: { session.setParameter(instance: channelID, spec.id, value: spec.denormalized($0)) }),
                   color: color, size: size, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: spec.label) },
                   defaultValue: spec.normalized(spec.defaultValue), name: spec.label,
                   format: { spec.formatted(spec.denormalized($0)) })
     }
 }
 
-/// The selected / last region's preview; tap opens it in the matching editor. Hold, then drag
-/// it onto another strip's tile to copy the clip to that track (UI/MixerClipDrag.swift).
-struct ClipTile: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let track: Track?
-    @EnvironmentObject var session: Session
-    @ObservedObject private var drag = MixerClipDrag.shared
-    var body: some View {
-        let region = track.flatMap { t in t.region(session.selectedRegionID ?? UUID()) ?? t.sortedRegions.last }
-        let state = MixerClipTileState.of(track: track?.id, kind: track?.kind, source: drag.sourceTrack,
-                                          sourceKind: drag.sourceKind, target: drag.targetTrack)
-        Button {
-            guard !MixerClipDrag.shared.tapBlocked, let t = track, let r = region else { return }
-            session.select(t.id); session.selectedRegionID = r.id
-            session.showEditor()
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 2).fill(Hardware.shade(0.88))
-                // A clip drag: the held tile and the tile under the finger show it on their own edge.
-                switch state {
-                case .idle: EmptyView()
-                case .lifted: RoundedRectangle(cornerRadius: 2).strokeBorder(Hardware.accent, lineWidth: 2)
-                case .accepts: RoundedRectangle(cornerRadius: 2).strokeBorder(Analog.midiGreen, lineWidth: 2)
-                case .refuses: RoundedRectangle(cornerRadius: 2).strokeBorder(Analog.recordRed, lineWidth: 2)
-                }
-                if case .refuses(let why) = state {
-                    Text(why).font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.recordRed)
-                } else if state == .accepts && region == nil {
-                    Text("COPY HERE").font(.system(size: 7, weight: .bold)).foregroundStyle(Analog.midiGreen)
-                } else if let r = region, let t = track {
-                    Canvas { ctx, size in
-                        let c = t.color.color
-                        if r.kind == .midi {
-                            let notes = r.notes.prefix(60)
-                            let lo = notes.map(\.pitch).min() ?? 48, hi = max((notes.map(\.pitch).max() ?? 72) + 1, lo + 8)
-                            for n in notes {
-                                let x = CGFloat(n.startBeats / max(r.lengthBeats, 0.25)) * size.width
-                                let y = size.height - CGFloat(n.pitch - lo + 1) / CGFloat(hi - lo + 1) * size.height
-                                ctx.fill(Path(CGRect(x: x, y: y, width: max(3, CGFloat(n.lengthBeats / max(r.lengthBeats, 0.25)) * size.width), height: 2)), with: .color(c))
-                            }
-                        } else {
-                            // Audio: a waveform silhouette from the clip buffer when loaded.
-                            if r.kind == .audio, let buf = session.engine.playBuffer(for: r), buf.frames > 0 {
-                                let cols = Int(size.width)
-                                let step = max(1, buf.frames / max(cols, 1))
-                                var path = Path()
-                                for x in 0..<cols {
-                                    var pk: Float = 0
-                                    let s0 = x * step
-                                    var i = s0
-                                    while i < min(buf.frames, s0 + step) { pk = max(pk, abs(buf.left[i])); i += max(1, step / 16) }
-                                    let h = CGFloat(min(1, pk)) * size.height * 0.48
-                                    path.addRect(CGRect(x: CGFloat(x), y: size.height / 2 - h, width: 1, height: h * 2))
-                                }
-                                ctx.fill(path, with: .color(c))
-                            }
-                        }
-                    }
-                    .padding(3)
-                } else {
-                    Text("NO CLIP").font(.system(size: 7, weight: .bold)).foregroundStyle(Hardware.textSecondary)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .opacity(state == .lifted ? 0.7 : 1)
-        .mixerClipDrag(track: track, region: region)
-        .accessibilityLabel(region.map { "Open \($0.name) in its editor" } ?? "No clip on this track")
-        .accessibilityHint(region == nil ? "" : "Touch and hold, then drag onto another track's clip to copy it there")
-    }
+/// A value window that watches one parameter.
+private struct ParamWindow: View {
+    @ObservedObject var live: ParameterLive
+    let width: CGFloat
+    let text: (Double) -> String
+    var body: some View { ValueWindow(text: text(live.value), width: width) }
 }
 
 /// Long-throw vertical fader with an ivory cap in a black slot.
@@ -614,44 +573,40 @@ struct SignalTrail {
     }
 }
 
-/// Master: L/R VU meters, MASTER OUT peak meters, output readout, MONITOR, MONO / DIM, fader.
-struct MasterConsoleStrip: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let channelID: UUID
-    @EnvironmentObject var session: Session
-    @EnvironmentObject var clock: DisplayClock
-    var body: some View {
-        MasterConsoleBody(channelID: channelID, live: session.live(channelID), meter: clock.meter(channelID))
-    }
-}
 
-private struct MasterConsoleBody: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    let channelID: UUID
-    @ObservedObject var live: ChannelLive
-    /// Passed down only (see ConsoleStripBody): the VUs, ladders and readout watch it.
+/// Master: L/R VU meters, MASTER OUT peak meters, output readout, MONITOR, MONO / DIM, fader.
+struct MasterConsoleStrip: View, Equatable {
+    let state: MixerStripState
+    let slotRows: PluginSlotRows
+    let monoCheck: Bool
+    let live: ChannelLive
+    /// Handed down only: the VUs, ladders and readout watch it.
     let meter: ChannelMeter
-    @EnvironmentObject var session: Session
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    @SessionRef private var session: Session
     @State private var monitor: Double = 0.9
     @State private var dim = false
-    @State private var dimStore: Double = 0.9
     @State private var stripPrompt: MixerStripPrompt? = nil
 
+    static func == (a: MasterConsoleStrip, b: MasterConsoleStrip) -> Bool {
+        a.state == b.state && a.slotRows == b.slotRows && a.monoCheck == b.monoCheck && a.live === b.live && a.meter === b.meter
+    }
+
     var body: some View {
+        let id = state.id
         VStack(spacing: 8) {
             Text("MASTER").font(.system(size: 13, weight: .bold)).foregroundStyle(Hardware.textPrimary).frame(maxWidth: .infinity).frame(height: 24)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
                 .contentShape(Rectangle())
-                .dawContextMenu { MixerStripMenu(channelID: channelID, prompt: $stripPrompt) }
+                .dawContextMenu { MixerStripMenu(channelID: id, prompt: $stripPrompt) }
             VUMeterView(meter: meter, caption: "L").frame(width: 140, height: 80)
             VUMeterView(meter: meter, caption: "R").frame(width: 140, height: 80)
             // The Stereo Out's Audio FX slots, then its 500-series Efx Rack.
-            MixerPluginSlots(channelID: channelID, rows: PluginSlotRows(midi: nil, audio: (session.project.master.rack.quickLoaded.count) + 1),
-                             theme: .classic, scale: ConsoleStripView.mixerScale)
-            Button { session.toggleRack(channelID) } label: {
-                Text("RACK / EFX RACK \(live.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+            MixerPluginSlots(state: state, rows: slotRows, theme: .classic, scale: ConsoleStripView.mixerScale)
+            Button { session.toggleRack(id) } label: {
+                Text("RACK / EFX RACK \(state.rackCount)/\(Rack.slotCount)").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                     .frame(maxWidth: .infinity).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
+                    .background(RoundedRectangle(cornerRadius: 2).fill(state.rackOpen ? Hardware.accent : Hardware.panel))
             }.buttonStyle(.plain)
             Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             // The labels sit exactly where the ladders light for them (EvenMeterScale.masterOut).
@@ -663,16 +618,18 @@ private struct MasterConsoleBody: View {
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             MeterPeakWindow(meter: meter, width: 110)
             HStack(spacing: 4) {
-                Button { session.setMonoCheck(!session.monoCheck) } label: { IlluminatedKey(title: "MONO", lit: session.monoCheck, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
+                Button { session.setMonoCheck(!monoCheck) } label: { IlluminatedKey(title: "MONO", lit: monoCheck, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
                 Button { dim.toggle(); session.setMonitorLevel(dim ? monitor * 0.1 : monitor) } label: { IlluminatedKey(title: "DIM", lit: dim, litColor: Analog.vocalAmber, width: 50, height: 24, dark: false) }.buttonStyle(.plain)
             }
             // Master output is a long fader (not a knob), with the monitor level on its own fader beside it.
             HStack(alignment: .bottom, spacing: 6) {
                 VStack(spacing: 3) {
-                    MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(channelID, decibels: $0) }),
-                                      meter: meter, tint: Analog.vocalAmber,
-                                      onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
-                        .frame(width: 84, height: 220)
+                    Watching(live) {
+                        MeteredStripFader(decibels: Binding(get: { live.faderDecibels }, set: { session.setFader(id, decibels: $0) }),
+                                          meter: meter, tint: Analog.vocalAmber,
+                                          onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Master") })
+                    }
+                    .frame(width: 84, height: 220)
                     Text("MASTER").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 }
                 VStack(spacing: 3) {
@@ -683,126 +640,12 @@ private struct MasterConsoleBody: View {
                     Text("MON").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.textPrimary)
                 }
             }
-            ValueWindow(text: String(format: "%.1f", live.faderDecibels), width: 70)
+            Watching(live) { ValueWindow(text: String(format: "%.1f", live.faderDecibels), width: 70) }
         }
         .padding(8)
         .frame(width: 168)
         .background(GraphitePanel())
-        .mixerStripPrompts($stripPrompt, channelID: channelID)
+        .mixerStripPrompts($stripPrompt, state: state)
         .onAppear { monitor = session.project.monitorLevel }
-    }
-}
-
-
-// MARK: - Mixer strip context menu (Model/ChannelStripActions.swift)
-
-/// The text prompts the strip menu opens (Rename, Save Patch, confirm Delete).
-enum MixerStripPrompt: Identifiable, Equatable {
-    case rename, savePatch, delete
-    var id: Self { self }
-}
-
-/// Right-click / touch-and-hold on a mixer strip's name plate or level window.
-struct MixerStripMenu: View {
-    let channelID: UUID
-    @Binding var prompt: MixerStripPrompt?
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        let t = session.project.track(channelID)
-        let isMaster = session.project.master.id == channelID
-        Button { prompt = .rename } label: { Label("Rename", systemImage: "pencil") }
-            .disabled(isMaster)
-        Divider()
-        Button { session.copyChannelStrip(channelID) } label: { Label("Copy Channel Strip Setting", systemImage: "doc.on.doc") }
-        Button { session.pasteChannelStrip(channelID) } label: { Label("Paste Channel Strip Setting", systemImage: "doc.on.clipboard") }
-            .disabled(!session.canPasteChannelStrip)
-        Button { prompt = .savePatch } label: { Label("Save Patch", systemImage: "square.and.arrow.down") }
-        let patches = session.savedPatches
-        Menu("Load Patch") {
-            if patches.isEmpty {
-                Text("No saved patches")
-            } else {
-                ForEach(patches, id: \.name) { patch in
-                    Button(patch.name) { session.loadChannelPatch(patch, onto: channelID) }
-                }
-                Divider()
-                Menu("Delete Patch") {
-                    ForEach(patches, id: \.name) { patch in
-                        Button(patch.name, role: .destructive) { session.deleteChannelPatch(patch) }
-                    }
-                }
-            }
-            // Whole stacks (Model/TrackStackPatches.swift) come in as a new stack below this strip.
-            let stacks = session.savedStackPatches
-            if !stacks.isEmpty {
-                Divider()
-                Menu("Track Stacks") {
-                    ForEach(stacks, id: \.name) { patch in
-                        Button(patch.name) { session.loadStackPatch(patch, below: channelID) }
-                    }
-                    Divider()
-                    Menu("Delete Track Stack Patch") {
-                        ForEach(stacks, id: \.name) { patch in
-                            Button(patch.name, role: .destructive) { session.deleteStackPatch(patch) }
-                        }
-                    }
-                }
-            }
-        }
-        Divider()
-        if t?.hasActiveEffectPlugins == false && (t?.effectPluginCount ?? 0) > 0 {
-            Button { session.setAllEffectPlugins(channelID, on: true) } label: { Label("Switch On All Effect Plug-ins", systemImage: "power") }
-        } else {
-            Button { session.setAllEffectPlugins(channelID, on: false) } label: { Label("Switch Off All Effect Plug-ins", systemImage: "power") }
-                .disabled((t?.effectPluginCount ?? 0) == 0)
-        }
-        Button { session.removeInactivePlugins(channelID) } label: { Label("Remove Inactive Plug-ins", systemImage: "minus.circle") }
-            .disabled(t?.hasInactiveEffectPlugins != true)
-        Button { session.removeAllEffectPlugins(channelID) } label: { Label("Remove All Effect Plug-ins", systemImage: "xmark.circle") }
-            .disabled((t?.effectPluginCount ?? 0) == 0)
-        Button { session.removeAllSends(channelID) } label: { Label("Remove All Sends", systemImage: "arrow.uturn.right.circle") }
-            .disabled(t?.hasSends != true)
-        Divider()
-        Button(role: .destructive) { session.resetChannelStrip(channelID) } label: { Label("Reset Channel Strip", systemImage: "arrow.counterclockwise") }
-        Button(role: .destructive) { prompt = .delete } label: { Label("Delete", systemImage: "trash") }
-            .disabled(!session.canDeleteChannel(channelID))
-    }
-}
-
-private struct MixerStripPrompts: ViewModifier {
-    @Binding var prompt: MixerStripPrompt?
-    let channelID: UUID
-    @EnvironmentObject var session: Session
-    @State private var text = ""
-
-    func body(content: Content) -> some View {
-        let name = session.project.track(channelID)?.name ?? ""
-        content
-            .alert("Rename channel", isPresented: Binding(get: { prompt == .rename }, set: { if !$0 { prompt = nil } })) {
-                TextField("Name", text: $text)
-                Button("Rename") { session.rename(channelID, text); prompt = nil }
-                Button("Cancel", role: .cancel) { prompt = nil }
-            }
-            .alert("Save patch", isPresented: Binding(get: { prompt == .savePatch }, set: { if !$0 { prompt = nil } })) {
-                TextField("Patch name", text: $text)
-                Button("Save") { session.savePatch(channelID, name: text); prompt = nil }
-                Button("Cancel", role: .cancel) { prompt = nil }
-            } message: {
-                Text(session.project.track(channelID)?.isStackMain == true
-                     ? "Saves the whole stack as one track stack patch: the main and every subtrack with their instruments, MIDI FX, Audio FX, Efx Rack, console, sends, auxes and routing."
-                     : "Saves this strip's instrument, MIDI FX, Audio FX and console settings.")
-            }
-            .alert("Delete \(name)?", isPresented: Binding(get: { prompt == .delete }, set: { if !$0 { prompt = nil } })) {
-                Button("Delete", role: .destructive) { session.deleteChannel(channelID); prompt = nil }
-                Button("Cancel", role: .cancel) { prompt = nil }
-            } message: { Text("Undo brings it back.") }
-            .onChange(of: prompt) { p in if p == .rename || p == .savePatch { text = name } }
-    }
-}
-
-extension View {
-    func mixerStripPrompts(_ prompt: Binding<MixerStripPrompt?>, channelID: UUID) -> some View {
-        modifier(MixerStripPrompts(prompt: prompt, channelID: channelID))
     }
 }

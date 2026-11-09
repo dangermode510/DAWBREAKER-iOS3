@@ -54,7 +54,7 @@ struct RackDrawerView: View {
                 load(source)
                 showBrowser = false
             }
-            .environmentObject(session)
+            .sessionScene(session)
             .paletteScene()
         }
         .alert("Save chain as", isPresented: $showChainSave) {

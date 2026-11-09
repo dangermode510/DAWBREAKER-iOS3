@@ -43,7 +43,7 @@ struct DAWBREAKERApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(core.session)
+                .sessionScene(core.session)
                 .environmentObject(core.clock)
                 // The selected colour palette (Settings › Appearance), injected into this
                 // scene; every new window (scene) gets the same call, so all windows match.

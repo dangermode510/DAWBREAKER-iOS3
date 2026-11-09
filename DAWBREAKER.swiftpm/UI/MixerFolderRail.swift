@@ -21,7 +21,8 @@ struct MixerFolderRail: View {
     let bridge: CGFloat
     /// How far a folder's first / last band end sits in from its strip's edge.
     var inset: CGFloat = 0
-    @EnvironmentObject var session: Session
+    /// Each folder main's colour (the strips' states, so the rail never watches the session).
+    let colors: [UUID: TrackColor]
 
     static func height(depth: Int, level: CGFloat, gap: CGFloat) -> CGFloat {
         CGFloat(MixerFolders.railHeight(depth: depth, level: Double(level), gap: Double(gap)))
@@ -43,7 +44,7 @@ struct MixerFolderRail: View {
     }
 
     private func band(_ b: MixerFolderBand) -> some View {
-        let color: Color = session.project.track(b.main)?.color.color ?? Hardware.accent
+        let color: Color = colors[b.main]?.color ?? Hardware.accent
         let shape = FolderBandShape(roundLeading: b.starts, roundTrailing: b.ends, radius: level / 2)
         return shape.fill(color)
             .frame(height: level)
@@ -93,7 +94,7 @@ struct MixerFolderArrow: View {
     let size: CGFloat
     let hit: CGFloat
     let ink: Color
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
         Button { Motion.run(.folder) { session.toggleStackCollapsed(mainID) } } label: {

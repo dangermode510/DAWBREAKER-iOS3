@@ -135,27 +135,29 @@ private struct MixerClipTileProbe: UIViewRepresentable {
 
 /// The hold-then-drag on a clip tile.
 private struct MixerClipDragHandle: ViewModifier {
-    let track: Track?
-    let region: Region?
-    @EnvironmentObject var session: Session
+    let track: UUID
+    let kind: TrackKind
+    /// The tile's clip (nil: nothing to drag).
+    let region: UUID?
+    @SessionRef private var session: Session
     @State private var held = false
     @GestureState private var pressing = false
 
     func body(content: Content) -> some View {
         content
-            .background(Group { if let t = track { MixerClipTileProbe(track: t.id).allowsHitTesting(false) } })
+            .background(MixerClipTileProbe(track: track).allowsHitTesting(false))
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
                     .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
                     .updating($pressing) { _, state, _ in state = true }
                     .onChanged { value in
-                        guard case .second(true, let drag) = value, let t = track else { return }
+                        guard case .second(true, let drag) = value else { return }
                         if !held {
                             // A tile with no clip has nothing to drag.
                             guard let r = region else { return }
                             held = true
                             TrackReorderHold.begin()          // the mixer's scroll lets go of the finger
-                            MixerClipDrag.shared.begin(track: t.id, region: r.id, kind: t.kind, session: session)
+                            MixerClipDrag.shared.begin(track: track, region: r, kind: kind, session: session)
                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         }
                         if let drag { MixerClipDrag.shared.move(to: drag.location) }
@@ -179,7 +181,7 @@ private struct MixerClipDragHandle: ViewModifier {
 
 extension View {
     /// Hold this clip tile, then drag it onto another strip's tile to copy the clip there.
-    func mixerClipDrag(track: Track?, region: Region?) -> some View {
-        modifier(MixerClipDragHandle(track: track, region: region))
+    func mixerClipDrag(track: UUID, kind: TrackKind, region: UUID?) -> some View {
+        modifier(MixerClipDragHandle(track: track, kind: kind, region: region))
     }
 }

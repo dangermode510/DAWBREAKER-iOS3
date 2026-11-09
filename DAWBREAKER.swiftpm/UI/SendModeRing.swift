@@ -69,14 +69,14 @@ struct SendModeMenuItems: View {
 struct SendModeButton: View {
     let channelID: UUID
     let bus: Int
+    /// The send's mode (`Track.sendMode(bus)`), from the view that shows the ring.
+    let mode: SendMode
     var size: CGFloat = 14
     /// The tap area around the ring (a fingertip, even for a small ring).
     var hit: CGFloat = 24
     var dim = false
-    @EnvironmentObject var session: Session
 
     var body: some View {
-        let mode = session.project.track(channelID)?.sendMode(bus) ?? .postPan
         Menu {
             Section("Send \(bus + 1) mode") {
                 SendModeMenuItems(channelID: channelID, bus: bus, current: mode)

@@ -39,7 +39,9 @@ final class DAWMenuPresenter: ObservableObject {
     }
 
     struct Area {
-        var frame: CGRect
+        /// Where it is now, in the presenter's space (read when a touch asks; nil = not on screen).
+        var place: () -> CGRect?
+        var frame: CGRect { place() ?? .zero }
         var build: () -> AnyView
         /// The clipping container it is drawn in (`.dawMenuClip()`): a clip scrolled out of
         /// view never answers a touch over something else.
@@ -47,9 +49,12 @@ final class DAWMenuPresenter: ObservableObject {
         /// The window it is drawn in (`\.gestureShieldLayer`; nil = the workspace itself). Over a
         /// window only that window's own areas answer (UI/GestureShield.swift).
         var layer: UUID? = nil
-        func contains(_ p: CGPoint) -> Bool {
-            frame.width > 0 && frame.height > 0 && frame.contains(p) && (clip?.contains(p) ?? true)
-        }
+        func contains(_ p: CGPoint) -> Bool { DAWMenuPresenter.answers(frame, p, clip) }
+    }
+
+    /// A context-menu area or open hook answers a touch at `p` (its clip, if any, too).
+    static func answers(_ frame: CGRect, _ p: CGPoint, _ clip: DAWMenuClipBox?) -> Bool {
+        frame.width > 0 && frame.height > 0 && frame.contains(p) && (clip?.contains(p) ?? true)
     }
 
     @Published private(set) var pages: [Page] = []
@@ -63,6 +68,9 @@ final class DAWMenuPresenter: ObservableObject {
     var onClose: (() -> Void)?
     /// The UIKit root view of the hierarchy this presenter draws in (set by the gesture bridge).
     weak var hostView: UIView?
+    /// The gesture bridge's own view: it fills the presenter's space, so a context-menu area's
+    /// frame is read in its coordinates (UI/PlaceProbe.swift).
+    weak var spaceView: UIView?
 
     private(set) var areas: [UUID: Area] = [:]
     private var dragObserver: NSObjectProtocol?
@@ -127,9 +135,9 @@ final class DAWMenuPresenter: ObservableObject {
         onClose?()
     }
 
-    // Context-menu areas: plain storage (no publishing), updated as views lay out.
-    func register(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox? = nil, layer: UUID? = nil, build: @escaping () -> AnyView) {
-        areas[id] = Area(frame: frame, build: build, clip: clip, layer: layer)
+    // Context-menu areas: plain storage (no publishing); frames are read when a touch asks.
+    func register(_ id: UUID, frame: @escaping () -> CGRect?, clip: DAWMenuClipBox? = nil, layer: UUID? = nil, build: @escaping () -> AnyView) {
+        areas[id] = Area(place: frame, build: build, clip: clip, layer: layer)
     }
 
     func updateBuild(_ id: UUID, _ build: @escaping () -> AnyView) {
@@ -141,14 +149,14 @@ final class DAWMenuPresenter: ObservableObject {
     /// Views that act when a context menu opens over them (`.onDAWContextMenuOpen`): Logic
     /// selects the region, note or point under a right-click before its menu shows.
     struct OpenHook {
-        var frame: CGRect
+        var place: () -> CGRect?
         var clip: DAWMenuClipBox?
         var layer: UUID? = nil
         var action: (CGPoint) -> Void
     }
     private(set) var openHooks: [UUID: OpenHook] = [:]
-    func registerOpenHook(_ id: UUID, frame: CGRect, clip: DAWMenuClipBox?, layer: UUID? = nil, action: @escaping (CGPoint) -> Void) {
-        openHooks[id] = OpenHook(frame: frame, clip: clip, layer: layer, action: action)
+    func registerOpenHook(_ id: UUID, frame: @escaping () -> CGRect?, clip: DAWMenuClipBox?, layer: UUID? = nil, action: @escaping (CGPoint) -> Void) {
+        openHooks[id] = OpenHook(place: frame, clip: clip, layer: layer, action: action)
     }
     func updateOpenHook(_ id: UUID, _ action: @escaping (CGPoint) -> Void) { openHooks[id]?.action = action }
     func unregisterOpenHook(_ id: UUID) { openHooks[id] = nil }
@@ -156,9 +164,9 @@ final class DAWMenuPresenter: ObservableObject {
     /// Runs every hook under `p` with the point in that view's own space. `covering`: the windows
     /// over the point (UI/GestureShield.swift); a region behind a window is never selected.
     func runOpenHooks(at p: CGPoint, covering: Set<UUID> = []) {
-        for h in openHooks.values where h.frame.width > 0 && h.frame.height > 0 && h.frame.contains(p) && (h.clip?.contains(p) ?? true)
-            && GestureShieldRule.answers(layer: h.layer, covering: covering) {
-            h.action(CGPoint(x: p.x - h.frame.minX, y: p.y - h.frame.minY))
+        for h in openHooks.values where GestureShieldRule.answers(layer: h.layer, covering: covering) {
+            let f = h.place() ?? .zero
+            if DAWMenuPresenter.answers(f, p, h.clip) { h.action(CGPoint(x: p.x - f.minX, y: p.y - f.minY)) }
         }
     }
 
@@ -311,13 +319,8 @@ struct Menu<MenuLabel: View, Content: View>: View {
         Button { if let primaryAction { primaryAction() } else { open() } } label: { label }
             .buttonStyle(DAWMenuTriggerStyle())
             .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in if primaryAction != nil { open() } })
-            .background(GeometryReader { g in
-                let f = g.frame(in: .named(DAWMenuPresenter.space))
-                Color.clear
-                    .onAppear { box.frame = f }
-                    .onChange(of: f) { box.frame = $0 }
-            })
-            .background(DAWHostProbe(box: box).frame(width: 0, height: 0).accessibilityHidden(true))
+            // The label's place and UIKit host, read when it opens (never measured as it scrolls).
+            .background(PlaceProbe(key: "menu") { [box] probe in box.place(probe) }.allowsHitTesting(false).accessibilityHidden(true))
             .popover(isPresented: $fallbackOpen) {
                 if let fallback {
                     DAWMenuPanel(presenter: fallback)
@@ -331,7 +334,7 @@ struct Menu<MenuLabel: View, Content: View>: View {
 
     private func open() {
         if let presenter, presenter.hostView == nil || box.hostView == nil || presenter.hostView === box.hostView {
-            presenter.open(anchor: box.frame, content: DAWMenuContent.wrap(content, env: env, presenter: presenter))
+            presenter.open(anchor: box.anchor(in: presenter.spaceView), content: DAWMenuContent.wrap(content, env: env, presenter: presenter))
             return
         }
         // No presenter in this hosted hierarchy: the same panel in a popover.
@@ -349,10 +352,19 @@ extension Menu where MenuLabel == Text {
     }
 }
 
-/// A reference box: the label's frame and UIKit host, kept without re-rendering.
+/// A reference box: the label's frame and UIKit host, kept without re-rendering. A trigger reads
+/// its frame from its probe when it opens; a submenu row (in a still panel) keeps `frame`.
 final class DAWMenuAnchorBox {
     var frame: CGRect = .zero
     weak var hostView: UIView?
+    private weak var probe: PlaceProbeView?
+
+    func place(_ p: PlaceProbeView?) {
+        probe = p
+        hostView = p.flatMap(dawHostingRoot(of:))
+    }
+
+    func anchor(in space: UIView?) -> CGRect { probe?.shownFrame(in: space) ?? frame }
 }
 
 /// The trigger keeps the label's own look (like `.plain`), dimmed while pressed.
@@ -672,14 +684,12 @@ struct DAWContextMenuOpenHook: ViewModifier {
     func body(content: Content) -> some View {
         if let presenter {
             let _ = presenter.updateOpenHook(id, action)
-            content
-                .background(GeometryReader { g in
-                    let f = g.frame(in: .named(DAWMenuPresenter.space))
-                    Color.clear
-                        .onAppear { presenter.registerOpenHook(id, frame: f, clip: clip, layer: layer, action: action) }
-                        .onChange(of: f) { presenter.registerOpenHook(id, frame: $0, clip: clip, layer: layer, action: action) }
-                })
-                .onDisappear { presenter.unregisterOpenHook(id) }
+            content.background(PlaceProbe(key: id) { [id, clip, layer, action, weak presenter] probe in
+                guard let presenter else { return }
+                guard let probe else { presenter.unregisterOpenHook(id); return }
+                presenter.registerOpenHook(id, frame: { [weak probe, weak presenter] in probe?.shownFrame(in: presenter?.spaceView) },
+                                           clip: clip, layer: layer, action: action)
+            }.allowsHitTesting(false))
         } else {
             content
         }
@@ -726,14 +736,15 @@ struct DAWContextMenu<Items: View>: ViewModifier {
         if let presenter {
             let build: () -> AnyView = { [env, items] in DAWMenuContent.wrap(items(), env: env, presenter: presenter) }
             let _ = presenter.updateBuild(id, build)
+            // The area's frame is read when a touch asks (UI/PlaceProbe.swift), never measured
+            // as the content scrolls.
             content
-                .background(GeometryReader { g in
-                    let f = g.frame(in: .named(DAWMenuPresenter.space))
-                    Color.clear
-                        .onAppear { presenter.register(id, frame: f, clip: clip, layer: layer, build: build) }
-                        .onChange(of: f) { presenter.register(id, frame: $0, clip: clip, layer: layer, build: build) }
-                })
-                .onDisappear { presenter.unregister(id) }
+                .background(PlaceProbe(key: id) { [id, clip, layer, build, weak presenter] probe in
+                    guard let presenter else { return }
+                    guard let probe else { presenter.unregister(id); return }
+                    presenter.register(id, frame: { [weak probe, weak presenter] in probe?.shownFrame(in: presenter?.spaceView) },
+                                       clip: clip, layer: layer, build: build)
+                }.allowsHitTesting(false))
                 .accessibilityAction(named: "Show menu") {
                     if let a = presenter.areas[id] { presenter.open(anchor: CGRect(x: a.frame.midX, y: a.frame.midY, width: 1, height: 1), content: a.build()) }
                 }
@@ -765,27 +776,6 @@ func dawHostingRoot(of view: UIView) -> UIView? {
 /// dragged to a new place, UI/TrackReorderGesture.swift). Main thread only.
 enum DAWMenuHold {
     static var suppressed = false
-}
-
-/// Finds the UIKit host of a menu label (to tell whether the nearest presenter can draw it).
-private struct DAWHostProbe: UIViewRepresentable {
-    let box: DAWMenuAnchorBox
-
-    final class Probe: UIView {
-        weak var box: DAWMenuAnchorBox?
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            box?.hostView = window == nil ? nil : dawHostingRoot(of: self)
-        }
-    }
-
-    func makeUIView(context: Context) -> Probe {
-        let p = Probe()
-        p.isUserInteractionEnabled = false
-        p.box = box
-        return p
-    }
-    func updateUIView(_ p: Probe, context: Context) { p.box = box }
 }
 
 /// Touch-and-hold (one finger, 0.5 s, still) and secondary click on the hosting root view.
@@ -827,6 +817,7 @@ private struct DAWMenuGestureBridge: UIViewRepresentable {
             }
             scopeRoot = dawHostingRoot(of: self)
             presenter?.hostView = scopeRoot
+            presenter?.spaceView = self
             if attachedTo === window, !recognizers.isEmpty { return }
             if let old = attachedTo { for r in recognizers { old.removeGestureRecognizer(r) } }
             recognizers.removeAll()
@@ -949,23 +940,23 @@ enum DAWMenuSelfTest {
         if p.isOpen || closed != 1 { f.append("MENUS: close must empty the panel once") }
         // Context areas: the innermost (smallest) area under the finger wins.
         let lane = UUID(), region = UUID(), header = UUID()
-        p.register(lane, frame: CGRect(x: 0, y: 0, width: 800, height: 60), build: { AnyView(Text("lane")) })
-        p.register(region, frame: CGRect(x: 100, y: 5, width: 120, height: 50), build: { AnyView(Text("region")) })
-        p.register(header, frame: CGRect(x: -200, y: 0, width: 200, height: 60), build: { AnyView(Text("header")) })
+        p.register(lane, frame: { CGRect(x: 0, y: 0, width: 800, height: 60) }, build: { AnyView(Text("lane")) })
+        p.register(region, frame: { CGRect(x: 100, y: 5, width: 120, height: 50) }, build: { AnyView(Text("region")) })
+        p.register(header, frame: { CGRect(x: -200, y: 0, width: 200, height: 60) }, build: { AnyView(Text("header")) })
         if p.area(at: CGPoint(x: 150, y: 30))?.frame.width != 120 { f.append("MENUS: a region's menu must win over its lane's") }
         if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 800 { f.append("MENUS: empty lane must open the lane menu") }
         if p.area(at: CGPoint(x: 500, y: 300)) != nil { f.append("MENUS: no menu outside every area") }
         // A region scrolled out of its clipped lanes must not answer over the headers.
         let lanes = DAWMenuClipBox(); lanes.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
-        p.register(region, frame: CGRect(x: -150, y: 5, width: 120, height: 50), clip: lanes, build: { AnyView(Text("hidden")) })
+        p.register(region, frame: { CGRect(x: -150, y: 5, width: 120, height: 50) }, clip: lanes, build: { AnyView(Text("hidden")) })
         if p.area(at: CGPoint(x: -100, y: 30))?.frame.width != 200 { f.append("MENUS: a clip scrolled under the headers must not take the header's menu") }
         // A floating window (the FX rack) over the lane: a hold there opens only the window's
         // own menu, never the lane's behind it, and selects nothing behind it.
         let rackLayer = UUID(), rackArea = UUID(), hookID = UUID()
         var hookRan = false
-        p.registerOpenHook(hookID, frame: CGRect(x: 0, y: 0, width: 800, height: 60), clip: nil, action: { _ in hookRan = true })
+        p.registerOpenHook(hookID, frame: { CGRect(x: 0, y: 0, width: 800, height: 60) }, clip: nil, action: { _ in hookRan = true })
         if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer]) != nil { f.append("MENUS: a hold in a window must never open the arrangement's menu behind it") }
-        p.register(rackArea, frame: CGRect(x: 450, y: 0, width: 200, height: 300), layer: rackLayer, build: { AnyView(Text("rack")) })
+        p.register(rackArea, frame: { CGRect(x: 450, y: 0, width: 200, height: 300) }, layer: rackLayer, build: { AnyView(Text("rack")) })
         if p.area(at: CGPoint(x: 500, y: 30), covering: [rackLayer])?.layer != rackLayer { f.append("MENUS: a window's own menu must still open inside it") }
         if p.area(at: CGPoint(x: 500, y: 30))?.frame.width != 200 { f.append("MENUS: with no window over the point the smallest area still wins") }
         p.runOpenHooks(at: CGPoint(x: 500, y: 30), covering: [rackLayer])

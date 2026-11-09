@@ -66,14 +66,16 @@ extension View {
     }
 
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
-    func scrollLockedToOneAxis() -> some View {
-        background(AxisLockProbe().frame(width: 0, height: 0).allowsHitTesting(false))
+    /// `viewport`: told which part of the content is on screen as it scrolls (the mixer's meters).
+    func scrollLockedToOneAxis(viewport: MixerViewportBox? = nil) -> some View {
+        background(AxisLockProbe(viewport: viewport).frame(width: 0, height: 0).allowsHitTesting(false))
             // The mixer is full of knobs: it keeps still while one turns (UI/KnobScrollGuard.swift).
             .stillWhileKnobsTurn()
     }
 }
 
 private struct AxisLockProbe: UIViewRepresentable {
+    let viewport: MixerViewportBox?
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> ProbeView {
@@ -81,10 +83,11 @@ private struct AxisLockProbe: UIViewRepresentable {
         v.isUserInteractionEnabled = false
         v.backgroundColor = .clear
         v.coordinator = context.coordinator
+        context.coordinator.viewport = viewport
         return v
     }
 
-    func updateUIView(_ v: ProbeView, context: Context) {}
+    func updateUIView(_ v: ProbeView, context: Context) { context.coordinator.viewport = viewport }
 
     static func dismantleUIView(_ v: ProbeView, coordinator: Coordinator) { coordinator.detach() }
 
@@ -102,6 +105,7 @@ private struct AxisLockProbe: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject {
+        weak var viewport: MixerViewportBox?
         private weak var scroll: UIScrollView?
         private var observation: NSKeyValueObservation?
         private var start: CGPoint = .zero
@@ -118,8 +122,10 @@ private struct AxisLockProbe: UIViewRepresentable {
             s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
             observation = s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
                 ScrollMotion.moved()     // meters slow down while the mixer scrolls (MeterPace)
+                self?.viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
                 self?.offsetChanged(s)
             }
+            viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
         }
 
         func detach() {

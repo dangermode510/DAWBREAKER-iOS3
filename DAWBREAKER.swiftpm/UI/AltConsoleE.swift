@@ -23,10 +23,11 @@ import SwiftUI
 struct AltConsoleESection: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
-    @ObservedObject var live: ChannelLive
+    /// Not observed here: the trim knob watches it, each Console E control its own ParameterLive.
+    let live: ChannelLive
     /// Not observed here: only the GR meters redraw with it (AltGRMeters), never the knobs.
     let meter: ChannelMeter
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     /// The strip's inner width (AltMixerView.stripWidth less its padding).
     static let width: CGFloat = 144
@@ -37,73 +38,75 @@ struct AltConsoleESection: View {
             section("IN") {
                 HStack(spacing: 4) {
                     VStack(spacing: 1) {
-                        ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
-                                  color: paletteWatch.control, size: Self.knob, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
-                                  name: "Line trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
+                        Watching(live) {
+                            ColorKnob(value: Binding(get: { (live.trimDecibels + 20) / 40 }, set: { session.setTrim(channelID, decibels: $0 * 40 - 20) }),
+                                      color: paletteWatch.control, size: Self.knob, onBegin: { session.beginGesture() }, onEnd: { session.endGesture(label: "Trim") },
+                                      name: "Line trim", format: { String(format: "%+.1f dB", $0 * 40 - 20) })
+                        }
                         caption("TRIM")
                     }
                     VStack(spacing: 4) {
                         HStack(spacing: 4) {
-                            AltCESwitch(channelID: channelID, parameter: .polarity, title: "Ø", tint: paletteWatch.accent)
-                            AltCESwitch(channelID: channelID, parameter: .analog, title: "ANA", tint: Analog.vocalAmber)
+                            AltCESwitch(channelID: channelID, live: ce(.polarity), parameter: .polarity, title: "Ø", tint: paletteWatch.accent)
+                            AltCESwitch(channelID: channelID, live: ce(.analog), parameter: .analog, title: "ANA", tint: Analog.vocalAmber)
                         }
-                        AltCESwitch(channelID: channelID, parameter: .bypass, title: "BYPASS", tint: Analog.recordRed, width: 84)
+                        AltCESwitch(channelID: channelID, live: ce(.bypass), parameter: .bypass, title: "BYPASS", tint: Analog.recordRed, width: 84)
                     }
                 }
             }
             section("FILTERS") {
                 HStack(spacing: 6) {
-                    AltCEKnob(channelID: channelID, parameter: .hpf, color: paletteWatch.control, caption: "HPF")
-                    AltCEKnob(channelID: channelID, parameter: .lpf, color: paletteWatch.control, caption: "LPF")
+                    AltCEKnob(channelID: channelID, live: ce(.hpf), parameter: .hpf, color: paletteWatch.control, caption: "HPF")
+                    AltCEKnob(channelID: channelID, live: ce(.lpf), parameter: .lpf, color: paletteWatch.control, caption: "LPF")
                     VStack(spacing: 4) {
-                        AltCESwitch(channelID: channelID, parameter: .lpfSlope, title: "24dB", tint: paletteWatch.accent, width: 40)
-                        AltCESwitch(channelID: channelID, parameter: .filterSplit, title: "SPLIT", tint: paletteWatch.accent, width: 40)
+                        AltCESwitch(channelID: channelID, live: ce(.lpfSlope), parameter: .lpfSlope, title: "24dB", tint: paletteWatch.accent, width: 40)
+                        AltCESwitch(channelID: channelID, live: ce(.filterSplit), parameter: .filterSplit, title: "SPLIT", tint: paletteWatch.accent, width: 40)
                     }
                 }
             }
             section("DYNAMICS") {
                 VStack(spacing: 5) {
                     HStack(spacing: 4) {
-                        AltCESwitch(channelID: channelID, parameter: .dynBypass, title: "DYN IN", tint: AltShell.playGreen, inverted: true, width: 62)
-                        AltCESwitch(channelID: channelID, parameter: .dynPostEQ, title: "POST EQ", tint: paletteWatch.accent, width: 62)
+                        AltCESwitch(channelID: channelID, live: ce(.dynBypass), parameter: .dynBypass, title: "DYN IN", tint: AltShell.playGreen, inverted: true, width: 62)
+                        AltCESwitch(channelID: channelID, live: ce(.dynPostEQ), parameter: .dynPostEQ, title: "POST EQ", tint: paletteWatch.accent, width: 62)
                     }
                     AltGRMeters(meter: meter)
                     subhead("COMP")
                     HStack(spacing: 2) {
-                        AltCEKnob(channelID: channelID, parameter: .compThreshold, color: paletteWatch.control, caption: "THR")
-                        AltCEKnob(channelID: channelID, parameter: .compRatio, color: paletteWatch.control, caption: "RATIO")
-                        AltCEKnob(channelID: channelID, parameter: .compRelease, color: paletteWatch.control, caption: "REL")
+                        AltCEKnob(channelID: channelID, live: ce(.compThreshold), parameter: .compThreshold, color: paletteWatch.control, caption: "THR")
+                        AltCEKnob(channelID: channelID, live: ce(.compRatio), parameter: .compRatio, color: paletteWatch.control, caption: "RATIO")
+                        AltCEKnob(channelID: channelID, live: ce(.compRelease), parameter: .compRelease, color: paletteWatch.control, caption: "REL")
                     }
-                    AltCESwitch(channelID: channelID, parameter: .compFast, title: "FAST ATTACK", tint: Analog.vocalAmber, width: 130)
+                    AltCESwitch(channelID: channelID, live: ce(.compFast), parameter: .compFast, title: "FAST ATTACK", tint: Analog.vocalAmber, width: 130)
                     subhead("GATE / EXP")
                     HStack(spacing: 2) {
-                        AltCEKnob(channelID: channelID, parameter: .gateThreshold, color: AltShell.sendGreen.opacity(0.75), caption: "THR")
-                        AltCEKnob(channelID: channelID, parameter: .gateRange, color: AltShell.sendGreen.opacity(0.75), caption: "RANGE")
-                        AltCEKnob(channelID: channelID, parameter: .gateRelease, color: AltShell.sendGreen.opacity(0.75), caption: "REL")
+                        AltCEKnob(channelID: channelID, live: ce(.gateThreshold), parameter: .gateThreshold, color: AltShell.sendGreen.opacity(0.75), caption: "THR")
+                        AltCEKnob(channelID: channelID, live: ce(.gateRange), parameter: .gateRange, color: AltShell.sendGreen.opacity(0.75), caption: "RANGE")
+                        AltCEKnob(channelID: channelID, live: ce(.gateRelease), parameter: .gateRelease, color: AltShell.sendGreen.opacity(0.75), caption: "REL")
                     }
                     HStack(spacing: 4) {
-                        AltCESwitch(channelID: channelID, parameter: .gateFast, title: "FAST", tint: Analog.vocalAmber, width: 62)
-                        AltCESwitch(channelID: channelID, parameter: .gateMode, title: "EXP", tint: paletteWatch.accent, width: 62)
+                        AltCESwitch(channelID: channelID, live: ce(.gateFast), parameter: .gateFast, title: "FAST", tint: Analog.vocalAmber, width: 62)
+                        AltCESwitch(channelID: channelID, live: ce(.gateMode), parameter: .gateMode, title: "EXP", tint: paletteWatch.accent, width: 62)
                     }
                 }
             }
             section("EQ") {
                 VStack(spacing: 5) {
                     HStack(spacing: 4) {
-                        AltCESwitch(channelID: channelID, parameter: .eqBypass, title: "EQ IN", tint: AltShell.playGreen, inverted: true, width: 62)
-                        AltCESwitch(channelID: channelID, parameter: .eqType, title: "BLACK", tint: Color(white: 0.12), width: 62, whiteInk: true)
+                        AltCESwitch(channelID: channelID, live: ce(.eqBypass), parameter: .eqBypass, title: "EQ IN", tint: AltShell.playGreen, inverted: true, width: 62)
+                        AltCESwitch(channelID: channelID, live: ce(.eqType), parameter: .eqType, title: "BLACK", tint: Color(white: 0.12), width: 62, whiteInk: true)
                     }
                     band("HF", gain: .hfGain, freq: .hfFrequency, third: .hfBell, color: Analog.hf, thirdIsSwitch: true)
                     band("HMF", gain: .hmfGain, freq: .hmfFrequency, third: .hmfQ, color: Analog.hmf, thirdIsSwitch: false)
                     band("LMF", gain: .lmfGain, freq: .lmfFrequency, third: .lmfQ, color: Analog.lmf, thirdIsSwitch: false)
                     band("LF", gain: .lfGain, freq: .lfFrequency, third: .lfBell, color: Analog.lf, thirdIsSwitch: true)
-                    AltCESwitch(channelID: channelID, parameter: .eqSidechain, title: "EQ → DYN S/C", tint: paletteWatch.accent, width: 130)
+                    AltCESwitch(channelID: channelID, live: ce(.eqSidechain), parameter: .eqSidechain, title: "EQ → DYN S/C", tint: paletteWatch.accent, width: 130)
                 }
             }
             section("OUT") {
                 HStack(spacing: 6) {
-                    AltCEKnob(channelID: channelID, parameter: .outputGain, color: paletteWatch.control, caption: "OUTPUT")
-                    AltCEKnob(channelID: channelID, parameter: .width, color: paletteWatch.control, caption: "WIDTH")
+                    AltCEKnob(channelID: channelID, live: ce(.outputGain), parameter: .outputGain, color: paletteWatch.control, caption: "OUTPUT")
+                    AltCEKnob(channelID: channelID, live: ce(.width), parameter: .width, color: paletteWatch.control, caption: "WIDTH")
                 }
             }
         }
@@ -111,6 +114,9 @@ struct AltConsoleESection: View {
     }
 
     // MARK: Pieces
+
+    /// The box of one Console E control on this channel (only that control watches it).
+    private func ce(_ p: StripParameter) -> ParameterLive { session.live(instance: channelID, parameter: ConsoleEStock.channelID(p)) }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 4) {
@@ -134,13 +140,13 @@ struct AltConsoleESection: View {
 
     private func band(_ name: String, gain: StripParameter, freq: StripParameter, third: StripParameter, color: Color, thirdIsSwitch: Bool) -> some View {
         HStack(spacing: 2) {
-            AltCEKnob(channelID: channelID, parameter: gain, color: color, caption: name)
-            AltCEKnob(channelID: channelID, parameter: freq, color: paletteWatch.control, caption: "FREQ")
+            AltCEKnob(channelID: channelID, live: ce(gain), parameter: gain, color: color, caption: name)
+            AltCEKnob(channelID: channelID, live: ce(freq), parameter: freq, color: paletteWatch.control, caption: "FREQ")
             if thirdIsSwitch {
-                AltCESwitch(channelID: channelID, parameter: third, title: "BELL", tint: color, width: 40, whiteInk: true)
+                AltCESwitch(channelID: channelID, live: ce(third), parameter: third, title: "BELL", tint: color, width: 40, whiteInk: true)
                     .frame(width: 42)
             } else {
-                AltCEKnob(channelID: channelID, parameter: third, color: paletteWatch.control, caption: "Q")
+                AltCEKnob(channelID: channelID, live: ce(third), parameter: third, color: paletteWatch.control, caption: "Q")
             }
         }
     }
@@ -250,25 +256,11 @@ struct AltGRMeters: View {
 private struct AltCEKnob: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
-    let parameter: StripParameter
-    let color: Color
-    let caption: String
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        AltCEKnobBody(live: session.live(instance: channelID, parameter: ConsoleEStock.channelID(parameter)),
-                      channelID: channelID, parameter: parameter, color: color, caption: caption)
-    }
-}
-
-private struct AltCEKnobBody: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var live: ParameterLive
-    let channelID: UUID
     let parameter: StripParameter
     let color: Color
     let caption: String
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
         let spec = parameter.spec
@@ -291,31 +283,14 @@ private struct AltCEKnobBody: View {
 private struct AltCESwitch: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
+    @ObservedObject var live: ParameterLive
     let parameter: StripParameter
     let title: String
     let tint: Color
     var inverted = false
     var width: CGFloat = 40
     var whiteInk = true
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        AltCESwitchBody(live: session.live(instance: channelID, parameter: ConsoleEStock.channelID(parameter)),
-                        channelID: channelID, parameter: parameter, title: title, tint: tint, inverted: inverted, width: width, whiteInk: whiteInk)
-    }
-}
-
-private struct AltCESwitchBody: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var live: ParameterLive
-    let channelID: UUID
-    let parameter: StripParameter
-    let title: String
-    let tint: Color
-    let inverted: Bool
-    let width: CGFloat
-    let whiteInk: Bool
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
         let on = live.value > 0.5

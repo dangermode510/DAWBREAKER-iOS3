@@ -490,6 +490,7 @@ enum SelfTest {
         punchRegressions(check)
         pluginWindowRegressions(check)
         monitorRegressions(check)
+        mixerRegressions(check)
         immersiveRegressions(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)

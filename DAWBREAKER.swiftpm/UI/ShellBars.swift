@@ -457,7 +457,7 @@ struct TempoSlider: View {
                 session.setTempoLive(session.project.tempo, commit: true, announce: false)
             })
         .popover(isPresented: $showTapTempo, attachmentAnchor: .rect(.bounds), arrowEdge: TapTempoPanel.arrowEdge) {
-            TapTempoPanel().environmentObject(session).paletteScene()
+            TapTempoPanel().sessionScene(session).paletteScene()
         }
         .accessibilityElement()
         .accessibilityLabel("Tempo")

@@ -29,33 +29,26 @@ enum MonitorKeyLook {
     }
 }
 
-extension Session {
-    /// The I key's state from a strip's live values (the strip watches its ChannelLive, not the project).
-    func monitorKeyState(channelID: UUID, live: ChannelLive) -> InputMonitoring.KeyState {
-        InputMonitoring.keyState(isAudio: live.kind == .audio, mode: live.monitor, armed: live.armed,
-                                 frozen: project.track(channelID)?.frozenClipID != nil,
-                                 softwareMonitoring: AppSettings.shared.softwareMonitoring, held: monitorHold != nil)
-    }
-}
-
 /// Classic theme: an illuminated key like M / S / R.
 struct MonitorKeyClassic: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
-    @ObservedObject var live: ChannelLive
+    let name: String
+    /// `Session.monitorKeyState(track)` and `Session.monitorHold`, from the view that shows it.
+    let state: InputMonitoring.KeyState
+    let hold: MonitorHold?
     var width: CGFloat = 32
     var height: CGFloat = 28
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
-        let state = session.monitorKeyState(channelID: channelID, live: live)
         Button { session.toggleInputMonitoring(channelID) } label: {
             IlluminatedKey(title: "I", lit: MonitorKeyLook.lit(state), litColor: MonitorKeyLook.color(state), width: width, height: height)
                 .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Input monitoring, \(live.name)")
-        .accessibilityValue(MonitorKeyLook.accessibilityValue(state, hold: session.monitorHold))
+        .accessibilityLabel("Input monitoring, \(name)")
+        .accessibilityValue(MonitorKeyLook.accessibilityValue(state, hold: hold))
     }
 }
 
@@ -63,15 +56,16 @@ struct MonitorKeyClassic: View {
 struct MonitorKeyAlt: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let channelID: UUID
-    @ObservedObject var live: ChannelLive
+    let name: String
+    let state: InputMonitoring.KeyState
+    let hold: MonitorHold?
     var width: CGFloat = 26
     var height: CGFloat = 26
     var corner: CGFloat = 5
     var fontSize: CGFloat = 13
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
-        let state = session.monitorKeyState(channelID: channelID, live: live)
         Button { session.toggleInputMonitoring(channelID) } label: {
             AltKeyFace(lit: MonitorKeyLook.lit(state), tint: MonitorKeyLook.color(state), width: width, height: height, corner: corner, whiteInk: true) {
                 Text("I").font(.system(size: fontSize, weight: .semibold))
@@ -80,7 +74,7 @@ struct MonitorKeyAlt: View {
                 .strokeBorder(state == .held ? Analog.vocalAmber : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Input monitoring, \(live.name)")
-        .accessibilityValue(MonitorKeyLook.accessibilityValue(state, hold: session.monitorHold))
+        .accessibilityLabel("Input monitoring, \(name)")
+        .accessibilityValue(MonitorKeyLook.accessibilityValue(state, hold: hold))
     }
 }

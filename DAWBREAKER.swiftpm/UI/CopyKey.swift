@@ -81,70 +81,13 @@ private struct TrackDropTargetFrame: ViewModifier {
     @State private var key = UUID()
 
     func body(content: Content) -> some View {
-        // A plain UIView behind the content, asked for its window frame only when a drop lands.
-        // (A GeometryReader reporting its global frame ran on every scroll step for every lane,
-        // header and mixer strip.)
-        content
-            .background(DropTargetProbe(key: key, trackID: trackID, targets: targets).allowsHitTesting(false))
-    }
-}
-
-/// Registers its own UIView's frame (window points, the same as SwiftUI's global space) with
-/// the drop targets while it is in a window. Draws nothing, takes no touches.
-private struct DropTargetProbe: UIViewRepresentable {
-    let key: UUID
-    let trackID: UUID?
-    let targets: TrackDropTargets
-
-    func makeUIView(context: Context) -> ProbeView {
-        let v = ProbeView()
-        v.isUserInteractionEnabled = false
-        v.backgroundColor = .clear
-        v.configure(key: key, trackID: trackID, targets: targets)
-        return v
-    }
-
-    func updateUIView(_ v: ProbeView, context: Context) {
-        v.configure(key: key, trackID: trackID, targets: targets)
-    }
-
-    final class ProbeView: UIView {
-        private var key: UUID?
-        private var trackID: UUID?
-        private weak var targets: TrackDropTargets?
-
-        deinit { if let key { targets?.remove(key) } }
-
-        func configure(key: UUID, trackID: UUID?, targets: TrackDropTargets) {
-            guard key != self.key || trackID != self.trackID || targets !== self.targets else { return }
-            if let old = self.key, old != key { self.targets?.remove(old) }
-            self.key = key
-            self.trackID = trackID
-            self.targets = targets
-            register()
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            register()
-        }
-
-        private func register() {
-            guard let key, let targets else { return }
-            guard window != nil else { targets.remove(key); return }
-            let reader: () -> CGRect? = { [weak self] in
-                guard let self, self.window != nil, !self.isHiddenOnScreen else { return nil }
-                return self.convert(self.bounds, to: nil)
-            }
+        // Asked for its window frame only when a drop lands (UI/PlaceProbe.swift).
+        content.background(PlaceProbe(key: "\(key)|\(trackID?.uuidString ?? "shield")") { [key, trackID, weak targets] probe in
+            guard let targets else { return }
+            guard let probe else { targets.remove(key); return }
+            let reader: () -> CGRect? = { [weak probe] in probe?.shownFrame(in: nil) }
             if let trackID { targets.set(key, track: trackID, reader: reader) } else { targets.setShield(key, reader: reader) }
-        }
-
-        /// Hidden here or by a parent (a closed dock keeps its views but hides them).
-        private var isHiddenOnScreen: Bool {
-            var v: UIView? = self
-            while let x = v { if x.isHidden || x.alpha < 0.01 { return true }; v = x.superview }
-            return false
-        }
+        }.allowsHitTesting(false))
     }
 }
 

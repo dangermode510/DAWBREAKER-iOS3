@@ -45,11 +45,10 @@ import Foundation
         s.toggleInputMonitoring(midi)
         check(s.project.track(midi)?.monitor == .auto && entry(midi)?.inputMonitor == false, "R MONITOR: a MIDI track has no I key to turn on")
 
-        // The I key's light from the strip's live values.
-        let live = s.live(audio)
+        // The I key's light from the track.
         s.setMonitor(audio, .on)
-        if AppSettings.shared.softwareMonitoring {
-            check(s.monitorKeyState(channelID: audio, live: live) == (s.monitorHold == nil ? .on : .held),
+        if AppSettings.shared.softwareMonitoring, let t = s.project.track(audio) {
+            check(s.monitorKeyState(t) == (s.monitorHold == nil ? .on : .held),
                   "R MONITOR: the I key must light (or show held) when I is on")
         }
 

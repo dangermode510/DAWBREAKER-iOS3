@@ -312,7 +312,7 @@ struct RootView: View {
             if let win = session.fullScreenPluginWindow {
                 PluginWindowView(instanceID: win, chrome: .fullScreen)
                     .id(win)
-                    .environmentObject(session)
+                    .sessionScene(session)
                     .environmentObject(clock)
                     .paletteScene()
             }
@@ -320,7 +320,7 @@ struct RootView: View {
         // PROJECTS: the reel-to-reel project menu (‹ in the top bar, All Projects…, ⌘O).
         .background(Color.clear.fullScreenCover(isPresented: $showOpen) {
             ProjectsView(isPresented: $showOpen, deck: session.tapeDeck)
-                .environmentObject(session)
+                .sessionScene(session)
                 .environmentObject(clock)
                 .paletteScene()
         })

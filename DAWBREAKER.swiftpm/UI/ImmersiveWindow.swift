@@ -429,7 +429,7 @@ private struct ImmersiveMetersBody: View {
 /// size, the channel's dot in it (a square for an Object), and a tap opens the Immersive window on it.
 struct ImmersivePuck: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
     let channelID: UUID
     @ObservedObject var live: ChannelLive
     var size: CGFloat = 34

@@ -11,22 +11,11 @@ import SwiftUI
 /// The Classic strip's key: sits beside COLLAPSE, so it shows whether the channel section is open or not.
 struct ConsolePowerKeyClassic: View {
     let channelID: UUID
+    /// The key's value (`ChannelConsole.offID`): only this key and the dimmed section watch it.
+    @ObservedObject var live: ParameterLive
     var width: CGFloat = 30
     var height: CGFloat = 16
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        ConsolePowerKeyClassicBody(live: session.live(instance: channelID, parameter: ChannelConsole.offID),
-                                   channelID: channelID, width: width, height: height)
-    }
-}
-
-private struct ConsolePowerKeyClassicBody: View {
-    @ObservedObject var live: ParameterLive
-    let channelID: UUID
-    let width: CGFloat
-    let height: CGFloat
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
         let on = live.value <= 0.5
@@ -43,22 +32,10 @@ private struct ConsolePowerKeyClassicBody: View {
 /// section is open or folded.
 struct ConsolePowerKeyAlt: View {
     let channelID: UUID
+    @ObservedObject var live: ParameterLive
     var width: CGFloat = 46
     var height: CGFloat = 28
-    @EnvironmentObject var session: Session
-
-    var body: some View {
-        ConsolePowerKeyAltBody(live: session.live(instance: channelID, parameter: ChannelConsole.offID),
-                               channelID: channelID, width: width, height: height)
-    }
-}
-
-private struct ConsolePowerKeyAltBody: View {
-    @ObservedObject var live: ParameterLive
-    let channelID: UUID
-    let width: CGFloat
-    let height: CGFloat
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
 
     var body: some View {
         let on = live.value <= 0.5

@@ -197,7 +197,7 @@ private struct TrackReorderHandle: ViewModifier {
     /// Content points per screen point (the mixer is drawn scaled).
     let scale: CGFloat
     let rows: () -> [TrackReorderPlan.Row]
-    @EnvironmentObject var session: Session
+    @SessionRef private var session: Session
     @State private var started = false
     /// The hold has landed; the scroll around a mixer strip keeps still from here (TrackReorderHold).
     @State private var held = false
