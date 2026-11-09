@@ -31,6 +31,7 @@ enum SelfTest {
         "BreakBoss stays gone: on a plain MIDI track press E: the Editor shows only the Piano Roll (no tab bar); BREAKBOSS and the old STEP SEQUENCER MIDI FX are gone from the Library, Quick Track (B) and the MIDI FX lists; an old project that had a BreakBoss track opens with its MIDI regions and an empty Instrument slot",
         "Drum step sequencer: + › Step Sequencer (drum kit): SEQ n appears with a lane per kit sound (KICK, SNARE, CLAP, RIM, HI HATS, OPEN HAT, 808 …) and the sequencer opens: 4 bars of 16 grey keys (BARS 1–2 / 3–4 on a narrow screen), light / dark by beat; tap keys: only the red lamp lights, the key keeps its look; drag along a lane to paint; pull DOWN on a lit key: dots show the repeats (push up for fewer) and you hear a roll; ▶ on a lane opens its drop-down lane: VELOCITY, PITCH (KEY, scale, SNAP, FIT, + / −), OFFSET, CHANCE: drag bars up / down, the dice randomises; right-click (or hold) a lane: Fill Every Step / Every 2 Steps / Every 4 Steps; KIT ◀ ▶ and its menu (genre › kits) swap sounds keeping the steps; PATTERN ◀ ▶ and its menu (style › patterns) fill the lanes; nothing says BreakBoss / BreaKing / BK anywhere; SWING on / off and its knob (up / down only), HUMANIZE (press, knob = amount), QUANTIZE; VOL / PAN knobs and the green lamp per lane; a lane's MIDI key: a Drum Buss Summing Stack appears with that lane's track and one MIDI clip, the lane's lamp goes off; a second export goes into the same Drum Buss; double-click the clip: the piano roll edits its pitches; sounds dropped on the headers › Sequencer Stack / Add to SEQ n and Create Sequencer Stack still work; Undo after each; Classic and Alternate: no box, key or lane overlaps another",
         "Library sound from iCloud (build 30 crash): in Files, Remove Download on a sound in an iCloud Sample Folder, then tap it in Library › Sample Folders: the app keeps responding, the panel says DOWNLOADING FROM ICLOUD…, then it plays; tap another sound meanwhile and the new one wins; in Airplane Mode a cloud sound says COULDN'T DOWNLOAD — CHECK THE CONNECTION; dragging a not-downloaded sound onto a track says DOWNLOADING SOUND FROM ICLOUD… and then places it",
+        "Bottom bar and home indicator: in Classic, Alternate and Glass, with only the Tracks area open and again with the Mixer and Editor open, the bottom bar keys sit centred in the bar with clear space under them, and the home indicator draws in that space, never over a key; open Play Surfaces: the bar sits above them and the keyboard reaches the bottom edge",
         "Bottom bar order, both themes: in Classic and in Alternate (Settings › App › Appearance) the left keys read Library · Inspector · Fader, the Inspector key always in the middle and the Fader key to its right",
         "Flashback Capture (Shift-R): play notes on a MIDI track while playing (not recording), press Shift-R: a region appears with them where they were played; again with nothing new says NOTHING TO CAPTURE",
         "Flashback Capture stopped: play a phrase with the transport stopped, Shift-R: the region starts at the playhead with your timing; on an armed audio track, sing / play then Shift-R: a CAPTURE clip appears (silence trimmed); touch-and-hold Record › Capture as Recording does the same",
@@ -1226,9 +1227,15 @@ enum SelfTest {
         check(s.playSurfaceHeight(screen: 1024) == 364, "R LOGIC: Play Surfaces alone must open at 364 pt")
 
         // Glyph keys (2026-11-04): slim bars, but every key still fills its bar's height to touch.
-        check(ViewBar.height <= 37 && ViewBar.iconSize >= 21 && TracksAreaView.toolbarHeight <= 37 && TracksAreaView.toolbarIconSize >= 15
+        check(ViewBar.iconSize >= 21 && TracksAreaView.toolbarHeight <= 37 && TracksAreaView.toolbarIconSize >= 15
               && ViewBar.keyWidth >= 44,
-              "R GLYPH KEYS: the window buttons bar must be 37 pt or less with 21 pt glyphs and the edit bar 37 pt or less with 15 pt glyphs, with 44 pt wide keys at the bottom")
+              "R GLYPH KEYS: the window buttons bar must have 21 pt glyphs and the edit bar 37 pt or less with 15 pt glyphs, with 44 pt wide keys at the bottom")
+
+        // Bottom bar clear of the home indicator (2026-11-09), every theme: a 57 pt key band with
+        // the keys centred in it, plus the home-indicator strip under the band in the bar's fill.
+        check(ViewBar.height == BottomBar.band && AltViewBar.height == BottomBar.band && BottomBar.band == 57
+              && BottomBar.height(homeInset: 20) == 77 && BottomBar.height(homeInset: 0) == 57 && BottomBar.height(homeInset: -4) == 57,
+              "R HOME BAR: the bottom bar must be a 57 pt key band in Classic, Alternate and Glass, with the home-indicator strip added under it (77 pt on a 20 pt inset)")
 
         // Tools (2026-11-04 / 2026-11-05): the Pointer is the main tool (select, trim,
         // drag-select). ⌥ opens the pie and picks the ⌘ tool; ⌘ no longer opens it. While ⌘ is

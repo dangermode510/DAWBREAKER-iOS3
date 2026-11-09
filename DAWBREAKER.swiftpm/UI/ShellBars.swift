@@ -279,14 +279,47 @@ struct TransportCap: View {
     }
 }
 
+/// The bottom bar's measurements in every theme (Classic, Alternate, Glass), as in Logic Pro for
+/// iPad: a 57 pt key band with the glyphs centred in it, and under the band the home-indicator
+/// strip, filled with the bar's own surface, so the home indicator never draws over a key.
+enum BottomBar {
+    /// The key band, above the home-indicator strip.
+    static let band: CGFloat = 57
+
+    /// The whole bar: the band plus the strip under it (`homeInset` is the screen's bottom
+    /// safe-area inset where the bar is the bottom-most thing on screen, 0 otherwise).
+    static func height(homeInset: CGFloat) -> CGFloat { band + max(0, homeInset) }
+}
+
+/// Measures the bottom safe-area inset (the home-indicator strip) under the view it is on and
+/// writes it to `inset`. The view should reach the screen's bottom edge (it ignores the bottom
+/// container safe area); while the on-screen keyboard is up the view ends at the keyboard and
+/// the inset reads 0. Only writes when the value changes, so it costs nothing per frame.
+struct HomeInsetReader: ViewModifier {
+    @Binding var inset: CGFloat
+    func body(content: Content) -> some View {
+        content.background(GeometryReader { g in
+            Color.clear
+                .onAppear { if inset != g.safeAreaInsets.bottom { inset = g.safeAreaInsets.bottom } }
+                .onChange(of: g.safeAreaInsets.bottom) { v in if inset != v { inset = v } }
+        })
+    }
+}
+
+extension View {
+    /// See `HomeInsetReader`.
+    func readHomeInset(_ inset: Binding<CGFloat>) -> some View { modifier(HomeInsetReader(inset: inset)) }
+}
+
 /// Bottom view control bar: seven wells, three groups.
 struct ViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    /// Flush on the screen's bottom edge. The keys are bare glyphs (no tiles); each touch area
-    /// is the full bar height. 37 pt tall with 21 pt glyphs (about 15 % bigger than the 32 / 18
-    /// of 2026-11-05).
-    static let height: CGFloat = 37
+    /// The home-indicator strip under the keys (0 when Play Surfaces sit under the bar).
+    var homeInset: CGFloat = 0
+    /// The key band (`BottomBar.band`). The keys are bare glyphs (no tiles); each touch area is
+    /// the full band height, the glyphs centred in it, the home-indicator strip below.
+    static let height: CGFloat = BottomBar.band
     static let keyWidth: CGFloat = 55
     static let iconSize: CGFloat = 21
     /// The drawn glyphs (Inspector, Fader) grow with the symbols.
@@ -310,6 +343,8 @@ struct ViewBar: View {
         }
         .padding(.horizontal, 10)
         .frame(height: ViewBar.height)
+        // The home-indicator strip: the bar's own surface runs on under the keys to the edge.
+        .padding(.bottom, max(0, homeInset))
         .background(GraphitePanel())
     }
 

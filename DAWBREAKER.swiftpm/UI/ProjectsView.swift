@@ -88,7 +88,11 @@ struct ProjectsView: View {
                 }
             }
             // The app's bottom bar, as in the mockup: a key opens its view and leaves Projects.
-            if ShellTheme.isAlternate { AltViewBar(deckLook: true, onPick: { isPresented = false }) }
+            // Its bar fill runs on under the keys through the home-indicator strip, as in the workspace.
+            if ShellTheme.isAlternate {
+                AltViewBar(deckLook: true, onPick: { isPresented = false })
+                    .background(DeckLook.bar.ignoresSafeArea(.container, edges: .bottom))
+            }
         }
         .background((ShellTheme.isAlternate ? DeckLook.canvas : Analog.graphiteDeep).ignoresSafeArea())
         .preferredColorScheme(.dark)

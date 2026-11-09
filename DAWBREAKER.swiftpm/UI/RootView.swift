@@ -22,6 +22,8 @@ struct RootView: View {
     @EnvironmentObject var clock: DisplayClock
     @State private var showSettings = false
     @State private var showOpen = false
+    /// The screen's home-indicator strip (bottom safe-area inset), for the bottom bar.
+    @State private var homeInset: CGFloat = 0
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
@@ -182,7 +184,10 @@ struct RootView: View {
             // by a three-finger swipe down. Intentional overlays (windows over the workspace), listed
             // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
             .overlay { FloatingPluginLayer() }
-            if ShellTheme.isAlternate { AltViewBar() } else { ViewBar() }
+            // The bottom bar: a 57 pt key band, and the home-indicator strip under it when the bar
+            // is the bottom-most thing on screen (with Play Surfaces open they take the bottom edge).
+            if ShellTheme.isAlternate { AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
+            else { ViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
             // Play Surfaces always dock at the very bottom, under the button rail (Logic for
             // iPad): 364 pt alone, ~31 % of the screen while another window is open.
             if session.playSurfaceOpen {
@@ -194,9 +199,11 @@ struct RootView: View {
             }
         }
         .animation(Motion.dock, value: session.playSurfaceOpen)
-        // The bottom bar (or Play Surfaces) sits flush on the screen's bottom edge: no empty
-        // home-indicator strip under it (2026-11-04). The keyboard inset still applies.
+        // The bottom bar (or Play Surfaces) reaches the screen's bottom edge: no empty strip of
+        // background under it. The bar keeps its keys above the home indicator by filling the
+        // home-indicator strip with its own surface (`BottomBar`). The keyboard inset still applies.
         .ignoresSafeArea(.container, edges: .bottom)
+        .readHomeInset($homeInset)
         // A tap on the bottom bar is a tap; a swipe up there needs a second swipe to go home.
         .defersSystemGestures(on: .bottom)
         // Glass theme (UI/Glass.swift): a still wallpaper the glass bars and panes sit on.
@@ -219,7 +226,8 @@ struct RootView: View {
                 Text(m).font(Hardware.label(10)).kerning(1).foregroundStyle(Hardware.accentInk)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.accent))
-                    .padding(.bottom, 60)
+                    // Clear of the bottom bar (band + home-indicator strip), never over its keys.
+                    .padding(.bottom, BottomBar.height(homeInset: homeInset) + 23)
                     .allowsHitTesting(false)      // a toast never eats a tap on what is under it
                     .transition(.opacity)
             }

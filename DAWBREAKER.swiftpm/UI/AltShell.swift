@@ -575,7 +575,10 @@ struct AltTempoReadout: View {
 struct AltViewBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
-    static let height: CGFloat = 56
+    /// The key band (`BottomBar.band`); the home-indicator strip goes under it.
+    static let height: CGFloat = BottomBar.band
+    /// The home-indicator strip under the keys (0 when Play Surfaces sit under the bar).
+    var homeInset: CGFloat = 0
     /// Library · Inspector · Fader keys sit shoulder to shoulder at the left, as in Logic.
     static let pairKeyWidth: CGFloat = 56
     static let pairGap: CGFloat = 2
@@ -611,6 +614,8 @@ struct AltViewBar: View {
         }
         .padding(.horizontal, 16)
         .frame(height: AltViewBar.height)
+        // The home-indicator strip: the bar's own surface runs on under the keys to the edge.
+        .padding(.bottom, max(0, homeInset))
         .background { if deckLook { barFill } else { NeuBar(fill: barFill) } }
         .overlay(alignment: .top) { if deckLook { Rectangle().fill(lineColor).frame(height: 1) } }
     }
