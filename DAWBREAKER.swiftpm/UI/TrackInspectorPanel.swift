@@ -251,7 +251,7 @@ struct TrackInspectorPanel: View {
 
     // MARK: Pieces
 
-    private func section<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, open: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
         // Every section is a folder: its rows drop down from under the header and slide back
         // up into it, the chevron turning with them (UI/Motion.swift).
         VStack(spacing: 0) {
