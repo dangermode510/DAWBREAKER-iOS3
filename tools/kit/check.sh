@@ -68,7 +68,7 @@ exit(failed.isEmpty ? 0 : 1)
 SWIFT
 "$swiftc" -O -wmo -swift-version 5 -module-name KitCheck -o "$work/check" "$work/stubs.swift" "$work/main.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
-    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift \
+    "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app/Engine/VectorOps.swift" "$app"/Engine/Kit/*.swift "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift"
 if [ -n "$KIT_KEEP" ]; then cp "$work/check" "$KIT_KEEP"; fi
 "$work/check" $cpu

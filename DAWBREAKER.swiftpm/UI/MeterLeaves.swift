@@ -17,6 +17,7 @@ struct MeterLEDBar: View {
     var side: MeterSide = .louder
     var segments = 14
     var width: CGFloat = 8
+    var scale: EvenMeterScale? = nil
 
     var body: some View {
         let dB: Double = {
@@ -26,17 +27,35 @@ struct MeterLEDBar: View {
             case .louder: return max(meter.leftDecibels, meter.rightDecibels)
             }
         }()
-        LEDBar(decibels: dB, segments: segments, width: width)
+        LEDBar(decibels: dB, segments: segments, width: width, scale: scale)
     }
 }
 
-/// The output's held peak in a value window ("-3.2 dBTP").
+/// The master output's true peak in a value window ("-3.2 dBTP"): the highest inter-sample
+/// peak (4× oversampled, BS.1770) since it was last cleared, so it reads what a DAC or an
+/// encoder will make of the mix. Red from 0 dBTP up (or after a clip); tap to clear.
 struct MeterPeakWindow: View {
     @ObservedObject var meter: ChannelMeter
     var width: CGFloat = 110
 
+    /// "-3.2 dBTP"; "-∞ dBTP" with nothing measured yet.
+    static func text(_ decibels: Double) -> String {
+        if decibels <= -89.5 { return "-∞ dBTP" }
+        let r = (decibels * 10).rounded() / 10
+        return r > 0 ? String(format: "+%.1f dBTP", r) : String(format: "%.1f dBTP", r == 0 ? 0 : r)
+    }
+
     var body: some View {
-        ValueWindow(text: String(format: "%.1f dBTP", max(meter.holdLeft, meter.holdRight)), width: width)
+        let tp = meter.truePeakHoldDecibels
+        let over = tp >= 0 || meter.clipped
+        ValueWindow(text: MeterPeakWindow.text(tp), width: width, color: over ? Hardware.ledRed : Analog.cream)
+            .contentShape(Rectangle())
+            .onTapGesture { meter.resetClip() }
+            .accessibilityElement()
+            .accessibilityLabel("True peak")
+            .accessibilityValue(MeterPeakWindow.text(tp))
+            .accessibilityHint("Tap to clear")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -58,5 +77,25 @@ struct ConsoleGRLamp: View {
             }
             .padding(2).background(RoundedRectangle(cornerRadius: 1).fill(Hardware.shade(0.85)))
         }
+    }
+}
+
+/// The master OUT ladder's printed scale: each label at the height where `LEDBar` (with
+/// `EvenMeterScale.masterOut`) lights for it. Static: never watches the meter.
+struct MasterOutScaleLabels: View {
+    var body: some View {
+        GeometryReader { g in
+            let marks = EvenMeterScale.masterOut.marks
+            let inner = max(g.size.height - 2 * LEDBar.inset, 1)
+            ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
+                let f = EvenMeterScale.masterOut.fraction(m)
+                Text(m > 0 ? "+\(Int(m))" : "\(Int(m))")
+                    .font(.system(size: 7)).foregroundStyle(Hardware.ink.opacity(0.8))
+                    .fixedSize()
+                    .position(x: g.size.width / 2, y: LEDBar.inset + inner * CGFloat(1 - f))
+            }
+        }
+        .frame(width: 16)
+        .accessibilityHidden(true)
     }
 }

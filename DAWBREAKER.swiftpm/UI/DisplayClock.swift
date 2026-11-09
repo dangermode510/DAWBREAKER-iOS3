@@ -328,8 +328,9 @@ struct TimelinePlayhead: View {
 
 // MARK: - Meter ballistics
 
-/// What a channel's LED meter shows. Peak with fast attack and ~1.5 s fall (-20 dB/s style),
-/// peak-hold for 1.2 s, clip latch until tapped. Values are dBFS; -inf is clamped to -90.
+/// What a channel's LED meter shows. Sample peak with instant attack and a 20 dB/s fall, a
+/// peak-hold mark that stays 1.2 s and then falls at the same rate, clip latch until tapped.
+/// Values are dBFS; -inf is clamped to -90.
 /// Where every channel meter reads: after the fader (what you hear, default) or before it
 /// (the level going into the fader — gain staging). Shared by Mixer, track headers and Fader dock.
 enum MeterPoint: String { case pre = "PRE", post = "POST" }
@@ -387,6 +388,53 @@ final class ImmersiveMeterBox: ObservableObject {
     }
 }
 
+/// A VU needle's movement (IEC 60268-17): a damped second-order system on the level (linear,
+/// like the meter's coil and needle) that reaches 99 % of a step in 300 ms and overshoots it by
+/// about 1.25 %, then settles, and falls back the same way. Worked in 1 ms steps whatever the
+/// screen's rate, so the needle moves the same at 120, 60 or 30 Hz. Pure, checked by the self-test.
+struct VUBallistics {
+    /// Damping and natural frequency (rad/s) for 99 % at 300 ms with 1.25 % overshoot.
+    static let damping = 0.8127
+    static let omega = 13.517
+    static let step = 0.001
+    /// AES17 RMS: a sine's RMS × √2 is its peak, so a sine reads the same on a VU as on a peak meter.
+    static let aes17 = 2.0.squareRoot()
+    private(set) var level = 0.0
+    private var velocity = 0.0
+
+    var atRest: Bool { level == 0 && velocity == 0 }
+    var decibels: Double { max(Gain.decibels(fromLinear: level), -90) }
+
+    mutating func step(toward target: Double, dt: Double) {
+        guard !(atRest && target == 0) else { return }
+        var remaining = min(max(dt, 0), 0.25)
+        let w = VUBallistics.omega, z = VUBallistics.damping
+        while remaining > 1e-9 {
+            let h = min(VUBallistics.step, remaining)
+            velocity += (w * w * (target - level) - 2 * z * w * velocity) * h
+            level += velocity * h
+            // The needle rests on its pin: never below zero.
+            if level < 0 { level = 0; velocity = max(velocity, 0) }
+            remaining -= h
+        }
+        // A silent needle that has come back to the pin is at rest.
+        if target == 0 && level < 1e-6 && abs(velocity) < 1e-4 { level = 0; velocity = 0 }
+    }
+}
+
+/// Where a VU needle points. Deflection is proportional to level, like a real VU's coil: +3 VU
+/// at the +42° stop, 0 VU at 70.8 % of the swing (+17.5°), -20 VU just off the rest pin (-36°),
+/// silence on the pin (-42°). Pure, checked by the self-test.
+enum VUScale {
+    /// 0 (rest pin) … 1 (+3 VU stop): the level as a fraction of +3 VU, linear in voltage.
+    static func deflection(forVU vu: Double) -> Double {
+        guard vu.isFinite else { return 0 }
+        return min(max(pow(10, (min(vu, 3) - 3) / 20), 0), 1)
+    }
+    /// Degrees from straight up, −42 … +42.
+    static func angle(forVU vu: Double) -> Double { -42 + 84 * deflection(forVU: vu) }
+}
+
 final class ChannelMeter: ObservableObject {
     private(set) var leftDecibels: Double = -90
     private(set) var rightDecibels: Double = -90
@@ -395,9 +443,14 @@ final class ChannelMeter: ObservableObject {
     private(set) var clipped = false
     /// The Fader dock's peak indicator: the highest peak since the clip light was last cleared.
     private(set) var peakHoldDecibels: Double = -90
-    private(set) var vuDecibels: Double = -90    // VU-style average for the master
-    private(set) var vuLeftDecibels: Double = -90  // the L needle
-    private(set) var vuRightDecibels: Double = -90 // the R needle
+    /// The VU needles' level in dBFS, AES17 calibrated (an RMS reading +3.01 dB, so a sine reads
+    /// its peak level: a 0 dBFS sine reads 0, the same as the peak meter beside it), moved by
+    /// `VUBallistics`. Both sides together, the L needle, the R needle.
+    private(set) var vuDecibels: Double = -90
+    private(set) var vuLeftDecibels: Double = -90
+    private(set) var vuRightDecibels: Double = -90
+    /// The master's highest true peak (dBTP) since the clip light was last cleared.
+    private(set) var truePeakHoldDecibels: Double = -90
     private(set) var consoleGR: Double = 0       // built-in console gate/comp reduction, dB
     /// The channel's Console E compressor and gate / expander reduction (dB, 0 = none), for the
     /// mixer's GR meters: instant attack, falling back at `grReleaseDecibelsPerSecond`.
@@ -406,9 +459,9 @@ final class ChannelMeter: ObservableObject {
 
     private var holdLeftAge = 0.0
     private var holdRightAge = 0.0
-    private var vuLinear: Double = 0
-    private var vuLeftLinear: Double = 0
-    private var vuRightLinear: Double = 0
+    private var vuBoth = VUBallistics()
+    private var vuLeft = VUBallistics()
+    private var vuRight = VUBallistics()
     /// The last measured RMS, held through display ticks that arrive between audio periods
     /// (a large buffer publishes less often than the screen draws), so the needles don't dip.
     private var lastRMS: (both: Double, left: Double, right: Double) = (0, 0, 0)
@@ -419,10 +472,11 @@ final class ChannelMeter: ObservableObject {
     /// The readings moved on a tick that wasn't this meter's turn to redraw.
     private var unshown = false
 
-    /// Release: 20 dB per second (a common digital peak-meter fall). VU: a single-pole
-    /// average with a 300 ms-class response (tau chosen so a step reaches 99 % in ~300 ms).
-    private let releaseDecibelsPerSecond = 20.0
-    private let vuTau = 0.065
+    /// Release: 20 dB per second (a common digital peak-meter fall); the hold mark waits
+    /// `holdSeconds` before it falls the same way.
+    static let releaseDecibelsPerSecond = 20.0
+    static let holdSeconds = 1.2
+    private var releaseDecibelsPerSecond: Double { ChannelMeter.releaseDecibelsPerSecond }
     /// GR meters fall back this fast when the reduction lets go (the compressor's own release
     /// is already in the figure; this only smooths between audio periods).
     static let grReleaseDecibelsPerSecond = 30.0
@@ -438,7 +492,7 @@ final class ChannelMeter: ObservableObject {
     /// Everything on the floor and nothing new: the tick has nothing to do.
     private var atRest: Bool {
         leftDecibels <= -90 && rightDecibels <= -90 && holdLeft <= -90 && holdRight <= -90
-            && vuLinear == 0 && vuLeftLinear == 0 && vuRightLinear == 0 && consoleGR == 0 && compGR == 0 && gateGR == 0
+            && vuBoth.atRest && vuLeft.atRest && vuRight.atRest && consoleGR == 0 && compGR == 0 && gateGR == 0
             && lastRMS.both == 0 && lastRMS.left == 0 && lastRMS.right == 0
     }
 
@@ -446,6 +500,7 @@ final class ChannelMeter: ObservableObject {
     static func isSilent(_ t: ChannelTelemetry) -> Bool {
         t.peakLeft == 0 && t.peakRight == 0 && t.prePeakLeft == 0 && t.prePeakRight == 0
             && t.sumSquares == 0 && t.consoleGR == 0 && t.compGR == 0 && t.gateGR == 0 && !t.clipped
+            && t.truePeak == 0 && !t.preClipped
     }
 
     /// One clock tick. The ballistics run every tick; `publish` false keeps a change unshown
@@ -465,7 +520,7 @@ final class ChannelMeter: ObservableObject {
             return max(current - releaseDecibelsPerSecond * dt, max(incoming, -90))
         }
         var left = leftDecibels, right = rightDecibels, hL = holdLeft, hR = holdRight
-        var clip = clipped, peakHold = peakHoldDecibels, gr = consoleGR
+        var clip = clipped, peakHold = peakHoldDecibels, gr = consoleGR, tpHold = truePeakHoldDecibels
         var vu = vuDecibels, vuL = vuLeftDecibels, vuR = vuRightDecibels
 
         let nl = max(fall(leftDecibels, peakL), -90)
@@ -473,14 +528,25 @@ final class ChannelMeter: ObservableObject {
         if abs(nl - left) > 0.05 { left = nl }
         if abs(nr - right) > 0.05 { right = nr }
 
+        // Hold marks: a new high takes the mark at once; after `holdSeconds` it falls at the
+        // release rate (never below the bar), instead of jumping to whatever the latest block was.
         holdLeftAge += dt
         holdRightAge += dt
-        if peakL >= hL || holdLeftAge > 1.2 { hL = peakL; holdLeftAge = 0 }
-        if peakR >= hR || holdRightAge > 1.2 { hR = peakR; holdRightAge = 0 }
+        if peakL >= hL { hL = peakL; holdLeftAge = 0 }
+        else if holdLeftAge > ChannelMeter.holdSeconds { hL = max(nl, hL - releaseDecibelsPerSecond * dt) }
+        if peakR >= hR { hR = peakR; holdRightAge = 0 }
+        else if holdRightAge > ChannelMeter.holdSeconds { hR = max(nr, hR - releaseDecibelsPerSecond * dt) }
+        if abs(hL - holdLeft) <= 0.05 && hL > -90 { hL = holdLeft }
+        if abs(hR - holdRight) <= 0.05 && hR > -90 { hR = holdRight }
 
-        if fresh, t.clipped { clip = true }
+        // The clip light follows the meter point: PRE lights on a pre-fader over.
+        if fresh, pre ? t.preClipped : t.clipped { clip = true }
         let loudest = max(peakL, peakR)
         if fresh, loudest > peakHold + 0.05 { peakHold = loudest }
+        if fresh, t.truePeak > 0 {
+            let tp = Gain.decibels(fromLinear: Double(t.truePeak))
+            if tp > tpHold + 0.05 { tpHold = tp }
+        }
         let newGR = fresh ? Double(t.consoleGR) : max(0, consoleGR - 30 * dt)
         if abs(newGR - gr) > 0.2 || (newGR == 0 && gr != 0 && gr <= 0.2) { gr = newGR }
         // The GR meters: 0.1 dB is the readout's step, so smaller moves aren't a redraw.
@@ -490,26 +556,21 @@ final class ChannelMeter: ObservableObject {
         if abs(nc - cGR) >= 0.05 || (nc == 0 && cGR != 0) { cGR = nc }
         if abs(ng - gGR) >= 0.05 || (ng == 0 && gGR != 0) { gGR = ng }
 
-        // VU: average of the period's RMS, smoothed. Between audio periods the last reading
-        // is held (up to 0.15 s); after that the needles fall as if the signal stopped.
+        // VU: the period's RMS (AES17: ×√2, so a sine reads its peak level) drives each needle's
+        // IEC 60268-17 movement. Between audio periods the last reading is held (up to 0.15 s);
+        // after that the needles fall as if the signal stopped.
         if fresh {
-            lastRMS = (Double(t.rms), Double(t.rmsLeft), Double(t.rmsRight))
+            let k = VUBallistics.aes17
+            lastRMS = (Double(t.rms) * k, Double(t.rmsLeft) * k, Double(t.rmsRight) * k)
             staleSeconds = 0
         } else {
             staleSeconds += dt
             if staleSeconds > 0.15 { lastRMS = (0, 0, 0) }
         }
-        let a = exp(-dt / vuTau)
-        vuLinear = lastRMS.both + a * (vuLinear - lastRMS.both)
-        vuLeftLinear = lastRMS.left + a * (vuLeftLinear - lastRMS.left)
-        vuRightLinear = lastRMS.right + a * (vuRightLinear - lastRMS.right)
-        // Below the floor the averages are snapped to zero, so a quiet meter comes to rest.
-        if vuLinear < 1e-6 && lastRMS.both == 0 { vuLinear = 0 }
-        if vuLeftLinear < 1e-6 && lastRMS.left == 0 { vuLeftLinear = 0 }
-        if vuRightLinear < 1e-6 && lastRMS.right == 0 { vuRightLinear = 0 }
-        let nvu = max(Gain.decibels(fromLinear: vuLinear), -90)
-        let nvuL = max(Gain.decibels(fromLinear: vuLeftLinear), -90)
-        let nvuR = max(Gain.decibels(fromLinear: vuRightLinear), -90)
+        vuBoth.step(toward: lastRMS.both, dt: dt)
+        vuLeft.step(toward: lastRMS.left, dt: dt)
+        vuRight.step(toward: lastRMS.right, dt: dt)
+        let nvu = vuBoth.decibels, nvuL = vuLeft.decibels, nvuR = vuRight.decibels
         if abs(nvu - vu) > 0.1 || (nvu <= -90 && vu > -90) { vu = nvu }
         if abs(nvuL - vuL) > 0.1 || (nvuL <= -90 && vuL > -90) { vuL = nvuL }
         if abs(nvuR - vuR) > 0.1 || (nvuR <= -90 && vuR > -90) { vuR = nvuR }
@@ -518,6 +579,7 @@ final class ChannelMeter: ObservableObject {
 
         let changed = left != leftDecibels || right != rightDecibels || hL != holdLeft || hR != holdRight
             || clip != clipped || peakHold != peakHoldDecibels || gr != consoleGR || cGR != compGR || gGR != gateGR
+            || tpHold != truePeakHoldDecibels
             || vu != vuDecibels || vuL != vuLeftDecibels || vuR != vuRightDecibels
         guard changed else {
             if unshown && publish { unshown = false; objectWillChange.send() }
@@ -527,19 +589,25 @@ final class ChannelMeter: ObservableObject {
         unshown = !publish
         leftDecibels = left; rightDecibels = right; holdLeft = hL; holdRight = hR
         clipped = clip; peakHoldDecibels = peakHold; consoleGR = gr; compGR = cGR; gateGR = gGR
+        truePeakHoldDecibels = tpHold
         vuDecibels = vu; vuLeftDecibels = vuL; vuRightDecibels = vuR
     }
 
     /// Clears the clip mark and the held peak (the Fader dock's clip light, a meter's red cap).
     func resetClip() {
         objectWillChange.send()
-        clipped = false; peakHoldDecibels = -90
+        clipped = false; peakHoldDecibels = -90; truePeakHoldDecibels = -90
     }
 }
 
 /// What a module face shows. Like `ChannelMeter`, one publish per tick at most.
+/// Output level is the slot's own meter (after Dry/Wet): sample peak with a 20 dB/s fall, and
+/// a VU reading (AES17 RMS with `VUBallistics`) for needles. Gain reduction shows a deeper
+/// reduction at once and falls back at 30 dB/s (`ChannelMeter.grBallistics`). A pitch tracker's
+/// frequency is passed on to a hundredth of a cent.
 final class ModuleMeter: ObservableObject {
     private(set) var outputDecibels: Double = -90
+    private(set) var vuDecibels: Double = -90
     private(set) var gainReductionDecibels: Double = 0
     private(set) var effectiveWet: Double = 1
     private(set) var detectedHz: Double = 0
@@ -548,32 +616,54 @@ final class ModuleMeter: ObservableObject {
     /// Which clock frames this meter redraws on (MeterPace), and a change still unshown.
     var phase = 0
     private var unshown = false
+    private var vu = VUBallistics()
+    private var lastRMS = 0.0
+    private var staleSeconds = 0.0
+
+    /// True when the tracker's new reading differs from the shown one by more than 0.01 cent
+    /// (a fixed step in Hz was 10 cents wide on a low E string). Pure, checked by the self-test.
+    static func pitchMoved(from old: Double, to new: Double) -> Bool {
+        if (old > 0) != (new > 0) { return true }
+        guard old > 0, new > 0 else { return false }
+        return abs(1200 * log2(new / old)) > 0.01
+    }
 
     func apply(_ t: ModuleTelemetry, dt: Double, fresh: Bool, publish: Bool = true) {
         var hz = detectedHz, ref = referenceHz, ro = readout
-        var out = outputDecibels, gr = gainReductionDecibels, wet = effectiveWet
+        var out = outputDecibels, gr = gainReductionDecibels, wet = effectiveWet, v = vuDecibels
         if fresh {
-            if abs(Double(t.detectedHz) - hz) > 0.5 { hz = Double(t.detectedHz) }
-            if abs(Double(t.referenceHz) - ref) > 0.01 { ref = Double(t.referenceHz) }
+            if ModuleMeter.pitchMoved(from: hz, to: Double(t.detectedHz)) { hz = Double(t.detectedHz) }
+            if abs(Double(t.referenceHz) - ref) > 0.001 { ref = Double(t.referenceHz) }
             if abs(Double(t.readout) - ro) > 0.005 { ro = Double(t.readout) }
         }
         let peak = fresh ? Gain.decibels(fromLinear: Double(max(t.peakLeft, t.peakRight))) : -90
-        let next = peak >= outputDecibels ? peak : max(outputDecibels - 20 * dt, max(peak, -90))
-        if abs(next - out) > 0.05 { out = max(next, -90) }
+        let next = peak >= outputDecibels ? peak : max(outputDecibels - ChannelMeter.releaseDecibelsPerSecond * dt, max(peak, -90))
+        if abs(next - out) > 0.05 || (next <= -90 && out > -90) { out = max(next, -90) }
+        // VU: the period's RMS held between audio periods (up to 0.15 s), like the channel VUs.
+        if fresh && t.sampleCount > 0 {
+            lastRMS = Double((t.sumSquares / Float(t.sampleCount)).squareRoot()) * VUBallistics.aes17
+            staleSeconds = 0
+        } else {
+            staleSeconds += dt
+            if staleSeconds > 0.15 { lastRMS = 0 }
+        }
+        vu.step(toward: lastRMS, dt: dt)
+        let nv = vu.decibels
+        if abs(nv - v) > 0.1 || (nv <= -90 && v > -90) { v = nv }
+        let ng = ChannelMeter.grBallistics(current: gainReductionDecibels, incoming: fresh ? Double(t.gainReductionDecibels) : nil, dt: dt)
+        if abs(ng - gr) >= 0.05 || (ng == 0 && gr != 0) { gr = ng }
         if fresh {
-            let g = Double(t.gainReductionDecibels)
-            if abs(g - gr) > 0.05 { gr = g }
             let w = Double(t.effectiveWet)
             if abs(w - wet) > 0.01 { wet = w }
         }
         guard hz != detectedHz || ref != referenceHz || ro != readout || out != outputDecibels
-                || gr != gainReductionDecibels || wet != effectiveWet else {
+                || gr != gainReductionDecibels || wet != effectiveWet || v != vuDecibels else {
             if unshown && publish { unshown = false; objectWillChange.send() }
             return
         }
         if publish { objectWillChange.send() }
         unshown = !publish
         detectedHz = hz; referenceHz = ref; readout = ro
-        outputDecibels = out; gainReductionDecibels = gr; effectiveWet = wet
+        outputDecibels = out; gainReductionDecibels = gr; effectiveWet = wet; vuDecibels = v
     }
 }

@@ -63,7 +63,15 @@ struct FaceSlider { let id: ParameterID; let x: CGFloat; let y0: CGFloat; let y1
 struct FaceNeedle {
     enum Source { case gainReduction(maxDB: Double), outputVU, outputLevel(minDB: Double, maxDB: Double), pitch, pitchCents
         /// The module's own readout in dB on a VU law (OVER's DRIVE meter: how hard the stage is driven).
-        case readoutVU }
+        case readoutVU
+        /// Eased on screen: a readout or a pitch. Level and GR already carry the meter's ballistics.
+        var eased: Bool {
+            switch self {
+            case .readoutVU, .pitch, .pitchCents: return true
+            case .gainReduction, .outputVU, .outputLevel: return false
+            }
+        }
+    }
     let pivot: CGPoint; let low: CGPoint; let high: CGPoint; let source: Source; var color: Color = Color(red: 0.12, green: 0.1, blue: 0.08)
     /// The meter window (normalized): the needle is only drawn inside it.
     var clip: CGRect? = nil
@@ -629,7 +637,9 @@ private struct FaceButtonView: View {
     }
 }
 
-/// Live needle with VU-style ballistics (~300 ms rise/fall), from the pivot to the scale.
+/// Live needle from the pivot to the scale. Level and gain-reduction needles move with the
+/// meter's own ballistics (VU: IEC 60268-17; GR: instant attack, 30 dB/s release); a readout or
+/// pitch needle is eased over 0.3 s.
 struct FaceNeedleView: View {
     let needle: FaceNeedle
     @ObservedObject var meter: ModuleMeter
@@ -645,8 +655,8 @@ struct FaceNeedleView: View {
             switch needle.source {
             case .gainReduction(let maxDB): return min(1, max(0, meter.gainReductionDecibels / maxDB))
             case .outputVU:
-                let db = meter.outputDecibels
-                return min(1, max(0, pow(10, db / 20) / pow(10, 3.0 / 20)))
+                // AES17 RMS with VU ballistics, 0 VU = -18 dBFS, on the VU law.
+                return VUMeterView.deflection(forVU: meter.vuDecibels + 18)
             case .outputLevel(let lo, let hi): return min(1, max(0, (meter.outputDecibels - lo) / (hi - lo)))
             case .readoutVU:
                 // −20 … +3 VU scale: 0 VU at about two-thirds of the swing (linear in level).
@@ -673,7 +683,7 @@ struct FaceNeedleView: View {
         .shadow(color: .black.opacity(0.35), radius: 1, x: 1, y: 1)
         .mask(needleMask)
         .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.3), value: shown)
+        .animation(needle.source.eased ? .easeOut(duration: 0.3) : nil, value: shown)
         .onAppear { shown = t }
         .onChange(of: t) { shown = $0 }
     }
@@ -707,7 +717,8 @@ private struct FacePointerView: View {
     }
 }
 
-/// Gain-reduction LEDs drawn into the printed LED window (each step ≈ 3 dB, top = 0).
+/// Gain-reduction LEDs drawn into the printed LED window: 12 lamps, top = 0; lamp i lights at
+/// 0.5 + 1.5 i dB of reduction (0.5, 2, 3.5 … 17 dB).
 private struct FaceLEDColumn: View {
     let rect: CGRect
     @ObservedObject var meter: ModuleMeter

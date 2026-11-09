@@ -310,6 +310,33 @@ enum KitSelfTest {
             check(heard.lufs > -20 && heard.lufs < 0, "R KIT: FINISHER measures loudness (\(heard.lufs) LUFS)")
             let s = Finisher.settings(spectrum: heard.spectrum, integratedLUFS: -20, character: 0, target: 1)
             check(abs(s.gain - 6) < 0.6 && s.eq.count == 6, "R KIT: FINISHER sets the gain for −14 LUFS from −20 (\(s.gain))")
+            // BS.1770: a 997 Hz sine at −20 dBFS in both channels is −20.0 LUFS, heard and on the
+            // LOUDNESS meter (momentary, power off so the output is the input).
+            let meterDSP = FinisherDSP()
+            _ = runEffect(meterDSP, Finisher.ix, ["finisher.analyze": 1, "finisher.on": 0], seconds: 3, signal: sine(997, 0.1))
+            let lufs = meterDSP.heard().lufs, momentary = meterDSP.readout
+            check(abs(lufs - (-20)) < 0.1 && abs(momentary - (-20)) < 0.1,
+                  "R KIT: FINISHER reads BS.1770 loudness exactly (heard \(lufs), momentary \(momentary) LUFS for −20)")
+        }
+        // TRUEPHASE: a 24 dB/oct low cut keeps cutting below 20 Hz, and the drawn curve (the bands
+        // plus the FIR's own deviation) is what the FIR does.
+        do {
+            var v = TruePhaseEQ.ix.defaults
+            v[TruePhaseEQ.ix["truephase.on1"]] = 1
+            v[TruePhaseEQ.ix["truephase.freq1"]] = 30
+            v[TruePhaseEQ.ix["truephase.gain1"]] = 2
+            v[TruePhaseEQ.ix["truephase.on4"]] = 1
+            v[TruePhaseEQ.ix["truephase.gain4"]] = 9
+            v[TruePhaseEQ.ix["truephase.freq4"]] = 1000
+            let k = TruePhaseEQ.kernel(v, sampleRate: rate)
+            let at10 = 20 * log10(KitFIRDesign.response(k.taps, hz: 10, sampleRate: rate))
+            var worst = 0.0
+            for hz in [20.0, 25, 30, 40, 60, 200, 1000, 3000, 12000] {
+                let drawn = TruePhaseEQ.db(at: hz, v, sampleRate: rate) + KitEQGrid.lookup(k.deviation, hz: hz)
+                let real = 20 * log10(KitFIRDesign.response(k.taps, hz: hz, sampleRate: rate))
+                worst = max(worst, abs(drawn - real))
+            }
+            check(at10 < -25 && worst < 0.3, "R KIT: TRUEPHASE low cut keeps cutting under 20 Hz (\(at10) dB at 10 Hz) and draws what it does (off by \(worst) dB)")
         }
     }
 

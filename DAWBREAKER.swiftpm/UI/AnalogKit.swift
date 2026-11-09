@@ -149,29 +149,80 @@ struct IvoryCap: View {
     }
 }
 
-/// Vertical LED meter (green → yellow → red) driven by a dB value.
+/// A printed meter scale whose labels are evenly spaced (top first), levels between two labels
+/// interpolated in dB: the ladder beside it lights exactly where its labels say. Pure.
+struct EvenMeterScale: Equatable {
+    /// dB, top label first, falling.
+    let marks: [Double]
+
+    /// 0 (bottom label and below) … 1 (top label and above).
+    func fraction(_ dB: Double) -> Double {
+        guard marks.count > 1, dB.isFinite else { return 0 }
+        if dB >= marks[0] { return 1 }
+        if dB <= marks[marks.count - 1] { return 0 }
+        let step = 1.0 / Double(marks.count - 1)
+        for i in 0..<(marks.count - 1) where dB <= marks[i] && dB >= marks[i + 1] {
+            return 1 - Double(i + 1) * step + (dB - marks[i + 1]) / (marks[i] - marks[i + 1]) * step
+        }
+        return 0
+    }
+
+    /// The level at a height (the inverse of `fraction`).
+    func decibels(atFraction f: Double) -> Double {
+        guard marks.count > 1 else { return marks.first ?? 0 }
+        let t = min(max(f, 0), 1) * Double(marks.count - 1)        // 0 at the bottom label
+        let j = min(Int(t), marks.count - 2)
+        let lo = marks[marks.count - 1 - j], hi = marks[marks.count - 2 - j]
+        return lo + (hi - lo) * (t - Double(j))
+    }
+
+    /// The master OUT ladder's printed labels.
+    static let masterOut = EvenMeterScale(marks: [6, 3, 0, -3, -6, -10, -20, -36, -60])
+
+    /// An LED ladder's segment `top` (0 = the top one) of `n`: the level it lights above. With a
+    /// scale, segment k from the bottom lights past the scale's height k / n; without one the
+    /// segments step evenly from -48 to +6 dBFS (lit at or above their level).
+    static func ledThreshold(top: Int, of n: Int, scale: EvenMeterScale?) -> Double {
+        let k = n - 1 - top
+        if let scale { return scale.decibels(atFraction: Double(k) / Double(max(n, 1))) }
+        return -48 + Double(k) * (54.0 / Double(max(1, n - 1)))
+    }
+}
+
+/// Vertical LED meter (green → yellow → red) driven by a dB value. Without a scale the segments
+/// step evenly from -48 to +6 dBFS; with one, segment k (0 = bottom) lights once the level passes
+/// the scale's height k / segments, so it lines up with that scale's printed labels.
 struct LEDBar: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let decibels: Double
     var segments = 14
     var width: CGFloat = 8
+    var scale: EvenMeterScale? = nil
+    /// The ladder's inset inside its well (labels beside it line up using this).
+    static let inset: CGFloat = 2
+
+    /// The level at which segment `top` (0 = the top segment) of `n` lights.
+    static func threshold(top: Int, of n: Int, scale: EvenMeterScale?) -> Double {
+        EvenMeterScale.ledThreshold(top: top, of: n, scale: scale)
+    }
+
     var body: some View {
         // One Canvas for the whole ladder (it was a view per segment, every one rebuilt on each
         // meter tick): the same segments, gaps and colours.
-        let n = max(1, segments), dB = decibels
+        let n = max(1, segments), dB = decibels, sc = scale
         Canvas { ctx, size in
             let segH = max(1, (size.height - CGFloat(n - 1) * 1.5) / CGFloat(n))
             for i in 0..<n {
-                let top = n - 1 - i
-                let threshold = -48 + Double(top) * (54.0 / Double(max(1, n - 1)))
-                let color = LEDBar.color(threshold)
+                let threshold = LEDBar.threshold(top: i, of: n, scale: sc)
+                let lit = sc == nil ? dB >= threshold : dB > threshold
+                let color = LEDBar.color(sc == nil ? threshold : LEDBar.threshold(top: i - 1, of: n, scale: sc))
                 let y = CGFloat(i) * (segH + 1.5)
                 ctx.fill(Path(CGRect(x: 0, y: y, width: size.width, height: segH)),
-                         with: .color(dB >= threshold ? color : color.opacity(0.12)))
+                         with: .color(lit ? color : color.opacity(0.12)))
             }
         }
         .frame(width: width)
-        .padding(2)
+        .padding(LEDBar.inset)
         .background(RoundedRectangle(cornerRadius: 2).fill(paletteWatch.well))
     }
 

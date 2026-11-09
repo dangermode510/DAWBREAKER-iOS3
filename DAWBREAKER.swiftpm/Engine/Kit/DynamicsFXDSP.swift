@@ -137,7 +137,11 @@ final class QuadPressDSP: KitEffectDSP {
             block.left[i] = (inL * (1 - mix) + yL * mix) * out
             block.right[i] = (inR * (1 - mix) + yR * mix) * out
         }
-        gr[0] = maxGR.0; gr[1] = maxGR.1; gr[2] = maxGR.2; gr[3] = maxGR.3
+        // The meters hold the deepest reduction and give it back at 30 dB/s (the mixer's GR
+        // meters' rate), so a reduction shorter than a screen frame is still shown.
+        let back = KitGRMeter.release(frames: block.frames, sampleRate: rate)
+        gr[0] = min(maxGR.0, gr[0] + back); gr[1] = min(maxGR.1, gr[1] + back)
+        gr[2] = min(maxGR.2, gr[2] + back); gr[3] = min(maxGR.3, gr[3] + back)
         lv[0] = max(maxLv.0, lv[0] * 0.8); lv[1] = max(maxLv.1, lv[1] * 0.8); lv[2] = max(maxLv.2, lv[2] * 0.8); lv[3] = max(maxLv.3, lv[3] * 0.8)
     }
 
@@ -291,7 +295,7 @@ final class MangleDSP: KitEffectDSP {
             block.left[i] = (dryL * (1 - mix) + xl * mix) * out
             block.right[i] = (dryR * (1 - mix) + xr * mix) * out
         }
-        reduction = red
+        reduction = min(red, reduction + KitGRMeter.release(frames: block.frames, sampleRate: rate))
     }
 
     var gainReductionDB: Float { reduction }
@@ -376,19 +380,66 @@ enum Finisher {
     }
 }
 
-/// K-weighting (BS.1770 pre-filter) for one channel.
-struct KitKWeight {
-    private var shelf = DAWBiquad(), hp = DAWBiquad()
-    mutating func set(sampleRate: Double) {
-        shelf.set(.highShelf, frequency: 1681, q: 0.71, gainDB: 4, sampleRate: sampleRate)
-        hp.set(.highpass, frequency: 38, q: 0.5, sampleRate: sampleRate)
+/// Gain-reduction meters on the kit dynamics: the deepest reduction (a negative dB figure) shows
+/// at once and comes back toward 0 at 30 dB a second, block by block.
+enum KitGRMeter {
+    static let releaseDecibelsPerSecond: Float = 30
+    @inline(__always) static func release(frames: Int, sampleRate: Double) -> Float {
+        releaseDecibelsPerSecond * Float(Double(frames) / max(sampleRate, 1))
     }
-    mutating func reset() { shelf.reset(); hp.reset() }
-    @inline(__always) mutating func process(_ x: Float) -> Float { hp.process(shelf.process(x)) }
+}
+
+/// K-weighting (BS.1770 pre-filter) for one channel: the standard's own two biquads
+/// (`ImmersiveLoudnessMeter.kWeighting`, exact at 48 kHz), run in double precision.
+struct KitKWeight {
+    private var s = (0.0, 0.0, 0.0, 0.0, 0.0), h = (0.0, 0.0, 0.0, 0.0, 0.0)
+    private var s1 = 0.0, s2 = 0.0, h1 = 0.0, h2 = 0.0
+    mutating func set(sampleRate: Double) {
+        let k = ImmersiveLoudnessMeter.kWeighting(sampleRate: sampleRate)
+        s = (k.shelf[0], k.shelf[1], k.shelf[2], k.shelf[3], k.shelf[4])
+        h = (k.highPass[0], k.highPass[1], k.highPass[2], k.highPass[3], k.highPass[4])
+    }
+    mutating func reset() { s1 = 0; s2 = 0; h1 = 0; h2 = 0 }
+    @inline(__always) mutating func process(_ x: Float) -> Float {
+        let xd = Double(x)
+        let y = s.0 * xd + s1
+        s1 = s.1 * xd - s.3 * y + s2
+        s2 = s.2 * xd - s.4 * y
+        let z = h.0 * y + h1
+        h1 = h.1 * y - h.3 * z + h2
+        h2 = h.2 * y - h.4 * z
+        if abs(s1) < 1e-30 { s1 = 0 }; if abs(h1) < 1e-30 { h1 = 0 }
+        return Float(z)
+    }
+}
+
+/// Loudness in 100 ms steps (BS.1770): the mean square of each 100 ms, and the 400 ms block
+/// made of the last four, so blocks overlap by 75 % as the standard gates them and momentary
+/// loudness moves ten times a second.
+struct KitLoudnessBlocks {
+    private var subs = (0.0, 0.0, 0.0, 0.0)
+    private(set) var filled = 0
+    private var acc = 0.0, n = 0
+    var subFrames = 4800
+
+    mutating func clear() { subs = (0, 0, 0, 0); filled = 0; acc = 0; n = 0 }
+
+    /// One frame's summed channel power in; the newest 400 ms block's mean square out when a
+    /// 100 ms step completes (nil otherwise; the first three steps make a block of what there is).
+    @inline(__always) mutating func add(_ power: Double) -> Double? {
+        acc += power; n += 1
+        guard n >= subFrames else { return nil }
+        subs = (acc / Double(n), subs.0, subs.1, subs.2)
+        acc = 0; n = 0
+        filled = min(filled + 1, 4)
+        let sum = subs.0 + subs.1 + subs.2 + subs.3
+        return sum / Double(filled)
+    }
 }
 
 final class FinisherDSP: KitEffectDSP {
-    static let maxBlocks = 4096
+    /// Gating blocks heard by LISTEN (one every 100 ms: 27 minutes).
+    static let maxBlocks = 16_384
     private var eq = [DAWStereoBiquad](repeating: DAWStereoBiquad(), count: 6)
     private var eqKey: [Double] = []
     private var glue = KitCompressor()
@@ -410,14 +461,15 @@ final class FinisherDSP: KitEffectDSP {
     }()
     deinit { blocks.deallocate() }
     private(set) var blockCount = 0
-    private var acc: Double = 0
-    private var accN = 0
+    private var listenBlocks = KitLoudnessBlocks()
+    private var heardFrames = 0
     private(set) var listening = false
     // Output meters.
     private var momentary: Double = 0
-    private var outAcc: Double = 0
-    private var outN = 0
+    private var outBlocks = KitLoudnessBlocks()
     private var outPeak: Float = 0
+    /// The output peak's fall per sample (about 4 dB a second at any rate).
+    private var peakDecay: Float = 0.99999
     private var reduction: Float = 0
     var latencySamples: Int { Finisher.lookahead }
 
@@ -428,6 +480,10 @@ final class FinisherDSP: KitEffectDSP {
         kIn.0.set(sampleRate: sampleRate); kIn.1.set(sampleRate: sampleRate)
         kOut.0.set(sampleRate: sampleRate); kOut.1.set(sampleRate: sampleRate)
         glue.set(attackMs: 30, releaseMs: 250, sampleRate: sampleRate)
+        listenBlocks.subFrames = max(1, Int((0.1 * sampleRate).rounded()))
+        outBlocks.subFrames = listenBlocks.subFrames
+        outBlocks.clear()
+        peakDecay = Float(exp(-1 / (2.08 * sampleRate)))
         eqKey = []
         reset()
     }
@@ -442,19 +498,20 @@ final class FinisherDSP: KitEffectDSP {
         let sr = rate
         // LISTEN: measure the input (spectrum + loudness) while the key is on.
         let listen = v.on(Finisher.analyze)
-        if listen && !listening { analyser.clear(); blockCount = 0; acc = 0; accN = 0 }
+        if listen && !listening {
+            analyser.clear(); blockCount = 0; heardFrames = 0; listenBlocks.clear()
+            kIn.0.reset(); kIn.1.reset()
+        }
         listening = listen
-        let blockLen = Int(0.4 * sr)
         if listen {
+            heardFrames += block.frames
             for i in 0..<block.frames {
                 let l = block.left[i], r = block.right[i]
                 analyser.feed((l + r) * 0.5)
-                let kl = kIn.0.process(l), kr = kIn.1.process(r)
-                acc += Double(kl * kl + kr * kr)
-                accN += 1
-                if accN >= blockLen {
-                    if blockCount < FinisherDSP.maxBlocks { blocks[blockCount] = acc / Double(accN); blockCount += 1 }
-                    acc = 0; accN = 0
+                let kl = Double(kIn.0.process(l)), kr = Double(kIn.1.process(r))
+                // A gating block (400 ms) every 100 ms once four steps have passed.
+                if let b = listenBlocks.add(kl * kl + kr * kr), listenBlocks.filled == 4, blockCount < FinisherDSP.maxBlocks {
+                    blocks[blockCount] = b; blockCount += 1
                 }
             }
         }
@@ -463,6 +520,7 @@ final class FinisherDSP: KitEffectDSP {
             for i in 0..<block.frames {
                 la.0.push(block.left[i]); la.1.push(block.right[i])
                 block.left[i] = la.0.readInt(Finisher.lookahead); block.right[i] = la.1.readInt(Finisher.lookahead)
+                meterOutput(block.left[i], block.right[i])
             }
             reduction = 0
             return
@@ -511,13 +569,17 @@ final class FinisherDSP: KitEffectDSP {
             block.left[i] = max(-ceiling, min(ceiling, ol))
             block.right[i] = max(-ceiling, min(ceiling, orr))
             red = min(red, 20 * log10f(max(limGain, 1e-4)))
-            let kl = kOut.0.process(block.left[i]), kr = kOut.1.process(block.right[i])
-            outAcc += Double(kl * kl + kr * kr)
-            outN += 1
-            outPeak = max(outPeak * 0.99999, abs(block.left[i]), abs(block.right[i]))
-            if outN >= blockLen { momentary = outAcc / Double(outN); outAcc = 0; outN = 0 }
+            meterOutput(block.left[i], block.right[i])
         }
-        reduction = red
+        reduction = min(red, reduction + KitGRMeter.release(frames: block.frames, sampleRate: rate))
+    }
+
+    /// The LOUDNESS and PEAK meters read what leaves, powered or not. Momentary loudness is the
+    /// last 400 ms, moved on every 100 ms.
+    @inline(__always) private func meterOutput(_ l: Float, _ r: Float) {
+        let kl = Double(kOut.0.process(l)), kr = Double(kOut.1.process(r))
+        if let m = outBlocks.add(kl * kl + kr * kr) { momentary = m }
+        outPeak = max(outPeak * peakDecay, abs(l), abs(r))
     }
 
     var gainReductionDB: Float { reduction }
@@ -527,7 +589,7 @@ final class FinisherDSP: KitEffectDSP {
         out[0] = readout
         out[1] = 20 * log10f(max(outPeak, 1e-6))
         out[2] = reduction
-        out[3] = Float(blockCount) * 0.4
+        out[3] = Float(Double(heardFrames) / max(rate, 1))
         out[4] = listening ? 1 : 0
     }
 

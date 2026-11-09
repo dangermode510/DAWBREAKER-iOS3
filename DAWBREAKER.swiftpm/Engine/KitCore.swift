@@ -93,6 +93,7 @@ protocol KitEffectDSP: AnyObject {
     func process(_ block: StereoBlock, _ v: KitValues)
     /// Audio thread: an object the instance prepared on the main thread.
     func take(_ object: AnyObject)
+    /// Gain change of the dynamics in dB, 0 or negative (−6 = 6 dB of reduction).
     var gainReductionDB: Float { get }
     var readout: Float { get }
     /// Audio thread, after each block: up to `KitMailbox.meterCount` numbers for the face.
@@ -325,7 +326,9 @@ final class KitEffectProcessor: AudioProcessor {
     func publishTelemetry(into slot: inout ModuleTelemetry) {
         slot.peakLeft = peakL
         slot.peakRight = peakR
-        slot.gainReductionDecibels = dsp.gainReductionDB
+        // Kit dynamics report reduction as a negative gain (−6 = 6 dB pulled down); the
+        // telemetry's convention is positive dB of reduction, as every GR meter reads it.
+        slot.gainReductionDecibels = max(0, -dsp.gainReductionDB)
         slot.readout = dsp.readout
     }
 }

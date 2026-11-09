@@ -410,11 +410,12 @@ struct LEDMeterView: View {
         .frame(width: 5)
     }
 
-    /// Segment i lights at this dBFS. Top four are 0/-1/-2/-3; then 1 dB steps to -12,
-    /// 3 dB steps to -36, then -42, -48, -54, -60.
+    /// Segment i (0 = bottom) lights at this dBFS: -60, -54, -48, -42, then 3 dB steps from -36
+    /// to -12, then 1 dB steps to the top segment at -1 (0 dBFS and over light the clip bar).
+    /// Past the top the next threshold is +inf, so a hold mark above -1 dB stays on the top segment.
     static func threshold(segment i: Int, of count: Int) -> Double {
         let table: [Double] = [-60, -54, -48, -42, -36, -33, -30, -27, -24, -21, -18, -15, -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1]
-        if i >= table.count { return 0 }
+        if i >= table.count { return .infinity }
         return table[max(0, i)]
     }
 
@@ -428,8 +429,9 @@ struct LEDMeterView: View {
 // MARK: - Analog VU
 
 /// The master's VU: a needle on a real pivot behind inset glass, scale -20 … +3 VU, where
-/// 0 VU = -18 dBFS (sine RMS). The needle angle is a mathematical map of the VU value;
-/// ballistics come from `ChannelMeter.vuDecibels`.
+/// 0 VU = -18 dBFS (a sine whose peak is -18 dBFS; the meter's level is AES17 RMS). The needle
+/// swings in proportion to the level, like a real VU's coil (so -10 VU sits a third of the way
+/// up the 0 VU swing, not half); ballistics come from `ChannelMeter.vuDecibels`.
 struct VUMeterView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     /// Read only by the needle (`VUNeedle`), so a meter tick redraws the needle, not the face.
@@ -437,15 +439,8 @@ struct VUMeterView: View {
     let caption: String
     var referenceDBFS: Double = -18
 
-    static func angle(forVU vu: Double) -> Double {
-        // -20 VU at -42°, 0 VU at +18°, +3 VU at +42°: a non-linear scale like a real VU.
-        let v = min(max(vu, -20), 3)
-        if v <= 0 {
-            let t = (v + 20) / 20          // 0…1
-            return -42 + pow(t, 1.6) * 60
-        }
-        return 18 + v / 3 * 24
-    }
+    static func angle(forVU vu: Double) -> Double { VUScale.angle(forVU: vu) }
+    static func deflection(forVU vu: Double) -> Double { VUScale.deflection(forVU: vu) }
 
     private static let marks: [Double] = [-20, -10, -5, -3, 0, 1, 2, 3]
 
@@ -520,7 +515,7 @@ private struct VUNeedle: View {
     var body: some View {
         // Each needle reads its own side ("L" / "R"); any other caption reads both.
         let measured = caption == "L" ? meter.vuLeftDecibels : caption == "R" ? meter.vuRightDecibels : meter.vuDecibels
-        let vu = measured - referenceDBFS + 3   // RMS of a sine is -3 dB below its peak
+        let vu = measured - referenceDBFS     // the level is AES17 RMS: a sine reads its peak
         let tip = VUMeterView.point(vu: vu, scale: 0.98, pivot: pivot, radius: radius)
         ZStack {
             Path { path in

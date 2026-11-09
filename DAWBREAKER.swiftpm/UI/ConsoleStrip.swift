@@ -654,10 +654,11 @@ private struct MasterConsoleBody: View {
                     .background(RoundedRectangle(cornerRadius: 2).fill(session.openRackChannelID == channelID ? Hardware.accent : Hardware.panel))
             }.buttonStyle(.plain)
             Text("MASTER OUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+            // The labels sit exactly where the ladders light for them (EvenMeterScale.masterOut).
             HStack(spacing: 3) {
-                MeterLEDBar(meter: meter, side: .left, segments: 22, width: 8)
-                VStack(spacing: 0) { ForEach(["+6", "+3", "0", "-3", "-6", "-10", "-20", "-36", "-60"], id: \.self) { Text($0).font(.system(size: 7)).foregroundStyle(Hardware.ink.opacity(0.8)).frame(height: 15) } }
-                MeterLEDBar(meter: meter, side: .right, segments: 22, width: 8)
+                MeterLEDBar(meter: meter, side: .left, segments: 22, width: 8, scale: .masterOut)
+                MasterOutScaleLabels()
+                MeterLEDBar(meter: meter, side: .right, segments: 22, width: 8, scale: .masterOut)
             }.frame(height: 140)
             Text("OUTPUT").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.textPrimary)
             MeterPeakWindow(meter: meter, width: 110)

@@ -3,91 +3,129 @@ import Foundation
 
 // MARK: - TUNE (vocal pitch correction) · TUNER
 //
-// A real-time pitch tracker (YIN difference function on a half-rate window) finds the sung
+// A real-time pitch tracker (YIN, a quarter-rate search refined at half rate) finds the sung
 // note; TUNE pulls it to the nearest note of the chosen key at the chosen speed through the
 // grain shifter; TUNER just shows the note and cents on its face. No formant preservation
 // yet (that is the VOXFORM entry, still planned), so hard settings sound like the classic
 // effect rather than a transparent fix — which is what most people want it for anyway.
 
 /// Allocation-free monophonic pitch tracker. Feed samples; read `hz` (0 = unvoiced).
+///
+/// YIN in two passes, every 256 half-rate samples (about 10.7 ms at 48 kHz):
+///   1. coarse: the cumulative-mean-normalised difference at quarter rate (12 kHz) over lags for
+///      40 Hz (a bass's low E, 41.2 Hz) to 1,200 Hz picks the period and the confidence;
+///   2. fine: the plain difference d(τ) at half rate (24 kHz) around twice that lag, its minimum,
+///      and a parabola through it and its neighbours for the fraction of a sample.
+/// The fine pass is what sets the frequency, so it reads to a fraction of a cent; the coarse
+/// pass does the searching at a quarter of the cost of a half-rate search.
 struct PitchTracker {
     private var ring: [Float] = []
     private var ringPos = 0
     private var window: [Float] = []
+    private var quarter: [Float] = []
     private var diff: [Float] = []
     private var fill = 0
     private var hop = 0
-    private var hopCount = 0
     private var half: Float = 0
     private var haveHalf = false
     private var halfRate: Double = 24000
     private(set) var hz: Float = 0
     private(set) var confidence: Float = 0
-    private let windowSize = 1024
-    private let minLag = 20, maxLag = 400          // 1200 Hz … 60 Hz at 24 kHz
+    /// Half-rate samples analysed (the coarse pass reads half as many).
+    static let windowSize = 1280
+    /// Quarter-rate integration window and lags: 1,200 Hz … 40 Hz at 12 kHz.
+    static let coarseN = 320
+    static let minLag = 10, maxLag = 300
+    /// Half-rate integration window for the fine pass.
+    static let fineN = 640
 
     mutating func prepare(sampleRate: Double) {
         halfRate = sampleRate / 2
-        ring = [Float](repeating: 0, count: windowSize)
-        window = [Float](repeating: 0, count: windowSize)
-        diff = [Float](repeating: 0, count: maxLag + 1)
-        fill = 0; hop = 0; ringPos = 0; hz = 0
+        ring = [Float](repeating: 0, count: PitchTracker.windowSize)
+        window = [Float](repeating: 0, count: PitchTracker.windowSize)
+        quarter = [Float](repeating: 0, count: PitchTracker.windowSize / 2)
+        diff = [Float](repeating: 0, count: PitchTracker.maxLag + 2)
+        fill = 0; hop = 0; ringPos = 0; hz = 0; confidence = 0; haveHalf = false
     }
 
-    mutating func reset() { fill = 0; hop = 0; hz = 0; confidence = 0 }
+    mutating func reset() { fill = 0; hop = 0; hz = 0; confidence = 0; haveHalf = false }
 
     /// One sample in at full rate (pairs are averaged to half rate).
     @inline(__always) mutating func push(_ x: Float) {
         if !haveHalf { half = x; haveHalf = true; return }
         haveHalf = false
-        let s = (half + x) * 0.5
-        ring[ringPos] = s
-        ringPos += 1; if ringPos >= windowSize { ringPos = 0 }
-        if fill < windowSize { fill += 1 }
+        let size = PitchTracker.windowSize
+        ring[ringPos] = (half + x) * 0.5
+        ringPos += 1; if ringPos >= size { ringPos = 0 }
+        if fill < size { fill += 1 }
         hop += 1
-        if hop >= 256 && fill == windowSize {
+        if hop >= 256 && fill == size {
             hop = 0
             // Unroll the ring into the linear window once per hop.
-            for i in 0..<windowSize { var k = ringPos + i; if k >= windowSize { k -= windowSize }; window[i] = ring[k] }
+            for i in 0..<size { var k = ringPos + i; if k >= size { k -= size }; window[i] = ring[k] }
             analyse()
         }
     }
 
     private mutating func analyse() {
-        // YIN: d(tau) = sum (x[i] - x[i+tau])^2 over the first half of the window.
-        let n = windowSize / 2
+        let qn = PitchTracker.coarseN, minLag = PitchTracker.minLag, maxLag = PitchTracker.maxLag
+        for j in 0..<(PitchTracker.windowSize / 2) { quarter[j] = (window[2 * j] + window[2 * j + 1]) * 0.5 }
         var energy: Float = 0
-        for i in 0..<n { energy += window[i] * window[i] }
-        guard energy > 1e-5 * Float(n) else { hz = 0; confidence = 0; return }
+        for i in 0..<qn { energy += quarter[i] * quarter[i] }
+        guard energy > 1e-5 * Float(qn) else { hz = 0; confidence = 0; return }
+        // Coarse: YIN's cumulative mean normalised difference.
         var running: Float = 0
         diff[0] = 1
         var bestLag = 0
         var bestValue: Float = 1
-        for tau in 1...maxLag {
-            var d: Float = 0
-            window.withUnsafeBufferPointer { w in
-                for i in 0..<n { let e = w[i] - w[i + tau]; d += e * e }
-            }
-            running += d
-            let cmnd = running > 0 ? d * Float(tau) / running : 1      // cumulative mean normalised difference
-            diff[tau] = cmnd
-            if tau >= minLag && cmnd < 0.15 && bestLag == 0 {
-                // First dip under the threshold: walk to its minimum.
-                bestLag = tau; bestValue = cmnd
-            } else if bestLag != 0 && tau == bestLag + 1 && cmnd < bestValue {
-                bestLag = tau; bestValue = cmnd
+        quarter.withUnsafeBufferPointer { q in
+            for tau in 1...maxLag {
+                var d: Float = 0
+                for i in 0..<qn { let e = q[i] - q[i + tau]; d += e * e }
+                running += d
+                let cmnd = running > 0 ? d * Float(tau) / running : 1
+                diff[tau] = cmnd
+                if tau >= minLag && cmnd < 0.15 && bestLag == 0 {
+                    // First dip under the threshold: walk to its minimum.
+                    bestLag = tau; bestValue = cmnd
+                } else if bestLag != 0 && tau == bestLag + 1 && cmnd < bestValue {
+                    bestLag = tau; bestValue = cmnd
+                }
             }
         }
         if bestLag == 0 {
             for tau in minLag...maxLag where diff[tau] < bestValue { bestValue = diff[tau]; bestLag = tau }
             guard bestValue < 0.4 else { hz = 0; confidence = 0; return }
         }
-        // Parabolic interpolation around the lag.
-        var lag = Float(bestLag)
-        if bestLag > 1 && bestLag < maxLag {
-            let a = diff[bestLag - 1], b = diff[bestLag], c = diff[bestLag + 1]
+        // Fine: the plain difference at half rate around twice the coarse lag (±3 samples, wider
+        // when the minimum sits on an edge), then a parabola through the minimum and its neighbours.
+        let fn = PitchTracker.fineN, top = PitchTracker.windowSize - fn - 1
+        func fine(_ tau: Int) -> Float {
+            window.withUnsafeBufferPointer { w in
+                var d: Float = 0
+                for i in 0..<fn { let e = w[i] - w[i + tau]; d += e * e }
+                return d
+            }
+        }
+        var lo = max(2, 2 * bestLag - 3), hi = min(top, 2 * bestLag + 3)
+        var best = lo, bestD = fine(lo)
+        var t = lo + 1
+        while t <= hi {
+            let d = fine(t)
+            if d < bestD { bestD = d; best = t }
+            if t == hi && best == hi && hi < min(top, 2 * bestLag + 8) { hi += 1 }   // still falling: follow it
+            t += 1
+        }
+        while best == lo && lo > 2 && lo > 2 * bestLag - 8 {
+            lo -= 1
+            let d = fine(lo)
+            if d < bestD { bestD = d; best = lo } else { break }
+        }
+        var lag = Float(best)
+        if best > 2 && best < top {
+            let a = fine(best - 1), b = bestD, c = fine(best + 1)
             let denom = a - 2 * b + c
-            if abs(denom) > 1e-9 { lag += 0.5 * (a - c) / denom }
+            if abs(denom) > 1e-12 { lag += max(-0.5, min(0.5, 0.5 * (a - c) / denom)) }
         }
         hz = Float(halfRate) / lag
         confidence = 1 - bestValue

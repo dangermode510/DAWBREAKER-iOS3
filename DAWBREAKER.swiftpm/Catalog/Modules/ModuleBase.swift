@@ -23,7 +23,6 @@ class ModuleBase: AudioProcessor {
     private var dirty = true
 
     // Telemetry (audio thread accumulators)
-    private var peakL: Float = 0, peakR: Float = 0, sumSquares: Float = 0, sumCount = 0
     /// Subclasses with gain reduction write this (dB, positive = reduction).
     var gainReductionDB: Float = 0
 
@@ -72,22 +71,12 @@ class ModuleBase: AudioProcessor {
         for i in smoothed.indices { _ = smoothed[i].step(); if !smoothed[i].isSettled { moving = true } }
         if dirty || moving { update(); dirty = moving }
         render(block)
-        let l = block.left, r = block.right
-        var pl = peakL, pr = peakR, ss = sumSquares
-        for i in 0..<block.frames {
-            let a = abs(l[i]), b = abs(r[i])
-            if a > pl { pl = a }
-            if b > pr { pr = b }
-            ss += l[i] * l[i] + r[i] * r[i]
-        }
-        peakL = pl; peakR = pr; sumSquares = ss; sumCount += block.frames * 2
     }
 
+    /// The output level is metered by the rack slot itself (after Dry/Wet, `SlotNode.process`);
+    /// a module reports only what it alone knows.
     func publishTelemetry(into slot: inout ModuleTelemetry) {
-        slot.peakLeft = peakL; slot.peakRight = peakR
-        slot.sumSquares = sumSquares; slot.sampleCount = sumCount
         slot.gainReductionDecibels = gainReductionDB
-        peakL = 0; peakR = 0; sumSquares = 0; sumCount = 0
     }
 }
 

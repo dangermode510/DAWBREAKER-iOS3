@@ -38,6 +38,10 @@ struct ChannelTelemetry {
     /// DSP by Track: clock ticks (DSPClock) this channel's own processing took since the last
     /// publish: a track's source, plug-ins and instrument; an aux's or the master's rack and fader.
     var dspTicks: UInt64 = 0
+    /// The master only: the highest true (inter-sample) peak this period, linear (TruePeakMeter).
+    var truePeak: Float = 0
+    /// A pre-fader sample hit or passed ±1.0 (the PRE meter point's clip light).
+    var preClipped = false
 
     @inline(__always) mutating func accumulatePre(_ l: Float, _ r: Float) {
         let al = abs(l), ar = abs(r)
@@ -58,6 +62,7 @@ struct ChannelTelemetry {
 
     @inline(__always) mutating func finishBlock() {
         if peakLeft >= 1 || peakRight >= 1 { clipped = true }
+        if prePeakLeft >= 1 || prePeakRight >= 1 { preClipped = true }
         if peakLeft > 1e-5 || peakRight > 1e-5 { active = true }
     }
 
@@ -66,12 +71,102 @@ struct ChannelTelemetry {
         sumSquaresLeft = 0; sumSquaresRight = 0
         prePeakLeft = 0; prePeakRight = 0; consoleGR = 0; compGR = 0; gateGR = 0
         dspTicks = 0
+        truePeak = 0; preClipped = false
     }
 
     var rms: Float { sampleCount > 0 ? (sumSquares / Float(sampleCount)).squareRoot() : 0 }
     /// One side's RMS this period (sampleCount counts both sides).
     var rmsLeft: Float { sampleCount > 0 ? (sumSquaresLeft / Float(sampleCount / 2)).squareRoot() : 0 }
     var rmsRight: Float { sampleCount > 0 ? (sumSquaresRight / Float(sampleCount / 2)).squareRoot() : 0 }
+}
+
+/// True peak (ITU-R BS.1770-4 Annex 2) of a stereo signal: every sample plus four interpolated
+/// points between each pair (4× oversampling, a 48-tap windowed-sinc polyphase filter, the same
+/// design as the immersive loudness meter's), so a peak that falls between samples — the one a
+/// DAC or an MP3 / AAC encoder will reconstruct — is read too. A block whose sample peak is under
+/// −20 dBFS only keeps the filter's history (its true peak cannot matter on a meter that reads
+/// near 0 dBTP, and the master costs nothing while quiet). Audio thread: no allocation.
+final class TruePeakMeter {
+    static let taps = 12, phases = 4
+    /// Blocks are worked through in chunks of this many frames (any block size works).
+    static let chunk = 1024
+    private let h: UnsafeMutablePointer<Float>
+    /// Per side: the last `taps − 1` samples, then the chunk being read (oldest first).
+    private let lineL: UnsafeMutablePointer<Float>
+    private let lineR: UnsafeMutablePointer<Float>
+    /// Below this sample peak a block only refreshes the history.
+    static let skipBelow: Float = 0.1
+
+    init() {
+        let n = TruePeakMeter.taps * TruePeakMeter.phases
+        h = .allocate(capacity: n)
+        h.initialize(from: TruePeakMeter.design(), count: n)
+        let len = TruePeakMeter.taps - 1 + TruePeakMeter.chunk
+        lineL = .allocate(capacity: len); lineL.initialize(repeating: 0, count: len)
+        lineR = .allocate(capacity: len); lineR.initialize(repeating: 0, count: len)
+    }
+    deinit { h.deallocate(); lineL.deallocate(); lineR.deallocate() }
+
+    /// The interpolator: a Hann-windowed sinc, phase p's taps are h[p + 4k], each phase summed
+    /// to 1 (the same design as `ImmersiveLoudnessMeter.designOversampler`).
+    static func design() -> [Float] {
+        let n = taps * phases
+        let centre = Double(n - 1) / 2
+        var h = [Float](repeating: 0, count: n)
+        for i in 0..<n {
+            let t = (Double(i) - centre) / Double(phases)
+            let sinc = t == 0 ? 1 : sin(Double.pi * t) / (Double.pi * t)
+            let w = 0.5 - 0.5 * cos(2 * Double.pi * (Double(i) + 0.5) / Double(n))
+            h[i] = Float(sinc * w)
+        }
+        for p in 0..<phases {
+            var sum: Float = 0
+            for k in 0..<taps { sum += h[p + phases * k] }
+            if sum != 0 { for k in 0..<taps { h[p + phases * k] /= sum } }
+        }
+        return h
+    }
+
+    func reset() {
+        let len = TruePeakMeter.taps - 1 + TruePeakMeter.chunk
+        lineL.update(repeating: 0, count: len); lineR.update(repeating: 0, count: len)
+    }
+
+    /// Audio thread. The block's true peak (linear, ≥ its sample peak).
+    func process(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, frames: Int, samplePeak: Float) -> Float {
+        var peak = samplePeak
+        let keep = TruePeakMeter.taps - 1
+        var done = 0
+        while done < frames {
+            let n = min(TruePeakMeter.chunk, frames - done)
+            (lineL + keep).update(from: l + done, count: n)
+            (lineR + keep).update(from: r + done, count: n)
+            if samplePeak >= TruePeakMeter.skipBelow {
+                peak = max(peak, scan(lineL, n), scan(lineR, n))
+            }
+            // The newest `keep` samples become the history of the next chunk.
+            lineL.update(from: lineL + n, count: keep)
+            lineR.update(from: lineR + n, count: keep)
+            done += n
+        }
+        return peak
+    }
+
+    /// The highest interpolated point in a line of `keep + n` samples (oldest first).
+    @inline(__always) private func scan(_ line: UnsafeMutablePointer<Float>, _ n: Int) -> Float {
+        let taps = TruePeakMeter.taps, phases = TruePeakMeter.phases
+        var peak: Float = 0
+        for i in 0..<n {
+            let newest = line + (taps - 1 + i)
+            for p in 0..<phases {
+                var acc: Float = 0
+                for k in 0..<taps { acc += h[p + phases * k] * newest[-k] }
+                let a = abs(acc)
+                if a > peak { peak = a }
+            }
+        }
+        return peak
+    }
 }
 
 /// Per loaded module. Modules fill the fields that mean something for them.
@@ -126,6 +221,16 @@ struct TransportTelemetry {
         let ticks = Int((beats - floor(beats)) * 960)
         return String(format: "%03d.%d.%03d", bar, beatInBar, ticks)
     }
+}
+
+/// The DSP load meter's time constants (pure, checked by the self-test): per buffer, the
+/// average's share for a 0.5 s time constant and the peak's fall for a 3 s one, so the reading
+/// means the same at any buffer size.
+enum DSPLoadMeter {
+    static let averageSeconds = 0.5
+    static let peakFallSeconds = 3.0
+    static func smoothing(period: Double) -> Double { 1 - exp(-max(period, 0) / averageSeconds) }
+    static func peakFall(period: Double) -> Double { exp(-max(period, 0) / peakFallSeconds) }
 }
 
 /// Numbers about the engine itself, sampled on the main thread from what the audio thread

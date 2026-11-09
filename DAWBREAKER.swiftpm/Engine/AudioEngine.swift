@@ -1909,8 +1909,11 @@ final class AudioEngine {
         let wall = DSPClock.now() &- started
         let bufferSeconds = Double(frames) / sampleRate
         let load = Float(Double(wall) * ticksToSeconds / bufferSeconds)
-        dspLoadAverage += (load - dspLoadAverage) * 0.02          // ~50 buffers
-        dspLoadPeak = max(load, dspLoadPeak * 0.999)               // falls slowly
+        // Time-based, so the reading means the same at any buffer size (a fixed share per
+        // buffer averaged over 85 ms at 64 frames but 1.4 s at 1,024): the average over about
+        // half a second, the peak falling back about 28 % a second.
+        dspLoadAverage += (load - dspLoadAverage) * Float(DSPLoadMeter.smoothing(period: bufferSeconds))
+        dspLoadPeak = max(load, dspLoadPeak * Float(DSPLoadMeter.peakFall(period: bufferSeconds)))
         if load >= 1 { dspOverloads &+= 1 }
         // The same mix on one core: without the waiting, with the other cores' track time.
         var workTicks = wall
@@ -2424,6 +2427,8 @@ final class AudioEngine {
                 staged.sumSquaresLeft += fresh.sumSquaresLeft
                 staged.sumSquaresRight += fresh.sumSquaresRight
                 staged.sampleCount += fresh.sampleCount
+                staged.truePeak = max(staged.truePeak, fresh.truePeak)
+                staged.preClipped = staged.preClipped || fresh.preClipped
                 staged.clipped = staged.clipped || fresh.clipped
                 staged.active = staged.active || fresh.active
                 staged.dspTicks &+= fresh.dspTicks
@@ -2446,11 +2451,28 @@ final class AudioEngine {
             for s in e.slots {
                 guard let s else { continue }
                 if mi < stagingModules.count {
+                    // Merge like the channels: the UI may not have read since the last publish,
+                    // and a small buffer publishes many times per screen frame, so peaks and gain
+                    // reduction are the maxima since the UI's last read and the sum of squares
+                    // keeps adding up (overwriting kept only the newest block: a kick between two
+                    // reads never reached the plug-in's meter). Level comes from the slot's own
+                    // output meter; the plug-in adds what only it knows.
                     var t = stagingModules[mi]
-                    s.processor.publishTelemetry(into: &t)
-                    t.effectiveWet = s.telemetry.effectiveWet
+                    var own = ModuleTelemetry()
+                    s.processor.publishTelemetry(into: &own)
+                    let out = s.telemetry
+                    t.peakLeft = max(t.peakLeft, out.peakLeft)
+                    t.peakRight = max(t.peakRight, out.peakRight)
+                    t.sumSquares += out.sumSquares
+                    t.sampleCount += out.sampleCount
+                    t.gainReductionDecibels = max(t.gainReductionDecibels, own.gainReductionDecibels)
+                    t.detectedHz = own.detectedHz
+                    t.referenceHz = own.referenceHz
+                    t.readout = own.readout
+                    t.effectiveWet = out.effectiveWet
                     stagingModules[mi] = t
                 }
+                s.clearMeter()
                 mi += 1
             }
         }

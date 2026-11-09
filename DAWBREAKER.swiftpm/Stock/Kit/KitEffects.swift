@@ -30,7 +30,9 @@ enum KitEffects {
         d.onChange = { inst in
             let v = inst.playingValues
             let rate = inst.sampleRate
-            inst.design(v.map { String($0) }.joined(separator: ",") + "@\(rate)") { TruePhaseEQ.kernel(v, sampleRate: rate) }
+            inst.design(v.map { String($0) }.joined(separator: ",") + "@\(rate)", { TruePhaseEQ.kernel(v, sampleRate: rate) }) { k in
+                if let k = k as? KitKernel, k.deviation != inst.model.designDeviation { inst.model.designDeviation = k.deviation }
+            }
         }
         return d
     }()

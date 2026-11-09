@@ -141,6 +141,9 @@ final class KitModel: ObservableObject {
     @Published private(set) var extras = KitExtras()
     /// A short message on the face (loading, learned, missing file).
     @Published var status: String? = nil
+    /// The last designed FIR's error against its curve (`KitKernel.deviation`), for faces that
+    /// draw the curve the audio really gets (TRUEPHASE EQ). Not saved.
+    @Published var designDeviation: [Double] = []
     var changed: (() -> Void)?
     var onEdit: ((StockEditPhase, String, [(ParameterID, Double)]) -> Void)?
     var report: ((String, String) -> Void)?

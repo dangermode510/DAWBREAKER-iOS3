@@ -116,10 +116,15 @@ enum TruePhaseEQ {
         // The curve on a fine log grid, then interpolated per FFT bin (fast for 32k bins).
         let grid = 512
         let dbs = (0..<grid).map { db(at: KitCurve.logHz($0, of: grid), v, sampleRate: sampleRate) }
+        // Below 20 Hz the bands are worked out exactly (a low cut keeps cutting under the
+        // grid instead of holding its 20 Hz level all the way down to DC).
         let h = KitFIRDesign.linearPhase(taps: KitLinearPhase.taps, sampleRate: sampleRate) { hz in
-            pow(10, KitEQGrid.lookup(dbs, hz: hz) / 20)
+            pow(10, (hz < 20 ? db(at: max(hz, 1), v, sampleRate: sampleRate) : KitEQGrid.lookup(dbs, hz: hz)) / 20)
         }
-        return KitKernel(impulse: h, block: KitLinearPhase.block)
+        let k = KitKernel(impulse: h, block: KitLinearPhase.block)
+        let real = KitFIRDesign.responseDB(h, sampleRate: sampleRate, points: grid)
+        k.deviation = zip(real, dbs).map { $0 - $1 }
+        return k
     }
 }
 

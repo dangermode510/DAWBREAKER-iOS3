@@ -213,6 +213,13 @@ enum ImmersiveSelfTest {
         m.reset(); t = 0
         feed(seconds: 5, amplitude: 0.1, channel: 4)
         check(abs(m.integrated - (-21.5)) < 0.2, "R IMMERSIVE: surrounds are weighted +1.5 dB (\(m.integrated))")
+        // BS.1770-4: the rear surrounds (135° – 150°) and the heights weigh 1.0, like the fronts.
+        m.reset(); t = 0
+        feed(seconds: 5, amplitude: 0.1, channel: 6)
+        let rear = m.integrated
+        m.reset(); t = 0
+        feed(seconds: 5, amplitude: 0.1, channel: 8)
+        check(abs(rear - (-23.0)) < 0.2 && abs(m.integrated - (-23.0)) < 0.2, "R IMMERSIVE: rear surrounds and heights are not weighted (\(rear), \(m.integrated))")
         m.reset(); t = 0
         feed(seconds: 2, amplitude: 0.5, channel: 3, hz: 60)
         check(m.integrated <= -119, "R IMMERSIVE: the LFE is left out of loudness")

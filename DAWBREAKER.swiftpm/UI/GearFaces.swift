@@ -550,7 +550,7 @@ struct GearVU: View {
                 RoundedRectangle(cornerRadius: 2).fill(LinearGradient(colors: [Hardware.vuFace, Hardware.vuFace.opacity(0.82)], startPoint: .top, endPoint: .bottom))
                 Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(-132), endAngle: .degrees(-48), clockwise: false) }
                     .stroke(Color.black.opacity(0.7), lineWidth: 1)
-                Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(-62), endAngle: .degrees(-48), clockwise: false) }
+                Path { p in p.addArc(center: pivot, radius: r * 0.82, startAngle: .degrees(GearVU.redFrom), endAngle: .degrees(-48), clockwise: false) }
                     .stroke(Color.red.opacity(0.8), lineWidth: 2.5)
                 Text(gr ? "GR" : "VU").font(.system(size: 9, weight: .bold, design: .serif)).foregroundStyle(.black.opacity(0.75))
                     .position(x: w / 2, y: h * 0.62)
@@ -560,22 +560,25 @@ struct GearVU: View {
                     .offset(y: -r * 0.45)
                     .rotationEffect(.degrees(angle))
                     .position(pivot)
-                    .animation(.easeOut(duration: 0.3), value: angle)
             }
             .clipShape(RoundedRectangle(cornerRadius: 2))
         }
         .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.6), lineWidth: 1))
     }
 
-    /// Needle angle from straight up (degrees): -42 left stop … +42 right stop.
+    /// The red zone starts at 0 VU (path angles: -90 is straight up).
+    static let redFrom = -90 + VUMeterView.angle(forVU: 0)
+
+    /// Needle angle from straight up (degrees): -42 left stop … +42 right stop. VU mode reads the
+    /// module's output on the VU law (AES17 RMS with VU ballistics, 0 VU = -18 dBFS); GR mode the
+    /// reduction (instant attack, 30 dB/s release). The meter supplies the ballistics, so the
+    /// needle is not animated on top of them.
     private var angle: Double {
         if gr {
             let g = min(max(meter.gainReductionDecibels, 0), 20)
             return 42 - g / 20 * 84
         }
-        let vu = min(max(meter.outputDecibels + 18, -20), 3)
-        if vu <= 0 { return -42 + pow((vu + 20) / 20, 1.6) * 60 }
-        return 18 + vu / 3 * 24
+        return VUMeterView.angle(forVU: meter.vuDecibels + 18)
     }
 }
 

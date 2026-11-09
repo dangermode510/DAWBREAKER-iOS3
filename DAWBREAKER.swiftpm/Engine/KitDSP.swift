@@ -93,6 +93,10 @@ final class KitKernel {
     let im: [[Float]]
     /// The response itself (displays, checks).
     let taps: [Float]
+    /// What the FIR really does minus what was asked of it, dB, on `KitEQGrid`'s 512-point
+    /// 20 Hz – 20 kHz grid (empty when not worked out). A face adds it to its drawn curve so
+    /// the picture is the sound, including where 8,191 taps can't follow a steep low cut.
+    var deviation: [Double] = []
 
     init(impulse: [Float], block: Int) {
         self.block = block
@@ -240,6 +244,21 @@ enum KitFIRDesign {
             h[t] = re[idx] * Float(w)
         }
         return h
+    }
+
+    /// The FIR's magnitude in dB on a log grid of `points` from 20 Hz to 20 kHz (one zero-padded
+    /// FFT, read between bins), for drawing what a linear-phase kernel really does.
+    static func responseDB(_ h: [Float], sampleRate: Double, points: Int = 512) -> [Double] {
+        let fft = KitFFT(size: max(h.count * 4, 4096))
+        let n = fft.n
+        let mags = fft.magnitudes(h)
+        return (0..<points).map { i in
+            let hz = 20 * pow(1000, Double(i) / Double(max(points - 1, 1)))
+            let k = min(hz / sampleRate * Double(n), Double(n / 2) - 1)
+            let k0 = Int(k), f = Float(k - Double(k0))
+            let m = mags[k0] + (mags[k0 + 1] - mags[k0]) * f
+            return 20 * log10(max(Double(m), 1e-9))
+        }
     }
 
     /// The magnitude of an FIR at `hz` (plots, checks).

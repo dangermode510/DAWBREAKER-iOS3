@@ -5,7 +5,7 @@ import Foundation
 //
 // Measures the 7.1.4 render the way loudness is specified for Atmos music deliveries:
 //   • K-weighting on every channel (the standard's high shelf + high pass, worked out for the
-//     running sample rate), the LFE left out, the four surrounds weighted +1.5 dB (×1.41);
+//     running sample rate), the LFE left out, the two side surrounds weighted +1.5 dB (×1.41);
 //   • Momentary (400 ms), Short-term (3 s) and Integrated loudness (gated: blocks of 400 ms every
 //     100 ms, absolute gate −70 LUFS, relative gate −10 LU), in LUFS;
 //   • True peak: every channel 4× oversampled (a 48-tap polyphase interpolator), the highest
@@ -30,8 +30,10 @@ final class ImmersiveLoudnessMeter {
         }
     }
 
-    /// Channel weights in the 7.1.4 order (L R C LFE Ls Rs Lrs Rrs Ltf Rtf Ltr Rtr).
-    static let weights: [Double] = [1, 1, 1, 0, 1.41, 1.41, 1.41, 1.41, 1, 1, 1, 1]
+    /// Channel weights in the 7.1.4 order (L R C LFE Ls Rs Lrs Rrs Ltf Rtf Ltr Rtr), BS.1770-4
+    /// table 4: 1.41 (+1.5 dB) only for the side surrounds (60°–120° from the front, below 30°
+    /// of elevation); the rear surrounds (135°–150°) and the heights are 1.0, the LFE is left out.
+    static let weights: [Double] = [1, 1, 1, 0, 1.41, 1.41, 1, 1, 1, 1, 1, 1]
 
     private var shelf = [Biquad](repeating: Biquad(), count: ImmersiveLoudnessMeter.channelCount)
     private var highPass = [Biquad](repeating: Biquad(), count: ImmersiveLoudnessMeter.channelCount)
@@ -68,32 +70,35 @@ final class ImmersiveLoudnessMeter {
         prepare(sampleRate: sampleRate)
     }
 
-    /// No allocation: safe on the audio thread when the device's rate changes.
-    func prepare(sampleRate rate: Double) {
-        sampleRate = max(rate, 8000)
-        let fs = sampleRate
-        // Stage 1: high shelf (+4 dB above ~1.7 kHz).
+    /// The BS.1770 K-weighting pre-filter for a sample rate, as two biquads (b0 b1 b2 a1 a2,
+    /// a0 = 1): stage 1 the high shelf (+4 dB above ~1.7 kHz), stage 2 the ~38 Hz high pass.
+    /// At 48 kHz these are the standard's printed coefficients; other rates get the same analog
+    /// prototype. Shared by every loudness reading in the app (FINISHER too).
+    static func kWeighting(sampleRate fs: Double) -> (shelf: [Double], highPass: [Double]) {
         var k = tan(Double.pi * 1681.974450955533 / fs)
         let vh = pow(10, 3.999843853973347 / 20)
         let vb = pow(vh, 0.4996667741545416)
         var q = 0.7071752369554196
         var a0 = 1 + k / q + k * k
-        var s = Biquad()
-        s.b0 = (vh + vb * k / q + k * k) / a0
-        s.b1 = 2 * (k * k - vh) / a0
-        s.b2 = (vh - vb * k / q + k * k) / a0
-        s.a1 = 2 * (k * k - 1) / a0
-        s.a2 = (1 - k / q + k * k) / a0
-        // Stage 2: high pass at ~38 Hz.
+        let shelf = [(vh + vb * k / q + k * k) / a0, 2 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0,
+                     2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
         k = tan(Double.pi * 38.13547087602444 / fs)
         q = 0.5003270373238773
         a0 = 1 + k / q + k * k
+        let hp = [1, -2, 1, 2 * (k * k - 1) / a0, (1 - k / q + k * k) / a0]
+        return (shelf, hp)
+    }
+
+    /// No allocation: safe on the audio thread when the device's rate changes.
+    func prepare(sampleRate rate: Double) {
+        sampleRate = max(rate, 8000)
+        let kw = ImmersiveLoudnessMeter.kWeighting(sampleRate: sampleRate)
+        var s = Biquad()
+        s.b0 = kw.shelf[0]; s.b1 = kw.shelf[1]; s.b2 = kw.shelf[2]; s.a1 = kw.shelf[3]; s.a2 = kw.shelf[4]
         var h = Biquad()
-        h.b0 = 1; h.b1 = -2; h.b2 = 1
-        h.a1 = 2 * (k * k - 1) / a0
-        h.a2 = (1 - k / q + k * k) / a0
+        h.b0 = kw.highPass[0]; h.b1 = kw.highPass[1]; h.b2 = kw.highPass[2]; h.a1 = kw.highPass[3]; h.a2 = kw.highPass[4]
         for i in 0..<ImmersiveLoudnessMeter.channelCount { shelf[i] = s; highPass[i] = h }
-        subFrames = max(1, Int((fs * 0.1).rounded()))
+        subFrames = max(1, Int((sampleRate * 0.1).rounded()))
         reset()
     }
 

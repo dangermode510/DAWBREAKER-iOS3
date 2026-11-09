@@ -345,13 +345,26 @@ private struct TruePhaseFace: View {
 
 /// The curve over the live spectrum; drag a band's point to move it.
 private struct TruePhaseScreen: View {
-    @EnvironmentObject private var face: FaceState
-    @Environment(\.faceAccent) private var accent
     let instance: KitInstance
     @State private var dragging: Int?
 
     var body: some View {
+        TruePhaseCurve(instance: instance, model: instance.model, dragging: $dragging)
+    }
+}
+
+/// TRUEPHASE's plot: the bands' curve plus the designed FIR's own error, so what is drawn is
+/// what the audio gets (a steep low cut is as gentle on screen as 8,191 taps make it).
+private struct TruePhaseCurve: View {
+    @EnvironmentObject private var face: FaceState
+    @Environment(\.faceAccent) private var accent
+    let instance: KitInstance
+    @ObservedObject var model: KitModel
+    @Binding var dragging: Int?
+
+    var body: some View {
         let values = (0..<face.definition.count).map { face.value(face.definition.params[$0].spec.id.rawValue) }
+        let deviation = model.designDeviation
         let rate = instance.sampleRate
         let color = accent
         let analyzer = face.index("truephase.view") == 1
@@ -366,11 +379,13 @@ private struct TruePhaseScreen: View {
                 Canvas { ctx, size in
                     let r = EQPlot.rect(size, top: 12)
                     EQPlot.grid(ctx, r, hi: 24, lo: -24, marks: [24, 18, 12, 6, 0, -6, -12, -18, -24], unit: "dB")
-                    let path = EQPlot.curve(r, hi: 24, lo: -24) { TruePhaseEQ.db(at: $0, values, sampleRate: rate) }
+                    let path = EQPlot.curve(r, hi: 24, lo: -24) { hz in
+                        TruePhaseEQ.db(at: hz, values, sampleRate: rate) + (deviation.count > 1 ? KitEQGrid.lookup(deviation, hz: hz) : 0)
+                    }
                     ctx.stroke(path, with: .color(color.opacity(0.25)), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                     ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
                     for b in 0..<TruePhaseEQ.bandCount {
-                        let p = TruePhaseScreen.point(b, values, r)
+                        let p = TruePhaseCurve.point(b, values, r)
                         let on = values[TruePhaseEQ.ix["truephase.on\(b + 1)"]] >= 0.5
                         let rad: CGFloat = picked == b ? 12 : 10
                         let dot = CGRect(x: p.x - rad, y: p.y - rad, width: rad * 2, height: rad * 2)
@@ -405,7 +420,7 @@ private struct TruePhaseScreen: View {
                 if dragging == nil {
                     var best = -1, bestD = CGFloat.greatestFiniteMagnitude
                     for b in 0..<TruePhaseEQ.bandCount {
-                        let p = TruePhaseScreen.point(b, values, r)
+                        let p = TruePhaseCurve.point(b, values, r)
                         let d = hypot(p.x - g.startLocation.x, p.y - g.startLocation.y)
                         if d < bestD { bestD = d; best = b }
                     }

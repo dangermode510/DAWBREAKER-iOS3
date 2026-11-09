@@ -86,7 +86,30 @@ final class SlotNode {
     /// Audio thread. Mixes dry (delayed by the module's latency) with wet according to
     /// Dry/Wet × in-circuit. While a bypassed module has finished fading out, its DSP is
     /// skipped and only the delayed dry passes, so bypass never shifts time.
+    /// The slot then meters what really leaves it (after Dry/Wet and bypass): peak per side and
+    /// the sum of squares, accumulated until the engine publishes. Every plug-in face's output
+    /// meter, VU and level lamp reads these, whatever the plug-in measures (or doesn't) itself.
     func process(_ block: StereoBlock) {
+        if render(block) {
+            let n = block.frames
+            let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
+            if pl > telemetry.peakLeft { telemetry.peakLeft = pl }
+            if pr > telemetry.peakRight { telemetry.peakRight = pr }
+            if pl > 0 || pr > 0 {
+                telemetry.sumSquares += VectorOps.sumOfSquares(block.left, count: n) + VectorOps.sumOfSquares(block.right, count: n)
+            }
+        }
+        telemetry.sampleCount += 2 * block.frames
+    }
+
+    /// Clears the output meter after the engine has published it (the Dry/Wet stays).
+    @inline(__always) func clearMeter() {
+        telemetry.peakLeft = 0; telemetry.peakRight = 0; telemetry.sumSquares = 0; telemetry.sampleCount = 0
+    }
+
+    /// The slot's audio. Returns false when the module is asleep (silence in, silence out: the
+    /// block was not touched and there is nothing to meter).
+    private func render(_ block: StereoBlock) -> Bool {
         let n = block.frames
         // Fully wet and in circuit (almost every insert, almost always): the module alone. The
         // dry copy is only kept when the module has latency, so its delay line stays primed for
@@ -97,18 +120,18 @@ final class SlotNode {
                 dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
             }
             telemetry.effectiveWet = 1
-            guard canSleep else { processor.process(block); return }
+            guard canSleep else { processor.process(block); return true }
             let floor = SlotNode.silenceFloor
             let quietIn = VectorOps.isSilent(block.left, block.right, count: n, floor: floor)
             // Asleep: silence in, silence out; the module is skipped until sound arrives.
-            if quietIn && quietFrames >= sleepAfter { return }
+            if quietIn && quietFrames >= sleepAfter { return false }
             processor.process(block)
             if quietIn && VectorOps.isSilent(block.left, block.right, count: n, floor: floor) {
                 quietFrames = min(quietFrames + n, Int.max / 2)
             } else {
                 quietFrames = 0
             }
-            return
+            return true
         }
         // Keep the dry copy, time-aligned.
         dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
@@ -119,7 +142,7 @@ final class SlotNode {
             block.left.update(from: dryL.pointer, count: n)
             block.right.update(from: dryR.pointer, count: n)
             telemetry.effectiveWet = 0
-            return
+            return true
         }
 
         processor.process(block)
@@ -147,6 +170,7 @@ final class SlotNode {
             }
         }
         telemetry.effectiveWet = lastWet
+        return true
     }
 }
 
@@ -204,6 +228,8 @@ final class ChannelNode {
     /// Audio thread: this block's post-fader output is all zeros (set by `renderFaderAndPan`),
     /// so mixing it anywhere can be skipped.
     var postFaderSilent = false
+    /// The master's true-peak meter (the OUTPUT dBTP window); nil on every other channel.
+    var truePeakMeter: TruePeakMeter? = nil
     /// Audio thread: an immersive project places this channel in the room (Engine/ImmersiveBus.swift),
     /// so its stereo pan is not applied (the 3D panner takes its place). Set by the snapshot each block.
     var panBypassed = false
@@ -286,6 +312,7 @@ final class ChannelNode {
         midiOutCapacity = kind == .midi ? ChannelNode.rollEventCapacity : 1
         midiOut = .allocate(capacity: midiOutCapacity)
         midiOut.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: midiOutCapacity)
+        truePeakMeter = kind == .master ? TruePeakMeter() : nil
     }
 
     deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate(); instrumentEvents.deallocate(); midiOut.deallocate() }
@@ -1278,6 +1305,12 @@ final class GraphSnapshot {
         let masterStarted = DSPClock.now()
         m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames)
         m.renderFaderAndPan(frames: frames, soloActive: false)
+        if let tp = m.truePeakMeter {
+            let ml = m.left.pointer, mr = m.right.pointer
+            let sample = m.postFaderSilent ? 0 : max(VectorOps.maxMagnitude(ml, count: frames), VectorOps.maxMagnitude(mr, count: frames))
+            let peak = tp.process(ml, mr, frames: frames, samplePeak: sample)
+            if peak > m.telemetry.truePeak { m.telemetry.truePeak = peak }
+        }
         m.telemetry.dspTicks &+= DSPClock.now() &- masterStarted
 
         // A plug-in that blows up (NaN / infinity) must not reach the speakers as noise or
