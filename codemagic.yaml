@@ -4,8 +4,12 @@
 #   DAWBREAKER TestFlight    builds, signs with the App Store Connect key, uploads to TestFlight,
 #                            waits for Apple to process it and hands it to the internal testers
 #   DAWBREAKER check         tests the API key and App Store Connect, lists the latest builds
+#   DAWBREAKER error map     claude/* branches: compiles, reports the first errors' file and line
+#                            as pass / fail steps on the GitHub check run (tools/codemagic/errors.sh)
 #
-# Start any of them by hand: Codemagic › DAWBREAKER › Start new build › pick the branch › workflow.
+# TestFlight runs by itself on every push to main (a newer push cancels a build still running,
+# so a burst of pushes ships once, with the newest main). Start any of them by hand as well:
+# Codemagic › DAWBREAKER › Start new build › pick the branch › workflow.
 #
 # The TestFlight workflow needs the same App Store Connect key MS26 uses: the Developer Portal
 # integration named below (MS262), or a group named "app_store_connect" with ASC_KEY_ID,
@@ -47,10 +51,270 @@ workflows:
     artifacts:
       - build-release.log
 
+  dawbreaker-error-map:
+    name: DAWBREAKER error map
+    instance_type: mac_mini_m2
+    max_build_duration: 45
+    # Every push to a claude/* branch: the app compiled as the TestFlight archive compiles it
+    # (XcodeGen project, Release, unsigned), and its first compile errors listed as pass / fail
+    # steps, so the file and line of each can be read from the GitHub check run without a
+    # Codemagic login (codemagic/scripts/error_map.py; read them with tools/codemagic/errors.sh).
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: claude/*
+          include: true
+          source: true
+      cancel_previous_builds: true
+    environment:
+      xcode: latest
+    scripts:
+      - name: Make the Xcode project with XcodeGen
+        script: |
+          set -e
+          xcodebuild -version
+          command -v xcodegen > /dev/null || brew install xcodegen
+          DAWBREAKER_BUILD=1 python3 xcode/generate.py
+          python3 codemagic/scripts/whats_new.py xcode/build/app/Resources/WhatsNew.txt "$HOME/what-to-test.txt" || touch xcode/build/app/Resources/WhatsNew.txt
+          xcodegen generate --spec xcode/project.yml
+      - name: Build DAWBREAKER for iPad (Release, unsigned)
+        script: |
+          xcodebuild \
+            -project xcode/DAWBREAKER.xcodeproj \
+            -scheme DAWBREAKER \
+            -destination 'generic/platform=iOS' \
+            -configuration Release \
+            -derivedDataPath "$HOME/dd-map" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build > "$CM_BUILD_DIR/error-map-build.log" 2>&1 || true
+          python3 codemagic/scripts/error_map.py encode "$CM_BUILD_DIR/error-map-build.log" "$HOME/error-map"
+          if grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/error-map-build.log"; then echo "BUILD SUCCEEDED"; else echo "BUILD FAILED"; tail -40 "$CM_BUILD_DIR/error-map-build.log"; fi
+      - name: Error 1 file bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_0
+        ignore_failure: true
+      - name: Error 1 file bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_1
+        ignore_failure: true
+      - name: Error 1 file bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_2
+        ignore_failure: true
+      - name: Error 1 file bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_3
+        ignore_failure: true
+      - name: Error 1 file bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_4
+        ignore_failure: true
+      - name: Error 1 file bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_5
+        ignore_failure: true
+      - name: Error 1 file bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_6
+        ignore_failure: true
+      - name: Error 1 file bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_7
+        ignore_failure: true
+      - name: Error 1 file bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_8
+        ignore_failure: true
+      - name: Error 1 file bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_file_9
+        ignore_failure: true
+      - name: Error 1 line bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_0
+        ignore_failure: true
+      - name: Error 1 line bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_1
+        ignore_failure: true
+      - name: Error 1 line bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_2
+        ignore_failure: true
+      - name: Error 1 line bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_3
+        ignore_failure: true
+      - name: Error 1 line bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_4
+        ignore_failure: true
+      - name: Error 1 line bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_5
+        ignore_failure: true
+      - name: Error 1 line bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_6
+        ignore_failure: true
+      - name: Error 1 line bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_7
+        ignore_failure: true
+      - name: Error 1 line bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_8
+        ignore_failure: true
+      - name: Error 1 line bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_9
+        ignore_failure: true
+      - name: Error 1 line bit 10
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_10
+        ignore_failure: true
+      - name: Error 1 line bit 11
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_11
+        ignore_failure: true
+      - name: Error 1 line bit 12
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e1_line_12
+        ignore_failure: true
+      - name: Error 2 file bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_0
+        ignore_failure: true
+      - name: Error 2 file bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_1
+        ignore_failure: true
+      - name: Error 2 file bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_2
+        ignore_failure: true
+      - name: Error 2 file bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_3
+        ignore_failure: true
+      - name: Error 2 file bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_4
+        ignore_failure: true
+      - name: Error 2 file bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_5
+        ignore_failure: true
+      - name: Error 2 file bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_6
+        ignore_failure: true
+      - name: Error 2 file bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_7
+        ignore_failure: true
+      - name: Error 2 file bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_8
+        ignore_failure: true
+      - name: Error 2 file bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_file_9
+        ignore_failure: true
+      - name: Error 2 line bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_0
+        ignore_failure: true
+      - name: Error 2 line bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_1
+        ignore_failure: true
+      - name: Error 2 line bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_2
+        ignore_failure: true
+      - name: Error 2 line bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_3
+        ignore_failure: true
+      - name: Error 2 line bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_4
+        ignore_failure: true
+      - name: Error 2 line bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_5
+        ignore_failure: true
+      - name: Error 2 line bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_6
+        ignore_failure: true
+      - name: Error 2 line bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_7
+        ignore_failure: true
+      - name: Error 2 line bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_8
+        ignore_failure: true
+      - name: Error 2 line bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_9
+        ignore_failure: true
+      - name: Error 2 line bit 10
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_10
+        ignore_failure: true
+      - name: Error 2 line bit 11
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_11
+        ignore_failure: true
+      - name: Error 2 line bit 12
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e2_line_12
+        ignore_failure: true
+      - name: Error 3 file bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_0
+        ignore_failure: true
+      - name: Error 3 file bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_1
+        ignore_failure: true
+      - name: Error 3 file bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_2
+        ignore_failure: true
+      - name: Error 3 file bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_3
+        ignore_failure: true
+      - name: Error 3 file bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_4
+        ignore_failure: true
+      - name: Error 3 file bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_5
+        ignore_failure: true
+      - name: Error 3 file bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_6
+        ignore_failure: true
+      - name: Error 3 file bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_7
+        ignore_failure: true
+      - name: Error 3 file bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_8
+        ignore_failure: true
+      - name: Error 3 file bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_file_9
+        ignore_failure: true
+      - name: Error 3 line bit 0
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_0
+        ignore_failure: true
+      - name: Error 3 line bit 1
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_1
+        ignore_failure: true
+      - name: Error 3 line bit 2
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_2
+        ignore_failure: true
+      - name: Error 3 line bit 3
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_3
+        ignore_failure: true
+      - name: Error 3 line bit 4
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_4
+        ignore_failure: true
+      - name: Error 3 line bit 5
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_5
+        ignore_failure: true
+      - name: Error 3 line bit 6
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_6
+        ignore_failure: true
+      - name: Error 3 line bit 7
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_7
+        ignore_failure: true
+      - name: Error 3 line bit 8
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_8
+        ignore_failure: true
+      - name: Error 3 line bit 9
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_9
+        ignore_failure: true
+      - name: Error 3 line bit 10
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_10
+        ignore_failure: true
+      - name: Error 3 line bit 11
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_11
+        ignore_failure: true
+      - name: Error 3 line bit 12
+        script: python3 codemagic/scripts/error_map.py bit "$HOME/error-map" e3_line_12
+        ignore_failure: true
+      - name: Build result
+        script: grep -q "BUILD SUCCEEDED" "$CM_BUILD_DIR/error-map-build.log"
+    artifacts:
+      - error-map-build.log
+
   dawbreaker-testflight:
     name: DAWBREAKER TestFlight
     instance_type: mac_mini_m2
     max_build_duration: 120
+    # Every push to main builds and ships (no build waits to be started by hand).
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+          source: true
+      cancel_previous_builds: true
     integrations:
       app_store_connect: MS262
     environment:
