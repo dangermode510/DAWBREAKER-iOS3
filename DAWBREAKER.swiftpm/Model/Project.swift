@@ -211,6 +211,10 @@ struct Track: Codable, Equatable, Identifiable {
     init(name: String, kind: TrackKind) {
         self.name = name
         self.kind = kind
+        // A new channel strip's built-in console (Console E + DESK) starts powered off; the
+        // strip's power key turns it on (Model/ChannelConsole.swift). Saved projects keep what
+        // they had. The master has no power key, so it is left as it always was.
+        if kind != .master { self.console = ChannelConsole.newChannel }
     }
 
     var supportsInserts: Bool { true }   // every channel kind supports the eight-slot rack

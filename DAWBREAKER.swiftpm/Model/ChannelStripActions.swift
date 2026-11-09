@@ -161,7 +161,7 @@ extension Session {
         flash("REMOVED ALL SENDS")
     }
 
-    /// Reset Channel Strip: no effect plug-ins, no sends, console neutral, trim / pan / fader
+    /// Reset Channel Strip: no effect plug-ins, no sends, console neutral and powered off (as on a new channel), trim / pan / fader
     /// at 0, mute and solo off. The instrument, regions, name, colour and automation stay.
     func resetChannelStrip(_ channelID: UUID) {
         edit("Reset channel strip") { p in
@@ -171,7 +171,7 @@ extension Session {
                 t.sendSlots = []
                 t.sendLevels = t.sendLevels.map { _ in 0 }
                 t.sendModes = []
-                t.console = [:]
+                t.console = t.kind == .master ? [:] : ChannelConsole.newChannel
                 t.inputTrimDecibels = 0
                 t.pan = 0
                 t.faderDecibels = 0

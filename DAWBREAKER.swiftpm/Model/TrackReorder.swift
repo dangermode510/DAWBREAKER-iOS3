@@ -162,6 +162,6 @@ extension Session {
 
     /// The mixer's track strips, left to right, each `stripLength` wide (spacing included).
     func mixerReorderRows(stripLength: Double) -> [TrackReorderPlan.Row] {
-        project.tracks.map { TrackReorderPlan.Row(id: $0.id, parent: $0.stackParentID, length: stripLength) }
+        project.mixerTracks.map { TrackReorderPlan.Row(id: $0.id, parent: $0.stackParentID, length: stripLength) }
     }
 }

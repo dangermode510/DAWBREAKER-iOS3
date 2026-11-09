@@ -20,6 +20,15 @@ struct AltMixerView: View {
     @AppStorage(AltStrip.consoleKey) private var consoleOpen = true
 
     static let stripWidth: CGFloat = 164
+    /// The folder bands over the strips (UI/MixerFolderRail.swift): one band's height and the gap under it.
+    static let folderLevel: CGFloat = 8
+    static let folderGap: CGFloat = 4
+    /// The folder rail's height on this tab (Returns has no folders).
+    static func folderRailHeight(_ project: Project, returns: Bool) -> CGFloat {
+        if returns { return 0 }
+        let depth: Int = MixerFolders.depth(project.mixerFolderRows)
+        return MixerFolderRail.height(depth: depth, level: folderLevel, gap: folderGap)
+    }
 
     var body: some View {
         let _ = session.structureVersion
@@ -31,18 +40,32 @@ struct AltMixerView: View {
                         ScrollView([.horizontal, .vertical], showsIndicators: true) {
                             // Lazy: only the strips on screen are built and metered (each strip
                             // carries a full Console E section), so 100 tracks cost what 8 do.
-                            let channels = tab == "Returns" ? session.project.buses : session.project.tracks
+                            // Track stacks are folders here too (Model/MixerFolders.swift): a closed
+                            // folder hides its subtracks' strips, as in the Tracks area.
+                            let returns = tab == "Returns"
+                            let channels = returns ? session.project.buses : session.project.mixerTracks
                             // Every strip gets the same plug-in slot rows, so the faders line up.
                             let slotRows = session.pluginSlotRows(for: channels.map(\.id))
                             let slotHeight = CGFloat(PluginSlotMetrics.alternate.totalHeight(slotRows)) + 10
+                            let folderRows: [MixerFolderRow] = returns ? [] : session.project.mixerFolderRows
+                            let folders = MixerFolders.layout(folderRows)
+                            let folderBands: [UUID: [MixerFolderBand]] = folders.bands
+                            let folderDepth: Int = folders.depth
+                            let railHeight: CGFloat = MixerFolderRail.height(depth: folderDepth, level: AltMixerView.folderLevel, gap: AltMixerView.folderGap)
+                            let stripHeight: CGFloat = max(AltStrip.minimumHeight(console: consoleOpen) + slotHeight, viewport.size.height - 12 - railHeight)
                             LazyHStack(alignment: .top, spacing: 0) {
                                 ForEach(channels) { t in
-                                    AltStrip(channelID: t.id, slotRows: slotRows, live: session.live(t.id), meter: clock.meter(t.id))
-                                        .frame(height: max(AltStrip.minimumHeight(console: consoleOpen) + slotHeight, viewport.size.height - 12))
-                                        // A Shift-dragged plug-in or channel strip let go here lands on it.
-                                        .trackDropTarget(t.id, in: session.trackTargets)
-                                        // Hold a track's name plate, then drag sideways: it moves (Logic).
-                                        .trackReorderRow(t.id, axis: .horizontal, box: session.trackReorder)
+                                    VStack(spacing: 0) {
+                                        // The folder bands over the strip (every strip the same height).
+                                        MixerFolderRail(bands: folderBands[t.id] ?? [], depth: folderDepth, width: AltMixerView.stripWidth,
+                                                        level: AltMixerView.folderLevel, gap: AltMixerView.folderGap, bridge: 0, inset: 8)
+                                        AltStrip(channelID: t.id, slotRows: slotRows, live: session.live(t.id), meter: clock.meter(t.id))
+                                            .frame(height: stripHeight)
+                                    }
+                                    // A Shift-dragged plug-in or channel strip let go here lands on it.
+                                    .trackDropTarget(t.id, in: session.trackTargets)
+                                    // Hold a track's name plate, then drag sideways: it moves (Logic).
+                                    .trackReorderRow(t.id, axis: .horizontal, box: session.trackReorder)
                                 }
                                 if channels.isEmpty {
                                     Text(tab == "Returns" ? "No returns yet. + Add Track › Aux Return makes one." : "No tracks yet.")
@@ -69,12 +92,17 @@ struct AltMixerView: View {
                     }
                     ScrollView(.vertical, showsIndicators: true) {
                         let masterRows = AltMasterSection.rows(for: session.project.master)
-                        AltMasterSection(channelID: session.project.master.id, slotRows: masterRows, live: session.live(session.project.master.id),
-                                         meter: clock.meter(session.project.master.id))
-                            .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12))
-                            .padding(6)
-                            .stillWhileKnobsTurn()
-                            .reportsScrollMotion()
+                        // As tall as the strips' folder rail, so the master lines up with them.
+                        let masterRail: CGFloat = AltMixerView.folderRailHeight(session.project, returns: tab == "Returns")
+                        VStack(spacing: 0) {
+                            Color.clear.frame(height: masterRail)
+                            AltMasterSection(channelID: session.project.master.id, slotRows: masterRows, live: session.live(session.project.master.id),
+                                             meter: clock.meter(session.project.master.id))
+                                .frame(height: max(AltMasterSection.minimumHeight + CGFloat(PluginSlotMetrics.alternate.totalHeight(masterRows)) + 10, geo.size.height - 12 - masterRail))
+                        }
+                        .padding(6)
+                        .stillWhileKnobsTurn()
+                        .reportsScrollMotion()
                     }
                     .frame(width: AltMasterSection.width + 12)
                 }
@@ -264,6 +292,11 @@ private struct AltStrip: View {
     private var namePlate: some View {
         HStack(spacing: 10) {
             Rectangle().fill(track?.color.color ?? paletteWatch.accent).frame(width: 4)
+            // A track stack's main: the folder's disclosure arrow (Model/MixerFolders.swift).
+            if let t = track, t.isStackMain {
+                MixerFolderArrow(mainID: channelID, collapsed: t.stackCollapsed, size: 15, hit: 44, ink: paletteWatch.textPrimary)
+                    .padding(.horizontal, -10)
+            }
             Image(systemName: track.map(AltTrackIcon.name) ?? "waveform").font(.system(size: 20, weight: .regular))
             Text(live.name).font(.system(size: 18, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
             Spacer(minLength: 0)

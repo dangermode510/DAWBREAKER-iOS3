@@ -141,12 +141,26 @@ private struct ConsoleStripBody: View {
 
     private var isSelected: Bool { session.isTrackSelected(channelID) }
     private var isBus: Bool { live.kind == .bus }
+
+    /// The name, after the folder arrow on a track stack's main.
+    @ViewBuilder private var namePlate: some View {
+        let nameText = Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+        if let t = track, t.isStackMain {
+            HStack(spacing: 0) {
+                MixerFolderArrow(mainID: channelID, collapsed: t.stackCollapsed, size: 10, hit: 22, ink: Hardware.textPrimary)
+                nameText.lineLimit(1).minimumScaleFactor(0.6)
+                Spacer(minLength: 4)
+            }
+        } else {
+            nameText.lineLimit(1).minimumScaleFactor(0.7)
+        }
+    }
     private var busIndex: Int? { session.project.buses.firstIndex { $0.id == channelID } }
 
     var body: some View {
         VStack(spacing: 5) {
-            // Name plate
-            Text(live.name).font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary).lineLimit(1).minimumScaleFactor(0.7)
+            // Name plate (a track stack's main: the folder's disclosure arrow first, Model/MixerFolders.swift)
+            namePlate
                 .frame(maxWidth: .infinity).frame(height: 22)
                 .background(RoundedRectangle(cornerRadius: 2).fill(Hardware.surround))
                 .contentShape(Rectangle())

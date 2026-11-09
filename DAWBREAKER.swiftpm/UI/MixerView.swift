@@ -15,6 +15,9 @@ struct MixerView: View {
     @EnvironmentObject var clock: DisplayClock
     /// Collapses trim → automation mode on every strip so the faders run long (user's call).
     @AppStorage(ConsoleStripView.collapsedKey) private var collapsed = false
+    /// The folder bands over the strips (UI/MixerFolderRail.swift): one band's height and the gap under it.
+    static let folderLevel: CGFloat = 6
+    static let folderGap: CGFloat = 3
 
     var body: some View {
         // Watching `structureVersion` (via the session) lays out strips again only when a
@@ -54,12 +57,23 @@ struct MixerView: View {
                             // (ScaledContent: no measuring pass, so a strip scrolled in is the
                             // right size on its first frame).
                             let k = ConsoleStripView.mixerScale
-                            let tracks = session.project.tracks, buses = session.project.buses
+                            // Track stacks are folders here too (Model/MixerFolders.swift): a closed
+                            // folder hides its subtracks' strips, as in the Tracks area.
+                            let tracks = session.project.mixerTracks, buses = session.project.buses
                             let entries = tracks.map { MixerEntry(id: $0.id, isBus: false) } + buses.map { MixerEntry(id: $0.id, isBus: true) }
+                            let folderRows = session.project.mixerFolderRows
+                            let folders = MixerFolders.layout(folderRows)
+                            let folderBands: [UUID: [MixerFolderBand]] = folders.bands
+                            let folderDepth: Int = folders.depth
                             LazyHStack(alignment: .bottom, spacing: 3 * k) {
                                 ForEach(Array(entries.enumerated()), id: \.element.id) { i, entry in
-                                    ScaledContent(scale: k) {
-                                        ConsoleStripView(channelID: entry.id, slotRows: slotRows)
+                                    VStack(spacing: 0) {
+                                        // The folder bands over the strip (every strip the same height).
+                                        MixerFolderRail(bands: folderBands[entry.id] ?? [], depth: folderDepth, width: ConsoleStripView.naturalWidth * k,
+                                                        level: MixerView.folderLevel, gap: MixerView.folderGap, bridge: 1.5 * k)
+                                        ScaledContent(scale: k) {
+                                            ConsoleStripView(channelID: entry.id, slotRows: slotRows)
+                                        }
                                     }
                                     // Hold a track's strip, then drag sideways: it moves (Logic).
                                     .modifier(MixerStripReorder(id: entry.id, on: !entry.isBus, box: session.trackReorder, scale: k))
@@ -87,8 +101,13 @@ struct MixerView: View {
                         .scrollHeldDuringTrackReorder(session.trackReorder)
                     }
                     ScrollView(.vertical, showsIndicators: true) {
-                        FixedScale(scale: ConsoleStripView.mixerScale) {
-                            MasterConsoleStrip(channelID: session.project.master.id)
+                        VStack(spacing: 0) {
+                            // As tall as the strips' folder rail, so the master lines up with them.
+                            Color.clear.frame(height: MixerFolderRail.height(depth: MixerFolders.depth(session.project.mixerFolderRows),
+                                                                            level: MixerView.folderLevel, gap: MixerView.folderGap))
+                            FixedScale(scale: ConsoleStripView.mixerScale) {
+                                MasterConsoleStrip(channelID: session.project.master.id)
+                            }
                         }
                         .padding(6)
                         .stillWhileKnobsTurn()

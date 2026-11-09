@@ -9,7 +9,9 @@ import Foundation
 // untouched, the gain-reduction meters rest at 0), and every knob keeps its setting for when it
 // comes back on. The state is one more value in the channel's `console` values, so saving,
 // undo / redo, Copy / Paste Channel Strip Setting and channel patches carry it unchanged.
-// Absent (every project made before the key) = on.
+// Absent (every project made before the key) = on. A NEW channel starts with it off
+// (`newChannel`, used by Track's initialiser and by Reset Channel Strip): the power key turns
+// it on.
 
 enum ChannelConsole {
     /// 1 = the channel's built-in consoles are off. Not a DESK id ("desk.") nor a Console E one
@@ -18,6 +20,9 @@ enum ChannelConsole {
 
     /// True while the channel's console is switched off.
     static func isOff(_ values: ParameterValues) -> Bool { (values[offID] ?? 0) > 0.5 }
+
+    /// The console values a new channel starts with: powered off, every knob at its default.
+    static let newChannel: ParameterValues = [offID: 1]
 
     /// The stored value for a key position.
     static func value(on: Bool) -> Double { on ? 0 : 1 }

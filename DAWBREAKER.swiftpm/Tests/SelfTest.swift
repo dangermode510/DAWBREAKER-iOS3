@@ -481,6 +481,7 @@ enum SelfTest {
         InternalMIDISelfTest.run(check)
         MIDIKeyboardSelfTest.run(check)
         DeviceRouteSelfTest.run(check)
+        MixerFolderSelfTest.run(check)
         midiLearnRegressions(check)
         libraryPagesRegressions(check)
         auv3PresetRegressions(check)
@@ -2330,7 +2331,15 @@ enum SelfTest {
                     check((s.readout.title ?? "").contains("Mute") && s.readout.value == "ON", "R READOUT: Mute must show")
                     s.setMute(tid, false)
                     // Console E channel controls are the track's own values (saved, undone, copied).
+                    // A new track's console starts powered off; the strip's power key turns it on.
                     let hfID = ConsoleEStock.channelID(.hfGain)
+                    if ChannelConsole.isOff(s.project.track(tid)?.console ?? [:]) {
+                        s.setParameter(instance: tid, hfID, value: 6)
+                        check(!ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]),
+                              "R CONSOLE POWER: a powered-off console must stay skipped whatever its knobs say")
+                        s.setParameter(instance: tid, hfID, value: 0)
+                        s.setConsoleOn(tid, true)
+                    }
                     s.setParameter(instance: tid, hfID, value: 40)
                     check(s.project.track(tid)?.console[hfID] == 18 && s.live(instance: tid, parameter: hfID).value == 18
                           && ConsoleEStock.channelIsActive(s.project.track(tid)?.console ?? [:]),

@@ -74,6 +74,26 @@ import Foundation
         s.toggleStackCollapsed(sum.id)
         check(s.project.arrangeTracks.count == 6, "R STACKS: expanding must show them again")
 
+        // The mixer shows the stack as a folder (Model/MixerFolders.swift): the same open / closed
+        // state as the Tracks area, and a hold-and-drag only counts the strips on show.
+        s.toggleStackCollapsed(sum.id)
+        check(s.project.mixerTracks.map(\.id) == [ids[0], sum.id, ids[3], ids[4]]
+              && s.mixerReorderRows(stripLength: 100).map(\.id) == [ids[0], sum.id, ids[3], ids[4]],
+              "R MIXER FOLDERS: a closed folder must hide its subtracks' strips in the mixer and its drags")
+        check(s.history.undoLabel == "Collapse stack", "R MIXER FOLDERS: closing a folder is one undo step")
+        let mixerBands = MixerFolders.bands(s.project.mixerFolderRows)
+        check(mixerBands[sum.id] == [MixerFolderBand(main: sum.id, starts: true, ends: true)] && mixerBands[ids[0]] == [],
+              "R MIXER FOLDERS: a closed folder's main carries its whole band")
+        s.toggleStackCollapsed(sum.id)
+        check(s.project.mixerTracks.count == 6 && MixerFolders.bands(s.project.mixerFolderRows)[ids[2]] == [MixerFolderBand(main: sum.id, starts: false, ends: true)],
+              "R MIXER FOLDERS: opening the folder must bring its strips back, the band ending at the last one")
+
+        // A new channel's built-in console starts powered off (the strip's power key turns it on);
+        // the master, which has no power key, does not.
+        check(ChannelConsole.isOff(s.project.track(ids[1])?.console ?? [:]) && ChannelConsole.isOff(sum.console)
+              && !ChannelConsole.isOff(s.project.master.console),
+              "R CONSOLE POWER: new tracks and stack mains must start with the console off, the master untouched")
+
         // A folder stack holding the summing stack (stacks can hold stacks).
         s.createTrackStack(.folder, from: [ids[0], sum.id])
         guard let sub = s.project.tracks.first(where: { $0.stackKind == .folder }) else { check(false, "R STACKS: Create Folder Stack must add a main track"); return }
