@@ -67,13 +67,6 @@ enum PunchSelfTest {
               && PunchPhase.of(recording: true, playing: true, position: 12, punchIn: 8, punchOut: 12) == .released,
               "R PUNCH: the phase must be run-up before punch in, punch between the locators (punch in counts) and released from punch out")
 
-        // The locator tabs never sit on each other.
-        let wide = PunchTabs.layout(inX: 100, outX: 400, inWidth: 54, outWidth: 62)
-        check(!wide.outside && wide.inTab >= 100 && wide.outTab + 62 <= 400 && wide.inTab + 54 <= wide.outTab,
-              "R PUNCH: with room, both tabs must sit inside the band without touching (got \(wide))")
-        let narrow = PunchTabs.layout(inX: 100, outX: 130, inWidth: 54, outWidth: 62)
-        check(narrow.outside && narrow.inTab + 54 <= 100 && narrow.outTab >= 130,
-              "R PUNCH: a narrow band must put the tabs outside it, left of punch in and right of punch out (got \(narrow))")
         check(!PunchRange.reachable(cycleOn: true, cycleStart: 0, cycleEnd: 16, punchIn: 20, punchOut: 24)
               && PunchRange.reachable(cycleOn: true, cycleStart: 0, cycleEnd: 16, punchIn: 12, punchOut: 24)
               && PunchRange.reachable(cycleOn: false, cycleStart: 0, cycleEnd: 16, punchIn: 20, punchOut: 24),

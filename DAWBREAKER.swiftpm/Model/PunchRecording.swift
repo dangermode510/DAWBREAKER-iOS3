@@ -137,15 +137,3 @@ enum PunchPhase: Equatable {
         }
     }
 }
-
-/// Where the punch ruler puts its two locator tabs. A tab sits inside the punch band next to its
-/// line; when the band is too narrow for both, they move outside it (punch in's to the left of
-/// its line, punch out's to the right), so the two never sit on each other.
-enum PunchTabs {
-    static func layout(inX: Double, outX: Double, inWidth: Double, outWidth: Double, gap: Double = 4)
-        -> (inTab: Double, outTab: Double, outside: Bool) {
-        let inside = outX - inX >= inWidth + outWidth + gap * 3
-        if inside { return (inX + gap, outX - gap - outWidth, false) }
-        return (inX - gap - inWidth, outX + gap, true)
-    }
-}

@@ -29,10 +29,8 @@ import Foundation
         check(tr.punchInBeats == PunchRange.defaultIn && tr.punchOutBeats == PunchRange.defaultOut, "R PUNCH: the locators must start at bar 2 – bar 4")
         check(RulerView.height(punch: true) == RulerView.baseHeight + PunchRulerView.height && RulerView.height(punch: false) == RulerView.baseHeight,
               "R PUNCH: the ruler column must grow by the punch ruler (its own row under the bar ruler, nothing drawn over the cycle or bar numbers)")
-        check(PunchRulerView.tabHeight < PunchRulerView.height, "R PUNCH: the locator tabs must fit inside the punch ruler's row")
-        check(PunchRulerView.tabHeight >= 24 && PunchRulerView.inTabWidth >= 81 && PunchRulerView.outTabWidth >= 93
-              && abs(PunchRulerView.lineWidth - 2.8) < 1e-9 && PunchRulerView.flagSize.width >= 15 && PunchRulerView.grabSlop >= 21,
-              "R PUNCH: the punch locators must be easy to grab (tabs 50 % bigger, lines 40 % thicker, 21 pt reach)")
+        check(PunchRulerView.grabSlop == CGFloat(CycleRange.grabSlop) && PunchRulerView.bandInset * 2 < PunchRulerView.height,
+              "R PUNCH: the punch band must take presses as far from its ends as the cycle band does and fit inside its row")
         s.undo()
         check(!s.punchOn, "R PUNCH: undo must turn Label Punch back off")
         s.togglePunch()
@@ -44,6 +42,12 @@ import Foundation
         check(abs(s.project.transport.punchInBeats - (8.1 / snap).rounded() * snap) < 1e-9 && abs(s.project.transport.punchOutBeats - (21.9 / snap).rounded() * snap) < 1e-9,
               "R PUNCH: dragged locators must snap to the arrangement's snap (got \(s.project.transport.punchInBeats) – \(s.project.transport.punchOutBeats))")
         check(s.project.transport.loopStartBeats == 0 && s.project.transport.loopEndBeats == 16, "R PUNCH: moving the punch locators must not move the cycle")
+        // Like the cycle: the band is drawn under the finger, the range lands on the snap.
+        s.setPunchRange(punchIn: 8, punchOut: 16, commit: false, snapped: true, shown: LocatorSpan(start: 8.37, end: 16.37))
+        check(s.loopDrag.punch == LocatorSpan(start: 8, end: 16) && s.loopDrag.punchShown == LocatorSpan(start: 8.37, end: 16.37),
+              "R PUNCH: a live punch drag must land on the snap while the band follows the finger")
+        s.restorePunch()
+        check(s.loopDrag.punch == nil && s.loopDrag.punchShown == nil, "R PUNCH: a punch press taken back must leave nothing live")
         s.setPunchRange(punchIn: 12, punchOut: 4, commit: true)
         check(s.project.transport.punchInBeats == 4 && s.project.transport.punchOutBeats == 12, "R PUNCH: locators dragged past each other must stay in order")
         check(s.punchLabel == "PUNCH 2.1 – 4.1", "R PUNCH: the readout must name the locators' bars (got \(s.punchLabel))")

@@ -15,7 +15,8 @@ extension Session {
     /// `commit` = the drag's last step (one undo step). The live steps reach the engine at once
     /// (tempo-slider style, transport settings only), so a playing cycle follows the drag as in
     /// Logic; while a take runs the laps keep the cycle they started with until the drag ends.
-    func setLoopRange(start: Double, end: Double, commit: Bool, snapped: Bool = false) {
+    /// `shown`: where the band is drawn during a live step (under the finger, unsnapped).
+    func setLoopRange(start: Double, end: Double, commit: Bool, snapped: Bool = false, shown: LocatorSpan? = nil) {
         let minLen = cycleMinimumBeats
         let s = max(0, snapped ? start : snapBeat(start))
         let e = max(s + minLen, snapped ? end : snapBeat(end))
@@ -25,13 +26,17 @@ extension Session {
         } else {
             // Live: only the small drag box changes (the rulers and the locator lines redraw, the
             // lanes don't), and the engine follows at once so a playing cycle loops on the new range.
-            loopDrag.setCycle(.init(start: s, end: e))
+            loopDrag.setCycle(.init(start: s, end: e), shown: shown)
             if !takeInProgress {
                 engine.post(.transportSettings(tempo: project.tempo, beatsPerBar: project.timeSignature.beatsPerBar,
                                                transport: loopDrag.applied(to: project.transport)))
             }
         }
     }
+
+    /// A press on the punch ruler that turned out to be a scroll: the punch band goes back to
+    /// where it was (the project never changed during the drag, only the drag box did).
+    func restorePunch() { loopDrag.setPunch(nil) }
 
     /// A press on the cycle row that turned out to be a scroll: the cycle goes back to how it was
     /// (on or off, where it was). `commit` on the press's end: no undo step (nothing changed).
@@ -156,10 +161,12 @@ extension Session {
         flash(on ? "LABEL PUNCH ON — \(punchLabel)" : "LABEL PUNCH OFF")
     }
 
-    /// The punch locators (the red band under the cycle). Snapped to the arrangement's snap;
-    /// `commit` = the drag's last step (one undo step), otherwise a live screen-only change.
-    func setPunchRange(punchIn: Double, punchOut: Double, commit: Bool) {
-        let r = PunchRange.normalized(snapBeat(punchIn), snapBeat(punchOut))
+    /// The punch locators (the red band in the punch ruler). Snapped to the arrangement's snap
+    /// (`snapped`: already on it, from the punch ruler's drags, Model/CycleRuler.swift);
+    /// `commit` = the drag's last step (one undo step), otherwise a live screen-only change, drawn
+    /// at `shown` (under the finger) while it lands on the snapped range.
+    func setPunchRange(punchIn: Double, punchOut: Double, commit: Bool, snapped: Bool = false, shown: LocatorSpan? = nil) {
+        let r = PunchRange.normalized(snapped ? punchIn : snapBeat(punchIn), snapped ? punchOut : snapBeat(punchOut))
         let change: (inout Project) -> Void = { p in
             p.transport.punchInBeats = r.punchIn; p.transport.punchOutBeats = r.punchOut; p.transport.punchEnabled = true
         }
@@ -167,7 +174,7 @@ extension Session {
             edit("Punch range", change)
             loopDrag.setPunch(nil)
         } else {
-            loopDrag.setPunch(.init(start: r.punchIn, end: r.punchOut))   // live: the rulers only
+            loopDrag.setPunch(.init(start: r.punchIn, end: r.punchOut), shown: shown)   // live: the rulers only
         }
     }
 

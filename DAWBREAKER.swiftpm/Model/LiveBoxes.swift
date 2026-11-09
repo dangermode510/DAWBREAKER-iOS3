@@ -175,12 +175,26 @@ final class FlashbackLive: ObservableObject {
 /// headers and regions are never rebuilt while a loop point moves (the band follows the finger
 /// on every frame). The project gets the result once, as one undo step, when the drag ends.
 final class LoopDragBox: ObservableObject {
-    struct Span: Equatable { var start: Double; var end: Double }
+    typealias Span = LocatorSpan
+    /// Where the dragged locators land (on the snap): the engine, the locator lines and the
+    /// release use these.
     @Published private(set) var cycle: Span? = nil
     @Published private(set) var punch: Span? = nil
+    /// Where the bands are drawn while dragged: exactly under the finger (Model/CycleRuler.swift
+    /// › Tape), so they glide like a measuring tape instead of hopping grid line to grid line.
+    @Published private(set) var cycleShown: Span? = nil
+    @Published private(set) var punchShown: Span? = nil
 
-    func setCycle(_ s: Span?) { if s != cycle { cycle = s } }
-    func setPunch(_ s: Span?) { if s != punch { punch = s } }
+    func setCycle(_ s: Span?, shown: Span? = nil) {
+        let v = s == nil ? nil : (shown ?? s)
+        if s != cycle { cycle = s }
+        if v != cycleShown { cycleShown = v }
+    }
+    func setPunch(_ s: Span?, shown: Span? = nil) {
+        let v = s == nil ? nil : (shown ?? s)
+        if s != punch { punch = s }
+        if v != punchShown { punchShown = v }
+    }
 
     /// `t` with the live locators in place (Cycle on while the cycle is dragged).
     func applied(to t: TransportState) -> TransportState {
@@ -189,4 +203,9 @@ final class LoopDragBox: ObservableObject {
         if let p = punch { out.punchInBeats = p.start; out.punchOutBeats = p.end; out.punchEnabled = true }
         return out
     }
+
+    /// The cycle band as drawn: under the finger while dragged, else the project's.
+    func shownCycle(_ t: TransportState) -> Span { cycleShown ?? Span(start: t.loopStartBeats, end: t.loopEndBeats) }
+    /// The punch band as drawn: under the finger while dragged, else the project's.
+    func shownPunch(_ t: TransportState) -> Span { punchShown ?? Span(start: t.punchInBeats, end: t.punchOutBeats) }
 }

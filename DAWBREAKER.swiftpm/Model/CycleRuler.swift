@@ -19,8 +19,22 @@ import Foundation
 //               lap's exact frame (in the take's own time, latency included), and the session
 //               packs every lap into one take folder, newest take playing
 //
+//   Tape        the band on screen follows the finger exactly, every frame, like pulling out a
+//               measuring tape (no jumps from one grid line to the next); where it lands is the
+//               snapped range (the locator lines through the lanes, the engine, the undo step),
+//               and on release the band settles onto it
+//   Punch       Label Punch's red band (UI/PunchRuler.swift) is the same band with the same
+//               press (LocatorPress below): move, both ends, draw, snap, tape, scroll guard; only
+//               its colour differs, and a tap there changes nothing (Label Punch stays on)
+//
 // Everything here is pure numbers so the ruler, the audio thread and the Linux check
 // (tools/cycle/check.sh) share one set of rules.
+
+/// A locator range in beats (the cycle or the punch band).
+struct LocatorSpan: Equatable {
+    var start: Double
+    var end: Double
+}
 
 enum CycleRange {
     /// The shortest cycle, whatever the snap (a sixteenth note).
@@ -85,12 +99,79 @@ enum CycleRange {
         }
     }
 
+    /// The band on screen for one drag step: the same move as `dragged`, but following the finger
+    /// exactly (no snap), so the band stretches and slides smoothly like a measuring tape. Same
+    /// limits: never before the song start, never shorter than `minLength`.
+    static func glided(_ grab: Grab, beat: Double, start: Double, end: Double, minLength: Double) -> (start: Double, end: Double) {
+        dragged(grab, beat: beat, start: start, end: end, minLength: minLength, snap: { max(0, $0.isFinite ? $0 : 0) })
+    }
+
     /// True when a press that moved `distance` points is a tap (no drag ever started).
     static func isTap(distance: Double) -> Bool { distance < tapSlop }
 
     /// The locator lines through the lanes: shown while the cycle is dragged (as in Logic), not
     /// otherwise, so they never sit over the clips.
     static func linesShown(dragging: Bool, cycleOn: Bool) -> Bool { dragging && cycleOn }
+}
+
+/// One press on a locator row: the cycle row of the bar ruler and the punch ruler run the very
+/// same press, so the two bands drag, snap, glide and refuse scrolls identically.
+struct LocatorPress: Equatable {
+    /// What the press grabbed (start / end / band / empty stretch).
+    let grab: CycleRange.Grab
+    /// The range when the press began: every step is measured from it, so moving the band keeps
+    /// its length exactly and an end never drifts.
+    let before: LocatorSpan
+    /// The hand-scroll count when the press began (the view scrolled under it = a scroll).
+    let handMovesAtStart: Int
+    /// What pressed (finger, or a click / Pencil); nil = nothing seen pressed yet.
+    var kind: RulerPress.Kind?
+    /// A trackpad / mouse-wheel or two-finger scroll ran during the press.
+    var scrollSeen: Bool
+    /// The press moved past the tap slop (it is a drag).
+    var moved = false
+    /// The press turned out to be a scroll: taken back once, nothing more after that.
+    var scroll = false
+
+    init(x: Double, x0: Double, x1: Double, beatAt: (Double) -> Double, span: LocatorSpan,
+         handMoves: Int, kind: RulerPress.Kind?, scrollSeen: Bool) {
+        grab = CycleRange.grab(x: x, x0: x0, x1: x1, beatAt: beatAt, start: span.start, end: span.end)
+        before = span
+        handMovesAtStart = handMoves
+        self.kind = kind
+        self.scrollSeen = scrollSeen
+    }
+
+    /// True while an end (not the band or an empty stretch) is held: the resize pointer shows.
+    var holdsEnd: Bool {
+        switch grab { case .start, .end: return true; default: return false }
+    }
+
+    /// Takes in one drag step. True when this step found the press to be a scroll (the caller
+    /// puts the range back, once). `watchBeforeMove`: check for a scroll before the press has
+    /// moved (the bar-number row scrubs from the first touch).
+    mutating func track(distance: Double, pressed: RulerPress.Kind?, multiTouched: Bool, scrollActive: Bool,
+                        handMoves: Int, watchBeforeMove: Bool = false) -> Bool {
+        // A click seen at any step makes the whole press a click (it never turns back).
+        if let k = pressed, kind != .pointer { kind = k }
+        if scrollActive { scrollSeen = true }
+        if !moved && !CycleRange.isTap(distance: distance) { moved = true }
+        guard !scroll, moved || watchBeforeMove else { return false }
+        if RulerPress.isScroll(pressed: kind, multiTouched: multiTouched, scrollSeen: scrollSeen,
+                               viewMoved: handMoves != handMovesAtStart) {
+            scroll = true
+            return true
+        }
+        return false
+    }
+
+    /// The range for the finger at `beat`: `snapped` lands on the arrangement's snap (the engine,
+    /// the locator lines, the release), `shown` follows the finger exactly (the band on screen).
+    func spans(beat: Double, minLength: Double, snap: (Double) -> Double) -> (shown: LocatorSpan, snapped: LocatorSpan) {
+        let s = CycleRange.dragged(grab, beat: beat, start: before.start, end: before.end, minLength: minLength, snap: snap)
+        let g = CycleRange.glided(grab, beat: beat, start: before.start, end: before.end, minLength: minLength)
+        return (LocatorSpan(start: g.start, end: g.end), LocatorSpan(start: s.start, end: s.end))
+    }
 }
 
 /// Audio thread. Cycle takes cut into laps: one pass per lap, so each lap becomes its own take.

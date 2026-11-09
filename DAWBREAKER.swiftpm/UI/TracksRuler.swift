@@ -28,15 +28,8 @@ struct RulerView: View {
     /// it was before it (a press that turns out to be a scroll puts that back).
     private struct Press: Equatable {
         var inCycleRow: Bool
-        var grab: CycleRange.Grab
-        var before: TransportState
-        var handMovesAtStart: Int
-        /// What pressed (finger, or a click / Pencil); nil = nothing seen pressed yet.
-        var kind: RulerPress.Kind?
-        /// A trackpad / mouse-wheel or two-finger scroll ran during the press.
-        var scrollSeen: Bool
-        var moved = false
-        var scroll = false
+        /// The locator press (shared with the punch ruler, Model/CycleRuler.swift).
+        var loc: LocatorPress
     }
     @State private var press: Press? = nil
     /// True while the ruler's drag runs; when the system cancels a drag (no onEnded), its
@@ -113,8 +106,9 @@ struct RulerView: View {
             // locator, an empty stretch to draw a new one; a tap turns Cycle on or off
             // (Model/CycleRuler.swift). One gesture for the whole ruler (below), none on the band.
             // Its own small view watching the drag box: a drag step redraws the band alone.
-            CycleBandLayer(drag: session.loopDrag, map: map, width: width, height: cycleH - 4, loop: loop,
-                           lit: (press?.inCycleRow == true && press?.moved == true) || hoverEnd)
+            LocatorBandLayer(drag: session.loopDrag, which: .cycle, map: map, width: width, height: cycleH - 4,
+                             transport: loop, lit: (press?.inCycleRow == true && press?.loc.moved == true) || hoverEnd,
+                             fill: Hardware.capAmber, offFill: Hardware.capAmber.opacity(0.28))
                 .offset(y: 2)
                 .allowsHitTesting(false)
         }
@@ -154,44 +148,39 @@ struct RulerView: View {
     private func step(_ g: DragGesture.Value, cycleH: CGFloat, x0: CGFloat, x1: CGFloat) {
         let beat = map.beat(at: g.location.x)
         if press == nil {
-            let inCycle = g.startLocation.y < cycleH
-            let grab = CycleRange.grab(x: Double(g.startLocation.x), x0: Double(x0), x1: Double(x1),
-                                       beatAt: { map.beat(at: CGFloat($0)) },
-                                       start: loop.loopStartBeats, end: loop.loopEndBeats)
-            press = Press(inCycleRow: inCycle, grab: grab, before: loop,
-                          handMovesAtStart: session.arrangeScroll.handMoves, kind: PressDown.rulerKind,
-                          scrollSeen: session.touchScrollActive)
+            press = Press(inCycleRow: g.startLocation.y < cycleH,
+                          loc: LocatorPress(x: Double(g.startLocation.x), x0: Double(x0), x1: Double(x1),
+                                            beatAt: { map.beat(at: CGFloat($0)) },
+                                            span: LocatorSpan(start: loop.loopStartBeats, end: loop.loopEndBeats),
+                                            handMoves: session.arrangeScroll.handMoves, kind: PressDown.rulerKind,
+                                            scrollSeen: session.touchScrollActive))
         }
         guard var p = press else { return }
-        // A click seen at any step makes the whole press a click (it never turns back).
-        if let k = PressDown.rulerKind, p.kind != .pointer { p.kind = k }
-        if session.touchScrollActive { p.scrollSeen = true }
         let distance = Double(hypot(g.translation.width, g.translation.height))
-        if !p.moved && !CycleRange.isTap(distance: distance) { p.moved = true }
         // A scroll (nothing pressed, two fingers, or the view scrolled under it): taken back once,
-        // then nothing more for the rest of this press.
-        if !p.scroll && (p.moved || !p.inCycleRow)
-            && RulerPress.isScroll(pressed: p.kind, multiTouched: PressDown.multiTouched, scrollSeen: p.scrollSeen,
-                                   viewMoved: p.handMovesAtStart != session.arrangeScroll.handMoves) {
-            p.scroll = true
-            if p.inCycleRow { session.restoreLoop(p.before) } else { session.endScrub() }
+        // then nothing more for the rest of this press. The bar-number row watches from the
+        // first touch (it scrubs at once); the cycle row once the press moves.
+        if p.loc.track(distance: distance, pressed: PressDown.rulerKind, multiTouched: PressDown.multiTouched,
+                       scrollActive: session.touchScrollActive, handMoves: session.arrangeScroll.handMoves,
+                       watchBeforeMove: !p.inCycleRow) {
+            if p.inCycleRow { session.restoreLoop(loop) } else { session.endScrub() }
         }
         if p != press { press = p }
-        if p.scroll { return }
+        if p.loc.scroll { return }
         if p.inCycleRow {
             // Nothing changes until the press moves: a tap only turns Cycle on or off.
-            guard p.moved else { return }
-            switch p.grab { case .start, .end: ToolCursor.setRulerResize(true); default: break }
+            guard p.loc.moved else { return }
+            if p.loc.holdsEnd { ToolCursor.setRulerResize(true) }
             // Measured from the cycle as it was when the press began: moving the band keeps its
-            // length exactly, an end moves only that end.
-            let r = CycleRange.dragged(p.grab, beat: beat, start: p.before.loopStartBeats, end: p.before.loopEndBeats,
-                                       minLength: session.cycleMinimumBeats, snap: { session.snapBeat($0) })
-            session.setLoopRange(start: r.start, end: r.end, commit: false, snapped: true)
+            // length exactly, an end moves only that end. The band glides under the finger; the
+            // cycle (and the engine) lands on the snap.
+            let r = p.loc.spans(beat: Double(beat), minLength: session.cycleMinimumBeats, snap: { session.snapBeat($0) })
+            session.setLoopRange(start: r.snapped.start, end: r.snapped.end, commit: false, snapped: true, shown: r.shown)
         } else {
             // The bar-number row: the playhead follows the finger / pointer on every frame (a
             // scrub), from the first touch. A press nothing was seen pressing waits until it moves
             // (by then a trackpad scroll has shown itself and is never a scrub).
-            guard p.kind != nil || p.moved else { return }
+            guard p.loc.kind != nil || p.loc.moved else { return }
             clock.wake()
             session.scrubPlayhead(to: beat)
         }
@@ -204,8 +193,8 @@ struct RulerView: View {
         press = nil
         ToolCursor.setRulerResize(hoverEnd)
         if p.inCycleRow {
-            if p.scroll { session.restoreLoop(p.before, commit: true) }
-            else if p.moved { commitDrag() }
+            if p.loc.scroll { session.restoreLoop(loop, commit: true) }
+            else if p.loc.moved { commitDrag() }
         } else {
             session.endScrub()
         }
@@ -227,56 +216,72 @@ struct RulerView: View {
         }
         guard let p = press else { return }
         if p.inCycleRow {
-            if p.scroll {
-                session.restoreLoop(p.before, commit: true)
-            } else if p.moved {
+            if p.loc.scroll {
+                session.restoreLoop(loop, commit: true)
+            } else if p.loc.moved {
                 commitDrag()
-            } else if !p.scrollSeen {
+            } else if !p.loc.scrollSeen {
                 session.toggleLoop()            // a tap or click in the cycle row
             }
         } else {
-            if !p.scroll { session.scrubPlayhead(to: map.beat(at: g.location.x)) }
+            if !p.loc.scroll { session.scrubPlayhead(to: map.beat(at: g.location.x)) }
             session.endScrub()
         }
     }
 }
 
-/// The cycle band, drawn from the live drag box while a drag runs (else from the project).
-/// Only this view follows a drag step, so the band moves on every frame without the ruler's
-/// ticks and numbers, or anything in the lanes, being rebuilt.
-struct CycleBandLayer: View {
+/// The cycle band and Label Punch's band: one view for both (only the colour differs). Drawn
+/// from the live drag box while a drag runs (under the finger, like a measuring tape), else from
+/// the project. Only this view follows a drag step, so the band moves on every frame without the
+/// ruler's ticks and numbers, or anything in the lanes, being rebuilt. On release it settles
+/// onto the snapped range in one short glide (no jump).
+struct LocatorBandLayer: View {
+    enum Which { case cycle, punch }
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var drag: LoopDragBox
+    let which: Which
     let map: BeatMap
     let width: CGFloat
     let height: CGFloat
-    let loop: TransportState
+    let transport: TransportState
     let lit: Bool
+    let fill: Color
+    /// The cycle's colour while Cycle is off (nil: always `fill`).
+    var offFill: Color? = nil
+
+    /// How a released band settles onto the snap.
+    static let settle = Animation.easeOut(duration: 0.12)
 
     var body: some View {
-        let t = drag.applied(to: loop)
-        RulerBand(x0: map.x(t.loopStartBeats), x1: map.x(t.loopEndBeats), width: width, minWidth: 8,
+        let span = which == .cycle ? drag.shownCycle(transport) : drag.shownPunch(transport)
+        let dragging = (which == .cycle ? drag.cycleShown : drag.punchShown) != nil
+        let on = which == .punch || drag.cycle != nil || transport.loopEnabled
+        RulerBand(x0: map.x(span.start), x1: map.x(span.end), width: width, minWidth: 8,
                   grip: CGFloat(CycleRange.gripWidth), gripShade: lit ? 0.4 : 0.25, corner: 3,
-                  height: height, fill: t.loopEnabled ? Hardware.capAmber : Hardware.capAmber.opacity(0.28))
+                  height: height, fill: on ? fill : (offFill ?? fill))
+            .animation(LocatorBandLayer.settle, value: dragging)
     }
 }
 
-/// The cycle's locators through the lanes while the band is dragged: a thin line at each end,
-/// on the same x as the band's ends (the shared beat ↔ x map). Draws nothing otherwise.
-struct CycleLocatorLines: View {
+/// The locators through the lanes while a band is dragged: a thin line at each end of where it
+/// will land (amber for the cycle, red for Label Punch), on the same x as the band's ends (the
+/// shared beat ↔ x map). Draws nothing otherwise.
+struct LocatorLines: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var drag: LoopDragBox
     let map: BeatMap
 
     var body: some View {
         Canvas { context, size in
-            guard let c = drag.cycle else { return }
-            for b in [c.start, c.end] {
-                let x = map.x(b)
-                guard x >= -1 && x <= size.width + 1 else { continue }
-                let w = CGFloat(CycleRange.lineWidth)
-                context.fill(Path(CGRect(x: x - w / 2, y: 0, width: w, height: size.height)),
-                             with: .color(Hardware.capAmber.opacity(0.9)))
+            let w = CGFloat(CycleRange.lineWidth)
+            let sets: [(LocatorSpan?, Color)] = [(drag.cycle, Hardware.capAmber.opacity(0.9)), (drag.punch, Hardware.ledRed.opacity(0.9))]
+            for (span, color) in sets {
+                guard let c = span else { continue }
+                for b in [c.start, c.end] {
+                    let x = map.x(b)
+                    guard x >= -1 && x <= size.width + 1 else { continue }
+                    context.fill(Path(CGRect(x: x - w / 2, y: 0, width: w, height: size.height)), with: .color(color))
+                }
             }
         }
     }

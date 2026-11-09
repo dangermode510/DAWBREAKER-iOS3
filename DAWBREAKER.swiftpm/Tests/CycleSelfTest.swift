@@ -84,6 +84,40 @@ enum CycleSelfTest {
         check(CycleRange.linesShown(dragging: true, cycleOn: true) && !CycleRange.linesShown(dragging: false, cycleOn: true),
               "R CYCLE RULER: the locator lines run through the lanes only while the band is dragged")
 
+        // Tape: the band follows the finger exactly while the range lands on the snap.
+        var g = CycleRange.glided(.body(offset: 4), beat: 13.3, start: 8, end: 16, minLength: 1)
+        check(abs(g.start - 9.3) < 1e-9 && abs(g.end - 17.3) < 1e-9,
+              "R CYCLE RULER: a dragged band must glide under the finger (no hop to the grid) (got \(g))")
+        g = CycleRange.glided(.end(offset: 0), beat: 8.2, start: 8, end: 16, minLength: 1)
+        check(g.start == 8 && g.end == 9, "R CYCLE RULER: a gliding end must still stop at the shortest length (got \(g))")
+        g = CycleRange.glided(.body(offset: 4), beat: 1, start: 8, end: 16, minLength: 1)
+        check(g.start == 0 && g.end == 8, "R CYCLE RULER: a gliding band must never go before the song start (got \(g))")
+
+        // One press for both bands (cycle row and punch ruler).
+        var lp = LocatorPress(x: 240, x0: 160, x1: 320, beatAt: beatAt, span: LocatorSpan(start: 8, end: 16),
+                              handMoves: 3, kind: .finger, scrollSeen: false)
+        check(lp.grab == .body(offset: 4) && !lp.holdsEnd, "R CYCLE RULER: the shared press must grab like the cycle row")
+        check(!lp.track(distance: 2, pressed: .finger, multiTouched: false, scrollActive: false, handMoves: 3) && !lp.moved,
+              "R CYCLE RULER: a press inside the tap slop is not a drag yet")
+        check(!lp.track(distance: 30, pressed: .finger, multiTouched: false, scrollActive: false, handMoves: 3) && lp.moved && !lp.scroll,
+              "R CYCLE RULER: a finger drag is an edit")
+        let sp = lp.spans(beat: 13.3, minLength: 1, snap: quarter)
+        check(sp.snapped == LocatorSpan(start: 9, end: 17) && abs(sp.shown.start - 9.3) < 1e-9 && abs(sp.shown.end - 17.3) < 1e-9,
+              "R CYCLE RULER: a step must give the landed (snapped) range and the shown (finger) range (got \(sp))")
+        check(lp.track(distance: 40, pressed: .finger, multiTouched: false, scrollActive: false, handMoves: 4) && lp.scroll,
+              "R CYCLE RULER: a press while the view is scrolled by hand turns into a scroll (taken back)")
+        check(!lp.track(distance: 50, pressed: .finger, multiTouched: true, scrollActive: true, handMoves: 5),
+              "R CYCLE RULER: a press is taken back once only")
+        var lpEnd = LocatorPress(x: 318, x0: 160, x1: 320, beatAt: beatAt, span: LocatorSpan(start: 8, end: 16),
+                                 handMoves: 0, kind: nil, scrollSeen: false)
+        check(lpEnd.holdsEnd, "R CYCLE RULER: a press at an end holds that end")
+        check(!lpEnd.track(distance: 10, pressed: .pointer, multiTouched: false, scrollActive: true, handMoves: 9) && lpEnd.kind == .pointer,
+              "R CYCLE RULER: a click-and-drag on an end stays an edit")
+        var lpScroll = LocatorPress(x: 240, x0: 160, x1: 320, beatAt: beatAt, span: LocatorSpan(start: 8, end: 16),
+                                    handMoves: 0, kind: nil, scrollSeen: true)
+        check(lpScroll.track(distance: 1, pressed: nil, multiTouched: false, scrollActive: true, handMoves: 0, watchBeforeMove: true),
+              "R CYCLE RULER: the bar-number row must see a trackpad scroll before the press moves")
+
         // A trackpad scroll reaching the ruler is never an edit.
         check(RulerPress.isScroll(pressed: nil, multiTouched: false, scrollSeen: true, viewMoved: true),
               "R CYCLE RULER: a trackpad / mouse-wheel scroll (nothing pressed) must not edit the cycle")
