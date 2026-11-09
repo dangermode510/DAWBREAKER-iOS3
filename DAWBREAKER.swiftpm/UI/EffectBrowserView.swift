@@ -8,8 +8,8 @@ import SwiftUI
 //   BrowserPanel       the left-hand panel (Y) with all three kinds; a tap adds to the
 //                      selected track's matching section
 //
-// Every list has two sections. INTERNAL: Danger Audio's own modules (only ones with real
-// DSP can be tapped; the rest show greyed as NOT YET BUILT, under the user's categories).
+// Every list has two sections. INTERNAL: Danger Audio's own plug-ins by type, then category
+// folder (Synthesizer, Drums … / EQ, Dynamics …, A to Z inside; Model/PluginFolders.swift).
 // EXTERNAL: the AUv3s installed on this iPad, arranged by company name.
 // Audio FX split INTERNAL in two (Rack.isSeries500): STOCK AUDIO FX are regular plug-ins
 // (no 500-series face) that go in the track's Audio FX like an AUv3; 500 SERIES are the plug-ins with
@@ -74,6 +74,7 @@ struct PluginListView: View {
     let onPick: (PluginSource) -> Void
     @State private var audioCategory: EffectCategory? = nil
     @State private var midiCategory: MidiEffectCategory? = nil
+    @State private var instrumentCategory: InstrumentCategory? = nil
 
     private var needle: String { query.trimmingCharacters(in: .whitespaces).lowercased() }
     private func matches(_ name: String) -> Bool { needle.isEmpty || name.lowercased().contains(needle) }
@@ -83,6 +84,10 @@ struct PluginListView: View {
             if kind == .audioEffect {
                 categoryChips(EffectCategory.allCases.map { ($0.rawValue, $0 == audioCategory) }) { i in
                     audioCategory = i.map { EffectCategory.allCases[$0] }
+                }
+            } else if kind == .instrument {
+                categoryChips(InstrumentCategory.allCases.map { ($0.rawValue, $0 == instrumentCategory) }) { i in
+                    instrumentCategory = i.map { InstrumentCategory.allCases[$0] }
                 }
             } else if kind == .midiEffect {
                 categoryChips(MidiEffectCategory.allCases.map { ($0.rawValue, $0 == midiCategory) }) { i in
@@ -114,90 +119,98 @@ struct PluginListView: View {
         }
     }
 
-    // INTERNAL
+    // INTERNAL: Danger Audio by type, then category folder (Model/PluginFolders.swift).
     @ViewBuilder private var internalSection: some View {
-        let ready: [ProcessorDescriptor] = kind == .audioEffect
-            ? EffectCatalog.all.filter { (audioCategory == nil || $0.category == audioCategory) && matches($0.displayName) }
-            : []
-        let plannedAudio: [(name: String, category: EffectCategory)] = kind == .audioEffect
-            ? EffectCatalog.planned.filter { (audioCategory == nil || $0.category == audioCategory) && matches($0.name) }
+        let isAudio = kind == .audioEffect
+        // Built in: every stock plug-in of this kind that matches, by category.
+        let builtIn = StockCatalog.stock(of: kind).filter { d in
+            inCategory(d) && (matches(d.displayName) || matches(d.subtitle) || d.searchTags.contains { matches($0) })
+        }
+        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
+        let builtInNames = Set(StockCatalog.all.map { $0.displayName.lowercased() })
+        let stockAU = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
+        // Audio FX: regular stock plug-ins (no 500-series face) for the track's Audio FX, then
+        // the 500-series modules and panels (Console E, Red Clip) as the Efx Rack's own group.
+        // The Efx Rack's browser shows only the 500-series group.
+        let regular = isAudio ? builtIn.filter { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : builtIn
+        let regularFolders = PluginFolders.group(regular, order: StockCatalog.folderOrder(kind), folder: \.folderKey, name: \.displayName)
+        let series500: [Series500Entry] = isAudio
+            ? Series500Entry.all.filter { e in
+                (audioCategory == nil || e.category == audioCategory) && (matches(e.displayName) || matches(e.subtitle) || e.searchTags.contains { matches($0) })
+            }
             : []
         let readyMidi: [MidiProcessorDescriptor] = kind == .midiEffect
             ? MidiEffectCatalog.all.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.displayName) }
             : []
-        let plannedMidi: [(name: String, category: MidiEffectCategory)] = kind == .midiEffect
-            ? EffectCatalog.plannedMidi.filter { (midiCategory == nil || $0.category == midiCategory) && matches($0.name) }
-            : []
-        let plannedInstruments: [String] = kind == .instrument
-            ? ["PHASE", "STRINGLAB", "CHOP", "PADWORK", "TINES", "ROTARY", "POCKET", "VOXFORM"].filter { matches($0) }
-            : []
-
-        // Built in: Danger Audio's apps compiled into DAWBREAKER.
-        let builtIn = StockCatalog.stock(of: kind).filter { d in
-            (kind != .audioEffect || audioCategory == nil || d.category == audioCategory) && (matches(d.displayName) || d.searchTags.contains { matches($0) })
-        }
-        // Danger Audio's own apps that are still hosted as AUv3s (not compiled in yet).
-        let builtInNames = Set(builtIn.map { $0.displayName.lowercased() })
-        let stockAU = registry.stock(for: kind).filter { matches($0.component.name) && !builtInNames.contains($0.component.name.lowercased()) }
-        // Audio FX: regular stock plug-ins (no 500-series face; Danger Audio AUv3s) under their own header,
-        // for the track's Audio FX; the 500-series panels (Console E, Red Clip) join the
-        // 500-series modules below. The Efx Rack's browser shows only the 500-series list.
-        let isAudio = kind == .audioEffect
-        let stockRegular = isAudio ? builtIn.filter { !Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : []
-        let builtInListed = isAudio ? builtIn.filter { Rack.isSeries500(.internalModule(typeID: $0.typeID)) } : builtIn
-        let showsStock = isAudio && !series500Only && !(stockRegular.isEmpty && stockAU.isEmpty)
-        if showsStock {
-            sectionHeader("STOCK AUDIO FX — DANGER AUDIO", color: Hardware.amberInk)
-            ForEach(stockRegular, id: \.typeID) { d in
-                Button { onPick(.internalModule(typeID: d.typeID)) } label: {
-                    row(name: d.displayName, subtitle: d.subtitle, tag: "STOCK · AUDIO FX", enabled: true)
+        let showsStock = !(isAudio && series500Only)
+        if showsStock && kind != .midiEffect {
+            sectionHeader(isAudio ? "STOCK AUDIO FX — DANGER AUDIO" : "STOCK INSTRUMENTS — DANGER AUDIO", color: Hardware.amberInk)
+            ForEach(regularFolders, id: \.key) { folder in
+                folderHeader(folder.title, count: folder.items.count)
+                ForEach(folder.items, id: \.typeID) { d in
+                    pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle,
+                              tag: isAudio ? "STOCK · AUDIO FX" : "STOCK · INSTRUMENT")
                 }
-                .buttonStyle(.plain)
-                .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
-                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
+            }
+            if !stockAU.isEmpty {
+                folderHeader("Danger Audio AUv3", count: stockAU.count)
+                stockAURows(stockAU)
+            }
+            if regularFolders.isEmpty && stockAU.isEmpty {
+                nothingMatches
+            }
+        }
+        if isAudio {
+            sectionHeader("500 SERIES — EFX RACK", color: Hardware.amberInk)
+                .padding(.top, showsStock ? 10 : 0)
+            ForEach(Series500Entry.folders(series500), id: \.key) { folder in
+                folderHeader(folder.title, count: folder.items.count)
+                ForEach(folder.items, id: \.typeID) { e in
+                    pluginRow(.internalModule(typeID: e.typeID), name: e.displayName, subtitle: e.subtitle, tag: "500 SERIES")
+                }
+            }
+            if series500.isEmpty { nothingMatches }
+        }
+        if kind == .midiEffect {
+            sectionHeader("INTERNAL — DANGER AUDIO", color: Hardware.amberInk)
+            ForEach(readyMidi, id: \.typeID) { d in
+                pluginRow(.internalModule(typeID: d.typeID), name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue)
             }
             stockAURows(stockAU)
+            if readyMidi.isEmpty && stockAU.isEmpty { nothingMatches }
         }
-        sectionHeader(isAudio ? "500 SERIES — EFX RACK" : "INTERNAL — DANGER AUDIO", color: Hardware.amberInk)
-            .padding(.top, showsStock ? 10 : 0)
-        ForEach(builtInListed, id: \.typeID) { d in
-            Button { onPick(.internalModule(typeID: d.typeID)) } label: {
-                row(name: d.displayName, subtitle: d.subtitle, tag: isAudio ? "500 SERIES · BUILT IN" : "STOCK · BUILT IN", enabled: true)
-            }
-            .buttonStyle(.plain)
-            .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
-            .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
+    }
+
+    /// The category chip picked (ALL = none) lets this stock plug-in through.
+    private func inCategory(_ d: StockDescriptor) -> Bool {
+        switch kind {
+        case .audioEffect: return audioCategory == nil || d.category == audioCategory
+        case .instrument: return instrumentCategory == nil || d.instrumentCategory == instrumentCategory
+        case .midiEffect: return true
         }
-        if !isAudio { stockAURows(stockAU) }
-        if !ready.isEmpty {
-            ForEach(ready, id: \.typeID) { d in
-                Button { onPick(.internalModule(typeID: d.typeID)) } label: {
-                    row(name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue, enabled: true)
-                }
-                .buttonStyle(.plain)
-                .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
-                .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
-            }
+    }
+
+    private var nothingMatches: some View {
+        Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
+    }
+
+    /// A tappable, draggable Danger Audio plug-in (hold for Favorites).
+    private func pluginRow(_ source: PluginSource, name: String, subtitle: String, tag: String) -> some View {
+        Button { onPick(source) } label: {
+            row(name: name, subtitle: subtitle, tag: tag, enabled: true)
         }
-        ForEach(readyMidi, id: \.typeID) { d in
-            Button { onPick(.internalModule(typeID: d.typeID)) } label: {
-                row(name: d.displayName, subtitle: d.subtitle, tag: d.category.rawValue, enabled: true)
-            }
-            .buttonStyle(.plain)
-            .onDrag { DragPayload(kind: .plugin, source: .internalModule(typeID: d.typeID), pluginKind: kind).itemProvider }
-            .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(.internalModule(typeID: d.typeID), kind: kind)) }
-        }
-        ForEach(plannedAudio, id: \.name) { p in
-            row(name: p.name, subtitle: "Not yet built", tag: p.category.rawValue, enabled: false)
-        }
-        ForEach(plannedMidi, id: \.name) { p in
-            row(name: p.name, subtitle: "Not yet built · Milestone 3", tag: p.category.rawValue, enabled: false)
-        }
-        ForEach(plannedInstruments, id: \.self) { name in
-            row(name: name, subtitle: "Not yet built · Milestone 3", tag: "INSTRUMENT", enabled: false)
-        }
-        if builtInListed.isEmpty && ready.isEmpty && readyMidi.isEmpty && plannedAudio.isEmpty && plannedMidi.isEmpty && plannedInstruments.isEmpty {
-            Text("Nothing matches.").font(Hardware.readout(11)).foregroundStyle(Hardware.textSecondary).padding(.vertical, 6)
+        .buttonStyle(.plain)
+        .onDrag { DragPayload(kind: .plugin, source: source, pluginKind: kind).itemProvider }
+        .dawContextMenu { FavoriteMenuButton(id: LibraryFavorites.pluginID(source, kind: kind)) }
+    }
+
+    /// A category folder's name over its plug-ins, styled like the company names below.
+    @ViewBuilder private func folderHeader(_ title: String, count: Int) -> some View {
+        if ShellTheme.isAlternate {
+            LibraryFolderHeader(title: title, icon: "folder", iconTint: Hardware.amberInk, count: count, height: 40)
+                .padding(.top, 8)
+        } else {
+            EngravedLabel(text: "\(title.uppercased())  ·  \(count)", size: 9, color: Hardware.textPrimary).padding(.top, 8)
         }
     }
 
@@ -442,7 +455,11 @@ struct BrowserPanel: View {
                             altSection("INTERNAL", open: $internalOpen).zIndex(1)
                             DropDown(open: internalOpen) {
                                 VStack(spacing: 8) {
-                                    ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in altInstrumentCard(d) }
+                                    // Stock instruments by category folder (Model/PluginFolders.swift).
+                                    ForEach(StockCatalog.folders(.instrument), id: \.key) { folder in
+                                        altFolderCaption(folder.title, count: folder.items.count)
+                                        ForEach(folder.items, id: \.typeID) { d in altInstrumentCard(d) }
+                                    }
                                 }
                                 .padding(.top, 8)
                             }
@@ -538,10 +555,33 @@ struct BrowserPanel: View {
         .padding(.top, 8)
     }
 
+    /// A category's name over its instrument cards.
+    private func altFolderCaption(_ title: String, count: Int) -> some View {
+        HStack {
+            Text(title.uppercased()).font(.system(size: 12, weight: .semibold)).kerning(0.8).foregroundStyle(Hardware.textSecondary)
+            Spacer()
+            Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(Hardware.textSecondary)
+        }
+        .padding(.horizontal, 6).padding(.top, 6)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// The card's picture for a category.
+    private func altInstrumentIcon(_ d: StockDescriptor) -> String {
+        switch d.instrumentCategory ?? .synthesizer {
+        case .synthesizer: return "dial.medium"
+        case .sampler: return "waveform"
+        case .drums: return "square.grid.3x3.fill"
+        case .keyboards: return "pianokeys"
+        case .bass: return "guitars"
+        case .orchestral: return "music.quarternote.3"
+        }
+    }
+
     /// A stock instrument: icon, name, what it is, + (a new track with it). Drag it onto a header too.
     private func altInstrumentCard(_ d: StockDescriptor) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: d.typeID.contains("sampler") ? "square.grid.3x3.fill" : "pianokeys")
+            Image(systemName: altInstrumentIcon(d))
                 .font(.system(size: 20)).foregroundStyle(Hardware.textPrimary)
                 .frame(width: 52, height: 52)
                 .neuInset(Hardware.control, corner: AltShell.corner, depth: 2)

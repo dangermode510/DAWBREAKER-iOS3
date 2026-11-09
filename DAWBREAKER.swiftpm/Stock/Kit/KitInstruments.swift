@@ -22,9 +22,10 @@ enum KitInstruments {
     }
 
     private static func instrument(_ typeID: String, _ name: String, _ subtitle: String, _ tags: [String], _ params: [KitParam],
-                                   _ sections: [KitSection], accent: Color, synth: @escaping () -> KitSynthDSP) -> KitDefinition {
+                                   _ sections: [KitSection], folder: InstrumentCategory, accent: Color, synth: @escaping () -> KitSynthDSP) -> KitDefinition {
         let d = KitDefinition(typeID: typeID, name: name, subtitle: subtitle, kind: .instrument, category: nil, tags: tags,
                               params: params, sections: sections, synth: synth)
+        d.instrumentCategory = folder
         d.accent = accent
         d.keyboard = true
         return d
@@ -52,7 +53,7 @@ enum KitInstruments {
         ]
         let d = instrument("danger.spectra", "SPECTRA", "Morphing hybrid synth · table, additive, spectral, cloud",
                            ["synth", "wavetable", "additive", "spectral", "granular", "morph", "pad", "hybrid", "texture"],
-                           Spectra.params, sections, accent: Color(red: 0.45, green: 0.66, blue: 1.0)) { SpectraSynth() }
+                           Spectra.params, sections, folder: .synthesizer, accent: Color(red: 0.45, green: 0.66, blue: 1.0)) { SpectraSynth() }
         d.migrate = Spectra.migrate
         d.face = { InstrumentFaces.spectra($0) }
         return d
@@ -70,7 +71,7 @@ enum KitInstruments {
                             KitSection("FILTER", [.big("grain.cutoff"), .knob("grain.reso")]),
                             adsr("AMP ENVELOPE", "grain", "aA", "aD", "aS", "aR", extra: [.knob("grain.velocity")]),
                             voice("grain")],
-                           accent: Color(red: 0.97, green: 0.72, blue: 0.32)) { GrainSynth() }
+                           folder: .sampler, accent: Color(red: 0.97, green: 0.72, blue: 0.32)) { GrainSynth() }
         d.takesAudio = true
         d.face = { InstrumentFaces.grain($0) }
         d.onImport = { inst, file, name in
@@ -126,7 +127,7 @@ enum KitInstruments {
                                                .knob("volt.lfoShape2"), .knob("volt.wheel")]),
                             KitSection("EFFECTS", [.knob("volt.chorus")]),
                             voice("volt")],
-                           accent: Color(red: 0.98, green: 0.58, blue: 0.28)) { VoltSynth() }
+                           folder: .synthesizer, accent: Color(red: 0.98, green: 0.58, blue: 0.28)) { VoltSynth() }
         d.face = { InstrumentFaces.volt($0) }
         return d
     }()
@@ -153,7 +154,7 @@ enum KitInstruments {
         sections.append(voice("vector"))
         let d = instrument("danger.vector", "VECTOR", "Three-oscillator synth · vector pad, dual filters, mod matrix",
                            ["synth", "vector", "three oscillator", "mod matrix", "pad", "lead", "bass", "subtractive", "dual filter"],
-                           Vector.params, sections, accent: Color(red: 0.35, green: 0.88, blue: 0.66)) { VectorSynth() }
+                           Vector.params, sections, folder: .synthesizer, accent: Color(red: 0.35, green: 0.88, blue: 0.66)) { VectorSynth() }
         d.face = { InstrumentFaces.vector($0) }
         return d
     }()
@@ -169,7 +170,7 @@ enum KitInstruments {
                             KitSection("FILTER ENVELOPE", [.knob("vault.fA"), .knob("vault.fD")]),
                             adsr("AMP ENVELOPE", "vault", "aA", "aD", "aS", "aR", extra: [.knob("vault.velocity")]),
                             voice("vault")],
-                           accent: Color(red: 0.78, green: 0.62, blue: 0.98)) { VaultSynth() }
+                           folder: .sampler, accent: Color(red: 0.78, green: 0.62, blue: 0.98)) { VaultSynth() }
         d.takesAudio = true
         d.importsMany = true
         d.face = { InstrumentFaces.vault($0) }
@@ -224,7 +225,7 @@ enum KitInstruments {
                             KitSection("SHELLS", [.knob("kitroom.snares"), .knob("kitroom.beater"), .knob("kitroom.drive")]),
                             KitSection("MICS", [.knob("kitroom.overheads"), .big("kitroom.room")]),
                             KitSection("VOICE", [.knob("kitroom.voices"), .big("kitroom.volume")])],
-                           accent: Color(red: 0.92, green: 0.76, blue: 0.38)) { KitRoomSynth() }
+                           folder: .drums, accent: Color(red: 0.92, green: 0.76, blue: 0.38)) { KitRoomSynth() }
         d.keyboard = false
         d.face = { InstrumentFaces.kitRoom($0) }
         return d
@@ -238,7 +239,7 @@ enum KitInstruments {
                            Pulse.params,
                            [KitSection("MASTER", [.knob("pulse.drive"), .knob("pulse.crush")]),
                             KitSection("VOICE", [.knob("pulse.voices"), .big("pulse.volume")])],
-                           accent: Color(red: 0.98, green: 0.45, blue: 0.58)) { PulseSynth() }
+                           folder: .drums, accent: Color(red: 0.98, green: 0.45, blue: 0.58)) { PulseSynth() }
         d.keyboard = false
         d.face = { InstrumentFaces.pulse($0) }
         return d
@@ -254,7 +255,7 @@ enum KitInstruments {
                             KitSection("TONE", [.big("subline.tone"), .knob("subline.pickup"), .knob("subline.position"), .knob("subline.amp")]),
                             KitSection("PLAYING", [.knob("subline.sustain"), .knob("subline.noise"), .knob("subline.velocity"), .knob("subline.release")]),
                             voice("subline")],
-                           accent: Color(red: 0.92, green: 0.62, blue: 0.42)) { SublineSynth() }
+                           folder: .bass, accent: Color(red: 0.92, green: 0.62, blue: 0.42)) { SublineSynth() }
         d.face = { InstrumentFaces.subline($0) }
         return d
     }()
@@ -269,7 +270,7 @@ enum KitInstruments {
                             KitSection("PLAYING", [.knob("grand.dynamics"), .knob("grand.sustain"), .knob("grand.release"), .knob("grand.noise")]),
                             KitSection("SPACE", [.knob("grand.width"), .big("grand.room")]),
                             voice("grand")],
-                           accent: Color(red: 0.90, green: 0.76, blue: 0.45)) { GrandSynth() }
+                           folder: .keyboards, accent: Color(red: 0.90, green: 0.76, blue: 0.45)) { GrandSynth() }
         d.face = { InstrumentFaces.grand($0) }
         return d
     }()
@@ -287,7 +288,7 @@ enum KitInstruments {
                             KitSection("ENVELOPE", [.knob("chamber.attack"), .knob("chamber.release")]),
                             KitSection("SPACE", [.big("chamber.room")]),
                             voice("chamber")],
-                           accent: Color(red: 0.90, green: 0.60, blue: 0.40)) { ChamberSynth() }
+                           folder: .orchestral, accent: Color(red: 0.90, green: 0.60, blue: 0.40)) { ChamberSynth() }
         d.face = { InstrumentFaces.chamber($0) }
         return d
     }()
@@ -304,7 +305,7 @@ enum KitInstruments {
                             KitSection("ENVELOPE", [.knob("hornline.attack"), .knob("hornline.release")]),
                             KitSection("SPACE", [.big("hornline.room")]),
                             voice("hornline")],
-                           accent: Color(red: 0.95, green: 0.75, blue: 0.35)) { HornlineSynth() }
+                           folder: .orchestral, accent: Color(red: 0.95, green: 0.75, blue: 0.35)) { HornlineSynth() }
         d.face = { InstrumentFaces.hornline($0) }
         return d
     }()

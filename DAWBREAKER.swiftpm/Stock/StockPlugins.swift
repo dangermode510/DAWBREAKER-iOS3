@@ -112,6 +112,18 @@ struct StockDescriptor {
     let make: () -> StockInstance
     /// Parameters the track's automation lanes can drive (nil = none).
     var automation: StockAutomation? = nil
+    /// Instruments only: the folder it is listed under (Synthesizer, Sampler, Drums …).
+    var instrumentCategory: InstrumentCategory? = nil
+
+    /// The category folder every plug-in list puts it in (Model/PluginFolders.swift):
+    /// "SYNTHESIZER" … for instruments, "EQ", "DYNAMICS" … for Audio FX.
+    var folderKey: String {
+        if kind == .instrument { return (instrumentCategory ?? .synthesizer).rawValue }
+        return (category ?? .utility).rawValue
+    }
+
+    /// "Dynamics", "Synthesizer".
+    var folderTitle: String { PluginFolders.title(folderKey) }
 }
 
 /// A stock plug-in's automatable parameters. The list can depend on the plug-in's saved state
@@ -174,6 +186,39 @@ enum StockCatalog {
 
     static func descriptor(for typeID: String) -> StockDescriptor? { all.first { $0.typeID == typeID } }
     static func stock(of kind: PluginKind) -> [StockDescriptor] { all.filter { $0.kind == kind } }
+
+    /// The folder order for a kind: instrument categories, or effect categories.
+    static func folderOrder(_ kind: PluginKind) -> [String] {
+        kind == .instrument ? InstrumentCategory.allCases.map(\.rawValue) : EffectCategory.allCases.map(\.rawValue)
+    }
+
+    /// Stock plug-ins of one kind by category folder, A to Z inside each
+    /// (Model/PluginFolders.swift). `include` narrows the list (Audio FX vs 500-series, search).
+    static func folders(_ kind: PluginKind, include: (StockDescriptor) -> Bool = { _ in true }) -> [PluginFolder<StockDescriptor>] {
+        PluginFolders.group(stock(of: kind).filter(include), order: folderOrder(kind), folder: \.folderKey, name: \.displayName)
+    }
+}
+
+/// The Efx Rack's list: every 500-series module plus the stock panels with a 500-series face
+/// (Console E, Red Clip), as one list for the category folders.
+struct Series500Entry {
+    let typeID: String
+    let displayName: String
+    let subtitle: String
+    let category: EffectCategory
+    let searchTags: [String]
+
+    static var all: [Series500Entry] {
+        EffectCatalog.all.map { Series500Entry(typeID: $0.typeID, displayName: $0.displayName, subtitle: $0.subtitle, category: $0.category, searchTags: $0.searchTags) }
+        + StockCatalog.all.filter { Rack.series500StockTypeIDs.contains($0.typeID) }.map {
+            Series500Entry(typeID: $0.typeID, displayName: $0.displayName, subtitle: $0.subtitle, category: $0.category ?? .utility, searchTags: $0.searchTags)
+        }
+    }
+
+    /// By category folder, A to Z inside each.
+    static func folders(_ entries: [Series500Entry]) -> [PluginFolder<Series500Entry>] {
+        PluginFolders.group(entries, order: EffectCategory.allCases.map(\.rawValue), folder: { $0.category.rawValue }, name: \.displayName)
+    }
 }
 
 /// Tall stock panels (Red Clip, Console E) drawn larger than "fits the height": `zoom` × the

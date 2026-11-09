@@ -419,9 +419,14 @@ struct TracksAreaView: View {
             Button { session.showMasterTrack.toggle() } label: {
                 Label(session.showMasterTrack ? "Hide Stereo Out (master track)" : "Stereo Out (master track)", systemImage: "speaker.wave.2")
             }
-            Section("Stock instruments") {
-                ForEach(StockCatalog.all.filter { $0.kind == .instrument }, id: \.typeID) { d in
-                    Button(d.displayName) { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) }
+            // Danger Audio instruments by category (Synthesizer, Sampler, Drums …), then AUv3s by company.
+            Section("Danger Audio instruments") {
+                ForEach(StockCatalog.folders(.instrument), id: \.key) { folder in
+                    Menu {
+                        ForEach(folder.items, id: \.typeID) { d in
+                            Button { session.addInstrumentTrack(.internalModule(typeID: d.typeID)) } label: { Text(d.displayName); Text(d.subtitle) }
+                        }
+                    } label: { Label(folder.title, systemImage: "folder") }
                 }
             }
             ForEach(session.plugins.instruments) { company in

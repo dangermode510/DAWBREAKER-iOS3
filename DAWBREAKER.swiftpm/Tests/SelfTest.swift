@@ -526,6 +526,7 @@ enum SelfTest {
         TimelineSelfTest.run(check)
         CycleSelfTest.run(check)
         LibrarySearchSelfTest.run(check)
+        PluginFoldersSelfTest.run(check)
         SpliceSoundsSelfTest.run(check)
         MS26BuiltInSelfTest.run(check)
         do {

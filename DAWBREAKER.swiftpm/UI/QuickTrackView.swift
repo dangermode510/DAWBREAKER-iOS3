@@ -359,7 +359,8 @@ private struct QuickAddTile: View {
     }
 }
 
-/// The + menu: search, RECENT, Danger Audio, then Audio Units by developer (drill in).
+/// The + menu: search, RECENT, Danger Audio by category folder (500-series as its own Efx Rack
+/// group in Audio FX), then Audio Units by developer (drill in).
 struct QuickPluginMenu: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let kind: PluginKind
@@ -381,19 +382,24 @@ struct QuickPluginMenu: View {
                             ForEach(recents, id: \.self) { s in row(s.displayName, detail: s.companyName) { onPick(s) } }
                         }
                     }
-                    let danger = dangerItems
-                    if !danger.isEmpty && kind != .audioEffect {
+                    if kind == .midiEffect {
                         Section("Danger Audio") {
-                            ForEach(danger, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
+                            ForEach(dangerItems, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
                         }
-                    }
-                    if kind == .audioEffect {
-                        Section("Danger Audio") {
-                            ForEach(danger, id: \.name) { item in row(item.name, detail: item.detail) { onPick(item.source) } }
-                            Button {
-                                if let id = session.selectedChannelID { session.openEfxRack(id) }
-                            } label: {
-                                HStack { Text("500-Series Efx Rack"); Spacer(); Image(systemName: "chevron.right").font(.system(size: 12)).foregroundStyle(.secondary) }
+                    } else {
+                        // Danger Audio by category (Synthesizer, Drums … / EQ, Dynamics …), each
+                        // a folder to drill into like a developer below; Audio FX ends with the
+                        // 500-series modules as their own Efx Rack group.
+                        Section(kind == .instrument ? "Danger Audio Instruments" : "Danger Audio Effects") {
+                            ForEach(stockFolders, id: \.key) { folder in
+                                NavigationLink {
+                                    folderPage(folder.title, items: folder.items.map(stockItem))
+                                } label: { folderLabel(folder.title, count: folder.items.count) }
+                            }
+                            if kind == .audioEffect {
+                                NavigationLink {
+                                    series500Page
+                                } label: { folderLabel("500-Series Efx Rack", count: Series500Entry.all.count) }
                             }
                         }
                     }
@@ -436,6 +442,67 @@ struct QuickPluginMenu: View {
         }
     }
 
+    /// Stock instruments, or stock Audio FX that are not 500-series, by category folder.
+    private var stockFolders: [PluginFolder<StockDescriptor>] {
+        StockCatalog.folders(kind) { kind != .audioEffect || Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
+    }
+
+    private func stockItem(_ d: StockDescriptor) -> Item {
+        Item(name: d.displayName, detail: d.subtitle, source: .internalModule(typeID: d.typeID), tags: d.searchTags)
+    }
+
+    /// One category's plug-ins: name with what it is underneath.
+    private func folderPage(_ title: String, items: [Item]) -> some View {
+        List {
+            ForEach(items, id: \.id) { item in subtitleRow(item.name, subtitle: item.detail) { onPick(item.source) } }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The 500-series modules (and Console E, Red Clip) by category; picking one loads it into
+    /// the track's Efx Rack and opens it.
+    private var series500Page: some View {
+        List {
+            Section {
+                Button {
+                    if let id = session.selectedChannelID { session.openEfxRack(id) }
+                } label: {
+                    HStack { Text("Open Efx Rack"); Spacer(); Image(systemName: "rectangle.stack").font(.system(size: 13)).foregroundStyle(.secondary) }
+                }
+            }
+            ForEach(Series500Entry.folders(Series500Entry.all), id: \.key) { folder in
+                Section(folder.title) {
+                    ForEach(folder.items, id: \.typeID) { e in
+                        subtitleRow(e.displayName, subtitle: e.subtitle) { onPick(.internalModule(typeID: e.typeID)) }
+                    }
+                }
+            }
+        }
+        .navigationTitle("500-Series Efx Rack")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func folderLabel(_ title: String, count: Int) -> some View {
+        HStack {
+            Image(systemName: "folder").foregroundStyle(.secondary)
+            Text(title)
+            Spacer()
+            Text("\(count)").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+        }
+    }
+
+    private func subtitleRow(_ name: String, subtitle: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).foregroundStyle(.primary)
+                if let subtitle { Text(subtitle).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+    }
+
     /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
     /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
     /// this track's Audio FX and opens it. The 500-series modules stay in the Efx Rack.
@@ -443,11 +510,11 @@ struct QuickPluginMenu: View {
         switch kind {
         case .midiEffect:
             return MidiEffectCatalog.all.map { Item(name: QuickPluginMenu.logicName($0.category), detail: $0.displayName, source: .internalModule(typeID: $0.typeID)) }
-        case .instrument:
-            return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
-        case .audioEffect:
-            return StockCatalog.stock(of: .audioEffect).filter { Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
-                .map { Item(name: $0.displayName, detail: "Stock", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle]) }
+        case .instrument, .audioEffect:
+            // Search results show the category folder each one lives in.
+            return stockFolders.flatMap { f in f.items.map {
+                Item(name: $0.displayName, detail: f.title, source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle, f.title])
+            } }
         }
     }
 
@@ -467,13 +534,9 @@ struct QuickPluginMenu: View {
     /// Clip): picking one loads it into this track's Efx Rack and opens it.
     private var series500Items: [Item] {
         guard kind == .audioEffect else { return [] }
-        let modules = EffectCatalog.all.map {
-            Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle])
-        }
-        let panels = StockCatalog.all.filter { Rack.series500StockTypeIDs.contains($0.typeID) }.map {
-            Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle])
-        }
-        return modules + panels
+        return Series500Entry.folders(Series500Entry.all).flatMap { f in f.items.map {
+            Item(name: $0.displayName, detail: "Efx Rack · " + f.title, source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle, f.title])
+        } }
     }
 
     /// Danger Audio first (names that start with the search, then any other match), then the

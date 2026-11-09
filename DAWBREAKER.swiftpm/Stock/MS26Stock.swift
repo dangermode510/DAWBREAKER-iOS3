@@ -144,7 +144,8 @@ enum MS26Stock {
         kind: .instrument,
         category: nil,
         searchTags: ["synth", "analog", "ms-20", "ms20", "bass", "lead", "patch", "sequencer"],
-        make: { MS26Instance() }
+        make: { MS26Instance() },
+        instrumentCategory: .synthesizer
     )
 }
 

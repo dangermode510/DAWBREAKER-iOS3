@@ -333,7 +333,7 @@ final class TuneModule: ModuleBase {
 final class TunerModule: ModuleBase {
     enum I { static let reference = 0, mute = 1 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.tuner", displayName: "TUNER", subtitle: "Chromatic tuner", category: .utility,
+        typeID: "danger.tuner", displayName: "TUNER", subtitle: "Chromatic tuner", category: .metering,
         searchTags: ["tuner", "tuning", "pitch", "guitar", "bass", "cents"],
         parameters: [.num("tuner.reference", "A =", 430, 450, 440), .toggle("tuner.mute", label: "MUTE")],
         dryWetIsCorrelated: true, make: { TunerModule(descriptor: TunerModule.descriptor) })

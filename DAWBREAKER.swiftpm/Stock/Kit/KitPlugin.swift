@@ -54,6 +54,8 @@ final class KitDefinition {
     let subtitle: String
     let kind: PluginKind
     let category: EffectCategory?
+    /// Instruments: the folder the plug-in is listed under (Model/PluginFolders.swift).
+    var instrumentCategory: InstrumentCategory?
     let tags: [String]
     let params: [KitParam]
     let sections: [KitSection]
@@ -128,7 +130,8 @@ final class KitDefinition {
                     guard let i = self.lookup(id.rawValue) else { return nil }
                     return self.values(from: KitState.decoded(data))[i]
                 }
-            )
+            ),
+            instrumentCategory: instrumentCategory
         )
     }
 }

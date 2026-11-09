@@ -148,7 +148,7 @@ struct ModuleFace500: View {
         case .modulation: return Hardware.capGreen
         case .pitch: return Color(red: 0.85, green: 0.45, blue: 0.18)
         case .imaging: return Color(red: 0.75, green: 0.70, blue: 0.30)
-        case .utility: return Hardware.Face.textSecondary
+        case .utility, .metering: return Hardware.Face.textSecondary
         }
     }
 }

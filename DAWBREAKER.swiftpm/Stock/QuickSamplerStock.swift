@@ -557,7 +557,8 @@ enum QuickSamplerStock {
             specs: { _ in QuickSamplerStock.specs },
             spec: { id in QuickSamplerStock.specs.first { $0.id == id } },
             value: { id, data in QSAuto.byID[id.rawValue]?.value(in: QuickSamplerStock.patch(from: data)) }
-        )
+        ),
+        instrumentCategory: .sampler
     )
 
     static func patch(from data: Data?) -> QSPatch {

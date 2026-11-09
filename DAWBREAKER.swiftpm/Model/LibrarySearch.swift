@@ -349,7 +349,11 @@ final class LibraryIndex: ObservableObject {
         }
         return LibraryItem.Group.allCases.compactMap { (g: LibraryItem.Group) -> LibraryResultGroup? in
             guard let hits = found[g], !hits.isEmpty else { return nil }
-            let sorted = hits.sorted { LibrarySearchRank.better(($0.score, $0.item.title), than: ($1.score, $1.item.title)) }
+            var sorted = hits.sorted { LibrarySearchRank.better(($0.score, $0.item.title), than: ($1.score, $1.item.title)) }
+            // Plug-ins: Danger Audio's own before the AUv3s, best first in each.
+            if g == .instruments || g == .audioEffects || g == .midiEffects {
+                sorted = sorted.filter { PluginFolders.isDangerAudioItemID($0.item.id) } + sorted.filter { !PluginFolders.isDangerAudioItemID($0.item.id) }
+            }
             return LibraryResultGroup(group: g, items: sorted.map { $0.item })
         }
     }
@@ -364,13 +368,13 @@ final class LibraryIndex: ObservableObject {
             let g = LibraryIndex.group(for: d.kind)
             let series500 = d.kind == .audioEffect && Rack.isSeries500(.internalModule(typeID: d.typeID))
             items.append(LibraryItem(id: "stock." + d.typeID, group: g, title: d.displayName,
-                                     subtitle: (series500 ? "500 Series · " : "Stock · ") + d.subtitle,
-                                     icon: icon(for: d.kind), keywords: d.searchTags + [d.category?.rawValue ?? "", "danger audio", "stock"],
+                                     subtitle: (series500 ? "500 Series · " : "Stock · ") + d.folderTitle + " · " + d.subtitle,
+                                     icon: icon(for: d.kind), keywords: d.searchTags + [d.folderKey, "danger audio", "stock"],
                                      action: .plugin(.internalModule(typeID: d.typeID), d.kind)))
         }
         for d in EffectCatalog.all {
             items.append(LibraryItem(id: "module." + d.typeID, group: .audioEffects, title: d.displayName,
-                                     subtitle: "500 Series · " + d.subtitle, icon: icon(for: .audioEffect),
+                                     subtitle: "500 Series · " + PluginFolders.title(d.category.rawValue) + " · " + d.subtitle, icon: icon(for: .audioEffect),
                                      keywords: d.searchTags + [d.category.rawValue, "danger audio", "500 series", "efx rack"],
                                      action: .plugin(.internalModule(typeID: d.typeID), .audioEffect)))
         }

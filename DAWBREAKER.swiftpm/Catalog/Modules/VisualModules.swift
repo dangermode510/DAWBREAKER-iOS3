@@ -117,7 +117,7 @@ final class ScopeBuffer {
 final class ScopeModule: ModuleBase {
     enum I { static let mode = 0, source = 1, gain = 2 }
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
-        typeID: "danger.scope", displayName: "SCOPE", subtitle: "Oscilloscope / spectrum analyser", category: .utility,
+        typeID: "danger.scope", displayName: "SCOPE", subtitle: "Oscilloscope / spectrum analyser", category: .metering,
         searchTags: ["scope", "oscilloscope", "spectrum", "analyser", "analyzer", "meter", "visual"],
         parameters: [.steps("scope.mode", label: "VIEW", names: ["WAVE", "SPECTRUM", "LISSAJOUS"], defaultIndex: 0),
                      .steps("scope.source", label: "SOURCE", names: ["L+R", "LEFT", "RIGHT", "SIDE"], defaultIndex: 0),

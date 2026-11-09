@@ -18,6 +18,7 @@ enum EffectCategory: String, CaseIterable, Codable {
     case eq = "EQ"
     case filter = "FILTER"
     case imaging = "IMAGING"
+    case metering = "METERING"
     case modulation = "MODULATION"
     case pitch = "PITCH"
     case reverb = "REVERB"
@@ -87,8 +88,10 @@ enum EffectCatalog {
         TuneModule.descriptor, NoteModule.descriptor, ShiftModule.descriptor, VoxformModule.descriptor,
         // REVERB
         SpaceModule.descriptor, PlateModule.descriptor, SpringModule.descriptor, IRRoomModule.descriptor,
+        // METERING
+        TunerModule.descriptor, ScopeModule.descriptor,
         // UTILITY
-        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, TunerModule.descriptor, ReelModule.descriptor, ScopeModule.descriptor, RestoreModule.descriptor
+        TrimProcessor.descriptor, SplitModule.descriptor, TestModule.descriptor, ReelModule.descriptor, RestoreModule.descriptor
     ]
 
     static let byType: [String: ProcessorDescriptor] = {
@@ -111,17 +114,6 @@ enum EffectCatalog {
             return d.searchTags.contains { $0.lowercased().contains(needle) }
         }
     }
-
-    /// Catalog entries that are spec'd but not yet loadable, shown greyed in the browser so
-    /// the user can see what is coming without being able to load a pass-through. The names
-    /// come from the handoff brief; the list shrinks as DSP lands.
-    static let planned: [(name: String, category: EffectCategory)] = []
-
-    /// Internal MIDI effects, all planned (Milestone 3). The user's MIDI FX browser shows
-    /// these greyed under their category alongside the installed AUv3 MIDI processors.
-    static let plannedMidi: [(name: String, category: MidiEffectCategory)] = [
-        ("SCRIPT", .scripter)      // no scripting engine in the realtime path yet
-    ]
 }
 
 // MARK: - TRIM: gain, phase and metering
