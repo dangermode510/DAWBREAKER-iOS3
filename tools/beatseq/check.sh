@@ -1,11 +1,12 @@
 #!/bin/sh
-# The drum step sequencer's lane / step rules on Linux (no Xcode): compiles Model/SequencerSteps.swift +
-# Tests/SequencerStepsSelfTest.swift with stand-ins for Region and MidiNote (the same fields).
-# Usage: tools/sequencer/check.sh [path/to/swiftc]
+# The Step Sequencer's pure rules on Linux (no Xcode): compiles Model/BeatGrid.swift +
+# Tests/BeatGridSelfTest.swift (R SEQ GRID, R SEQ PREVIEW) with stand-ins for Region and MidiNote
+# (the same fields).
+# Usage: tools/beatseq/check.sh [path/to/swiftc]   (or SWIFTC=...)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../../DAWBREAKER.swiftpm"
-swiftc=${1:-swiftc}
+swiftc=${1:-${SWIFTC:-swiftc}}
 work=$(mktemp -d)
 cat > "$work/stubs.swift" <<'SWIFT'
 import Foundation
@@ -30,16 +31,17 @@ struct Region: Equatable, Identifiable {
     var looped = false
     var loopLengthBeats: Double = 0
     var notes: [MidiNote] = []
+    var swing: Double = 0
     var endBeats: Double { startBeats + lengthBeats }
 }
 SWIFT
 cat > "$work/main.swift" <<'SWIFT'
 import Foundation
 var passed = 0, failed: [String] = []
-SequencerStepsSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
-print("sequencer steps: \(passed) passed, \(failed.count) failed")
+BeatGridSelfTest.run { ok, msg in if ok { passed += 1 } else { failed.append(msg) } }
+print("step sequencer grid: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$app/Model/SequencerSteps.swift" "$app/Tests/SequencerStepsSelfTest.swift" "$work/main.swift" -o "$work/seq"
+"$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

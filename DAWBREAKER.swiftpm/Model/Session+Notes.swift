@@ -25,7 +25,7 @@ extension Session {
     /// 0 (nothing snaps) while it is off. Every track shown in the piano roll snaps
     /// (2026-11-06: the highlighted rows changed but the notes stayed).
     func scaleLockMask(for trackID: UUID) -> UInt16 {
-        // A sequencer stack's row plays pads, not pitches (Model/Session+Sequencer.swift).
+        // A sequencer stack's row plays pads, not pitches (Model/Session+BeatSequencer.swift).
         guard project.key.scaleLock, !project.isSequencerRow(trackID) else { return 0 }
         return project.key.mask
     }

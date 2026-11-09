@@ -2,8 +2,9 @@
 import SwiftUI
 
 /// The Editors pane (E): the piano roll for MIDI tracks, the audio editor
-/// for audio tracks. A sequencer stack's steps are in the Step Sequencer window
-/// (UI/FloatingSequencerWindow.swift), not here.
+/// for audio tracks. A step sequencer's lanes are MIDI tracks: their notes ARE the steps, so the
+/// piano roll edits them directly. Only the sequencer's main points to its window
+/// (UI/BeatSequencerWindow.swift).
 struct EditorPaneView: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -13,10 +14,9 @@ struct EditorPaneView: View {
 
     @ViewBuilder private var gestureBody: some View {
         let _ = session.structureVersion
-        if let id = session.editorTrackID, session.project.track(id) != nil, let mainID = session.project.sequencerMainID(for: id) {
-            // A sequencer stack's main or lane: its steps are edited in the Step Sequencer window
-            // (E opens it). A lane's notes come from its steps, so there is no piano roll for it;
-            // the clips a lane exports to the Drum Buss open in the piano roll.
+        if let mainID = session.editorSequencerID {
+            // A step sequencer's main: its grid is in the Step Sequencer window (E opens it). Its
+            // lanes open in the piano roll below like any MIDI track.
             sequencerPointer(mainID)
         } else if let id = session.editorTrackID, let track = session.project.track(id) {
             switch track.kind {
@@ -46,7 +46,7 @@ struct EditorPaneView: View {
         return VStack(spacing: 12) {
             Spacer()
             Text("STEP SEQUENCER").font(.system(size: 24, weight: .black, design: .monospaced)).kerning(3).foregroundStyle(Hardware.textPrimary)
-            Text("\(name)'s steps are edited in the Step Sequencer window. Press E with the stack, one of its lanes or one of its clips selected to open or close it.")
+            Text("\(name)'s steps are in the Step Sequencer window: press E with \(name) selected to open or close it. Pick one of its lanes (or ROLL on a lane) to edit those same steps here in the piano roll.")
                 .font(.system(size: 12)).foregroundStyle(Hardware.textSecondary).multilineTextAlignment(.center).frame(maxWidth: 480)
             Button { if showing { session.closeSequencerWindow() } else { session.openSequencerWindow(mainID) } } label: {
                 Text(showing ? "CLOSE STEP SEQUENCER" : "OPEN STEP SEQUENCER").font(.system(size: 12, weight: .bold)).kerning(0.5)

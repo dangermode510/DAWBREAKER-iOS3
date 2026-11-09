@@ -175,9 +175,9 @@ struct RootView: View {
             // The FX rack as a floating window (2026-11-04): moved by its title bar,
             // resized from its edges and corner, kept inside the workspace (UI/FloatingRackWindow.swift).
             // An intentional overlay: it is a window over the workspace, listed in docs/STATUS.md.
-            // The Step Sequencer window (2026-11-07, UI/FloatingSequencerWindow.swift): the same kind
-            // of window, under the rack so a lane's Audio FX… shows over it.
-            .overlay { FloatingSequencerLayer() }
+            // The Step Sequencer pop-up window (rebuilt 2026-11-09, UI/BeatSequencerWindow.swift): the
+            // same kind of window, under the rack so a lane's Audio FX… shows over it.
+            .overlay { BeatSequencerLayer() }
             .overlay { FloatingRackLayer() }
             // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
             // own floating window, tiled side by side, tucked to the screen's edges (and back)
@@ -360,8 +360,8 @@ struct RootView: View {
     private var editorTitle: String {
         guard let id = session.editorTrackID, let t = session.project.track(id) else { return "EDITOR" }
         if t.kind == .audio { return "AUDIO EDITOR" }
-        if let main = session.project.sequencerMainID(for: id) {
-            return "STEP SEQUENCER · \(session.project.track(main)?.name ?? t.name)"
+        if t.sequencer != nil {
+            return "STEP SEQUENCER · \(t.name)"
         }
         if t.kind == .bus || t.kind == .master { return "EDITOR" }
         return "MIDI WINDOW · PIANO ROLL"

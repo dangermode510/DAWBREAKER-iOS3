@@ -1,0 +1,583 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - The Step Sequencer, the pure part (2026-11-09 rebuild)
+//
+// A step sequencer is a Summing Stack (Model/Session+BeatSequencer.swift): its main (SEQ n) carries
+// `BeatSequencer` (length, where the pattern sits, swing, humanize, kit, pattern); every subtrack is
+// one LANE, a Quick Sampler track (one shot, its sound on C1) with one MIDI region at the pattern start.
+//
+// The NOTES ARE THE STEPS. Nothing else stores them: the grid reads a lane's region notes
+// (`cells`) and every grid edit writes notes (`withStep`, `withRepeats`, fills, humanize …). So the
+// same region opens in the app's own piano roll and anything changed there shows on the grid at once.
+//
+//   step i          a note starting from a quarter step early to three quarters late of i × 1/16
+//   note repeats    shorter notes starting inside the same step (pull DOWN on a lit step: 2 … 8)
+//   swing           not written into the notes: the region's `swing` delays every off 16th when it
+//                   plays (`GrooveSwing.warp`), so the piano roll keeps the notes on the grid
+//   humanize        written into the notes: small random moves in velocity and timing
+//   length          16, 32 or 64 steps (1, 2 or 4 bars of 16ths); the region loops the pattern
+//
+// Only Foundation, Region and MidiNote are used here, so tools/beatseq/check.sh compiles it on Linux.
+
+/// The kit sounds a lane can be (the drum kits' pad order; DrumPatterns.json names lanes by key).
+enum DrumPad: Int, CaseIterable, Codable {
+    case kick, snare, clap, rim, hat, openHat, bass808, perc1, perc2, tomLow, tomHigh, cymbal
+
+    var title: String {
+        switch self {
+        case .kick: return "KICK"
+        case .snare: return "SNARE"
+        case .clap: return "CLAP"
+        case .rim: return "RIM"
+        case .hat: return "HI HATS"
+        case .openHat: return "OPEN HAT"
+        case .bass808: return "808"
+        case .perc1: return "PERC 1"
+        case .perc2: return "PERC 2"
+        case .tomLow: return "LOW TOM"
+        case .tomHigh: return "HIGH TOM"
+        case .cymbal: return "CYMBAL"
+        }
+    }
+
+    /// The pattern file's lane keys.
+    static let laneKeys: [String: DrumPad] = ["k": .kick, "s": .snare, "c": .clap, "r": .rim, "h": .hat, "o": .openHat,
+                                              "b": .bass808, "p1": .perc1, "p2": .perc2, "lt": .tomLow, "ht": .tomHigh, "cr": .cymbal]
+
+    var laneKey: String? { DrumPad.laneKeys.first { $0.value == self }?.key }
+}
+
+/// A pattern from the pattern bank (Resources/DrumKits/DrumPatterns.json): one character a step.
+///   X accent · x hit · o soft · g ghost · r / t / q a 2 / 3 / 4 note repeat · . rest
+///   808 lane ("b"): 0–9, a, b, c = semitones up, A–L = 1–12 down, "-" holds the note.
+struct DrumPattern: Decodable, Equatable {
+    let style: String
+    let name: String
+    let bpm: Double
+    /// MPC swing percent (50 = straight).
+    let swing: Double
+    let lanes: [String: String]
+    var shift: [String: Double]? = nil
+    var swingLanes: [String: Double]? = nil
+    var ghostChance: [String: Double]? = nil
+}
+
+/// A kit (Resources/DrumKits/DrumKits.json): its sounds by pad.
+struct DrumKit: Decodable, Equatable, Identifiable {
+    struct Sound: Decodable, Equatable {
+        let pad: Int
+        let file: String
+        let name: String
+    }
+    let id: String
+    let name: String
+    /// VINTAGE (acoustic drums only), MODERN, TEXTURE or DRUM MACHINE ERA (DrumKitLibrary.Bank).
+    var bank: String = "MODERN"
+    let tab: String
+    let genre: String
+    /// Kept only so old projects still name their kit; never listed.
+    var hidden: Bool = false
+    let sounds: [Sound]
+
+    init(id: String, name: String, bank: String = "MODERN", tab: String, genre: String, hidden: Bool = false, sounds: [Sound]) {
+        self.id = id; self.name = name; self.bank = bank; self.tab = tab; self.genre = genre; self.hidden = hidden; self.sounds = sounds
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, bank, tab, genre, hidden, sounds }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        bank = try c.decodeIfPresent(String.self, forKey: .bank) ?? "MODERN"
+        tab = try c.decode(String.self, forKey: .tab)
+        genre = try c.decode(String.self, forKey: .genre)
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        sounds = try c.decode([Sound].self, forKey: .sounds)
+    }
+}
+
+/// On a step sequencer's main track (`Track.sequencer`).
+struct BeatSequencer: Codable, Equatable {
+    /// Pattern length in 1/16 steps: 16, 32 or 64.
+    var steps = 32
+    /// The song beat the lanes' pattern regions start on (kept on a bar line).
+    var patternStartBeat = 0.0
+    /// SWING: every off 16th plays late by this fraction of a step (0 … 0.5) while on.
+    var swing = 0.25
+    var swingOn = false
+    /// HUMANIZE's amount (0 … 1): how far one press moves velocity and timing.
+    var humanize = 0.35
+    /// The kit and pattern last loaded (shown on the drop-downs).
+    var kitID: String? = nil
+    var patternName: String? = nil
+
+    static let stepChoices = [16, 32, 64]
+    static let maxSteps = 64
+    static let stepsPerBar = 16
+    static let stepBeats = 0.25
+    static let maxLanes = 32
+
+    init(steps: Int = 32, patternStartBeat: Double = 0) {
+        self.steps = BeatSequencer.fitSteps(steps)
+        self.patternStartBeat = max(0, patternStartBeat)
+    }
+
+    private enum CodingKeys: String, CodingKey { case steps, patternStartBeat, swing, swingOn, humanize, kitID, patternName }
+    /// Projects from before the 2026-11-09 rebuild saved a length in bars (1, 2 or 4).
+    private enum LegacyKeys: String, CodingKey { case bars }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+        if let s = try? c.decodeIfPresent(Int.self, forKey: .steps) {
+            steps = BeatSequencer.fitSteps(s)
+        } else {
+            steps = BeatSequencer.fitSteps(((try? legacy.decodeIfPresent(Int.self, forKey: .bars)) ?? 2) * BeatSequencer.stepsPerBar)
+        }
+        patternStartBeat = max(0, (try? c.decodeIfPresent(Double.self, forKey: .patternStartBeat)) ?? 0)
+        swing = min(0.5, max(0, (try? c.decodeIfPresent(Double.self, forKey: .swing)) ?? 0.25))
+        // Before the rebuild swing was written into the notes, so an old stack starts with SWING
+        // off (its notes already swing; on would swing them twice).
+        let rebuilt = c.contains(.steps)
+        swingOn = rebuilt ? ((try? c.decodeIfPresent(Bool.self, forKey: .swingOn)) ?? false) : false
+        humanize = min(1, max(0, (try? c.decodeIfPresent(Double.self, forKey: .humanize)) ?? 0.35))
+        kitID = (try? c.decodeIfPresent(String.self, forKey: .kitID)) ?? nil
+        patternName = (try? c.decodeIfPresent(String.self, forKey: .patternName)) ?? nil
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(steps, forKey: .steps)
+        try c.encode(patternStartBeat, forKey: .patternStartBeat)
+        try c.encode(swing, forKey: .swing)
+        try c.encode(swingOn, forKey: .swingOn)
+        try c.encode(humanize, forKey: .humanize)
+        try c.encodeIfPresent(kitID, forKey: .kitID)
+        try c.encodeIfPresent(patternName, forKey: .patternName)
+    }
+
+    /// 16, 32 or 64: the nearest length that holds `s` steps.
+    static func fitSteps(_ s: Int) -> Int { s > 32 ? 64 : (s > 16 ? 32 : 16) }
+
+    var bars: Int { steps / BeatSequencer.stepsPerBar }
+    var patternLengthBeats: Double { Double(steps) * BeatSequencer.stepBeats }
+    /// The swing in force (0 while SWING is off): what the lanes' regions play with.
+    var activeSwing: Double { swingOn ? swing : 0 }
+}
+
+/// On a lane's track (`Track.seqLane`): the kit pad it is (a kit swaps its sound; a pattern fills
+/// it) and its sound's name. nil pad = a sound of your own.
+struct BeatLane: Codable, Equatable {
+    var pad: DrumPad? = nil
+    var sound: String? = nil
+}
+
+/// What the grid shows for one step, read from the lane's notes.
+struct BeatStep: Equatable {
+    var on = false
+    var velocity = 100
+    /// How many times the step plays (its notes' distinct starts).
+    var repeats = 1
+    var pitch = BeatGrid.homePitch
+    var chance = 1.0
+}
+
+/// One step and the notes that make it.
+struct BeatCell: Equatable {
+    var step = BeatStep()
+    var noteIDs: [UUID] = []
+    /// The first note's start, content beats.
+    var start = 0.0
+}
+
+/// The window's sideways view of the steps. Keys keep one size (`keyWidth`) however the window
+/// is sized: wider shows more of them, narrower fewer, and two fingers (or a trackpad / mouse
+/// scroll) move the view sideways.
+struct BeatViewport: Equatable {
+    static let keyWidth: CGFloat = 22
+    static var contentWidth: CGFloat { CGFloat(BeatSequencer.maxSteps) * keyWidth }
+    /// The grid's width on screen (never wider than all 64 keys).
+    let width: CGFloat
+    /// How far the view is scrolled from step 1 (points).
+    let scroll: CGFloat
+
+    init(available: CGFloat, scroll: CGFloat) {
+        width = max(0, min(available, BeatViewport.contentWidth))
+        self.scroll = BeatViewport.clamped(scroll, width: width)
+    }
+
+    static func clamped(_ x: CGFloat, width: CGFloat) -> CGFloat {
+        min(max(0, x), max(0, contentWidth - width))
+    }
+
+    /// Two fingers moved `dx` sideways: the keys follow the fingers.
+    func scrolled(by dx: CGFloat) -> BeatViewport { BeatViewport(available: width, scroll: scroll - dx) }
+
+    func x(ofStep i: Int) -> CGFloat { CGFloat(i) * BeatViewport.keyWidth - scroll }
+
+    func step(at x: CGFloat) -> Int? {
+        guard x >= 0, x < width else { return nil }
+        let k = Int(((x + scroll) / BeatViewport.keyWidth).rounded(.down))
+        return k >= 0 && k < BeatSequencer.maxSteps ? k : nil
+    }
+
+    var visibleSteps: Range<Int> {
+        let lo = max(0, Int((scroll / BeatViewport.keyWidth).rounded(.down)))
+        let hi = min(BeatSequencer.maxSteps, Int(((scroll + width) / BeatViewport.keyWidth).rounded(.up)))
+        return lo..<max(lo, hi)
+    }
+
+    /// How many whole steps fit across (the "16 / 32 / 64 STEPS SHOWN" readout).
+    var stepsShown: Int { Int((width / BeatViewport.keyWidth).rounded(.down)) }
+
+    var barsText: String {
+        let r = visibleSteps
+        guard !r.isEmpty else { return "" }
+        let a = r.lowerBound / BeatSequencer.stepsPerBar + 1, b = (r.upperBound - 1) / BeatSequencer.stepsPerBar + 1
+        return a == b ? "BAR \(a)" : "BARS \(a)–\(b)"
+    }
+}
+
+/// Swing at playback: inside every 8th, the first 16th is stretched and the second squeezed so
+/// the off 16th starts `amount` × 1/16 late. Notes between keep their order. Song beats in, song
+/// beats out; `amount` 0 changes nothing.
+enum GrooveSwing {
+    static func warp(_ beat: Double, amount: Double) -> Double {
+        guard amount > 0 else { return beat }
+        let step = 0.25            // a 1/16 in beats (self-contained: the engine checks lift this enum alone)
+        let late = min(0.5, amount) * step
+        let pair = 2 * step
+        let base = (beat / pair + 1e-12).rounded(.down) * pair
+        let t = beat - base
+        if t <= 1e-12 { return beat }
+        let w = t < step ? t * (step + late) / step : (step + late) + (t - step) * (step - late) / step
+        return base + w
+    }
+}
+
+enum BeatGrid {
+    /// The note a lane's steps play: Quick Sampler maps a dropped sound from C1 (QSPatch.defaultRootKey),
+    /// so this note plays it at its own pitch. Checked against QSPatch in the self-test.
+    static let homePitch = 24
+    static let step = BeatSequencer.stepBeats
+    private static let eps = 1e-9
+
+    // MARK: Notes → steps
+
+    /// The steps of a lane, read from its pattern region's notes (content beats from `offset`).
+    /// A note lights the step it starts nearest (a quarter step early to three quarters late);
+    /// shorter notes starting inside that step, and notes starting with it, are the step's
+    /// repeats / chord. Steps past `count` are empty.
+    static func cells(_ notes: [MidiNote], offset: Double = 0, count: Int = BeatSequencer.maxSteps) -> [BeatCell] {
+        var out = Array(repeating: BeatCell(), count: max(0, count))
+        var last: Int? = nil
+        var starts: [Int: [Double]] = [:]
+        for n in notes.sorted(by: { $0.startBeats != $1.startBeats ? $0.startBeats < $1.startBeats : $0.pitch < $1.pitch }) {
+            let c = n.startBeats - offset
+            guard c >= -eps else { continue }
+            if let l = last, c < out[l].start + step - eps, abs(c - out[l].start) < eps || n.lengthBeats < step * 0.95 {
+                out[l].noteIDs.append(n.id)
+                if !(starts[l] ?? []).contains(where: { abs($0 - c) < eps }) { starts[l, default: []].append(c) }
+                continue
+            }
+            let i = Int((c / step + 0.25).rounded(.down))
+            guard i >= 0, i < out.count else { last = nil; continue }
+            if out[i].step.on {
+                out[i].noteIDs.append(n.id)
+                continue
+            }
+            out[i] = BeatCell(step: BeatStep(on: true, velocity: n.velocity, repeats: 1, pitch: n.pitch, chance: n.chance ?? 1),
+                              noteIDs: [n.id], start: c)
+            starts[i] = [c]
+            last = i
+        }
+        for (i, s) in starts { out[i].step.repeats = max(1, s.count) }
+        return out
+    }
+
+    /// The pitch new steps get: the lane's most used pitch (it follows a lane moved in the piano
+    /// roll), else C1.
+    static func lanePitch(_ notes: [MidiNote]) -> Int {
+        guard !notes.isEmpty else { return homePitch }
+        var count: [Int: Int] = [:]
+        for n in notes { count[n.pitch, default: 0] += 1 }
+        return count.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key ?? homePitch
+    }
+
+    // MARK: Step edits (notes in, notes out)
+
+    /// Lights (a note of one step at `velocity` on `pitch`) or clears (every note of the step) step `i`.
+    static func withStep(_ notes: [MidiNote], _ i: Int, on: Bool, velocity: Int, pitch: Int, count: Int) -> [MidiNote] {
+        guard i >= 0, i < count else { return notes }
+        let cell = cells(notes, count: count)[i]
+        if on {
+            guard !cell.step.on else { return notes }
+            return notes + [MidiNote(pitch: min(127, max(0, pitch)), startBeats: Double(i) * step, lengthBeats: step,
+                                     velocity: min(127, max(1, velocity)))]
+        }
+        guard cell.step.on else { return notes }
+        let gone = Set(cell.noteIDs)
+        return notes.filter { !gone.contains($0.id) }
+    }
+
+    /// Note repeats: the lit step `i` plays `n` times, evenly through the step, from where its first
+    /// note starts, with that note's pitch(es), velocity and chance.
+    static func withRepeats(_ notes: [MidiNote], _ i: Int, repeats n: Int, count: Int) -> [MidiNote] {
+        guard i >= 0, i < count else { return notes }
+        let cell = cells(notes, count: count)[i]
+        guard cell.step.on else { return notes }
+        let reps = min(maxRepeats, max(1, n))
+        guard reps != cell.step.repeats else { return notes }
+        let ids = Set(cell.noteIDs)
+        let firsts = notes.filter { ids.contains($0.id) && abs($0.startBeats - cell.start) < eps }
+        let sub = step / Double(reps)
+        var out = notes.filter { !ids.contains($0.id) }
+        for k in 0..<reps {
+            for f in firsts {
+                var m = MidiNote(pitch: f.pitch, startBeats: cell.start + Double(k) * sub,
+                                 lengthBeats: reps == 1 ? max(f.lengthBeats, step) : sub, velocity: f.velocity)
+                m.chance = f.chance
+                out.append(m)
+            }
+        }
+        return out
+    }
+
+    static let maxRepeats = 8
+
+    /// The number of repeats a pull of `pull` points down on a step gives (up takes them away).
+    static func repeats(startingAt start: Int, pull: Double, pointsPerRepeat: Double = 14) -> Int {
+        let r = start + Int((pull / max(pointsPerRepeat, 1)).rounded(.towardZero))
+        return min(maxRepeats, max(1, r))
+    }
+
+    /// The lane menu's fill: every `n`th step lit, every other step cleared. Lit steps keep their notes.
+    static func filled(_ notes: [MidiNote], every n: Int, count: Int, velocity: Int, pitch: Int) -> [MidiNote] {
+        var out = notes
+        let every = max(1, n)
+        for i in 0..<count {
+            out = withStep(out, i, on: i % every == 0, velocity: velocity, pitch: pitch, count: count)
+        }
+        return out
+    }
+
+    /// HUMANIZE: every lit step's notes move together by a small random time (up to `amount` ×
+    /// 0.2 of a step, never before the pattern start) and each note's velocity by up to `amount` × 28.
+    /// Seeded, so the self-test can reproduce a press.
+    static func humanized(_ notes: [MidiNote], amount: Double, count: Int, seed: UInt64) -> [MidiNote] {
+        var rng = BeatRandom(seed: seed)
+        let a = min(1, max(0, amount))
+        guard a > 0 else { return notes }
+        var shift: [UUID: Double] = [:]
+        for cell in cells(notes, count: count) where cell.step.on {
+            let d = rng.signed() * 0.2 * step * a
+            let moved = max(-cell.start, d)
+            for id in cell.noteIDs { shift[id] = moved }
+        }
+        return notes.map { n in
+            guard let d = shift[n.id] else { return n }
+            var m = n
+            m.startBeats = max(0, n.startBeats + d)
+            m.velocity = min(127, max(1, n.velocity + Int((rng.signed() * 28 * a).rounded())))
+            return m
+        }
+    }
+
+    /// QUANTIZE: every lit step's notes moved together so the step starts back on its 16th.
+    static func quantized(_ notes: [MidiNote], count: Int) -> [MidiNote] {
+        var shift: [UUID: Double] = [:]
+        for (i, cell) in cells(notes, count: count).enumerated() where cell.step.on {
+            let d = Double(i) * step - cell.start
+            guard abs(d) > eps else { continue }
+            for id in cell.noteIDs { shift[id] = d }
+        }
+        return notes.map { n in
+            guard let d = shift[n.id] else { return n }
+            var m = n
+            m.startBeats = max(0, n.startBeats + d)
+            return m
+        }
+    }
+
+    /// The notes that still play in a pattern of `count` steps (a shorter length drops the rest).
+    static func trimmed(_ notes: [MidiNote], count: Int) -> [MidiNote] {
+        let end = Double(count) * step
+        return notes.filter { $0.startBeats < end - eps }
+    }
+
+    /// COPY 1–2 → 3–4: what plays in bars 1–2 also plays in bars 3–4 (a 1-bar pattern's bar fills
+    /// bars 2, 3 and 4). The pattern is then 64 steps.
+    static func copiedForward(_ notes: [MidiNote], patternSteps: Int) -> [MidiNote] {
+        let bar = Double(BeatSequencer.stepsPerBar) * step
+        let span = patternSteps <= BeatSequencer.stepsPerBar ? bar : 2 * bar
+        let source = notes.filter { $0.startBeats >= -eps && $0.startBeats < span - eps }
+        var out = source
+        var at = span
+        while at < Double(BeatSequencer.maxSteps) * step - eps {
+            for n in source {
+                var m = n
+                m.id = UUID()
+                m.startBeats = n.startBeats + at
+                out.append(m)
+            }
+            at += span
+        }
+        return out
+    }
+
+    // MARK: Patterns
+
+    /// MPC swing percent → this sequencer's swing (fraction of a step the off 16ths play late).
+    static func swingFraction(mpcPercent p: Double) -> Double {
+        min(0.5, max(0, (p - 50) / 50))
+    }
+
+    /// One pattern lane as notes on `pitch`: tiled to `count` steps (a 16-step part plays four
+    /// times in 64), with the lane's push / pull, its own swing over the pattern's, ghost notes'
+    /// chance and repeats. The pattern's own swing is the sequencer's SWING, not in the notes.
+    static func notes(fromPattern text: String, key: String, pattern p: DrumPattern, count: Int, pitch: Int = homePitch) -> [MidiNote] {
+        let chars = Array(text)
+        guard !chars.isEmpty else { return [] }
+        let n = min(count, BeatSequencer.maxSteps)
+        let shiftSteps = min(0.5, max(-0.5, (p.shift?[key] ?? 0) / 24))          // the bank's ticks: 24 a step
+        let ghost = p.ghostChance?[key]
+        let globalSwing = swingFraction(mpcPercent: p.swing)
+        let laneSwing = p.swingLanes?[key].map { min(0.5, max(0, $0 * 22 / 50)) }
+        var out: [MidiNote] = []
+        func add(_ i: Int, velocity: Int, repeats: Int = 1, semis: Int = 0, chance: Double? = nil, length: Double = step) {
+            var off = shiftSteps
+            if let ls = laneSwing, i % 2 == 1 { off += ls - globalSwing }
+            let base = max(0, (Double(i) + min(0.5, max(-0.5, off))) * step)
+            let sub = step / Double(repeats)
+            for r in 0..<repeats {
+                var m = MidiNote(pitch: min(127, max(0, pitch + semis)), startBeats: base + Double(r) * sub,
+                                 lengthBeats: repeats == 1 ? length : sub, velocity: velocity)
+                m.chance = chance.flatMap { $0 < 1 ? $0 : nil }
+                out.append(m)
+            }
+        }
+        if key == "b" {
+            // The 808: a note per number, held through its "-" steps.
+            for i in 0..<n {
+                let c = chars[i % chars.count]
+                guard let semis = semitones(c) else { continue }
+                var held = 1
+                while i + held < n && chars[(i + held) % chars.count] == "-" { held += 1 }
+                add(i, velocity: 115, semis: semis, length: Double(held) * step)
+            }
+            return out
+        }
+        for i in 0..<n {
+            switch chars[i % chars.count] {
+            case "X": add(i, velocity: 127)
+            case "x": add(i, velocity: 104)
+            case "o": add(i, velocity: 79)
+            case "g": add(i, velocity: 48, chance: ghost)
+            case "r": add(i, velocity: 100, repeats: 2)
+            case "t": add(i, velocity: 100, repeats: 3)
+            case "q": add(i, velocity: 90, repeats: 4)
+            default: break
+            }
+        }
+        return out
+    }
+
+    /// The 808 lane's semitone characters.
+    static func semitones(_ c: Character) -> Int? {
+        if c.isASCII, let d = c.wholeNumberValue { return d }
+        switch c {
+        case "a": return 10
+        case "b": return 11
+        case "c": return 12
+        default:
+            if let i = Array("ABCDEFGHIJKL").firstIndex(of: c) { return -(i + 1) }
+            return nil
+        }
+    }
+
+    /// A sparse random part (the lane's dice when the lane is a sound of your own).
+    static func randomPart(count: Int, pitch: Int, seed: UInt64) -> [MidiNote] {
+        var rng = BeatRandom(seed: seed)
+        var out: [MidiNote] = []
+        for i in 0..<count where rng.unit() < (i % 4 == 0 ? 0.45 : 0.15) {
+            out.append(MidiNote(pitch: pitch, startBeats: Double(i) * step, lengthBeats: step, velocity: 60 + Int(rng.unit() * 67)))
+        }
+        return out
+    }
+
+    // MARK: Regions and the song position
+
+    /// A lane's pattern region: its MIDI region that holds the pattern start (one starting there first).
+    static func patternRegion(in regions: [Region], at beat: Double) -> Region? {
+        let holding = regions.filter { $0.kind == .midi && $0.startBeats <= beat + eps && beat < $0.endBeats - eps }
+        return holding.first { abs($0.startBeats - beat) < eps } ?? holding.first
+    }
+
+    /// A new lane region at the pattern start: looping the pattern, four bars long (or the
+    /// pattern, if longer), never running into the lane's next region.
+    static func newRegion(name: String, settings s: BeatSequencer, beatsPerBar: Double, nextRegionStart: Double?) -> Region {
+        let pattern = max(s.patternLengthBeats, 1.0 / 64)
+        var length = (max(4 * beatsPerBar, pattern) / pattern).rounded(.up) * pattern
+        if let next = nextRegionStart, next > s.patternStartBeat { length = min(length, next - s.patternStartBeat) }
+        var r = Region(kind: .midi, name: name, startBeats: s.patternStartBeat, lengthBeats: max(length, 1.0 / 64),
+                       looped: true, loopLengthBeats: pattern)
+        r.swing = s.activeSwing
+        return r
+    }
+
+    /// The region loops the pattern from its first beat, is at least one pattern long and plays
+    /// the sequencer's swing.
+    static func fitted(_ region: Region, settings s: BeatSequencer, nextRegionStart: Double?) -> Region {
+        var r = region
+        r.looped = true
+        r.offsetBeats = 0
+        r.loopLengthBeats = s.patternLengthBeats
+        r.swing = s.activeSwing
+        var length = max(r.lengthBeats, s.patternLengthBeats)
+        if let next = nextRegionStart, next > r.startBeats { length = min(length, next - r.startBeats) }
+        r.lengthBeats = max(length, 1.0 / 64)
+        return r
+    }
+
+    /// Where the song is in the pattern, in steps (fractional), or nil (the ruler's red line).
+    static func position(songBeat: Double, steps: Int, region r: Region) -> Double? {
+        guard songBeat >= r.startBeats - eps, songBeat < r.endBeats - eps else { return nil }
+        let p = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, 1.0 / 64) : Double.infinity
+        let rel = p.isFinite ? (songBeat - r.startBeats).truncatingRemainder(dividingBy: p) : songBeat - r.startBeats
+        let at = rel / step
+        return at < Double(steps) ? at : nil
+    }
+
+    /// The bar line at or before `beat`.
+    static func barStart(_ beat: Double, beatsPerBar: Double) -> Double {
+        let bpb = max(beatsPerBar, 1)
+        return max(0, (beat / bpb + eps).rounded(.down) * bpb)
+    }
+
+    /// The length that holds step `i` once it is lit (a step in bar 3 makes the pattern 64 steps).
+    static func stepsToFit(step i: Int, current: Int) -> Int {
+        max(current, BeatSequencer.fitSteps(max(0, i) + 1))
+    }
+
+    /// Lighting a step previews its sound only while the transport is stopped; while playing the
+    /// step sounds when the playhead reaches it (a preview too would hit twice).
+    static func previewsAddedStep(playing: Bool) -> Bool { !playing }
+}
+
+/// A small seeded random source (xorshift) for HUMANIZE and the dice.
+struct BeatRandom {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed == 0 ? 0x9E37_79B9_7F4A_7C15 : seed }
+    mutating func next() -> UInt64 {
+        state ^= state << 13
+        state ^= state >> 7
+        state ^= state << 17
+        return state
+    }
+    /// 0 ..< 1
+    mutating func unit() -> Double { Double(next() >> 11) / Double(1 << 53) }
+    /// −1 … 1
+    mutating func signed() -> Double { unit() * 2 - 1 }
+}

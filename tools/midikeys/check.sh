@@ -33,6 +33,7 @@ SWIFT
   awk '/^struct MusicalKey/,/^}/' "$app/Model/Project.swift"
   awk '/^struct Region: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
   echo "enum AUv3Unit {"
   awk '/    struct MIDIEventBytes \{/,/^    \}/' "$app/Engine/AUv3Host.swift"
   echo "}"

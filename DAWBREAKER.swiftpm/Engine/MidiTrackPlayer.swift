@@ -92,8 +92,9 @@ final class MidiPlan {
                     guard s >= 0, s < windowEnd else { continue }
                     let e = min(n.endBeats - r.offsetBeats, windowEnd)
                     guard e > s else { continue }
-                    let on = q(r.startBeats + repeatStart + s)
-                    let off = q(r.startBeats + repeatStart + e)
+                    // Swing (the step sequencer's SWING) moves the off 16ths late as they play.
+                    let on = q(GrooveSwing.warp(r.startBeats + repeatStart + s, amount: r.swing))
+                    let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing))
                     let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
                     events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity))), chance: chance))
                     events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))

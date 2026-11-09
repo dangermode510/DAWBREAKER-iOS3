@@ -20,6 +20,20 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 
 CHECKS_PLACEHOLDER
 
+## Step Sequencer rebuilt from scratch (2026-11-09)
+
+- **A brand new Step Sequencer replaces the old one.** All of the old sequencer's code is gone, including the per-lane MIDI export and the Drum Buss. The kits, patterns, kit banks (Vintage acoustic, the 13 live-drummer styles, West Coast) and the rule that the loaded kit decides the mode are all kept.
+- **The steps are real notes.** Each lane's steps are the notes in that lane's own MIDI region. Tap **ROLL** on a lane, or pick the lane and press E, and the same notes open in DAWBREAKER's piano roll. Anything you change there (move, add, delete, velocity) shows on the grid right away, and the other way round. There is nothing to export.
+- **Pop-up window with dynamic resizing.** E on the sequencer's main track (or + › Step Sequencer) opens it as a floating window that starts 2 bars (32 steps) wide every time. Stretch it to see more steps, up to all 64. The keys keep their size. When the window is narrower than the pattern, two fingers sideways (or a trackpad or mouse scroll) move through the steps.
+- **STEPS 16 / 32 / 64** set the pattern length (1, 2 or 4 bars of 16ths). Lighting a step past the end makes the pattern long enough to hold it. COPY 1–2 → 3–4 is still in the title bar.
+- **Note repeats.** Pull down on a step with a finger, or click and pull down with a trackpad or mouse. The step plays 2 to 8 times inside its 16th, and the key shows that many slices. Push back up for fewer. Pulling down on an unlit step lights it first.
+- **Sounds go anywhere.** Drop a Library sound or a folder on the window to add lanes. Drop a sound straight onto a lane and that lane plays it, keeping its steps, Audio FX, fader and pan. Drag a sound in from the Files app, tap **FILES** in the toolbar or the drop row, or use a lane's menu › Replace Sound from Files…. Sounds in iCloud download in the background first.
+- **SWING and HUMANIZE are separate.** SWING (key plus amount knob) plays every off 16th late while the notes stay on the grid in the piano roll. HUMANIZE (key plus amount knob) writes small random changes in velocity and timing into the notes. QUANTIZE puts the timing back on the 16ths and keeps the velocities. A pattern turns SWING on at its own feel.
+- Lighting a step still previews its sound only while the transport is stopped.
+- Projects with an older sequencer open with their notes, kit and length. SWING starts off on those because their swing was already written into the notes.
+
+Checks before this push (Linux, Swift 6.0.3): all 48 `tools/*/check.sh` and `tools/drumkits/check.py` pass, including the new step sequencer grid check 43/43 (`tools/beatseq/check.sh`: notes become steps and steps become notes, repeats, fills, lengths, humanize, quantize, swing at playback, patterns, the window's view, old projects) and type names (1,884 types, no clashes). The session self-test (R SEQ STACK / ROLL / LENGTH / SWING / HUMANIZE / DROP / WINDOW / KITS) runs in the app's Settings self-test; the SwiftUI window itself can only be built on the iPad build (Codemagic). CPU: nothing new runs on the audio thread. Swing is worked out when the playback plan is built (about 3 ns per note, main thread), each lane is Quick Sampler (8-note chord 0.705 % of one core, under 2 %, and lanes sleep when silent), and a full grid redraw of 32 lanes × 64 steps with 8 repeats each reads in 1.7 ms on the main thread. perf, multicore and dsp session pass; every plug-in in `tools/cpu` stays under 2 % of one core (highest RED CLIP 4× at 1.34 %).
+
 ## Step sequencer: lighting a step while playing no longer sounds twice (2026-11-09)
 
 - Tapping or painting a step on in the Step Sequencer now previews its sound only while the transport is stopped. While playing or recording, the new step is silent and plays when the playhead reaches it, so it no longer sounds twice.

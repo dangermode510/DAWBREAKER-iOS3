@@ -21,6 +21,7 @@ SWIFT
   awk '/^struct Region: Codable/,/^}/' "$app/Model/Regions.swift"
   awk '/^extension Region \{/,/^}/' "$app/Model/Regions.swift"
   awk '/^struct MidiNote: Codable/,/^}/' "$app/Model/Regions.swift"
+  awk '/^enum GrooveSwing/,/^}/' "$app/Model/BeatGrid.swift"
   awk '/^struct MidiControl: Codable/,/^}/' "$app/Model/MidiControls.swift"
   awk '/^struct AudioTake: Codable/,/^}/' "$app/Model/AudioTakesChords.swift"
   awk '/^extension Region \{/,/^}/' "$app/Model/AudioTakesChords.swift"

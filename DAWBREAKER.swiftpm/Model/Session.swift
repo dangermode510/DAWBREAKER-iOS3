@@ -591,10 +591,10 @@ final class Session: ObservableObject {
     /// The Plug-ins window was closed when the rack opened (✕ on the rack closes it again).
     var rackOpenedPluginArea = false
 
-    // MARK: The Step Sequencer window's state (2026-11-07)
+    // MARK: The Step Sequencer window's state (rebuilt 2026-11-09)
 
-    /// The sequencer stack whose Step Sequencer window is open (nil = closed). E with the stack,
-    /// one of its lanes or one of its clips selected opens it (Model/Session+Sequencer.swift).
+    /// The step sequencer whose pop-up window is open (nil = closed). E with its main selected
+    /// opens it (Model/Session+BeatSequencer.swift).
     @Published var sequencerWindowMainID: UUID? = nil
 
     /// Where the Step Sequencer window sits in the workspace (nil = not placed yet). Saved when a

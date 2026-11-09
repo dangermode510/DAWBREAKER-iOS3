@@ -72,7 +72,7 @@ extension Project {
     /// and every main is followed by its subtracks.
     mutating func normalizeStacks() {
         for i in tracks.indices where tracks[i].stackKind != nil && tracks[i].kind != .bus { tracks[i].stackKind = nil }
-        // Only a Summing Stack's main runs a step sequencer (Model/Session+Sequencer.swift).
+        // Only a Summing Stack's main runs a step sequencer (Model/Session+BeatSequencer.swift).
         for i in tracks.indices where tracks[i].sequencer != nil && tracks[i].stackKind != .summing { tracks[i].sequencer = nil }
         let mains = Set(tracks.filter { $0.isStackMain }.map(\.id))
         for i in tracks.indices {

@@ -11,7 +11,7 @@ import Foundation
 //   Track headers ← sound(s)    "Create new track with…" opens where they landed: Quick Sampler
 //                               (one sound: a new track with it mapped from C1), Sequencer Stack
 //                               (a new stack, one Quick Sampler track per sound, the Step
-//                               Sequencer; Model/Session+Sequencer.swift), Add to SEQ n (on a
+//                               Sequencer; Model/Session+BeatSequencer.swift), Add to SEQ n (on a
 //                               sequencer stack's main or row: more rows), Cancel. Nothing
 //                               happens until one is picked.
 //   Track headers ← instrument  a new track with that instrument (AUv3 or stock).

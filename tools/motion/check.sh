@@ -18,11 +18,11 @@ ok() { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "  FAIL $1"; }
 
 files="UI/Motion.swift UI/RootView.swift UI/Palette.swift UI/SettingsWindow.swift UI/SettingsAppPanes.swift UI/DAWMenu.swift
-       UI/FloatingRackWindow.swift UI/FloatingSequencerWindow.swift UI/FloatingPluginWindows.swift UI/EffectBrowserView.swift
+       UI/FloatingRackWindow.swift UI/BeatSequencerWindow.swift UI/FloatingPluginWindows.swift UI/EffectBrowserView.swift
        UI/LibraryPages.swift UI/LibraryLook.swift UI/LibrarySearchView.swift UI/SampleFoldersView.swift UI/AUv3FolderView.swift
        UI/TrackInspectorPanel.swift UI/TracksAreaView.swift UI/TracksHeaderRow.swift UI/TracksMenus.swift UI/ConsoleStrip.swift
        UI/AltMixer.swift UI/MixerView.swift UI/QuickTrackView.swift Editors/VelocityLane.swift Editors/TuneNoteEditorView.swift
-       Editors/StepSequencerView.swift Tests/SelfTest.swift"
+       Editors/BeatSequencerView.swift Tests/SelfTest.swift"
 
 # 1. Syntax
 for f in $files; do
@@ -65,7 +65,7 @@ has UI/Palette.swift ".modalScrimFade()" 1 "modal scrims fade with the card"
 has UI/SettingsWindow.swift ".modalCardLift()" 1 "the Settings window slides up"
 has UI/SettingsWindow.swift ".transition(.paneSwap)" 2 "Settings panes slide in"
 has UI/FloatingRackWindow.swift ".transition(.floatingWindow)" 1 "the Efx Rack window rises"
-has UI/FloatingSequencerWindow.swift ".transition(.floatingWindow)" 1 "the Step Sequencer window rises"
+has UI/BeatSequencerWindow.swift ".transition(.floatingWindow)" 1 "the Step Sequencer window rises"
 has UI/FloatingPluginWindows.swift "insertion: .floatingWindow" 1 "plug-in windows rise"
 has UI/DAWMenu.swift ".transition(.menuDrop(below: placeBelow))" 2 "menus drop from their anchor"
 has UI/DAWMenu.swift ".transition(.submenu(fromLeft:" 1 "submenus slide out of their parent"
@@ -87,7 +87,6 @@ has UI/AltMixer.swift "DropDown(open: consoleOpen" 1 "the Console E section drop
 has UI/SettingsAppPanes.swift "DropDown(open:" 2 "What's New and the shortcut list drop down"
 has Editors/VelocityLane.swift "Motion.run(.folder)" 1 "the velocity lane folds"
 has Editors/TuneNoteEditorView.swift "DropDown(open: correctOpen || quantizeOpen)" 1 "CORRECT / QUANTIZE drop down"
-has Editors/StepSequencerView.swift "DropDown(open: param != nil" 1 "sequencer drop-down lanes drop down"
 
 # None of the old one-off open / close animations are left in the shell (Quick Track's card
 # moves and the Projects swipe-to-delete snap are gestures, not open / close).

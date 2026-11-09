@@ -16,7 +16,7 @@ import UIKit
 //
 // SELECT (in an open folder): taps pick sounds instead of previewing them; dragging any picked
 // sound drags them all, in list order: on the tracks they load as audio end to end; on a Step
-// Sequencer they become one row each (Model/Session+Sequencer.swift).
+// Sequencer they become one row each (Model/Session+BeatSequencer.swift).
 //
 // Security scope: only the bookmarked top folder can be opened; its subfolders and files are
 // readable while it is open. Every folder here remembers its top folder's bookmark (`scope`).

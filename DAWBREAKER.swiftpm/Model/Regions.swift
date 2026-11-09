@@ -125,6 +125,10 @@ struct Region: Codable, Equatable, Identifiable {
     var stretchMode: StretchMode = .auto
     /// Quantize Slices to Grid: moments of the file pinned to content beats (Follow Tempo only).
     var warpMarkers: [WarpMarker] = []
+    /// MIDI regions: swing at playback, the fraction of a 1/16 every off 16th plays late (0 … 0.5;
+    /// 0 = straight). The notes stay on the grid (the piano roll shows them there); the step
+    /// sequencer's SWING sets it on its lanes' regions (Model/BeatGrid.swift, GrooveSwing).
+    var swing: Double = 0
 
     var endBeats: Double { startBeats + lengthBeats }
 
@@ -142,7 +146,9 @@ struct Region: Codable, Equatable, Identifiable {
                 guard s >= 0, s < windowEnd else { continue }
                 let e = min(n.endBeats - offsetBeats, windowEnd)
                 guard e > s else { continue }
-                out.append(MidiNote(pitch: n.pitch, startBeats: startBeats + repeatStart + s, lengthBeats: e - s, velocity: n.velocity))
+                let on = GrooveSwing.warp(startBeats + repeatStart + s, amount: swing)
+                let off = GrooveSwing.warp(startBeats + repeatStart + e, amount: swing)
+                out.append(MidiNote(pitch: n.pitch, startBeats: on, lengthBeats: max(off - on, MidiNote.minimumLengthBeats / 4), velocity: n.velocity))
             }
             if period == .infinity { break }
             repeatStart += period
@@ -329,5 +335,6 @@ extension Region {
         sourceTempo = try c.decodeIfPresent(Double.self, forKey: .sourceTempo) ?? 0
         stretchMode = try c.decodeIfPresent(StretchMode.self, forKey: .stretchMode) ?? .auto
         warpMarkers = try c.decodeIfPresent([WarpMarker].self, forKey: .warpMarkers) ?? []
+        swing = min(0.5, max(0, (try? c.decodeIfPresent(Double.self, forKey: .swing)) ?? 0))
     }
 }

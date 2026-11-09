@@ -191,13 +191,11 @@ struct Track: Codable, Equatable, Identifiable {
     var panMode: PanMode = .balance
     /// Stereo Pan's spread, 0 (mono at the pan position) … 1 (full width).
     var stereoWidth: Double = 1
-    /// Sequencer stacks (Model/Session+Sequencer.swift): on the main, its step grid's layout.
-    var sequencer: SequencerSettings? = nil
-    /// On a sequencer stack's row: the note its steps write (nil = C1, the dropped sound's own pitch).
-    var stepPitch: Int? = nil
-    /// On a sequencer stack's row: its lane's steps (Model/SequencerSteps.swift). The row's
-    /// pattern region is rendered from them. nil on rows saved before lanes (read from the notes).
-    var drumLane: DrumLane? = nil
+    /// Step sequencer (Model/Session+BeatSequencer.swift): on its main, the pattern's length,
+    /// place, swing, humanize, kit and pattern. The steps themselves are the lanes' region notes.
+    var sequencer: BeatSequencer? = nil
+    /// On a step sequencer's lane: its kit pad and sound name (Model/BeatGrid.swift).
+    var seqLane: BeatLane? = nil
     /// Immersive projects: where this channel sits in the room, Bed or Object (Model/Immersive.swift).
     var immersive: ImmersivePlacement = ImmersivePlacement()
     /// Track Inspector › Internal MIDI In (MIDI tracks): the track whose MIDI this one plays
@@ -480,6 +478,9 @@ struct ChainPreset: Codable, Equatable {
 // A field added after a project was saved must not make the project unreadable. Every field
 // below falls back to its default when the key is missing (older projects and autosaves).
 
+/// Keys only projects from before the step sequencer rebuild (2026-11-09) wrote.
+private enum SequencerLegacyKeys: String, CodingKey { case drumLane }
+
 extension Track {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -525,9 +526,15 @@ extension Track {
         output = (try? c.decodeIfPresent(TrackOutput.self, forKey: .output)) ?? .automatic
         panMode = (try? c.decodeIfPresent(PanMode.self, forKey: .panMode)) ?? .balance
         stereoWidth = (try? c.decodeIfPresent(Double.self, forKey: .stereoWidth)) ?? 1
-        sequencer = (try? c.decodeIfPresent(SequencerSettings.self, forKey: .sequencer)) ?? nil
-        stepPitch = (try? c.decodeIfPresent(Int.self, forKey: .stepPitch)) ?? nil
-        drumLane = (try? c.decodeIfPresent(DrumLane.self, forKey: .drumLane)) ?? nil
+        sequencer = (try? c.decodeIfPresent(BeatSequencer.self, forKey: .sequencer)) ?? nil
+        // Lanes saved before the 2026-11-09 rebuild kept their pad and sound inside `drumLane`
+        // (its steps are already the region's notes).
+        if let lane = (try? c.decodeIfPresent(BeatLane.self, forKey: .seqLane)) ?? nil {
+            seqLane = lane
+        } else {
+            let legacy = try decoder.container(keyedBy: SequencerLegacyKeys.self)
+            seqLane = (try? legacy.decodeIfPresent(BeatLane.self, forKey: .drumLane)) ?? nil
+        }
         immersive = (try? c.decodeIfPresent(ImmersivePlacement.self, forKey: .immersive)) ?? ImmersivePlacement()
         internalMidiIn = (try? c.decodeIfPresent(UUID.self, forKey: .internalMidiIn)) ?? nil
         midiOutChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiOutChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }

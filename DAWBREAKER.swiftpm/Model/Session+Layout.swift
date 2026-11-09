@@ -138,9 +138,9 @@ extension Session {
         mixerPaneOpen.toggle()
     }
 
-    /// E / the Editors key. With a sequencer stack, one of its lanes or one of its clips selected
-    /// it opens or closes the Step Sequencer window (UI/FloatingSequencerWindow.swift); with
-    /// anything else it opens or closes the Editors pane.
+    /// E / the Editors key. With a step sequencer's main selected it opens or closes the Step
+    /// Sequencer window (UI/BeatSequencerWindow.swift); with anything else, a sequencer's lane
+    /// included (its notes are its steps), it opens or closes the Editors pane.
     func toggleEditor() {
         if let m = editorSequencerID {
             if floatingSequencerID == m { closeSequencerWindow() } else { openSequencerWindow(m) }
