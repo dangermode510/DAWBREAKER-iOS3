@@ -206,7 +206,7 @@ struct TracksAreaView: View {
 
     // MARK: Alternate toolbar (UI/ShellTheme.swift)
 
-    /// Tracks · header size, regions, automation · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
+    /// No window title (the keys take that room): header size, regions, automation · Pointer, Pencil, Paint, Trim, Loop, Scissors, Stretch,
     /// Text · Snap · the file menu · Follow · zoom · Snap to Scale, key, Map to White, Reject Out. Every key of the Classic toolbar is here
     /// (2026-11-04). When the window is too narrow for the row it scrolls sideways.
     private var altToolbar: some View {
@@ -222,9 +222,6 @@ struct TracksAreaView: View {
     private func altToolbarRow(compact: Bool) -> some View {
         let k: CGFloat = compact ? 40 : 48
         return HStack(spacing: compact ? 6 : 10) {
-            AltWindowTitle(title: "Tracks", icon: "square.3.layers.3d")
-                .frame(width: compact ? 110 : min(200, max(130, CGFloat(session.headerWidth) - 60)), alignment: .leading)
-            AltRule()
             HStack(spacing: 4) {
                 AltIconKey(icon: "list.bullet", lit: session.headerWidth >= 300, width: k, height: 40, name: "Wide track headers") {
                     Motion.run(.panel) { session.toggleHeaderWidth() }
