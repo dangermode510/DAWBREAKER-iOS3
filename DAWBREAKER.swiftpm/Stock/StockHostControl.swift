@@ -76,6 +76,7 @@ extension PrismParam {
         guard v.isFinite else { return }
         if index == outputIndex { patch.outputGain = min(max(v, -24), 24); return }
         if index == scaleIndex { patch.gainScale = min(max(v, 0), 200); return }
+        if index == panIndex { patch.outputPan = min(max(v, -1), 1); return }
         let b = index / perBand
         guard patch.bands.indices.contains(b) else { return }
         switch Field(rawValue: index % perBand) ?? .freq {

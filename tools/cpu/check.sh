@@ -168,7 +168,7 @@ SWIFT
     "$app/Engine/Telemetry.swift" "$app/Model/Scales.swift" "$app/Catalog/Modules/ModuleBase.swift" \
     "$app/Catalog/Modules/ApprovedModules.swift" "$app/Catalog/Modules/DynamicsModules.swift" "$app/Catalog/Modules/PitchModules.swift" \
     "$app/Catalog/Modules/TimeModules.swift" "$app/Catalog/Modules/ToneModules.swift" "$app/Catalog/Modules/VisualModules.swift" \
-    "$app/Catalog/EffectCatalog.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/Sidechain.swift" \
+    "$app/Catalog/EffectCatalog.swift" "$app/Engine/PrismEQDSP.swift" "$app/Engine/PrismLinearPhase.swift" "$app/Engine/PrismSpectral.swift" "$app/Engine/Sidechain.swift" \
     "$app/Engine/DownshiftDSP.swift"
 if [ -n "$CPU_KEEP" ]; then cp "$work/check" "$CPU_KEEP"; fi
 status=0

@@ -9,21 +9,24 @@ import SwiftUI
 // One big display: a live spectrum (before and after the EQ), every band's curve, the total
 // curve and a numbered node per band. Double-tap the display to add a band where you tapped;
 // drag a node to move it (left/right = frequency, up/down = gain, or Q for cuts, notches and
-// band-passes); pinch anywhere to change the selected band's Q; double-tap a node to switch
-// it off and on. The strip under the display edits the selected band.
+// band-passes); drag across empty space to lasso several bands and drag any of them to move
+// them together; pinch anywhere to change the selected band's Q; double-tap a node to switch
+// it off and on. The strip under the display edits the selected band (or the selection).
 //
-// The mode bar under the header picks PHASE (ZERO LATENCY / LINEAR) and the LINEAR PHASE
-// RESOLUTION (with the latency it adds) and the SIDECHAIN source; a dynamic band's KEY picks
-// whether its detector hears its own input (IN) or the sidechain (EXT). The analyzer draws the
-// sidechain key in orange while one is connected.
+// The mode bar picks PHASE (ZERO LATENCY / NATURAL / LINEAR), the LINEAR PHASE RESOLUTION,
+// CHARACTER and the SIDECHAIN source. The tools bar holds the analyzer settings and FREEZE,
+// the PIANO display (note names, nodes snap to notes), SKETCH (draw a curve, get bands), GRAB
+// (drag a spectrum peak to make a band there), EQ MATCH, the list of other PRISM EQs (their
+// spectra drawn here, with the places they collide marked red), A/B, AUTO GAIN and GAIN-Q.
 
 /// Where things sit on the display. Shared by drawing and gestures so they always agree.
 struct PrismGeometry {
     static let fMin = 10.0, fMax = 30_000.0
-    /// The spectrum's own scale (right edge): 0 dBFS at the top, −90 at the bottom.
-    static let spectrumTop = 6.0, spectrumBottom = -96.0
+    /// The spectrum's own scale: +6 dBFS at the top, the analyzer RANGE's floor at the bottom.
+    static let spectrumTop = 6.0
     let size: CGSize
     let range: Double
+    var bottom = -96.0
 
     func x(_ f: Double) -> CGFloat {
         CGFloat(log(max(f, Self.fMin) / Self.fMin) / log(Self.fMax / Self.fMin)) * size.width
@@ -36,7 +39,7 @@ struct PrismGeometry {
     func y(_ dB: Double) -> CGFloat { half - CGFloat(dB / range) * span }
     func gain(_ y: CGFloat) -> Double { Double((half - y) / span) * range }
     func spectrumY(_ dB: Double) -> CGFloat {
-        let t = (Self.spectrumTop - dB) / (Self.spectrumTop - Self.spectrumBottom)
+        let t = (Self.spectrumTop - dB) / (Self.spectrumTop - bottom)
         return CGFloat(min(max(t, 0), 1.05)) * size.height
     }
 }
@@ -55,9 +58,16 @@ enum PrismPalette {
     static let grid = Color.white.opacity(0.07)
     static let gridText = Color.white.opacity(0.35)
     static let curve = Color(red: 0.96, green: 0.94, blue: 0.88)
+    static let key = Color(red: 1.0, green: 0.55, blue: 0.15)
+    static let collision = Color(red: 1.0, green: 0.22, blue: 0.22)
+    /// Other instances' spectra.
+    static let others: [Color] = [
+        Color(red: 0.85, green: 0.45, blue: 0.95), Color(red: 0.40, green: 0.95, blue: 0.55),
+        Color(red: 0.95, green: 0.85, blue: 0.35), Color(red: 0.45, green: 0.85, blue: 1.0)
+    ]
 }
 
-// MARK: - Analyzer (main thread, measured from the audio tap)
+// MARK: - Analyzer (main thread, measured from the audio taps)
 
 final class PrismSpectrum: ObservableObject {
     static let points = 220
@@ -65,6 +75,10 @@ final class PrismSpectrum: ObservableObject {
     static let frequencies: [Double] = (0..<points).map {
         PrismGeometry.fMin * pow(PrismGeometry.fMax / PrismGeometry.fMin, Double($0) / Double(points - 1))
     }
+    /// Other instances are measured at this size (cheap; they are only a guide).
+    static let otherSize = 2048
+    /// At most this many other spectra at once.
+    static let maxOthers = 4
 
     @Published private(set) var pre: [Float] = []
     @Published private(set) var post: [Float] = []
@@ -73,84 +87,114 @@ final class PrismSpectrum: ObservableObject {
     /// A sidechain key is arriving.
     @Published private(set) var keyLive = false
     @Published private(set) var dynamicGains: [Float] = Array(repeating: 0, count: PrismPatch.bandCount)
+    /// The spectral stage's live movement at each display point (dB; empty when not running).
+    @Published private(set) var spectralMove: [Float] = []
+    /// AUTO GAIN's trim as the audio runs it.
+    @Published private(set) var autoGain: Float = 0
+    /// Other PRISM EQs' output spectra, by slot.
+    @Published private(set) var others: [UUID: [Float]] = [:]
     /// Automated values the audio is running with (NaN = not automated), so automated nodes move.
     @Published private(set) var automated: [Double] = []
     private var automatedKey: [Double?] = []
 
-    private let n = PrismAnalyzerTap.size
-    private let fft = RealFFT(size: PrismAnalyzerTap.size)
-    private var window: [Float]
-    private var rawPre: [Float]
-    private var rawPost: [Float]
-    private var rawKey: [Float]
-    private var work: [Float]
-    private var re: [Float]
-    private var im: [Float]
-    private var mags: [Float]
+    private var ffts: [Int: RealFFT] = [:]
+    private var windows: [Int: [Float]] = [:]
+    private let rawPre: UnsafeMutablePointer<Float>
+    private let rawPost: UnsafeMutablePointer<Float>
+    private let rawKey: UnsafeMutablePointer<Float>
+    private let work: UnsafeMutablePointer<Float>
+    private let re: UnsafeMutablePointer<Float>
+    private let im: UnsafeMutablePointer<Float>
+    private let mags: UnsafeMutablePointer<Float>
     private var last = CACurrentMediaTime()
 
     init() {
         let size = PrismAnalyzerTap.size
-        window = (0..<size).map { 0.5 - 0.5 * cosf(2 * Float.pi * Float($0) / Float(size)) }
-        rawPre = [Float](repeating: 0, count: PrismAnalyzerTap.size)
-        rawPost = rawPre
-        rawKey = rawPre
-        work = rawPre
-        re = [Float](repeating: 0, count: PrismAnalyzerTap.size / 2)
-        im = re
-        mags = re
+        func buffer(_ n: Int) -> UnsafeMutablePointer<Float> {
+            let p = UnsafeMutablePointer<Float>.allocate(capacity: n); p.initialize(repeating: 0, count: n); return p
+        }
+        rawPre = buffer(size); rawPost = buffer(size); rawKey = buffer(size); work = buffer(size)
+        re = buffer(size / 2); im = buffer(size / 2); mags = buffer(size / 2)
     }
 
-    /// One display frame: copy the tap, transform, map to the display points, apply fall-back.
-    func refresh(processor: PrismEQProcessor, mode: Int, dynamic: Bool) {
+    deinit { [rawPre, rawPost, rawKey, work, re, im, mags].forEach { $0.deallocate() } }
+
+    private func transform(size n: Int) -> (RealFFT, [Float]) {
+        if let f = ffts[n], let w = windows[n] { return (f, w) }
+        let f = RealFFT(size: n)
+        let w = (0..<n).map { 0.5 - 0.5 * cosf(2 * Float.pi * Float($0) / Float(n)) }
+        ffts[n] = f; windows[n] = w
+        return (f, w)
+    }
+
+    /// One display frame: copy the taps, transform, map to the display points, apply fall-back.
+    /// `needPre` / `needPost` measure a side even when the analyzer does not show it (EQ MATCH,
+    /// collisions); `others` are the instances to measure besides this one.
+    func refresh(processor: PrismEQProcessor, patch p: PrismPatch, frozen: Bool, needPre: Bool, needPost: Bool,
+                 others list: [(UUID, PrismAnalyzerTap)]) {
         let now = CACurrentMediaTime()
         let dt = Float(min(max(now - last, 0.001), 0.2))
         last = now
-        if dynamic { dynamicGains = processor.mailbox.readDynamicGains() }
+        if p.bands.contains(where: { $0.used && $0.dynamic && $0.enabled }) { dynamicGains = processor.mailbox.readDynamicGains() }
         let values = processor.mailbox.readAutomatedValues()
         let autoKey = values.map { $0.isNaN ? nil : $0 }
         if autoKey != automatedKey {
             automatedKey = autoKey
             automated = autoKey.allSatisfy({ $0 == nil }) ? [] : values
         }
-        var live = false
-        rawPre.withUnsafeMutableBufferPointer { p in
-            rawPost.withUnsafeMutableBufferPointer { q in
-                rawKey.withUnsafeMutableBufferPointer { k in
-                    live = processor.tap.copy(pre: p.baseAddress!, post: q.baseAddress!, key: k.baseAddress!)
-                }
-            }
-        }
-        if live != keyLive { keyLive = live }
-        guard mode != 0 else {
-            if !pre.isEmpty || !post.isEmpty || !key.isEmpty { pre = []; post = []; key = [] }
-            return
-        }
         let rate = processor.tap.sampleRate
-        pre = (mode == 1 || mode == 3) ? spectrum(rawPre, rate: rate, previous: pre, dt: dt) : []
-        post = mode >= 2 ? spectrum(rawPost, rate: rate, previous: post, dt: dt) : []
-        key = live ? spectrum(rawKey, rate: rate, previous: key, dt: dt) : []
+        readSpectral(processor, rate: rate, on: p.usesSpectral)
+        let gain = p.autoGain ? processor.mailbox.readAutoGain() : 0
+        if gain != autoGain { autoGain = gain }
+
+        let n = PrismPatch.analyzerSizes[min(max(p.analyzerResolution, 0), PrismPatch.analyzerSizes.count - 1)]
+        let live = processor.tap.copy(pre: rawPre, post: rawPost, key: rawKey, count: n)
+        if live != keyLive { keyLive = live }
+        guard !frozen else { return }
+        let fall = PrismPatch.analyzerFall[min(max(p.analyzerSpeed, 0), PrismPatch.analyzerFall.count - 1)] * dt
+        let tilt = PrismPatch.analyzerTiltValues[min(max(p.analyzerTilt, 0), PrismPatch.analyzerTiltValues.count - 1)]
+        let showPre = p.analyzer == 1 || p.analyzer == 3 || needPre
+        let showPost = p.analyzer >= 2 || needPost
+        pre = showPre ? spectrum(rawPre, n: n, rate: rate, previous: pre, fall: fall, tilt: tilt) : []
+        post = showPost ? spectrum(rawPost, n: n, rate: rate, previous: post, fall: fall, tilt: tilt) : []
+        key = live && (p.analyzer != 0 || needPre) ? spectrum(rawKey, n: n, rate: rate, previous: key, fall: fall, tilt: tilt) : []
+
+        var next: [UUID: [Float]] = [:]
+        for (id, tap) in list.prefix(Self.maxOthers) {
+            let m = Self.otherSize
+            tap.copy(pre: work, post: rawPre, key: nil, count: m)
+            next[id] = spectrum(rawPre, n: m, rate: tap.sampleRate, previous: others[id] ?? [], fall: fall, tilt: tilt)
+        }
+        if !next.isEmpty || !others.isEmpty { others = next }
     }
 
-    private func spectrum(_ input: [Float], rate: Double, previous: [Float], dt: Float) -> [Float] {
-        vDSP_vmul(input, 1, window, 1, &work, 1, vDSP_Length(n))
-        work.withUnsafeBufferPointer { w in
-            re.withUnsafeMutableBufferPointer { r in
-                im.withUnsafeMutableBufferPointer { i in
-                    fft.forward(w.baseAddress!, realp: r.baseAddress!, imagp: i.baseAddress!)
-                }
-            }
+    /// The spectral stage's movement per FFT bin, read at the display points.
+    private func readSpectral(_ processor: PrismEQProcessor, rate: Double, on: Bool) {
+        let bins = on ? processor.mailbox.readSpectralCurve() : []
+        guard bins.count > 2 else {
+            if !spectralMove.isEmpty { spectralMove = [] }
+            return
         }
+        let binHz = rate / Double((bins.count - 1) * 2)
+        spectralMove = Self.frequencies.map { f -> Float in
+            let pos = f / binHz
+            let k = min(Int(pos), bins.count - 2)
+            let t = Float(pos - Double(k))
+            return bins[k] + (bins[k + 1] - bins[k]) * min(max(t, 0), 1)
+        }
+    }
+
+    private func spectrum(_ input: UnsafePointer<Float>, n: Int, rate: Double, previous: [Float], fall: Float, tilt: Float) -> [Float] {
+        let (fft, window) = transform(size: n)
+        vDSP_vmul(input, 1, window, 1, work, 1, vDSP_Length(n))
+        fft.forward(work, realp: re, imagp: im)
         let half = n / 2
         // Amplitude of a full-scale sine reads 0 dB (vDSP's ×2, the Hann window's ½).
         let scale = 2 / Float(n)
-        for k in 0..<half {
-            let a = k == 0 ? 0 : (re[k] * re[k] + im[k] * im[k]).squareRoot() * scale
-            mags[k] = a
-        }
+        mags[0] = 0
+        for k in 1..<half { mags[k] = (re[k] * re[k] + im[k] * im[k]).squareRoot() * scale }
         let binHz = rate / Double(n)
-        let fall: Float = 48 * dt      // dB the trace may drop per frame
-        var out = [Float](repeating: -120, count: Self.points)
+        var out = [Float](repeating: -140, count: Self.points)
         let fs = Self.frequencies
         for p in 0..<Self.points {
             let f = fs[p]
@@ -168,13 +212,64 @@ final class PrismSpectrum: ObservableObject {
                 let t = Float(pos - Double(k))
                 a = mags[k] + (mags[k + 1] - mags[k]) * min(max(t, 0), 1)
             }
-            // +3 dB per octave around 1 kHz, so pink-ish music reads level.
-            let tilt = Float(3 * log2(f / 1000))
-            var dB = (a > 1e-7 ? 20 * log10f(a) : -140) + tilt
+            // TILT dB per octave around 1 kHz, so pink-ish music reads level.
+            let tilted = tilt * Float(log2(f / 1000))
+            var dB = (a > 1e-7 ? 20 * log10f(a) : -140) + tilted
             if previous.count == Self.points { dB = max(dB, previous[p] - fall) }
             out[p] = dB
         }
         return out
+    }
+}
+
+// MARK: - EQ MATCH state (main thread)
+
+final class PrismMatchState: ObservableObject {
+    static let smoothings = ["1/12", "1/6", "1/3", "1 OCT"]
+    static let smoothingOctaves = [1.0 / 12, 1.0 / 6, 1.0 / 3, 1.0]
+
+    /// The reference: nil = the sidechain, else another PRISM EQ's output.
+    @Published var reference: UUID?
+    @Published var learning = false
+    @Published private(set) var frames = 0
+    @Published var amount = 100.0 { didSet { recompute() } }
+    @Published var smoothing = 2 { didSet { recompute() } }
+    @Published var bands = 8.0
+    @Published var replace = false
+    @Published private(set) var target: [Double]?
+    @Published private(set) var fitting = false
+    private var learner = PrismMatchLearner(frequencies: PrismSpectrum.frequencies)
+
+    func feed(reference ref: [Float], current: [Float]) {
+        learner.add(reference: ref, current: current)
+        guard learner.frames != frames else { return }
+        frames = learner.frames
+        if frames % 8 == 1 { recompute() }
+    }
+
+    func reset() { learner.reset(); frames = 0; target = nil }
+
+    func recompute() {
+        target = learner.target(smoothing: Self.smoothingOctaves[min(max(smoothing, 0), 3)], amount: amount / 100)
+    }
+
+    /// Fits bands to the learned curve (off the main thread) and hands them to the EQ.
+    func apply(to model: PrismEQModel) {
+        recompute()
+        guard let target, !fitting else { return }
+        let free = model.patch.bands.filter { !$0.used }.count
+        let count = min(Int(bands), replace ? PrismPatch.bandCount : free)
+        guard count > 0 else { model.report?("EQ MATCH", "NO FREE BANDS"); return }
+        fitting = true
+        learning = false
+        let replacing = replace
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fitted = PrismFit.fit(target, maxBands: count)
+            DispatchQueue.main.async { [weak self, weak model] in
+                self?.fitting = false
+                model?.addFitted(fitted, replacing: replacing, label: "EQ match")
+            }
+        }
     }
 }
 
@@ -195,9 +290,10 @@ extension EnvironmentValues {
 struct PrismEQFace: View {
     @ObservedObject var model: PrismEQModel
     let processor: PrismEQProcessor
-    /// The slot this face belongs to (the sidechain menu); nil = no menu.
+    /// The slot this face belongs to (the sidechain menu, the instance list); nil = neither.
     let instanceID: UUID?
     @StateObject private var spectrum = PrismSpectrum()
+    @StateObject private var match = PrismMatchState()
     private let tick = Timer.publish(every: 1.0 / 30.0, on: .main, in: .common).autoconnect()
 
     init(model: PrismEQModel, processor: PrismEQProcessor, instanceID: UUID? = nil) {
@@ -210,37 +306,61 @@ struct PrismEQFace: View {
         VStack(spacing: 0) {
             PrismHeader(model: model)
             PrismModeBar(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate, instanceID: instanceID)
-            PrismDisplay(model: model, spectrum: spectrum, sampleRate: processor.tap.sampleRate)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 10)
+            PrismToolsBar(model: model, spectrum: spectrum, hasInstances: instanceID != nil)
+            HStack(spacing: 8) {
+                PrismDisplayColumn(model: model, spectrum: spectrum, match: match, sampleRate: processor.tap.sampleRate)
+                if model.showInstances, let instanceID {
+                    PrismInstancesPanel(model: model, spectrum: spectrum, me: instanceID)
+                        .frame(width: 220)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 10)
             PrismBandChips(model: model)
-            PrismBandEditor(model: model, keyLive: spectrum.keyLive)
+            if model.matchOpen {
+                PrismMatchPanel(model: model, match: match, spectrum: spectrum, me: instanceID)
+            } else if model.selection.count > 1 {
+                PrismGroupEditor(model: model)
+            } else {
+                PrismBandEditor(model: model, keyLive: spectrum.keyLive)
+            }
         }
         .background(Hardware.Art.surround)
         .environment(\.prismGesture, { [model] began in if began { model.beginGesture() } else { model.endGesture() } })
-        .onDisappear { model.endGesture() }
-        .onReceive(tick) { _ in
-            let p = model.patch
-            let dynamic = p.bands.contains { $0.used && $0.dynamic && $0.enabled }
-            spectrum.refresh(processor: processor, mode: p.analyzer, dynamic: dynamic)
+        .onDisappear { model.endGesture(); match.learning = false }
+        .onReceive(tick) { _ in refresh() }
+    }
+
+    /// One analyzer frame, and EQ MATCH listening when it is.
+    private func refresh() {
+        let p = model.patch
+        let learning = model.matchOpen && match.learning
+        var ids = model.showInstances ? Array(model.overlays) : []
+        if learning, let r = match.reference, !ids.contains(r) { ids.append(r) }
+        let me = instanceID
+        let taps: [(UUID, PrismAnalyzerTap)] = ids.compactMap { id in
+            guard id != me, let i = PrismEQRegistry.shared.instance(id) else { return nil }
+            return (id, i.processor.tap)
         }
+        spectrum.refresh(processor: processor, patch: p, frozen: model.frozen && !learning, needPre: learning,
+                         needPost: model.showInstances && !model.overlays.isEmpty, others: taps)
+        guard learning else { return }
+        let reference = match.reference.flatMap { spectrum.others[$0] } ?? (match.reference == nil ? spectrum.key : [])
+        if !reference.isEmpty, !spectrum.pre.isEmpty { match.feed(reference: reference, current: spectrum.pre) }
     }
 }
 
-// MARK: Header: analyzer, display range, scale, output, dynamics timing
+// MARK: Header: display range, dynamics timing, scale, output, pan, polarity
 
 private struct PrismHeader: View {
     @ObservedObject var model: PrismEQModel
 
     var body: some View {
         let p = model.patch
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("PRISM EQ").font(.system(size: 17, weight: .heavy, design: .monospaced)).foregroundStyle(Hardware.cream).kerning(2)
                 EngravedLabel(text: "\(model.usedBands.count) / \(PrismPatch.bandCount) BANDS", size: 8, color: Hardware.dim)
-            }
-            PrismSegment(title: "ANALYZER", options: ["OFF", "PRE", "POST", "BOTH"], selected: p.analyzer) { v in
-                model.update { $0.analyzer = v }
             }
             PrismSegment(title: "RANGE", options: PrismEQModel.rangeLabels, selected: PrismPatch.displayRanges.firstIndex(of: p.displayRange) ?? 2) { v in
                 model.update { $0.displayRange = PrismPatch.displayRanges[v] }
@@ -266,36 +386,79 @@ private struct PrismHeader: View {
                 model.update { $0.outputGain = v }
                 model.report?("OUTPUT", PrismEQModel.db(v))
             }
-            Menu {
-                Button("Flat (remove every band)", role: .destructive) {
-                    var flat = PrismPatch()
-                    flat.analyzer = model.patch.analyzer
-                    flat.linearPhase = model.patch.linearPhase; flat.resolution = model.patch.resolution
-                    model.load(flat, label: "Flat EQ")
-                }
-                Button("Starter: low cut + presence + air") {
-                    var s = PrismPatch()
-                    s.analyzer = model.patch.analyzer
-                    s.linearPhase = model.patch.linearPhase; s.resolution = model.patch.resolution
-                    func band(_ shape: PrismShape, _ f: Double, _ g: Double, _ q: Double) -> PrismBand {
-                        var b = PrismBand(); b.used = true; b.shape = shape; b.frequency = f; b.gain = g; b.q = q; return b
-                    }
-                    s.bands[0] = band(.lowCut, 40, 0, 0.707)
-                    s.bands[1] = band(.bell, 300, -2, 1.2)
-                    s.bands[2] = band(.bell, 3200, 1.5, 0.9)
-                    s.bands[3] = band(.highShelf, 11_000, 2, 0.707)
-                    model.load(s, label: "EQ starter")
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.cream)
-                    .frame(width: 40, height: 40)
+            PrismDial(label: "PAN", value: p.outputPan, range: -1...1, logarithmic: false, defaultValue: 0,
+                      format: PrismEQModel.pan, color: Hardware.amber) { v in
+                model.update { $0.outputPan = v }
+                model.report?("PAN", PrismEQModel.pan(v))
             }
+            PrismPolarityButton(model: model)
+            PrismMoreMenu(model: model)
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
     }
 }
 
-// MARK: Mode bar: phase, resolution and latency, sidechain source
+/// Ø: flips the output's polarity.
+private struct PrismPolarityButton: View {
+    @ObservedObject var model: PrismEQModel
+    var body: some View {
+        let on = model.patch.invert
+        Button {
+            model.update(label: on ? "EQ polarity normal" : "EQ polarity invert") { $0.invert.toggle() }
+            model.report?("POLARITY", on ? "NORMAL" : "INVERTED")
+        } label: {
+            VStack(spacing: 3) {
+                Text("Ø").font(.system(size: 18, weight: .heavy, design: .rounded))
+                    .foregroundStyle(on ? Color.black.opacity(0.85) : Hardware.cream)
+                    .frame(width: 36, height: 36)
+                    .background(Circle().fill(on ? Hardware.amber : Hardware.Art.glass))
+                EngravedLabel(text: "POLARITY", size: 7, color: Hardware.dim)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct PrismMoreMenu: View {
+    @ObservedObject var model: PrismEQModel
+
+    /// A fresh patch that keeps how the EQ is set up (phase, display, analyzer).
+    private func fresh() -> PrismPatch {
+        let now = model.patch
+        var p = PrismPatch()
+        p.analyzer = now.analyzer; p.analyzerResolution = now.analyzerResolution; p.analyzerSpeed = now.analyzerSpeed
+        p.analyzerRange = now.analyzerRange; p.analyzerTilt = now.analyzerTilt; p.piano = now.piano
+        p.displayRange = now.displayRange
+        p.linearPhase = now.linearPhase; p.resolution = now.resolution; p.naturalPhase = now.naturalPhase
+        p.compareB = now.compareB; p.compareOther = now.compareOther
+        return p
+    }
+
+    var body: some View {
+        Menu {
+            Button("Invert every band's gain") { model.invertGains(Set(model.usedBands)) }
+            Button(model.patch.compareB ? "Copy B to A" : "Copy A to B") { model.copyToOtherSide() }
+            Divider()
+            Button("Flat (remove every band)", role: .destructive) { model.load(fresh(), label: "Flat EQ") }
+            Button("Starter: low cut + presence + air") {
+                var s = fresh()
+                func band(_ shape: PrismShape, _ f: Double, _ g: Double, _ q: Double) -> PrismBand {
+                    var b = PrismBand(); b.used = true; b.shape = shape; b.frequency = f; b.gain = g; b.q = q; return b
+                }
+                s.bands[0] = band(.lowCut, 40, 0, 0.707)
+                s.bands[1] = band(.bell, 300, -2, 1.2)
+                s.bands[2] = band(.bell, 3200, 1.5, 0.9)
+                s.bands[3] = band(.highShelf, 11_000, 2, 0.707)
+                model.load(s, label: "EQ starter")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.system(size: 20, weight: .semibold)).foregroundStyle(Hardware.cream)
+                .frame(width: 40, height: 40)
+        }
+    }
+}
+
+// MARK: Mode bar: phase, resolution, latency, character, sidechain source
 
 private struct PrismModeBar: View {
     @ObservedObject var model: PrismEQModel
@@ -303,13 +466,22 @@ private struct PrismModeBar: View {
     let sampleRate: Double
     let instanceID: UUID?
 
+    private static let phases = ["ZERO LATENCY", "NATURAL", "LINEAR"]
+
+    private func setPhase(_ v: Int) {
+        model.update(label: "EQ " + Self.phases[v].lowercased() + " phase") { p in
+            p.linearPhase = v == 2
+            p.naturalPhase = v == 1
+        }
+        model.report?("PHASE", Self.phases[v])
+    }
+
     var body: some View {
         let p = model.patch
+        let phase = p.linearPhase ? 2 : (p.naturalPhase ? 1 : 0)
+        let latency = p.latency(sampleRate: sampleRate)
         HStack(spacing: 14) {
-            PrismSegment(title: "PHASE", options: ["ZERO LATENCY", "LINEAR"], selected: p.linearPhase ? 1 : 0) { v in
-                model.update(label: v == 1 ? "EQ linear phase" : "EQ zero latency") { $0.linearPhase = v == 1 }
-                model.report?("PHASE", v == 1 ? "LINEAR" : "ZERO LATENCY")
-            }
+            PrismSegment(title: "PHASE", options: Self.phases, selected: phase) { setPhase($0) }
             PrismSegment(title: "RESOLUTION", options: PrismLinear.resolutions, selected: p.resolution) { v in
                 model.update(label: "EQ resolution") { $0.resolution = v }
                 model.report?("RESOLUTION", PrismLinear.resolutions[v] + " · " + PrismLinear.latencyText(resolution: v, sampleRate: sampleRate))
@@ -318,11 +490,17 @@ private struct PrismModeBar: View {
             .disabled(!p.linearPhase)
             VStack(alignment: .leading, spacing: 3) {
                 EngravedLabel(text: "LATENCY", size: 7, color: Hardware.dim)
-                Text(p.linearPhase ? PrismLinear.latencyText(resolution: p.resolution, sampleRate: sampleRate) : "0 SAMPLES")
-                    .font(Hardware.readout(10)).foregroundStyle(p.linearPhase ? Hardware.amber : Hardware.cream)
+                Text(PrismEQModel.latency(latency, sampleRate: sampleRate))
+                    .font(Hardware.readout(10)).foregroundStyle(latency > 0 ? Hardware.amber : Hardware.cream)
                     .lineLimit(1)
             }
-            .frame(width: 150, alignment: .leading)
+            .frame(width: 130, alignment: .leading)
+            PrismSegment(title: "CHARACTER", options: PrismPatch.characters, selected: p.character) { v in
+                model.update(label: "EQ character") { $0.character = v }
+                model.report?("CHARACTER", PrismPatch.characters[v])
+            }
+            .opacity(p.linearPhase ? 0.45 : 1)
+            .disabled(p.linearPhase)
             Spacer(minLength: 4)
             if let instanceID {
                 PrismSidechainMenu(instanceID: instanceID, keyLive: spectrum.keyLive, usedByBands: p.usesSidechain)
@@ -355,7 +533,7 @@ private struct PrismSidechainMenu: View {
             } label: {
                 HStack(spacing: 6) {
                     // Lit while a key is arriving.
-                    Circle().fill(keyLive ? Color(red: 1.0, green: 0.55, blue: 0.15) : Color.white.opacity(0.15)).frame(width: 8, height: 8)
+                    Circle().fill(keyLive ? PrismPalette.key : Color.white.opacity(0.15)).frame(width: 8, height: 8)
                     Text(name?.uppercased() ?? "NONE").font(Hardware.label(10)).foregroundStyle(Hardware.cream).lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
                 }
@@ -369,36 +547,190 @@ private struct PrismSidechainMenu: View {
     }
 }
 
-// MARK: The display
+// MARK: Tools bar: analyzer, piano, sketch, grab, match, instances, A/B, auto gain, gain-Q
+
+private struct PrismToolsBar: View {
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
+    let hasInstances: Bool
+
+    private func setTool(_ t: PrismTool) {
+        model.tool = model.tool == t ? .edit : t
+        if model.tool != .edit { model.matchOpen = false }
+        model.report?("TOOL", ["EDIT", "SKETCH", "GRAB"][model.tool.rawValue])
+    }
+
+    var body: some View {
+        let p = model.patch
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                PrismAnalyzerMenu(model: model)
+                PrismToggle(title: "FREEZE", on: model.frozen, color: Hardware.amber) { model.frozen.toggle() }
+                PrismToggle(title: "PIANO", on: p.piano, color: Hardware.amber) {
+                    model.update(label: "EQ piano display") { $0.piano.toggle() }
+                }
+                Divider().frame(height: 22).overlay(Hardware.seam)
+                PrismToggle(title: "SKETCH", on: model.tool == .sketch, color: Hardware.amber) { setTool(.sketch) }
+                PrismToggle(title: "GRAB", on: model.tool == .grab, color: Hardware.amber) { setTool(.grab) }
+                PrismToggle(title: "EQ MATCH", on: model.matchOpen, color: Hardware.amber) {
+                    model.matchOpen.toggle()
+                    if model.matchOpen { model.tool = .edit }
+                }
+                if hasInstances {
+                    PrismToggle(title: "INSTANCES", on: model.showInstances, color: Hardware.amber) { model.showInstances.toggle() }
+                }
+                Divider().frame(height: 22).overlay(Hardware.seam)
+                PrismSegment(title: nil, options: ["A", "B"], selected: p.compareB ? 1 : 0) { v in
+                    if (v == 1) != p.compareB { model.swapAB() }
+                }
+                PrismToggle(title: p.compareB ? "B → A" : "A → B", on: false, color: Hardware.amber) { model.copyToOtherSide() }
+                Divider().frame(height: 22).overlay(Hardware.seam)
+                PrismToggle(title: p.autoGain ? "AUTO GAIN " + PrismEQModel.db(Double(spectrum.autoGain)) : "AUTO GAIN",
+                            on: p.autoGain, color: Hardware.amber) {
+                    model.update(label: "EQ auto gain") { $0.autoGain.toggle() }
+                }
+                PrismToggle(title: "GAIN-Q", on: p.gainQ, color: Hardware.amber) {
+                    model.update(label: "EQ gain-Q") { $0.gainQ.toggle() }
+                    model.report?("GAIN-Q", model.patch.gainQ ? "ON (Q RISES WITH GAIN)" : "OFF")
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 4)
+        }
+        .frame(height: 36)
+    }
+}
+
+/// ANALYZER ▾: what it shows, resolution, speed, range and tilt.
+private struct PrismAnalyzerMenu: View {
+    @ObservedObject var model: PrismEQModel
+    private static let modes = ["OFF", "PRE", "POST", "PRE + POST"]
+
+    private func item(_ title: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if on { Label(title, systemImage: "checkmark") } else { Text(title) }
+        }
+    }
+
+    var body: some View {
+        let p = model.patch
+        Menu {
+            Section("SHOW") {
+                ForEach(Self.modes.indices, id: \.self) { k in item(Self.modes[k], p.analyzer == k) { model.update { $0.analyzer = k } } }
+            }
+            Section("RESOLUTION") {
+                ForEach(PrismPatch.analyzerResolutions.indices, id: \.self) { k in
+                    item(PrismPatch.analyzerResolutions[k], p.analyzerResolution == k) { model.update { $0.analyzerResolution = k } }
+                }
+            }
+            Section("SPEED") {
+                ForEach(PrismPatch.analyzerSpeeds.indices, id: \.self) { k in
+                    item(PrismPatch.analyzerSpeeds[k], p.analyzerSpeed == k) { model.update { $0.analyzerSpeed = k } }
+                }
+            }
+            Section("RANGE") {
+                ForEach(PrismPatch.analyzerRanges.indices, id: \.self) { k in
+                    item(PrismPatch.analyzerRanges[k], p.analyzerRange == k) { model.update { $0.analyzerRange = k } }
+                }
+            }
+            Section("TILT (dB / OCTAVE)") {
+                ForEach(PrismPatch.analyzerTilts.indices, id: \.self) { k in
+                    item(PrismPatch.analyzerTilts[k], p.analyzerTilt == k) { model.update { $0.analyzerTilt = k } }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Circle().fill(p.analyzer != 0 ? Color(red: 0.45, green: 0.70, blue: 1.0) : Color.white.opacity(0.15)).frame(width: 8, height: 8)
+                Text("ANALYZER · " + Self.modes[min(max(p.analyzer, 0), 3)]).font(Hardware.label(9)).foregroundStyle(Hardware.cream)
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundStyle(Hardware.dim)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
+        }
+    }
+}
+
+// MARK: The display and the piano under it
+
+private struct PrismDisplayColumn: View {
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
+    @ObservedObject var match: PrismMatchState
+    let sampleRate: Double
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PrismDisplay(model: model, spectrum: spectrum, match: match, sampleRate: sampleRate)
+            if model.patch.piano {
+                PrismPiano(model: model)
+                    .frame(height: 20)
+                    .padding(.bottom, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// A keyboard on the display's frequency scale: C names, the selected band's key lit.
+private struct PrismPiano: View {
+    @ObservedObject var model: PrismEQModel
+
+    var body: some View {
+        let lit: Int? = model.selected.flatMap { i in
+            model.patch.bands.indices.contains(i) && model.patch.bands[i].used ? Int(PrismNotes.midi(model.patch.bands[i].frequency).rounded()) : nil
+        }
+        Canvas { ctx, size in
+            let geo = PrismGeometry(size: size, range: 12)
+            ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(red: 0.86, green: 0.84, blue: 0.78)))
+            for m in 12...136 {
+                let x0 = geo.x(PrismNotes.frequency(midi: Double(m) - 0.5)), x1 = geo.x(PrismNotes.frequency(midi: Double(m) + 0.5))
+                let rect = CGRect(x: x0, y: 0, width: max(x1 - x0, 0.5), height: size.height)
+                if m == lit {
+                    ctx.fill(Path(rect), with: .color(Hardware.amber))
+                } else if PrismNotes.isBlack(m) {
+                    ctx.fill(Path(CGRect(x: x0, y: 0, width: rect.width, height: size.height * 0.62)), with: .color(Color.black.opacity(0.85)))
+                }
+                if m % 12 == 0 {
+                    var line = Path(); line.move(to: CGPoint(x: x0, y: 0)); line.addLine(to: CGPoint(x: x0, y: size.height))
+                    ctx.stroke(line, with: .color(Color.black.opacity(0.45)), lineWidth: 1)
+                    if x1 - x0 > 2.2 {
+                        ctx.draw(Text("C\(m / 12 - 1)").font(.system(size: 7, weight: .bold, design: .monospaced)).foregroundColor(Color.black.opacity(0.7)),
+                                 at: CGPoint(x: x0 + 2, y: size.height - 5), anchor: .leading)
+                    }
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 3))
+    }
+}
 
 private struct PrismDisplay: View {
     @ObservedObject var model: PrismEQModel
     @ObservedObject var spectrum: PrismSpectrum
+    @ObservedObject var match: PrismMatchState
     let sampleRate: Double
 
-    private enum DragTarget { case node(Int, PrismBand), empty }
+    private enum DragTarget {
+        case node(Int, PrismBand)
+        case group([Int: PrismBand], PrismBand)
+        case lasso
+        case sketch
+        case empty
+    }
     @State private var drag: DragTarget?
     @State private var lastTap: (time: CFTimeInterval, location: CGPoint)?
     @State private var pinchStartQ: Double?
+    @State private var lasso: CGRect?
+    @State private var sketch: [CGPoint] = []
 
     var body: some View {
         GeometryReader { g in
-            let geo = PrismGeometry(size: g.size, range: model.patch.displayRange)
+            let geo = PrismGeometry(size: g.size, range: model.patch.displayRange, bottom: bottom)
             Canvas { ctx, size in
                 draw(&ctx, size: size, geo: geo)
             }
             .background(RoundedRectangle(cornerRadius: 6).fill(PrismPalette.background))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.white.opacity(0.08)))
-            .overlay(alignment: .center) {
-                if model.usedBands.isEmpty {
-                    VStack(spacing: 6) {
-                        Text("DOUBLE-TAP TO ADD A BAND").font(Hardware.label(13)).foregroundStyle(Hardware.cream.opacity(0.7)).kerning(1.5)
-                        Text("Drag a node to move it · pinch for Q · double-tap a node to switch it off")
-                            .font(.system(size: 11)).foregroundStyle(Hardware.dim)
-                    }
-                    .allowsHitTesting(false)
-                }
-            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
             .gesture(dragGesture(geo))
             .simultaneousGesture(pinchGesture)
@@ -406,12 +738,23 @@ private struct PrismDisplay: View {
         .padding(.vertical, 6)
     }
 
-    // MARK: Gestures
+    private var bottom: Double {
+        PrismPatch.analyzerBottoms[min(max(model.patch.analyzerRange, 0), PrismPatch.analyzerBottoms.count - 1)]
+    }
 
     /// The patch as it plays: the face's settings with automated values over them.
     private var shown: PrismPatch { PrismParam.applying(spectrum.automated, to: model.patch) }
 
-    private func nodePoint(_ i: Int, _ b: PrismBand, _ geo: PrismGeometry, scale: Double) -> CGPoint {
+    /// GRAB's targets: the clearest peaks of the spectrum after the EQ (or before, if that is all there is).
+    private var peaks: [PrismPeak] {
+        let s = spectrum.post.isEmpty ? spectrum.pre : spectrum.post
+        return PrismPeaks.find(s, frequencies: PrismSpectrum.frequencies, maxCount: 8, minProminence: 6,
+                               floor: Float(bottom) + 12, maxFrequency: min(sampleRate * 0.45, 20_000))
+    }
+
+    // MARK: Gestures
+
+    private func nodePoint(_ b: PrismBand, _ geo: PrismGeometry, scale: Double) -> CGPoint {
         let gain = b.shape.hasGain ? b.gain * scale / 100 : 0
         return CGPoint(x: geo.x(b.frequency), y: min(max(geo.y(gain), 12), geo.size.height - 12))
     }
@@ -420,44 +763,128 @@ private struct PrismDisplay: View {
         var best: (Int, CGFloat)?
         let patch = shown
         for i in model.usedBands {
-            let q = nodePoint(i, patch.bands[i], geo, scale: patch.gainScale)
+            let q = nodePoint(patch.bands[i], geo, scale: patch.gainScale)
             let d = hypot(q.x - p.x, q.y - p.y)
             if d < 34, d < (best?.1 ?? .infinity) { best = (i, d) }
         }
         return best?.0
     }
 
+    /// GRAB: a band on the peak nearest the touch (within reach).
+    private func grab(at p: CGPoint, _ geo: PrismGeometry) -> Int? {
+        guard let peak = peaks.min(by: { abs(geo.x($0.frequency) - p.x) < abs(geo.x($1.frequency) - p.x) }),
+              abs(geo.x(peak.frequency) - p.x) < 26 else { return nil }
+        model.beginGesture()
+        guard let i = model.addBand(frequency: peak.frequency, gain: 0) else { model.endGesture(); return nil }
+        model.setBand(i, "Q") { $0.shape = .bell; $0.q = peak.q }
+        return i
+    }
+
+    private func begin(_ v: DragGesture.Value, _ geo: PrismGeometry) {
+        if model.tool == .sketch { drag = .sketch; sketch = [v.startLocation]; return }
+        if model.tool == .grab, hit(v.startLocation, geo) == nil {
+            if let i = grab(at: v.startLocation, geo) { drag = .node(i, model.patch.bands[i]) } else { drag = .empty }
+            return
+        }
+        guard let i = hit(v.startLocation, geo) else { drag = .lasso; return }
+        let group = model.selection
+        model.beginGesture()
+        if group.count > 1, group.contains(i) {
+            var starts: [Int: PrismBand] = [:]
+            for j in group { starts[j] = model.patch.bands[j] }
+            drag = .group(starts, model.patch.bands[i])
+        } else {
+            model.selected = i
+            drag = .node(i, model.patch.bands[i])
+        }
+    }
+
     private func dragGesture(_ geo: PrismGeometry) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
             .onChanged { v in
-                if drag == nil {
-                    if let i = hit(v.startLocation, geo) {
-                        model.selected = i
-                        model.beginGesture()
-                        drag = .node(i, model.patch.bands[i])
-                    } else {
-                        drag = .empty
-                    }
-                }
-                guard case .node(let i, let start)? = drag, hypot(v.translation.width, v.translation.height) > 2 else { return }
-                let x0 = geo.x(start.frequency)
-                let f = geo.frequency(x0 + v.translation.width)
-                if start.shape.hasGain {
-                    let scale = max(model.patch.gainScale / 100, 0.01)
-                    let shown = start.gain * scale
-                    let g = geo.gain(geo.y(shown) + v.translation.height) / scale
-                    model.setBand(i, "FREQ") { $0.frequency = f; $0.gain = g }
-                } else {
-                    let q = start.q * pow(2, -Double(v.translation.height) / 70)
-                    model.setBand(i, "FREQ") { $0.frequency = f; $0.q = q }
+                if drag == nil { begin(v, geo) }
+                guard let d = drag else { return }
+                switch d {
+                case .sketch:
+                    if let last = sketch.last, hypot(last.x - v.location.x, last.y - v.location.y) > 3 { sketch.append(v.location) }
+                case .lasso:
+                    let r = CGRect(x: min(v.startLocation.x, v.location.x), y: min(v.startLocation.y, v.location.y),
+                                   width: abs(v.translation.width), height: abs(v.translation.height))
+                    lasso = r.width + r.height > 6 ? r : nil
+                case .node(let i, let start):
+                    guard hypot(v.translation.width, v.translation.height) > 2 else { return }
+                    moveOne(i, start, v.translation, geo)
+                case .group(let starts, let lead):
+                    guard hypot(v.translation.width, v.translation.height) > 2 else { return }
+                    moveGroup(starts, lead, v.translation, geo)
+                case .empty:
+                    break
                 }
             }
             .onEnded { v in
                 let moved = hypot(v.translation.width, v.translation.height) > 4
-                if !moved { tapped(at: v.location, geo) }
-                if case .node? = drag { model.endGesture() }
+                switch drag {
+                case .sketch?:
+                    if moved { finishSketch(geo) } else { sketch = []; tapped(at: v.location, geo) }
+                case .lasso?:
+                    if let r = lasso, moved { select(in: r, geo) } else { tapped(at: v.location, geo) }
+                    lasso = nil
+                case .node?, .group?:
+                    if !moved { tapped(at: v.location, geo) }
+                    model.endGesture()
+                default:
+                    if !moved { tapped(at: v.location, geo) }
+                }
                 drag = nil
             }
+    }
+
+    private func moveOne(_ i: Int, _ start: PrismBand, _ t: CGSize, _ geo: PrismGeometry) {
+        let x0 = geo.x(start.frequency)
+        var f = geo.frequency(x0 + t.width)
+        if model.patch.piano { f = PrismNotes.snapped(f) }
+        if start.shape.hasGain {
+            let scale = max(model.patch.gainScale / 100, 0.01)
+            let g = geo.gain(geo.y(start.gain * scale) + t.height) / scale
+            model.setBand(i, "FREQ") { $0.frequency = f; $0.gain = g }
+        } else {
+            let q = start.q * pow(2, -Double(t.height) / 70)
+            model.setBand(i, "FREQ") { $0.frequency = f; $0.q = q }
+        }
+    }
+
+    private func moveGroup(_ starts: [Int: PrismBand], _ lead: PrismBand, _ t: CGSize, _ geo: PrismGeometry) {
+        let x0 = geo.x(lead.frequency)
+        let octaves = log2(geo.frequency(x0 + t.width) / lead.frequency)
+        let scale = max(model.patch.gainScale / 100, 0.01)
+        let y0 = geo.y(lead.shape.hasGain ? lead.gain * scale : 0)
+        let gain = (geo.gain(y0 + t.height) - geo.gain(y0)) / scale
+        model.moveBands(starts, octaves: octaves, gain: gain, qFactor: pow(2, -Double(t.height) / 70), snapToNote: model.patch.piano)
+    }
+
+    /// The lasso picks every node inside it.
+    private func select(in r: CGRect, _ geo: PrismGeometry) {
+        let p = shown
+        let inside = model.usedBands.filter { r.contains(nodePoint(p.bands[$0], geo, scale: p.gainScale)) }
+        model.select(inside)
+        if inside.count > 1 { model.report?("SELECTED", "\(inside.count) BANDS") }
+    }
+
+    /// SKETCH: the drawn line becomes bands in free slots.
+    private func finishSketch(_ geo: PrismGeometry) {
+        let scale = max(model.patch.gainScale / 100, 0.01)
+        let points = sketch.map { (frequency: geo.frequency($0.x), gain: geo.gain($0.y) / scale) }
+        let free = model.patch.bands.filter { !$0.used }.count
+        let count = min(free, 8)
+        guard count > 0, points.count > 1 else { sketch = []; return }
+        let target = PrismSketch.target(points)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let fitted = PrismFit.fit(target, maxBands: count)
+            DispatchQueue.main.async { [model] in
+                model.addFitted(fitted, replacing: false, label: "EQ sketch")
+                sketch = []
+            }
+        }
     }
 
     /// A tap; two quick taps in one place add a band (or switch a node off and on).
@@ -471,12 +898,14 @@ private struct PrismDisplay: View {
             } else {
                 let gain = min(max(geo.gain(p.y), -PrismBand.maxGain), PrismBand.maxGain)
                 let scale = max(model.patch.gainScale / 100, 0.01)
-                model.addBand(frequency: geo.frequency(p.x), gain: gain / scale)
+                var f = geo.frequency(p.x)
+                if model.patch.piano { f = PrismNotes.snapped(f) }
+                model.addBand(frequency: f, gain: gain / scale)
             }
             return
         }
         lastTap = (now, p)
-        if let i = node { model.selected = i } else if model.selected != nil { model.selected = nil }
+        if let i = node { model.selected = i } else if model.selected != nil || !model.multi.isEmpty { model.select([]) }
     }
 
     private var pinchGesture: some Gesture {
@@ -495,13 +924,35 @@ private struct PrismDisplay: View {
 
     // MARK: Drawing
 
-    private func draw(_ ctx: inout GraphicsContext, size: CGSize, geo: PrismGeometry) {
-        let p = shown
-        let fs = PrismSpectrum.frequencies
-        let nyquist = sampleRate * 0.49
-        let xs = fs.map { geo.x($0) }
+    private func line(_ values: [Double], _ freqs: [Double], _ geo: PrismGeometry, limit: Double) -> Path {
+        var path = Path()
+        var started = false
+        for k in 0..<min(values.count, freqs.count) where freqs[k] <= sampleRate * 0.49 {
+            let pt = CGPoint(x: geo.x(freqs[k]), y: geo.y(max(min(values[k], limit), -limit)))
+            if started { path.addLine(to: pt) } else { path.move(to: pt); started = true }
+        }
+        return path
+    }
 
-        // Grid: frequencies and dB.
+    private func spectrumPath(_ values: [Float], _ geo: PrismGeometry, closed: Bool) -> Path {
+        let fs = PrismSpectrum.frequencies
+        var path = Path()
+        var started = false
+        var lastX: CGFloat = 0
+        for k in 0..<min(values.count, fs.count) where fs[k] < sampleRate * 0.5 {
+            let pt = CGPoint(x: geo.x(fs[k]), y: geo.spectrumY(Double(values[k])))
+            if !started {
+                if closed { path.move(to: CGPoint(x: pt.x, y: geo.size.height)); path.addLine(to: pt) } else { path.move(to: pt) }
+                started = true
+            } else { path.addLine(to: pt) }
+            lastX = pt.x
+        }
+        if closed && started { path.addLine(to: CGPoint(x: lastX, y: geo.size.height)); path.closeSubpath() }
+        return path
+    }
+
+    private func drawGrid(_ ctx: inout GraphicsContext, _ geo: PrismGeometry, range: Double) {
+        let size = geo.size
         for f in [20.0, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000] {
             let x = geo.x(f)
             var line = Path(); line.move(to: CGPoint(x: x, y: 0)); line.addLine(to: CGPoint(x: x, y: size.height))
@@ -510,9 +961,9 @@ private struct PrismDisplay: View {
             ctx.draw(Text(label).font(.system(size: 9, weight: .medium, design: .monospaced)).foregroundColor(PrismPalette.gridText),
                      at: CGPoint(x: x + 3, y: size.height - 8), anchor: .leading)
         }
-        let step = p.displayRange <= 6 ? 1.0 : p.displayRange <= 12 ? 3 : 6
-        var d = -p.displayRange
-        while d <= p.displayRange + 0.001 {
+        let step = range <= 6 ? 1.0 : range <= 12 ? 3 : 6
+        var d = -range
+        while d <= range + 0.001 {
             let y = geo.y(d)
             var line = Path(); line.move(to: CGPoint(x: 0, y: y)); line.addLine(to: CGPoint(x: size.width, y: y))
             ctx.stroke(line, with: .color(d == 0 ? Color.white.opacity(0.18) : PrismPalette.grid), lineWidth: d == 0 ? 1.2 : 1)
@@ -521,96 +972,133 @@ private struct PrismDisplay: View {
                      at: CGPoint(x: 4, y: y - 6), anchor: .leading)
             d += step
         }
+    }
 
-        // Spectrum: before (grey) and after (blue) the EQ.
-        func spectrumPath(_ values: [Float], closed: Bool) -> Path {
-            var path = Path()
-            var started = false
-            var lastX: CGFloat = 0
-            for k in 0..<min(values.count, xs.count) where fs[k] < sampleRate * 0.5 {
-                let pt = CGPoint(x: xs[k], y: geo.spectrumY(Double(values[k])))
-                if !started {
-                    if closed { path.move(to: CGPoint(x: pt.x, y: size.height)); path.addLine(to: pt) } else { path.move(to: pt) }
-                    started = true
-                } else { path.addLine(to: pt) }
-                lastX = pt.x
+    private func drawSpectra(_ ctx: inout GraphicsContext, _ geo: PrismGeometry) {
+        let size = geo.size
+        // Other PRISM EQs, and where they fight with this one (red marks along the bottom).
+        if model.showInstances {
+            let order = PrismEQRegistry.shared.instances.compactMap(\.instanceID)
+            for id in model.overlays.sorted(by: { (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0) }) {
+                guard let s = spectrum.others[id] else { continue }
+                let color = PrismPalette.others[(order.firstIndex(of: id) ?? 0) % PrismPalette.others.count]
+                ctx.stroke(spectrumPath(s, geo, closed: false), with: .color(color.opacity(0.6)), lineWidth: 1)
+                guard !spectrum.post.isEmpty else { continue }
+                let mask = PrismCollision.mask(spectrum.post, s)
+                let fs = PrismSpectrum.frequencies
+                for k in mask.indices where mask[k] && k + 1 < fs.count {
+                    let x0 = geo.x(fs[k]), x1 = geo.x(fs[k + 1])
+                    ctx.fill(Path(CGRect(x: x0, y: size.height - 5, width: max(x1 - x0, 1), height: 4)), with: .color(PrismPalette.collision))
+                }
             }
-            if closed && started { path.addLine(to: CGPoint(x: lastX, y: size.height)); path.closeSubpath() }
-            return path
         }
         if !spectrum.pre.isEmpty {
-            ctx.fill(spectrumPath(spectrum.pre, closed: true), with: .color(Color.white.opacity(0.07)))
+            ctx.fill(spectrumPath(spectrum.pre, geo, closed: true), with: .color(Color.white.opacity(0.07)))
         }
-        if !spectrum.post.isEmpty {
-            let fill = spectrumPath(spectrum.post, closed: true)
-            ctx.fill(fill, with: .linearGradient(Gradient(colors: [Color(red: 0.25, green: 0.55, blue: 0.95).opacity(0.35),
-                                                                   Color(red: 0.25, green: 0.55, blue: 0.95).opacity(0.04)]),
-                                                 startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: size.height)))
-            ctx.stroke(spectrumPath(spectrum.post, closed: false), with: .color(Color(red: 0.45, green: 0.70, blue: 1.0).opacity(0.55)), lineWidth: 1)
+        if !spectrum.post.isEmpty && model.patch.analyzer >= 2 {
+            let blue = Color(red: 0.25, green: 0.55, blue: 0.95)
+            ctx.fill(spectrumPath(spectrum.post, geo, closed: true),
+                     with: .linearGradient(Gradient(colors: [blue.opacity(0.35), blue.opacity(0.04)]),
+                                           startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: 0, y: size.height)))
+            ctx.stroke(spectrumPath(spectrum.post, geo, closed: false), with: .color(Color(red: 0.45, green: 0.70, blue: 1.0).opacity(0.55)), lineWidth: 1)
         }
         if !spectrum.key.isEmpty {
-            // The sidechain key (orange line).
-            ctx.stroke(spectrumPath(spectrum.key, closed: false), with: .color(Color(red: 1.0, green: 0.55, blue: 0.15).opacity(0.75)), lineWidth: 1.2)
+            ctx.stroke(spectrumPath(spectrum.key, geo, closed: false), with: .color(PrismPalette.key.opacity(0.75)), lineWidth: 1.2)
+        }
+        if model.frozen {
+            ctx.draw(Text("FROZEN").font(.system(size: 9, weight: .heavy, design: .monospaced)).foregroundColor(Hardware.amber),
+                     at: CGPoint(x: size.width - 8, y: 10), anchor: .trailing)
+        }
+    }
+
+    private func draw(_ ctx: inout GraphicsContext, size: CGSize, geo: PrismGeometry) {
+        let p = shown
+        let fs = PrismSpectrum.frequencies
+        let limit = p.displayRange * 2
+        let options = p.designOptions
+        drawGrid(&ctx, geo, range: p.displayRange)
+        drawSpectra(&ctx, geo)
+
+        // EQ MATCH's curve while it learns (dashed).
+        if model.matchOpen, let t = match.target {
+            ctx.stroke(line(t, PrismFit.frequencies, geo, limit: limit), with: .color(Hardware.amber.opacity(0.9)),
+                       style: StrokeStyle(lineWidth: 1.6, dash: [6, 4]))
         }
 
         // Band curves and the total.
         var total = [Double](repeating: 0, count: fs.count)
-        var liveTotal = [Double](repeating: 0, count: fs.count)
-        var anyDynamic = false
+        var liveTotal = total
+        var anyLive = !spectrum.spectralMove.isEmpty
         let used = model.usedBands
+        let group = model.selection
         for i in used {
             let b = p.bands[i]
             guard b.enabled else { continue }
             let g = PrismEQMath.staticGain(b, scale: p.gainScale)
-            let c = PrismEQMath.curve(b, gainDB: g, frequencies: fs, sampleRate: sampleRate)
+            let c = PrismEQMath.curve(b, gainDB: g, frequencies: fs, sampleRate: sampleRate, options: options)
             var live = c
-            if b.dynamic && b.shape.hasGain {
-                anyDynamic = true
-                live = PrismEQMath.curve(b, gainDB: g + Double(spectrum.dynamicGains[i]), frequencies: fs, sampleRate: sampleRate)
+            if b.wholeBandDynamic {
+                anyLive = true
+                live = PrismEQMath.liveCurve(b, staticGain: g, move: Double(spectrum.dynamicGains[i]), linear: p.linearPhase,
+                                             frequencies: fs, sampleRate: sampleRate, options: options)
             }
             for k in 0..<fs.count { total[k] += c[k]; liveTotal[k] += live[k] }
             let color = PrismPalette.color(i)
-            let isSel = model.selected == i
-            func path(_ values: [Double], close: Bool) -> Path {
-                var path = Path()
+            let isSel = group.contains(i)
+            if model.selected == i {
+                var fill = line(c, fs, geo, limit: limit)
                 let y0 = geo.y(0)
-                for k in 0..<fs.count where fs[k] <= nyquist {
-                    let pt = CGPoint(x: xs[k], y: geo.y(max(min(values[k], p.displayRange * 2), -p.displayRange * 2)))
-                    if k == 0 { if close { path.move(to: CGPoint(x: pt.x, y: y0)); path.addLine(to: pt) } else { path.move(to: pt) } } else { path.addLine(to: pt) }
+                if let lastK = fs.lastIndex(where: { $0 <= sampleRate * 0.49 }) {
+                    fill.addLine(to: CGPoint(x: geo.x(fs[lastK]), y: y0)); fill.addLine(to: CGPoint(x: geo.x(fs[0]), y: y0)); fill.closeSubpath()
                 }
-                if close, let lastK = fs.lastIndex(where: { $0 <= nyquist }) { path.addLine(to: CGPoint(x: xs[lastK], y: y0)); path.closeSubpath() }
-                return path
+                ctx.fill(fill, with: .color(color.opacity(0.18)))
             }
-            if isSel { ctx.fill(path(c, close: true), with: .color(color.opacity(0.18))) }
-            ctx.stroke(path(c, close: false), with: .color(color.opacity(isSel ? 0.95 : 0.45)),
+            ctx.stroke(line(c, fs, geo, limit: limit), with: .color(color.opacity(isSel ? 0.95 : 0.45)),
                        style: StrokeStyle(lineWidth: isSel ? 1.6 : 1, dash: b.placement == .stereo ? [] : [5, 3]))
-            if b.dynamic && b.shape.hasGain {
-                ctx.stroke(path(live, close: false), with: .color(color.opacity(0.9)), lineWidth: 1.4)
+            if b.wholeBandDynamic {
+                ctx.stroke(line(live, fs, geo, limit: limit), with: .color(color.opacity(0.9)), lineWidth: 1.4)
             }
+        }
+        if !spectrum.spectralMove.isEmpty {
+            for k in 0..<min(fs.count, spectrum.spectralMove.count) { liveTotal[k] += Double(spectrum.spectralMove[k]) }
         }
         if !used.isEmpty {
-            var path = Path()
-            for k in 0..<fs.count where fs[k] <= nyquist {
-                let pt = CGPoint(x: xs[k], y: geo.y(max(min(total[k], p.displayRange * 2), -p.displayRange * 2)))
-                if k == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
-            }
-            ctx.stroke(path, with: .color(PrismPalette.curve.opacity(anyDynamic ? 0.45 : 0.95)), lineWidth: 2.2)
-            if anyDynamic {
-                var live = Path()
-                for k in 0..<fs.count where fs[k] <= nyquist {
-                    let pt = CGPoint(x: xs[k], y: geo.y(max(min(liveTotal[k], p.displayRange * 2), -p.displayRange * 2)))
-                    if k == 0 { live.move(to: pt) } else { live.addLine(to: pt) }
-                }
-                ctx.stroke(live, with: .color(PrismPalette.curve), lineWidth: 2.2)
-            }
+            ctx.stroke(line(total, fs, geo, limit: limit), with: .color(PrismPalette.curve.opacity(anyLive ? 0.45 : 0.95)), lineWidth: 2.2)
+            if anyLive { ctx.stroke(line(liveTotal, fs, geo, limit: limit), with: .color(PrismPalette.curve), lineWidth: 2.2) }
         }
 
-        // Nodes.
-        for i in used {
+        if model.tool == .grab { drawPeaks(&ctx, geo) }
+        drawNodes(&ctx, geo, p)
+
+        // The line being sketched, and the lasso.
+        if sketch.count > 1 {
+            var path = Path(); path.addLines(sketch)
+            ctx.stroke(path, with: .color(Hardware.amber), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        if let r = lasso {
+            ctx.fill(Path(r), with: .color(Color.white.opacity(0.06)))
+            ctx.stroke(Path(r), with: .color(Color.white.opacity(0.6)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        }
+    }
+
+    private func drawPeaks(_ ctx: inout GraphicsContext, _ geo: PrismGeometry) {
+        for peak in peaks {
+            let x = geo.x(peak.frequency), y = geo.spectrumY(Double(peak.level))
+            var tri = Path()
+            tri.move(to: CGPoint(x: x, y: y - 3)); tri.addLine(to: CGPoint(x: x - 6, y: y - 13)); tri.addLine(to: CGPoint(x: x + 6, y: y - 13)); tri.closeSubpath()
+            ctx.fill(tri, with: .color(Hardware.amber))
+            ctx.draw(Text(PrismNotes.name(peak.frequency)).font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundColor(Hardware.amber),
+                     at: CGPoint(x: x, y: y - 20))
+        }
+    }
+
+    private func drawNodes(_ ctx: inout GraphicsContext, _ geo: PrismGeometry, _ p: PrismPatch) {
+        let group = model.selection
+        for i in model.usedBands {
             let b = p.bands[i]
-            let pt = nodePoint(i, b, geo, scale: p.gainScale)
+            let pt = nodePoint(b, geo, scale: p.gainScale)
             let color = PrismPalette.color(i)
-            let isSel = model.selected == i
+            let isSel = group.contains(i)
             let r: CGFloat = isSel ? 13 : 11
             let circle = Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: 2 * r, height: 2 * r))
             ctx.fill(circle, with: .color(b.enabled ? color.opacity(isSel ? 1 : 0.85) : Color.gray.opacity(0.35)))
@@ -620,11 +1108,17 @@ private struct PrismDisplay: View {
                 ctx.draw(Text(b.placement.short).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(color),
                          at: CGPoint(x: pt.x + r + 6, y: pt.y - r))
             }
-            if b.dynamic && b.shape.hasGain && b.enabled {
+            if model.selected == i && p.piano {
+                ctx.draw(Text(PrismNotes.name(b.frequency)).font(.system(size: 9, weight: .bold, design: .monospaced)).foregroundColor(Hardware.amber),
+                         at: CGPoint(x: pt.x, y: pt.y - r - 9))
+            }
+            if b.wholeBandDynamic && b.enabled {
                 // The live dynamic movement as a bar from the node.
                 let moved = geo.y(PrismEQMath.staticGain(b, scale: p.gainScale) + Double(spectrum.dynamicGains[i]))
                 var bar = Path(); bar.move(to: CGPoint(x: pt.x, y: pt.y)); bar.addLine(to: CGPoint(x: pt.x, y: moved))
                 ctx.stroke(bar, with: .color(color), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            }
+            if b.dynamic && b.shape.hasGain && b.enabled {
                 let target = geo.y(PrismEQMath.staticGain(b, scale: p.gainScale) + b.dynamicRange)
                 var mark = Path(); mark.move(to: CGPoint(x: pt.x - 7, y: target)); mark.addLine(to: CGPoint(x: pt.x + 7, y: target))
                 ctx.stroke(mark, with: .color(color.opacity(0.7)), lineWidth: 1.5)
@@ -634,6 +1128,94 @@ private struct PrismDisplay: View {
                          at: CGPoint(x: pt.x, y: pt.y + r + 9))
             }
         }
+        if model.usedBands.isEmpty {
+            let hint = model.tool == .sketch ? "DRAW A CURVE TO MAKE BANDS" : model.tool == .grab ? "DRAG A MARKED PEAK TO MAKE A BAND" : "DOUBLE-TAP TO ADD A BAND"
+            ctx.draw(Text(hint).font(Hardware.label(13)).foregroundColor(Hardware.cream.opacity(0.7)),
+                     at: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2 - 10))
+            ctx.draw(Text("Drag a node to move it · drag empty space to select several · pinch for Q").font(.system(size: 11)).foregroundColor(Hardware.dim),
+                     at: CGPoint(x: geo.size.width / 2, y: geo.size.height / 2 + 10))
+        }
+    }
+}
+
+// MARK: Other PRISM EQs (instance list)
+
+private struct PrismInstancesPanel: View {
+    @EnvironmentObject var session: Session
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var spectrum: PrismSpectrum
+    let me: UUID
+
+    private struct Row: Identifiable {
+        let id: UUID
+        let name: String
+        let color: Color
+        let bands: Int
+    }
+
+    private var rows: [Row] {
+        let all = PrismEQRegistry.shared.instances
+        return all.enumerated().compactMap { k, inst -> Row? in
+            guard let id = inst.instanceID, id != me else { return nil }
+            let channel = session.project.allChannels.first { $0.rack.slot(withInstance: id) != nil }
+            guard let channel else { return nil }
+            let slot = channel.rack.slot(withInstance: id).map { " · SLOT \($0.index + 1)" } ?? ""
+            return Row(id: id, name: channel.name + slot, color: PrismPalette.others[k % PrismPalette.others.count],
+                       bands: inst.model.usedBands.count)
+        }
+    }
+
+    private func clashes(_ id: UUID) -> Int {
+        guard let s = spectrum.others[id], !spectrum.post.isEmpty else { return 0 }
+        return PrismCollision.mask(spectrum.post, s).filter { $0 }.count
+    }
+
+    var body: some View {
+        let list = rows
+        VStack(alignment: .leading, spacing: 6) {
+            EngravedLabel(text: "OTHER PRISM EQS", size: 8, color: Hardware.dim)
+            if list.isEmpty {
+                Text("No other PRISM EQ in this project.").font(.system(size: 11)).foregroundStyle(Hardware.dim)
+            }
+            ScrollView {
+                VStack(spacing: 4) {
+                    ForEach(list) { row in rowView(row) }
+                }
+            }
+            EngravedLabel(text: "SHOWN SPECTRA OVERLAY · RED = COLLISION", size: 6, color: Hardware.dim)
+        }
+        .padding(8)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Hardware.Art.panel))
+        .padding(.vertical, 6)
+    }
+
+    private func rowView(_ row: Row) -> some View {
+        let shown = model.overlays.contains(row.id)
+        let hits = shown ? clashes(row.id) : 0
+        return HStack(spacing: 6) {
+            Button {
+                if shown { model.overlays.remove(row.id) } else if model.overlays.count < PrismSpectrum.maxOthers { model.overlays.insert(row.id) }
+            } label: {
+                Image(systemName: shown ? "eye.fill" : "eye.slash").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(shown ? row.color : Hardware.dim).frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name.uppercased()).font(Hardware.label(9)).foregroundStyle(Hardware.cream).lineLimit(1)
+                Text(hits > 0 ? "\(row.bands) BANDS · CLASHES" : "\(row.bands) BANDS").font(Hardware.label(7))
+                    .foregroundStyle(hits > 0 ? PrismPalette.collision : Hardware.dim)
+            }
+            Spacer(minLength: 2)
+            Button { session.openPluginWindow(row.id) } label: {
+                Text("OPEN").font(Hardware.label(8)).foregroundStyle(Hardware.cream)
+                    .padding(.horizontal, 6).padding(.vertical, 4)
+                    .background(RoundedRectangle(cornerRadius: 3).fill(Hardware.Art.glass))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: 4).fill(shown ? Hardware.Art.panelLight : Color.clear))
     }
 }
 
@@ -645,25 +1227,7 @@ private struct PrismBandChips: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(model.usedBands, id: \.self) { i in
-                    let b = model.patch.bands[i]
-                    let sel = model.selected == i
-                    Button { model.selected = i } label: {
-                        HStack(spacing: 5) {
-                            Text("\(i + 1)").font(.system(size: 11, weight: .heavy, design: .rounded))
-                                .foregroundStyle(Color.black.opacity(0.85))
-                                .frame(width: 20, height: 20)
-                                .background(Circle().fill(b.enabled ? PrismPalette.color(i) : Color.gray.opacity(0.4)))
-                            PrismShapeIcon(shape: b.shape).stroke(Hardware.cream, lineWidth: 1.4).frame(width: 22, height: 12)
-                            Text(PrismEQModel.hz(b.frequency)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream)
-                            if b.dynamic && b.shape.hasGain { Text("DYN").font(Hardware.label(8)).foregroundStyle(Hardware.amber) }
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(sel ? Hardware.Art.panelLight : Hardware.Art.panel))
-                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(sel ? PrismPalette.color(i) : Color.clear, lineWidth: 1.5))
-                    }
-                    .buttonStyle(.plain)
-                }
+                ForEach(model.usedBands, id: \.self) { i in chip(i) }
                 Button {
                     // A new bell where the existing bands leave the most room.
                     let used = model.usedBands.map { log2(model.patch.bands[$0].frequency) }.sorted()
@@ -689,6 +1253,142 @@ private struct PrismBandChips: View {
         }
         .frame(height: 42)
     }
+
+    private func chip(_ i: Int) -> some View {
+        let b = model.patch.bands[i]
+        let sel = model.selection.contains(i)
+        return Button { model.selected = i } label: {
+            HStack(spacing: 5) {
+                Text("\(i + 1)").font(.system(size: 11, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Color.black.opacity(0.85))
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(b.enabled ? PrismPalette.color(i) : Color.gray.opacity(0.4)))
+                PrismShapeIcon(shape: b.shape).stroke(Hardware.cream, lineWidth: 1.4).frame(width: 22, height: 12)
+                Text(PrismEQModel.hz(b.frequency)).font(Hardware.readout(10)).foregroundStyle(Hardware.cream)
+                if b.dynamic && b.shape.hasGain { Text(b.spectral ? "SPEC" : "DYN").font(Hardware.label(8)).foregroundStyle(Hardware.amber) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 5).fill(sel ? Hardware.Art.panelLight : Hardware.Art.panel))
+            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(sel ? PrismPalette.color(i) : Color.clear, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: Several bands selected
+
+private struct PrismGroupEditor: View {
+    @ObservedObject var model: PrismEQModel
+
+    private func button(_ title: String, _ icon: String, _ color: Color, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                Text(title).font(Hardware.label(8))
+            }
+            .foregroundStyle(color)
+            .frame(width: 84, height: 52)
+            .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Art.glass))
+        }
+        .buttonStyle(.plain)
+    }
+
+    var body: some View {
+        let group = model.selection
+        let allOn = group.allSatisfy { model.patch.bands[$0].enabled }
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(group.count) BANDS").font(.system(size: 15, weight: .heavy, design: .monospaced)).foregroundStyle(Hardware.cream)
+                EngravedLabel(text: "DRAG ANY OF THEM TO MOVE THEM TOGETHER", size: 7, color: Hardware.dim)
+            }
+            Spacer(minLength: 4)
+            button("GAIN INVERT", "arrow.up.arrow.down", Hardware.amber) { model.invertGains(group) }
+            button(allOn ? "ALL OFF" : "ALL ON", "power", Hardware.cream) { model.setEnabled(group, !allOn) }
+            button("DESELECT", "xmark.circle", Hardware.cream) { model.select([]) }
+            button("DELETE", "trash", Hardware.ledRed) { model.removeBands(group) }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 104)
+        .frame(maxWidth: .infinity)
+        .background(Hardware.Art.panel)
+    }
+}
+
+// MARK: EQ MATCH
+
+private struct PrismMatchPanel: View {
+    @EnvironmentObject var session: Session
+    @ObservedObject var model: PrismEQModel
+    @ObservedObject var match: PrismMatchState
+    @ObservedObject var spectrum: PrismSpectrum
+    let me: UUID?
+
+    private func name(_ id: UUID) -> String {
+        session.project.allChannels.first { $0.rack.slot(withInstance: id) != nil }?.name ?? "PRISM EQ"
+    }
+
+    private var referenceName: String {
+        guard let r = match.reference else { return "SIDECHAIN" }
+        return name(r).uppercased()
+    }
+
+    var body: some View {
+        // Other instances are only offered inside a project (where the face knows its slot).
+        let others = me == nil ? [] : PrismEQRegistry.shared.instances.compactMap(\.instanceID).filter { $0 != me }
+        let hearing = match.reference.map { spectrum.others[$0] != nil } ?? spectrum.keyLive
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                EngravedLabel(text: "MATCH TO", size: 7, color: Hardware.dim)
+                Menu {
+                    Button("Sidechain") { match.reference = nil; match.reset() }
+                    if !others.isEmpty { Divider() }
+                    ForEach(others, id: \.self) { id in
+                        Button(name(id) + " (PRISM EQ)") { match.reference = id; match.reset() }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Circle().fill(hearing ? PrismPalette.key : Color.white.opacity(0.15)).frame(width: 8, height: 8)
+                        Text(referenceName).font(Hardware.label(10)).foregroundStyle(Hardware.cream).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .frame(minWidth: 130, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
+                }
+                EngravedLabel(text: hearing ? "PLAY BOTH TO LEARN" : (match.reference == nil ? "NO SIDECHAIN KEY YET" : "REFERENCE IS SILENT"),
+                              size: 6, color: hearing ? Hardware.dim : Hardware.ledRed)
+            }
+            VStack(spacing: 6) {
+                PrismToggle(title: match.learning ? "LEARNING" : "LEARN", on: match.learning, color: Hardware.ledRed) { match.learning.toggle() }
+                EngravedLabel(text: String(format: "%.1f s HEARD", Double(match.frames) / 30), size: 7, color: Hardware.dim)
+            }
+            PrismSegment(title: "SMOOTH", options: PrismMatchState.smoothings, selected: match.smoothing) { match.smoothing = $0 }
+            PrismDial(label: "AMOUNT", value: match.amount, range: 0...200, logarithmic: false, defaultValue: 100,
+                      format: { String(format: "%.0f %%", $0) }, color: Hardware.amber) { match.amount = $0 }
+            PrismDial(label: "BANDS", value: match.bands, range: 1...24, logarithmic: false, defaultValue: 8,
+                      format: { String(Int($0.rounded())) }, color: Hardware.amber) { match.bands = $0.rounded() }
+            PrismSegment(title: "PUT IN", options: ["FREE SLOTS", "REPLACE ALL"], selected: match.replace ? 1 : 0) { match.replace = $0 == 1 }
+            Spacer(minLength: 4)
+            Button { match.apply(to: model) } label: {
+                Text(match.fitting ? "FITTING…" : "APPLY").font(Hardware.label(10))
+                    .foregroundStyle(match.target == nil ? Hardware.dim : Color.black.opacity(0.85))
+                    .frame(width: 70, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(match.target == nil ? Hardware.Art.glass : Hardware.amber))
+            }
+            .buttonStyle(.plain)
+            .disabled(match.target == nil || match.fitting)
+            Button { match.reset() } label: {
+                Text("CLEAR").font(Hardware.label(9)).foregroundStyle(Hardware.cream)
+                    .frame(width: 56, height: 40)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Hardware.Art.glass))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 104)
+        .frame(maxWidth: .infinity)
+        .background(Hardware.Art.panel)
+    }
 }
 
 // MARK: Band editor
@@ -703,7 +1403,7 @@ private struct PrismBandEditor: View {
                 editor(i, model.patch.bands[i])
             } else {
                 HStack {
-                    Text("Select a band to edit it. Double-tap the display to add one.")
+                    Text("Select a band to edit it. Double-tap the display to add one, or drag across it to select several.")
                         .font(.system(size: 12)).foregroundStyle(Hardware.dim)
                     Spacer()
                 }
@@ -715,16 +1415,27 @@ private struct PrismBandEditor: View {
         .background(Hardware.Art.panel)
     }
 
+    private func menuLabel(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Text(text).font(Hardware.label(10)).foregroundStyle(Hardware.cream)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
+    }
+
     @ViewBuilder
     private func editor(_ i: Int, _ b: PrismBand) -> some View {
         let color = PrismPalette.color(i)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: 14) {
-                VStack(spacing: 6) {
+                VStack(spacing: 4) {
                     Text("\(i + 1)").font(.system(size: 15, weight: .heavy, design: .rounded)).foregroundStyle(Color.black.opacity(0.85))
                         .frame(width: 30, height: 30).background(Circle().fill(b.enabled ? color : Color.gray.opacity(0.4)))
                     PrismToggle(title: "ON", on: b.enabled, color: color) { model.setBand(i, "ON") { $0.enabled.toggle() } }
+                    Text(PrismNotes.name(b.frequency)).font(Hardware.readout(9)).foregroundStyle(Hardware.dim).lineLimit(1)
                 }
+                .frame(width: 66)
                 VStack(alignment: .leading, spacing: 6) {
                     Menu {
                         ForEach(PrismShape.allCases, id: \.self) { s in
@@ -742,55 +1453,31 @@ private struct PrismBandEditor: View {
                     if b.shape.hasSlope {
                         Menu {
                             ForEach(PrismBand.slopes, id: \.self) { s in
-                                Button("\(s) dB/oct") { model.setBand(i, "SLOPE") { $0.slope = s } }
+                                Button(PrismBand.slopeLabel(s)) { model.setBand(i, "SLOPE") { $0.slope = s } }
                             }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Text("\(b.slope) dB/oct").font(Hardware.label(10)).foregroundStyle(Hardware.cream)
-                                Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Hardware.dim)
-                            }
-                            .padding(.horizontal, 8).padding(.vertical, 6)
-                            .background(RoundedRectangle(cornerRadius: 4).fill(Hardware.Art.glass))
-                        }
+                        } label: { menuLabel(PrismBand.slopeLabel(b.slope)) }
                     }
                     PrismSegment(title: nil, options: PrismPlacement.allCases.map(\.short), selected: b.placement.rawValue) { v in
                         model.setBand(i, "PLACE") { $0.placement = PrismPlacement(rawValue: v) ?? .stereo }
                     }
                 }
                 PrismDial(label: "FREQ", value: b.frequency, range: PrismBand.minFrequency...PrismBand.maxFrequency, logarithmic: true,
-                          defaultValue: 1000, format: PrismEQModel.hz, color: color) { v in model.setBand(i, "FREQ") { $0.frequency = v } }
+                          defaultValue: 1000, format: PrismEQModel.hz, color: color) { v in
+                    let f = model.patch.piano ? PrismNotes.snapped(v) : v
+                    model.setBand(i, "FREQ") { $0.frequency = f }
+                }
                 if b.shape.hasGain {
                     PrismDial(label: "GAIN", value: b.gain, range: -PrismBand.maxGain...PrismBand.maxGain, logarithmic: false,
                               defaultValue: 0, format: PrismEQModel.db, color: color) { v in model.setBand(i, "GAIN") { $0.gain = v } }
                 }
-                PrismDial(label: b.shape.hasSlope ? "RESO" : "Q", value: b.q, range: PrismBand.minQ...PrismBand.maxQ, logarithmic: true,
-                          defaultValue: b.shape == .bell || b.shape == .notch || b.shape == .bandPass ? 1 : 0.707,
-                          format: PrismEQModel.q, color: color) { v in model.setBand(i, "Q") { $0.q = v } }
+                if b.shape != .flatTilt {
+                    PrismDial(label: b.shape.hasSlope ? "RESO" : "Q", value: b.q, range: PrismBand.minQ...PrismBand.maxQ, logarithmic: true,
+                              defaultValue: b.shape == .bell || b.shape == .notch || b.shape == .bandPass || b.shape == .allPass ? 1 : 0.707,
+                              format: PrismEQModel.q, color: color) { v in model.setBand(i, "Q") { $0.q = v } }
+                }
                 if b.shape.hasGain {
                     Divider().frame(height: 70).overlay(Hardware.seam)
-                    VStack(spacing: 6) {
-                        PrismToggle(title: "DYNAMIC", on: b.dynamic, color: Hardware.amber) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
-                        EngravedLabel(text: b.dynamicRange < 0 ? "CUTS WHEN LOUD" : "LIFTS WHEN LOUD", size: 7, color: Hardware.dim)
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        // What the detector hears: the band's own input or the sidechain.
-                        PrismSegment(title: "KEY", options: ["IN", "EXT"], selected: b.externalKey ? 1 : 0) { v in
-                            model.setBand(i, "KEY") { $0.externalKey = v == 1 }
-                        }
-                        EngravedLabel(text: !b.externalKey ? "OWN SIGNAL" : (keyLive ? "SIDECHAIN" : "NO KEY YET"), size: 7,
-                                      color: b.externalKey && !keyLive ? Hardware.ledRed : Hardware.dim)
-                    }
-                    .opacity(b.dynamic ? 1 : 0.45)
-                    PrismDial(label: "THRESH", value: b.threshold, range: -80...0, logarithmic: false, defaultValue: -30,
-                              format: { String(format: "%.1f dB", $0) }, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
-                        model.setBand(i, "THRESH") { $0.threshold = v }
-                    }
-                    .opacity(b.dynamic ? 1 : 0.45)
-                    PrismDial(label: "RANGE", value: b.dynamicRange, range: -24...24, logarithmic: false, defaultValue: -6,
-                              format: PrismEQModel.db, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
-                        model.setBand(i, "RANGE") { $0.dynamicRange = v }
-                    }
-                    .opacity(b.dynamic ? 1 : 0.45)
+                    PrismDynamicsControls(model: model, band: i, b: b, keyLive: keyLive)
                 }
                 Divider().frame(height: 70).overlay(Hardware.seam)
                 PrismSoloButton(model: model, band: i)
@@ -806,6 +1493,48 @@ private struct PrismBandEditor: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 14).padding(.vertical, 8)
+        }
+    }
+}
+
+/// DYNAMIC, SPECTRAL, KEY, THRESH and RANGE for one band.
+private struct PrismDynamicsControls: View {
+    @ObservedObject var model: PrismEQModel
+    let band: Int
+    let b: PrismBand
+    let keyLive: Bool
+
+    var body: some View {
+        let i = band
+        let dim = b.dynamic ? 1.0 : 0.45
+        HStack(spacing: 14) {
+            VStack(spacing: 6) {
+                PrismToggle(title: "DYNAMIC", on: b.dynamic, color: Hardware.amber) { model.setBand(i, "DYN") { $0.dynamic.toggle() } }
+                PrismToggle(title: "SPECTRAL", on: b.spectral, color: Hardware.amber) { model.setBand(i, "SPECTRAL") { $0.spectral.toggle() } }
+                    .opacity(dim)
+                    .disabled(!b.dynamic)
+                EngravedLabel(text: b.spectral ? "EACH FREQUENCY ON ITS OWN" : (b.dynamicRange < 0 ? "CUTS WHEN LOUD" : "LIFTS WHEN LOUD"),
+                              size: 6, color: Hardware.dim)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                // What the detector hears: the band's own input or the sidechain.
+                PrismSegment(title: "KEY", options: ["IN", "EXT"], selected: b.externalKey ? 1 : 0) { v in
+                    model.setBand(i, "KEY") { $0.externalKey = v == 1 }
+                }
+                EngravedLabel(text: !b.externalKey ? "OWN SIGNAL" : (keyLive ? "SIDECHAIN" : "NO KEY YET"), size: 7,
+                              color: b.externalKey && !keyLive ? Hardware.ledRed : Hardware.dim)
+            }
+            .opacity(dim)
+            PrismDial(label: "THRESH", value: b.threshold, range: -80...0, logarithmic: false, defaultValue: -30,
+                      format: { String(format: "%.1f dB", $0) }, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
+                model.setBand(i, "THRESH") { $0.threshold = v }
+            }
+            .opacity(dim)
+            PrismDial(label: "RANGE", value: b.dynamicRange, range: -24...24, logarithmic: false, defaultValue: -6,
+                      format: PrismEQModel.db, color: b.dynamic ? Hardware.amber : Hardware.dim) { v in
+                model.setBand(i, "RANGE") { $0.dynamicRange = v }
+            }
+            .opacity(dim)
         }
     }
 }
@@ -965,7 +1694,23 @@ struct PrismShapeIcon: Shape {
             p.addCurve(to: CGPoint(x: x0 + w, y: bottom), control1: CGPoint(x: x0 + w * 0.6, y: top), control2: CGPoint(x: x0 + w * 0.65, y: bottom))
         case .tiltShelf:
             p.move(to: CGPoint(x: x0, y: bottom - h * 0.1))
+            p.addLine(to: CGPoint(x: x0 + w * 0.3, y: bottom - h * 0.1))
+            p.addCurve(to: CGPoint(x: x0 + w * 0.7, y: top), control1: CGPoint(x: x0 + w * 0.5, y: bottom - h * 0.1), control2: CGPoint(x: x0 + w * 0.5, y: top))
             p.addLine(to: CGPoint(x: x0 + w, y: top))
+        case .flatTilt:
+            // One straight slope across the whole range, through the pivot.
+            p.move(to: CGPoint(x: x0, y: bottom - h * 0.1))
+            p.addLine(to: CGPoint(x: x0 + w, y: top))
+            p.move(to: CGPoint(x: x0 + w * 0.4, y: (top + bottom) / 2))
+            p.addLine(to: CGPoint(x: x0 + w * 0.6, y: (top + bottom) / 2))
+        case .allPass:
+            // Flat level, turning phase.
+            let m = (top + bottom) / 2
+            p.move(to: CGPoint(x: x0, y: m))
+            p.addLine(to: CGPoint(x: x0 + w * 0.3, y: m))
+            p.addCurve(to: CGPoint(x: x0 + w * 0.5, y: m), control1: CGPoint(x: x0 + w * 0.35, y: top), control2: CGPoint(x: x0 + w * 0.45, y: top))
+            p.addCurve(to: CGPoint(x: x0 + w * 0.7, y: m), control1: CGPoint(x: x0 + w * 0.55, y: bottom), control2: CGPoint(x: x0 + w * 0.65, y: bottom))
+            p.addLine(to: CGPoint(x: x0 + w, y: m))
         }
         return p
     }

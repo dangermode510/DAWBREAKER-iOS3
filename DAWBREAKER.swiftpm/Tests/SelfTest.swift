@@ -501,6 +501,8 @@ enum SelfTest {
         prismEQRegressions(check)
         prismLinearRegressions(check)
         prismRangeRegressions(check)
+        prismProRegressions(check)
+        prismToolsRegressions(check)
         delayCompensationRegressions(check)
         effectHardwareRegressions(check)
         audioEditorRegressions(check)

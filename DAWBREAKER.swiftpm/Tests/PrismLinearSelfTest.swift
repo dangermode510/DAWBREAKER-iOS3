@@ -82,8 +82,9 @@ extension SelfTest {
 
         // Latency: reported per resolution, 0 in ZERO LATENCY.
         check(PrismLinear.latency(resolution: 1, sampleRate: 48_000) == 256 + 2048 && PrismLinear.latency(resolution: 0, sampleRate: 44_100) == 256 + 1024
-              && PrismLinear.latency(resolution: 3, sampleRate: 96_000) == 256 + 16_384,
-              "R PRISM LINEAR: latency = hop + taps / 2, taps doubling at 96 kHz")
+              && PrismLinear.latency(resolution: 3, sampleRate: 96_000) == 2048 + 16_384
+              && PrismLinear.latency(resolution: 2, sampleRate: 48_000) == 512 + 4096,
+              "R PRISM LINEAR: latency = hop + taps / 2 (hops 256 / 256 / 512 / 1024), both doubling at 96 kHz")
         let reported = prismRun(linear([]), seconds: 0.01, input: { _ in (0, 0) }).latency
         check(reported == 2304, "R PRISM LINEAR: MEDIUM must report 2304 samples at 48 kHz (got \(reported))")
         check(prismRun(PrismPatch(), seconds: 0.01, input: { _ in (0, 0) }).latency == 0, "R PRISM LINEAR: ZERO LATENCY must report 0")
@@ -157,7 +158,7 @@ extension SelfTest {
                   "R PRISM LINEAR: cross terms are convolved only when a Mid / Side band needs them")
         }
 
-        // Dynamic bands keep working (the detector drives the FIR's redesign).
+        // Dynamic bands keep working (a movement filter after the FIR, one latency late).
         var dyn = band(.bell, 1000, gain: 0, q: 1)
         dyn.dynamic = true; dyn.dynamicRange = -12; dyn.threshold = -30
         let loud = prismSineGain(linear([dyn]), hz: 1000, amplitude: 0.5)
