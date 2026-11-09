@@ -21,6 +21,45 @@ import Foundation
 //   Buses: send sum -> rack -> fader -> pan -> master.
 //   Master: sum -> rack -> fader -> monitor level -> output.
 
+/// Scratch memory one rendering thread uses for things a slot or a channel needs only while it
+/// renders: a slot's dry copy, a channel's MIDI for the block (roll output, the MIDI FX chain's
+/// ping-pong buffers, what reaches the instrument). Each snapshot has one for the thread that
+/// renders it and each render worker has its own (Engine/RenderWorkers.swift), so a hundred
+/// tracks with ten plug-ins each hold one set per thread instead of 32 KB per slot and 300 KB
+/// per channel (memory pass, 2026-11-09).
+final class RenderScratch {
+    let frames: Int
+    let dryL: UnsafeMutablePointer<Float>
+    let dryR: UnsafeMutablePointer<Float>
+    let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let midiA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let midiB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    static let rollEventCapacity = 4096
+    static let midiScratchCapacity = 2048
+    static let instrumentEventCapacity = rollEventCapacity + 40
+
+    init(maximumFrames: Int = 4096) {
+        frames = max(1, maximumFrames)
+        dryL = .allocate(capacity: frames); dryL.initialize(repeating: 0, count: frames)
+        dryR = .allocate(capacity: frames); dryR.initialize(repeating: 0, count: frames)
+        func events(_ n: Int) -> UnsafeMutablePointer<AUv3Unit.MIDIEventBytes> {
+            let p = UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>.allocate(capacity: n)
+            p.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: n)
+            return p
+        }
+        rollEvents = events(RenderScratch.rollEventCapacity)
+        midiA = events(RenderScratch.midiScratchCapacity)
+        midiB = events(RenderScratch.midiScratchCapacity)
+        instrumentEvents = events(RenderScratch.instrumentEventCapacity)
+    }
+
+    deinit {
+        dryL.deallocate(); dryR.deallocate()
+        rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); instrumentEvents.deallocate()
+    }
+}
+
 /// One loaded module in one slot.
 final class SlotNode {
     let instanceID: UUID
@@ -30,8 +69,11 @@ final class SlotNode {
     /// of every module with latency, at any Dry/Wet below 100 % and while bypassed).
     private let dryDelayL: SampleDelay
     private let dryDelayR: SampleDelay
-    private let dryL: SampleBuffer
-    private let dryR: SampleBuffer
+    /// The dry copy is only needed while the slot renders, so it lives in the rendering
+    /// thread's `RenderScratch` (one per thread, not 32 KB per slot). This one is only made for
+    /// callers outside the graph (self-tests, benches) that call `process(_:)` directly.
+    private lazy var ownScratch = RenderScratch(maximumFrames: maximumFrames)
+    private let maximumFrames: Int
 
     /// User Dry/Wet (0…1), smoothed.
     var dryWet = SmoothedValue(1)
@@ -62,8 +104,7 @@ final class SlotNode {
         canSleep = processor.sleepsWhenSilent
         dryDelayL = SampleDelay(delaySamples: processor.latencySamples)
         dryDelayR = SampleDelay(delaySamples: processor.latencySamples)
-        dryL = SampleBuffer(capacity: maximumFrames)
-        dryR = SampleBuffer(capacity: maximumFrames)
+        self.maximumFrames = maximumFrames
     }
 
     /// True when the processor now reports a different latency than this node's dry path
@@ -89,8 +130,11 @@ final class SlotNode {
     /// The slot then meters what really leaves it (after Dry/Wet and bypass): peak per side and
     /// the sum of squares, accumulated until the engine publishes. Every plug-in face's output
     /// meter, VU and level lamp reads these, whatever the plug-in measures (or doesn't) itself.
-    func process(_ block: StereoBlock) {
-        if render(block) {
+    func process(_ block: StereoBlock) { process(block, scratch: ownScratch) }
+
+    /// Audio thread (or a render worker): as above, with the rendering thread's scratch.
+    func process(_ block: StereoBlock, scratch: RenderScratch) {
+        if render(block, dryL: scratch.dryL, dryR: scratch.dryR) {
             let n = block.frames
             let pl = VectorOps.maxMagnitude(block.left, count: n), pr = VectorOps.maxMagnitude(block.right, count: n)
             if pl > telemetry.peakLeft { telemetry.peakLeft = pl }
@@ -109,15 +153,15 @@ final class SlotNode {
 
     /// The slot's audio. Returns false when the module is asleep (silence in, silence out: the
     /// block was not touched and there is nothing to meter).
-    private func render(_ block: StereoBlock) -> Bool {
+    private func render(_ block: StereoBlock, dryL: UnsafeMutablePointer<Float>, dryR: UnsafeMutablePointer<Float>) -> Bool {
         let n = block.frames
         // Fully wet and in circuit (almost every insert, almost always): the module alone. The
         // dry copy is only kept when the module has latency, so its delay line stays primed for
         // the moment Dry/Wet moves; with none there is nothing to keep.
         if !isBypassed && dryWet.isSettled && dryWet.current == 1 && inCircuit.isSettled && inCircuit.current == 1 {
             if dryDelayL.delay > 0 {
-                dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
-                dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
+                dryDelayL.process(input: block.left, output: dryL, frames: n)
+                dryDelayR.process(input: block.right, output: dryR, frames: n)
             }
             telemetry.effectiveWet = 1
             guard canSleep else { processor.process(block); return true }
@@ -134,20 +178,20 @@ final class SlotNode {
             return true
         }
         // Keep the dry copy, time-aligned.
-        dryDelayL.process(input: block.left, output: dryL.pointer, frames: n)
-        dryDelayR.process(input: block.right, output: dryR.pointer, frames: n)
+        dryDelayL.process(input: block.left, output: dryL, frames: n)
+        dryDelayR.process(input: block.right, output: dryR, frames: n)
 
         let fullyOut = isBypassed && inCircuit.isSettled
         if fullyOut {
-            block.left.update(from: dryL.pointer, count: n)
-            block.right.update(from: dryR.pointer, count: n)
+            block.left.update(from: dryL, count: n)
+            block.right.update(from: dryR, count: n)
             telemetry.effectiveWet = 0
             return true
         }
 
         processor.process(block)
 
-        let l = block.left, r = block.right, dl = dryL.pointer, dr = dryR.pointer
+        let l = block.left, r = block.right, dl = dryL, dr = dryR
         var lastWet: Float = 1
         if correlated {
             // Linear law: correct for signals that are in phase with their dry input.
@@ -243,16 +287,14 @@ final class ChannelNode {
     var telemetry = ChannelTelemetry()
     /// Peak of the instrument's output since the last publish (audio thread).
     var instrumentPeak: Float = 0
-    /// This block's MIDI after the roll (its clip + live keys), before the MIDI FX chain.
-    let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
-    static let rollEventCapacity = 4096
-    /// Ping-pong buffers for the internal MIDI FX chain.
-    let midiScratchA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
-    let midiScratchB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
-    static let midiScratchCapacity = 2048
-    /// What reaches the instrument after Tune and the articulation switch are folded in.
-    let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
-    static let instrumentEventCapacity = ChannelNode.rollEventCapacity + 40
+    /// This block's MIDI after the roll (its clip + live keys), before the MIDI FX chain; the
+    /// ping-pong buffers of the internal MIDI FX chain; what reaches the instrument after Tune
+    /// and the articulation switch are folded in. All three are only used while the channel
+    /// renders its source, so they live in the rendering thread's `RenderScratch` (about
+    /// 300 KB per thread instead of per channel).
+    static let rollEventCapacity = RenderScratch.rollEventCapacity
+    static let midiScratchCapacity = RenderScratch.midiScratchCapacity
+    static let instrumentEventCapacity = RenderScratch.instrumentEventCapacity
     /// Internal MIDI In / MIDI Out Channel (Model/InternalMIDI.swift): this block's MIDI as it
     /// leaves the track (after the MIDI FX chain, on the MIDI Out Channel), what its instrument
     /// plays and what a track taking it as Internal MIDI In reads. MIDI tracks only (1 elsewhere).
@@ -301,34 +343,26 @@ final class ChannelNode {
         tapLeft = SampleBuffer(capacity: maximumFrames)
         tapRight = SampleBuffer(capacity: maximumFrames)
         tapGainRamp = SampleBuffer(capacity: maximumFrames)
-        rollEvents = .allocate(capacity: ChannelNode.rollEventCapacity)
-        rollEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.rollEventCapacity)
-        midiScratchA = .allocate(capacity: ChannelNode.midiScratchCapacity)
-        midiScratchA.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
-        midiScratchB = .allocate(capacity: ChannelNode.midiScratchCapacity)
-        midiScratchB.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.midiScratchCapacity)
-        instrumentEvents = .allocate(capacity: ChannelNode.instrumentEventCapacity)
-        instrumentEvents.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: ChannelNode.instrumentEventCapacity)
         midiOutCapacity = kind == .midi ? ChannelNode.rollEventCapacity : 1
         midiOut = .allocate(capacity: midiOutCapacity)
         midiOut.initialize(repeating: AUv3Unit.MIDIEventBytes(), count: midiOutCapacity)
         truePeakMeter = kind == .master ? TruePeakMeter() : nil
     }
 
-    deinit { rollEvents.deallocate(); midiScratchA.deallocate(); midiScratchB.deallocate(); instrumentEvents.deallocate(); midiOut.deallocate() }
+    deinit { midiOut.deallocate() }
 
     /// Audio thread. The events an instrument (AUv3 or built-in) gets this block: the Tune bend
     /// when it changed or playback starts (on all 16 channels), the articulation key when it changed or playback just
     /// started, then the block's own events with any pitch bend moved by the Tune offset.
     @inline(__always) func instrumentMIDI(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int,
-                                          playing: Bool, channel: UInt8 = 0) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
+                                          playing: Bool, channel: UInt8 = 0, scratch: RenderScratch) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
         let offset = Tuning.bendOffset
         let started = playing && !wasPlaying
         wasPlaying = playing
         let sendKey = articulationKey >= 0 && (articulationPending || started)
         articulationPending = false
         guard offset != sentBendOffset || sendKey || offset != 0 else { return (events, count) }
-        let out = instrumentEvents
+        let out = scratch.instrumentEvents
         var n = 0
         func add(_ b0: UInt8, _ b1: UInt8, _ b2: UInt8, at frame: Int, length: Int = 3) {
             guard n < ChannelNode.instrumentEventCapacity else { return }
@@ -385,7 +419,8 @@ final class ChannelNode {
     @inline(__always) func renderSource(entry: ChannelEntry, frames: Int, playing: Bool, host: HostTiming, positionFrames: Int64,
                                         midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool,
                                         inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true,
-                                        midiSource: ChannelNode? = nil) {
+                                        midiSource: ChannelNode? = nil, scratch: RenderScratch) {
+        let rollEvents = scratch.rollEvents, midiScratchA = scratch.midiA, midiScratchB = scratch.midiB
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
         midiOutCount = 0
@@ -476,14 +511,14 @@ final class ChannelNode {
 
         if let synth = entry.stockInstrument {
             // Built-in instrument: the MIDI after the MIDI FX chain, or the roll's output.
-            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel)
+            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel, scratch: scratch)
             synth.render(block, midi: events, midiCount: count)
             instrumentPeak = max(instrumentPeak, VectorOps.maxMagnitude(l, count: frames), VectorOps.maxMagnitude(r, count: frames))
             return
         }
 
         if let inst = entry.instrument, inst.isReadyForAudio {
-            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel)
+            let (events, count) = instrumentMIDI(midi, count: inCount, frames: frames, playing: playing, channel: entry.midiOutChannel, scratch: scratch)
             for i in 0..<count {
                 let e = events[i]
                 inst.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
@@ -590,7 +625,7 @@ final class ChannelNode {
     /// not a separate switch here: the engine folds it into every slot's own in-circuit
     /// fade (`effective bypass = slot bypassed OR chain bypassed`), so it is click-free and
     /// latency-aligned for free.
-    @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int) {
+    @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int, scratch: RenderScratch) {
         let l = left.pointer, r = right.pointer
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
             for i in 0..<frames {
@@ -622,7 +657,7 @@ final class ChannelNode {
             guard let s = slots[i] else { continue }
             // A slot listening to another channel gets that channel's key first (Engine/Sidechain.swift).
             if keyed && i < keys.count, let k = keys[i] { k.deliver() }
-            s.process(block)
+            s.process(block, scratch: scratch)
         }
     }
 
@@ -1044,6 +1079,8 @@ final class GraphSnapshot {
     let lateTracks: [Int]
     /// Scratch for the delay-compensated connections.
     let compScratch: CompensationScratch
+    /// Scratch for the thread that calls `render` (render workers bring their own).
+    let scratch: RenderScratch
 
     init(generation: Int, tracks: [ChannelEntry], buses: [ChannelEntry], master: ChannelEntry, maximumFrames: Int,
          trackTargets: [Int] = [], renderOrder: [Int] = [], stackMains: [Bool] = [], immersive: ImmersiveGraph? = nil) {
@@ -1053,6 +1090,7 @@ final class GraphSnapshot {
         self.master = master
         self.maximumFrames = maximumFrames
         compScratch = CompensationScratch(maximumFrames: maximumFrames)
+        scratch = RenderScratch(maximumFrames: maximumFrames)
         // Anything that doesn't match the channel list (or would play into something already
         // rendered) falls back to "every track, then every bus, to the master", so a bad table
         // can never index out of range or loop on the audio thread.
@@ -1118,14 +1156,15 @@ final class GraphSnapshot {
     func channel(_ id: UUID) -> ChannelNode? { channelsByID[id] }
 
     /// Any core (RenderWorkers). Task `task` of a block: one track's front.
-    @inline(__always) func renderTrackFront(task: Int, _ a: TrackBlockArgs) {
-        renderFront(parallelTracks[task], a)
+    /// `scratch`: the worker's own (nil = the snapshot's, for the thread that calls `render`).
+    @inline(__always) func renderTrackFront(task: Int, _ a: TrackBlockArgs, scratch: RenderScratch? = nil) {
+        renderFront(parallelTracks[task], a, scratch: scratch ?? self.scratch)
     }
 
     /// One track's own part of a block, everything before it meets another channel: its
     /// automation, its source (a stack main's input is already mixed in), the capture taps
     /// and its plug-ins. Touches only this track's node, entry and slots.
-    @inline(__always) private func renderFront(_ ti: Int, _ a: TrackBlockArgs) {
+    @inline(__always) private func renderFront(_ ti: Int, _ a: TrackBlockArgs, scratch: RenderScratch) {
         let started = DSPClock.now()
         let t = tracks[ti]
         let n = t.node
@@ -1153,12 +1192,12 @@ final class GraphSnapshot {
             n.renderSource(entry: t, frames: frames, playing: a.playing, host: host, positionFrames: a.positionFrames,
                            midi: a.midi, midiCount: a.midiCount, midiIsForThisTrack: forThis,
                            inputL: a.inputL, inputR: a.inputR, monitorInput: a.monitorInput,
-                           midiSource: source >= 0 ? tracks[source].node : nil)
+                           midiSource: source >= 0 ? tracks[source].node : nil, scratch: scratch)
         }
         if let c = a.capture, c.channelID == n.id, c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
-        if !t.frozen { n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames) }
+        if !t.frozen { n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch) }
         // Sidechain: the post-insert signal, for the slots that key from this track.
         if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
         if let c = a.capture, c.channelID == n.id, !c.preRack {
@@ -1211,9 +1250,9 @@ final class GraphSnapshot {
         // workers the other fronts run here first too (a front only touches its own track, so
         // running it early changes nothing), so every source has its MIDI out / key ready.
         if !lateTracks.isEmpty {
-            if !frontsDone { for ti in parallelTracks { renderFront(ti, args) } }
+            if !frontsDone { for ti in parallelTracks { renderFront(ti, args, scratch: scratch) } }
             frontsDone = true
-            for ti in lateTracks { renderFront(ti, args) }
+            for ti in lateTracks { renderFront(ti, args, scratch: scratch) }
         }
         var soloActive = false
         for t in tracks where t.node.solo { soloActive = true; break }
@@ -1241,7 +1280,7 @@ final class GraphSnapshot {
                 // An aux: what was sent / routed to it, its rack, fader, pan, then its output.
                 let b = buses[ci - nt]
                 let busStarted = DSPClock.now()
-                b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames)
+                b.node.renderRack(slots: b.slots, keys: b.keyFeeds, frames: frames, scratch: scratch)
                 if let tap = b.keyTap { tap.capture(b.node.left.pointer, b.node.right.pointer, frames: frames) }
                 // Immersive: an aux that plays into the master is placed in the room instead.
                 let placed = target == -1 ? imm?.pans[ci] : nil
@@ -1261,7 +1300,7 @@ final class GraphSnapshot {
             let ti = ci
             let t = tracks[ti]
             let n = t.node
-            if !(frontsDone && !stackMains[ti]) { renderFront(ti, args) }
+            if !(frontsDone && !stackMains[ti]) { renderFront(ti, args, scratch: scratch) }
             // Switched off: no fader, sends or output (its meter reads nothing, so it rests at
             // the floor). A switched-off stack's subtracks are all off, so its main has nothing in it.
             if t.off { continue }
@@ -1303,7 +1342,7 @@ final class GraphSnapshot {
         }
 
         let masterStarted = DSPClock.now()
-        m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames)
+        m.renderRack(slots: master.slots, keys: master.keyFeeds, frames: frames, scratch: scratch)
         m.renderFaderAndPan(frames: frames, soloActive: false)
         if let tp = m.truePeakMeter {
             let ml = m.left.pointer, mr = m.right.pointer

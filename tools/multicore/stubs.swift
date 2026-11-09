@@ -8,10 +8,12 @@ final class GraphSnapshot {
     var hits: UnsafeMutablePointer<Int>
     var out: UnsafeMutablePointer<Double>
     init(n: Int) { self.n = n; hits = .allocate(capacity: n); hits.initialize(repeating: 0, count: n); out = .allocate(capacity: n); out.initialize(repeating: 0, count: n) }
-    func renderTrackFront(task: Int, _ a: TrackBlockArgs) {
+    func renderTrackFront(task: Int, _ a: TrackBlockArgs, scratch: RenderScratch? = nil) {
         hits[task] += 1
         var x = Double(task) + a.host.beat
         for _ in 0..<(200 + (task % 7) * 300) { x = sin(x) * 1.0001 + 0.1 }   // uneven work
         out[task] = x
     }
 }
+/// Stand-in for the graph's per-thread scratch (Engine/AudioGraph.swift).
+final class RenderScratch { init(maximumFrames: Int = 4096) {} }

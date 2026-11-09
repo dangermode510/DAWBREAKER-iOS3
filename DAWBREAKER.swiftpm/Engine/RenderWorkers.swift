@@ -115,7 +115,7 @@ final class RenderWorkers {
         remaining.store(count, ordering: .relaxed)
         claim.store(generation << 32 | count << 16, ordering: .releasing)
         for _ in 0..<min(workerCount, count - 1) { wake.signal() }
-        drain(timed: false)
+        drain(timed: false, scratch: nil)
         // Everything is claimed; wait for the tasks still running on the workers.
         if remaining.load(ordering: .acquiring) > 0 {
             let waitStart = DSPClock.now()
@@ -140,14 +140,15 @@ final class RenderWorkers {
 
     /// Claims and runs tasks of the current block until none are left. `timed` (the workers):
     /// each task's time goes to `workerTicks` before the task counts as finished.
-    private func drain(timed: Bool) {
+    /// `scratch`: the worker's own (nil = the caller's, the snapshot's).
+    private func drain(timed: Bool, scratch: RenderScratch?) {
         while true {
             let word = claim.load(ordering: .acquiring)
             let count = (word >> 16) & 0xFFFF, next = word & 0xFFFF
             guard next < count else { return }
             guard claim.compareExchange(expected: word, desired: word + 1, ordering: .acquiringAndReleasing).exchanged else { continue }
             let started = timed ? DSPClock.now() : 0
-            if let snap = snapshot, let a = args { snap.renderTrackFront(task: next, a) }
+            if let snap = snapshot, let a = args { snap.renderTrackFront(task: next, a, scratch: scratch) }
             if timed { workerTicks.wrappingIncrement(by: Int(truncatingIfNeeded: DSPClock.now() &- started), ordering: .relaxed) }
             remaining.wrappingDecrement(ordering: .releasing)
         }
@@ -162,10 +163,12 @@ final class RenderWorkers {
         portsLock.unlock()
         RenderWorkers.makeRealtime(port: port, bufferSeconds: seconds)
         #endif
+        // This worker's own scratch (Engine/AudioGraph.swift), made before it ever renders.
+        let scratch = RenderScratch()
         while true {
             wake.wait()
             guard alive.load(ordering: .acquiring) else { return }
-            drain(timed: true)
+            drain(timed: true, scratch: scratch)
         }
     }
 

@@ -115,7 +115,7 @@ final class FlexCache {
                                           },
                                           cancelled: { job.cancelled })
             guard ok, !job.cancelled else { l.deallocate(); r.deallocate(); return }
-            let buffer = ClipBuffer(frames: n, left: l, right: r)   // builds its waveform cache here, off the main thread
+            let buffer = ClipBuffer.keeping(frames: n, left: l, right: r)   // into a clip file (Engine/ClipMemory.swift) with its waveform cache, off the main thread
             let chosen = resolvedAuto
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }

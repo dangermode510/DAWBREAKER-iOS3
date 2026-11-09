@@ -125,6 +125,8 @@ final class AudioEngine {
     let flex = FlexCache()
     /// Clips played with the note edits made in TUNE's NOTES page (Engine/NoteTuneCache.swift).
     let noteTune = NoteTuneCache()
+    /// Keeps the next seconds of every playing clip file in memory (Engine/ClipMemory.swift).
+    let prefetcher = ClipPrefetcher()
     /// Main thread: the buffer each audio region played in the last snapshot (stretched when it
     /// follows the tempo), so its waveform is drawn from what is heard.
     private(set) var regionPlayBuffers: [UUID: ClipBuffer] = [:]
@@ -1554,6 +1556,17 @@ final class AudioEngine {
                                 transport: project.transport))
         post(.monitorLevel(project.monitorLevel))
 
+        // Clip files (Engine/ClipMemory.swift): the regions this snapshot plays and the cycle, so
+        // their next seconds are read into memory ahead of the playhead.
+        let cycleTransport = project.transport
+        let framesPerBeat = sampleRate * 60 / max(20, min(400, project.tempo))
+        let prefetchCycle: (start: Int64, end: Int64)? = cycleTransport.loopEnabled
+            ? (Int64((cycleTransport.loopStartBeats * framesPerBeat).rounded()), Int64((cycleTransport.loopEndBeats * framesPerBeat).rounded()))
+            : nil
+        var prefetchRegions: [RegionPlay] = []
+        for t in snap.tracks { prefetchRegions.append(contentsOf: t.regions) }
+        prefetcher.setRegions(prefetchRegions, cycle: prefetchCycle, sampleRate: sampleRate)
+
         snapshotLock.withLock {
             // If the audio thread has not adopted the previous pending snapshot yet, this
             // one simply replaces it (the old pending was never used, so freeing it here is
@@ -2520,6 +2533,7 @@ final class AudioEngine {
         }
         publishedTransport = stagingTransport
         stagingFresh = false
+        prefetcher.follow(position: publishedTransport.positionFrames)
         return true
     }
 }

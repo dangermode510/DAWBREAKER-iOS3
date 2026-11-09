@@ -20,35 +20,57 @@ final class IRRoomModule: ModuleBase {
                      .hz("irroom.highcut", "HIGH CUT", 2000, 20000, 12000), .pct("irroom.mix", "MIX", 30)],
         dryWetIsCorrelated: false, make: { IRRoomModule(descriptor: IRRoomModule.descriptor) })
     override var latencySamples: Int { 0 }
-    private var convL: [ZeroLatencyConvolver] = [], convR: [ZeroLatencyConvolver] = []
+    // One convolver per side, which plays the picked space: the spaces' impulses are built once
+    // for the whole app (`kernels`, shared by every IR ROOM) and a convolver holds only its own
+    // state, sized for the longest space and only used as far as the picked one reaches.
+    private let convL = ZeroLatencyConvolver(), convR = ZeroLatencyConvolver()
+    private var spaces: [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)] = []
     private let pre = DelayLine(), preR = DelayLine()
     private var lowcut = DAWStereoBiquad(), highcut = DAWStereoBiquad()
     private var space = 1
-    // Block scratch (allocated in setup): pre-delayed input and the convolver's output.
+    // Block scratch (allocated in setup): pre-delayed input and the convolver's output. Blocks
+    // run through in chunks of this size (the convolution is exact whatever the chunk).
     private var sendL: [Float] = [], sendR: [Float] = [], wetL: [Float] = [], wetR: [Float] = []
+    static let chunk = 1024
+
+    static let seconds: [Double] = [0.35, 0.9, 1.7, 3.2]
+    static let damping: [Double] = [0.5, 0.35, 0.25, 0.18]
+    private static let kernelLock = NSLock()
+    private static var kernelCache: [Double: [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)]] = [:]
+
+    /// The four spaces at `sampleRate`, built the first time any IR ROOM needs them.
+    static func kernels(sampleRate: Double) -> [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)] {
+        kernelLock.lock(); defer { kernelLock.unlock() }
+        if let k = kernelCache[sampleRate] { return k }
+        var k: [(left: ZeroLatencyKernel, right: ZeroLatencyKernel)] = []
+        for s in 0..<4 {
+            let leftSeed = UInt64(s * 7 + 1)
+            let rightSeed = UInt64(s * 7 + 4)
+            let left = ZeroLatencyKernel(impulse: impulse(space: s, seed: leftSeed, sampleRate: sampleRate))
+            let right = ZeroLatencyKernel(impulse: impulse(space: s, seed: rightSeed, sampleRate: sampleRate))
+            k.append((left: left, right: right))
+        }
+        kernelCache[sampleRate] = k
+        return k
+    }
 
     override func setup() {
         pre.prepare(maxSeconds: 0.15, sampleRate: sampleRate); preR.prepare(maxSeconds: 0.15, sampleRate: sampleRate)
-        let frames = max(16, maximumFrames)
+        let frames = max(16, min(maximumFrames, IRRoomModule.chunk))
         // Four separate arrays: a shared copy would be copied on first write, on the audio thread.
         sendL = [Float](repeating: 0, count: frames); sendR = [Float](repeating: 0, count: frames)
         wetL = [Float](repeating: 0, count: frames); wetR = [Float](repeating: 0, count: frames)
-        convL = []; convR = []
-        let seconds: [Double] = [0.35, 0.9, 1.7, 3.2]
-        let damp: [Double] = [0.5, 0.35, 0.25, 0.18]
-        for k in 0..<4 {
-            let l = ZeroLatencyConvolver(), r = ZeroLatencyConvolver()
-            l.load(impulse: impulse(space: k, seconds: seconds[k], damping: damp[k], seed: UInt64(k * 7 + 1)), maximumFrames: frames)
-            r.load(impulse: impulse(space: k, seconds: seconds[k], damping: damp[k], seed: UInt64(k * 7 + 4)), maximumFrames: frames)
-            convL.append(l); convR.append(r)
-        }
+        spaces = IRRoomModule.kernels(sampleRate: sampleRate)
+        convL.prepare(kernels: spaces.map(\.left), maximumFrames: frames)
+        convR.prepare(kernels: spaces.map(\.right), maximumFrames: frames)
+        convL.use(spaces[space].left); convR.use(spaces[space].right)
     }
 
     /// The impulse a space convolves with. The old convolver played every impulse at twice its
     /// level (a vDSP scaling it never took out); the convolvers are exact now, so the impulses
     /// carry that 2 themselves and every space sounds as loud as it did.
-    private func impulse(space k: Int, seconds: Double, damping: Double, seed: UInt64) -> [Float] {
-        IRRoomModule.synthesise(seconds: seconds, damping: damping, sampleRate: sampleRate, seed: seed).map { $0 * 2 }
+    static func impulse(space k: Int, seed: UInt64, sampleRate: Double) -> [Float] {
+        IRRoomModule.synthesise(seconds: seconds[k], damping: damping[k], sampleRate: sampleRate, seed: seed).map { $0 * 2 }
     }
 
     /// Early reflections then exponentially decaying noise whose highs decay faster.
@@ -82,16 +104,16 @@ final class IRRoomModule: ModuleBase {
 
     override func update() {
         let picked = max(0, min(3, step(I.space)))
-        // A space that was played before still holds that old tail: clear it as it comes in.
-        if picked != space && convL.count == 4 { convL[picked].reset(); convR[picked].reset() }
+        // A new space starts from silence (the old space's tail stops, as it always has).
+        if picked != space && spaces.count == 4 { convL.use(spaces[picked].left); convR.use(spaces[picked].right) }
         space = picked
         lowcut.set(.highpass, frequency: Double(p(I.lowcut)), q: 0.7, sampleRate: sampleRate)
         highcut.set(.lowpass, frequency: Double(p(I.highcut)), q: 0.7, sampleRate: sampleRate)
     }
-    override func reset() { super.reset(); convL.forEach { $0.reset() }; convR.forEach { $0.reset() }; pre.reset(); preR.reset(); lowcut.reset(); highcut.reset() }
+    override func reset() { super.reset(); convL.reset(); convR.reset(); pre.reset(); preR.reset(); lowcut.reset(); highcut.reset() }
     override func render(_ b: StereoBlock) {
-        guard convL.count == 4, !sendL.isEmpty else { return }
-        let cl = convL[space], cr = convR[space]
+        guard spaces.count == 4, !sendL.isEmpty else { return }
+        let cl = convL, cr = convR
         let mix = p(I.mix) / 100
         // `read(d)` after `push` is d − 1 samples back, so +1 makes PRE exact (0 ms = no delay).
         let pd = Float(Double(p(I.predelay)) / 1000 * sampleRate) + 1

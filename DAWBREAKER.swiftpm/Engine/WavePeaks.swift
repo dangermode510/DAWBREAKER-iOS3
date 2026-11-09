@@ -15,7 +15,8 @@ import Foundation
 // loudest and quietest point under it at every zoom, down to single samples. Pure code (no
 // SwiftUI): checked on Linux by tools/waveform/check.sh.
 //
-// Memory: 6 × Int16 per 16 frames (≈ 10 % of the float samples it describes).
+// Memory: 6 × Int16 per 16 frames (≈ 10 % of the float samples it describes), held once in one
+// flat block (a clip's mapped file for imported audio, so it is not in the app's footprint).
 
 /// The minimum, maximum and RMS of some frames of one channel (or both, mixed as a pair).
 struct WaveSpan: Equatable {
@@ -49,11 +50,12 @@ final class WavePeaks {
     /// Int16 ↔ sample value: ±4.0 full scale (clips can run over 0 dBFS), 1/8192 steps.
     static let unit: Float = 8192
 
+    /// One level of the cache: blocks of `block` frames, `count` of them. The numbers live in
+    /// one flat block of memory (`flat`), six Int16 per block, interleaved:
+    /// minL, maxL, rmsL, minR, maxR, rmsR.
     struct Level {
         let block: Int
-        /// Per block, interleaved: minL, maxL, rmsL, minR, maxR, rmsR.
-        let data: [Int16]
-        var count: Int { data.count / 6 }
+        let count: Int
     }
 
     let frames: Int
@@ -66,95 +68,123 @@ final class WavePeaks {
     @inline(__always) static func near(_ v: Float) -> Int16 { Int16(clamping: Int((v * unit).rounded())) }
     @inline(__always) static func value(_ q: Int16) -> Float { Float(q) / unit }
 
-    init(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames n: Int) {
+    /// The levels a clip of `frames` frames gets (level 0 at 16 frames, ×4 until one block
+    /// covers the clip) and where each starts in the flat memory (Int16 units).
+    static func layout(frames: Int) -> (levels: [Level], offsets: [Int], total: Int) {
+        var levels: [Level] = [], offsets: [Int] = []
+        var count = (max(0, frames) + baseBlock - 1) / baseBlock
+        var block = baseBlock, at = 0
+        while true {
+            levels.append(Level(block: block, count: count)); offsets.append(at)
+            at += count * 6
+            if count <= 1 { break }
+            count = (count + factor - 1) / factor
+            block *= factor
+        }
+        return (levels, offsets, at)
+    }
+
+    /// Bytes the cache of a `frames`-frame clip takes.
+    static func byteCount(frames: Int) -> Int { max(1, layout(frames: frames).total) * MemoryLayout<Int16>.stride }
+
+    /// Builds the cache from the samples. `into`: memory of `byteCount(frames:)` bytes to build it
+    /// in (a clip's mapped file, Engine/ClipMemory.swift), kept alive by `owner`; nil = its own heap memory.
+    init(left: UnsafePointer<Float>, right: UnsafePointer<Float>, frames n: Int,
+         into storage: UnsafeMutablePointer<Int16>? = nil, owner: AnyObject? = nil) {
         let frames = max(0, n)
         self.frames = frames
+        let (levels, offsets, total) = WavePeaks.layout(frames: frames)
+        self.levels = levels
+        levelOffset = offsets
+        levelBlock = levels.map(\.block)
+        let mem: UnsafeMutablePointer<Int16>
+        if let storage { mem = storage } else { mem = .allocate(capacity: max(1, total)) }
+        flat = mem
+        ownsFlat = storage == nil
+        self.owner = owner
         var same = true
         // Level 0 straight from the samples.
         let b0 = WavePeaks.baseBlock
-        let blocks0 = (frames + b0 - 1) / b0
-        var d0 = [Int16](repeating: 0, count: blocks0 * 6)
-        d0.withUnsafeMutableBufferPointer { out in
-            guard blocks0 > 0 else { return }
-            for i in 0..<blocks0 {
-                let a = i * b0, e = min(a + b0, frames)
-                var lo0 = left[a], hi0 = left[a], lo1 = right[a], hi1 = right[a]
-                var s0: Float = 0, s1: Float = 0
-                for k in a..<e {
-                    let l = left[k], r = right[k]
-                    if l < lo0 { lo0 = l }
-                    if l > hi0 { hi0 = l }
-                    if r < lo1 { lo1 = r }
-                    if r > hi1 { hi1 = r }
-                    s0 += l * l
-                    s1 += r * r
-                    if same && l != r { same = false }
-                }
-                let c = Float(e - a)
-                let o = i * 6
-                out[o] = WavePeaks.down(lo0); out[o + 1] = WavePeaks.up(hi0); out[o + 2] = WavePeaks.near((s0 / c).squareRoot())
-                out[o + 3] = WavePeaks.down(lo1); out[o + 4] = WavePeaks.up(hi1); out[o + 5] = WavePeaks.near((s1 / c).squareRoot())
+        let blocks0 = levels[0].count
+        let out = mem
+        for i in 0..<blocks0 {
+            let a = i * b0, e = min(a + b0, frames)
+            var lo0 = left[a], hi0 = left[a], lo1 = right[a], hi1 = right[a]
+            var s0: Float = 0, s1: Float = 0
+            for k in a..<e {
+                let l = left[k], r = right[k]
+                if l < lo0 { lo0 = l }
+                if l > hi0 { hi0 = l }
+                if r < lo1 { lo1 = r }
+                if r > hi1 { hi1 = r }
+                s0 += l * l
+                s1 += r * r
+                if same && l != r { same = false }
             }
+            let c = Float(e - a)
+            let o = i * 6
+            out[o] = WavePeaks.down(lo0); out[o + 1] = WavePeaks.up(hi0); out[o + 2] = WavePeaks.near((s0 / c).squareRoot())
+            out[o + 3] = WavePeaks.down(lo1); out[o + 4] = WavePeaks.up(hi1); out[o + 5] = WavePeaks.near((s1 / c).squareRoot())
         }
         stereo = !same
-        var built = [Level(block: b0, data: d0)]
         // Each next level from the one below until a block would cover the whole clip.
-        while let last = built.last, last.count > 1 {
-            let f = WavePeaks.factor
-            let below = last.data, belowCount = last.count
-            let count = (belowCount + f - 1) / f
-            var d = [Int16](repeating: 0, count: count * 6)
-            d.withUnsafeMutableBufferPointer { out in
-                below.withUnsafeBufferPointer { src in
-                    for i in 0..<count {
-                        let a = i * f, e = min(a + f, belowCount)
-                        for ch in 0..<2 {
-                            let base = ch * 3
-                            var lo = src[a * 6 + base], hi = src[a * 6 + base + 1]
-                            var ms: Float = 0
-                            for j in a..<e {
-                                let o = j * 6 + base
-                                if src[o] < lo { lo = src[o] }
-                                if src[o + 1] > hi { hi = src[o + 1] }
-                                let r = WavePeaks.value(src[o + 2]); ms += r * r
-                            }
-                            let o = i * 6 + base
-                            out[o] = lo; out[o + 1] = hi; out[o + 2] = WavePeaks.near((ms / Float(e - a)).squareRoot())
-                        }
+        let f = WavePeaks.factor
+        for lv in 1..<max(1, levels.count) {
+            let src = UnsafePointer(mem + offsets[lv - 1]), belowCount = levels[lv - 1].count
+            let dst = mem + offsets[lv], count = levels[lv].count
+            for i in 0..<count {
+                let a = i * f, e = min(a + f, belowCount)
+                for ch in 0..<2 {
+                    let base = ch * 3
+                    var lo = src[a * 6 + base], hi = src[a * 6 + base + 1]
+                    var ms: Float = 0
+                    for j in a..<e {
+                        let o = j * 6 + base
+                        if src[o] < lo { lo = src[o] }
+                        if src[o + 1] > hi { hi = src[o + 1] }
+                        let r = WavePeaks.value(src[o + 2]); ms += r * r
                     }
+                    let o = i * 6 + base
+                    dst[o] = lo; dst[o + 1] = hi; dst[o + 2] = WavePeaks.near((ms / Float(e - a)).squareRoot())
                 }
             }
-            built.append(Level(block: last.block * f, data: d))
         }
-        levels = built
-        // One flat block of memory for the drawing's reads (no array copies or retains per column).
-        let total = built.reduce(0) { $0 + $1.data.count }
-        let mem = UnsafeMutablePointer<Int16>.allocate(capacity: max(1, total))
-        flat = mem
-        var offsets: [Int] = [], blocks: [Int] = [], at = 0
-        for lv in built {
-            let start = mem + at
-            lv.data.withUnsafeBufferPointer { src in if let b = src.baseAddress { start.update(from: b, count: src.count) } }
-            offsets.append(at); blocks.append(lv.block)
-            at += lv.data.count
-        }
-        levelOffset = offsets
-        levelBlock = blocks
     }
 
-    deinit { flat.deallocate() }
+    /// The same cache read from other memory holding a copy of `other`'s numbers (a clip
+    /// file, Engine/ClipMemory.swift), kept alive by `owner`.
+    init(rebased other: WavePeaks, onto storage: UnsafeMutablePointer<Int16>, owner: AnyObject) {
+        frames = other.frames
+        levels = other.levels
+        stereo = other.stereo
+        levelOffset = other.levelOffset
+        levelBlock = other.levelBlock
+        flat = storage
+        ownsFlat = false
+        self.owner = owner
+    }
 
+    /// The numbers, `WavePeaks.byteCount(frames:)` bytes (to copy into a clip file).
+    var flatStorage: UnsafeRawPointer { UnsafeRawPointer(flat) }
+
+    deinit { if ownsFlat { flat.deallocate() } }
+
+    /// One flat block of memory for the drawing's reads (no array copies or retains per column).
     private let flat: UnsafeMutablePointer<Int16>
+    private let ownsFlat: Bool
+    /// Keeps a mapped file's memory alive while the cache reads it.
+    private let owner: AnyObject?
     private let levelOffset: [Int]
     private let levelBlock: [Int]
 
     /// The old overview: the loudest |sample| of either channel per `block` frames (a level's block).
     func absPeaks(block: Int) -> [Float] {
-        guard let level = levels.first(where: { $0.block == block }) else { return [] }
+        guard let li = levels.firstIndex(where: { $0.block == block }) else { return [] }
+        let level = levels[li], d = flat + levelOffset[li]
         var out = [Float](repeating: 0, count: level.count)
         for i in 0..<level.count {
             let o = i * 6
-            let m = max(abs(Int(level.data[o])), Int(level.data[o + 1]), abs(Int(level.data[o + 3])), Int(level.data[o + 4]))
+            let m = max(abs(Int(d[o])), Int(d[o + 1]), abs(Int(d[o + 3])), Int(d[o + 4]))
             out[i] = Float(m) / WavePeaks.unit
         }
         return out
@@ -220,7 +250,7 @@ final class WavePeaks {
     }
 
     /// Bytes the cache holds (for the memory check).
-    var bytes: Int { levels.reduce(0) { $0 + $1.data.count * MemoryLayout<Int16>.size } }
+    var bytes: Int { levels.reduce(0) { $0 + $1.count * 6 * MemoryLayout<Int16>.size } }
 }
 
 // MARK: - Where a drawing meets the clip

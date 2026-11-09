@@ -63,7 +63,7 @@ SWIFT
 } > "$work/mix.swift"
 cp "$here/main.swift" "$work/main.swift"
 "$swiftc" -O -swift-version 5 -module-name FreezeCheck -o "$work/check" "$work/stubs.swift" "$work/mix.swift" "$work/main.swift" \
-    "$app/Model/TrackFreeze.swift" "$app/Engine/VectorOps.swift" "$app/Engine/WavePeaks.swift" \
+    "$app/Model/TrackFreeze.swift" "$app/Engine/VectorOps.swift" "$app/Engine/WavePeaks.swift" "$app/Engine/ClipMemory.swift" "$app/Engine/ClipPrefetch.swift" \
     "$app/Catalog/ParameterMap.swift" "$app/Engine/AudioProcessor.swift" "$app/Engine/DSPKit.swift" \
     "$app/Engine/KitCore.swift" "$app/Engine/KitDSP.swift" "$app"/Engine/Kit/*.swift "$app/Engine/ImmersiveLoudnessMeter.swift" \
     "$app/Tests/KitSelfTest.swift"

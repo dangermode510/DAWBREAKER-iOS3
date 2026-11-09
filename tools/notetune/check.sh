@@ -10,6 +10,6 @@ mkdir -p "$OUT"
 SWIFTC=${SWIFTC:-swiftc}
 # ClipBuffer, lifted out of AudioClips.swift (the rest of that file needs AVFoundation).
 { echo "import Foundation"; awk '/^final class ClipBuffer/,/^}/' $APP/Engine/AudioClips.swift; } > "$OUT/clipbuffer.swift"
-"$SWIFTC" -O $APP/Engine/WavePeaks.swift $APP/Engine/TransientDetector.swift $APP/Engine/StretchEngine.swift $APP/Model/NoteTune.swift $APP/Engine/NoteTuneDSP.swift \
+"$SWIFTC" -O $APP/Engine/WavePeaks.swift $APP/Engine/ClipMemory.swift $APP/Engine/TransientDetector.swift $APP/Engine/StretchEngine.swift $APP/Model/NoteTune.swift $APP/Engine/NoteTuneDSP.swift \
   $APP/Engine/NoteTuneCache.swift "$OUT/clipbuffer.swift" $APP/Tests/NoteTuneSelfTest.swift main.swift -o "$OUT/notetune"
 "$OUT/notetune"
