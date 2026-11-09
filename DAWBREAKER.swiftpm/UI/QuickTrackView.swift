@@ -413,7 +413,7 @@ struct QuickPluginMenu: View {
                     Section("Results") {
                         let hits = searchHits
                         if hits.isEmpty { Text("No matches").foregroundStyle(.secondary) }
-                        ForEach(hits, id: \.name) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
+                        ForEach(hits, id: \.id) { h in row(h.name, detail: h.detail) { onPick(h.source) } }
                     }
                 }
             }
@@ -426,7 +426,15 @@ struct QuickPluginMenu: View {
         .background(Hardware.popover.ignoresSafeArea())   // menus and popovers: the popover role
     }
 
-    private struct Item { let name: String; let detail: String?; let source: PluginSource }
+    private struct Item {
+        let name: String; let detail: String?; let source: PluginSource
+        /// The words search also matches (the catalog's tags and subtitle).
+        var tags: [String] = []
+        var id: String { source.internalTypeID ?? "\(name)|\(detail ?? "")" }
+        func matches(_ q: String) -> Bool {
+            name.lowercased().contains(q) || (detail ?? "").lowercased().contains(q) || tags.contains { $0.lowercased().contains(q) }
+        }
+    }
 
     /// Danger Audio's own: MIDI FX by Logic's names (ARP = Arpeggiator …), stock instruments.
     /// Audio FX: stock plug-ins that are not 500-series (PRISM EQ); picking one loads it into
@@ -439,7 +447,7 @@ struct QuickPluginMenu: View {
             return StockCatalog.all.filter { $0.kind == .instrument }.map { Item(name: $0.displayName, detail: $0.subtitle, source: .internalModule(typeID: $0.typeID)) }
         case .audioEffect:
             return StockCatalog.stock(of: .audioEffect).filter { Rack.zone(for: .internalModule(typeID: $0.typeID)) == .quick }
-                .map { Item(name: $0.displayName, detail: "Stock", source: .internalModule(typeID: $0.typeID)) }
+                .map { Item(name: $0.displayName, detail: "Stock", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle]) }
         }
     }
 
@@ -455,9 +463,26 @@ struct QuickPluginMenu: View {
         }
     }
 
+    /// Audio FX search also finds the 500-series modules (TUNE, PRESS, ECHO …, Console E, Red
+    /// Clip): picking one loads it into this track's Efx Rack and opens it.
+    private var series500Items: [Item] {
+        guard kind == .audioEffect else { return [] }
+        let modules = EffectCatalog.all.map {
+            Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle])
+        }
+        let panels = StockCatalog.all.filter { Rack.series500StockTypeIDs.contains($0.typeID) }.map {
+            Item(name: $0.displayName, detail: "Efx Rack", source: .internalModule(typeID: $0.typeID), tags: $0.searchTags + [$0.subtitle])
+        }
+        return modules + panels
+    }
+
+    /// Danger Audio first (names that start with the search, then any other match), then the
+    /// Audio Units.
     private var searchHits: [Item] {
-        let q = query.lowercased()
-        var out = dangerItems.filter { $0.name.lowercased().contains(q) || ($0.detail ?? "").lowercased().contains(q) }
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return [] }
+        let danger = (dangerItems + series500Items).filter { $0.matches(q) }
+        var out = danger.filter { $0.name.lowercased().hasPrefix(q) } + danger.filter { !$0.name.lowercased().hasPrefix(q) }
         for c in companies {
             for p in c.plugins where p.component.name.lowercased().contains(q) || c.name.lowercased().contains(q) {
                 out.append(Item(name: p.component.name, detail: c.name, source: .auv3(p.component)))

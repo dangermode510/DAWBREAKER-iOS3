@@ -55,7 +55,15 @@ extension Session {
         case .midiEffect:
             if loadMidiEffect(source, channelID: channelID, into: nil) == .full { flash("MIDI FX IS FULL (8/8)"); return }
         case .audioEffect:
-            if loadEffect(source, channelID: channelID, into: nil) == .full { flash("AUDIO FX IS FULL (8/8)"); return }
+            // A 500-series module (found in the Audio FX search) goes to the Efx Rack and opens.
+            let efx = Rack.zone(for: source) == .efx
+            let before = Set(project.track(channelID)?.rack.efxLoaded.map(\.instanceID) ?? [])
+            if loadEffect(source, channelID: channelID, into: nil) == .full {
+                flash(efx ? "EFX RACK IS FULL (8/8)" : "AUDIO FX IS FULL (8/8)"); return
+            }
+            if efx, let added = project.track(channelID)?.rack.efxLoaded.first(where: { !before.contains($0.instanceID) }) {
+                openPluginWindow(added.instanceID)
+            }
         }
         noteRecent(source, kind: kind)
     }

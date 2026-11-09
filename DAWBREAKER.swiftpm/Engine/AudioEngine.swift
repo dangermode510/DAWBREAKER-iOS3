@@ -1258,6 +1258,12 @@ final class AudioEngine {
                     sn.setBypassed(effectiveBypass)
                     sn.inCircuit.snap()
                 }
+                // TUNE has a low-latency path of its own: AUTO takes it while this track is
+                // monitored with Low Latency Mode on (set before its latency is read).
+                if let tune = sn.processor as? TuneModule {
+                    tune.latencyChoice = Int((slot.parameters["tune.latency"] ?? 0).rounded())
+                    tune.lowLatencyWanted = lowLatencyChannels.contains(track.id)
+                }
                 // Low Latency Mode: over the limit on the monitored path = bypassed while monitoring
                 // (the project keeps the slot as it was; the rack says why it is out).
                 let latencyBypass = lowLatencyChannels.contains(track.id)

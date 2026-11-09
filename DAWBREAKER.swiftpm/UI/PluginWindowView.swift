@@ -53,6 +53,7 @@ struct PluginWindowView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(notes ? "Show TUNE's face" : "Show the notes of this track's recordings")
+                    TuneLatencyMenu(instanceID: instanceID)
                 }
                 Button { session.togglePluginWindowFullScreen() } label: {
                     Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")

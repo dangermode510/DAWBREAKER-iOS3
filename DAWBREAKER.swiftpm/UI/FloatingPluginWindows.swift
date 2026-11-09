@@ -167,6 +167,7 @@ private struct FloatingPluginWindow: View {
                        label: notes ? "Show TUNE's face" : "Show the notes of this track's recordings", alwaysTitled: true) {
                     session.toggleTuneNotes(instanceID)
                 }
+                TuneLatencyMenu(instanceID: instanceID)
             }
             // Save Preset… and this plug-in's saved presets (UI/LibraryPages.swift).
             PluginPresetKey(instanceID: instanceID) {
@@ -363,5 +364,36 @@ struct PluginWindowSwipeHost: UIViewRepresentable {
                 session.pluginWindowSwipe(s)
             }
         }
+    }
+}
+
+/// TUNE's LATENCY: AUTO (low latency while its track is monitored with Low Latency Mode on),
+/// LOW (always), STUDIO (the smoother grain shifter, about 10 ms behind). On TUNE's window bar,
+/// beside NOTES; the 500-series face is not changed.
+struct TuneLatencyMenu: View {
+    @PaletteWatch() private var paletteWatch: ColorPalette
+    let instanceID: UUID
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        let choice = session.tuneLatency(instanceID)
+        Menu {
+            Picker("Latency", selection: Binding(get: { choice }, set: { session.setTuneLatency(instanceID, $0) })) {
+                Text("Auto: low while monitoring").tag(0)
+                Text("Low latency (live vocals)").tag(1)
+                Text("Studio (smoothest)").tag(2)
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "bolt.fill").font(.system(size: 10, weight: .bold))
+                Text("LAT \(TuneModule.latencyNames[min(max(choice, 0), 2)])").font(.system(size: 10, weight: .bold))
+            }
+            .foregroundStyle(choice == 1 ? paletteWatch.accent : paletteWatch.textPrimary)
+            .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
+            .background(PaletteRaised(corner: 5))
+            .contentShape(Rectangle().inset(by: -4))
+        }
+        .fixedSize()
+        .accessibilityLabel("TUNE latency: \(TuneModule.latencyNames[min(max(choice, 0), 2)])")
     }
 }

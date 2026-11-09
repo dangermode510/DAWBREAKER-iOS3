@@ -71,6 +71,8 @@ func report(_ name: String, _ pct: Double) {
 for d in EffectCatalog.all where only == nil || only == d.displayName {
     report(d.displayName, EffectBench.percent(d.make))
 }
+// TUNE's low-latency path (LATENCY LOW, or AUTO while monitoring with Low Latency Mode).
+if only == nil || only == "TUNE" { report("TUNE (LOW)", EffectBench.percent({ TuneModule(descriptor: TuneModule.descriptor) }, setup: { ($0 as? TuneModule)?.latencyChoice = 1 })) }
 if only == nil || only == "PRISM EQ" { report("PRISM EQ", EffectBench.percent({ PrismEQProcessor() })) }
 if only == nil || only == "DOWNSHIFT" { report("DOWNSHIFT", EffectBench.percent({ DownshiftProcessor() })) }
 if only == nil || only == "THOUSAND" { thousand() }

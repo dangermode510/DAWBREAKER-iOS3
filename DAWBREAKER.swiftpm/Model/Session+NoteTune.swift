@@ -75,6 +75,27 @@ extension Session {
         if tuneNotesPages.contains(instanceID) { tuneNotesPages.remove(instanceID) } else { tuneNotesPages.insert(instanceID) }
     }
 
+    /// TUNE's LATENCY choice (0 AUTO, 1 LOW, 2 STUDIO).
+    func tuneLatency(_ instanceID: UUID) -> Int {
+        for c in project.allChannels {
+            if let s = c.rack.slot(withInstance: instanceID)?.slot { return Int((s.parameters["tune.latency"] ?? 0).rounded()) }
+        }
+        return 0
+    }
+
+    /// Sets TUNE's LATENCY (one undo step). The engine rebuilds the graph so the delay TUNE
+    /// reports, the delay compensation and Low Latency Mode all follow the path that plays.
+    func setTuneLatency(_ instanceID: UUID, _ choice: Int) {
+        let v = Double(min(max(choice, 0), TuneModule.latencyNames.count - 1))
+        edit("TUNE Latency: \(TuneModule.latencyNames[Int(v)])") { p in
+            for c in p.allChannels {
+                guard let found = c.rack.slot(withInstance: instanceID) else { continue }
+                p.update(c.id) { $0.rack.slots[found.index]?.parameters["tune.latency"] = v }
+                return
+            }
+        }
+    }
+
     /// The channel a TUNE instance sits on.
     func noteTuneChannel(_ instanceID: UUID) -> Track? {
         project.allChannels.first { $0.rack.slot(withInstance: instanceID) != nil }

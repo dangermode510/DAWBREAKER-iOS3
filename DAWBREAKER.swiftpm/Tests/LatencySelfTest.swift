@@ -52,10 +52,12 @@ import Foundation
     }
 
     /// Runs an impulse through a stock module (48 kHz, 64-frame blocks); returns the left output.
-    private static func impulseResponse(_ typeID: String, _ params: [ParameterID: Double], frames: Int) -> (AudioProcessor, [Float])? {
+    private static func impulseResponse(_ typeID: String, _ params: [ParameterID: Double], frames: Int,
+                                        configure: (AudioProcessor) -> Void = { _ in }) -> (AudioProcessor, [Float])? {
         guard let d = EffectCatalog.descriptor(for: typeID) else { return nil }
         let p = d.make()
         p.prepare(sampleRate: 48_000, maximumFrames: 64)
+        configure(p)
         for spec in d.parameters { p.setParameter(spec.id, value: params[spec.id] ?? spec.defaultValue) }
         p.reset()       // snap the knobs to their values (no glide from the defaults)
         let l = UnsafeMutablePointer<Float>.allocate(capacity: 64), r = UnsafeMutablePointer<Float>.allocate(capacity: 64)
@@ -107,6 +109,33 @@ import Foundation
             } else { check(false, "R LATENCY: TUNE missing from the catalog") }
         }
 
+        // TUNE's low-latency path (LATENCY LOW): with nothing to correct it is one impulse at
+        // its reported delay, well inside Low Latency Mode's 5 ms, so monitoring keeps it.
+        let low: (AudioProcessor) -> Void = { ($0 as? TuneModule)?.latencyChoice = 1 }
+        for mix in [100.0, 50.0] {
+            if let (p, out) = impulseResponse("danger.tune", ["tune.amount": 0, "tune.mix": mix], frames: 1024, configure: low) {
+                let at = loudest(out)
+                let elsewhere = out.indices.filter { abs($0 - at) > 2 }.map { abs(out[$0]) }.max() ?? 0
+                check(at == p.latencySamples && elsewhere < 0.05,
+                      "R LATENCY: TUNE LOW (MIX \(Int(mix))) must answer once, at its reported \(p.latencySamples) (peak at \(at), stray \(elsewhere))")
+                check(!LowLatency.bypasses(latencySamples: p.latencySamples, limitMilliseconds: 5, sampleRate: 48_000),
+                      "R LATENCY: Low Latency Mode must keep TUNE LOW (reports \(p.latencySamples))")
+            } else { check(false, "R LATENCY: TUNE missing from the catalog") }
+        }
+        // AUTO follows monitoring: low while the track is monitored with Low Latency Mode on,
+        // the studio path otherwise; STUDIO stays studio even when monitored.
+        if let d = EffectCatalog.descriptor(for: "danger.tune"), let t = d.make() as? TuneModule {
+            t.prepare(sampleRate: 48_000, maximumFrames: 64)
+            let studio = t.latencySamples
+            t.lowLatencyWanted = true
+            let auto = t.latencySamples
+            t.latencyChoice = 2
+            let forced = t.latencySamples
+            check(auto < 48 && studio > 240 && forced == studio,
+                  "R LATENCY: TUNE AUTO must go low only while monitored (studio \(studio), monitored \(auto), STUDIO \(forced))")
+        }
+        tuneLowCorrection(check)
+
         // VOXFORM at FORMANT 0, MIX 50: dry and shifted paths line up.
         if let (p, out) = impulseResponse("danger.voxform", ["voxform.formant": 0, "voxform.mix": 50], frames: 2048) {
             let at = loudest(out)
@@ -114,5 +143,53 @@ import Foundation
             check(at == p.latencySamples && elsewhere < 0.05,
                   "R LATENCY: VOXFORM must answer once, at its reported \(p.latencySamples) (peak at \(at), stray \(elsewhere))")
         } else { check(false, "R LATENCY: VOXFORM missing from the catalog") }
+    }
+    /// TUNE LOW corrects in 64-frame blocks: a voice-like tone 40 cents sharp or flat of A4
+    /// (C major, hard tune) comes out at 440 Hz and the level holds.
+    static func tuneLowCorrection(_ check: (Bool, String) -> Void) {
+        for off: Float in [40, -40] { tuneLowCorrection(cents: off, check) }
+    }
+
+    private static func tuneLowCorrection(cents off: Float, _ check: (Bool, String) -> Void) {
+        guard let d = EffectCatalog.descriptor(for: "danger.tune") else { return }
+        let p = d.make()
+        p.prepare(sampleRate: 48_000, maximumFrames: 64)
+        (p as? TuneModule)?.latencyChoice = 1
+        for spec in d.parameters { p.setParameter(spec.id, value: spec.defaultValue) }
+        p.setParameter("tune.speed", value: 0); p.setParameter("tune.followkey", value: 0)
+        p.reset()
+        let rate: Float = 48_000, hz: Float = 440 * powf(2, off / 1200)
+        let total = 48_000
+        var input = [Float](repeating: 0, count: total), out = [Float](repeating: 0, count: total)
+        for i in 0..<total {
+            let ph = 2 * Float.pi * hz * Float(i) / rate
+            input[i] = 0.4 * sinf(ph) + 0.15 * sinf(2 * ph) + 0.08 * sinf(3 * ph)
+        }
+        let l = UnsafeMutablePointer<Float>.allocate(capacity: 64), r = UnsafeMutablePointer<Float>.allocate(capacity: 64)
+        defer { l.deallocate(); r.deallocate() }
+        var n = 0
+        while n < total {
+            for i in 0..<64 { l[i] = input[n + i]; r[i] = input[n + i] }
+            p.process(StereoBlock(left: l, right: r, frames: 64))
+            for i in 0..<64 { out[n + i] = l[i] }
+            n += 64
+        }
+        // Average pitch over the last half second from the fundamental's rising zero crossings
+        // (the fundamental dominates this tone), interpolated between samples.
+        func pitch(_ x: [Float], from: Int) -> Float {
+            var first: Float = -1, last: Float = 0, count = 0
+            for i in max(1, from)..<x.count where x[i - 1] < 0 && x[i] >= 0 {
+                let t = Float(i - 1) + x[i - 1] / (x[i - 1] - x[i])
+                if first < 0 { first = t } else { count += 1 }
+                last = t
+            }
+            return count > 0 ? Float(count) / ((last - first) / rate) : 0
+        }
+        let got = pitch(out, from: total / 2)
+        let cents = 1200 * log2f(max(got, 1) / 440)
+        let rms = { (x: ArraySlice<Float>) -> Float in sqrtf(x.reduce(0) { $0 + $1 * $1 } / Float(x.count)) }
+        let gain = rms(out[(total / 2)...]) / rms(input[(total / 2)...])
+        check(abs(cents) < 5, "R LATENCY: TUNE LOW must land an A \(Int(off)) cents out on 440 Hz in 64-frame blocks (got \(got) Hz, \(cents) cents)")
+        check(gain > 0.85 && gain < 1.15, "R LATENCY: TUNE LOW must keep the level (gain \(gain))")
     }
 }

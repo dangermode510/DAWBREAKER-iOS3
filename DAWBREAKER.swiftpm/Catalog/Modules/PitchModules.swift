@@ -132,15 +132,87 @@ struct PitchTracker {
     }
 }
 
+/// TUNE's low-latency shifter (for singing through it live). A pitch-synchronous delay line:
+/// one read head moves at the corrected speed, and when it has drifted a whole sung period
+/// away from where it started it jumps back by exactly that period, cross-faded over a fraction
+/// of a period. Because the jump is one period of the voice, the splice lands on the same point
+/// of the waveform and is not heard as a grain. The head never sits more than one period behind
+/// the input (half a period on average, 1–5 ms for most voices) and rests at `baseDelay`
+/// (about 0.5 ms) when nothing is corrected, which is the delay it reports. No look-ahead, no
+/// block of its own: it works sample by sample at any I/O buffer, 64 samples included.
+struct PeriodShifter {
+    let lineL = DelayLine(), lineR = DelayLine()
+    private(set) var baseDelay: Int = 25
+    private var delay: Float = 25
+    private var ratio: Float = 1
+    /// The read head being faded out after a jump (its delay), and how far the fade is.
+    private var fromDelay: Float = 0
+    private var fadeLeft = 0
+    private var fadeLength = 1
+    private var fallbackPeriod: Float = 240
+    private var maxPeriod: Float = 1200
+    private var quiet = 0
+    private var sampleRate: Double = 48000
+
+    mutating func prepare(sampleRate: Double) {
+        self.sampleRate = sampleRate
+        lineL.prepare(maxSeconds: 0.06, sampleRate: sampleRate); lineR.prepare(maxSeconds: 0.06, sampleRate: sampleRate)
+        baseDelay = Int(0.0005 * sampleRate) + 1
+        fallbackPeriod = Float(0.005 * sampleRate)
+        maxPeriod = Float(0.025 * sampleRate)
+        reset()
+    }
+    mutating func reset() { lineL.reset(); lineR.reset(); delay = Float(baseDelay); fadeLeft = 0; ratio = 1; quiet = 0 }
+    mutating func set(semitones: Float) { ratio = powf(2, semitones / 12) }
+    /// The delay the head sits at right now (samples behind the input, reading after the push).
+    var currentDelay: Float { delay - 1 }
+
+    /// One stereo sample. `period` is the sung period in samples (0 = none found).
+    @inline(__always) mutating func process(_ l: Float, _ r: Float, period: Float) -> (Float, Float) {
+        lineL.push(l); lineR.push(r)
+        // Silence: the head goes home (nothing to hear, so no fade needed).
+        if abs(l) + abs(r) < 1e-5 { quiet += 1 } else { quiet = 0 }
+        if quiet > 256 && fadeLeft == 0 { delay = Float(baseDelay) }
+        delay += 1 - ratio
+        if fadeLeft > 0 { fromDelay += 1 - ratio }
+        let base = Float(baseDelay)
+        let p = period > 8 ? min(period, maxPeriod) : fallbackPeriod
+        if fadeLeft == 0 && (delay < base || delay > base + p) {
+            // Jump back by whole periods to the band [base, base + period].
+            fromDelay = delay
+            if delay < base { delay += p * (((base - delay) / p).rounded(.up)) }
+            else { delay -= p * (((delay - base - p) / p).rounded(.up)) }
+            delay = max(base, delay)
+            fadeLength = max(16, Int(min(p * 0.5, Float(0.0015 * sampleRate))))
+            fadeLeft = fadeLength
+        }
+        var outL = lineL.read(delay), outR = lineR.read(delay)
+        if fadeLeft > 0 {
+            let t = Float(fadeLeft) / Float(fadeLength)          // 1 → 0 across the fade
+            let w = 0.5 - 0.5 * cosf(.pi * t)                     // the old head's weight
+            let from = max(1, fromDelay)
+            outL = outL * (1 - w) + lineL.read(from) * w
+            outR = outR * (1 - w) + lineR.read(from) * w
+            fadeLeft -= 1
+        }
+        return (outL, outR)
+    }
+}
+
 final class TuneModule: ModuleBase {
-    enum I { static let root = 0, scale = 1, speed = 2, amount = 3, followKey = 4, mix = 5 }
+    enum I { static let root = 0, scale = 1, speed = 2, amount = 3, followKey = 4, mix = 5, latency = 6 }
+    /// LATENCY: AUTO = the low-latency shifter while the track is monitored with Low Latency
+    /// Mode on (recording through it), the studio shifter otherwise; LOW = always low latency;
+    /// STUDIO = always the studio shifter (smoothest on big moves, about 10 ms behind).
+    static let latencyNames = ["AUTO", "LOW", "STUDIO"]
     static let descriptor: ProcessorDescriptor = ProcessorDescriptor(
         typeID: "danger.tune", displayName: "TUNE", subtitle: "Vocal pitch correction", category: .pitch,
         searchTags: ["autotune", "pitch correction", "tune", "vocal", "vocoder effect", "hard tune"],
         parameters: [.steps("tune.root", label: "KEY", names: MusicalKey.noteNames, defaultIndex: 0),
                      .steps("tune.scale", label: "SCALE", names: MusicScale.all.map { $0.name }, defaultIndex: 0),
                      .ms("tune.speed", "SPEED", 0, 400, 20, log: false), .pct("tune.amount", "AMOUNT", 100),
-                     .toggle("tune.followkey", label: "SONG KEY", defaultOn: true), .pct("tune.mix", "MIX", 100)],
+                     .toggle("tune.followkey", label: "SONG KEY", defaultOn: true), .pct("tune.mix", "MIX", 100),
+                     .steps("tune.latency", label: "LATENCY", names: TuneModule.latencyNames, defaultIndex: 0)],
         dryWetIsCorrelated: false, make: { TuneModule(descriptor: TuneModule.descriptor) })
     private var tracker = PitchTracker()
     // 20 ms grains (two periods of a 100 Hz voice; corrections are small shifts, so the short
@@ -158,9 +230,28 @@ final class TuneModule: ModuleBase {
     private var hopCounter = 0
     /// Set by the engine from the project's key (SONG KEY on).
     var songMask: UInt16 = 0
-    override var latencySamples: Int { shifter.latency }
+    /// Set by the engine (main thread, whole-word write): this track is monitored with Low
+    /// Latency Mode on, so LATENCY AUTO uses the low-latency shifter.
+    var lowLatencyWanted = false
+    private var live = PeriodShifter()
+    /// The path the last render used (switching resets the other one).
+    private var wasLow = false
+    /// The low-latency shifter is the one playing (LATENCY LOW, or AUTO while monitoring).
+    /// LATENCY as the project has it (0 AUTO, 1 LOW, 2 STUDIO), set by the engine with the
+    /// rest of the graph (main thread, whole-word write) so the reported delay and the delay
+    /// compensation always agree with the path that plays.
+    var latencyChoice = 0
+    var lowLatency: Bool {
+        switch latencyChoice {
+        case 1: return true
+        case 2: return false
+        default: return lowLatencyWanted
+        }
+    }
+    override var latencySamples: Int { lowLatency ? live.baseDelay - 1 : shifter.latency }
     override func setup() {
         tracker.prepare(sampleRate: sampleRate); shifter.prepare(sampleRate: sampleRate); shifterR.prepare(sampleRate: sampleRate)
+        live.prepare(sampleRate: sampleRate)
         dryL.prepare(maxSeconds: TuneModule.grainSeconds, sampleRate: sampleRate); dryR.prepare(maxSeconds: TuneModule.grainSeconds, sampleRate: sampleRate)
     }
     override func update() {
@@ -170,9 +261,17 @@ final class TuneModule: ModuleBase {
         let hops = Double(p(I.speed)) / 1000 * sampleRate / 256
         coef = hops < 0.5 ? 0 : Float(exp(-1 / hops))
     }
-    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); dryL.reset(); dryR.reset(); currentShift = 0; hopCounter = 0 }
+    override func reset() { super.reset(); tracker.reset(); shifter.reset(); shifterR.reset(); live.reset(); dryL.reset(); dryR.reset(); currentShift = 0; hopCounter = 0 }
     override func render(_ b: StereoBlock) {
         let mix = p(I.mix) / 100, amount = p(I.amount) / 100
+        let low = lowLatency
+        if low != wasLow {
+            // Switching paths: the one coming in starts clean.
+            if low { live.reset() } else { shifter.reset(); shifterR.reset() }
+            dryL.reset(); dryR.reset()
+            wasLow = low
+        }
+        if low { renderLowLatency(b, mix: mix, amount: amount); return }
         let dryDelay = shifter.latency + 1      // read(d) after push is d − 1 back
         for i in 0..<b.frames {
             let mono = (b.left[i] + b.right[i]) * 0.5
@@ -192,6 +291,37 @@ final class TuneModule: ModuleBase {
             dryL.push(b.left[i]); dryR.push(b.right[i])
             b.left[i] = lerp(dryL.readInt(dryDelay), shifter.process(b.left[i]), mix)
             b.right[i] = lerp(dryR.readInt(dryDelay), shifterR.process(b.right[i]), mix)
+        }
+        gainReductionDB = 0
+        detectedHz = tracker.hz
+    }
+
+    /// The low-latency path: the same tracker and decisions, the period shifter instead of grains.
+    private func renderLowLatency(_ b: StereoBlock, mix: Float, amount: Float) {
+        let dryDelay = live.baseDelay           // read(d) after push is d − 1 back
+        var period: Float = tracker.hz > 0 && tracker.confidence > 0.5 ? Float(sampleRate) / tracker.hz : 0
+        for i in 0..<b.frames {
+            let l = b.left[i], r = b.right[i]
+            tracker.push((l + r) * 0.5)
+            hopCounter += 1
+            if hopCounter >= 256 {
+                hopCounter = 0
+                var target: Float = 0
+                if tracker.hz > 0 && tracker.confidence > 0.5 {
+                    let midi = 69 + 12 * log2f(tracker.hz / 440)
+                    let nearest = Float(MusicScale.snap(Int(midi.rounded()), mask: mask))
+                    target = (nearest - midi) * amount
+                    period = Float(sampleRate) / tracker.hz
+                } else {
+                    period = 0
+                }
+                currentShift = target + coef * (currentShift - target)
+                live.set(semitones: currentShift)
+            }
+            let (wl, wr) = live.process(l, r, period: period)
+            dryL.push(l); dryR.push(r)
+            b.left[i] = lerp(dryL.readInt(dryDelay), wl, mix)
+            b.right[i] = lerp(dryR.readInt(dryDelay), wr, mix)
         }
         gainReductionDB = 0
         detectedHz = tracker.hz
