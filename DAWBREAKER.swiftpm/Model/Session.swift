@@ -472,7 +472,7 @@ final class Session: ObservableObject {
     }
 
     /// The project before a live drag began (see `edit`).
-    private var liveEditBase: Project? = nil
+    var liveEditBase: Project? = nil
 
     /// A live drag that turned into a two-finger scroll or pinch (the audio editor): put the
     /// project back as it was before the drag. No undo step, nothing autosaved; the live steps
@@ -546,6 +546,7 @@ final class Session: ObservableObject {
         let label = history.undoLabel
         guard var p = history.undo(current: project) else { return }
         p.settings = project.settings       // project settings are not undo steps (like Logic)
+        p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs   // nor is the ghost notes track pick
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }
@@ -555,6 +556,7 @@ final class Session: ObservableObject {
         let label = history.redoLabel
         guard var p = history.redo(current: project) else { return }
         p.settings = project.settings
+        p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }

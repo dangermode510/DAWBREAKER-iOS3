@@ -483,6 +483,7 @@ enum SelfTest {
         MIDIKeyboardSelfTest.run(check)
         DeviceRouteSelfTest.run(check)
         MixerFolderSelfTest.run(check)
+        GhostNotesSelfTest.run(check)
         midiLearnRegressions(check)
         libraryPagesRegressions(check)
         auv3PresetRegressions(check)

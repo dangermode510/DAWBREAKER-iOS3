@@ -35,6 +35,9 @@ struct Project: Codable, Equatable {
     /// Learn MIDI (⌘L): controllers assigned to this project's tracks and plug-ins
     /// (Model/MIDILearn.swift). Transport assignments are kept app-wide instead.
     var midiAssignments: [MIDIAssignment] = []
+    /// Piano roll ghost notes: tracks whose notes are NOT drawn behind the edited region
+    /// (Model/GhostNotes.swift). Empty = every MIDI track shows.
+    var ghostHiddenTrackIDs: Set<UUID> = []
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -581,5 +584,6 @@ extension Project {
         settings = (try? c.decodeIfPresent(ProjectSettings.self, forKey: .settings)) ?? ProjectSettings()
         immersive = (try? c.decodeIfPresent(ImmersiveMix.self, forKey: .immersive)) ?? ImmersiveMix()
         midiAssignments = (try? c.decodeIfPresent([MIDIAssignment].self, forKey: .midiAssignments)) ?? []
+        ghostHiddenTrackIDs = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .ghostHiddenTrackIDs)) ?? []
     }
 }

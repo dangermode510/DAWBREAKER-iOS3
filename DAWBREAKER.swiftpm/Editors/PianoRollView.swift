@@ -9,7 +9,8 @@ import UIKit.UIGestureRecognizerSubclass
 // else the one under the playhead) straight in the project, through the session's edit
 // funnel, so Undo, autosave and the engine all see every change. Scale highlighting and
 // Scale Lock read the project's key; ghost notes are the other regions on this track and the
-// other MIDI tracks, drawn faint and never editable from here.
+// other MIDI tracks (each in its colour; hold or right-click Ghost to pick the tracks), drawn
+// faint and never editable from here.
 //
 //   Pointer (primary): drag a note to move it (or the selection; Shift-drag copies when Shift
 //   is still down at the release); dragged up or down, the moved notes (a chord too) play
@@ -384,6 +385,8 @@ struct PianoRollView: View {
             }
             altToggle("Ghost", icon: "square.on.square.dashed", on: session.ghostNotesOn) { session.ghostNotesOn.toggle() }
                 .accessibilityLabel("Ghost notes")
+                .accessibilityHint("Hold or right-click to pick which tracks show")
+                .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             altIcon("arrow.right.to.line", on: session.followRoll, name: "Follow playhead") { session.followRoll.toggle() }
             // New-note velocity (the Classic header's VEL slider).
             HStack(spacing: 4) {
@@ -499,7 +502,10 @@ struct PianoRollView: View {
                     session.selectedRegionID = region.id; session.fitToScale(regionID: region.id, trackID: trackID)
                 }
             }
+            // Hold or right-click GHOST: pick which tracks' notes show (Editors/GhostTracksMenu.swift).
             toggle("GHOST", on: session.ghostNotesOn, tint: Hardware.capBlue) { session.ghostNotesOn.toggle() }
+                .accessibilityHint("Hold or right-click to pick which tracks show")
+                .dawContextMenu { GhostTracksMenu(editingTrackID: trackID) }
             toggle("TYPING", on: session.editorTypingOn, tint: Hardware.capGreen) { session.editorTypingOn.toggle() }
             toggle("VELOCITY", on: session.velocityLaneOpen, tint: VelocityLane.red) { session.velocityLaneOpen.toggle() }
             toggle("FOLLOW", on: session.followRoll, tint: Hardware.accent) { session.followRoll.toggle() }

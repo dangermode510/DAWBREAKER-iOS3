@@ -121,20 +121,11 @@ struct NoteGrid: View {
 
     private func endPaint() { paintStroke = nil; paintNotes = [:]; paintBefore = [] }
 
-    /// Ghost notes: other regions on this track and the other MIDI tracks, in song beats.
-    private var ghosts: [(Double, Double, Int)] {
+    /// Ghost notes: other regions on this track and the other MIDI tracks picked in the Ghost
+    /// key's menu, in song beats, only those on screen (Model/GhostNotes.swift).
+    private func ghosts(from: Double, to: Double) -> [GhostNote] {
         guard session.ghostNotesOn else { return [] }
-        var out: [(Double, Double, Int)] = []
-        for t in session.project.tracks where t.kind == .midi {
-            for r in t.regions where r.kind == .midi && r.id != region.id {
-                for n in r.notes {
-                    let s = r.startBeats + n.startBeats - r.offsetBeats
-                    guard s >= r.startBeats, s < r.endBeats else { continue }
-                    out.append((s, min(r.startBeats + n.endBeats - r.offsetBeats, r.endBeats), n.pitch))
-                }
-            }
-        }
-        return out
+        return GhostNotes.notes(in: session.project, editing: region.id, window: from...max(from, to))
     }
 
     // Redraws on drag steps too (Model/GestureBox.swift).
@@ -181,10 +172,13 @@ struct NoteGrid: View {
                     }
                     b += drawStep
                 }
-                // Ghost notes.
-                for (s, e, p) in ghosts {
-                    let r = CGRect(x: x(forBeat: s), y: y(forPitch: p) + 1, width: max(2, CGFloat((e - s) * ppb) - 1), height: rowH - 2)
-                    ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Hardware.capBlue.opacity(0.22)))
+                // Ghost notes, each in its track's colour (translucent fill, faint edge).
+                for g in ghosts(from: scrollBeats, to: endBeat) {
+                    let r = CGRect(x: x(forBeat: g.start), y: y(forPitch: g.pitch) + 1, width: max(2, CGFloat((g.end - g.start) * ppb) - 1), height: rowH - 2)
+                    let tint = g.color.color
+                    let shape = Path(roundedRect: r, cornerRadius: 2)
+                    ctx.fill(shape, with: .color(tint.opacity(0.26)))
+                    ctx.stroke(shape, with: .color(tint.opacity(0.55)), lineWidth: 0.8)
                 }
                 // This region's notes.
                 for n in region.notes {
