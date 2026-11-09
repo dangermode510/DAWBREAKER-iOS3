@@ -385,6 +385,10 @@ enum SequencerSteps {
     /// Clear: every step off and back to its defaults.
     // MARK: The Step Sequencer window: bars past the pattern, growing it, copying bars forward
 
+    /// Lighting a step previews its sound only while the transport is stopped; while playing
+    /// the step sounds when the playhead reaches it (a preview too would hit twice).
+    static func previewsAddedStep(playing: Bool) -> Bool { !playing }
+
     /// The steps the window draws from `first` (`count` of them): steps past the pattern's
     /// length show empty (a 2-bar pattern's bars 3–4 stay blank until something is lit there).
     static func shown(_ lane: DrumLane, patternSteps: Int, first: Int, count: Int) -> [DrumStep] {

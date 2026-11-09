@@ -372,7 +372,7 @@ struct SequencerStackView: View {
                                   session.setSequencerSteps(mainID: mainID, rowID: row.id, steps: steps, on: on, velocity: session.noteVelocity, live: true)
                               },
                               onRepeats: { step, n in session.setSequencerRepeats(mainID: mainID, rowID: row.id, step: step, repeats: n, live: true) },
-                              onAudition: { session.auditionSequencerRow(row.id) },
+                              onAudition: { session.auditionAddedStep(row.id) },
                               onEnd: { label in session.commitSequencerGesture(label) },
                               onTakeBack: { session.cancelLiveEdit() })
                 .frame(width: view.width, height: Self.laneHeight)

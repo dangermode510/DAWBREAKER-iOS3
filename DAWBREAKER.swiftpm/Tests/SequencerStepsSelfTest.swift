@@ -181,6 +181,8 @@ enum SequencerStepsSelfTest {
               "R SEQ WINDOW: a window wider than 4 bars must show all of them at the same key size, unscrolled")
         let narrow = SequencerViewport(available: 10 * SequencerViewport.keyWidth, scroll: 0)
         check(narrow.visibleSteps.count == 10 && narrow.step(at: narrow.width) == nil, "R SEQ WINDOW: a narrow window must show fewer keys, not smaller ones")
+        check(SequencerSteps.previewsAddedStep(playing: false) && !SequencerSteps.previewsAddedStep(playing: true),
+              "R SEQ PREVIEW: lighting a step must be heard when stopped and silent while playing")
         let partial = Data(#"{"steps":[{"on":true,"velocity":300}],"pad":6}"#.utf8)
         let pl = try? JSONDecoder().decode(DrumLane.self, from: partial)
         check(pl?.steps.count == 64 && pl?.steps[0].velocity == 127 && pl?.pad == .bass808, "R SEQ STEPS: a short or out-of-range lane must open padded and clamped")

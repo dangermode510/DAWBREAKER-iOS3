@@ -774,6 +774,14 @@ extension Session {
         auditionBriefly([(min(127, max(0, row.stepRowPitch + pitch)), noteVelocity)], trackID: rowID, seconds: 0.4)
     }
 
+    /// Lighting a step: hear it only while the transport is stopped. While playing (or
+    /// recording) the new step is silent and simply plays when the playhead reaches it,
+    /// so it never sounds twice.
+    func auditionAddedStep(_ rowID: UUID) {
+        guard SequencerSteps.previewsAddedStep(playing: isTransportPlaying || takeInProgress) else { return }
+        auditionSequencerRow(rowID)
+    }
+
     /// Remove Lane: the lane's track goes (one undo step).
     func removeSequencerRow(_ rowID: UUID) {
         deleteTracks([rowID])
