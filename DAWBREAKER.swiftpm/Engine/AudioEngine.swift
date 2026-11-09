@@ -263,6 +263,9 @@ final class AudioEngine {
     /// (bumped on play / stop / locate). Flashback Capture times live input with them.
     private var clockFrames: Int64 = 0
     private var transportRun: UInt32 = 0
+    /// Audio thread: bumped every time the playhead wraps from the cycle end to its start, so
+    /// Flashback Capture can tell one cycle pass from the next (each pass becomes its own take).
+    private var cycleLap: UInt32 = 0
     /// Live pitch / tempo detection: the input callback copies here while it is on (LiveInputAnalyzer).
     let analysisTap = InputAnalysisTap()
     /// Quick Sampler's Recorder mode: the input callback copies here while it records.
@@ -1674,10 +1677,10 @@ final class AudioEngine {
         } else if !takeLive {
             recordingAudio = false
         }
-        // Flashback: while playing with an audio track record-enabled and no take running (count-in
-        // included), the input goes to the rolling history (Logic buffers no audio while stopped) (per sub-block, so
-        // a cycle wrap starts a new stretch on its exact frame).
-        let flashbackInput = inputEnabled && anyArmedAudio && playing && !recording && !recordingAudio
+        // Flashback: while playing with the input on (an audio track armed or monitoring it) and no
+        // take running, the input goes to the rolling history (Logic buffers no audio while
+        // stopped), per sub-block, so a cycle wrap starts a new stretch (its own lap) on its exact frame.
+        let flashbackInput = inputEnabled && playing && !recording && !recordingAudio
         if !flashbackInput { flashbackAudio.markBreak() }
         // Immersive speaker monitoring writes past outputs 1-2: hand it the device's buffers.
         let bus = immersiveBus
@@ -1693,7 +1696,8 @@ final class AudioEngine {
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
             if flashbackInput && offset < inFrames {
                 flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
-                                    songFrame: positionFrames - recordLatencyFrames - compensationDelayFrames, playing: playing, clock: clockFrames)
+                                    songFrame: positionFrames - recordLatencyFrames - compensationDelayFrames, playing: playing, clock: clockFrames,
+                                    run: transportRun, lap: cycleLap)
             }
             snap.render(frames: n, playing: playing, host: hostTiming(), positionFrames: positionFrames, monitorLevel: &monitorLevel,
                         midi: blockMIDI, midiCount: offset == 0 ? midiCount : 0, midiTarget: midiTarget,
@@ -1970,7 +1974,7 @@ final class AudioEngine {
         hostClock.sampleRate = sampleRate
         return HostTiming(tempo: tempo, beat: beat, playing: playing, recording: recording, sampleRate: sampleRate, valid: true,
                           recordFromBeat: max(0, Double(recordFromFrames) / max(sampleRate, 1) * tempo / 60),
-                          frame: positionFrames, clock: clockFrames, run: transportRun,
+                          frame: positionFrames, clock: clockFrames, run: transportRun, lap: cycleLap,
                           punchInBeat: punchEnabled ? Double(punchInFrames) / max(sampleRate, 1) * tempo / 60 : -Double.infinity,
                           punchOutBeat: punchEnabled ? Double(punchOutFrames) / max(sampleRate, 1) * tempo / 60 : Double.infinity,
                           liveShiftBeats: Double(compensationDelayFrames) / max(sampleRate, 1) * tempo / 60)
@@ -2193,6 +2197,7 @@ final class AudioEngine {
         if loopEnabled && loopEndFrames > loopStartFrames && positionFrames >= loopEndFrames {
             let span = loopEndFrames - loopStartFrames
             positionFrames = loopStartFrames + (positionFrames - loopEndFrames) % span
+            cycleLap &+= 1
         }
     }
 

@@ -27,6 +27,8 @@ struct HostTiming {
     /// and the transport run (changes on play / stop / locate): Flashback Capture's timing.
     var clock: Int64 = 0
     var run: UInt32 = 0
+    /// Bumped on every cycle wrap: Flashback Capture makes each cycle pass its own take.
+    var lap: UInt32 = 0
     /// Label Punch: live notes are recorded only in [punchInBeat, punchOutBeat) (−∞ … ∞ when off).
     var punchInBeat: Double = -Double.infinity
     var punchOutBeat: Double = Double.infinity
@@ -318,7 +320,7 @@ final class MidiTrackPlayer {
                 } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: UInt8(sounded), data2: e.b2)
                 } else if !host.recording {      // a take's count-in is neither recorded nor kept
-                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
+                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
                                    status: 0x90, pitch: UInt8(sounded), velocity: e.b2)
                 }
             case 0x80, 0x90:
@@ -339,15 +341,15 @@ final class MidiTrackPlayer {
                     recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
                 }
                 // Flashback gets every note-off (one it never saw the note-on of is ignored there).
-                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
+                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
                                status: 0x80, pitch: UInt8(sounded), velocity: 0)
             case 0xA0:                           // key pressure follows the key's note; none for a rejected key
                 let held = liveMap[Int(e.b1)]
                 if held == MidiTrackPlayer.rejected { continue }
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, held >= 0 ? UInt8(held) : e.b1, e.b2)
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
-                flashback.push(beat: b0, clock: host.clock + Int64(frame), run: host.run, playing: host.playing,
-                               status: 0xB0, pitch: 0, velocity: 0)
+                flashback.push(beat: b0, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                               status: e.b0, pitch: e.b1, velocity: e.b2)
                 releaseLive(out, &n, capacity: capacity, frame: frame)
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
@@ -355,8 +357,15 @@ final class MidiTrackPlayer {
                 // Recorded too (Model/MidiControls.swift): the pedal, wheels and bend go into the take.
                 // Moves during the count-in are kept at the take's first beat (the last one wins),
                 // so a pedal held down before the downbeat is down in the recording.
-                guard host.recording && host.playing, MidiControl.from(status: e.b0, data1: e.b1, data2: e.b2, beat: 0) != nil else { continue }
+                guard MidiControl.from(status: e.b0, data1: e.b1, data2: e.b2, beat: 0) != nil else { continue }
                 let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
+                // Flashback Capture keeps controller moves too (pedal, wheels, any CC), playing or stopped.
+                if !host.recording {
+                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                                   status: e.b0, pitch: e.b1, velocity: e.b2)
+                    continue
+                }
+                guard host.playing else { continue }
                 if host.punchInBeat.isFinite {
                     if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
                         recordRing.push(beat: at, status: e.b0, data1: e.b1, data2: e.b2)

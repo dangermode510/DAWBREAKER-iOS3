@@ -328,12 +328,17 @@ enum MIDIOverlapMode: String, CaseIterable, Identifiable {
     case merge = "Merge"
     case replace = "Replace"
     case newRegion = "New Region"
+    /// Cycle on only: each pass is a take, all of them in one take folder (the newest plays).
+    case takeFolder = "Create Take Folders"
     var id: String { rawValue }
+    /// The choices for Cycle off (a take folder needs cycle passes).
+    static var cycleOffCases: [MIDIOverlapMode] { allCases.filter { $0 != .takeFolder } }
     var summary: String {
         switch self {
         case .merge: return "New notes join the region already there."
         case .replace: return "New notes replace the notes they record over."
         case .newRegion: return "Each take (each pass in Cycle) makes its own region."
+        case .takeFolder: return "Each cycle pass is a take in one take folder."
         }
     }
 }
@@ -411,6 +416,9 @@ final class AppSettings: ObservableObject {
     @Published var recordingBitDepth: RecordingBitDepth { didSet { save("recordingBitDepth", recordingBitDepth.rawValue) } }
     @Published var overlapCycleOn: MIDIOverlapMode { didSet { save("overlapCycleOn", overlapCycleOn.rawValue) } }
     @Published var overlapCycleOff: MIDIOverlapMode { didSet { save("overlapCycleOff", overlapCycleOff.rawValue) } }
+    /// Flashback Capture MIDI in Stop Mode: notes played while stopped keep their timing (on), or
+    /// all land on the playhead one tick long (off), like Logic.
+    @Published var flashbackStopModeTiming: Bool { didSet { save("flashbackStopModeTiming", flashbackStopModeTiming) } }
     // MIDI
     /// Input ports switched off for recording / playing (by display name).
     @Published var disabledMIDIInputs: Set<String> { didSet { save("disabledMIDIInputs", Array(disabledMIDIInputs)) } }
@@ -466,7 +474,8 @@ final class AppSettings: ObservableObject {
         recordingFileType = RecordingFileType(rawValue: string("recordingFileType", "")) ?? .wave
         recordingBitDepth = RecordingBitDepth(rawValue: int("recordingBitDepth", 24)) ?? .b24
         overlapCycleOn = MIDIOverlapMode(rawValue: string("overlapCycleOn", "")) ?? .merge
-        overlapCycleOff = MIDIOverlapMode(rawValue: string("overlapCycleOff", "")) ?? .merge
+        overlapCycleOff = MIDIOverlapMode(rawValue: string("overlapCycleOff", "")).flatMap { $0 == .takeFolder ? nil : $0 } ?? .merge
+        flashbackStopModeTiming = bool("flashbackStopModeTiming", true)
         disabledMIDIInputs = Set(d.stringArray(forKey: AppSettings.prefix + "disabledMIDIInputs") ?? [])
         networkMIDI = bool("networkMIDI", false)
         articulationRemote = bool("articulationRemote", false)

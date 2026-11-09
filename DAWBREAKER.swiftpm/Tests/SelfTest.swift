@@ -477,6 +477,7 @@ enum SelfTest {
         scaleSnapRegressions(check)
         scaleFitRegressions(check)
         FlashbackSelfTest.run(check)
+        MIDITakeSelfTest.run(check)
         InternalMIDISelfTest.run(check)
         MIDIKeyboardSelfTest.run(check)
         midiLearnRegressions(check)

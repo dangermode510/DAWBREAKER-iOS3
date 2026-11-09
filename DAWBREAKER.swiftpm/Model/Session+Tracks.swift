@@ -63,7 +63,7 @@ extension Session {
         if withContent {
             for k in t.regions.indices {
                 t.regions[k].id = UUID()
-                for j in t.regions[k].notes.indices { t.regions[k].notes[j].id = UUID() }
+                for j in t.regions[k].notes.indices { t.regions[k].notes[j].id = UUID() }; t.regions[k].renewMIDITakeNoteIDs()
             }
         } else {
             t.regions = []

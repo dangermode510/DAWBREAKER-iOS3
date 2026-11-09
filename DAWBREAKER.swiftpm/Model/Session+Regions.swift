@@ -318,7 +318,7 @@ extension Session {
         guard start != copy.startBeats || rows != 0 else { return }   // dropped where it started: nothing to copy
         copy.id = UUID()
         copy.startBeats = start
-        for i in copy.notes.indices { copy.notes[i].id = UUID() }
+        for i in copy.notes.indices { copy.notes[i].id = UUID() }; copy.renewMIDITakeNoteIDs()
         let target = shown[to].id
         edit("Copy region") { $0.update(target) { $0.regions.append(copy) } }
         selectedRegionID = copy.id
@@ -414,6 +414,7 @@ extension Session {
             c.id = UUID()
             c.startBeats = max(0, start + (o.region.startBeats - clip.region.startBeats))
             for i in c.notes.indices { c.notes[i].id = UUID() }
+            c.renewMIDITakeNoteIDs()
             placed.append((shown[row].id, c))
         }
         guard let first = placed.first else {

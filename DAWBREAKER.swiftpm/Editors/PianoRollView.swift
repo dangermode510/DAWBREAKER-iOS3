@@ -269,6 +269,12 @@ struct PianoRollView: View {
             Button("Left \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: -commandStep) }
             Button("Right \(ZoomGrid.label(commandStep, beatsPerBar: session.beatsPerBar))") { session.nudgeNotes(regionID: region.id, trackID: track.id, by: commandStep) }
         } label: { Label("Nudge", systemImage: "arrow.left.and.right") }
+        if region.isMIDITakeFolder {
+            // A MIDI take folder (cycle passes): the roll edits the take that plays.
+            Menu {
+                TakeFolderMenuItems(region: region, trackID: track.id)
+            } label: { Label("Take Folder (\(region.activeTake + 1) of \(region.takeCount))", systemImage: "square.stack") }
+        }
     }
 
     private func velocityPopover(track: Track, region: Region) -> some View {

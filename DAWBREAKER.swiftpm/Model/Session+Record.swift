@@ -365,6 +365,15 @@ extension Session {
             passNoteIDs.removeAll()
             passControlLast.removeAll()
             if mode == .newRegion { recordRegionID = nil }
+            // Create Take Folders: the region being recorded into gets a new, empty take that
+            // plays from now on (the earlier passes stay in the folder).
+            if mode == .takeFolder, let rid = recordRegionID {
+                project.update(trackID) { t in
+                    t.update(region: rid) { r in
+                        r.appendMIDITake(MidiRegionTake(name: "Take \(r.midiTakes.isEmpty ? 2 : r.midiTakes.count + 1)"))
+                    }
+                }
+            }
             lastRecordedBeat = start
         } else {
             lastRecordedBeat = max(lastRecordedBeat, start)
@@ -402,13 +411,14 @@ extension Session {
     /// region under `start`, else a new one. New Region always starts its own.
     private func takeRegion(trackID: UUID, start: Double, mode: MIDIOverlapMode, cycling: Bool) -> UUID? {
         var regionID = recordRegionID
-        if regionID == nil, mode != .newRegion, let t = project.track(trackID) {
+        let ownRegion = mode == .newRegion || mode == .takeFolder
+        if regionID == nil, !ownRegion, let t = project.track(trackID) {
             regionID = t.regions.first { $0.kind == .midi && start >= $0.startBeats && start < $0.endBeats }?.id
         }
         if regionID == nil {
             let passStart = project.transport.punchEnabled ? project.transport.punchInBeats
                           : (cycling ? project.transport.loopStartBeats : takeStartBeat)
-            let barStart = mode == .newRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
+            let barStart = ownRegion ? floor(min(start, max(passStart, 0)) / beatsPerBar) * beatsPerBar
                                               : floor(start / beatsPerBar) * beatsPerBar
             let r = Region(kind: .midi, name: project.track(trackID)?.name ?? "MIDI", startBeats: barStart, lengthBeats: beatsPerBar)
             project.update(trackID) { $0.regions.append(r) }

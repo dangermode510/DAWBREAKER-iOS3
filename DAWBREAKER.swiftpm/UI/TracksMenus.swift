@@ -95,6 +95,12 @@ struct RegionMenu: View {
                 }
             } label: { Label("Controller Data (\(region.controls.count))", systemImage: "slider.horizontal.3") }
         }
+        if region.isAnyTakeFolder {
+            // Take folders (cycle recordings and Flashback Captures): choose the take that plays.
+            Menu {
+                TakeFolderMenuItems(region: region, trackID: track.id)
+            } label: { Label("Take Folder (\(region.activeTake + 1) of \(region.takeCount))", systemImage: "square.stack") }
+        }
         Button { session.setRegionMuted(region.id, trackID: track.id, !region.muted) } label: {
             Label(region.muted ? "Unmute Region" : "Mute Region", systemImage: region.muted ? "speaker.wave.2" : "speaker.slash")
         }
@@ -245,6 +251,31 @@ struct ArrangementMenu: View {
                 Divider()
                 Button("Clear Marquee Selection") { session.tracksMarquee = nil }
             }
+        }
+    }
+}
+
+/// A take folder's commands (audio or MIDI): every take (the one that plays checked), Next /
+/// Previous, Delete Active Take, Flatten, and for MIDI Unpack. Region menu and piano roll menu.
+struct TakeFolderMenuItems: View {
+    let region: Region
+    let trackID: UUID
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        ForEach(Array(region.takeNames.enumerated()), id: \.offset) { i, name in
+            Button { session.chooseTake(i, regionID: region.id, trackID: trackID) } label: {
+                if i == region.activeTake { MenuCheckedLabel(name) } else { Text(name) }
+            }
+        }
+        Divider()
+        Button("Next Take") { session.stepTake(regionID: region.id, trackID: trackID, by: 1) }
+        Button("Previous Take") { session.stepTake(regionID: region.id, trackID: trackID, by: -1) }
+        Divider()
+        Button(role: .destructive) { session.deleteActiveTake(regionID: region.id, trackID: trackID) } label: { Text("Delete Active Take") }
+        Button("Flatten") { session.flattenTakeFolder(regionID: region.id, trackID: trackID) }
+        if region.isMIDITakeFolder {
+            Button("Unpack to Regions") { session.unpackMIDITakes(regionID: region.id, trackID: trackID) }
         }
     }
 }

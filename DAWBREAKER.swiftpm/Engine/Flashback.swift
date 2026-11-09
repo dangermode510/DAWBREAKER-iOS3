@@ -4,23 +4,31 @@ import Foundation
 // MARK: - Flashback Capture (Shift-R, like Logic's Capture Recording)
 //
 // While no take is recording, everything played is kept in two rolling histories:
-//   • MIDI: every MIDI track's player keeps the live notes it received (after Scale Lock) in a
-//     `FlashbackMIDIRing`: song beat, the engine's running frame clock, the transport run.
-//   • Audio: while the transport plays and an audio track is record-enabled, the engine copies
-//     every input block into one `FlashbackAudioRing` (64 s), marking where the song position
-//     jumped (play, locate, cycle wrap) so each stretch of input knows where it was heard.
-//     Nothing is buffered while stopped (Logic: audio needs playback).
+//   • MIDI: every MIDI track's player keeps the live notes and controller moves it received
+//     (after Scale Lock) in a `FlashbackMIDIRing`: song beat, the engine's running frame clock,
+//     the transport run and the cycle lap.
+//   • Audio: while the transport plays and the input is on, the engine copies every input block
+//     into one `FlashbackAudioRing` (64 s), marking where the song position jumped (play,
+//     locate, cycle wrap) so each stretch of input knows where it was heard and which cycle
+//     pass it belongs to. Nothing is buffered while stopped (Logic: audio needs playback).
 // Both are fixed-size and allocated off the audio thread; the audio thread only try-locks,
 // copies and moves on (it never waits, never allocates). Shift-R (or Capture as Recording on
 // the Capture key beside Record) turns the last performance into regions: `Session.captureRecording`.
 //
 // What counts as "the last performance", Logic's rules:
-//   • MIDI played while the transport ran: everything since that play started (every cycle
-//     pass, merged), placed exactly where it was heard.
-//   • MIDI played while stopped: the last phrase (after the last silence of
-//     `stoppedGapSeconds`), placed at the playhead with its own timing at the project tempo.
-//   • Audio: only input heard while playing, at least `audioMinimumSeconds` (4 s) of it, at
-//     most the last `audioMaximumSeconds` (1 minute), placed exactly where it was heard.
+//   • MIDI played while the transport ran: everything since that play started, placed exactly
+//     where it was heard. With Cycle on, every cycle pass that received MIDI is its own take
+//     (the session packs them into a take folder); a pass with nothing played makes no take.
+//   • MIDI played while stopped: everything since the last playback, except that a pause of
+//     `stoppedGapSeconds` (20 s) between events throws away what came before it. The phrase is
+//     placed at the playhead with its own timing at the project tempo; notes before a pause of
+//     `stoppedHiddenBars` (1.5 bars) or more are kept in the region but before its visible start
+//     (drag the left edge to show them). With stop-mode timing off, every note lands on the
+//     playhead one tick long.
+//   • Audio: only input heard while playing, a playback of at least `audioMinimumSeconds` (4 s),
+//     at most the last `audioMaximumSeconds` (1 minute) of input, only where there was signal.
+//     Each play (stop, move the playhead, play again) is its own region; with Cycle on, each
+//     cycle pass is its own take (packed into a take folder).
 // What was captured once is not captured again (each ring remembers how far it was taken).
 
 // MARK: MIDI history
@@ -32,16 +40,17 @@ struct FlashbackMIDIEvent: Equatable {
     var beat: Double = 0          // song beat (meaningful while `playing`)
     var clock: Int64 = 0          // the engine's frame clock (always running, playing or not)
     var run: UInt32 = 0
+    var lap: UInt32 = 0           // bumped on every cycle wrap (a new cycle pass)
     var playing = false
-    var status: UInt8 = 0         // 0x90 note on / 0x80 note off / 0xB0 all notes off
-    var pitch: UInt8 = 0
-    var velocity: UInt8 = 0
+    var status: UInt8 = 0         // 0x90 note on / 0x80 note off / 0xBn controller (120/123: all notes off) / 0xDn / 0xEn
+    var pitch: UInt8 = 0          // data 1 (note, controller number)
+    var velocity: UInt8 = 0       // data 2 (velocity, controller value)
 }
 
 /// Fixed-size rolling history of a track's live MIDI: the oldest events are overwritten.
 /// One writer (the audio thread, try-lock only), one reader (the main thread).
 final class FlashbackMIDIRing {
-    static let defaultCapacity = 2048
+    static let defaultCapacity = 4096
     private var items: [FlashbackMIDIEvent]
     private let capacity: Int
     private var written: Int64 = 0
@@ -60,12 +69,12 @@ final class FlashbackMIDIRing {
     }
 
     /// Audio thread. Drops the event on contention (a capture copying at that instant).
-    @inline(__always) func push(beat: Double, clock: Int64, run: UInt32, playing: Bool, status: UInt8, pitch: UInt8, velocity: UInt8) {
+    @inline(__always) func push(beat: Double, clock: Int64, run: UInt32, lap: UInt32 = 0, playing: Bool, status: UInt8, pitch: UInt8, velocity: UInt8) {
         guard lock.tryLock() else { return }
         written += 1
         if status & 0xF0 == 0x90 && velocity > 0 { lastNoteOn = written }
         items[Int((written - 1) % Int64(capacity))] =
-            FlashbackMIDIEvent(seq: written, beat: beat, clock: clock, run: run, playing: playing,
+            FlashbackMIDIEvent(seq: written, beat: beat, clock: clock, run: run, lap: lap, playing: playing,
                                status: status, pitch: pitch, velocity: velocity)
         lock.unlock()
     }
@@ -96,6 +105,9 @@ final class FlashbackAudioRing {
         var songFrame: Int64 = 0
         var playing = false
         var clock: Int64 = 0
+        /// The transport run (one play, until stop or a locate) and the cycle pass it was heard in.
+        var run: UInt32 = 0
+        var lap: UInt32 = 0
     }
 
     private(set) var capacity = 0
@@ -110,8 +122,16 @@ final class FlashbackAudioRing {
     private var broken = true
     private var lastPlaying = false
     private var lastSongEnd: Int64 = 0
+    private var lastRun: UInt32 = 0
+    private var lastLap: UInt32 = 0
     /// Main thread: input frames before this are already in a region.
     var capturedThrough: Int64 = 0
+    /// The history frame just after the last sample above the silence level (written by the
+    /// audio thread under the lock): lights the Capture key only when there was signal.
+    private var loudThrough: Int64 = 0
+
+    /// Main thread. Input with signal in it arrived after history frame `from`.
+    func hasSignal(after from: Int64) -> Bool { lock.withLock { loudThrough > from } }
 
     /// Main thread, device stopped. `frames` of history (a minute at 48 kHz = 2 880 000).
     func prepare(frames: Int) {
@@ -129,13 +149,14 @@ final class FlashbackAudioRing {
     /// Audio thread. `count` input frames heard at `songFrame` (`playing` or not). A stretch
     /// continues while the transport state stays and (playing) the song frames follow on.
     @inline(__always) func push(_ l: UnsafePointer<Float>, _ r: UnsafePointer<Float>, count: Int,
-                                songFrame: Int64, playing: Bool, clock: Int64) {
+                                songFrame: Int64, playing: Bool, clock: Int64, run: UInt32 = 0, lap: UInt32 = 0) {
         guard count > 0, lock.tryLock() else { broken = true; return }
         guard let left, let right, capacity > 0 else { lock.unlock(); return }
-        let continuous = !broken && segmentsWritten > 0 && lastPlaying == playing && (!playing || songFrame == lastSongEnd)
+        let continuous = !broken && segmentsWritten > 0 && lastPlaying == playing && lastRun == run && lastLap == lap
+            && (!playing || songFrame == lastSongEnd)
         if !continuous {
             segments[segmentsWritten % FlashbackAudioRing.segmentCapacity] =
-                Segment(start: written, songFrame: songFrame, playing: playing, clock: clock)
+                Segment(start: written, songFrame: songFrame, playing: playing, clock: clock, run: run, lap: lap)
             segmentsWritten += 1
         }
         let n = min(count, capacity)
@@ -148,8 +169,16 @@ final class FlashbackAudioRing {
             done += run
             at = (at + run) % capacity
         }
+        // Signal (anything above the silence level): remember where the last of it ended.
+        var k = n - 1
+        while k >= 0 {
+            if abs(l[k]) >= FlashbackCapture.silenceLevel || abs(r[k]) >= FlashbackCapture.silenceLevel { loudThrough = written + Int64(k) + 1; break }
+            k -= 1
+        }
         written += Int64(n)
         lastPlaying = playing
+        lastRun = run
+        lastLap = lap
         lastSongEnd = songFrame + Int64(n)
         broken = false
         lock.unlock()
@@ -193,14 +222,22 @@ final class FlashbackAudioRing {
 // MARK: The capture rules (pure; checked by the self-test, also on Linux)
 
 enum FlashbackCapture {
-    /// While stopped, a silence this long (nothing held) starts a new phrase.
-    static let stoppedGapSeconds = 8.0
+    /// While stopped, a pause this long between two events throws away everything before it.
+    static let stoppedGapSeconds = 20.0
+    /// While stopped, a pause of this many bars (or more) hides what came before it: the notes stay
+    /// in the region, before its visible start (drag the left edge to show them).
+    static let stoppedHiddenBars = 1.5
+    /// One tick (Logic's 960 per quarter note): a note's length with stop-mode timing off.
+    static let tickBeats = 1.0 / 960
     /// Audio quieter than this is silence (−54 dBFS).
     static let silenceLevel: Float = 0.002
-    /// Audio needs at least this much playback (a cycle pass just begun gives way to the one
-    /// before) and keeps at most this much, like Logic.
+    /// Audio needs at least this much playback and keeps at most this much input, like Logic.
     static let audioMinimumSeconds = 4.0
     static let audioMaximumSeconds = 60.0
+    /// A captured audio region starts this much before the first signal and ends this much after
+    /// the last (so the attack and the tail are kept).
+    static let audioLeadSeconds = 0.1
+    static let audioTailSeconds = 0.25
 
     struct Note: Equatable {
         var pitch: Int
@@ -209,49 +246,140 @@ enum FlashbackCapture {
         var velocity: Int
     }
 
+    /// A controller move (sustain, wheels, any CC, bend, pressure) as received, at a song beat.
+    struct Control: Equatable {
+        var beat: Double
+        var status: UInt8
+        var data1: UInt8
+        var data2: UInt8
+    }
+
+    /// The cycle range (song beats) while Cycle is on.
+    struct CycleSpan: Equatable {
+        var start: Double
+        var end: Double
+        var length: Double { end - start }
+    }
+
+    /// One take: a whole performance, or one cycle pass of it.
     struct MIDITake: Equatable {
         var notes: [Note]
-        var throughSeq: Int64
-        var playing: Bool
-        var lastClock: Int64
+        var controls: [Control] = []
         var start: Double { notes.map(\.start).min() ?? 0 }
         var end: Double { notes.map { $0.start + $0.length }.max() ?? 0 }
     }
 
-    /// The last performance in a track's MIDI history, as notes in song beats. nil = nothing new.
-    /// `playhead`: where a performance played while stopped is placed (its first note).
-    /// `cycleEnd`: a note held across a cycle wrap ends there.
+    /// What Shift-R captures from one track's MIDI history.
+    struct MIDICapture: Equatable {
+        /// One take per cycle pass that received notes (oldest first); one take with Cycle off or stopped.
+        var takes: [MIDITake]
+        var throughSeq: Int64
+        var playing: Bool
+        var lastClock: Int64
+        /// Stopped: the song beat where the region's visible part starts (the playhead); notes
+        /// before it were played before a pause of 1.5 bars or more. nil = every note is visible.
+        var visibleFrom: Double? = nil
+        /// Every note of every take (the counts the session reports).
+        var noteCount: Int { takes.reduce(0) { $0 + $1.notes.count } }
+        var start: Double { takes.map(\.start).min() ?? 0 }
+        var end: Double { takes.map(\.end).max() ?? 0 }
+    }
+
+    @inline(__always) static func isNoteOn(_ e: FlashbackMIDIEvent) -> Bool { e.status & 0xF0 == 0x90 && e.velocity > 0 }
+    @inline(__always) static func isAllNotesOff(_ e: FlashbackMIDIEvent) -> Bool {
+        e.status & 0xF0 == 0xB0 && (e.pitch == 123 || e.pitch == 120)
+    }
+
+    /// The last performance in a track's MIDI history, as takes of notes in song beats. nil =
+    /// nothing new. `playhead`: where a performance played while stopped is placed (its first
+    /// visible note). `cycle`: the cycle range while Cycle is on (each pass its own take; a note
+    /// held across a wrap ends at the cycle end). `stopModeTiming` false: notes played while
+    /// stopped all land on the playhead, one tick long.
     static func midi(_ all: [FlashbackMIDIEvent], after captured: Int64, sampleRate: Double, tempo: Double,
-                     playhead: Double, cycleEnd: Double?, minimumLength: Double = 1.0 / 64) -> MIDITake? {
+                     beatsPerBar: Double = 4, playhead: Double, cycle: CycleSpan?, stopModeTiming: Bool = true,
+                     minimumLength: Double = 1.0 / 64) -> MIDICapture? {
         let fresh = all.filter { $0.seq > captured }
-        guard sampleRate > 0, tempo > 0,
-              let last = fresh.last(where: { $0.status & 0xF0 == 0x90 && $0.velocity > 0 }) else { return nil }
+        guard sampleRate > 0, tempo > 0, let last = fresh.last(where: isNoteOn) else { return nil }
         // The run of the last note played (runs only grow, so it is one block at the end).
         var events = fresh.filter { $0.run == last.run }
+        let through = fresh.last!.seq, lastClock = fresh.last!.clock
+        let framesPerBeat = sampleRate * 60 / tempo
+
         if !last.playing {
-            // Stopped: start after the last long silence with nothing held.
+            // Stopped: a pause of 20 s between events discards everything before it.
             let gap = Int64(stoppedGapSeconds * sampleRate)
+            var from = 0
+            for i in 1..<max(1, events.count) where events[i].clock - events[i - 1].clock > gap { from = i }
+            events = Array(events[from...])
+            guard let firstOn = events.first(where: isNoteOn) else { return nil }
+            if !stopModeTiming {
+                // Pitches only: every note on the playhead, one tick long (the last velocity of a pitch wins).
+                var byPitch: [Int: Int] = [:]
+                var order: [Int] = []
+                for e in events where isNoteOn(e) {
+                    if byPitch[Int(e.pitch)] == nil { order.append(Int(e.pitch)) }
+                    byPitch[Int(e.pitch)] = Int(e.velocity)
+                }
+                let notes = order.sorted().map { Note(pitch: $0, start: playhead, length: tickBeats, velocity: byPitch[$0] ?? 100) }
+                return MIDICapture(takes: [MIDITake(notes: notes)], throughSeq: through, playing: false, lastClock: lastClock)
+            }
+            // A pause of 1.5 bars (nothing held) before a note: what came before is hidden. The
+            // first note after the last such pause lands on the playhead.
+            let hiddenGap = Int64(stoppedHiddenBars * max(1, beatsPerBar) * framesPerBeat)
             var held = Set<UInt8>()
-            var start = 0
+            var anchor = firstOn.clock
+            var hidden = false
             var prevClock = events[0].clock
             for (i, e) in events.enumerated() {
-                if held.isEmpty && i > 0 && e.clock - prevClock > gap && e.status & 0xF0 == 0x90 && e.velocity > 0 { start = i }
+                if isNoteOn(e) && held.isEmpty && i > 0 && e.clock - prevClock >= hiddenGap && e.clock > firstOn.clock {
+                    anchor = e.clock; hidden = true
+                }
                 apply(e, to: &held)
                 prevClock = e.clock
             }
-            events = Array(events[start...])
+            let position: (FlashbackMIDIEvent) -> Double = { playhead + Double($0.clock - anchor) / framesPerBeat }
+            let take = build(events, position: position, closeOpenAt: nil, minimumLength: minimumLength)
+            guard !take.notes.isEmpty else { return nil }
+            return MIDICapture(takes: [take], throughSeq: through, playing: false, lastClock: lastClock,
+                               visibleFrom: hidden ? playhead : nil)
         }
-        let firstClock = events.first(where: { $0.status & 0xF0 == 0x90 && $0.velocity > 0 })?.clock ?? events[0].clock
-        let beatsPerFrame = tempo / 60 / sampleRate
-        func position(_ e: FlashbackMIDIEvent) -> Double {
-            e.playing ? e.beat : playhead + Double(e.clock - firstClock) * beatsPerFrame
+
+        // Playing: notes where they were heard. With Cycle on, each pass is a take of its own.
+        let position: (FlashbackMIDIEvent) -> Double = { $0.beat }
+        guard let cycle, cycle.length > 0 else {
+            let take = build(events, position: position, closeOpenAt: nil, minimumLength: minimumLength)
+            return take.notes.isEmpty ? nil : MIDICapture(takes: [take], throughSeq: through, playing: true, lastClock: lastClock)
         }
+        let firstLap = events[0].lap
+        var groups: [(lap: UInt32, events: [FlashbackMIDIEvent])] = []
+        for var e in events {
+            var lap = e.lap
+            // Timed a hair across the wrap (plug-in delay compensation, or a block that wrapped
+            // part way): the event belongs to the pass it was heard in.
+            if e.beat >= cycle.end - 1e-9 && e.beat < cycle.end + cycle.length { e.beat -= cycle.length; lap &+= 1 }
+            else if e.beat < cycle.start - 1e-9 && e.beat > cycle.start - cycle.length && lap != firstLap { e.beat += cycle.length; lap &-= 1 }
+            if let k = groups.lastIndex(where: { $0.lap == lap }) { groups[k].events.append(e) } else { groups.append((lap, [e])) }
+        }
+        var takes: [MIDITake] = []
+        for (i, g) in groups.enumerated() {
+            // A note still held when the pass ends ends at the cycle end (its note-off is in the next pass).
+            let take = build(g.events, position: position, closeOpenAt: i < groups.count - 1 ? cycle.end : nil, minimumLength: minimumLength)
+            if !take.notes.isEmpty { takes.append(take) }
+        }
+        return takes.isEmpty ? nil : MIDICapture(takes: takes, throughSeq: through, playing: true, lastClock: lastClock)
+    }
+
+    /// Events as notes and controller moves. Notes still open at the end close at `closeOpenAt`
+    /// (a cycle pass's end), else at the last thing played and at least a 16th long.
+    private static func build(_ events: [FlashbackMIDIEvent], position: (FlashbackMIDIEvent) -> Double,
+                              closeOpenAt: Double?, minimumLength: Double) -> MIDITake {
         var open: [UInt8: (Double, Int)] = [:]
         var notes: [Note] = []
+        var controls: [Control] = []
         func close(_ pitch: UInt8, at end: Double) {
             guard let o = open.removeValue(forKey: pitch) else { return }
             var e = end
-            if e <= o.0 { e = cycleEnd.map { max($0, o.0 + minimumLength) } ?? (o.0 + 0.25) }   // held across a wrap
+            if e <= o.0 { e = o.0 + 0.25 }
             notes.append(Note(pitch: Int(pitch), start: o.0, length: max(minimumLength, e - o.0), velocity: o.1))
         }
         for e in events {
@@ -262,55 +390,124 @@ enum FlashbackCapture {
                 open[e.pitch] = (at, Int(e.velocity))
             case 0x80, 0x90:
                 close(e.pitch, at: at)
-            case 0xB0:
+            case 0xB0 where isAllNotesOff(e):
                 for p in Array(open.keys) { close(p, at: at) }
+            case 0xB0, 0xD0, 0xE0:
+                controls.append(Control(beat: at, status: e.status, data1: e.pitch, data2: e.velocity))
             default: break
             }
         }
-        // Still held when captured: they end at the last thing played, at least a 16th long.
         let lastAt = events.map(position).max() ?? 0
         for p in open.keys.sorted() {
-            if let o = open[p] { close(p, at: max(lastAt, o.0 + 0.25)) }
+            if let o = open[p] {
+                if let end = closeOpenAt { close(p, at: max(end, o.0 + minimumLength)) } else { close(p, at: max(lastAt, o.0 + 0.25)) }
+            }
         }
-        guard !notes.isEmpty else { return nil }
         notes.sort { $0.start < $1.start || ($0.start == $1.start && $0.pitch < $1.pitch) }
-        return MIDITake(notes: notes, throughSeq: fresh.last!.seq, playing: last.playing, lastClock: fresh.last!.clock)
+        // Controller moves only within the notes' span (a wheel left moving after the last note is noise).
+        if let first = notes.first?.start, let lastEnd = notes.map({ $0.start + $0.length }).max() {
+            controls = controls.filter { $0.beat >= first - 4 && $0.beat <= lastEnd }
+        } else {
+            controls = []
+        }
+        return MIDITake(notes: notes, controls: controls)
     }
 
     private static func apply(_ e: FlashbackMIDIEvent, to held: inout Set<UInt8>) {
         switch e.status & 0xF0 {
         case 0x90 where e.velocity > 0: held.insert(e.pitch)
         case 0x80, 0x90: held.remove(e.pitch)
-        case 0xB0: held.removeAll()
+        case 0xB0 where isAllNotesOff(e): held.removeAll()
         default: break
         }
     }
 
-    /// The stretches of the audio history worth trying, newest first, each as history frames
-    /// [from, to) and the stretch (where its first frame was heard). Only stretches heard while
-    /// playing, at least 4 s of them (a cycle pass just begun gives way to the full pass before),
-    /// cut to their last minute. The session takes the first one with any signal in it.
-    static func audioCandidates(segments: [FlashbackAudioRing.Segment], written: Int64, oldest: Int64,
-                                captured: Int64, sampleRate: Double, limit: Int = 3)
-        -> [(from: Int64, to: Int64, segment: FlashbackAudioRing.Segment)] {
-        var out: [(from: Int64, to: Int64, segment: FlashbackAudioRing.Segment)] = []
-        let floor = max(captured, oldest)
+    // MARK: Audio
+
+    /// One cycle pass (or a whole play with Cycle off) of the audio history: history frames
+    /// [from, to) and the song frame its first frame was heard at.
+    struct AudioLap: Equatable {
+        var from: Int64
+        var to: Int64
+        var songFrame: Int64
+        var lap: UInt32
+        var frames: Int64 { to - from }
+    }
+
+    /// One play of the transport (play → stop, or a locate): its passes, oldest first.
+    struct AudioPass: Equatable {
+        var run: UInt32
+        var laps: [AudioLap]
+        var to: Int64 { laps.map(\.to).max() ?? 0 }
+    }
+
+    /// The audio worth capturing, oldest play first. Only input heard while playing; a play that
+    /// lasted under 4 s gives nothing; only the last minute of input not captured yet. Each play is
+    /// its own pass. `lapFrames` (Cycle on): the cycle's length in frames, so each cycle pass is a
+    /// lap of its own; a full pass is always kept, a partial one (begun, cut by the minute or by
+    /// stopping) only when it is at least 4 s or half a pass long. With Cycle off a play's stretch
+    /// needs 4 s. The session keeps the laps that have signal in them.
+    static func audioPasses(segments: [FlashbackAudioRing.Segment], written: Int64, oldest: Int64,
+                            captured: Int64, sampleRate: Double, lapFrames: Int64? = nil) -> [AudioPass] {
+        guard sampleRate > 0 else { return [] }
         let minimum = Int64(audioMinimumSeconds * sampleRate), maximum = Int64(audioMaximumSeconds * sampleRate)
-        var i = segments.count - 1
-        while i >= 0 && out.count < limit {
-            let s = segments[i]
+        let floor = max(captured, oldest, written - maximum)
+        // Each stretch's end is where the next starts.
+        var spans: [(seg: FlashbackAudioRing.Segment, end: Int64)] = []
+        for (i, s) in segments.enumerated() {
             let end = i + 1 < segments.count ? segments[i + 1].start : written
-            if end <= floor { break }                       // everything older is gone or captured
-            let from = max(s.start, floor, end - maximum)
-            if s.playing && end - from >= minimum { out.append((from, end, s)) }
-            i -= 1
+            if end > s.start { spans.append((s, end)) }
         }
-        return out
+        var passes: [AudioPass] = []
+        var i = 0
+        while i < spans.count {
+            guard spans[i].seg.playing else { i += 1; continue }
+            // One play: the stretches that share its run, back to back.
+            let run = spans[i].seg.run
+            var j = i
+            while j + 1 < spans.count && spans[j + 1].seg.playing && spans[j + 1].seg.run == run { j += 1 }
+            let stretches = Array(spans[i...j])
+            i = j + 1
+            let played = stretches.reduce(Int64(0)) { $0 + ($1.end - $1.seg.start) }
+            guard played >= minimum, (stretches.last?.end ?? 0) > floor else { continue }
+            // Passes (laps): the longest stretch of each lap (a lap is split only when input was skipped).
+            var laps: [AudioLap] = []
+            for st in stretches {
+                let from = max(st.seg.start, floor)
+                guard st.end > from else { continue }
+                let lap = AudioLap(from: from, to: st.end, songFrame: st.seg.songFrame + (from - st.seg.start), lap: st.seg.lap)
+                if let k = laps.lastIndex(where: { $0.lap == lap.lap }) {
+                    if lap.frames > laps[k].frames { laps[k] = lap }
+                } else {
+                    laps.append(lap)
+                }
+            }
+            let cycling = lapFrames.map { $0 > 0 } == true && Set(stretches.map(\.seg.lap)).count > 1
+            if cycling, let lapFrames {
+                let full = lapFrames - Int64(0.01 * sampleRate)
+                let partial = min(minimum, lapFrames / 2)
+                laps = laps.filter { $0.frames >= full || $0.frames >= partial }
+            } else {
+                // Cycle off (or the play never wrapped): one stretch, the newest, at least 4 s of it.
+                laps = laps.suffix(1).filter { $0.frames >= minimum }
+            }
+            if !laps.isEmpty { passes.append(AudioPass(run: run, laps: laps)) }
+        }
+        return passes
     }
 
     /// True when any of the audio is above the silence level (the track was receiving signal).
-    static func hasSignal(left: [Float], right: [Float]) -> Bool {
-        for i in 0..<min(left.count, right.count) where abs(left[i]) >= silenceLevel || abs(right[i]) >= silenceLevel { return true }
-        return false
+    static func hasSignal(left: [Float], right: [Float]) -> Bool { signalSpan(left: left, right: right) != nil }
+
+    /// The part of the audio from its first to its last sample above the silence level, widened
+    /// by `lead` / `tail` frames (kept inside the audio). nil = silence.
+    static func signalSpan(left: [Float], right: [Float], lead: Int = 0, tail: Int = 0) -> Range<Int>? {
+        let n = min(left.count, right.count)
+        var first = -1, last = -1
+        for k in 0..<n where abs(left[k]) >= silenceLevel || abs(right[k]) >= silenceLevel { first = k; break }
+        guard first >= 0 else { return nil }
+        var k = n - 1
+        while k >= first { if abs(left[k]) >= silenceLevel || abs(right[k]) >= silenceLevel { last = k; break }; k -= 1 }
+        return max(0, first - lead)..<min(n, last + 1 + tail)
     }
 }

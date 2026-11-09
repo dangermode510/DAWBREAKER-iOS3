@@ -397,13 +397,17 @@ struct AppRecordingPane: View {
                 }
             }
             SettingsSection(header: "Overlapping MIDI Recordings",
-                            footer: "Define what happens when you record MIDI over existing MIDI regions, with Cycle on and with Cycle off. Merge: \(MIDIOverlapMode.merge.summary.lowercased()) Replace: \(MIDIOverlapMode.replace.summary.lowercased()) New Region: \(MIDIOverlapMode.newRegion.summary.lowercased())") {
+                            footer: "Define what happens when you record MIDI over existing MIDI regions, with Cycle on and with Cycle off. Merge: \(MIDIOverlapMode.merge.summary.lowercased()) Replace: \(MIDIOverlapMode.replace.summary.lowercased()) New Region: \(MIDIOverlapMode.newRegion.summary.lowercased()) Create Take Folders (Cycle on): \(MIDIOverlapMode.takeFolder.summary.lowercased())") {
                 SettingsRow(title: "Cycle On") {
                     SettingsChoice(options: MIDIOverlapMode.allCases, selected: app.overlapCycleOn, label: \.rawValue) { app.overlapCycleOn = $0; session.appSettingsChanged() }
                 }
                 SettingsRow(title: "Cycle Off", last: true) {
-                    SettingsChoice(options: MIDIOverlapMode.allCases, selected: app.overlapCycleOff, label: \.rawValue) { app.overlapCycleOff = $0; session.appSettingsChanged() }
+                    SettingsChoice(options: MIDIOverlapMode.cycleOffCases, selected: app.overlapCycleOff, label: \.rawValue) { app.overlapCycleOff = $0; session.appSettingsChanged() }
                 }
+            }
+            SettingsSection(header: "Flashback Capture",
+                            footer: "Shift-R or the Capture key turns what you just played into regions. With Cycle on, each pass becomes a take in a take folder. MIDI in Stop Mode on: notes played while stopped keep their timing. Off: they all land on the playhead, one tick long.") {
+                SettingsRow(title: "Flashback Capture MIDI in Stop Mode", last: true) { SettingsSwitch(isOn: session.appBinding(\.flashbackStopModeTiming)) }
             }
         }
     }

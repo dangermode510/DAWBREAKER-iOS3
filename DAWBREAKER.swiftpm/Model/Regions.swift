@@ -111,6 +111,9 @@ struct Region: Codable, Equatable, Identifiable {
     /// mirrored in audioClipID / offsetBeats / gainDecibels. Empty = a plain region.
     var takes: [AudioTake] = []
     var activeTake: Int = 0
+    /// MIDI take folder (Model/MIDITakeFolders.swift): every take's notes; the active one is
+    /// mirrored in `notes` / `controls`. Empty = a plain region.
+    var midiTakes: [MidiRegionTake] = []
     /// Chords › Detect Chords: chord names found in the audio, in content beats (like notes).
     var chords: [ChordMark] = []
     /// Follow Tempo (audio, Model/FlexTime.swift): the region's beats are beats of the audio's own
@@ -170,6 +173,18 @@ struct Region: Codable, Equatable, Identifiable {
             return m
         }
         r.controls = controls.map { c in var m = c; m.beat = c.beat * f; return m }
+        // A MIDI take folder: every take stretches the same way.
+        r.midiTakes = midiTakes.map { t in
+            var x = t
+            x.notes = t.notes.map { n in
+                var m = n
+                m.startBeats = n.startBeats * f
+                m.lengthBeats = max(MidiNote.minimumLengthBeats, n.lengthBeats * f)
+                return m
+            }
+            x.controls = t.controls.map { c in var m = c; m.beat = c.beat * f; return m }
+            return x
+        }
         return r
     }
 }
@@ -308,6 +323,7 @@ extension Region {
         color = try c.decodeIfPresent(TrackColor.self, forKey: .color)
         takes = try c.decodeIfPresent([AudioTake].self, forKey: .takes) ?? []
         activeTake = try c.decodeIfPresent(Int.self, forKey: .activeTake) ?? 0
+        midiTakes = (try? c.decodeIfPresent([MidiRegionTake].self, forKey: .midiTakes)) ?? []
         chords = try c.decodeIfPresent([ChordMark].self, forKey: .chords) ?? []
         followTempo = try c.decodeIfPresent(Bool.self, forKey: .followTempo) ?? false
         sourceTempo = try c.decodeIfPresent(Double.self, forKey: .sourceTempo) ?? 0

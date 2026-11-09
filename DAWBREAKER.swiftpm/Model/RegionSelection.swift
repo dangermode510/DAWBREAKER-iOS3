@@ -236,7 +236,7 @@ extension Session {
             var c = o.region
             c.id = UUID()
             c.startBeats = o.region.startBeats + delta
-            for i in c.notes.indices { c.notes[i].id = UUID() }
+            for i in c.notes.indices { c.notes[i].id = UUID() }; c.renewMIDITakeNoteIDs()
             copies.append((targets?[id] ?? o.track, c))
             if id == anchor { anchorCopy = c.id }
         }

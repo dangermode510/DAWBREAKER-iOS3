@@ -22,6 +22,7 @@ final class RealtimeLock {
 }
 enum TrackColor: String, Codable { case red }
 struct AudioTake: Codable, Equatable {}
+struct MidiRegionTake: Codable, Equatable { var notes: [MidiNote] = []; var controls: [MidiControl] = [] }
 struct ChordMark: Codable, Equatable {}
 enum StretchMode: String, Codable { case auto }
 struct WarpMarker: Codable, Equatable {}

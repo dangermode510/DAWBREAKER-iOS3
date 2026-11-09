@@ -34,7 +34,7 @@ extension Session {
             return false
         }
         copy.id = UUID()
-        for i in copy.notes.indices { copy.notes[i].id = UUID() }
+        for i in copy.notes.indices { copy.notes[i].id = UUID() }; copy.renewMIDITakeNoteIDs()
         edit("Copy clip to track") { $0.update(toTrack) { $0.regions.append(copy) } }
         selectedRegionID = copy.id
         growSong(to: copy.endBeats)
