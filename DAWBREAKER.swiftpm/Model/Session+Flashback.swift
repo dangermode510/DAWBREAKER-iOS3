@@ -98,13 +98,45 @@ extension Session {
             if id == target { best = (id, ring, got); break }
             if best == nil || got.lastClock > best!.2.lastClock { best = (id, ring, got) }
         }
-        let midiCaptured = best.map { captureMIDI(trackID: $0.0, ring: $0.1, capture: $0.2, cycle: cycle) } ?? false
+        var midiCaptured = false
+        if let found = best {
+            let id = found.0, ring = found.1
+            var capture = found.2
+            // Smart Tempo › Adapt: the project tempo becomes the tempo the capture was played at
+            // (played while stopped, or the first capture in an empty project).
+            var newTempo: Double?
+            if project.settings.projectTempoMode == .adapt, !capture.playing || !project.tracks.contains(where: { !$0.regions.isEmpty }),
+               let played = flashbackTempo(capture, tempo: tempo, playhead: playhead), abs(played - tempo) >= 0.5 {
+                newTempo = played
+                capture = FlashbackCapture.retimed(capture, factor: played / tempo, anchor: capture.playing ? 0 : playhead)
+            }
+            // Record Automation with MIDI Regions: the volume, pan and plug-in moves made with the
+            // captured MIDI (the newest cycle pass's, the take that plays) become the track's automation.
+            var moves: [AutomationTarget: [(beat: Double, value: Double)]] = [:]
+            if AppSettings.shared.recordAutomationWithMIDIRegions && capture.playing {
+                let lap = capture.takes.count >= 2 ? capture.takes.last?.lap : nil
+                let factor = (newTempo ?? tempo) / tempo
+                moves = FlashbackCapture.automationPoints(flashbackMoves.moves(track: id, run: capture.run, lap: lap))
+                    .mapValues { pts in pts.map { (beat: $0.beat * factor, value: $0.value) } }
+            }
+            flashbackMoves.markCaptured(track: id)
+            midiCaptured = captureMIDI(trackID: id, ring: ring, capture: capture, cycle: cycle, newTempo: newTempo, automation: moves)
+        }
 
-        let audioStarted = captureAudio(sampleRate: rate)
+        let audioStarted = captureAudio(sampleRate: rate, adaptTempo: !midiCaptured && project.settings.projectTempoMode == .adapt
+                                        && !project.tracks.contains(where: { !$0.regions.isEmpty }))
         if !midiCaptured && !audioStarted {
             flash("NOTHING TO CAPTURE — PLAY SOMETHING FIRST")
         }
         refreshFlashback()
+    }
+
+    /// The tempo a capture was played at, from its note starts (the take that plays). nil = can't tell.
+    private func flashbackTempo(_ c: FlashbackCapture.MIDICapture, tempo: Double, playhead: Double) -> Double? {
+        guard let take = c.takes.last else { return nil }
+        let anchor = c.playing ? 0 : playhead
+        let onsets = take.notes.map { (seconds: ($0.start - anchor) * 60 / tempo, weight: Double($0.velocity) / 127) }
+        return FlashbackCapture.midiTempo(onsets: onsets, around: tempo)
     }
 
     /// Captured controller moves as a region's controls, timed from `contentStart`.
@@ -120,7 +152,8 @@ extension Session {
     /// The notes become a new region (whole bars) on `trackID`, or with several cycle passes a
     /// MIDI take folder (one take per pass). One undo step.
     private func captureMIDI(trackID: UUID, ring: FlashbackMIDIRing, capture: FlashbackCapture.MIDICapture,
-                             cycle: FlashbackCapture.CycleSpan?) -> Bool {
+                             cycle: FlashbackCapture.CycleSpan?, newTempo: Double?,
+                             automation: [AutomationTarget: [(beat: Double, value: Double)]]) -> Bool {
         guard let track = project.track(trackID), !capture.takes.isEmpty else { return false }
         let bar = beatsPerBar
         var regions: [Region] = []
@@ -168,16 +201,37 @@ extension Session {
         }
         ring.capturedThrough = capture.throughSeq
         let made = regions
-        edit("Capture Recording") { $0.update(trackID) { $0.regions.append(contentsOf: made) } }
+        let tempoValue = newTempo.map { (min(max($0, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10 }
+        edit("Capture Recording") { p in
+            if let t = tempoValue { p.tempo = t }
+            p.update(trackID) { t in
+                t.regions.append(contentsOf: made)
+                // Mixer and plug-in moves made with the notes: written as automation (READ so they play).
+                for (target, points) in automation where !points.isEmpty {
+                    if let i = t.automation.firstIndex(where: { $0.target == target }) {
+                        for pt in points { t.automation[i].write(beat: max(0, pt.beat), value: pt.value) }
+                    } else {
+                        var lane = AutomationLane(target: target)
+                        for pt in points { lane.write(beat: max(0, pt.beat), value: pt.value) }
+                        t.automation.append(lane)
+                    }
+                }
+                if !automation.isEmpty && t.automationMode == .off { t.automationMode = .read }
+            }
+        }
         selectedRegionID = made.last?.id
         growSong(to: made.map(\.endBeats).max() ?? 0)
         let notes = capture.noteCount
+        var extras = ""
+        if let t = tempoValue { extras += " — TEMPO " + Self.tempoText(t) }
+        let pointCount: Int = automation.values.reduce(0) { $0 + $1.count }
+        if pointCount > 0 { extras += " + \(pointCount) AUTOMATION POINTS" }
         let at = "\(track.name) BAR \(Int((made.first?.startBeats ?? 0) / bar) + 1)"
         if capture.takes.count >= 2 {
             let shape = made.count == 1 ? "TAKE FOLDER" : "\(made.count) REGIONS"
-            flash("CAPTURED \(capture.takes.count) CYCLE TAKES (\(notes) NOTE\(notes == 1 ? "" : "S")) → \(at) — \(shape)")
+            flash("CAPTURED \(capture.takes.count) CYCLE TAKES (\(notes) NOTE\(notes == 1 ? "" : "S")) → \(at) — \(shape)" + extras)
         } else {
-            flash("CAPTURED \(notes) NOTE\(notes == 1 ? "" : "S") → \(at)" + (capture.visibleFrom != nil ? " — EARLIER NOTES BEFORE THE LEFT EDGE" : ""))
+            flash("CAPTURED \(notes) NOTE\(notes == 1 ? "" : "S") → \(at)" + (capture.visibleFrom != nil ? " — EARLIER NOTES BEFORE THE LEFT EDGE" : "") + extras)
         }
         return true
     }
@@ -194,7 +248,7 @@ extension Session {
     /// they were heard: one region per play, a take folder when a play ran several cycle passes.
     /// The files are written off the main thread and the regions added when they are done. False
     /// when there is nothing to capture.
-    private func captureAudio(sampleRate: Double) -> Bool {
+    private func captureAudio(sampleRate: Double, adaptTempo: Bool = false) -> Bool {
         guard engine.inputEnabled else { return false }
         let targets = flashbackAudioTargets
         guard !targets.isEmpty else { return false }
@@ -227,15 +281,16 @@ extension Session {
         // Everything looked at is taken (silence is never stored, like Logic).
         ring.capturedThrough = max(ring.capturedThrough, passes.map(\.to).max() ?? 0)
         guard !plays.isEmpty else { return false }
-        writeCapturedAudio(plays, sampleRate: sampleRate, tracks: targets)
+        writeCapturedAudio(plays, sampleRate: sampleRate, tracks: targets, adaptTempo: adaptTempo)
         return true
     }
 
-    private func writeCapturedAudio(_ plays: [[CapturedAudioPiece]], sampleRate: Double, tracks: [UUID]) {
+    private func writeCapturedAudio(_ plays: [[CapturedAudioPiece]], sampleRate: Double, tracks: [UUID], adaptTempo: Bool) {
         let app = AppSettings.shared
         let depth = app.recordingBitDepth.available(for: app.recordingFileType) ? app.recordingBitDepth : .b24
         let ext = app.recordingFileType.fileExtension
         let folder = store.audioFolder
+        let oldTempo = project.tempo, beatsPerBar = project.timeSignature.beatsPerBar
         flash("CAPTURING AUDIO…")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Each piece → (clip id, file, frames, where it lands).
@@ -260,23 +315,36 @@ extension Session {
                 }
                 if !files.isEmpty { written.append(files) }
             }
+            // Smart Tempo › Adapt (the first capture in an empty project): the tempo of the longest piece.
+            var found: Double?
+            if adaptTempo, let longest = plays.flatMap({ $0 }).max(by: { $0.left.count < $1.left.count }) {
+                let mono = zip(longest.left, longest.right).map { 0.5 * ($0 + $1) }
+                if let t = AudioAnalysis.tempo(mono, sampleRate: sampleRate), t.confidence > 0.05 {
+                    found = AudioAnalysis.loopCorrected(t.bpm, seconds: Double(mono.count) / sampleRate, beatsPerBar: beatsPerBar)
+                }
+            }
+            let newTempo = found.flatMap { abs($0 - oldTempo) >= 0.5 ? $0 : nil }
             DispatchQueue.main.async {
                 guard let self else { return }
                 guard !written.isEmpty else { self.flash("CAPTURE FAILED — COULD NOT WRITE THE AUDIO FILE"); return }
-                self.addCapturedAudio(written, sampleRate: sampleRate, tracks: tracks)
+                self.addCapturedAudio(written, sampleRate: sampleRate, tracks: tracks, oldTempo: oldTempo, newTempo: newTempo)
             }
         }
     }
 
     /// Main thread: the written files become clips, and each play a region (or a take folder of
     /// its cycle passes, the newest playing) on every target track. One undo step.
-    private func addCapturedAudio(_ plays: [[(id: UUID, url: URL, frames: Int64, startBeat: Double)]], sampleRate: Double, tracks: [UUID]) {
+    private func addCapturedAudio(_ plays: [[(id: UUID, url: URL, frames: Int64, startBeat: Double)]], sampleRate: Double, tracks: [UUID],
+                                  oldTempo: Double, newTempo: Double?) {
         let live = tracks.filter { project.track($0)?.kind == .audio }
         guard !live.isEmpty else {
             for p in plays { for f in p { try? FileManager.default.removeItem(at: f.url) } }
             return
         }
-        let tempo = project.tempo
+        // Adapt: every piece keeps its moment in seconds at the new tempo.
+        let tempoValue = newTempo.map { (min(max($0, Self.tempoRange.lowerBound), Self.tempoRange.upperBound) * 10).rounded() / 10 }
+        let tempo = tempoValue ?? project.tempo
+        let factor = tempo / max(oldTempo, 1)
         var clips: [AudioClip] = []
         var regions: [Region] = []
         var folders = 0, takes = 0
@@ -287,7 +355,7 @@ extension Session {
                                      sampleRate: sampleRate, frames: f.frames, channels: 2)
                 clips.append(clip)
                 let length = max(Region.minimumLengthBeats, clip.lengthBeats(tempo: tempo))
-                parts.append(Region(kind: .audio, name: clip.name, startBeats: f.startBeat, lengthBeats: length, audioClipID: clip.id))
+                parts.append(Region(kind: .audio, name: clip.name, startBeats: f.startBeat * factor, lengthBeats: length, audioClipID: clip.id))
             }
             if parts.count >= 2 {
                 var folder = Region.takeFolder(packing: parts)
@@ -302,6 +370,7 @@ extension Session {
         let made = regions, newClips = clips
         var firstIDs: [UUID] = []
         edit("Capture Recording") { p in
+            if let t = tempoValue { p.tempo = t }
             p.audioClips.append(contentsOf: newClips)
             for (n, t) in live.enumerated() {
                 let copies = made.map { r -> Region in var c = r; if n > 0 { c.id = UUID() }; return c }
@@ -312,6 +381,7 @@ extension Session {
         selectedRegionID = firstIDs.last
         growSong(to: made.map(\.endBeats).max() ?? 0)
         let bar = Int((made.first?.startBeats ?? 0) / beatsPerBar) + 1
+        if let t = tempoValue { showReadout(nil, "Tempo", Self.tempoText(t)) }
         if folders > 0 {
             flash("AUDIO CAPTURED → BAR \(bar) — TAKE FOLDER: \(takes) CYCLE TAKES" + (made.count > 1 ? ", \(made.count) REGIONS" : ""))
         } else {

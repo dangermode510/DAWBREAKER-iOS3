@@ -105,6 +105,49 @@ enum FlashbackSelfTest {
         check((midi(held)?.takes.first?.notes.first?.length ?? 0) >= 0.25, "R FLASHBACK: a key still held is captured with a length")
         check(midi([]) == nil, "R FLASHBACK: nothing played, nothing captured")
 
+        // Smart Tempo › Adapt: the tempo a phrase was played at, from its note starts.
+        func onsets(bpm: Double, count: Int, swing: Double = 0) -> [(seconds: Double, weight: Double)] {
+            var out: [(seconds: Double, weight: Double)] = []
+            for k in 0..<count {
+                let late: Double = k % 2 == 1 ? swing : 0
+                let w: Double = k % 4 == 0 ? 1.0 : 0.7
+                out.append((seconds: Double(k) * 60 / bpm + late, weight: w))
+            }
+            return out
+        }
+        let t96 = FlashbackCapture.midiTempo(onsets: onsets(bpm: 96, count: 16), around: 120)
+        check(t96.map { abs($0 - 96) < 0.6 } == true, "R FLASHBACK: Adapt finds 96 BPM from quarter notes (got \(t96 ?? 0))")
+        let t140 = FlashbackCapture.midiTempo(onsets: onsets(bpm: 140, count: 24, swing: 0.008), around: 120)
+        check(t140.map { abs($0 - 140) < 1.5 } == true, "R FLASHBACK: Adapt finds 140 BPM played a little loose (got \(t140 ?? 0))")
+        let eighths = FlashbackCapture.midiTempo(onsets: onsets(bpm: 200, count: 24), around: 100)
+        check(eighths.map { abs($0 - 100) < 1 } == true, "R FLASHBACK: Adapt picks the tempo nearest the project's when eighths could be quarters (got \(eighths ?? 0))")
+        check(FlashbackCapture.midiTempo(onsets: onsets(bpm: 96, count: 3), around: 120) == nil, "R FLASHBACK: Adapt needs more than three notes")
+        // Retimed: each note keeps its moment in seconds at the new tempo.
+        let n1 = FlashbackCapture.Note(pitch: 60, start: 8, length: 1, velocity: 90)
+        let n2 = FlashbackCapture.Note(pitch: 62, start: 9.25, length: 0.5, velocity: 90)
+        let free = FlashbackCapture.MIDICapture(takes: [FlashbackCapture.MIDITake(notes: [n1, n2])], throughSeq: 1, playing: false, lastClock: 0, visibleFrom: 8)
+        let re = FlashbackCapture.retimed(free, factor: 96.0 / 120, anchor: 8)
+        check(re.takes[0].notes[0].start == 8 && abs(re.takes[0].notes[1].start - 9) < 1e-9 && abs(re.takes[0].notes[1].length - 0.4) < 1e-9 && re.visibleFrom == 8,
+              "R FLASHBACK: Adapt retimes the capture around the playhead")
+
+        // Record Automation with MIDI Regions: the moves made with the captured MIDI.
+        var mh = FlashbackMoveHistory<String>(capacity: 16)
+        let trk = UUID(), other = UUID()
+        mh.record(track: trk, target: "VOL", value: -6, beat: 1, run: 4, lap: 0)
+        mh.record(track: trk, target: "VOL", value: -5, beat: 1.001, run: 4, lap: 0)
+        mh.record(track: trk, target: "PAN", value: 0.5, beat: 2, run: 4, lap: 1)
+        mh.record(track: other, target: "VOL", value: 0, beat: 2, run: 4, lap: 1)
+        mh.record(track: trk, target: "VOL", value: -12, beat: 3, run: 3, lap: 0)
+        check(mh.moves(track: trk, run: 4).count == 3 && mh.moves(track: trk, run: 4, lap: 1).map(\.target) == ["PAN"],
+              "R FLASHBACK: moves are kept per track, play and cycle pass")
+        let pts = FlashbackCapture.automationPoints(mh.moves(track: trk, run: 4))
+        check(pts["VOL"]?.count == 1 && pts["VOL"]?.first?.value == -5 && pts["PAN"]?.first?.beat == 2,
+              "R FLASHBACK: moves become automation points, one per 64th (the last wins)")
+        mh.markCaptured(track: trk)
+        check(mh.moves(track: trk, run: 4).isEmpty && mh.moves(track: other, run: 4).count == 1, "R FLASHBACK: captured moves are not captured again")
+        for k in 0..<20 { mh.record(track: trk, target: "VOL", value: Double(k), beat: Double(k), run: 5, lap: 0) }
+        check(mh.moves(track: trk, run: 5).count == 16 && mh.moves(track: trk, run: 5).first?.value == 4, "R FLASHBACK: the move history keeps the newest moves")
+
         // MIDI history: oldest overwritten, order kept.
         let mring = FlashbackMIDIRing(capacity: 16)
         for i in 0..<20 { mring.push(beat: Double(i), clock: Int64(i), run: 0, playing: true, status: 0x90, pitch: 60, velocity: 1) }

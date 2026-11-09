@@ -409,6 +409,10 @@ struct AppRecordingPane: View {
                             footer: "Shift-R or the Capture key turns what you just played into regions. With Cycle on, each pass becomes a take in a take folder. MIDI in Stop Mode on: notes played while stopped keep their timing. Off: they all land on the playhead, one tick long.") {
                 SettingsRow(title: "Flashback Capture MIDI in Stop Mode", last: true) { SettingsSwitch(isOn: session.appBinding(\.flashbackStopModeTiming)) }
             }
+            SettingsSection(header: "Automation",
+                            footer: "On: volume, pan and plug-in moves you make while recording MIDI, or while playing before a Flashback Capture, are written as the track's automation with the notes (the track switches to READ so they play back).") {
+                SettingsRow(title: "Record Automation with MIDI Regions", last: true) { SettingsSwitch(isOn: session.appBinding(\.recordAutomationWithMIDIRegions)) }
+            }
         }
     }
 }

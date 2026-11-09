@@ -79,6 +79,15 @@ enum FlexMode: String, Codable, CaseIterable, Identifiable {
     var alignsBeats: Bool { self == .alignBarsAndBeats }
 }
 
+/// Settings › Project › Smart Tempo › Project Tempo Mode: Keep leaves the tempo alone; Adapt
+/// changes the project tempo to a performance's own tempo (Flashback Capture of MIDI played while
+/// stopped, or the first capture in an empty project), like Logic's Smart Tempo Adapt.
+enum ProjectTempoMode: String, Codable, CaseIterable, Identifiable {
+    case keep = "Keep"
+    case adapt = "Adapt"
+    var id: String { rawValue }
+}
+
 /// Settings › Project › Synchronization › General › Sync Mode.
 enum SyncMode: String, Codable, CaseIterable, Identifiable {
     case internalClock = "Internal"
@@ -231,6 +240,7 @@ struct ProjectSettings: Codable, Equatable {
     // Flex
     var flexMode: FlexMode = .flexOnSmartTempoOff
     var trimStartOfNewRegions = false
+    var projectTempoMode: ProjectTempoMode = .keep
     // Synchronization
     var syncMode: SyncMode = .internalClock
     var clockDestinations: [String: ClockDestination] = [:]
@@ -251,6 +261,7 @@ struct ProjectSettings: Codable, Equatable {
         countIn = (try? c.decodeIfPresent(CountIn.self, forKey: .countIn)) ?? d.countIn
         flexMode = (try? c.decodeIfPresent(FlexMode.self, forKey: .flexMode)) ?? d.flexMode
         trimStartOfNewRegions = try c.decodeIfPresent(Bool.self, forKey: .trimStartOfNewRegions) ?? d.trimStartOfNewRegions
+        projectTempoMode = (try? c.decodeIfPresent(ProjectTempoMode.self, forKey: .projectTempoMode)) ?? d.projectTempoMode
         syncMode = (try? c.decodeIfPresent(SyncMode.self, forKey: .syncMode)) ?? d.syncMode
         clockDestinations = (try? c.decodeIfPresent([String: ClockDestination].self, forKey: .clockDestinations)) ?? [:]
         clockMode = (try? c.decodeIfPresent(ClockMode.self, forKey: .clockMode)) ?? d.clockMode
@@ -419,6 +430,9 @@ final class AppSettings: ObservableObject {
     /// Flashback Capture MIDI in Stop Mode: notes played while stopped keep their timing (on), or
     /// all land on the playhead one tick long (off), like Logic.
     @Published var flashbackStopModeTiming: Bool { didSet { save("flashbackStopModeTiming", flashbackStopModeTiming) } }
+    /// Record Automation with MIDI Regions: volume, pan and plug-in moves made while MIDI is
+    /// recorded (or played and then Flashback Captured) are written as the track's automation.
+    @Published var recordAutomationWithMIDIRegions: Bool { didSet { save("recordAutomationWithMIDIRegions", recordAutomationWithMIDIRegions) } }
     // MIDI
     /// Input ports switched off for recording / playing (by display name).
     @Published var disabledMIDIInputs: Set<String> { didSet { save("disabledMIDIInputs", Array(disabledMIDIInputs)) } }
@@ -476,6 +490,7 @@ final class AppSettings: ObservableObject {
         overlapCycleOn = MIDIOverlapMode(rawValue: string("overlapCycleOn", "")) ?? .merge
         overlapCycleOff = MIDIOverlapMode(rawValue: string("overlapCycleOff", "")).flatMap { $0 == .takeFolder ? nil : $0 } ?? .merge
         flashbackStopModeTiming = bool("flashbackStopModeTiming", true)
+        recordAutomationWithMIDIRegions = bool("recordAutomationWithMIDIRegions", false)
         disabledMIDIInputs = Set(d.stringArray(forKey: AppSettings.prefix + "disabledMIDIInputs") ?? [])
         networkMIDI = bool("networkMIDI", false)
         articulationRemote = bool("articulationRemote", false)

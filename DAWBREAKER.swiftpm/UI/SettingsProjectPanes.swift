@@ -90,6 +90,13 @@ struct ProjectFlexPane: View {
                     }
                 }
             }
+            SettingsSection(footer: "Adapt: Flashback Capture sets the project tempo to the tempo you played at (MIDI played while stopped, or the first capture in an empty project), and the capture lands on the new grid. Keep: the tempo never changes.") {
+                SettingsRow(title: "Project Tempo Mode", last: true) {
+                    SettingsChoice(options: ProjectTempoMode.allCases, selected: session.project.settings.projectTempoMode, label: \.rawValue) { m in
+                        session.updateSettings { $0.projectTempoMode = m }
+                    }
+                }
+            }
             SettingsSection(footer: "Set the start of new regions to the first downbeat.") {
                 SettingsRow(title: "Trim Start of New Regions", last: true) { SettingsSwitch(isOn: session.projectBinding(\.trimStartOfNewRegions)) }
             }

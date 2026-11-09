@@ -265,6 +265,8 @@ enum FlashbackCapture {
     struct MIDITake: Equatable {
         var notes: [Note]
         var controls: [Control] = []
+        /// The cycle pass it was played in (the engine's lap counter; 0 with Cycle off).
+        var lap: UInt32 = 0
         var start: Double { notes.map(\.start).min() ?? 0 }
         var end: Double { notes.map { $0.start + $0.length }.max() ?? 0 }
     }
@@ -276,6 +278,8 @@ enum FlashbackCapture {
         var throughSeq: Int64
         var playing: Bool
         var lastClock: Int64
+        /// The transport run it was played in (its controller and mixer moves share it).
+        var run: UInt32 = 0
         /// Stopped: the song beat where the region's visible part starts (the playhead); notes
         /// before it were played before a pause of 1.5 bars or more. nil = every note is visible.
         var visibleFrom: Double? = nil
@@ -321,7 +325,7 @@ enum FlashbackCapture {
                     byPitch[Int(e.pitch)] = Int(e.velocity)
                 }
                 let notes = order.sorted().map { Note(pitch: $0, start: playhead, length: tickBeats, velocity: byPitch[$0] ?? 100) }
-                return MIDICapture(takes: [MIDITake(notes: notes)], throughSeq: through, playing: false, lastClock: lastClock)
+                return MIDICapture(takes: [MIDITake(notes: notes)], throughSeq: through, playing: false, lastClock: lastClock, run: last.run)
             }
             // A pause of 1.5 bars (nothing held) before a note: what came before is hidden. The
             // first note after the last such pause lands on the playhead.
@@ -340,7 +344,7 @@ enum FlashbackCapture {
             let position: (FlashbackMIDIEvent) -> Double = { playhead + Double($0.clock - anchor) / framesPerBeat }
             let take = build(events, position: position, closeOpenAt: nil, minimumLength: minimumLength)
             guard !take.notes.isEmpty else { return nil }
-            return MIDICapture(takes: [take], throughSeq: through, playing: false, lastClock: lastClock,
+            return MIDICapture(takes: [take], throughSeq: through, playing: false, lastClock: lastClock, run: last.run,
                                visibleFrom: hidden ? playhead : nil)
         }
 
@@ -348,7 +352,7 @@ enum FlashbackCapture {
         let position: (FlashbackMIDIEvent) -> Double = { $0.beat }
         guard let cycle, cycle.length > 0 else {
             let take = build(events, position: position, closeOpenAt: nil, minimumLength: minimumLength)
-            return take.notes.isEmpty ? nil : MIDICapture(takes: [take], throughSeq: through, playing: true, lastClock: lastClock)
+            return take.notes.isEmpty ? nil : MIDICapture(takes: [take], throughSeq: through, playing: true, lastClock: lastClock, run: last.run)
         }
         let firstLap = events[0].lap
         var groups: [(lap: UInt32, events: [FlashbackMIDIEvent])] = []
@@ -363,10 +367,11 @@ enum FlashbackCapture {
         var takes: [MIDITake] = []
         for (i, g) in groups.enumerated() {
             // A note still held when the pass ends ends at the cycle end (its note-off is in the next pass).
-            let take = build(g.events, position: position, closeOpenAt: i < groups.count - 1 ? cycle.end : nil, minimumLength: minimumLength)
+            var take = build(g.events, position: position, closeOpenAt: i < groups.count - 1 ? cycle.end : nil, minimumLength: minimumLength)
+            take.lap = g.lap
             if !take.notes.isEmpty { takes.append(take) }
         }
-        return takes.isEmpty ? nil : MIDICapture(takes: takes, throughSeq: through, playing: true, lastClock: lastClock)
+        return takes.isEmpty ? nil : MIDICapture(takes: takes, throughSeq: through, playing: true, lastClock: lastClock, run: last.run)
     }
 
     /// Events as notes and controller moves. Notes still open at the end close at `closeOpenAt`
@@ -420,6 +425,100 @@ enum FlashbackCapture {
         case 0xB0 where isAllNotesOff(e): held.removeAll()
         default: break
         }
+    }
+
+    // MARK: Smart Tempo (Adapt)
+
+    /// The tempo of a performance from its note starts (seconds, louder notes weigh more): an
+    /// onset envelope at 100 frames a second, autocorrelated over 60…190 BPM, preferring tempos
+    /// near `around` (the project's). nil when there is too little to tell (under 4 notes or 3 s).
+    static func midiTempo(onsets: [(seconds: Double, weight: Double)], around: Double = 120,
+                          range: ClosedRange<Double> = 60...190) -> Double? {
+        let starts = onsets.map(\.seconds).sorted()
+        guard starts.count >= 4, let first = starts.first, let last = starts.last, last - first >= 3 else { return nil }
+        let rate = 100.0
+        let n = Int((last - first) * rate) + 3
+        var env = [Double](repeating: 0, count: n)
+        for o in onsets {
+            let x = (o.seconds - first) * rate
+            let i = Int(x), f = x - Double(i)
+            let w = max(0.05, o.weight)
+            if i >= 0 && i < n { env[i] += w * (1 - f) }
+            if i + 1 >= 0 && i + 1 < n { env[i + 1] += w * f }
+        }
+        // Widen each onset a little so near-misses still line up.
+        var e = [Double](repeating: 0, count: n)
+        for i in 0..<n { e[i] = 0.25 * env[max(0, i - 1)] + 0.5 * env[i] + 0.25 * env[min(n - 1, i + 1)] }
+        let minLag = rate * 60 / range.upperBound, maxLag = rate * 60 / range.lowerBound
+        let lagLimit = min(n - 1, Int(4 * maxLag) + 2)
+        guard lagLimit > Int(minLag) + 2 else { return nil }
+        var ac = [Double](repeating: 0, count: lagLimit + 1)
+        for lag in 0...lagLimit {
+            var s = 0.0
+            var i = 0
+            while i + lag < n { s += e[i] * e[i + lag]; i += 1 }
+            ac[lag] = s
+        }
+        guard ac[0] > 0 else { return nil }
+        func acAt(_ p: Double) -> Double {
+            let i = Int(p), f = p - Double(i)
+            guard i + 1 <= lagLimit else { return 0 }
+            return ac[i] * (1 - f) + ac[i + 1] * f
+        }
+        let centre = min(max(around, range.lowerBound), range.upperBound)
+        var best = 0.0, bestScore = -Double.greatestFiniteMagnitude
+        var p = minLag
+        while p <= maxLag {
+            let bpm = 60 * rate / p
+            let octaves = log2(bpm / centre)
+            let prior = exp(-0.5 * octaves * octaves / 0.25)
+            var sum = 0.0, count = 0.0
+            for k in 1...4 where Double(k) * p + 1 <= Double(lagLimit) { sum += acAt(Double(k) * p); count += 1 }
+            let score = count > 0 ? prior * sum / count : 0
+            if score > bestScore { bestScore = score; best = bpm }
+            p += 0.01
+        }
+        guard best > 0, acAt(60 * rate / best) / ac[0] > 0.05 else { return nil }
+        if abs(best - best.rounded()) < 0.3 { best = best.rounded() }
+        return (best * 10).rounded() / 10
+    }
+
+    /// The capture timed at a new tempo: every beat moves away from `anchor` by `factor`
+    /// (new tempo ÷ old), so each note keeps its moment in seconds.
+    static func retimed(_ c: MIDICapture, factor: Double, anchor: Double) -> MIDICapture {
+        guard factor > 0, factor != 1 else { return c }
+        var out = c
+        func at(_ b: Double) -> Double { anchor + (b - anchor) * factor }
+        out.takes = c.takes.map { t in
+            var x = t
+            x.notes = t.notes.map { var n = $0; n.start = at(n.start); n.length *= factor; return n }
+            x.controls = t.controls.map { var m = $0; m.beat = at(m.beat); return m }
+            return x
+        }
+        out.visibleFrom = c.visibleFrom.map(at)
+        return out
+    }
+
+    // MARK: Mixer and plug-in moves (Record Automation with MIDI Regions)
+
+    /// Volume, pan and plug-in moves made while playing, as automation points for the captured
+    /// takes: per target, sorted by beat, one point per 64th (the last move there wins).
+    static func automationPoints<T: Hashable>(_ moves: [FlashbackMove<T>]) -> [T: [(beat: Double, value: Double)]] {
+        var out: [T: [(beat: Double, value: Double)]] = [:]
+        for m in moves { out[m.target, default: []].append((m.beat, m.value)) }
+        for (k, v) in out {
+            // Stable sort by beat (moves at the same beat keep the order they were made in).
+            let order: [Int] = Array(v.indices).sorted { (a: Int, b: Int) -> Bool in
+                v[a].beat != v[b].beat ? v[a].beat < v[b].beat : a < b
+            }
+            var kept: [(beat: Double, value: Double)] = []
+            for i in order {
+                let p = v[i]
+                if let l = kept.last, abs(l.beat - p.beat) < 1.0 / 64 { kept[kept.count - 1] = p } else { kept.append(p) }
+            }
+            out[k] = kept
+        }
+        return out
     }
 
     // MARK: Audio
@@ -510,4 +609,46 @@ enum FlashbackCapture {
         while k >= first { if abs(left[k]) >= silenceLevel || abs(right[k]) >= silenceLevel { last = k; break }; k -= 1 }
         return max(0, first - lead)..<min(n, last + 1 + tail)
     }
+}
+
+// MARK: Mixer and plug-in move history (main thread)
+
+/// One volume / pan / plug-in parameter move made on a track while the transport played, with
+/// the run and cycle pass it was made in (the same counters as the MIDI history).
+struct FlashbackMove<Target: Hashable> {
+    var seq: Int64
+    var track: UUID
+    var target: Target
+    var value: Double
+    var beat: Double
+    var run: UInt32
+    var lap: UInt32
+}
+
+/// Rolling history of control moves (main thread only: the controls are moved there). Oldest
+/// overwritten. Flashback Capture writes the moves that belong to the captured MIDI as automation.
+struct FlashbackMoveHistory<Target: Hashable> {
+    let capacity: Int
+    private(set) var items: [FlashbackMove<Target>] = []
+    private var written: Int64 = 0
+    /// Per track: moves up to this `seq` are already captured.
+    var capturedThrough: [UUID: Int64] = [:]
+
+    init(capacity: Int = 4096) { self.capacity = max(16, capacity) }
+
+    mutating func record(track: UUID, target: Target, value: Double, beat: Double, run: UInt32, lap: UInt32) {
+        written += 1
+        let m = FlashbackMove(seq: written, track: track, target: target, value: value, beat: beat, run: run, lap: lap)
+        if items.count < capacity { items.append(m) } else { items[Int((written - 1) % Int64(capacity))] = m }
+    }
+
+    /// The moves on `track` in transport run `run` (and cycle pass `lap`, when given) not captured yet.
+    func moves(track: UUID, run: UInt32, lap: UInt32? = nil) -> [FlashbackMove<Target>] {
+        let after = capturedThrough[track] ?? 0
+        return items.filter { $0.track == track && $0.run == run && $0.seq > after && (lap == nil || $0.lap == lap!) }
+            .sorted { $0.seq < $1.seq }
+    }
+
+    /// Everything on `track` so far counts as captured.
+    mutating func markCaptured(track: UUID) { capturedThrough[track] = written }
 }

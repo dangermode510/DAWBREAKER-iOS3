@@ -104,6 +104,10 @@ struct TransportTelemetry {
     /// Times the input monitoring howl detector has tripped (Model/InputMonitoring.swift); the
     /// display clock tells the session when it moves.
     var feedbackTrips: UInt32 = 0
+    /// The transport run (bumped on play / stop / locate) and cycle pass: Flashback Capture ties
+    /// mixer and plug-in moves to the MIDI they were made with.
+    var run: UInt32 = 0
+    var lap: UInt32 = 0
 
     var positionSeconds: Double { Double(positionFrames) / max(sampleRate, 1) }
     var positionBeats: Double { positionSeconds * tempo / 60 }

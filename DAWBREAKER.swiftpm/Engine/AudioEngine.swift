@@ -2265,6 +2265,8 @@ final class AudioEngine {
         stagingTransport.recordPassStartTotal = recordPassStartTotal
         stagingTransport.recordPushedTotal = recordRing.pushedTotal
         stagingTransport.feedbackTrips = feedbackTrips
+        stagingTransport.run = transportRun
+        stagingTransport.lap = cycleLap
         stagingFresh = true
         telemetryLock.unlock()
     }

@@ -133,10 +133,19 @@ extension Session {
     }
 
     /// LATCH: a control moved while the transport plays writes a point at the playhead.
+    /// Record Automation with MIDI Regions: while a MIDI take records on this track, moves are
+    /// written too (the track switches to READ); while playing with no take, moves are kept for
+    /// Flashback Capture.
     func latch(_ channelID: UUID, _ target: AutomationTarget, _ value: Double) {
-        guard let t = project.track(channelID), t.automationMode == .latch, engine.publishedTransport.playing else { return }
-        let beat = engine.publishedTransport.positionBeats
+        let tr = engine.publishedTransport
+        guard tr.playing, let t = project.track(channelID) else { return }
+        if !takeInProgress { flashbackMoves.record(track: channelID, target: target, value: value, beat: tr.positionBeats, run: tr.run, lap: tr.lap) }
+        let withMIDI = AppSettings.shared.recordAutomationWithMIDIRegions && takeInProgress && t.kind == .midi
+            && channelID == selectedChannelID && t.automationMode != .latch
+        guard t.automationMode == .latch || withMIDI else { return }
+        let beat = tr.positionBeats
         project.update(channelID) { track in
+            if withMIDI && track.automationMode == .off { track.automationMode = .read }
             if let i = track.automation.firstIndex(where: { $0.target == target }) {
                 track.automation[i].write(beat: beat, value: value)
             } else {
