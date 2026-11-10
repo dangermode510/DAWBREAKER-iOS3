@@ -689,25 +689,30 @@ extension Session {
         return id
     }
 
-    /// The stack whose window is showing (nil = closed). Picking another step sequencer's main
-    /// shows that one.
+    /// The step sequencer whose window is showing (nil = none): the focused track's own (its
+    /// main or one of its lanes is focused) when its window is open. Each sequencer keeps its
+    /// own window (Model/TrackWindows.swift).
     var floatingSequencerID: UUID? {
-        guard let open = sequencerWindowMainID else { return nil }
-        if let m = editorSequencerID { return m }
-        return project.track(open)?.sequencer != nil ? open : nil
+        trackWindows.shownSequencer(focus: windowTrackID) { project.sequencerMainID(for: $0) }
     }
 
-    /// Opens the window; it starts 2 bars wide every time (stretch it for more steps).
+    /// Opens the window; it starts 2 bars wide every time (stretch it for more steps), where
+    /// this sequencer's window was last left. The sequencer takes the focus unless its main or
+    /// one of its lanes has it, so the window opens among its own track's windows.
     func openSequencerWindow(_ mainID: UUID) {
         guard project.track(mainID)?.sequencer != nil else { return }
-        if sequencerWindowMainID == nil, var f = sequencerWindowFrame {
+        if windowTrackID.flatMap({ project.sequencerMainID(for: $0) }) != mainID { select(mainID) }
+        if !trackWindows.sequencers.contains(mainID), var f = sequencerWindowFrame(mainID) {
             f.size.width = BeatWindowGeometry.twoBarWidth
-            sequencerWindowFrame = f
+            trackWindows.sequencerFrames[mainID] = f
         }
-        sequencerWindowMainID = mainID
+        trackWindows.sequencers.insert(mainID)
     }
 
-    func closeSequencerWindow() { sequencerWindowMainID = nil }
+    /// ✕ / E again: the showing sequencer's window closes.
+    func closeSequencerWindow() {
+        if let m = floatingSequencerID { trackWindows.sequencers.remove(m) }
+    }
 
     /// Whether the Editors key is lit: the Step Sequencer window for a sequencer's main, the
     /// Editors pane for everything else.

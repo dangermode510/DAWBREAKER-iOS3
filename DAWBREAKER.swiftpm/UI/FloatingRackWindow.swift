@@ -7,9 +7,10 @@ import SwiftUI
 // over the workspace. Drag the title bar to move it; drag its left, right or bottom edge, or the
 // grip in its lower-right corner, to resize it. It always stays inside the workspace (between
 // the top bar and the bottom bar) and never gets smaller than `minimumSize`. Where it was left
-// is remembered (Session.rackWindowFrame). Dock puts the rack back in the Plug-ins window
-// (Session.setRackFloating); the docked rack's bar has Float to lift it out again. ✕ closes it
-// (nothing is unloaded). It follows the selected track like the docked rack.
+// is remembered for each track (Session.rackWindowFrame). Dock puts the rack back in the Plug-ins
+// window (Session.setRackFloating); the docked rack's bar has Float to lift it out again. ✕ closes
+// it (nothing is unloaded). Every track has its own rack window: only the focused track's shows
+// (Model/Session+TrackWindows.swift).
 //
 // While a move or resize is in progress only this view redraws (local state); the session gets
 // the new frame once, when the finger lifts.
@@ -47,8 +48,10 @@ struct FloatingRackLayer: View {
     var body: some View {
         GeometryReader { geo in
             if let id = session.floatingRackID {
-                // Rises into place and sinks away (UI/Motion.swift).
+                // Rises into place and sinks away (UI/Motion.swift). Each track's rack is its own
+                // window: focusing another track swaps one for the other.
                 FloatingRackWindow(channelID: id, bounds: geo.size)
+                    .id(id)
                     .transition(.floatingWindow)
             }
         }
@@ -65,7 +68,7 @@ private struct FloatingRackWindow: View {
     @State private var beforeFill: CGRect? = nil
 
     private var saved: CGRect {
-        FloatingRackGeometry.clamp(session.rackWindowFrame ?? FloatingRackGeometry.defaultFrame(in: bounds), in: bounds)
+        FloatingRackGeometry.clamp(session.rackWindowFrame(channelID) ?? FloatingRackGeometry.defaultFrame(in: bounds), in: bounds)
     }
 
     var body: some View {
@@ -73,14 +76,14 @@ private struct FloatingRackWindow: View {
                             handles: WindowHandles(titleHeight: FloatingRackGeometry.titleHeight, edge: FloatingRackGeometry.edge,
                                                    bottom: FloatingRackGeometry.edge, grip: .soft, name: "rack"),
                             dragged: { FloatingRackGeometry.dragged($0, handle: $1, by: $2, in: bounds) },
-                            ended: { session.rackWindowFrame = $0; beforeFill = nil }) { f, mover in
+                            ended: { session.setRackWindowFrame(channelID, $0); beforeFill = nil }) { f, mover in
             window(f, mover)
         }
         .onChange(of: bounds) { _ in
             // Rotation or a panel opening: keep the window on screen.
-            if let r = session.rackWindowFrame {
+            if let r = session.rackWindowFrame(channelID) {
                 let c = FloatingRackGeometry.clamp(r, in: bounds)
-                if c != r { session.rackWindowFrame = c }
+                if c != r { session.setRackWindowFrame(channelID, c) }
             }
         }
     }
@@ -123,11 +126,11 @@ private struct FloatingRackWindow: View {
             // ⤢: the window fills the workspace; again puts it back (the docked rack's ≡).
             Button {
                 if let back = beforeFill {
-                    session.rackWindowFrame = FloatingRackGeometry.clamp(back, in: bounds)
+                    session.setRackWindowFrame(channelID, FloatingRackGeometry.clamp(back, in: bounds))
                     beforeFill = nil
                 } else {
                     beforeFill = saved
-                    session.rackWindowFrame = CGRect(origin: .zero, size: bounds)
+                    session.setRackWindowFrame(channelID, CGRect(origin: .zero, size: bounds))
                 }
             } label: {
                 Image(systemName: beforeFill == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")

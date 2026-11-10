@@ -34,25 +34,23 @@ extension Session {
 
     func open(_ url: URL) {
         do {
-            let p = try store.load(url)
-            history.clear()
-            selectedNoteIDs = []
-            deferPlugins(for: p)
-            commit(p)
-            select(p.tracks.first?.id)
-            openRackChannelID = nil
+            startSong(try store.load(url))
         } catch {
             lastSaveError = error.localizedDescription
         }
     }
 
-    func newProject() {
+    func newProject() { startSong(Project.new()) }
+
+    /// `p` becomes the song on the deck (opened, recovered or new): no undo history, its own
+    /// track windows where they were left, the first track focused.
+    private func startSong(_ p: Project) {
         history.clear()
         selectedNoteIDs = []
-        engine.deferredPluginTracks = []
-        commit(Project.new())
-        select(project.tracks.first?.id)
-        openRackChannelID = nil
+        deferPlugins(for: p)
+        commit(p)
+        takeTrackWindows(of: p)
+        select(p.tracks.first?.id)
     }
 
     /// Deletes a saved project: its file, its autosave and every cached deck tape of it.
@@ -86,11 +84,7 @@ extension Session {
     func acceptRecovery() {
         guard let p = recoveryOffer else { return }
         recoveryOffer = nil
-        history.clear()
-        selectedNoteIDs = []
-        deferPlugins(for: p)
-        commit(p)
-        select(p.tracks.first?.id)
+        startSong(p)
     }
 
     func declineRecovery() { recoveryOffer = nil }

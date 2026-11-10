@@ -37,9 +37,15 @@ final class Session: ObservableObject {
     /// `structureVersion`, which is what views that lay out tracks and racks watch.
     var project: Project   // set only by Session (Model/Session*.swift)
     @Published var structureVersion = 0   // set only by Session (Model/Session*.swift)
-    @Published var selectedChannelID: UUID?
-    /// The track whose rack drawer is open, or nil when the drawer is closed.
-    @Published var openRackChannelID: UUID?
+    @Published var selectedChannelID: UUID? { didSet { if let id = selectedChannelID { windowTrackID = id } } }
+    /// The track whose windows show (Model/Session+TrackWindows.swift): the focused track, kept
+    /// while nothing is selected.
+    var windowTrackID: UUID?   // set only by Session (Model/Session*.swift)
+    /// The track whose rack is showing (docked or floating), or nil. A floating rack shown on a
+    /// track is that track's own window (Model/Session+TrackWindows.swift).
+    @Published var openRackChannelID: UUID? {
+        didSet { if rackFloating, let id = openRackChannelID, id != oldValue { trackWindows.racks.insert(id) } }
+    }
     /// Slots 1-4 or 5-8 shown as full faces in the drawer.
     @Published var rackBank = 0
     /// The left side, like Logic for iPad: Library / Browser (Y) or Inspector (I), plus the
@@ -76,9 +82,9 @@ final class Session: ObservableObject {
 
     // MARK: Windows, panes and the Tracks area's view state
 
-    /// Open plug-in windows (floating, UI/FloatingPluginWindows.swift), by instance ID; the
-    /// last one draws in front.
-    @Published var openPluginWindows: [UUID] = []
+    /// Every track's open windows and where they were left (Model/TrackWindows.swift); only the
+    /// focused track's show (Model/Session+TrackWindows.swift). Saved with the song.
+    @Published var trackWindows = TrackWindows() { didSet { if trackWindows != oldValue { trackWindowsChanged() } } }
     /// Short status line for shortcuts that reach features not built yet.
     @Published var transientMessage: String? = nil
     /// Learn MIDI (⌘L) is listening (Model/Session+MIDILearn.swift).
@@ -304,6 +310,7 @@ final class Session: ObservableObject {
             recoveryOffer = recovery.project
         }
         selectedChannelID = project.tracks.first?.id
+        windowTrackID = selectedChannelID   // observers don't run in init
         engine.pluginRegistry = plugins
         engine.audioFolder = store.audioFolder
         engine.pluginStateChanged = { [weak self] in
@@ -545,18 +552,12 @@ final class Session: ObservableObject {
         if let channelID, selectedTrackIDs.contains(channelID) {} else if !selectedTrackIDs.isEmpty { selectedTrackIDs = [] }
         selectedChannelID = channelID
         if let channelID { loadDeferredPlugins(channelID) }
-        // An open FX rack follows the selected track (like Logic's plug-in window "link"):
-        // every track keeps its own chain and every module keeps its own saved parameters,
-        // so switching tracks just shows that track's rack as it was left.
-        if let channelID, openRackChannelID != nil, openRackChannelID != channelID, project.track(channelID) != nil {
-            openRackChannelID = channelID
-            rackBank = 0
-        }
-        // The Editors pane and the plug-in window follow the selected track too
-        // (Model/SelectionLinks.swift).
+        // Every track keeps its own windows: the focused track's plug-in windows, floating FX
+        // rack and Step Sequencer window show, the others are put away (Model/Session+TrackWindows.swift).
         if let channelID {
+            showTrackWindows(of: channelID)
+            // The Editors pane follows the selected track too (Model/SelectionLinks.swift).
             followEditor(to: channelID)
-            followPluginWindow(to: channelID)
         }
         pushMIDITarget()
     }
@@ -564,19 +565,24 @@ final class Session: ObservableObject {
     func undo() {
         learnTouched(.command(.undo))
         let label = history.undoLabel
-        guard var p = history.undo(current: project) else { return }
-        p.settings = project.settings       // project settings are not undo steps (like Logic)
-        p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs   // nor is the ghost notes track pick
-        restorePresetLoadStates(label: label, from: project, to: p)
-        commit(p)
+        guard let p = history.undo(current: project) else { return }
+        commitKeepingViewState(p, label: label)
     }
 
     func redo() {
         learnTouched(.command(.redo))
         let label = history.redoLabel
-        guard var p = history.redo(current: project) else { return }
+        guard let p = history.redo(current: project) else { return }
+        commitKeepingViewState(p, label: label)
+    }
+
+    /// Undo / redo: project settings (like Logic), the ghost notes track pick and the open
+    /// windows are not undo steps, so they stay as they are.
+    private func commitKeepingViewState(_ restored: Project, label: String) {
+        var p = restored
         p.settings = project.settings
         p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
+        p.windows = project.windows
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }
@@ -613,14 +619,11 @@ final class Session: ObservableObject {
 
     // MARK: The Step Sequencer window's state (rebuilt 2026-11-09)
 
-    /// The step sequencer whose pop-up window is open (nil = closed). E with its main selected
-    /// opens it (Model/Session+BeatSequencer.swift).
-    @Published var sequencerWindowMainID: UUID? = nil
-
-    /// Where the Step Sequencer window sits in the workspace (nil = not placed yet). Saved when a
-    /// move or resize ends; kept on this iPad for every project.
-    @Published var sequencerWindowFrame: CGRect? = Session.savedWindowFrame(Session.sequencerFrameKey) {
-        didSet { Session.saveWindowFrame(sequencerWindowFrame, Session.sequencerFrameKey) }
+    /// Where a Step Sequencer window opens the first time (nil = not placed yet): the last place
+    /// any of them was left, kept on this iPad for every project. Each sequencer's own place is
+    /// in `trackWindows`.
+    var sequencerDefaultFrame: CGRect? = Session.savedWindowFrame(Session.sequencerFrameKey) {
+        didSet { Session.saveWindowFrame(sequencerDefaultFrame, Session.sequencerFrameKey) }
     }
 
     // MARK: The floating FX rack's state (2026-11-04)
@@ -632,10 +635,11 @@ final class Session: ObservableObject {
         didSet { if rackFloating != oldValue { UserDefaults.standard.set(rackFloating, forKey: Session.rackFloatingKey) } }
     }
 
-    /// Where the floating rack sits in the workspace (points; nil = not placed yet, so it opens
-    /// centred near the bottom). Saved when a move or resize ends.
-    @Published var rackWindowFrame: CGRect? = Session.savedWindowFrame(Session.rackFrameKey) {
-        didSet { Session.saveWindowFrame(rackWindowFrame, Session.rackFrameKey) }
+    /// Where a track's floating rack opens the first time (nil = not placed yet, so it opens
+    /// centred near the bottom): the last place any rack was left, kept on this iPad for every
+    /// project. Each track's own place is in `trackWindows`.
+    var rackDefaultFrame: CGRect? = Session.savedWindowFrame(Session.rackFrameKey) {
+        didSet { Session.saveWindowFrame(rackDefaultFrame, Session.rackFrameKey) }
     }
 
     /// A floating window's frame kept on this iPad for every project (nil = not placed yet).
@@ -723,8 +727,6 @@ final class Session: ObservableObject {
     /// ⤢ in a plug-in window's bar: the front plug-in covers the whole screen; ⤡ puts it back
     /// in its window. (One place at a time: an AUv3's own view can only be shown once.)
     @Published var pluginWindowFullScreen = false
-    /// Frames of plug-in windows moved or resized by hand (the rest sit in the grid).
-    @Published var pluginWindowFrames: [UUID: CGRect] = [:]
     /// Every plug-in window tucked into a tab on the screen's edge (three-finger swipe down, which also brings them back).
     @Published var pluginWindowsTucked = false { didSet { if !pluginWindowsTucked { pluginTabsHidden = false } } }
     /// Shift-V cleared the screen down to the arrangement: tucked windows draw no tabs either

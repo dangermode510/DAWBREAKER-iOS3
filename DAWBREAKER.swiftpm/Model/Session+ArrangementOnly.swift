@@ -33,6 +33,9 @@ extension Session {
         return v
     }
 
+    /// Shift-V cleared the screen and nothing has been opened since: only the arrangement shows.
+    var arrangementOnlyShowing: Bool { arrangementOnlySaved != nil && !arrangementOnlyNow().anythingShowing }
+
     /// Shift-V. `closeSettings` shuts the Settings window (the root view's flag).
     func arrangementOnlyPress(settingsOpen: Bool = false, closeSettings: () -> Void = {}) {
         switch ArrangementOnly.press(now: arrangementOnlyNow(settingsOpen: settingsOpen), saved: arrangementOnlySaved) {
@@ -58,11 +61,10 @@ extension Session {
         toolBubble = nil
         if expressionOpen { cancelExpression() }
         maximizedDock = nil
-        if hasPluginWindows {
-            pluginWindowFullScreen = false
-            if !pluginWindowsTucked { pluginWindowsTucked = true }
-            pluginTabsHidden = true
-        }
+        // Put away even with none showing, so another track focused meanwhile shows none either.
+        pluginWindowFullScreen = false
+        if !pluginWindowsTucked { pluginWindowsTucked = true }
+        pluginTabsHidden = true
         openRackChannelID = nil
         rackOpenedPluginArea = false
         closeSequencerWindow()
@@ -85,14 +87,20 @@ extension Session {
         if v.plugins { pluginAreaOpen = true }
         if v.mixer { mixerPaneOpen = true }
         if v.playSurface { playSurfaceOpen = true }
-        if let r = v.rack, project.track(r) != nil {
+        if rackFloating {
+            // A floating rack is its track's window: the focused track's comes back.
+            if let f = windowTrackID { showTrackWindows(of: f) }
+        } else if let r = v.rack, project.track(r) != nil {
             openRackChannelID = r
             rackOpenedPluginArea = v.rackOpenedPlugins
         }
-        if let m = v.sequencer { openSequencerWindow(m) }
-        if hasPluginWindows {
-            if v.pluginWindows { showPluginWindows(); pluginWindowFullScreen = v.pluginFullScreen }
-            else if v.pluginTabs { pluginTabsHidden = false }
+        if let m = v.sequencer, project.track(m)?.sequencer != nil { trackWindows.sequencers.insert(m) }
+        // The focused track's plug-in windows come back as they were left: as tabs if only tabs
+        // showed, else on screen (another track focused meanwhile shows its own).
+        if v.pluginTabs { pluginTabsHidden = false }
+        else {
+            showPluginWindows()
+            if v.pluginWindows && hasPluginWindows { pluginWindowFullScreen = v.pluginFullScreen }
         }
         if v.exportMix { exportWindowOpen = true }
         if v.immersive { immersiveWindowOpen = true }

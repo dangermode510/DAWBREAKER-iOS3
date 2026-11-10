@@ -64,6 +64,7 @@ extension Session {
     func closeRack() {
         // Closing never unloads anything: the snapshot is untouched.
         if rackFloating {
+            if let r = openRackChannelID { trackWindows.racks.remove(r) }   // this track's rack window closes
             openRackChannelID = nil
             rackOpenedPluginArea = false
             return
@@ -116,8 +117,12 @@ extension Session {
             if rackFullScreen { maximizedDock = nil }
             rackFloating = true
             rackOpenedPluginArea = false
+            if let open { trackWindows.racks.insert(open) }
             if open != nil && hideDock { pluginAreaOpen = false }
         } else {
+            // Docked, the rack is the Plug-ins dock's, showing the focused track's: no track keeps
+            // a rack window of its own.
+            trackWindows.racks = []
             rackFloating = false
             if let open {
                 rackOpenedPluginArea = !pluginAreaOpen

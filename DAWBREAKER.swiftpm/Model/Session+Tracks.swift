@@ -54,7 +54,7 @@ extension Session {
         selectedTrackIDs.subtract(unused)
         if selectedTrackIDs.count < 2 { selectedTrackIDs = [] }
         if let sel = selectedChannelID, unused.contains(sel) { select(project.tracks.first?.id) }
-        if let r = openRackChannelID, unused.contains(r) { openRackChannelID = nil }
+        forgetRacks(Set(unused))
         flash("DELETED \(unused.count) UNUSED TRACK\(unused.count == 1 ? "" : "S")")
     }
 

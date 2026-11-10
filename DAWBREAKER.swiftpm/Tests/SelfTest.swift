@@ -1836,6 +1836,9 @@ enum SelfTest {
               "R COUNT IN: None, 1–4 bars or 1/4 … 16/4; tapping off and on keeps the length")
         s.setCountIn(.none)
         check(KeyHost.transportNames.contains("Record"), "R KEYS: R must start recording (with its count-in) while the Play Surface is open")
+        check(KeyHost.transportNames.contains("Cycle Mode") && ShortcutTable.all.contains { $0.name == "Cycle Mode" && $0.isPlainLetter }
+              && !"awsedftgyhujkol;'zx".contains("c"),
+              "R KEYS: C must toggle Cycle while the Play Surface or musical typing is open (C is never a typing note)")
         check(KeyHost.liveWithPlaySurface.contains("Delete selection") && KeyHost.liveWithPlaySurface.isSuperset(of: KeyHost.transportNames)
               && ShortcutTable.all.contains { $0.name == "Delete selection" && KeyHost.input(for: $0.key) == "\u{8}" && !$0.isPlainLetter },
               "R KEYS: Delete must still delete the selection while the Play Surface is open")

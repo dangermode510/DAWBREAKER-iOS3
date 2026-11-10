@@ -13,7 +13,7 @@ import UIKit
 //     plain-letter shortcut, so typing a melody never toggles the mixer.
 //
 //   A S D F G H J K L ; '   white keys from C          W E   T Y U   O   black keys
-//   (P always opens / closes the Play Surface, so it is not a note)
+//   (P always opens / closes the Play Surface and C always toggles Cycle, so neither is a note)
 //   Z / X  octave down / up     (velocity: the VEL slider in the piano roll header)
 
 struct KeyHost: UIViewRepresentable {
@@ -294,9 +294,9 @@ struct KeyHost: UIViewRepresentable {
     /// Compares characters, not KeyEquivalent values: KeyEquivalent is only Equatable on
     /// iOS 17+, and the app supports iOS 16.
     /// Always live, even while the Play Surface or musical typing owns the letter keys:
-    /// Space, Return, R (record, with its count-in) and P (the Play Surface itself, so P always
-    /// opens AND closes it). R is not a typing note, so it is free to stay the Record key.
-    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Record", "Play Surfaces (Keyboard)"]
+    /// Space, Return, R (record, with its count-in), C (Cycle) and P (the Play Surface itself, so
+    /// P always opens AND closes it). R and C are not typing notes, so they stay transport keys.
+    static let transportNames: Set<String> = ["Play / Stop", "Go to Beginning", "Record", "Cycle Mode", "Play Surfaces (Keyboard)"]
 
     /// Live while the Play Surface is open: the transport keys plus Delete, so whatever is
     /// selected (notes, clips, automation points, tracks) can still be deleted with the keyboard

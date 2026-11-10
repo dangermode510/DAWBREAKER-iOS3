@@ -18,6 +18,10 @@ import UIKit
 // to a tab on the screen's edge (MIDI FX and instruments left, Audio FX right) so the
 // arrangement shows; a swipe down (or a tab) brings them back where they were. A tucked
 // window draws only its tab: its face is not drawn and costs nothing while it is away.
+//
+// Every window belongs to its plug-in's track: only the focused track's windows show, and
+// everything here (the grid, tuck, Tile, Close Window, full screen) works on those
+// (Model/Session+TrackWindows.swift).
 
 extension Session {
     // MARK: Plug-in windows
@@ -31,9 +35,11 @@ extension Session {
         return nil
     }
 
-    /// Opens a plug-in's own window as a floating window (or brings it to the front). Tucked
-    /// windows come back with it, so the new one never opens alone among hidden ones.
+    /// Opens a plug-in's own window as a floating window (or brings it to the front). Its track
+    /// takes the focus, so it opens among that track's windows. Tucked windows come back with
+    /// it, so the new one never opens alone among hidden ones.
     func openPluginWindow(_ instanceID: UUID) {
+        focusOwner(ofPlugin: instanceID)
         // The window shows the running instance: if its track's plug-ins were left unloaded
         // (Only Load Plug-ins Needed for Playback, or a frozen track), load them now, or a
         // built-in like PRISM EQ would open on "NOT LOADED".
@@ -60,14 +66,18 @@ extension Session {
         openPluginWindows.removeAll { $0 == instanceID }
         pluginWindowFrames[instanceID] = nil
         pluginWindowOpenOrder[instanceID] = nil
-        if livePluginWindows.isEmpty { pluginWindowFullScreen = false; pluginWindowsTucked = false }
+        if shownPluginWindows.isEmpty { pluginWindowFullScreen = false; pluginWindowsTucked = false }
     }
 
-    /// ✕ on every window (Close Window with plug-in windows open). Nothing is unloaded.
+    /// Close Window with plug-in windows open: every window of the focused track closes (other
+    /// tracks keep theirs). Nothing is unloaded.
     func closeAllPluginWindows() {
-        openPluginWindows.removeAll()
-        pluginWindowFrames.removeAll()
-        pluginWindowOpenOrder.removeAll()
+        let shown = Set(shownPluginWindows)
+        openPluginWindows.removeAll { shown.contains($0) }
+        for id in shown {
+            pluginWindowFrames[id] = nil
+            pluginWindowOpenOrder[id] = nil
+        }
         pluginWindowFullScreen = false
         pluginWindowsTucked = false
     }
@@ -79,10 +89,8 @@ extension Session {
         openPluginWindows.append(instanceID)
     }
 
-    /// The windows whose plug-in is still on a channel (a removed plug-in's window goes).
-    var livePluginWindows: [UUID] { openPluginWindows.filter { pluginWindowKind($0) != nil } }
-
-    var hasPluginWindows: Bool { openPluginWindows.contains { pluginWindowKind($0) != nil } }
+    /// The focused track has a plug-in window open (a removed plug-in's window goes).
+    var hasPluginWindows: Bool { !shownPluginWindows.isEmpty }
 
     /// MIDI FX, instrument or Audio FX (nil = no channel holds it any more).
     func pluginWindowKind(_ instanceID: UUID) -> PluginWindowKind? {
@@ -94,11 +102,12 @@ extension Session {
         }
     }
 
-    /// The grid's order (MIDI FX, instruments, Audio FX; chain order within each).
+    /// The grid's order of the windows that show (MIDI FX, instruments, Audio FX; chain order
+    /// within each). Windows put away with their track take no cell.
     func pluginWindowOrder() -> [UUID] {
         var channelIndex: [UUID: Int] = [:]
         for (i, c) in project.allChannels.enumerated() { channelIndex[c.id] = i }
-        let keys: [PluginWindowKey] = openPluginWindows.compactMap { id in
+        let keys: [PluginWindowKey] = shownPluginWindows.compactMap { id in
             guard let p = pluginPlace(id) else { return nil }
             let kind: PluginWindowKind, slot: Int
             switch p.place {
@@ -123,9 +132,9 @@ extension Session {
         pluginWindowFrames[instanceID] = frame
     }
 
-    /// ▦: every window back in the grid (and back on screen if tucked).
+    /// ▦: every window of the focused track back in the grid (and back on screen if tucked).
     func tilePluginWindows() {
-        pluginWindowFrames.removeAll()
+        for id in shownPluginWindows { pluginWindowFrames[id] = nil }
         pluginWindowsTucked = false
     }
 
@@ -166,7 +175,7 @@ extension Session {
     }
 
     /// The plug-in the full-screen copy shows (the front window).
-    var fullScreenPluginWindow: UUID? { openPluginWindows.last { pluginWindowKind($0) != nil } }
+    var fullScreenPluginWindow: UUID? { shownPluginWindows.last }
 
     /// On / off (the power key on a plug-in window's bar): nil when no channel holds it.
     func pluginIsOn(_ instanceID: UUID) -> Bool? {

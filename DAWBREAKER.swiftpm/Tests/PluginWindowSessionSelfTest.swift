@@ -6,12 +6,14 @@ import Foundation
 //
 // Every plug-in opens in its own floating window; several stay open side by side; Quick Track
 // stays in the dock; TILE, tuck (three-finger swipe down / HIDE) and bring back (swipe down again)
-// keep each window's place; a lone window follows the selected track, several never do.
-// The pure rules: Tests/PluginWindowSelfTest.swift (also on Linux).
+// keep each window's place. Every track keeps its own windows (plug-ins, FX rack, Step
+// Sequencer): only the focused track's show, each back where it was left (R TRACK WINDOWS).
+// The pure rules: Tests/PluginWindowSelfTest.swift and Tests/TrackWindowsSelfTest.swift (also on Linux).
 
 @MainActor extension SelfTest {
     static func pluginWindowRegressions(_ check: (Bool, String) -> Void) {
         PluginWindowSelfTest.run(check)
+        TrackWindowsSelfTest.run(check)
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-PW-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -37,7 +39,7 @@ import Foundation
         // Quick Track's cards: MIDI FX, then Audio FX, each its own window; Quick Track stays.
         s.openPluginWindow(m)
         s.openPluginWindow(a1)
-        check(s.livePluginWindows == [m, a1] && s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
+        check(s.shownPluginWindows == [m, a1] && s.pluginAreaOpen && s.pluginDockContent == .quickTrack,
               "R PLUG-IN WINDOWS: a MIDI FX then an Audio FX open two windows; Quick Track stays in the dock")
         check(s.pluginWindowKind(m) == .midiFX && s.pluginWindowKind(a1) == .audioFX, "R PLUG-IN WINDOWS: each window knows its kind")
         s.openPluginWindow(a2)
@@ -62,7 +64,7 @@ import Foundation
         // Three fingers down hides (tucks), down again shows: the same places.
         let before = s.pluginWindowLayout(in: ws).frames
         s.pluginWindowSwipe(.down)
-        check(s.pluginWindowsTucked && s.livePluginWindows.count == 3, "R PLUG-IN WINDOWS: three fingers down hides every window (they stay open)")
+        check(s.pluginWindowsTucked && s.shownPluginWindows.count == 3, "R PLUG-IN WINDOWS: three fingers down hides every window (they stay open)")
         s.pluginWindowSwipe(.down)
         check(!s.pluginWindowsTucked && s.pluginWindowLayout(in: ws).frames == before,
               "R PLUG-IN WINDOWS: three fingers down again brings every window back exactly where it was")
@@ -78,24 +80,73 @@ import Foundation
         check(!s.pluginWindowFullScreen, "R PLUG-IN WINDOWS: ⤡ puts it back in its window")
         s.togglePluginWindowFullScreen(a1)
         s.closePluginWindow(a1)
-        check(!s.pluginWindowFullScreen && s.livePluginWindows.count == 2 && s.pluginWindowFrames[a1] == nil,
+        check(!s.pluginWindowFullScreen && s.shownPluginWindows.count == 2 && s.pluginWindowFrames[a1] == nil,
               "R PLUG-IN WINDOWS: ✕ closes that window (and its full screen) and forgets its place")
 
-        // Several windows never follow the selection; a lone one does, keeping its place.
+        // Every track keeps its own windows: focusing another track puts these away and shows
+        // that track's own, each where it was left; focusing back brings these back.
+        let kept = s.pluginWindowLayout(in: ws).frames
         s.select(other.id)
-        check(Set(s.livePluginWindows) == [m, a2], "R PLUG-IN WINDOWS: selecting another track leaves a layout of several windows alone")
-        s.select(t.id)
-        s.setInstrument(.internalModule(typeID: MS26Stock.descriptor.typeID), channelID: t.id)
+        check(s.shownPluginWindows.isEmpty && !s.hasPluginWindows && Set(s.openPluginWindows) == [m, a2],
+              "R TRACK WINDOWS: focusing a track with no windows open hides the other track's (they stay open)")
         s.setInstrument(.internalModule(typeID: MS26Stock.descriptor.typeID), channelID: other.id)
-        s.closeAllPluginWindows()
-        if let inst = s.project.track(t.id)?.instrument?.instanceID {
-            s.openPluginWindow(inst)
-            s.setPluginWindowFrame(inst, moved)
+        s.setInstrument(.internalModule(typeID: MS26Stock.descriptor.typeID), channelID: t.id)
+        s.select(t.id)
+        check(s.shownPluginWindows == [m, a2] && s.pluginWindowLayout(in: ws).frames == kept,
+              "R TRACK WINDOWS: focusing the first track again brings its windows back where they were")
+        if let inst2 = s.project.track(other.id)?.instrument?.instanceID {
+            s.openPluginWindow(inst2)
+            check(s.selectedChannelID == other.id && s.shownPluginWindows == [inst2],
+                  "R TRACK WINDOWS: opening another track's plug-in focuses that track and shows only its windows")
+            let placed = CGRect(x: 120, y: 60, width: 520, height: 340)
+            s.setPluginWindowFrame(inst2, placed)
+            s.select(t.id)
+            check(s.shownPluginWindows == [m, a2], "R TRACK WINDOWS: the first track's set comes back, the second's goes")
+            s.select(nil)
+            check(s.shownPluginWindows == [m, a2], "R TRACK WINDOWS: with nothing selected the last focused track's windows stay")
             s.select(other.id)
-            let followed = s.project.track(other.id)?.instrument?.instanceID
-            check(followed != nil && s.livePluginWindows == [followed!] && s.pluginWindowFrames[followed!] == moved,
-                  "R PLUG-IN WINDOWS: a lone window follows the selected track and keeps its place")
-        } else { check(false, "R PLUG-IN WINDOWS: the MIDI track must take an instrument") }
+            check(s.shownPluginWindows == [inst2] && s.pluginWindowLayout(in: ws).frames[inst2] == placed,
+                  "R TRACK WINDOWS: the second track's window comes back in its last place")
+            s.togglePluginWindowFullScreen(inst2)
+            s.select(t.id)
+            check(s.pluginWindowFullScreen && [m, a2].contains(s.fullScreenPluginWindow ?? UUID()),
+                  "R TRACK WINDOWS: full screen shows the focused track's front window")
+            s.pluginWindowFullScreen = false
+            s.select(other.id)
+            s.closeAllPluginWindows()
+            check(!s.hasPluginWindows && Set(s.openPluginWindows) == [m, a2],
+                  "R TRACK WINDOWS: Close Window closes only the focused track's windows")
+            s.select(t.id)
+        } else { check(false, "R TRACK WINDOWS: the second track must take an instrument") }
+
+        // The floating FX rack: one window per track that opened it, each in its own place.
+        let wasFloating = s.rackFloating, keptRackDefault = s.rackDefaultFrame
+        s.setRackFloating(true)
+        s.openRack(other.id)
+        let rackPlace = CGRect(x: 300, y: 100, width: 700, height: 420)
+        s.setRackWindowFrame(other.id, rackPlace)
+        s.select(t.id)
+        check(s.floatingRackID == nil && s.trackWindows.racks == [other.id],
+              "R TRACK WINDOWS: the FX rack opened on the second track hides when the first is focused")
+        s.select(other.id)
+        check(s.floatingRackID == other.id && s.rackWindowFrame(other.id) == rackPlace,
+              "R TRACK WINDOWS: the second track's FX rack comes back in its own place")
+        s.closeRack()
+        s.select(t.id); s.select(other.id)
+        check(s.floatingRackID == nil && s.trackWindows.racks.isEmpty, "R TRACK WINDOWS: a closed FX rack stays closed on its track")
+        s.setRackFloating(wasFloating)
+        s.rackDefaultFrame = keptRackDefault
+        s.select(t.id)
+
+        // Saved with the song, never an undo step.
+        check(s.project.windows == s.trackWindows, "R TRACK WINDOWS: the open windows are saved with the song")
+        s.edit("PW rename") { $0.update(t.id) { $0.name = "PW A" } }
+        s.closeAllPluginWindows()
+        s.undo()
+        check(!s.hasPluginWindows && s.project.windows == s.trackWindows,
+              "R TRACK WINDOWS: undo never opens or closes a window")
+        s.openPluginWindow(m)
+        s.openPluginWindow(a2)
         s.closeAllPluginWindows()
         // The power key on a window's bar: off and on again, each one undo step, for every kind.
         if let inst = s.project.track(t.id)?.instrument?.instanceID {
@@ -133,13 +184,13 @@ import Foundation
               "R PLUG-IN WINDOWS: Shift-V hides the FX rack and plug-in windows (tabs too) and closes every other window and panel")
         s.arrangementOnlyPress()
         check(s.openRackChannelID == t.id && s.mixerPaneOpen && s.browserOpen && s.playSurfaceOpen && s.pluginAreaOpen
-              && !s.pluginWindowsTucked && !s.pluginTabsHidden && s.livePluginWindows == [m],
+              && !s.pluginWindowsTucked && !s.pluginTabsHidden && s.shownPluginWindows == [m],
               "R PLUG-IN WINDOWS: Shift-V again brings back the rack, the plug-in windows and every window it closed")
         var settingsShown = true
         s.arrangementOnlyPress(settingsOpen: true, closeSettings: { settingsShown = false })
         check(!settingsShown, "R PLUG-IN WINDOWS: Shift-V closes Settings too")
         s.arrangementOnlyPress()
-        s.openRackChannelID = nil
+        s.closeRack()
         s.mixerPaneOpen = false; s.browserOpen = false; s.playSurfaceOpen = false; s.pluginAreaOpen = true
         s.closeAllPluginWindows()
 

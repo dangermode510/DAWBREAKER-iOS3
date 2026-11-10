@@ -179,7 +179,7 @@ extension Session {
         }
         selectedTrackIDs = []
         if let sel = selectedChannelID, gone.contains(sel) { select(project.tracks.first?.id) }
-        if let r = openRackChannelID, gone.contains(r) { openRackChannelID = nil }
+        forgetRacks(gone)
         if gone.count > 1 { flash("DELETED \(gone.count) TRACKS") }
     }
 

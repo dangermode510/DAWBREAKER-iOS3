@@ -215,12 +215,22 @@ import Foundation
         let wide = g.dragged(CGRect(x: 0, y: 0, width: g.twoBarWidth, height: 500), handle: .right, by: CGSize(width: 3000, height: 0), in: CGSize(width: 4000, height: 900))
         let tiny = g.dragged(CGRect(x: 10, y: 10, width: 900, height: 500), handle: .corner, by: CGSize(width: -3000, height: -3000), in: CGSize(width: 1366, height: 900))
         check(wide.width == g.fourBarWidth && tiny.size == g.minimumSize, "R SEQ WINDOW: stretching stops at 64 steps; shrinking stops at 16")
-        let keptFrame = s.sequencerWindowFrame
-        defer { s.sequencerWindowFrame = keptFrame }
-        s.sequencerWindowFrame = CGRect(x: 40, y: 40, width: g.fourBarWidth, height: 500)
+        let keptFrame = s.sequencerDefaultFrame
+        defer { s.sequencerDefaultFrame = keptFrame }
+        s.setSequencerWindowFrame(main.id, CGRect(x: 40, y: 40, width: g.fourBarWidth, height: 500))
         s.openSequencerWindow(main.id)
-        check(s.sequencerWindowFrame?.width == g.twoBarWidth && s.sequencerWindowFrame?.origin == CGPoint(x: 40, y: 40),
+        check(s.sequencerWindowFrame(main.id)?.width == g.twoBarWidth && s.sequencerWindowFrame(main.id)?.origin == CGPoint(x: 40, y: 40),
               "R SEQ WINDOW: the window must open 2 bars wide every time, where it was left")
+        // Its own track's window: a lane keeps it showing, another track puts it away, back again brings it back.
+        s.select(kickID)
+        let onLane = s.floatingSequencerID == main.id
+        if let elsewhere = s.project.tracks.first(where: { s.project.sequencerMainID(for: $0.id) == nil })?.id {
+            s.select(elsewhere)
+            let away = s.floatingSequencerID == nil
+            s.select(main.id)
+            check(onLane && away && s.floatingSequencerID == main.id,
+                  "R TRACK WINDOWS: the Step Sequencer window shows with its main or a lane focused, hides on another track and comes back")
+        }
         s.closeSequencerWindow()
 
         // Scale Lock leaves the lanes' pads alone (E major has no C).

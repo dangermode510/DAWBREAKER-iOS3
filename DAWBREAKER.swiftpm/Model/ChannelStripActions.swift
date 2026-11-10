@@ -145,7 +145,7 @@ extension Session {
                 t.midiRack.slots = Array(repeating: nil, count: MidiRack.slotCount)
             }
         }
-        if openRackChannelID == channelID { openRackChannelID = nil }
+        forgetRacks([channelID])
         flash("REMOVED ALL EFFECT PLUG-INS")
     }
 
@@ -179,7 +179,7 @@ extension Session {
                 t.solo = false
             }
         }
-        if openRackChannelID == channelID { openRackChannelID = nil }
+        forgetRacks([channelID])
         flash("CHANNEL STRIP RESET")
     }
 

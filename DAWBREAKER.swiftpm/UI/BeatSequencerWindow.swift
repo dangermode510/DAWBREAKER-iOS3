@@ -15,7 +15,9 @@ import SwiftUI
 //   COPY       (title bar) bars 1–2 also play in bars 3–4 and the pattern becomes 64 steps.
 //   ⤢          fills the workspace; again puts it back.
 //
-// Where it was left is remembered (Session.sequencerWindowFrame). E again or ✕ closes it. The
+// Where each sequencer's window was left is remembered (Session.sequencerWindowFrame); it shows
+// while its main or one of its lanes is focused (Model/Session+TrackWindows.swift). E again or ✕
+// closes it. The
 // resize handles sit in the window's own margin, never over a key or a lane's buttons. While a move
 // or resize is in progress only this view redraws; the session gets the frame when the finger lifts.
 
@@ -68,8 +70,10 @@ struct BeatSequencerLayer: View {
         let _ = session.structureVersion
         GeometryReader { geo in
             if let id = session.floatingSequencerID {
-                // Rises into place and sinks away (UI/Motion.swift).
+                // Rises into place and sinks away (UI/Motion.swift). Each sequencer's window is its
+                // own: focusing another sequencer swaps one for the other.
                 BeatSequencerWindow(mainID: id, bounds: geo.size)
+                    .id(id)
                     .transition(.floatingWindow)
             }
         }
@@ -90,7 +94,7 @@ private struct BeatSequencerWindow: View {
     private typealias G = BeatWindowGeometry
 
     private var saved: CGRect {
-        G.clamp(session.sequencerWindowFrame ?? G.defaultFrame(in: bounds), in: bounds)
+        G.clamp(session.sequencerWindowFrame(mainID) ?? G.defaultFrame(in: bounds), in: bounds)
     }
 
     var body: some View { Watching(session.gesture) { gestureBody } }
@@ -100,13 +104,13 @@ private struct BeatSequencerWindow: View {
                             handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.bottomMargin,
                                                    grip: .key, name: "step sequencer"),
                             dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },
-                            ended: { session.sequencerWindowFrame = $0; beforeFill = nil }) { f, mover in
+                            ended: { session.setSequencerWindowFrame(mainID, $0); beforeFill = nil }) { f, mover in
             window(f, mover)
         }
         .onChange(of: bounds) { _ in
-            if let r = session.sequencerWindowFrame {
+            if let r = session.sequencerWindowFrame(mainID) {
                 let c = G.clamp(r, in: bounds)
-                if c != r { session.sequencerWindowFrame = c }
+                if c != r { session.setSequencerWindowFrame(mainID, c) }
             }
         }
     }
@@ -150,11 +154,11 @@ private struct BeatSequencerWindow: View {
             titleKey(icon: beforeFill == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left", text: nil,
                      name: beforeFill == nil ? "Fill the workspace" : "Back to its size") {
                 if let back = beforeFill {
-                    session.sequencerWindowFrame = G.clamp(back, in: bounds)
+                    session.setSequencerWindowFrame(mainID, G.clamp(back, in: bounds))
                     beforeFill = nil
                 } else {
                     beforeFill = saved
-                    session.sequencerWindowFrame = CGRect(origin: .zero, size: bounds)
+                    session.setSequencerWindowFrame(mainID, CGRect(origin: .zero, size: bounds))
                 }
             }
             titleKey(icon: "xmark", text: nil, name: "Close the step sequencer") { session.closeSequencerWindow() }

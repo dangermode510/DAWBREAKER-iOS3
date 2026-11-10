@@ -38,6 +38,9 @@ struct Project: Codable, Equatable {
     /// Piano roll ghost notes: tracks whose notes are NOT drawn behind the edited region
     /// (Model/GhostNotes.swift). Empty = every MIDI track shows.
     var ghostHiddenTrackIDs: Set<UUID> = []
+    /// Every track's open windows and where they were left (Model/TrackWindows.swift). A view
+    /// choice saved with the song, never an undo step.
+    var windows: TrackWindows = TrackWindows()
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -589,5 +592,6 @@ extension Project {
         immersive = (try? c.decodeIfPresent(ImmersiveMix.self, forKey: .immersive)) ?? ImmersiveMix()
         midiAssignments = (try? c.decodeIfPresent([MIDIAssignment].self, forKey: .midiAssignments)) ?? []
         ghostHiddenTrackIDs = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .ghostHiddenTrackIDs)) ?? []
+        windows = (try? c.decodeIfPresent(TrackWindows.self, forKey: .windows)) ?? TrackWindows()
     }
 }

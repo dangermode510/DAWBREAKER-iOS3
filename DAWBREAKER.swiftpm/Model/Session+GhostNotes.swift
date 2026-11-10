@@ -23,13 +23,18 @@ extension Session {
     private func changeGhosts(_ change: (inout Project) -> Void) {
         var p = project
         change(&p)
-        guard p.ghostHiddenTrackIDs != project.ghostHiddenTrackIDs else { return }
-        let ids = p.ghostHiddenTrackIDs
-        project.ghostHiddenTrackIDs = ids
-        // A drag or knob gesture in progress compares against its starting copy: carry the pick
-        // into it so finishing the gesture does not put the old pick back.
-        if liveEditBase != nil { liveEditBase?.ghostHiddenTrackIDs = ids }
-        if gestureBefore != nil { gestureBefore?.ghostHiddenTrackIDs = ids }
+        changeViewState(\.ghostHiddenTrackIDs, p.ghostHiddenTrackIDs)
+    }
+
+    /// A view choice saved with the song (the ghost notes pick, the open windows): changed
+    /// without an undo step or touching the engine, then autosaved.
+    func changeViewState<V: Equatable>(_ field: WritableKeyPath<Project, V>, _ value: V) {
+        guard project[keyPath: field] != value else { return }
+        project[keyPath: field] = value
+        // A drag or knob gesture in progress compares against its starting copy: carry the choice
+        // into it so finishing the gesture does not put the old one back.
+        liveEditBase?[keyPath: field] = value
+        gestureBefore?[keyPath: field] = value
         store.scheduleAutosave(project)
     }
 }

@@ -37,7 +37,7 @@ extension Session {
         return selectedChannelID
     }
 
-    // MARK: Editors and plug-in window follow the selected track
+    // MARK: The Editors pane follows the selected track
 
     /// A region picked on another track would keep the Editors pane on that track
     /// (`editorTrackID`). Selecting a track lets it go, so the editor shows the new track;
@@ -63,39 +63,5 @@ extension Session {
             if let s = c.rack.slot(withInstance: instanceID) { return (c.id, .audioFX(s.index)) }
         }
         return nil
-    }
-
-    /// The plug-in a following window shows on `channel`: the one in the same place (the
-    /// instrument, or the same MIDI / audio FX slot), else the instrument, else the first audio
-    /// effect, else the first MIDI effect; nil when the channel has no plug-ins at all.
-    static func followingPlugin(on channel: Track, like place: PluginPlace) -> UUID? {
-        switch place {
-        case .instrument:
-            if let id = channel.instrument?.instanceID { return id }
-        case .midiFX(let i):
-            if channel.midiRack.slots.indices.contains(i), let s = channel.midiRack.slots[i] { return s.instanceID }
-        case .audioFX(let i):
-            if channel.rack.slots.indices.contains(i), let s = channel.rack.slots[i] { return s.instanceID }
-        }
-        if let id = channel.instrument?.instanceID { return id }
-        if let s = channel.rack.slots.lazy.compactMap({ $0 }).first { return s.instanceID }
-        return channel.midiRack.slots.lazy.compactMap { $0 }.first?.instanceID
-    }
-
-    /// A lone plug-in window (and its full-screen copy) follows the selected track, like Logic's
-    /// linked plug-in window: the window showing track A's instrument shows track B's
-    /// instrument once B is selected (or B's effect in the same slot), in the same place on
-    /// screen. With two or more windows open they stay as they are (a layout of several
-    /// plug-ins side by side is never swapped out by a selection), and a track with no
-    /// plug-ins leaves the window alone.
-    func followPluginWindow(to channelID: UUID) {
-        let live = livePluginWindows
-        guard live.count == 1, let win = live.first, let from = pluginPlace(win), from.channelID != channelID,
-              let channel = project.track(channelID),
-              let next = Session.followingPlugin(on: channel, like: from.place), next != win else { return }
-        openPluginWindows.removeAll { $0 == win || $0 == next }
-        openPluginWindows.append(next)
-        if let f = pluginWindowFrames.removeValue(forKey: win) { pluginWindowFrames[next] = f }
-        pluginWindowOpenOrder[next] = pluginWindowOpenOrder.removeValue(forKey: win)
     }
 }

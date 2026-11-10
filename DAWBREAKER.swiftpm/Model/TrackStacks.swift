@@ -175,7 +175,7 @@ extension Session {
             p.normalizeStacks()
         }
         if selectedChannelID == mainID { select(project.tracks.first?.id) }
-        if openRackChannelID == mainID { openRackChannelID = nil }
+        forgetRacks([mainID])
         flash("\(main.name) FLATTENED")
     }
 

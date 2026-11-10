@@ -19,6 +19,9 @@ import UIKit
 //            closes the app with it)
 //            (PluginWindowSwipeHost below). See docs/STATUS.md for the trackpad.
 //
+// Only the focused track's windows show; another track's wait, put away, until it is focused
+// again (Model/Session+TrackWindows.swift).
+//
 // Built-in faces are laid out at least the Plug-ins dock's size and scaled down uniformly to
 // fit a smaller window (never stretched); 500-series modules fit themselves; AUv3 views size
 // themselves. The resize handles sit in the window's own margin, never over the face.
@@ -49,11 +52,13 @@ struct FloatingPluginLayer: View {
                     }
                 }
             } else {
-                // Drawn back to front: the last opened (or last tapped) window is on top.
-                ForEach(session.openPluginWindows.filter { layout.frames[$0] != nil }, id: \.self) { id in
+                // The focused track's windows, drawn back to front: the last opened (or last
+                // tapped) window is on top. Another track's windows wait, put away.
+                let shown = session.shownPluginWindows
+                ForEach(shown, id: \.self) { id in
                     if let f = layout.frames[id], let kind = session.pluginWindowKind(id) {
                         FloatingPluginWindow(instanceID: id, kind: kind, frame: f, bounds: geo.size,
-                                             front: id == session.openPluginWindows.last)
+                                             front: id == shown.last)
                             // Rises into place on open (UI/Motion.swift); slides off to its side
                             // (where its tab goes) on close or tuck.
                             .transition(.asymmetric(insertion: .floatingWindow,
@@ -65,6 +70,7 @@ struct FloatingPluginLayer: View {
         .motion(.window, value: session.pluginWindowsTucked)
         .motion(.window, value: session.pluginTabsHidden)
         .motion(.window, value: session.openPluginWindows)
+        .motion(.window, value: session.windowTrackID)
         .motion(.window, value: session.pluginWindowFrames)
     }
 }
