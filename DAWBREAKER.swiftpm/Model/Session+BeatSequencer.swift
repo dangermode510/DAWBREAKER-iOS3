@@ -682,12 +682,6 @@ extension Session {
 
     static let sequencerFrameKey = "DAWBREAKER.StepSequencerWindowFrame.v2"
 
-    static func loadSequencerFrame() -> CGRect? {
-        guard let s = UserDefaults.standard.string(forKey: sequencerFrameKey) else { return nil }
-        let r = NSCoder.cgRect(for: s)
-        return r.width > 0 && r.height > 0 ? r : nil
-    }
-
     /// The step sequencer whose main is the editor's track: E opens its window. A lane (or a
     /// lane's region) is a MIDI track like any other, so E opens it in the piano roll.
     var editorSequencerID: UUID? {

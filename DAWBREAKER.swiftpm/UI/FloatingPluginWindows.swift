@@ -88,19 +88,26 @@ private struct FloatingPluginWindow: View {
     let bounds: CGSize
     let front: Bool
     @EnvironmentObject var session: Session
-    /// The frame while a move or resize is in progress (nil = the layout's).
-    @State private var live: CGRect? = nil
-    @State private var startFrame: CGRect? = nil
     /// This window's gesture shield: scrolls inside it never move the arrangement behind.
     @State private var shieldID = UUID()
 
     private typealias L = PluginWindowLayout
 
     var body: some View {
-        let f = live ?? frame
+        FloatingWindowFrame(frame: frame,
+                            handles: WindowHandles(titleHeight: L.titleHeight, edge: L.edge, bottom: L.edge, grip: .mark, name: "plug-in"),
+                            dragged: { L.dragged($0, handle: $1, by: $2, in: bounds) },
+                            began: { session.bringPluginWindowToFront(instanceID) },
+                            ended: { session.setPluginWindowFrame(instanceID, $0) }) { f, mover in
+            window(f, mover)
+        }
+    }
+
+    private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
         let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
-        VStack(spacing: 0) {
-            titleBar
+        let wide = f.width >= 520
+        return VStack(spacing: 0) {
+            titleBar(wide: wide, mover)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped().dawMenuClip().contentShape(Rectangle())
@@ -114,10 +121,6 @@ private struct FloatingPluginWindow: View {
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
             .strokeBorder(front ? kind.tint.opacity(0.9) : paletteWatch.highlight, lineWidth: front ? 1.5 : 1)
             .allowsHitTesting(false))
-        .overlay(alignment: .leading) { edgeHandle(.left).frame(width: L.edge).padding(.top, L.titleHeight) }
-        .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: L.edge).padding(.top, L.titleHeight) }
-        .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: L.edge).padding(.horizontal, 30) }
-        .overlay(alignment: .bottomTrailing) { cornerGrip }
         .shieldsGestures(id: shieldID)
         // The window's shade is drawn by a shape behind it (one pass). A .shadow on the window
         // itself drew the whole live face (meters, screens, step lights) off screen again on every
@@ -127,7 +130,6 @@ private struct FloatingPluginWindow: View {
             .allowsHitTesting(false))
         // A touch anywhere on a back window brings it forward (the face still gets the touch).
         .simultaneousGesture(TapGesture().onEnded { session.bringPluginWindowToFront(instanceID) })
-        .position(x: f.midX, y: f.midY)
         .accessibilityElement(children: .contain)
     }
 
@@ -150,7 +152,7 @@ private struct FloatingPluginWindow: View {
         }
     }
 
-    private var titleBar: some View {
+    private func titleBar(wide: Bool, _ mover: WindowMover) -> some View {
         HStack(spacing: 6) {
             Capsule().fill(kind.tint).frame(width: 4, height: 16)
             VStack(alignment: .leading, spacing: 0) {
@@ -159,12 +161,12 @@ private struct FloatingPluginWindow: View {
                 Text(kind.label).font(.system(size: 8, weight: .bold)).kerning(0.6).foregroundStyle(kind.tint).lineLimit(1)
             }
             Spacer(minLength: 4)
-            PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: (live ?? frame).width >= 520)
+            PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)
             if session.isTune(instanceID) {
                 // TUNE: its NOTES page (the track's recordings as notes) ⇄ its face.
                 let notes = session.tuneNotesPages.contains(instanceID)
                 barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
-                       label: notes ? "Show TUNE's face" : "Show the notes of this track's recordings", alwaysTitled: true) {
+                       label: notes ? "Show TUNE's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {
                     session.toggleTuneNotes(instanceID)
                 }
                 TuneLatencyMenu(instanceID: instanceID)
@@ -173,7 +175,7 @@ private struct FloatingPluginWindow: View {
             PluginPresetKey(instanceID: instanceID) {
                 HStack(spacing: 4) {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 11, weight: .bold))
-                    if (live ?? frame).width >= 520 { Text("PRESET").font(.system(size: 10, weight: .bold)) }
+                    if wide { Text("PRESET").font(.system(size: 10, weight: .bold)) }
                 }
                 .foregroundStyle(paletteWatch.textPrimary)
                 .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
@@ -182,26 +184,26 @@ private struct FloatingPluginWindow: View {
             }
             .fixedSize()
             .accessibilityLabel("Presets for this plug-in")
-            barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid") { session.tilePluginWindows() }
-            barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides") { session.tuckPluginWindows() }
-            barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen") { session.togglePluginWindowFullScreen(instanceID) }
-            barKey(icon: "xmark", title: nil, label: "Close this plug-in window") { session.closePluginWindow(instanceID) }
+            barKey(icon: "square.grid.2x2", title: "TILE", label: "Arrange every plug-in window in the grid", wide: wide) { session.tilePluginWindows() }
+            barKey(icon: "arrow.left.and.right", title: "HIDE", label: "Tuck every plug-in window to the sides", wide: wide) { session.tuckPluginWindows() }
+            barKey(icon: "arrow.up.left.and.arrow.down.right", title: nil, label: "Full screen", wide: wide) { session.togglePluginWindowFullScreen(instanceID) }
+            barKey(icon: "xmark", title: nil, label: "Close this plug-in window", wide: wide) { session.closePluginWindow(instanceID) }
         }
         .padding(.leading, 10).padding(.trailing, 6)
         .frame(height: L.titleHeight)
         .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
-        .gesture(drag(.move))
+        .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(session.pluginWindowTitle(instanceID)) window. Drag to move")
     }
 
     /// A bar key: an icon (and a short word while the window is wide enough for it).
-    private func barKey(icon: String, title: String?, label: String, alwaysTitled: Bool = false, action: @escaping () -> Void) -> some View {
+    private func barKey(icon: String, title: String?, label: String, alwaysTitled: Bool = false, wide: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 11, weight: .bold))
-                if let title, alwaysTitled || (live ?? frame).width >= 520 { Text(title).font(.system(size: 10, weight: .bold)) }
+                if let title, alwaysTitled || wide { Text(title).font(.system(size: 10, weight: .bold)) }
             }
             .foregroundStyle(paletteWatch.textPrimary)
             .padding(.horizontal, 8).frame(minWidth: 32).frame(height: 24)
@@ -211,40 +213,6 @@ private struct FloatingPluginWindow: View {
         .buttonStyle(.plain)
         .fixedSize()
         .accessibilityLabel(label)
-    }
-
-    private func edgeHandle(_ h: L.Handle) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(drag(h))
-            .accessibilityHidden(true)
-    }
-
-    private var cornerGrip: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Color.clear
-            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9, weight: .bold))
-                .foregroundStyle(paletteWatch.textSecondary)
-                .padding(2)
-        }
-        .frame(width: 24, height: 24)
-        .contentShape(Rectangle())
-        .gesture(drag(.corner))
-        .accessibilityLabel("Resize the plug-in window")
-    }
-
-    private func drag(_ h: L.Handle) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in
-                let start = startFrame ?? frame
-                if startFrame == nil { startFrame = start; session.bringPluginWindowToFront(instanceID) }
-                live = L.dragged(start, handle: h, by: g.translation, in: bounds)
-            }
-            .onEnded { _ in
-                if let l = live { session.setPluginWindowFrame(instanceID, l) }
-                live = nil
-                startFrame = nil
-            }
     }
 }
 

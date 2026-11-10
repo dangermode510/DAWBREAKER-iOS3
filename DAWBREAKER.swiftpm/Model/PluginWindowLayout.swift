@@ -187,7 +187,9 @@ enum PluginWindowLayout {
     }
 }
 
-// MARK: - Moving and resizing any floating window (plug-in, Efx Rack, Step Sequencer windows)
+// MARK: - Moving and resizing any floating window (plug-in, Efx Rack, Step Sequencer, Strum & Expression)
+//
+// The touch side (title bar, edge handles, corner grip) is UI/FloatingWindowChrome.swift.
 
 enum WindowFrames {
     /// The frame kept inside `bounds` and at least `minimum` (as much of it as fits).

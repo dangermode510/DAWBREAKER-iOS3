@@ -180,6 +180,9 @@ struct RootView: View {
             // same kind of window, under the rack so a lane's Audio FX… shows over it.
             .overlay { BeatSequencerLayer() }
             .overlay { FloatingRackLayer() }
+            // The piano roll's ⌘S Strum & Expression window (Editors/NoteExpressionWindow.swift):
+            // the same kind of window, moved and resized the same way.
+            .overlay { NoteExpressionLayer() }
             // Plug-in windows (2026-11-08, UI/FloatingPluginWindows.swift): every plug-in in its
             // own floating window, tiled side by side, tucked to the screen's edges (and back)
             // by a three-finger swipe down. Intentional overlays (windows over the workspace), listed

@@ -95,19 +95,9 @@ struct PianoRollView: View {
                                 else { session.pointerLeft(.pianoRoll) }
                             }
                     }
-                    // ⌘S: Strum & Expression (Editors/NoteExpressionWindow.swift). It stays
-                    // up until Accept or ✕ (a tap outside doesn't throw the preview away).
-                    // Pinned to the middle of the roll and opening upwards: anchored to the whole
-                    // roll and opening downwards it ran off the bottom of the screen behind the
-                    // bottom bar. Upwards from the middle there is always room for the whole card
-                    // (about 330 pt), and the lower half of the notes stays in view.
-                    .popover(isPresented: Binding(get: { session.expressionOpen },
-                                                  set: { if !$0 && session.expressionOpen { session.cancelExpression() } }),
-                             attachmentAnchor: .point(.center), arrowEdge: .bottom) {
-                        NoteExpressionWindow(session: session, scope: expressionScope(region))
-                            .interactiveDismissDisabled()
-                            .paletteScene()
-                    }
+                    // ⌘S: Strum & Expression opens in its own floating window over the workspace
+                    // (Editors/NoteExpressionWindow.swift). The roll going away puts the notes back.
+                    .onDisappear { if session.expressionOpen { session.cancelExpression() } }
                     // Two fingers anywhere on the keyboard or the grid: scroll (up / down through the
                     // pitches, sideways through time) or pinch zoom, never both at once. The keyboard
                     // and the grid read the same scrollRows / row height, so they move together.
@@ -236,11 +226,6 @@ struct PianoRollView: View {
     private var commandStep: Double { session.rollCommandStep }
 
     /// The ⌘S window's subtitle: which notes it shapes.
-    private func expressionScope(_ region: Region) -> String {
-        let n = session.expressionBase?.targets.count ?? 0
-        return n == region.notes.count ? "All \(n) notes" : "\(n) selected note\(n == 1 ? "" : "s")"
-    }
-
     @ViewBuilder private func rollMenu(track: Track, region: Region) -> some View {
         let scope = session.selectedNoteIDs.isEmpty ? "All Notes" : "\(session.selectedNoteIDs.count) Selected"
         Text(scope)

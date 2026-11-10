@@ -28,16 +28,13 @@ enum FloatingRackGeometry {
     }
 
     /// The frame kept inside `bounds` and at least the minimum size (as much of it as fits).
-    /// `minimum`: another floating window's own smallest size (the Step Sequencer window).
-    static func clamp(_ r: CGRect, in bounds: CGSize, minimum: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
-        WindowFrames.clamp(r, in: bounds, minimum: minimum)
+    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
+        WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
     }
 
-    typealias Handle = WindowFrames.Handle
-
     /// A drag of `d` on `handle`, from the frame `r`, kept inside `bounds`.
-    static func dragged(_ r: CGRect, handle: Handle, by d: CGSize, in bounds: CGSize, minimum: CGSize = FloatingRackGeometry.minimumSize) -> CGRect {
-        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimum)
+    static func dragged(_ r: CGRect, handle: WindowFrames.Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
+        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
     }
 }
 
@@ -64,9 +61,6 @@ private struct FloatingRackWindow: View {
     let channelID: UUID
     let bounds: CGSize
     @EnvironmentObject var session: Session
-    /// The frame while a move or resize is in progress (nil = the session's).
-    @State private var live: CGRect? = nil
-    @State private var startFrame: CGRect? = nil
     /// Where the window was before ⤢ filled the workspace (nil = not filling it).
     @State private var beforeFill: CGRect? = nil
 
@@ -75,10 +69,26 @@ private struct FloatingRackWindow: View {
     }
 
     var body: some View {
-        let f = live ?? saved
+        FloatingWindowFrame(frame: saved,
+                            handles: WindowHandles(titleHeight: FloatingRackGeometry.titleHeight, edge: FloatingRackGeometry.edge,
+                                                   bottom: FloatingRackGeometry.edge, grip: .soft, name: "rack"),
+                            dragged: { FloatingRackGeometry.dragged($0, handle: $1, by: $2, in: bounds) },
+                            ended: { session.rackWindowFrame = $0; beforeFill = nil }) { f, mover in
+            window(f, mover)
+        }
+        .onChange(of: bounds) { _ in
+            // Rotation or a panel opening: keep the window on screen.
+            if let r = session.rackWindowFrame {
+                let c = FloatingRackGeometry.clamp(r, in: bounds)
+                if c != r { session.rackWindowFrame = c }
+            }
+        }
+    }
+
+    private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
         let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
-        VStack(spacing: 0) {
-            titleBar
+        return VStack(spacing: 0) {
+            titleBar(mover)
             RackDrawerView(channelID: channelID)
                 .id(channelID)        // fresh drawer state per track; each track's chain is its own
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -89,11 +99,6 @@ private struct FloatingRackWindow: View {
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         // Soft rim (light top left, shade bottom right) like every soft surface in the shell.
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
-        // Resize handles: thin strips inside the window's own edges (no part sits outside it).
-        .overlay(alignment: .leading) { edgeHandle(.left).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
-        .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: FloatingRackGeometry.edge).padding(.top, FloatingRackGeometry.titleHeight) }
-        .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: FloatingRackGeometry.edge).padding(.horizontal, 30) }
-        .overlay(alignment: .bottomTrailing) { cornerGrip }
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here: the
         // arrangement behind never moves with them (UI/GestureShield.swift).
         .shieldsGestures()
@@ -103,14 +108,6 @@ private struct FloatingRackWindow: View {
         .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
             .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
             .allowsHitTesting(false))
-        .position(x: f.midX, y: f.midY)
-        .onChange(of: bounds) { _ in
-            // Rotation or a panel opening: keep the window on screen.
-            if let r = session.rackWindowFrame {
-                let c = FloatingRackGeometry.clamp(r, in: bounds)
-                if c != r { session.rackWindowFrame = c }
-            }
-        }
     }
 
     private var title: String {
@@ -118,7 +115,7 @@ private struct FloatingRackWindow: View {
         return "EFX RACK \(t.rack.loadedCount)/\(Rack.slotCount) · \(t.name)"
     }
 
-    private var titleBar: some View {
+    private func titleBar(_ mover: WindowMover) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
@@ -166,44 +163,8 @@ private struct FloatingRackWindow: View {
         .frame(height: FloatingRackGeometry.titleHeight)
         .background(NeuBar(fill: paletteWatch.panel))
         .contentShape(Rectangle())
-        .gesture(drag(.move))
+        .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title) window. Drag to move")
-    }
-
-    private func edgeHandle(_ h: FloatingRackGeometry.Handle) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(drag(h))
-            .accessibilityHidden(true)
-    }
-
-    private var cornerGrip: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Color.clear
-            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 11, weight: .bold))
-                .foregroundStyle(paletteWatch.textSecondary)
-                .padding(6)
-                .neuRaised(paletteWatch.control, corner: 5, depth: 1.5)
-                .padding(4)
-        }
-        .frame(width: 40, height: 40)
-        .contentShape(Rectangle())
-        .gesture(drag(.corner))
-        .accessibilityLabel("Resize the rack window")
-    }
-
-    private func drag(_ h: FloatingRackGeometry.Handle) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in
-                let start = startFrame ?? saved
-                if startFrame == nil { startFrame = start }
-                live = FloatingRackGeometry.dragged(start, handle: h, by: g.translation, in: bounds)
-            }
-            .onEnded { _ in
-                if let l = live { session.rackWindowFrame = l; beforeFill = nil }
-                live = nil
-                startFrame = nil
-            }
     }
 }

@@ -100,12 +100,6 @@ extension Session {
 
     static let rackFrameKey = "DAWBREAKER.RackWindowFrame.v1"
 
-    static func loadRackFrame() -> CGRect? {
-        guard let s = UserDefaults.standard.string(forKey: rackFrameKey) else { return nil }
-        let r = NSCoder.cgRect(for: s)
-        return r.width > 0 && r.height > 0 ? r : nil
-    }
-
     /// The track whose rack is in the floating window right now (nil = no window).
     var floatingRackID: UUID? {
         guard rackFloating, let r = openRackChannelID, project.track(r) != nil else { return nil }

@@ -268,6 +268,12 @@ final class Session: ObservableObject {
     /// The piano roll's ⌘S expression window (Editors/NoteExpressionWindow.swift): open, its
     /// controls (kept for the next open), and the notes it previews from (Session+Notes.swift).
     @Published var expressionOpen = false
+    /// Where the Strum & Expression window sits in the workspace (nil = not placed yet, so it
+    /// opens centred near the bottom). Saved when a move or resize ends; kept on this iPad.
+    @Published var expressionWindowFrame: CGRect? = Session.savedWindowFrame(Session.expressionFrameKey) {
+        didSet { Session.saveWindowFrame(expressionWindowFrame, Session.expressionFrameKey) }
+    }
+    static let expressionFrameKey = "DAWBREAKER.ExpressionWindowFrame.v1"
     @Published var expressionSettings = NoteExpressionSettings.neutral
     var expressionBase: ExpressionBase?
     /// Copied notes (Cmd-C), relative to the earliest one.
@@ -613,11 +619,8 @@ final class Session: ObservableObject {
 
     /// Where the Step Sequencer window sits in the workspace (nil = not placed yet). Saved when a
     /// move or resize ends; kept on this iPad for every project.
-    @Published var sequencerWindowFrame: CGRect? = Session.loadSequencerFrame() {
-        didSet {
-            if let f = sequencerWindowFrame { UserDefaults.standard.set(NSCoder.string(for: f), forKey: Session.sequencerFrameKey) }
-            else { UserDefaults.standard.removeObject(forKey: Session.sequencerFrameKey) }
-        }
+    @Published var sequencerWindowFrame: CGRect? = Session.savedWindowFrame(Session.sequencerFrameKey) {
+        didSet { Session.saveWindowFrame(sequencerWindowFrame, Session.sequencerFrameKey) }
     }
 
     // MARK: The floating FX rack's state (2026-11-04)
@@ -631,11 +634,20 @@ final class Session: ObservableObject {
 
     /// Where the floating rack sits in the workspace (points; nil = not placed yet, so it opens
     /// centred near the bottom). Saved when a move or resize ends.
-    @Published var rackWindowFrame: CGRect? = Session.loadRackFrame() {
-        didSet {
-            if let f = rackWindowFrame { UserDefaults.standard.set(NSCoder.string(for: f), forKey: Session.rackFrameKey) }
-            else { UserDefaults.standard.removeObject(forKey: Session.rackFrameKey) }
-        }
+    @Published var rackWindowFrame: CGRect? = Session.savedWindowFrame(Session.rackFrameKey) {
+        didSet { Session.saveWindowFrame(rackWindowFrame, Session.rackFrameKey) }
+    }
+
+    /// A floating window's frame kept on this iPad for every project (nil = not placed yet).
+    static func savedWindowFrame(_ key: String) -> CGRect? {
+        guard let s = UserDefaults.standard.string(forKey: key) else { return nil }
+        let r = NSCoder.cgRect(for: s)
+        return r.width > 0 && r.height > 0 ? r : nil
+    }
+
+    static func saveWindowFrame(_ f: CGRect?, _ key: String) {
+        if let f { UserDefaults.standard.set(NSCoder.string(for: f), forKey: key) }
+        else { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     // MARK: Tool state (Model/Session+Tools.swift)

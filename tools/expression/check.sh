@@ -1,6 +1,6 @@
 #!/bin/sh
 # The piano roll's ⌘S expression rules on Linux (no Xcode): compiles Model/NoteExpression.swift +
-# Tests/NoteExpressionSelfTest.swift with a stand-in for MidiNote (the same fields).
+# Model/PluginWindowLayout.swift (window frames) + Tests/NoteExpressionSelfTest.swift with a stand-in for MidiNote (the same fields).
 # Usage: tools/expression/check.sh [path/to/swiftc]
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
@@ -27,5 +27,5 @@ print("note expression: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
-"$swiftc" -O "$work/stubs.swift" "$app/Model/NoteExpression.swift" "$app/Tests/NoteExpressionSelfTest.swift" "$work/main.swift" -o "$work/expr"
+"$swiftc" -O "$work/stubs.swift" "$app/Model/NoteExpression.swift" "$app/Model/PluginWindowLayout.swift" "$app/Tests/NoteExpressionSelfTest.swift" "$work/main.swift" -o "$work/expr"
 "$work/expr"

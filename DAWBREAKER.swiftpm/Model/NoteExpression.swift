@@ -1,4 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 // MARK: - Note expression: strum, flam, humanize, swing (the piano roll's ⌘S window)
@@ -203,5 +206,54 @@ enum NoteExpression {
         var u = id.uuid
         u.0 ^= 0x5A; u.5 ^= 0xC3; u.10 ^= 0x3C; u.15 ^= 0xA5
         return UUID(uuid: u)
+    }
+}
+
+// MARK: - The window's size rules (Editors/NoteExpressionWindow.swift)
+//
+// The window moves and resizes like every floating window (WindowFrames in
+// Model/PluginWindowLayout.swift). Its controls reflow to its width: Start | End | Expression
+// side by side (`wide`), Start | End over Expression (`two`), or one column (`one`).
+
+enum ExpressionWindowGeometry {
+    static let titleHeight: CGFloat = 44
+    /// The side margins (the side handles live in them) and the bottom margin (the bottom handle).
+    static let edge: CGFloat = 14
+    static let minimumSize = CGSize(width: 300, height: 240)
+    static let gap: CGFloat = 10
+    /// The narrowest each column gets before the layout drops a column.
+    /// Start and End: a knob row is 194 pt plus the panel's padding.
+    static let sideColumn: CGFloat = 214
+    static let expressionColumn: CGFloat = 300
+
+    /// The layout for a content width (the window less its margins).
+    enum Flow: Equatable { case wide, two, one }
+
+    static func flow(for width: CGFloat) -> Flow {
+        if width >= 2 * sideColumn + expressionColumn + 2 * gap { return .wide }
+        if width >= 2 * sideColumn + gap { return .two }
+        return .one
+    }
+
+    /// Column widths in the wide layout: the extra width shared 28 / 28 / 44 %.
+    static func wideColumns(_ width: CGFloat) -> (side: CGFloat, expression: CGFloat) {
+        let extra = max(0, width - (2 * sideColumn + expressionColumn + 2 * gap))
+        return (sideColumn + extra * 0.28, expressionColumn + extra * 0.44)
+    }
+
+    /// Where the window opens the first time: wide enough for the side-by-side layout (as much as
+    /// fits), centred in the workspace.
+    static func defaultFrame(in bounds: CGSize) -> CGRect {
+        let w = min(2 * sideColumn + expressionColumn + 2 * gap + 2 * edge + 60, bounds.width)
+        let h = min(370, bounds.height)
+        return clamp(CGRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h), in: bounds)
+    }
+
+    static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
+        WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
+    }
+
+    static func dragged(_ r: CGRect, handle: WindowFrames.Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
+        WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
     }
 }

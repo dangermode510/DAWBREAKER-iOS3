@@ -41,13 +41,13 @@ enum BeatWindowGeometry {
 
     /// Inside the workspace, at least the minimum, never wider than every step needs.
     static func clamp(_ r: CGRect, in bounds: CGSize) -> CGRect {
-        var c = FloatingRackGeometry.clamp(r, in: bounds, minimum: minimumSize)
+        var c = WindowFrames.clamp(r, in: bounds, minimum: minimumSize)
         if c.width > fourBarWidth && c.width < bounds.width - 0.5 { c.size.width = fourBarWidth }
         return c
     }
 
-    static func dragged(_ r: CGRect, handle: FloatingRackGeometry.Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
-        var out = FloatingRackGeometry.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
+    static func dragged(_ r: CGRect, handle: WindowFrames.Handle, by d: CGSize, in bounds: CGSize) -> CGRect {
+        var out = WindowFrames.dragged(r, handle: handle, by: d, in: bounds, minimum: minimumSize)
         // Wider than all 64 steps shows nothing more: the edge stops there.
         if out.width > fourBarWidth {
             if handle == .left { out.origin.x = out.maxX - fourBarWidth }
@@ -82,9 +82,6 @@ private struct BeatSequencerWindow: View {
     let mainID: UUID
     let bounds: CGSize
     @EnvironmentObject var session: Session
-    /// The frame while a move or resize is in progress (nil = the session's).
-    @State private var live: CGRect? = nil
-    @State private var startFrame: CGRect? = nil
     /// Where the window was before ⤢ filled the workspace (nil = not filling it).
     @State private var beforeFill: CGRect? = nil
     /// This window's gesture shield: the grid inside it may two-finger scroll; the lanes behind may not.
@@ -99,10 +96,25 @@ private struct BeatSequencerWindow: View {
     var body: some View { Watching(session.gesture) { gestureBody } }
 
     @ViewBuilder private var gestureBody: some View {
-        let f = live ?? saved
+        FloatingWindowFrame(frame: saved,
+                            handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.bottomMargin,
+                                                   grip: .key, name: "step sequencer"),
+                            dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },
+                            ended: { session.sequencerWindowFrame = $0; beforeFill = nil }) { f, mover in
+            window(f, mover)
+        }
+        .onChange(of: bounds) { _ in
+            if let r = session.sequencerWindowFrame {
+                let c = G.clamp(r, in: bounds)
+                if c != r { session.sequencerWindowFrame = c }
+            }
+        }
+    }
+
+    private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
         let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
-        VStack(spacing: 0) {
-            titleBar
+        return VStack(spacing: 0) {
+            titleBar(mover)
             BeatSequencerView(mainID: mainID, shieldID: shieldID)
                 .id(mainID)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -115,30 +127,19 @@ private struct BeatSequencerWindow: View {
         .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(paletteWatch.highlight, lineWidth: 1).allowsHitTesting(false))
-        .overlay(alignment: .leading) { edgeHandle(.left).frame(width: G.edge).padding(.top, G.titleHeight) }
-        .overlay(alignment: .trailing) { edgeHandle(.right).frame(width: G.edge).padding(.top, G.titleHeight) }
-        .overlay(alignment: .bottom) { edgeHandle(.bottom).frame(height: G.bottomMargin).padding(.horizontal, 30) }
-        .overlay(alignment: .bottomTrailing) { cornerGrip }
         // Two-finger scroll, pinch and trackpad / mouse scrolls in here stay in here.
         .shieldsGestures(id: shieldID)
         // The window's shade is a shape behind it (one pass), never a .shadow on the live face.
         .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
             .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
             .allowsHitTesting(false))
-        .position(x: f.midX, y: f.midY)
-        .onChange(of: bounds) { _ in
-            if let r = session.sequencerWindowFrame {
-                let c = G.clamp(r, in: bounds)
-                if c != r { session.sequencerWindowFrame = c }
-            }
-        }
     }
 
     private var title: String {
         "STEP SEQUENCER · \(session.project.track(mainID)?.name ?? "SEQ")"
     }
 
-    private var titleBar: some View {
+    private func titleBar(_ mover: WindowMover) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(paletteWatch.textPrimary).lineLimit(1)
@@ -163,7 +164,7 @@ private struct BeatSequencerWindow: View {
         .background(paletteWatch.panel)
         .overlay(alignment: .bottom) { Rectangle().fill(paletteWatch.divider).frame(height: 1) }
         .contentShape(Rectangle())
-        .gesture(drag(.move))
+        .gesture(mover.gesture(.move))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title) window. Drag to move")
     }
@@ -181,42 +182,5 @@ private struct BeatSequencerWindow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name)
-    }
-
-    private func edgeHandle(_ h: FloatingRackGeometry.Handle) -> some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(drag(h))
-            .accessibilityHidden(true)
-    }
-
-    private var cornerGrip: some View {
-        ZStack(alignment: .bottomTrailing) {
-            Color.clear
-            Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 9, weight: .bold))
-                .foregroundStyle(paletteWatch.textSecondary)
-                .frame(width: 18, height: 18)
-                .background(RoundedRectangle(cornerRadius: 4).fill(paletteWatch.control.opacity(0.9)))
-                .padding(3)
-        }
-        // Only as tall as the bottom margin: it never covers a lane.
-        .frame(width: 30, height: G.bottomMargin)
-        .contentShape(Rectangle())
-        .gesture(drag(.corner))
-        .accessibilityLabel("Resize the step sequencer window")
-    }
-
-    private func drag(_ h: FloatingRackGeometry.Handle) -> some Gesture {
-        DragGesture(minimumDistance: 2, coordinateSpace: .global)
-            .onChanged { g in
-                let start = startFrame ?? saved
-                if startFrame == nil { startFrame = start }
-                live = G.dragged(start, handle: h, by: g.translation, in: bounds)
-            }
-            .onEnded { _ in
-                if let l = live { session.sequencerWindowFrame = l; beforeFill = nil }
-                live = nil
-                startFrame = nil
-            }
     }
 }

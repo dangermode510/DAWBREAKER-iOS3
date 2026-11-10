@@ -1,4 +1,7 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 import Foundation
 
 // MARK: - Self-test: the piano roll's ⌘S expression window (Model/NoteExpression.swift)
@@ -127,5 +130,30 @@ enum NoteExpressionSelfTest {
         let partial = byID(go(s, notes, targets: Set(a.map(\.id))))
         check(b.allSatisfy { partial[$0.id] == $0 }, "R EXPRESSION: notes outside the selection must stay put")
         check(NoteExpression.curve(0.5, tension: 0) == 0.5 && NoteExpression.curve(1, tension: 1) == 1, "R EXPRESSION: the ramp must run 0 to 1")
+
+        // The window: moves, resizes, stays in the workspace, reflows to its width.
+        typealias G = ExpressionWindowGeometry
+        let ws = CGSize(width: 1180, height: 640)
+        let df = G.defaultFrame(in: ws)
+        check(CGRect(origin: .zero, size: ws).contains(df) && G.flow(for: df.width - 2 * G.edge) == .wide,
+              "R EXPRESSION WINDOW: it must open inside the workspace, wide enough for Start | End | Expression")
+        let small = G.defaultFrame(in: CGSize(width: 500, height: 200))
+        check(small.width <= 500 && small.height <= 200, "R EXPRESSION WINDOW: on a small workspace it must open no bigger than it")
+        let moved = G.dragged(df, handle: .move, by: CGSize(width: 5000, height: -5000), in: ws)
+        check(moved.size == df.size && moved.maxX == ws.width && moved.minY == 0, "R EXPRESSION WINDOW: a move must keep its size and stay inside")
+        let tiny = G.dragged(df, handle: .corner, by: CGSize(width: -3000, height: -3000), in: ws)
+        check(tiny.size == G.minimumSize && tiny.origin == df.origin, "R EXPRESSION WINDOW: a resize must stop at the minimum size")
+        let lefted = G.dragged(df, handle: .left, by: CGSize(width: -40, height: 0), in: ws)
+        check(lefted.maxX == df.maxX && lefted.width == df.width + 40, "R EXPRESSION WINDOW: the left edge must resize with the right edge kept")
+        let taller = G.dragged(df, handle: .bottom, by: CGSize(width: 0, height: 100), in: ws)
+        check(taller.height == min(df.height + 100, ws.height - df.minY) && taller.width == df.width, "R EXPRESSION WINDOW: the bottom edge must resize down")
+        let three = 2 * G.sideColumn + G.expressionColumn + 2 * G.gap
+        check(G.flow(for: three) == .wide && G.flow(for: three - 1) == .two && G.flow(for: 2 * G.sideColumn + G.gap) == .two
+              && G.flow(for: 2 * G.sideColumn + G.gap - 1) == .one && G.flow(for: G.minimumSize.width - 2 * G.edge) == .one,
+              "R EXPRESSION WINDOW: the controls must reflow wide → two columns → one as it narrows")
+        let cols = G.wideColumns(three + 100)
+        check(abs(2 * cols.side + cols.expression + 2 * G.gap - (three + 100)) < 1e-6 && cols.side > G.sideColumn,
+              "R EXPRESSION WINDOW: wide columns must grow to fill the window")
+        check(G.minimumSize.width - 2 * G.edge >= G.sideColumn, "R EXPRESSION WINDOW: the narrowest window must still fit a knob row")
     }
 }

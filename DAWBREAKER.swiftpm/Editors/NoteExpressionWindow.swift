@@ -3,105 +3,192 @@ import SwiftUI
 
 // MARK: - The piano roll's ⌘S window: strum and expression
 //
-// A card over the piano roll that shapes the selected notes (all of them when none is selected):
-// START (strum time and velocity ramp, each with strength and tension knobs), END (the notes
-// letting go in turn), the option switches (Preserve End, Trigger Ahead, Chop Chords, Alternate
-// Direction) and the EXPRESSION sliders (Humanize, Strum, Flam, Flam Velocity, Swing) with typed
-// values. Every move previews on the notes at once; Accept keeps them as one undo step, Reset puts
-// every control (and the notes) back, ✕ closes and puts the notes back.
+// A floating window over the workspace that shapes the selected notes (all of them when none is
+// selected): START (strum time and velocity ramp, each with strength and tension knobs), END (the
+// notes letting go in turn), the option switches (Preserve End, Trigger Ahead, Chop Chords,
+// Alternate Direction) and the EXPRESSION sliders (Humanize, Strum, Flam, Flam Velocity, Swing)
+// with typed values. Every move previews on the notes at once; Accept keeps them as one undo
+// step, Reset puts every control (and the notes) back, ✕ closes and puts the notes back.
 // The rules are in Model/NoteExpression.swift; the session side is in Model/Session+Notes.swift.
 //
-// Fit: the card is laid out wide and short (Start | End + options | Expression side by side, about
-// 290 pt tall) so the whole card shows on an iPad screen. Where that is too wide it falls back to
-// Start | End over Expression, and only where neither fits (a very small window) does it scroll,
-// so no part of it is ever cut off behind the screen edge or the bottom bar.
+// The window moves and resizes like every floating window (UI/FloatingWindowChrome.swift): drag
+// the title bar to move it; drag its left, right or bottom edge, or the grip in its lower-right
+// corner, to resize it. It stays inside the workspace and remembers where it was left
+// (Session.expressionWindowFrame). The controls reflow to the window's width:
 //
-// It does not watch the session (it would redraw on every preview): it keeps its own copy of
-// the settings and hands each change to `Session.setExpression`.
+//   wide      Start | End + options + Reset / Accept | Expression, side by side
+//   two       Start | End + options, with Expression and Reset / Accept across under them
+//   one       everything in one column
+//
+// Panels and sliders stretch with the window. Where the window is shorter than its controls they
+// scroll up and down; nothing is ever cut off.
+//
+// The window does not watch the session (it would redraw on every preview): it keeps its own
+// copy of the settings and hands each change to `Session.setExpression`.
+
+/// Draws the window while it is open. Fills the workspace but takes no touches outside the
+/// window itself (the layer has no background of its own).
+struct NoteExpressionLayer: View {
+    @EnvironmentObject var session: Session
+
+    var body: some View {
+        GeometryReader { geo in
+            if session.expressionOpen {
+                // Rises into place and sinks away (UI/Motion.swift).
+                NoteExpressionWindow(session: session, scope: scope, bounds: geo.size)
+                    .transition(.floatingWindow)
+            }
+        }
+        .motion(.window, value: session.expressionOpen)
+    }
+
+    /// "4 selected notes" / "All 12 notes", from the notes as they were when the window opened.
+    private var scope: String {
+        guard let b = session.expressionBase else { return "" }
+        let n = b.targets.count
+        return n == b.notes.count ? "All \(n) notes" : "\(n) selected note\(n == 1 ? "" : "s")"
+    }
+}
 
 struct NoteExpressionWindow: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     let session: Session
     /// "4 selected notes" / "All 12 notes", worked out when the window opened.
     let scope: String
+    let bounds: CGSize
     @State private var s = NoteExpressionSettings.neutral
 
-    static let gap: CGFloat = 10
+    private typealias G = ExpressionWindowGeometry
+    static let gap = ExpressionWindowGeometry.gap
+
+    private var saved: CGRect {
+        G.clamp(session.expressionWindowFrame ?? G.defaultFrame(in: bounds), in: bounds)
+    }
 
     var body: some View {
-        // The first layout that fits whole; the last (only in a window too small for either)
-        // scrolls up / down instead of cutting the card off.
-        ViewThatFits {
-            wide
-            stacked
-            ScrollView(.vertical) {
-                ViewThatFits(in: .horizontal) { wide; stacked }
-            }
+        FloatingWindowFrame(frame: saved,
+                            handles: WindowHandles(titleHeight: G.titleHeight, edge: G.edge, bottom: G.edge,
+                                                   grip: .soft, name: "Strum and Expression"),
+                            dragged: { G.dragged($0, handle: $1, by: $2, in: bounds) },
+                            ended: { session.expressionWindowFrame = $0 }) { f, mover in
+            window(f, mover)
         }
-        .background(Hardware.popover.ignoresSafeArea())
         .onAppear { s = session.expressionSettings }
-        // Gone without Accept (the editor closed, another track picked): the notes go back.
+        // Gone without Accept (the editor closed, Shift-V): the notes go back.
         .onDisappear { if session.expressionOpen { session.cancelExpression() } }
         .onChange(of: s) { session.setExpression($0) }
+        .onChange(of: bounds) { _ in
+            // Rotation or a panel opening: keep the window on screen.
+            if let r = session.expressionWindowFrame {
+                let c = G.clamp(r, in: bounds)
+                if c != r { session.expressionWindowFrame = c }
+            }
+        }
+    }
+
+    private func window(_ f: CGRect, _ mover: WindowMover) -> some View {
+        let corner: CGFloat = ShellTheme.isAlternate ? 12 : 8
+        let width = f.width - 2 * G.edge
+        return VStack(spacing: 0) {
+            titleBar(mover)
+            // The first that fits whole; shorter than its controls, the window scrolls them.
+            ViewThatFits(in: .vertical) {
+                controls(width)
+                ScrollView(.vertical) { controls(width) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .clipped().dawMenuClip().contentShape(Rectangle())
+            // The resize handles' margin: they never sit over a control.
+            .padding(.horizontal, G.edge)
+            .padding(.bottom, G.edge)
+        }
+        .frame(width: f.width, height: f.height)
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous).fill(paletteWatch.popover))
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+        // Soft rim (light top left, shade bottom right) like every soft surface in the shell.
+        .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(Neu.rim(paletteWatch), lineWidth: 1).allowsHitTesting(false))
+        // Scrolls in here stay in here; menus behind never open through it (UI/GestureShield.swift).
+        .shieldsGestures()
+        // The shade is a shape behind the window (one pass), never a .shadow on the live controls.
+        .background(RoundedRectangle(cornerRadius: corner, style: .continuous)
+            .fill(paletteWatch.popover.shadow(.drop(color: .black.opacity(0.5), radius: 18, x: 0, y: 8)))
+            .allowsHitTesting(false))
     }
 
     // MARK: Layouts
 
-    /// Start | End + options + Reset / Accept | Expression, side by side (the iPad layout).
-    private var wide: some View {
-        VStack(alignment: .leading, spacing: Self.gap) {
-            titleRow
+    /// The controls laid out for `width` (see the layouts at the top of the file).
+    @ViewBuilder private func controls(_ width: CGFloat) -> some View {
+        switch G.flow(for: width) {
+        case .wide:
+            let c = G.wideColumns(width)
             HStack(alignment: .top, spacing: Self.gap) {
-                startPanel.frame(width: 214)
+                startPanel.frame(width: c.side)
                 VStack(spacing: Self.gap) {
                     endPanel
                     optionPanel
                     actionRow
                 }
-                .frame(width: 214)
-                expressionPanel.frame(width: 330)
+                .frame(width: c.side)
+                expressionPanel.frame(width: c.expression)
             }
-        }
-        .padding(14)
-        .fixedSize()
-    }
-
-    /// Start | End over Expression (narrow windows).
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: Self.gap) {
-            titleRow
-            HStack(alignment: .top, spacing: Self.gap) {
-                startPanel.frame(width: 214)
-                VStack(spacing: Self.gap) {
-                    endPanel
-                    optionPanel
+            .padding(.top, Self.gap)
+        case .two:
+            let side = (width - Self.gap) / 2
+            VStack(alignment: .leading, spacing: Self.gap) {
+                HStack(alignment: .top, spacing: Self.gap) {
+                    startPanel.frame(width: side)
+                    VStack(spacing: Self.gap) {
+                        endPanel
+                        optionPanel
+                    }
+                    .frame(width: side)
                 }
-                .frame(width: 214)
+                expressionPanel
+                actionRow
             }
-            expressionPanel.frame(width: 438)
-            actionRow.frame(width: 438)
+            .frame(width: width)
+            .padding(.top, Self.gap)
+        case .one:
+            VStack(alignment: .leading, spacing: Self.gap) {
+                startPanel
+                endPanel
+                optionPanel
+                expressionPanel
+                actionRow
+            }
+            .frame(width: width)
+            .padding(.top, Self.gap)
         }
-        .padding(14)
-        .fixedSize()
     }
 
     // MARK: Parts
 
-    private var titleRow: some View {
+    /// The title bar: drag it to move the window.
+    private func titleBar(_ mover: WindowMover) -> some View {
         HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "line.3.horizontal").font(.system(size: 13, weight: .bold)).foregroundStyle(paletteWatch.textSecondary)
             Text("Strum & Expression").font(.system(size: 15, weight: .bold)).foregroundStyle(Hardware.textPrimary)
+                .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Text(scope).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
             Spacer(minLength: 4)
             Button { session.cancelExpression() } label: {
-                Image(systemName: "xmark").font(.system(size: 12, weight: .bold)).foregroundStyle(Hardware.textPrimary)
-                    .frame(width: 28, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Hardware.control))
+                Image(systemName: "xmark").font(.system(size: 12, weight: .heavy)).foregroundStyle(paletteWatch.textPrimary)
+                    .frame(width: 44, height: 28)
+                    .neuRaised(paletteWatch.control, corner: 6, depth: 1.5)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close without changing the notes")
         }
+        .padding(.horizontal, 12)
+        .frame(height: G.titleHeight)
+        .background(NeuBar(fill: paletteWatch.panel))
+        .contentShape(Rectangle())
+        .gesture(mover.gesture(.move))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Strum and Expression window. Drag to move")
     }
 
     private var startPanel: some View {
