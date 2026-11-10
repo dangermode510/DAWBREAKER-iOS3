@@ -76,6 +76,8 @@ extension Session {
                 for p in d.parameters { live(instance: m.instanceID, parameter: p.id).value = m.parameters.value(for: p) }
             }
         }
+        // Stock and AUv3 controls showing on cards and generic windows follow an undo or a load.
+        refreshControlLives(nil)
     }
 
     // MARK: Record (Logic-style: the Record button starts a take)

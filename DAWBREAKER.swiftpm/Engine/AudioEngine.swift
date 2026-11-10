@@ -116,6 +116,9 @@ final class AudioEngine {
     /// Main thread: a control on a stock face that keeps its own state moved by hand
     /// (instance, parameter), for Learn MIDI.
     var pluginControlTouched: ((UUID, ParameterID) -> Void)?
+    /// Main thread: an AUv3's parameters moved (instance, addresses; nil = look at all), so the
+    /// host's own controls of it follow (Model/Session+PluginControls.swift).
+    var pluginParametersMoved: ((UUID, Set<UInt64>?) -> Void)?
     private var units: [UUID: AUv3Unit] = [:]
     /// Built-in stock plug-ins by slot instance (main thread owns the dictionary).
     private var stockInstances: [UUID: StockInstance] = [:]
@@ -557,6 +560,7 @@ final class AudioEngine {
             DispatchQueue.main.async { self?.pluginStateChanged?() }
         }
         u.parameterChanged = { [weak self] name, value in self?.pluginParameterReadout?(instanceID, name, value) }
+        u.parametersMoved = { [weak self] moved in self?.pluginParametersMoved?(instanceID, moved) }
         let installed = pluginRegistry?.isInstalled(component) ?? true
         u.load(sampleRate: sampleRate, maximumFrames: AudioEngine.maximumFrames, savedState: savedState, installed: installed)
         return u
@@ -1054,6 +1058,8 @@ final class AudioEngine {
     private var rebuildProcessorsOnNextApply = false
     /// Main thread: the sidechain taps of the last snapshot, by source channel (reused by ID).
     private var sidechainTaps: [UUID: SidechainTap] = [:]
+    /// The device input as a sidechain key (Input 1-2 / 1 / 2), filled before every block while a slot listens.
+    private let inputKeyTap = SidechainTap(maximumFrames: AudioEngine.maximumFrames)
     /// Main thread: the delay-compensation lines of the last snapshot, by connection.
     private var compensationLines: [String: CompensationDelay] = [:]
     /// Plug-in Delay Compensation (Settings › Audio › General). Off = nothing is delayed.
@@ -1062,7 +1068,7 @@ final class AudioEngine {
     /// offline render skips and the metronome / takes are moved by.
     private(set) var compensationFrames = 0
     /// Main thread: each MIDI track's last plan and the regions it was built from.
-    private var midiPlanCache: [UUID: (regions: [Region], plan: MidiPlan)] = [:]
+    private var midiPlanCache: [UUID: (regions: [Region], shape: MidiShape, plan: MidiPlan)] = [:]
 
     /// The project the last snapshot was built from (Follow Tempo re-applies it when a stretch lands mid-render).
     private(set) var lastAppliedProject: Project?
@@ -1306,9 +1312,17 @@ final class AudioEngine {
                 sn.appliedBypass = finalBypass
                 newSlots[i] = sn
                 // Sidechain: the slot listens to another channel's key.
-                if let src = slot.sidechainSource, let tap = taps[src], let receiver = sn.processor as? SidechainReceiver {
-                    if keyFeeds.isEmpty { keyFeeds = Array(repeating: nil, count: Rack.totalSlots) }
-                    keyFeeds[i] = SidechainFeed(receiver: receiver, tap: tap, sourceIndex: keyIndex[src] ?? -1)
+                if let receiver = sn.processor as? SidechainReceiver {
+                    var feed: SidechainFeed? = nil
+                    if let src = slot.sidechainSource, let tap = taps[src] {
+                        feed = SidechainFeed(receiver: receiver, tap: tap, sourceIndex: keyIndex[src] ?? -1)
+                    } else if let input = slot.sidechainInput {
+                        feed = SidechainFeed(receiver: receiver, tap: inputKeyTap, sourceIndex: -1, inputSide: input.rawValue)
+                    }
+                    if let feed {
+                        if keyFeeds.isEmpty { keyFeeds = Array(repeating: nil, count: Rack.totalSlots) }
+                        keyFeeds[i] = feed
+                    }
                 }
             }
 
@@ -1392,13 +1406,18 @@ final class AudioEngine {
                 // Track Inspector › MIDI Input / MIDI In Channel (Model/MIDIInputRouting.swift).
                 p.inputFilter = MIDIInputRouting.filter(device: track.midiInputDevice, channel: track.midiInputChannel,
                                                         portID: midiInput.portID(named:))
+                // Track Inspector › Transpose, Velocity, limits, Delay, No Reset with the Song
+                // Transpose (Model/TrackPlayback.swift). A sequencer row plays pads: never transposed by the song.
+                let shape = track.playback.shape(songTranspose: project.songTranspose, ignoresSong: project.isSequencerRow(track.id),
+                                                 tempo: project.tempo)
+                p.shape = shape
                 // Unchanged regions keep their plan: no rebuild on every edit elsewhere in a big
                 // project, and the player keeps its place (a new plan makes it search again).
-                if let cached = midiPlanCache[track.id], cached.regions == track.regions {
+                if let cached = midiPlanCache[track.id], cached.regions == track.regions, cached.shape == shape {
                     plan = cached.plan
                 } else {
-                    let built = MidiPlan.build(regions: track.regions)
-                    midiPlanCache[track.id] = (track.regions, built)
+                    let built = MidiPlan.build(regions: track.regions, shape: shape)
+                    midiPlanCache[track.id] = (track.regions, shape, built)
                     plan = built
                 }
                 player = p
@@ -1462,6 +1481,27 @@ final class AudioEngine {
                 // has trim, console and every plug-in); volume / pan / send automation still runs,
                 // plug-in lanes are left out. Source Only: the render replaces the instrument,
                 // MIDI FX and regions; trim, console and the Audio FX run on it as usual.
+                if let through = track.freezeCommitPosition {
+                    // Commit Through This Effect: the render holds the source, trim, console and the
+                    // Audio FX up to the commit point; the ones after it run live on it.
+                    var live = newSlots
+                    for i in 0...min(through, live.count - 1) { live[i] = nil }
+                    let liveNodes = Set(live.compactMap { $0.map(ObjectIdentifier.init) })
+                    let liveLanes = autoLanes.filter { lane in
+                        switch lane.target {
+                        case .instrument: return false
+                        case .slot(let sn, _), .dryWet(let sn): return liveNodes.contains(ObjectIdentifier(sn))
+                        default: return true
+                        }
+                    }
+                    var committed = ChannelEntry(node: n, slots: live, midiStages: [], instrument: nil, stockInstrument: nil,
+                                                 inputMonitor: false, automation: liveLanes.isEmpty ? nil : AutomationPlan(lanes: liveLanes),
+                                                 player: nil, plan: nil, preview: nil, regions: [frozenPlay])
+                    committed.stripInRender = true
+                    committed.keyTap = taps[track.id]
+                    committed.keyFeeds = keyFeeds
+                    return committed
+                }
                 if track.freezeMode == .sourceOnly {
                     let liveLanes = autoLanes.filter { if case .instrument = $0.target { return false }; return true }
                     var sourceFrozen = ChannelEntry(node: n, slots: newSlots, midiStages: [], instrument: nil, stockInstrument: nil,
@@ -1916,6 +1956,8 @@ final class AudioEngine {
             // Split at the cycle end so the wrap lands on an exact frame (see `framesToCycleEnd`).
             let n = framesToCycleEnd(min(frameCount - offset, snap.maximumFrames))
             if punchEnabled && takeLive { recordPunch(frames: n, offset: offset, inFrames: inFrames) }
+            // The device input as a sidechain key, for the slots that listen to it (silence past the input).
+            if let key = snap.inputKey { key.capture(inputL + min(offset, inFrames), inputR + min(offset, inFrames), frames: max(0, min(n, inFrames - offset))) }
             if flashbackInput && offset < inFrames {
                 flashbackAudio.push(inputL + offset, inputR + offset, count: min(n, inFrames - offset),
                                     songFrame: positionFrames - recordLatencyFrames - compensationDelayFrames, playing: playing, clock: clockFrames,
@@ -2004,10 +2046,12 @@ final class AudioEngine {
     /// for joining audio). Fader, pan, mute and sends are not in it. `renderProject` (optional) is
     /// rendered instead of the live one, e.g. with the other regions muted; the live project is
     /// put back afterwards. Renders off the main thread, like the mix bounce.
-    func renderTrack(_ trackID: UUID, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    /// `through` (Commit Through This Effect): the sound after the Audio FX at that position in
+    /// the processing order, the ones after it left out.
+    func renderTrack(_ trackID: UUID, preRack: Bool, through: Int? = nil, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                      using renderProject: Project? = nil, restore liveProject: Project? = nil,
                      progress: @escaping (Double) -> Void = { _ in }, completion: @escaping (Bool) -> Void) {
-        runOffline(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url, floatFile: false,
+        runOffline(capture: trackID, preRack: preRack, through: through ?? -1, fromBeat: fromBeat, frames: totalFrames, to: url, floatFile: false,
                    using: renderProject, restore: liveProject, progress: progress, completion: completion)
     }
 
@@ -2026,7 +2070,7 @@ final class AudioEngine {
                    progress: progress, completion: { _ in completion(outcome) })
     }
 
-    private func runOffline(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    private func runOffline(capture trackID: UUID?, preRack: Bool, through: Int = -1, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                             floatFile: Bool, using renderProject: Project?, restore liveProject: Project?,
                             immersive job: ImmersiveExportJob? = nil, finished: ((Result<URL, Error>) -> Void)? = nil,
                             progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
@@ -2039,7 +2083,7 @@ final class AudioEngine {
         // Follow Tempo stretches and note-edit renders still running: wait for them, so the render hears the audio
         // on the grid, not the unstretched clip (Engine/FlexCache.swift).
         waitForFlex { [weak self] in
-            self?.runOfflineBody(capture: trackID, preRack: preRack, fromBeat: fromBeat, frames: totalFrames, to: url,
+            self?.runOfflineBody(capture: trackID, preRack: preRack, through: through, fromBeat: fromBeat, frames: totalFrames, to: url,
                                  immersive: job, finished: finished,
                                  floatFile: floatFile, restore: liveProject, wasPlaying: wasPlaying, resumeBeats: resumeBeats,
                                  progress: progress, completion: completion)
@@ -2058,7 +2102,7 @@ final class AudioEngine {
         }
     }
 
-    private func runOfflineBody(capture trackID: UUID?, preRack: Bool, fromBeat: Double, frames totalFrames: Int64, to url: URL,
+    private func runOfflineBody(capture trackID: UUID?, preRack: Bool, through: Int, fromBeat: Double, frames totalFrames: Int64, to url: URL,
                                 immersive job: ImmersiveExportJob?, finished: ((Result<URL, Error>) -> Void)?,
                                 floatFile: Bool, restore liveProject: Project?, wasPlaying: Bool, resumeBeats: Double,
                                 progress: @escaping (Double) -> Void, completion: @escaping (Bool) -> Void) {
@@ -2103,7 +2147,7 @@ final class AudioEngine {
         // Plug-in latency: the mix (or the captured track after its plug-ins) comes out this much
         // late. That much more is rendered and the start is dropped, so the file lines up with the
         // timeline (Model/DelayCompensation.swift).
-        let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id) ?? 0) } ?? Int64(compensationFrames)
+        let skip: Int64 = trackID.map { id in preRack ? 0 : Int64(uiSnapshot?.rackLatency(of: id, through: through) ?? 0) } ?? Int64(compensationFrames)
         progress(0)
         renderQueue.async { [self] in
             // No realtime deadline here: processors do helper-thread work inline (PRISM EQ's
@@ -2123,7 +2167,7 @@ final class AudioEngine {
                 if let trackID {
                     data[0].update(repeating: 0, count: n); data[1].update(repeating: 0, count: n)
                     renderOffline(frames: n, outL: mixL, outR: mixR,
-                                  capture: CaptureTap(channelID: trackID, preRack: preRack, left: data[0], right: data[1]),
+                                  capture: CaptureTap(channelID: trackID, preRack: preRack, throughSlot: through, left: data[0], right: data[1]),
                                   freeRetired: false)
                 } else {
                     renderOffline(frames: n, outL: data[0], outR: data[1], freeRetired: false)
@@ -2175,7 +2219,7 @@ final class AudioEngine {
                             midi: blockMIDI, midiCount: 0, midiTarget: nil,
                             inputL: UnsafePointer(inputL), inputR: UnsafePointer(inputR),
                             outL: outL + offset, outR: outR + offset,
-                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, left: $0.left + offset, right: $0.right + offset) })
+                            capture: capture.map { CaptureTap(channelID: $0.channelID, preRack: $0.preRack, throughSlot: $0.throughSlot, left: $0.left + offset, right: $0.right + offset) })
                 advanceTransport(frames: n)
             } else {
                 (outL + offset).update(repeating: 0, count: n)

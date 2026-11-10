@@ -150,6 +150,57 @@ extension SelfTest {
         check(PrismParam.index(of: PrismParam.pan) == PrismParam.panIndex && PrismParam.spec(PrismParam.pan)?.unit == .pan,
               "R PRISM OUTPUT: OUTPUT PAN is an automatable parameter")
 
+        // Every band control is a parameter of its own (MIDI Learn, cards, lanes), and rides as automation.
+        func ridden(_ p: PrismPatch, hz: Double, _ automation: [(ParameterID, Double)]) -> (left: Double, right: Double) {
+            let eq = PrismEQProcessor()
+            eq.prepare(sampleRate: rate, maximumFrames: 128)
+            eq.publish(p, solo: nil)
+            eq.mailbox.setAutomated(Set(automation.map { $0.0 }))
+            for (id, v) in automation { eq.setParameter(id, value: v) }
+            let w = 2 * Double.pi * hz / rate, total = Int(0.6 * rate)
+            let l = UnsafeMutablePointer<Float>.allocate(capacity: 128), r = UnsafeMutablePointer<Float>.allocate(capacity: 128)
+            defer { l.deallocate(); r.deallocate() }
+            var inSum = 0.0, out = 0.0, n = 0
+            while n < total {
+                for i in 0..<128 { let x = 0.5 * Float(sin(w * Double(n + i))); l[i] = x; r[i] = x }
+                let measuring = n >= total / 2
+                if measuring { for i in 0..<128 { inSum += Double(l[i] * l[i]) } }
+                eq.process(StereoBlock(left: l, right: r, frames: 128))
+                if measuring { for i in 0..<128 { out += Double(l[i] * l[i]) } }
+                n += 128
+            }
+            let g = 10 * log10(max(out / max(inSum, 1e-30), 1e-30))
+            return (g, g)
+        }
+        check(PrismParam.Field.allCases.count == PrismParam.perBand
+              && PrismParam.index(of: "prismeq.24.thresh") == 23 * PrismParam.perBand + PrismParam.Field.thresh.rawValue
+              && PrismParam.index(of: "prismeq.2.shape") != PrismParam.index(of: "prismeq.2.slope")
+              && PrismParam.index(of: "prismeq.2.thresholds") == nil && PrismParam.index(of: "prismeq.outputs") == nil,
+              "R PRISM EQ: shape, slope, placement and the dynamics have IDs of their own")
+        var auto = PrismPatch(); auto.bands[0] = band(.bell, 1000, gain: 0, q: 1)
+        var learned = auto
+        PrismParam.set(PrismParam.index(of: PrismParam.id(band: 0, .shape)) ?? 0, Double(PrismShape.highCut.rawValue), in: &learned)
+        PrismParam.set(PrismParam.index(of: PrismParam.id(band: 0, .slope)) ?? 0, 99, in: &learned)
+        PrismParam.set(PrismParam.index(of: PrismParam.id(band: 0, .thresh)) ?? 0, -200, in: &learned)
+        PrismParam.set(PrismParam.index(of: PrismParam.id(band: 0, .key)) ?? 0, 1, in: &learned)
+        check(learned.bands[0].shape == .highCut && learned.bands[0].slope == PrismBand.brickwall
+              && learned.bands[0].threshold == -80 && learned.bands[0].externalKey,
+              "R PRISM EQ: a learned control sets the band, kept in range (slope by its step)")
+        let cutIDs = PrismParam.specs(for: learned).map(\.id)
+        check(cutIDs.contains(PrismParam.id(band: 0, .slope)) && !cutIDs.contains(PrismParam.id(band: 0, .thresh))
+              && PrismParam.specs(for: auto).map(\.id).contains(PrismParam.id(band: 0, .thresh)),
+              "R PRISM EQ: a band offers the controls its shape has (SLOPE on cuts, dynamics with a gain)")
+        let moved = PrismParam.changes(from: auto, to: learned).map(\.0)
+        check(moved.contains(PrismParam.id(band: 0, .shape)) && moved.contains(PrismParam.id(band: 0, .key)) && !moved.contains(PrismParam.id(band: 0, .freq)),
+              "R PRISM EQ: touching a band control reports that control (Learn, latch)")
+        var dynamic = auto; dynamic.bands[0].gain = 0; dynamic.bands[0].dynamic = true; dynamic.bands[0].threshold = -60; dynamic.bands[0].dynamicRange = -12
+        let quiet = ridden(dynamic, hz: 1000, [(PrismParam.id(band: 0, .thresh), 0)])
+        let loud = ridden(dynamic, hz: 1000, [(PrismParam.id(band: 0, .thresh), -60)])
+        check(loud.left < quiet.left - 1, "R PRISM EQ: an automated THRESHOLD moves the dynamic band (\(quiet.left) → \(loud.left))")
+        let asCut = ridden(auto, hz: 8000, [(PrismParam.id(band: 0, .shape), Double(PrismShape.highCut.rawValue))])
+        check(asCut.left < -20, "R PRISM EQ: an automated SHAPE changes the band's curve")
+
+
         // SPECTRAL: a loud 1 kHz tone is pulled down; a quiet 1.25 kHz tone in the same band is not.
         var spec = band(.bell, 1100, gain: 0, q: 0.7)
         spec.dynamic = true; spec.spectral = true; spec.dynamicRange = -12; spec.threshold = -30

@@ -165,10 +165,12 @@ extension Session {
         var straight = withStates
         straight.transport.loopEnabled = false            // the render runs straight through, Cycle or not
         let mode = t.freezeMode
+        // Commit Through This Effect: the render stops after that Audio FX (the later ones stay live).
+        let through = t.freezeCommitPosition
         let clipID = UUID()
         try? FileManager.default.createDirectory(at: store.audioFolder, withIntermediateDirectories: true)
         let url = store.audioFolder.appendingPathComponent("\(clipID.uuidString).wav")
-        engine.renderTrack(trackID, preRack: mode.rendersSourceOnly, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
+        engine.renderTrack(trackID, preRack: through == nil && mode.rendersSourceOnly, through: through, fromBeat: 0, frames: frames, to: url, using: straight, restore: withStates,
                            progress: { [weak self] p in self?.renderProgress(p) }) { [weak self] ok in
             guard let self else { return }
             self.endRender()
@@ -182,7 +184,7 @@ extension Session {
                                  sampleRate: self.engine.sampleRate, frames: frames, channels: 2)
             // Pre Fader: nothing of the plug-ins plays any more, so they are unloaded (selecting
             // the track or opening a plug-in window loads them again, still frozen).
-            if mode == .preFader { self.engine.deferredPluginTracks.insert(trackID) }
+            if mode == .preFader && through == nil { self.engine.deferredPluginTracks.insert(trackID) }
             self.edit("Freeze \(t.name)") { p in
                 p.audioClips.append(clip)
                 p.update(trackID) { $0.frozenClipID = clipID; $0.recordArmed = false }
@@ -246,16 +248,35 @@ extension Session {
     /// Track Inspector › Freeze Mode. Locked while the track is frozen (its render was made in
     /// the current mode).
     func setFreezeMode(_ trackID: UUID, _ mode: FreezeMode) {
-        guard let t = project.track(trackID), t.freezeMode != mode else { return }
+        guard let t = project.track(trackID), t.freezeMode != mode || t.freezeThrough != nil else { return }
         guard t.frozenClipID == nil else { flash(FreezeLock.message(track: t.name, part: .freezeMode)); return }
-        edit("Freeze Mode \(mode.rawValue)") { $0.update(trackID) { $0.freezeMode = mode } }
+        edit("Freeze Mode \(mode.rawValue)") { $0.update(trackID) { $0.freezeMode = mode; $0.freezeThrough = nil } }
         showReadout(trackID, "Freeze Mode", mode.rawValue.uppercased())
+    }
+
+    /// Commit Through This Effect (an Audio FX slot's or card's menu, the Inspector's Freeze
+    /// Mode): the track freezes through `instance`; everything up to and including it is
+    /// rendered, the Audio FX after it stay live. A track already frozen is frozen again this way.
+    func commitThrough(channelID: UUID, instance: UUID) {
+        guard let t = project.track(channelID), t.kind == .audio || t.kind == .midi,
+              t.rack.slot(withInstance: instance) != nil else { return }
+        if t.frozenClipID != nil { unfreeze(channelID) }
+        setFreezeThrough(channelID, instance: instance)
+        if renderJob == nil { freeze([channelID]) } else { flash("FREEZE \(t.name) WHEN THE RENDER IS DONE") }
+    }
+
+    /// The Inspector's Freeze Mode › Through …: the commit point alone, frozen with ❄ later.
+    func setFreezeThrough(_ channelID: UUID, instance: UUID) {
+        guard let t = project.track(channelID), let slot = t.rack.slot(withInstance: instance)?.slot, t.freezeThrough != instance else { return }
+        guard t.frozenClipID == nil else { flash(FreezeLock.message(track: t.name, part: .freezeMode)); return }
+        edit("Commit Through \(slot.displayName)") { $0.update(channelID) { $0.freezeThrough = instance } }
+        showReadout(channelID, "Freeze Mode", "THROUGH \(slot.displayName.uppercased())")
     }
 
     /// A control change on a part a frozen track's render holds is refused (with the reason
     /// flashed). `channel` is the track; `part` what the control changes.
     func frozenRefuses(channel id: UUID, _ part: FreezeLock.Part) -> Bool {
-        guard let t = project.track(id), t.frozenClipID != nil, FreezeLock.locked(part, mode: t.freezeMode) else { return false }
+        guard let t = project.track(id), t.frozenClipID != nil, t.freezeLocks(part) else { return false }
         flash(FreezeLock.message(track: t.name, part: part))
         return true
     }
@@ -265,7 +286,11 @@ extension Session {
         for t in project.tracks where t.frozenClipID != nil {
             if t.instrument?.instanceID == instance { return frozenRefuses(channel: t.id, .instrument) }
             if t.midiRack.slot(withInstance: instance) != nil { return frozenRefuses(channel: t.id, .midiFX) }
-            if t.rack.slot(withInstance: instance) != nil { return frozenRefuses(channel: t.id, .audioFX) }
+            if t.rack.slot(withInstance: instance) != nil {
+                // Commit Through: a plug-in up to the commit point is in the render; later ones are live.
+                let committed = t.freezeCommitPosition.map { FreezeCommit.split(t.audioFXInOrder, through: $0).committed.contains(instance) } ?? false
+                return frozenRefuses(channel: t.id, committed ? .committedFX : .audioFX)
+            }
             if t.id == instance { return frozenRefuses(channel: t.id, .console) }
         }
         return false
@@ -319,26 +344,63 @@ extension Session {
 // MARK: - What an edit changes on a frozen track (FreezeLock)
 
 extension Track {
+    /// The Audio FX instances in the order the sound passes them (empty slots nil).
+    var audioFXInOrder: [UUID?] {
+        Rack.processingOrder.map { rack.slots.indices.contains($0) ? rack.slots[$0]?.instanceID : nil }
+    }
+
+    /// Commit Through This Effect: the commit point's position in `audioFXInOrder` (nil = none,
+    /// or its plug-in was removed: Freeze Mode applies).
+    var freezeCommitPosition: Int? { FreezeCommit.position(of: freezeThrough, inOrder: audioFXInOrder) }
+
+    /// A frozen track whose plug-ins have nothing left to do (Pre Fader, no commit point): they unload.
+    var freezeUnloadsPlugins: Bool { freezeMode == .preFader && freezeCommitPosition == nil }
+
+    /// True when the track's render holds `part`.
+    func freezeLocks(_ part: FreezeLock.Part) -> Bool {
+        FreezeLock.locked(part, mode: freezeMode, committed: freezeCommitPosition != nil)
+    }
+
+    /// What the render holds, for the Inspector and menus: "Pre Fader", "Source Only" or
+    /// "Through PRISM EQ".
+    var freezeModeTitle: String {
+        guard let p = freezeCommitPosition, let i = Rack.processingOrder.indices.contains(p) ? Rack.processingOrder[p] : nil,
+              let slot = rack.slots[i] else { return freezeMode.rawValue }
+        return "Through \(slot.displayName)"
+    }
+
     /// The parts of this track `after` differs in. Plug-in state blobs (`auState`) are left out:
     /// they are refreshed from the running plug-ins by many edits without anything changing.
     func freezeChanges(to after: Track) -> Set<FreezeLock.Part> {
         var out: Set<FreezeLock.Part> = []
-        if regions != after.regions { out.insert(.regions) }
+        // The Inspector's playback parameters shape the notes the render holds.
+        if regions != after.regions || playback != after.playback { out.insert(.regions) }
         func inst(_ s: InstrumentSlot?) -> InstrumentSlot? { var s = s; s?.auState = nil; return s }
         func midi(_ s: MidiSlot?) -> MidiSlot? { var s = s; s?.auState = nil; return s }
         func fx(_ s: RackSlot?) -> RackSlot? { var s = s; s?.auState = nil; return s }
         if inst(instrument) != inst(after.instrument) { out.insert(.instrument) }
         if midiRack.slots.map(midi) != after.midiRack.slots.map(midi) { out.insert(.midiFX) }
-        if rack.slots.map(fx) != after.rack.slots.map(fx) { out.insert(.audioFX) }
+        // Commit Through: the Audio FX up to the commit point are in the render, the rest live.
+        let commit = freezeCommitPosition
+        if let commit {
+            let held = Rack.processingOrder.prefix(commit + 1), live = Rack.processingOrder.dropFirst(commit + 1)
+            func slots(_ t: Track, _ idx: ArraySlice<Int>) -> [RackSlot?] { idx.map { t.rack.slots.indices.contains($0) ? fx(t.rack.slots[$0]) : nil } }
+            if slots(self, held) != slots(after, held) { out.insert(.committedFX) }
+            if slots(self, live) != slots(after, live) { out.insert(.audioFX) }
+        } else if rack.slots.map(fx) != after.rack.slots.map(fx) {
+            out.insert(.audioFX)
+        }
         if console != after.console || inputTrimDecibels != after.inputTrimDecibels { out.insert(.console) }
         if automation != after.automation {
             var source = Set(midiRack.loaded.map(\.instanceID))
             if let i = instrument { source.insert(i.instanceID) }
+            // Committed Audio FX are part of the render like the source: their lanes are locked too.
+            if let commit { source.formUnion(FreezeCommit.split(audioFXInOrder, through: commit).committed) }
             func lanes(_ t: Track, _ fxLanes: Bool) -> [AutomationLane] {
                 t.automation.filter { lane in
                     switch lane.target {
                     case .parameter(let instance, _): return source.contains(instance) != fxLanes
-                    case .dryWet: return fxLanes
+                    case .dryWet(let instance): return source.contains(instance) != fxLanes
                     default: return false
                     }
                 }
@@ -346,7 +408,7 @@ extension Track {
             if lanes(self, false) != lanes(after, false) { out.insert(.sourceAutomation) }
             if lanes(self, true) != lanes(after, true) { out.insert(.fxAutomation) }
         }
-        if freezeMode != after.freezeMode { out.insert(.freezeMode) }
+        if freezeMode != after.freezeMode || freezeThrough != after.freezeThrough { out.insert(.freezeMode) }
         if !recordArmed && after.recordArmed { out.insert(.arm) }
         return out
     }
@@ -359,7 +421,7 @@ extension Project {
         for (i, t) in tracks.enumerated() where t.frozenClipID != nil {
             let a: Track? = after.tracks.indices.contains(i) && after.tracks[i].id == t.id ? after.tracks[i] : after.tracks.first(where: { $0.id == t.id })
             guard let a, a.frozenClipID == t.frozenClipID else { continue }
-            if let part = FreezeLock.blocking(t.freezeChanges(to: a), mode: t.freezeMode) { return (t.name, part) }
+            if let part = FreezeLock.blocking(t.freezeChanges(to: a), mode: t.freezeMode, committed: t.freezeCommitPosition != nil) { return (t.name, part) }
         }
         return nil
     }

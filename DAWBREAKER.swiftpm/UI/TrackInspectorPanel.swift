@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The Inspector (I): Logic's left-panel track inspector, General and More sections.
-/// Rows that are wired edit the project; rows that are not yet built say so in amber rather
-/// than pretending — the brief's honesty rule.
+/// The Inspector (I): Logic's left-panel track inspector, General and More sections. Every row
+/// edits the project; the playback rows (Delay, Transpose, Velocity, limits, No Transpose,
+/// No Reset) shape how a MIDI track's notes play (Model/TrackPlayback.swift).
 struct TrackInspectorPanel: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @EnvironmentObject var session: Session
@@ -105,7 +105,14 @@ struct TrackInspectorPanel: View {
         row("MIDI In Channel") { midiInputChannel(track) }
         row("MIDI Out Channel") { midiOutChannel(track) }
         row("Record MIDI") { midiRecordPoint(track) }
-        row("Delay") { notBuilt("Milestone 4") }
+        row("Delay") {
+            playbackRow(track) { pb in
+                InspectorValueKey(value: Int(pb.delayMs.rounded()), range: -500...500, defaultValue: 0,
+                                  text: { $0 == 0 ? "0 ms" : String(format: "%+d ms", $0) },
+                                  set: { v, live in session.setTrackPlayback(track.id, "Delay", live: live) { $0.delayMs = Double(v) } },
+                                  pointsPerStep: 2, minWidth: 80)
+            }
+        }
     }
 
     /// Internal MIDI In (Model/InternalMIDI.swift): Off (the keyboards) or another MIDI track,
@@ -226,25 +233,58 @@ struct TrackInspectorPanel: View {
 
     @ViewBuilder
     private func more(_ track: Track) -> some View {
-        row("Transpose") { notBuilt("Milestone 3") }
-        row("Velocity Offset") { notBuilt("Milestone 3") }
-        row("Key Limit") { notBuilt("Milestone 3") }
-        row("Velocity Limit") { notBuilt("Milestone 3") }
+        row("Transpose") {
+            playbackRow(track) { pb in
+                InspectorValueKey(value: pb.transpose, range: TrackPlayback.transposeRange, defaultValue: 0, text: TrackPlayback.signed,
+                                  set: { v, live in session.setTrackPlayback(track.id, "Transpose", live: live) { $0.transpose = v } })
+            }
+        }
+        row("Velocity") {
+            playbackRow(track) { pb in
+                InspectorValueKey(value: pb.velocity, range: TrackPlayback.velocityRange, defaultValue: 0, text: TrackPlayback.signed,
+                                  set: { v, live in session.setTrackPlayback(track.id, "Velocity Offset", live: live) { $0.velocity = v } },
+                                  pointsPerStep: 4)
+            }
+        }
+        row("Key Limit") {
+            playbackRow(track) { pb in
+                InspectorRangeKeys(low: pb.keyLow, high: pb.keyHigh, range: 0...127, text: NoteName.of,
+                                   setLow: { v, live in session.setTrackPlayback(track.id, "Key Limit", live: live) { $0.setKeyLimit(low: v) } },
+                                   setHigh: { v, live in session.setTrackPlayback(track.id, "Key Limit", live: live) { $0.setKeyLimit(high: v) } })
+            }
+        }
+        row("Velocity Limit") {
+            playbackRow(track) { pb in
+                InspectorRangeKeys(low: pb.velocityLow, high: pb.velocityHigh, range: 1...127, text: { "\($0)" },
+                                   setLow: { v, live in session.setTrackPlayback(track.id, "Velocity Limit", live: live) { $0.setVelocityLimit(low: v) } },
+                                   setHigh: { v, live in session.setTrackPlayback(track.id, "Velocity Limit", live: live) { $0.setVelocityLimit(high: v) } })
+            }
+        }
         // Logic's Freeze Mode (Model/TrackFreeze.swift): Pre Fader or Source Only, locked while
         // frozen; the Freeze row's ❄ key freezes / unfreezes (the header key does the same).
         row("Freeze Mode") {
             if track.kind == .audio || track.kind == .midi {
+                let through = track.freezeCommitPosition != nil
                 Menu {
                     ForEach(FreezeMode.allCases, id: \.self) { mode in
                         Button { session.setFreezeMode(track.id, mode) } label: {
-                            MenuCheckedRowLabel(checked: track.freezeMode == mode) { Text(mode.rawValue) }
+                            MenuCheckedRowLabel(checked: !through && track.freezeMode == mode) { Text(mode.rawValue) }
+                        }
+                    }
+                    // Commit Through This Effect: rendered up to and including that Audio FX.
+                    if !track.rack.quickLoaded.isEmpty || !track.rack.efxLoaded.isEmpty {
+                        Divider()
+                        ForEach(Rack.processingOrder.compactMap { track.rack.slots[$0] }, id: \.instanceID) { slot in
+                            Button { session.setFreezeThrough(track.id, instance: slot.instanceID) } label: {
+                                MenuCheckedRowLabel(checked: track.freezeThrough == slot.instanceID && through) { Text("Through \(slot.displayName)") }
+                            }
                         }
                     }
                 } label: {
-                    pickerKey(track.freezeMode.rawValue, lit: false)
+                    pickerKey(track.freezeModeTitle, lit: through)
                 }
                 .disabled(track.frozenClipID != nil)
-                .accessibilityHint(track.freezeMode.detail)
+                .accessibilityHint(track.freezeCommitPosition != nil ? "Rendered through this plug-in; the Audio FX after it stay live" : track.freezeMode.detail)
             } else {
                 value("—")
             }
@@ -269,8 +309,44 @@ struct TrackInspectorPanel: View {
                 value("—")
             }
         }
-        row("No Transpose") { notBuilt("Milestone 3") }
-        row("No Reset") { notBuilt("Milestone 3") }
+        // No Transpose: the Song Transpose (Settings › Project › Tuning) passes this track by;
+        // Step Sequencer rows always do (they play pads).
+        row("No Transpose") {
+            playbackRow(track) { pb in
+                let row = session.ignoresSongTranspose(track.id)
+                checkKey(pb.noTranspose || row) { session.setTrackPlayback(track.id, "No Transpose") { $0.noTranspose.toggle() } }
+                    .disabled(row)
+                    .accessibilityHint(row ? "Step Sequencer rows are never transposed by the song" : "Song Transpose leaves this track alone")
+            }
+        }
+        // No Reset: stop and locate leave the pedal, bend and pressure as the regions left them.
+        row("No Reset") {
+            playbackRow(track) { pb in
+                checkKey(pb.noReset) { session.setTrackPlayback(track.id, "No Reset") { $0.noReset.toggle() } }
+                    .accessibilityHint("Stop leaves the sustain pedal, pitch bend and pressure as they are")
+            }
+        }
+    }
+
+    /// A playback row's control on a MIDI track; "—" elsewhere (they shape notes).
+    @ViewBuilder
+    private func playbackRow<Content: View>(_ track: Track, @ViewBuilder _ content: (TrackPlayback) -> Content) -> some View {
+        if track.kind == .midi { content(track.playback) } else { value("—") }
+    }
+
+    /// A tick box key (lit when on).
+    private func checkKey(_ on: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Hardware.onAccent)
+                .opacity(on ? 1 : 0)
+                .frame(width: 34, height: 30)
+                .neuKey(on: on, fill: Hardware.panel, onFill: Hardware.accent, corner: 6, depth: 2)
+                .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(on ? "On" : "Off")
     }
 
     // MARK: Pieces
@@ -330,11 +406,6 @@ struct TrackInspectorPanel: View {
             Text(text).font(.system(size: 15)).foregroundStyle(Hardware.textPrimary)
             Image(systemName: "chevron.up.chevron.down").font(.system(size: 9)).foregroundStyle(Hardware.textSecondary)
         }
-    }
-
-    private func notBuilt(_ when: String) -> some View {
-        Text("NOT BUILT · \(when.uppercased())").font(.system(size: 9, weight: .bold, design: .monospaced)).kerning(1)
-            .foregroundStyle(Hardware.amberInk)
     }
 }
 

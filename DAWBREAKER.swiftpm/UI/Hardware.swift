@@ -168,13 +168,15 @@ struct HardwareKnob: View {
     var showLabel = true
     var onBegin: () -> Void = {}
     var onEnd: () -> Void = {}
+    /// The readout's words for a value (an AUv3's own: "Saw", "440 Hz"); nil = the spec's.
+    var text: ((Double) -> String)? = nil
 
     var body: some View {
         let dn = spec.normalized(spec.defaultValue)
         VirtualKnob(normalized: spec.normalized(value),
                     onChange: { value = spec.denormalized($0) },
                     label: showLabel ? spec.label : nil,
-                    valueText: spec.formatted(value),
+                    valueText: text?(value) ?? spec.formatted(value),
                     name: spec.label,
                     cap: VirtualKnobStyle.luminance(cap) < 0.2 ? pal.control : cap,
                     fill: VirtualKnobStyle.luminance(cap) < 0.2 ? pal.accent : cap,

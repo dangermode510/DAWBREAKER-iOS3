@@ -477,6 +477,9 @@ enum SelfTest {
         MIDITakeSelfTest.run(check)
         InternalMIDISelfTest.run(check)
         MIDIKeyboardSelfTest.run(check)
+        TrackPlaybackSelfTest.run(check)
+        PluginControlsSelfTest.run(check)
+        stockFactoryPresetRegressions(check)
         DeviceRouteSelfTest.run(check)
         MixerFolderSelfTest.run(check)
         GhostNotesSelfTest.run(check)
@@ -2277,6 +2280,21 @@ enum SelfTest {
                     s.edit("test refreeze") { $0.update(tid) { $0.frozenClipID = clipID } }
                     s.setDryWet(instance: fx.instanceID, 0.5)
                     check(s.project.track(tid)?.rack.loaded.first?.dryWet == 0.5, "R FREEZE: Source Only keeps the Audio FX editable")
+                }
+                // Commit Through This Effect: TUNE (first) is in the render, a second plug-in after it stays live.
+                _ = s.loadEffect(typeID: "danger.tune", channelID: tid, into: 1)
+                if let t = s.project.track(tid), let first = t.rack.loaded.first, let second = t.rack.loaded.dropFirst().first {
+                    s.edit("test unfreeze") { $0.update(tid) { $0.frozenClipID = nil } }
+                    s.setFreezeThrough(tid, instance: first.instanceID)
+                    check(s.project.track(tid)?.freezeModeTitle == "Through \(first.displayName)", "R FREEZE: Commit Through names its plug-in")
+                    s.edit("test commit") { $0.update(tid) { $0.frozenClipID = clipID } }
+                    s.setDryWet(instance: second.instanceID, 0.25)
+                    check(s.project.track(tid)?.rack.slot(withInstance: second.instanceID)?.slot.dryWet == 0.25, "R FREEZE: Commit Through keeps the later Audio FX live")
+                    s.setDryWet(instance: first.instanceID, 0.25)
+                    check(s.project.track(tid)?.rack.slot(withInstance: first.instanceID)?.slot.dryWet != 0.25, "R FREEZE: Commit Through locks the committed Audio FX")
+                    s.setTrim(tid, decibels: 4)
+                    check(s.project.track(tid)?.inputTrimDecibels == 0, "R FREEZE: Commit Through locks the trim (it is in the render)")
+                    check(s.frozenUnloadedTracks(s.project).contains(tid) == false, "R FREEZE: Commit Through keeps the later plug-ins loaded")
                 }
                 s.duplicateTracks([tid], withContent: true)
                 check(s.project.tracks.last?.frozenClipID == nil, "R FREEZE: a duplicate plays live (no freeze)")

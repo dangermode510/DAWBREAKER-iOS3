@@ -11,6 +11,10 @@ import Foundation
 //   Source Only   the track's source alone (the instrument and MIDI FX of a MIDI track, the
 //                 regions with their stretch and note edits of an audio track). The trim,
 //                 console and Audio FX keep running live on the render and stay editable.
+//   Commit Through This Effect (an Audio FX slot's menu): the source, trim, console and the
+//                 Audio FX up to and including that slot are rendered; the Audio FX after it
+//                 keep running live on the render and stay editable (freeze a heavy synth and
+//                 its EQ, keep the reverb, delay or sidechain compressor at the end live).
 //
 // While a track is frozen, whatever its render holds is locked: changing it would make the
 // render wrong. Fader, pan, sends, mute, solo, output, name, colour and their automation stay
@@ -47,21 +51,25 @@ enum FreezeLock {
         case audioFX          // the Audio FX inserts (load, remove, move, bypass, parameters)
         case console          // input trim and the built-in console
         case fxAutomation     // automation of an Audio FX parameter or Dry/Wet
+        case committedFX      // Commit Through: the Audio FX up to and including the commit point
         case freezeMode       // Freeze Mode itself (the render was made in the old one)
         case arm              // record arm switched on
     }
 
-    /// True when `part` is baked into a render made in `mode`.
-    static func locked(_ part: Part, mode: FreezeMode) -> Bool {
+    /// True when `part` is baked into a render made in `mode`; `committed`: the render was made
+    /// through an Audio FX (Commit Through), so the trim and console are in it and the Audio FX
+    /// after the commit point (`.audioFX`) are live.
+    static func locked(_ part: Part, mode: FreezeMode, committed: Bool = false) -> Bool {
         switch part {
-        case .regions, .instrument, .midiFX, .sourceAutomation, .freezeMode, .arm: return true
-        case .audioFX, .console, .fxAutomation: return mode == .preFader
+        case .regions, .instrument, .midiFX, .sourceAutomation, .freezeMode, .arm, .committedFX: return true
+        case .console: return mode == .preFader || committed
+        case .audioFX, .fxAutomation: return mode == .preFader && !committed
         }
     }
 
     /// The first locked part among `changed`, if any (nil = the edit may go ahead).
-    static func blocking(_ changed: Set<Part>, mode: FreezeMode) -> Part? {
-        Part.allCases.first { changed.contains($0) && locked($0, mode: mode) }
+    static func blocking(_ changed: Set<Part>, mode: FreezeMode, committed: Bool = false) -> Part? {
+        Part.allCases.first { changed.contains($0) && locked($0, mode: mode, committed: committed) }
     }
 
     /// What the flash says when an edit is refused.
@@ -70,6 +78,26 @@ enum FreezeLock {
         case .arm: return "UNFREEZE \(name) TO RECORD"
         default: return "\(name) IS FROZEN — UNFREEZE IT FIRST"
         }
+    }
+}
+
+/// Commit Through This Effect: where the render stops in the Audio FX chain.
+enum FreezeCommit {
+    /// The position of `instance` among the Audio FX in the order the sound passes them
+    /// (`inOrder`, empty slots nil). nil = not there (the slot was removed: a plain freeze).
+    static func position(of instance: UUID?, inOrder: [UUID?]) -> Int? {
+        guard let instance else { return nil }
+        return inOrder.firstIndex { $0 == instance }
+    }
+
+    /// The plug-ins the render holds (positions up to `through`) and the ones that stay live.
+    static func split(_ inOrder: [UUID?], through: Int) -> (committed: Set<UUID>, live: Set<UUID>) {
+        var committed = Set<UUID>(), live = Set<UUID>()
+        for (i, id) in inOrder.enumerated() {
+            guard let id else { continue }
+            if i <= through { committed.insert(id) } else { live.insert(id) }
+        }
+        return (committed, live)
     }
 }
 

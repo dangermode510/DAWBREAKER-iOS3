@@ -25,14 +25,14 @@ sed 's/^import Atomics$//' "$A/Engine/RenderWorkers.swift" > "$W/RenderWorkers.s
 { echo "import Foundation"; awk '/^enum SendMode:/,/^}/' "$A/Model/SendModes.swift"; } > "$W/SendModes.swift"
 awk '/^extension Region \{/{exit} {print}' "$A/Model/MidiControls.swift" > "$W/MidiControls.swift"
 # MidiPlan.build(regions:) and InternalMIDI's Track / Session parts need the whole model: left out.
-awk '/static func build\(regions: \[Region\]\) -> MidiPlan \{/{skip=1} skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Engine/MidiTrackPlayer.swift" > "$W/MidiTrackPlayer.swift"
+awk '/static func build\(regions: \[Region\]/{skip=1} skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Engine/MidiTrackPlayer.swift" > "$W/MidiTrackPlayer.swift"
 awk '/^extension Session \{/{exit}
      /static func sources\(_ tracks: \[Track\]\)|static func choices\(for trackID/{skip=1}
      skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Model/InternalMIDI.swift" > "$W/InternalMIDI.swift"
 "$SWIFTC" -O -wmo -swift-version 5 -module-name MemoryCheck -I "$here/cmalloc" -o "$W/memcheck" \
   "$here/../dspsession/stubs.swift" "$here/../dspsession/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "$here/main.swift" "$A/Tests/MemorySelfTest.swift" \
   "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/model.swift" "$W/key.swift" \
-  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$W/InternalMIDI.swift" \
+  "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
   "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Catalog/Modules/TimeModules.swift \
   "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift \

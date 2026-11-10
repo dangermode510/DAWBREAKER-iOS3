@@ -41,6 +41,13 @@ struct Project: Codable, Equatable {
     /// Every track's open windows and where they were left (Model/TrackWindows.swift). A view
     /// choice saved with the song, never an undo step.
     var windows: TrackWindows = TrackWindows()
+    /// Song Transpose (Logic's global transposition, Settings › Project › Tuning): semitones every
+    /// MIDI track plays at, except tracks with No Transpose and Step Sequencer rows
+    /// (Model/TrackPlayback.swift). An undo step.
+    var songTranspose: Int = 0
+    /// Quick Track cards whose controls were picked by hand, by plug-in (Model/PluginControls.swift).
+    /// View state like `windows`: saved with the song, never an undo step.
+    var quickControls: QuickControlPicks = QuickControlPicks()
 
     static func new(name: String = "Untitled") -> Project {
         var p = Project()
@@ -169,6 +176,9 @@ struct Track: Codable, Equatable, Identifiable {
     /// Track Inspector › Freeze Mode: Pre Fader (instrument and every plug-in rendered) or
     /// Source Only (the source alone; the Audio FX keep running on the render).
     var freezeMode: FreezeMode = .preFader
+    /// Commit Through This Effect (an Audio FX slot's menu, Model/TrackFreeze.swift): the Audio FX
+    /// instance the freeze renders through; the Audio FX after it stay live. nil = Freeze Mode.
+    var freezeThrough: UUID? = nil
     /// Automation lanes and the track's mode (OFF / READ / LATCH).
     var automation: [AutomationLane] = []
     var automationMode: AutomationMode = .read
@@ -214,6 +224,9 @@ struct Track: Codable, Equatable, Identifiable {
     /// Track On/Off (the header's power light, Model/TrackPower.swift): off = silent, nothing of
     /// it runs and its plug-ins are unloaded (kept in the project).
     var trackOff = false
+    /// Track Inspector › Transpose, Velocity, Key Limit, Velocity Limit, Delay, No Transpose,
+    /// No Reset (MIDI tracks, Model/TrackPlayback.swift): how the notes play, not the notes.
+    var playback = TrackPlayback()
 
     init(name: String, kind: TrackKind) {
         self.name = name
@@ -418,6 +431,13 @@ struct Rack: Codable, Equatable {
     }
 }
 
+/// A sidechain key from the device input (Logic's Side Chain › Input choices): the stereo
+/// pair, or one side of it heard in both ears.
+enum SidechainInput: Int, Codable, CaseIterable {
+    case stereo = 0, left, right
+    var title: String { ["Input 1-2", "Input 1", "Input 2"][rawValue] }
+}
+
 /// One loaded module. `instanceID` is stable for the life of the module in this track: it is
 /// what the engine keys DSP state by, what "Commit through this effect" will point at, and
 /// what makes two PRESS modules on one track different things.
@@ -431,6 +451,8 @@ struct RackSlot: Codable, Equatable, Identifiable {
     var modulePresetName: String? = nil
     /// Sidechain source (a track or aux) the slot keys from, when its processor takes one (PRISM EQ: Engine/Sidechain.swift).
     var sidechainSource: UUID? = nil
+    /// Or the device input (mic or interface) it keys from: Logic's Input choices. Never both.
+    var sidechainInput: SidechainInput? = nil
     /// A/B compare: the other setting bank. nil until the user touches B.
     var alternateParameters: ParameterValues? = nil
     /// `AUAudioUnit.fullState` for AUv3 inserts, so they reopen where they were.
@@ -515,6 +537,7 @@ extension Track {
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         frozenClipID = try c.decodeIfPresent(UUID.self, forKey: .frozenClipID)
         freezeMode = (try? c.decodeIfPresent(FreezeMode.self, forKey: .freezeMode)) ?? .preFader
+        freezeThrough = (try? c.decodeIfPresent(UUID.self, forKey: .freezeThrough)) ?? nil
         automation = try c.decodeIfPresent([AutomationLane].self, forKey: .automation) ?? []
         automationMode = try c.decodeIfPresent(AutomationMode.self, forKey: .automationMode) ?? .read
         console = try c.decodeIfPresent(ParameterValues.self, forKey: .console) ?? [:]
@@ -541,6 +564,7 @@ extension Track {
         midiInputDevice = (try? c.decodeIfPresent(String.self, forKey: .midiInputDevice)) ?? nil
         midiInputChannel = ((try? c.decodeIfPresent(Int.self, forKey: .midiInputChannel)) ?? nil).flatMap { (1...16).contains($0) ? $0 : nil }
         trackOff = (try? c.decodeIfPresent(Bool.self, forKey: .trackOff)) ?? false
+        playback = (try? c.decodeIfPresent(TrackPlayback.self, forKey: .playback)) ?? TrackPlayback()
     }
 }
 
@@ -593,5 +617,7 @@ extension Project {
         midiAssignments = (try? c.decodeIfPresent([MIDIAssignment].self, forKey: .midiAssignments)) ?? []
         ghostHiddenTrackIDs = (try? c.decodeIfPresent(Set<UUID>.self, forKey: .ghostHiddenTrackIDs)) ?? []
         windows = (try? c.decodeIfPresent(TrackWindows.self, forKey: .windows)) ?? TrackWindows()
+        quickControls = (try? c.decodeIfPresent(QuickControlPicks.self, forKey: .quickControls)) ?? QuickControlPicks()
+        songTranspose = ((try? c.decodeIfPresent(Int.self, forKey: .songTranspose)) ?? nil).map { max(-48, min(48, $0)) } ?? 0
     }
 }

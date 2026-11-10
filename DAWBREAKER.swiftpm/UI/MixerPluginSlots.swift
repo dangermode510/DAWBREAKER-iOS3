@@ -226,13 +226,21 @@ private struct PluginSlotRow: View {
                     .disabled(!session.canPaste(kind.pluginKind))
                 Button(role: .destructive) { remove() } label: { Label("Remove", systemImage: "minus.circle") }
             }
-            Button { session.openPluginWindow(item.id) } label: { Label("Open", systemImage: "macwindow") }
+            // Show Details opens the plug-in (Logic's wording on MIDI FX); Show Presets lists its presets.
+            Button { session.openPluginWindow(item.id) } label: { Label(kind == .midiFX ? "Show Details" : "Open", systemImage: "macwindow") }
+            ShowPresetsMenu(instanceID: item.id)
             Button { toggleBypass() } label: { Label(item.bypassed ? "Turn On" : "Bypass", systemImage: "power") }
             Button { session.select(channelID); pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
             Button { session.select(channelID); pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") }
                 .disabled(full)
             if kind == .midiFX {
                 MidiRecordPointButton(on: item.recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: item.id) }
+            }
+            if kind == .audioFX, session.project.track(channelID)?.supportsInstrument == true {
+                // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
+                Button { session.commitThrough(channelID: channelID, instance: item.id) } label: {
+                    Label("Commit Through This Effect", systemImage: "snowflake")
+                }
             }
             Divider()
             Button { move(by: -1) } label: { Label("Move Up", systemImage: "chevron.up") }
@@ -378,6 +386,7 @@ private struct PluginInstrumentRow: View {
                 .onTapGesture { session.openPluginWindow(inst.id) }
                 .dawContextMenu {
                     Button { session.openPluginWindow(inst.id) } label: { Label("Open", systemImage: "macwindow") }
+                    ShowPresetsMenu(instanceID: inst.id)
                     Button { session.setInstrumentBypass(channelID: channelID, !inst.bypassed) } label: { Label(inst.bypassed ? "Turn On" : "Turn Off", systemImage: "power") }
                     Button { session.select(channelID); replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
                     Button(role: .destructive) { session.setInstrument(nil, channelID: channelID) } label: { Label("Remove", systemImage: "minus.circle") }

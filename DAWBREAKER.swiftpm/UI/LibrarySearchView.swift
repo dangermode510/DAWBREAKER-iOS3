@@ -210,7 +210,7 @@ struct LibrarySearchView: View {
         case .channelPatch: return "Tap to load onto the selected tracks."
         case .stackPatch: return "Tap to add the stack below the selected track."
         case .chain: return "Tap to load the chain onto the selected track's Efx Rack."
-        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset, .auv3Preset: return "Tap to load onto the plug-in on the selected track."
+        case .ms26Preset, .redClipPreset, .consoleEPreset, .pluginPreset, .auv3Preset, .stockPreset: return "Tap to load onto the plug-in on the selected track."
         }
     }
 
@@ -227,6 +227,7 @@ struct LibrarySearchView: View {
         case .ms26Preset, .redClipPreset, .consoleEPreset: session.libraryLoadPreset(item.action)
         case .pluginPreset(let p): session.libraryLoadPluginPreset(p)
         case .auv3Preset(let ref): session.libraryLoadAUv3Preset(ref)
+        case .stockPreset(let p): session.libraryLoadStockFactoryPreset(p)
         }
     }
 
@@ -267,7 +268,7 @@ struct LibrarySearchView: View {
             if ref.kind == .instrument {
                 Button { session.libraryNewAUv3Track(with: ref) } label: { Label("New Track with This Preset", systemImage: "plus.rectangle.on.rectangle") }
             }
-        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset:
+        case .channelPatch, .stackPatch, .chain, .ms26Preset, .redClipPreset, .consoleEPreset, .stockPreset:
             Button("Load") { use(item) }
         }
         FavoriteMenuButton(id: item.id)

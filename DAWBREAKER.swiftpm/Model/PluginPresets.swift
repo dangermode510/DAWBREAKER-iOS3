@@ -157,6 +157,51 @@ extension Session {
         flash("\(p.name.uppercased()) → \(project.track(channel)?.name.uppercased() ?? "TRACK") \(p.pluginName.uppercased())")
     }
 
+    // MARK: Factory presets of the stock plug-ins (Model/StockFactoryPresets.swift)
+
+    /// The factory presets of this instance's plug-in (empty for plug-ins without any).
+    func stockFactoryPresets(for instance: UUID) -> [StockFactoryPreset] {
+        guard let type = pluginSnapshot(instance: instance)?.source.internalTypeID else { return [] }
+        return StockFactoryPresets.presets(for: type)
+    }
+
+    /// Loads a factory preset onto this instance: the plug-in's sound content stays (sample,
+    /// curves), every knob takes the preset's value or its default. One undo step.
+    func loadStockFactoryPreset(_ p: StockFactoryPreset, instance: UUID) {
+        guard let snap = pluginSnapshot(instance: instance), snap.source.internalTypeID == p.typeID,
+              let data = Session.stockFactoryState(p, current: snap.auState) else {
+            flash("THIS PRESET IS FOR \(StockCatalog.descriptor(for: p.typeID)?.displayName ?? p.typeID)"); return
+        }
+        loadPluginPreset(PluginPreset(name: p.name, source: snap.source, kind: snap.kind, parameters: snap.parameters,
+                                      auState: data, dryWet: snap.dryWet), instance: instance)
+    }
+
+    /// The saved state a factory preset makes from the plug-in's current one.
+    static func stockFactoryState(_ p: StockFactoryPreset, current: Data?) -> Data? {
+        switch p.typeID {
+        case PrismEQStock.descriptor.typeID:
+            return PrismEQStock.encode(StockFactoryPresets.prismState(p, current: PrismEQStock.patch(from: current)))
+        case DownshiftStock.descriptor.typeID:
+            return DownshiftStock.encode(StockFactoryPresets.downshiftState(p))
+        case QuickSamplerStock.typeID:
+            return QuickSamplerStock.encode(StockFactoryPresets.quickSamplerState(p, current: QuickSamplerStock.patch(from: current),
+                                                                                  specs: QuickSamplerStock.specs))
+        default:
+            guard let kit = (KitEffects.all + KitInstruments.all).first(where: { $0.typeID == p.typeID }) else { return nil }
+            let defaults = Dictionary(kit.params.map { ($0.spec.id.rawValue, $0.spec.defaultValue) }, uniquingKeysWith: { a, _ in a })
+            return StockFactoryPresets.kitState(p, defaults: defaults, current: KitState.decoded(current)).encoded()
+        }
+    }
+
+    /// Library › Plug-in Presets: a factory preset onto that plug-in on the selected track
+    /// (added first when the track has none).
+    func libraryLoadStockFactoryPreset(_ p: StockFactoryPreset) {
+        guard let d = StockCatalog.descriptor(for: p.typeID) else { return }
+        libraryPluginTarget(.internalModule(typeID: p.typeID), kind: d.kind) { [weak self] instance, _ in
+            self?.loadStockFactoryPreset(p, instance: instance)
+        }
+    }
+
     /// Library › Plug-in Presets: onto that plug-in on the selected track; when the track has
     /// none, the plug-in is added first (an instrument on a new track if the track can't hold it).
     func libraryLoadPluginPreset(_ p: PluginPreset) {

@@ -26,6 +26,24 @@ check(FreezeLock.message(track: "BASS", part: .regions).contains("FROZEN"), "an 
 check(FreezeMode.preFader.rendersSourceOnly == false && FreezeMode.sourceOnly.rendersSourceOnly, "Source Only renders before the rack")
 check(FreezeMode(rawValue: "Pre Fader") == .preFader && FreezeMode(rawValue: "Source Only") == .sourceOnly, "mode names are Logic's")
 
+// MARK: Commit Through This Effect
+
+for mode in FreezeMode.allCases {
+    check(FreezeLock.locked(.console, mode: mode, committed: true), "Commit Through: the trim and console are in the render (\(mode))")
+    check(!FreezeLock.locked(.audioFX, mode: mode, committed: true) && !FreezeLock.locked(.fxAutomation, mode: mode, committed: true),
+          "Commit Through: the Audio FX after the commit point stay live (\(mode))")
+    check(FreezeLock.locked(.committedFX, mode: mode, committed: true), "Commit Through: the Audio FX up to the commit point are locked (\(mode))")
+}
+check(FreezeLock.blocking([.audioFX], mode: .preFader, committed: true) == nil
+      && FreezeLock.blocking([.audioFX, .committedFX], mode: .preFader, committed: true) == .committedFX,
+      "Commit Through: a later plug-in edit goes through, a committed one is refused")
+let fxA = UUID(), fxB = UUID(), fxC = UUID()
+let chain: [UUID?] = [fxA, nil, fxB, fxC]
+check(FreezeCommit.position(of: fxB, inOrder: chain) == 2 && FreezeCommit.position(of: UUID(), inOrder: chain) == nil
+      && FreezeCommit.position(of: nil, inOrder: chain) == nil, "Commit Through: the commit point is found in processing order; a removed one is none")
+let split = FreezeCommit.split(chain, through: 2)
+check(split.committed == [fxA, fxB] && split.live == [fxC], "Commit Through: up to and including the commit point is rendered, the rest live")
+
 // MARK: Which tracks a ❄ press acts on
 
 let a = UUID(), b = UUID(), c = UUID(), bus = UUID()

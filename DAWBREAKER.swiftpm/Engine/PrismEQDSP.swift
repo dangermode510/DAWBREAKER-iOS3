@@ -736,12 +736,14 @@ extension PrismEQMath {
 
 // MARK: - Automatable parameters
 
-/// The EQ's automatable parameters: FREQ, GAIN, Q and ON of every band, plus OUTPUT, SCALE and PAN.
-/// IDs look like "prismeq.3.gain" (band 3) and "prismeq.output". Each has a fixed index, so
-/// the audio thread keeps automated values in a flat array.
+/// The EQ's automatable (and learnable) parameters: every control of every band (FREQ, GAIN,
+/// Q, ON, SHAPE, SLOPE, placement, DYNAMIC, RANGE, THRESHOLD, KEY EXT), plus OUTPUT, SCALE and
+/// PAN. IDs look like "prismeq.3.gain" (band 3) and "prismeq.output". Each has a fixed index,
+/// so the audio thread keeps automated values in a flat array. SPECTRAL is not one: it adds
+/// latency, which only a change on the face may do.
 enum PrismParam {
-    enum Field: Int, CaseIterable { case freq = 0, gain, q, on }
-    static let perBand = 4
+    enum Field: Int, CaseIterable { case freq = 0, gain, q, on, shape, slope, place, dyn, range, thresh, key }
+    static let perBand = 11
     static let outputIndex = PrismPatch.bandCount * perBand
     static let scaleIndex = outputIndex + 1
     static let panIndex = scaleIndex + 1
@@ -749,14 +751,41 @@ enum PrismParam {
     static let output = ParameterID("prismeq.output")
     static let scale = ParameterID("prismeq.scale")
     static let pan = ParameterID("prismeq.pan")
+    static let placementNames = ["STEREO", "LEFT", "RIGHT", "MID", "SIDE"]
 
-    static func name(_ f: Field) -> String { ["freq", "gain", "q", "on"][f.rawValue] }
+    /// The field's word in the ID ("prismeq.3.thresh"). Static text, so reading it never allocates.
+    static func word(_ f: Field) -> StaticString {
+        switch f {
+        case .freq: return "freq"
+        case .gain: return "gain"
+        case .q: return "q"
+        case .on: return "on"
+        case .shape: return "shape"
+        case .slope: return "slope"
+        case .place: return "place"
+        case .dyn: return "dyn"
+        case .range: return "range"
+        case .thresh: return "thresh"
+        case .key: return "key"
+        }
+    }
+    static func name(_ f: Field) -> String { word(f).description }
     static func id(band: Int, _ f: Field) -> ParameterID { ParameterID("prismeq.\(band + 1).\(name(f))") }
     static func id(index: Int) -> ParameterID {
         if index == outputIndex { return output }
         if index == scaleIndex { return scale }
         if index == panIndex { return pan }
         return id(band: index / perBand, Field(rawValue: index % perBand) ?? .freq)
+    }
+
+    /// Up to eight bytes packed into one number (0 = more than eight).
+    private static func pack(_ s: StaticString) -> UInt64 {
+        s.withUTF8Buffer { b in
+            guard b.count <= 8 else { return 0 }
+            var v: UInt64 = 0
+            for c in b { v = v << 8 | UInt64(c) }
+            return v
+        }
     }
 
     /// The parameter's slot, or nil when the ID is not one of the EQ's. Reads the bytes
@@ -768,48 +797,128 @@ enum PrismParam {
             for c in p { guard it.next() == c else { return false } }
             return true
         }
-        guard prefixMatches, let first = it.next() else { return nil }
-        if first >= 48 && first <= 57 {
-            var n = Int(first - 48)
-            var c = it.next()
-            while let d = c, d >= 48 && d <= 57 { n = n * 10 + Int(d - 48); c = it.next() }
-            guard c == 46, n >= 1, n <= PrismPatch.bandCount, let f = it.next() else { return nil }
-            let field: Int
-            switch f {
-            case 102: field = Field.freq.rawValue      // f
-            case 103: field = Field.gain.rawValue      // g
-            case 113: field = Field.q.rawValue         // q
-            case 111: field = Field.on.rawValue        // o
-            default: return nil
-            }
-            return (n - 1) * perBand + field
+        guard prefixMatches else { return nil }
+        var band = 0
+        var c = it.next()
+        while let d = c, d >= 48 && d <= 57 { band = band * 10 + Int(d - 48); c = it.next(); if band > 999 { return nil } }
+        if band > 0 {
+            guard c == 46, band <= PrismPatch.bandCount else { return nil }
+            c = it.next()
         }
-        switch first {
-        case 111: return outputIndex                   // o
-        case 115: return scaleIndex                    // s
-        case 112: return panIndex                      // p
-        default: return nil
+        // The rest of the ID, packed (no field name is longer than eight bytes).
+        var rest: UInt64 = 0, length = 0
+        while let d = c {
+            length += 1
+            guard length <= 8 else { return nil }
+            rest = rest << 8 | UInt64(d)
+            c = it.next()
         }
+        guard length > 0 else { return nil }
+        if band == 0 {
+            if rest == pack("output") { return outputIndex }
+            if rest == pack("scale") { return scaleIndex }
+            if rest == pack("pan") { return panIndex }
+            return nil
+        }
+        for r in 0..<perBand {
+            if let f = Field(rawValue: r), pack(word(f)) == rest { return (band - 1) * perBand + r }
+        }
+        return nil
     }
 
-    /// The parameter's range, units and default (automation lanes, readouts).
+    /// The parameter's range, units and default (automation lanes, readouts, cards).
     static func spec(_ id: ParameterID) -> ParameterSpec? {
         guard let i = index(of: id) else { return nil }
         if i == outputIndex { return ParameterSpec(id: id, label: "OUTPUT", minimum: -24, maximum: 24, defaultValue: 0, unit: .decibels) }
         if i == scaleIndex { return ParameterSpec(id: id, label: "SCALE", minimum: 0, maximum: 200, defaultValue: 100, unit: .percent) }
         if i == panIndex { return ParameterSpec(id: id, label: "OUTPUT PAN", minimum: -1, maximum: 1, defaultValue: 0, unit: .pan) }
-        let band = i / perBand + 1
+        let band = "BAND \(i / perBand + 1)"
         switch Field(rawValue: i % perBand) ?? .freq {
         case .freq:
-            return ParameterSpec(id: id, label: "BAND \(band) FREQ", minimum: PrismBand.minFrequency, maximum: PrismBand.maxFrequency,
+            return ParameterSpec(id: id, label: "\(band) FREQ", minimum: PrismBand.minFrequency, maximum: PrismBand.maxFrequency,
                                  defaultValue: 1000, unit: .hertz, taper: .logarithmic)
         case .gain:
-            return ParameterSpec(id: id, label: "BAND \(band) GAIN", minimum: -PrismBand.maxGain, maximum: PrismBand.maxGain, defaultValue: 0, unit: .decibels)
+            return ParameterSpec(id: id, label: "\(band) GAIN", minimum: -PrismBand.maxGain, maximum: PrismBand.maxGain, defaultValue: 0, unit: .decibels)
         case .q:
-            return ParameterSpec(id: id, label: "BAND \(band) Q", minimum: PrismBand.minQ, maximum: PrismBand.maxQ, defaultValue: 1,
+            return ParameterSpec(id: id, label: "\(band) Q", minimum: PrismBand.minQ, maximum: PrismBand.maxQ, defaultValue: 1,
                                  unit: .none, taper: .logarithmic)
         case .on:
-            return .toggle(id, label: "BAND \(band) ON", defaultOn: true)
+            return .toggle(id, label: "\(band) ON", defaultOn: true)
+        case .shape:
+            return .steps(id, label: "\(band) SHAPE", names: PrismShape.allCases.map(\.label))
+        case .slope:
+            return .steps(id, label: "\(band) SLOPE", names: PrismBand.slopes.map(PrismBand.slopeLabel),
+                          defaultIndex: PrismBand.slopes.firstIndex(of: 24) ?? 0)
+        case .place:
+            return .steps(id, label: "\(band) PLACEMENT", names: placementNames)
+        case .dyn:
+            return .toggle(id, label: "\(band) DYNAMIC")
+        case .range:
+            return ParameterSpec(id: id, label: "\(band) RANGE", minimum: -24, maximum: 24, defaultValue: -6, unit: .decibels)
+        case .thresh:
+            return ParameterSpec(id: id, label: "\(band) THRESHOLD", minimum: -80, maximum: 0, defaultValue: -30, unit: .decibels)
+        case .key:
+            return .toggle(id, label: "\(band) KEY EXT")
+        }
+    }
+
+    /// A value brought into the parameter's range (switches to a whole step). Never allocates.
+    static func clamped(_ index: Int, _ v: Double) -> Double {
+        if index == outputIndex { return min(max(v, -24), 24) }
+        if index == scaleIndex { return min(max(v, 0), 200) }
+        if index == panIndex { return min(max(v, -1), 1) }
+        switch Field(rawValue: index % perBand) ?? .freq {
+        case .freq: return min(max(v, PrismBand.minFrequency), PrismBand.maxFrequency)
+        case .gain: return min(max(v, -PrismBand.maxGain), PrismBand.maxGain)
+        case .q: return min(max(v, PrismBand.minQ), PrismBand.maxQ)
+        case .on, .dyn, .key: return v >= 0.5 ? 1 : 0
+        case .shape: return min(max(v.rounded(), 0), Double(PrismShape.allCases.count - 1))
+        case .slope: return min(max(v.rounded(), 0), Double(PrismBand.slopes.count - 1))
+        case .place: return min(max(v.rounded(), 0), Double(PrismPlacement.allCases.count - 1))
+        case .range: return min(max(v, -24), 24)
+        case .thresh: return min(max(v, -80), 0)
+        }
+    }
+
+    /// One field of a band set to an in-range value (the inverse of `value(_:in:)`).
+    @inline(__always) static func apply(_ f: Field, _ v: Double, to b: inout PrismBand) {
+        switch f {
+        case .freq: b.frequency = v
+        case .gain: b.gain = v
+        case .q: b.q = v
+        case .on: b.enabled = v >= 0.5
+        case .shape: b.shape = PrismShape(rawValue: Int(v)) ?? b.shape
+        case .slope: if PrismBand.slopes.indices.contains(Int(v)) { b.slope = PrismBand.slopes[Int(v)] }
+        case .place: b.placement = PrismPlacement(rawValue: Int(v)) ?? b.placement
+        case .dyn: b.dynamic = v >= 0.5
+        case .range: b.dynamicRange = v
+        case .thresh: b.threshold = v
+        case .key: b.externalKey = v >= 0.5
+        }
+    }
+
+    /// A band with the automated values (NaN = none) starting at `values[base]` laid over it.
+    @inline(__always) static func apply(_ values: UnsafePointer<Double>, to b: inout PrismBand) {
+        for r in 0..<perBand {
+            let v = values[r]
+            if !v.isNaN, let f = Field(rawValue: r) { apply(f, v, to: &b) }
+        }
+    }
+
+    /// One field of a band as a parameter value.
+    static func value(_ f: Field, of b: PrismBand) -> Double {
+        switch f {
+        case .freq: return b.frequency
+        case .gain: return b.gain
+        case .q: return b.q
+        case .on: return b.enabled ? 1 : 0
+        case .shape: return Double(b.shape.rawValue)
+        case .slope: return Double(PrismBand.slopes.firstIndex(of: b.slope) ?? 3)
+        case .place: return Double(b.placement.rawValue)
+        case .dyn: return b.dynamic ? 1 : 0
+        case .range: return b.dynamicRange
+        case .thresh: return b.threshold
+        case .key: return b.externalKey ? 1 : 0
         }
     }
 
@@ -818,26 +927,39 @@ enum PrismParam {
         if index == outputIndex { return patch.outputGain }
         if index == scaleIndex { return patch.gainScale }
         if index == panIndex { return patch.outputPan }
-        let b = patch.bands[index / perBand]
-        switch Field(rawValue: index % perBand) ?? .freq {
-        case .freq: return b.frequency
-        case .gain: return b.gain
-        case .q: return b.q
-        case .on: return b.enabled ? 1 : 0
+        return value(Field(rawValue: index % perBand) ?? .freq, of: patch.bands[index / perBand])
+    }
+
+    /// Sets one parameter in a patch (MIDI Learn, cards, the saved state).
+    static func set(_ index: Int, _ v: Double, in patch: inout PrismPatch) {
+        guard v.isFinite, index >= 0, index < count else { return }
+        let c = clamped(index, v)
+        if index == outputIndex { patch.outputGain = c; return }
+        if index == scaleIndex { patch.gainScale = c; return }
+        if index == panIndex { patch.outputPan = c; return }
+        let b = index / perBand
+        guard patch.bands.indices.contains(b) else { return }
+        apply(Field(rawValue: index % perBand) ?? .freq, c, to: &patch.bands[b])
+    }
+
+    /// The fields a band in this shape offers (GAIN and the dynamics need a gain, SLOPE a cut).
+    static func offers(_ f: Field, _ shape: PrismShape) -> Bool {
+        switch f {
+        case .gain, .dyn, .range, .thresh, .key: return shape.hasGain
+        case .slope: return shape.hasSlope
+        default: return true
         }
     }
 
-    /// Every parameter worth offering for this patch: the bands in use, then OUTPUT and SCALE.
+    /// Every parameter worth offering for this patch: the bands in use, then OUTPUT, SCALE and PAN.
     static func specs(for patch: PrismPatch) -> [ParameterSpec] {
         var out: [ParameterSpec] = []
         for (b, band) in patch.bands.enumerated() where band.used {
-            for f in Field.allCases where f != .gain || band.shape.hasGain {
+            for f in Field.allCases where offers(f, band.shape) {
                 if let s = spec(id(band: b, f)) { out.append(s) }
             }
         }
-        if let o = spec(output) { out.append(o) }
-        if let s = spec(scale) { out.append(s) }
-        if let s = spec(pan) { out.append(s) }
+        for g in [output, scale, pan] { if let s = spec(g) { out.append(s) } }
         return out
     }
 
@@ -845,12 +967,8 @@ enum PrismParam {
     static func applying(_ values: [Double], to patch: PrismPatch) -> PrismPatch {
         guard values.count == count, values.contains(where: { !$0.isNaN }) else { return patch }
         var p = patch
-        for b in 0..<PrismPatch.bandCount {
-            let base = b * perBand
-            if !values[base].isNaN { p.bands[b].frequency = values[base] }
-            if !values[base + 1].isNaN { p.bands[b].gain = values[base + 1] }
-            if !values[base + 2].isNaN { p.bands[b].q = values[base + 2] }
-            if !values[base + 3].isNaN { p.bands[b].enabled = values[base + 3] >= 0.5 }
+        values.withUnsafeBufferPointer { v in
+            for b in 0..<PrismPatch.bandCount { apply(v.baseAddress! + b * perBand, to: &p.bands[b]) }
         }
         if !values[outputIndex].isNaN { p.outputGain = values[outputIndex] }
         if !values[scaleIndex].isNaN { p.gainScale = values[scaleIndex] }
@@ -859,14 +977,13 @@ enum PrismParam {
         return p
     }
 
-    /// Which parameters changed between two patches, with their new values (latch writing).
+    /// Which parameters changed between two patches, with their new values (latch writing, Learn).
     static func changes(from old: PrismPatch, to new: PrismPatch) -> [(ParameterID, Double)] {
         var out: [(ParameterID, Double)] = []
         for b in 0..<PrismPatch.bandCount where old.bands[b] != new.bands[b] && new.bands[b].used {
             for f in Field.allCases {
-                let i = b * perBand + f.rawValue
-                let v = value(i, in: new)
-                if value(i, in: old) != v { out.append((id(index: i), v)) }
+                let v = value(f, of: new.bands[b])
+                if value(f, of: old.bands[b]) != v { out.append((id(band: b, f), v)) }
             }
         }
         if old.outputGain != new.outputGain { out.append((output, new.outputGain)) }
@@ -1347,21 +1464,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// away (the engine tells the mailbox which parameters have lanes).
     func setParameter(_ id: ParameterID, value: Double) {
         guard let i = PrismParam.index(of: id), value.isFinite else { return }
-        let v: Double
-        if i == PrismParam.outputIndex {
-            v = min(max(value, -24), 24)
-        } else if i == PrismParam.scaleIndex {
-            v = min(max(value, 0), 200)
-        } else if i == PrismParam.panIndex {
-            v = min(max(value, -1), 1)
-        } else {
-            switch PrismParam.Field(rawValue: i % PrismParam.perBand) ?? .freq {
-            case .freq: v = min(max(value, PrismBand.minFrequency), PrismBand.maxFrequency)
-            case .gain: v = min(max(value, -PrismBand.maxGain), PrismBand.maxGain)
-            case .q: v = min(max(value, PrismBand.minQ), PrismBand.maxQ)
-            case .on: v = value >= 0.5 ? 1 : 0
-            }
-        }
+        let v = PrismParam.clamped(i, value)
         autoValues[i] = v
         automationMoved = true
     }
@@ -1369,12 +1472,7 @@ final class PrismEQProcessor: AudioProcessor, SidechainReceiver {
     /// A band as the audio runs it: the face's setting with any automated value over it.
     @inline(__always) private func effectiveBand(_ b: Int) -> PrismBand {
         var t = target[b]
-        let base = b * PrismParam.perBand
-        let f = autoValues[base], g = autoValues[base + 1], q = autoValues[base + 2], on = autoValues[base + 3]
-        if !f.isNaN { t.frequency = f }
-        if !g.isNaN { t.gain = g }
-        if !q.isNaN { t.q = q }
-        if !on.isNaN { t.enabled = on >= 0.5 }
+        PrismParam.apply(UnsafePointer(autoValues + b * PrismParam.perBand), to: &t)
         return t
     }
 

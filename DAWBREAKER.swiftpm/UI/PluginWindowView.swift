@@ -36,6 +36,22 @@ struct PluginWindowView: View {
                 EngravedLabel(text: stock != nil || module != nil || midiModule != nil ? "DANGER AUDIO · BUILT IN" : (unit?.component.manufacturerName.uppercased() ?? ""), size: 9, color: Hardware.textSecondary)
                 Spacer()
                 if stock == nil && module == nil && midiModule == nil { PluginStateBadge(unit: unit) }
+                if unit?.state == .ready && !session.auv3WithoutView.contains(instanceID) {
+                    // Logic's View: the plug-in's own Editor or the host's generic Controls.
+                    let controls = session.pluginControlsView.contains(instanceID)
+                    Button { session.togglePluginControlsView(instanceID) } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: controls ? "rectangle.on.rectangle" : "slider.vertical.3").font(.system(size: 11, weight: .heavy))
+                            Text(controls ? "EDITOR" : "CONTROLS").font(Hardware.label(11))
+                        }
+                        .foregroundStyle(Hardware.textPrimary)
+                        .frame(width: 112, height: Self.keyHeight)
+                        .background(PaletteRaised(corner: 4))
+                        .contentShape(Rectangle().inset(by: -6))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(controls ? "Show the plug-in's own view" : "Show every parameter as controls")
+                }
                 if let kind = session.pluginWindowKind(instanceID) {
                     PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
                 }
@@ -116,8 +132,13 @@ struct PluginWindowView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Hardware.panel)
             } else if let unit, unit.state == .ready {
-                AUViewControllerHost(unit: unit)
-                    .background(Color.black)
+                if session.showsGenericControls(instanceID) {
+                    // No view of its own (or View › Controls): the host's generic controls.
+                    GenericPluginControlsView(instanceID: instanceID, tint: session.pluginWindowKind(instanceID)?.tint ?? Hardware.capBlue)
+                } else {
+                    AUViewControllerHost(unit: unit, noView: { session.auv3HasNoView(instanceID) })
+                        .background(Color.black)
+                }
             } else {
                 VStack(spacing: 8) {
                     Spacer()
@@ -152,6 +173,8 @@ struct FittedPluginFace<Face: View>: View {
 
 private struct AUViewControllerHost: UIViewControllerRepresentable {
     let unit: AUv3Unit
+    /// The plug-in has no view: the window shows the generic controls instead.
+    let noView: () -> Void
 
     func makeUIViewController(context: Context) -> UIViewController {
         let container = UIViewController()
@@ -171,9 +194,8 @@ private struct AUViewControllerHost: UIViewControllerRepresentable {
         ])
         unit.requestViewController { vc in
             guard let vc else {
-                placeholder.text = "This plug-in has no custom view. Its parameters are the host's generic controls (coming with Milestone 3)."
-                placeholder.numberOfLines = 0
-                placeholder.textAlignment = .center
+                placeholder.text = "This plug-in has no view of its own."
+                noView()
                 return
             }
             placeholder.removeFromSuperview()

@@ -451,51 +451,104 @@ struct PluginPresetKey<Label: View>: View {
     @EnvironmentObject var session: Session
     let instanceID: UUID
     @ViewBuilder let label: () -> Label
-    @State private var naming = false
-    @State private var name = ""
 
     var body: some View {
         Menu {
-            Button { name = ""; naming = true } label: { SwiftUI.Label("Save Preset…", systemImage: "square.and.arrow.down") }
-            let presets = session.pluginPresets(for: instanceID)
-            if !presets.isEmpty {
-                Divider()
-                ForEach(presets) { p in
-                    Button(p.name) { session.loadPluginPreset(p, instance: instanceID) }
-                }
-            }
-            // An AUv3's own presets: its factory presets and the ones saved in its window.
-            if let own = session.ownPresets(instance: instanceID), !(own.factory.isEmpty && own.user.isEmpty) {
-                Divider()
-                if !own.factory.isEmpty {
-                    Menu("Factory Presets (\(own.factory.count))") {
-                        ForEach(own.factory, id: \.self) { r in
-                            Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
-                        }
-                    }
-                }
-                if !own.user.isEmpty {
-                    Menu("Saved in \(own.component.name) (\(own.user.count))") {
-                        ForEach(own.user, id: \.self) { r in
-                            Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
-                        }
-                    }
-                }
-            }
-            Divider()
-            Button { session.libraryOpenPage("Plug-in Presets") } label: { SwiftUI.Label("Show Plug-in Presets", systemImage: "books.vertical") }
-            if let snap = session.pluginSnapshot(instance: instanceID) {
-                FavoriteMenuButton(id: LibraryFavorites.pluginID(snap.source, kind: snap.kind))
-            }
+            PluginPresetItems(instanceID: instanceID)
         } label: {
             label()
         }
         // Presets just saved inside an AUv3's own window show in the menu.
         .onAppear { AUv3PresetCatalog.shared.refreshLive(session, only: instanceID) }
-        .alert("Save Preset", isPresented: $naming) {
+    }
+}
+
+/// A plug-in's presets as menu items: Save Preset…, its saved presets, an AUv3's own factory and
+/// saved presets, and the Library's page. The window bar's PRESET key and every slot and
+/// card menu's Show Presets list these.
+struct PluginPresetItems: View {
+    @EnvironmentObject var session: Session
+    let instanceID: UUID
+
+    var body: some View {
+        Button { session.presetNamingFor = instanceID } label: { SwiftUI.Label("Save Preset…", systemImage: "square.and.arrow.down") }
+        // A stock plug-in's factory presets, by its own groups.
+        let factory = session.stockFactoryPresets(for: instanceID)
+        if !factory.isEmpty {
+            Divider()
+            Menu("Factory Presets (\(factory.count))") {
+                let folders = factory.reduce(into: [String]()) { if !$0.contains($1.folder) { $0.append($1.folder) } }
+                ForEach(folders, id: \.self) { folder in
+                    Section(folder) {
+                        ForEach(factory.filter { $0.folder == folder }) { p in
+                            Button(p.name) { session.loadStockFactoryPreset(p, instance: instanceID) }
+                        }
+                    }
+                }
+            }
+        }
+        let presets = session.pluginPresets(for: instanceID)
+        if !presets.isEmpty {
+            Divider()
+            ForEach(presets) { p in
+                Button(p.name) { session.loadPluginPreset(p, instance: instanceID) }
+            }
+        }
+        // An AUv3's own presets: its factory presets and the ones saved in its window.
+        if let own = session.ownPresets(instance: instanceID), !(own.factory.isEmpty && own.user.isEmpty) {
+            Divider()
+            if !own.factory.isEmpty {
+                Menu("Factory Presets (\(own.factory.count))") {
+                    ForEach(own.factory, id: \.self) { r in
+                        Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
+                    }
+                }
+            }
+            if !own.user.isEmpty {
+                Menu("Saved in \(own.component.name) (\(own.user.count))") {
+                    ForEach(own.user, id: \.self) { r in
+                        Button(r.name) { session.loadAUv3Preset(AUv3PresetRef(component: own.component, kind: own.kind, record: r), instance: instanceID) }
+                    }
+                }
+            }
+        }
+        Divider()
+        Button { session.libraryOpenPage("Plug-in Presets") } label: { SwiftUI.Label("Show Plug-in Presets", systemImage: "books.vertical") }
+        if let snap = session.pluginSnapshot(instance: instanceID) {
+            FavoriteMenuButton(id: LibraryFavorites.pluginID(snap.source, kind: snap.kind))
+        }
+    }
+}
+
+/// A slot or card menu's Show Presets: the plug-in's presets as a submenu.
+struct ShowPresetsMenu: View {
+    @EnvironmentObject var session: Session
+    let instanceID: UUID
+
+    var body: some View {
+        Menu {
+            PluginPresetItems(instanceID: instanceID)
+        } label: {
+            SwiftUI.Label("Show Presets", systemImage: "slider.horizontal.3")
+        }
+    }
+}
+
+/// Save Preset…'s name prompt, for whichever menu asked (`Session.presetNamingFor`). Attached once, at the root.
+struct SavePresetAlert: ViewModifier {
+    @EnvironmentObject var session: Session
+    @State private var name = ""
+
+    func body(content: Content) -> some View {
+        content.alert("Save Preset", isPresented: Binding(get: { session.presetNamingFor != nil },
+                                                          set: { if !$0 { session.presetNamingFor = nil } })) {
             TextField("Preset name", text: $name)
-            Button("Save") { session.savePluginPreset(instance: instanceID, name: name) }
-            Button("Cancel", role: .cancel) {}
+            Button("Save") {
+                if let id = session.presetNamingFor { session.savePluginPreset(instance: id, name: name) }
+                session.presetNamingFor = nil
+                name = ""
+            }
+            Button("Cancel", role: .cancel) { session.presetNamingFor = nil; name = "" }
         } message: {
             Text("Saves this plug-in's settings. Find it in the Library under Plug-in Presets.")
         }

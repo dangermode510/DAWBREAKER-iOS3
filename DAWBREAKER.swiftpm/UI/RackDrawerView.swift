@@ -535,7 +535,10 @@ private struct ModuleFrame<Content: View>: View {
                 .accessibilityLabel("Presets for \(slot.displayName)")
                 Menu {
                     if !slot.source.isExternal { Button("Reset to defaults", action: onReset) }
-                    Button("Commit through this effect") {}.disabled(true)
+                    // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
+                    if let channel = session.pluginPlace(slot.instanceID)?.channelID, session.project.track(channel)?.supportsInstrument == true {
+                        Button("Commit Through This Effect") { session.commitThrough(channelID: channel, instance: slot.instanceID) }
+                    }
                     Divider()
                     Button("Remove", role: .destructive, action: onRemove)
                 } label: {

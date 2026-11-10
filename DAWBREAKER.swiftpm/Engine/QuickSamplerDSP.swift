@@ -1322,3 +1322,46 @@ enum QSSlicer {
         return frame
     }
 }
+
+extension QSAuto {
+    /// Sets one knob in a patch (the inverse of `value(in:)`).
+    func set(_ v: Double, in p: inout QSPatch) {
+        func mod(_ i: Int) { if p.mods.indices.contains(i) { p.mods[i].amount = v } }
+        switch self {
+        case .start: p.start = v
+        case .end: p.end = v
+        case .rootCents: p.rootCents = v
+        case .loopCrossfade: p.loopCrossfade = v
+        case .coarse: p.coarse = v
+        case .fine: p.fine = v
+        case .glide: p.glide = v
+        case .pitchEnvDepth: p.pitchEnvDepth = v
+        case .pitchEnvTime: p.pitchEnvTime = v
+        case .filterOn: p.filterOn = v >= 0.5
+        case .cutoff: p.cutoff = v
+        case .resonance: p.resonance = v
+        case .drive: p.drive = v
+        case .filterKeyTracking: p.filterKeyTracking = v
+        case .filterEnvDepth: p.filterEnvDepth = v
+        case .filterAttack: p.filterEnv.attack = v
+        case .filterDecay: p.filterEnv.decay = v
+        case .filterSustain: p.filterEnv.sustain = v
+        case .filterRelease: p.filterEnv.release = v
+        case .volume: p.volume = v
+        case .pan: p.pan = v
+        case .velocitySensitivity: p.velocitySensitivity = v
+        case .ampAttack: p.ampEnv.attack = v
+        case .ampDecay: p.ampEnv.decay = v
+        case .ampSustain: p.ampEnv.sustain = v
+        case .ampRelease: p.ampEnv.release = v
+        case .lfo1Rate: p.lfo1.rateHz = v
+        case .lfo1Amount: p.lfo1.amount = v
+        case .lfo2Rate: p.lfo2.rateHz = v
+        case .lfo2Amount: p.lfo2.amount = v
+        case .mod1Amount: mod(0)
+        case .mod2Amount: mod(1)
+        case .mod3Amount: mod(2)
+        case .mod4Amount: mod(3)
+        }
+    }
+}

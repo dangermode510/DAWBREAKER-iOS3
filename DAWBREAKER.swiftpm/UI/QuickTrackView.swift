@@ -217,7 +217,7 @@ private struct QuickChainRow: View {
                     let recordPoint = channel.midiRack.recordPoint
                     ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.id) { k, m in
                         QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
-                                  instance: m.instanceID, specs: Array((m.midiDescriptor?.parameters ?? []).prefix(4)), caption: m.source.companyName,
+                                  instance: m.instanceID, specs: session.quickControlSpecs(m.instanceID), caption: m.source.companyName,
                                   onOpen: { session.openPluginWindow(m.instanceID) },
                                   onBypass: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
                                   onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } },
@@ -236,7 +236,7 @@ private struct QuickChainRow: View {
                     QuickDivider()
                     if let inst = channel.instrument {
                         QuickCard(name: inst.displayName, tint: Hardware.capAmber, bypassed: inst.bypassed, editing: editing,
-                                  instance: inst.instanceID, specs: [], caption: inst.source.companyName,
+                                  instance: inst.instanceID, specs: session.quickControlSpecs(inst.instanceID), caption: inst.source.companyName,
                                   onOpen: { session.openPluginWindow(inst.instanceID) },
                                   onBypass: { session.setInstrumentBypass(channelID: id, !inst.bypassed) },
                                   onRemove: { withAnimation(.spring()) { session.setInstrument(nil, channelID: id) } },
@@ -250,7 +250,7 @@ private struct QuickChainRow: View {
                 ForEach(Array(Rack.quickRange), id: \.self) { i in
                     if let s = channel.rack.slots.indices.contains(i) ? channel.rack.slots[i] : nil {
                         QuickCard(name: s.displayName, tint: Hardware.capBlue, bypassed: s.bypassed, editing: editing,
-                                  instance: s.instanceID, specs: [], caption: s.source.companyName,
+                                  instance: s.instanceID, specs: session.quickControlSpecs(s.instanceID), caption: s.source.companyName,
                                   onOpen: { session.openPluginWindow(s.instanceID) },
                                   onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
                                   onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
@@ -636,14 +636,14 @@ private struct QuickCard: View {
                 Spacer(minLength: 0)
             }
             if specs.isEmpty {
+                // Nothing to turn yet (an AUv3 still loading, or a plug-in with no parameters).
                 Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
                 Text("Tap to open").font(.system(size: 10)).foregroundStyle(Hardware.textSecondary.opacity(0.8))
             } else {
+                // Logic's plug-in card: a few of the plug-in's controls, live (the name opens it).
                 HStack(alignment: .top, spacing: 12) {
                     ForEach(specs, id: \.id) { spec in
-                        QuickControl(live: session.live(instance: instance, parameter: spec.id), spec: spec, tint: tint,
-                                     set: { session.setParameter(instance: instance, spec.id, value: $0) },
-                                     begin: { session.beginGesture() }, end: { session.endGesture(label: spec.label) })
+                        PluginControlCell(instance: instance, spec: spec, tint: tint)
                     }
                 }
             }
@@ -680,12 +680,21 @@ private struct QuickCard: View {
                 }
                 Button(role: .destructive) { onRemove() } label: { Label("Remove", systemImage: "minus.circle") }
             }
-            Button { onOpen() } label: { Label("Open", systemImage: "macwindow") }
+            // Show Details opens the plug-in (Logic's wording on MIDI FX); Show Presets lists its presets.
+            Button { onOpen() } label: { Label(recordsHere != nil ? "Show Details" : "Open", systemImage: "macwindow") }
+            ShowPresetsMenu(instanceID: instance)
             if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }
+            if !specs.isEmpty { QuickControlsMenu(instance: instance, showing: specs) }
             if replaceKind != nil { Button { pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
             if addBefore != nil { Button { pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") } }
             if let recordsHere, let channelID {
                 MidiRecordPointButton(on: recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: instance) }
+            }
+            if pasteKind == .audioEffect, let channelID, session.project.track(channelID)?.supportsInstrument == true {
+                // Freeze the track through this plug-in; the ones after it stay live (Model/TrackFreeze.swift).
+                Button { session.commitThrough(channelID: channelID, instance: instance) } label: {
+                    Label("Commit Through This Effect", systemImage: "snowflake")
+                }
             }
         }
         .popover(item: $pick) { mode in
@@ -758,45 +767,32 @@ extension QuickCard {
     }
 }
 
-/// One control on a card: a value menu for stepped parameters, a switch, or a small knob.
-private struct QuickControl: View {
-    @PaletteWatch() private var paletteWatch: ColorPalette
-    @ObservedObject var live: ParameterLive
-    let spec: ParameterSpec
-    let tint: Color
-    let set: (Double) -> Void
-    let begin: () -> Void
-    let end: () -> Void
+/// A card's menu › Controls: which of the plug-in's controls each knob on the card is, or back
+/// to the plug-in's own choice. Saved with the song (Model/PluginControls.swift).
+private struct QuickControlsMenu: View {
+    @EnvironmentObject var session: Session
+    let instance: UUID
+    let showing: [ParameterSpec]
 
     var body: some View {
-        VStack(spacing: 4) {
-            Text(spec.label.capitalized).font(.system(size: 9)).foregroundStyle(Hardware.textSecondary).lineLimit(1).frame(width: 50)
-            if spec.unit == .steps {
-                Menu {
-                    ForEach(Array(spec.stepNames.enumerated()), id: \.offset) { i, n in
-                        Button(n) { begin(); set(Double(i)); end() }
-                    }
-                } label: {
-                    HStack(spacing: 2) {
-                        Text(spec.stepNames.indices.contains(Int(live.value.rounded())) ? spec.stepNames[Int(live.value.rounded())] : "—")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 7)).foregroundStyle(Hardware.textSecondary)
-                    }
-                    .frame(width: 50, height: 30)
-                }
-            } else if spec.unit == .toggle {
-                Button { begin(); set(live.value >= 0.5 ? 0 : 1); end() } label: {
-                    Text(live.value >= 0.5 ? "On" : "Off").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(live.value >= 0.5 ? Color.black.opacity(0.85) : Hardware.textPrimary)
-                        .frame(width: 40, height: 24)
-                        .background {
-                            if ShellTheme.isAlternate { NeuSurface(style: live.value >= 0.5 ? .inset : .raised, fill: live.value >= 0.5 ? tint : paletteWatch.control, corner: 6, depth: 1.5) }
-                            else { RoundedRectangle(cornerRadius: 5).fill(live.value >= 0.5 ? tint : Hardware.panelLight) }
+        let all = session.pluginControlSpecs(instance)
+        Menu {
+            ForEach(0..<PluginControls.cardCount, id: \.self) { position in
+                let here = showing.indices.contains(position) ? showing[position] : nil
+                Menu("Control \(position + 1): \(here.map { PluginControls.title($0.label) } ?? "None")") {
+                    ForEach(all, id: \.id) { spec in
+                        Button { session.pickQuickControl(instance, spec.id, at: position) } label: {
+                            MenuCheckedRowLabel(checked: spec.id == here?.id) { Text(PluginControls.title(spec.label)) }
                         }
-                }.buttonStyle(.plain)
-            } else {
-                HardwareKnob(value: Binding(get: { live.value }, set: set), spec: spec, cap: tint, diameter: 30, showLabel: false, onBegin: begin, onEnd: end)
+                    }
+                }
             }
+            if session.project.quickControls.byInstance[instance] != nil {
+                Divider()
+                Button { session.resetQuickControls(instance) } label: { Label("Plug-in's Own Choice", systemImage: "arrow.uturn.backward") }
+            }
+        } label: {
+            Label("Controls", systemImage: "dial.medium")
         }
     }
 }

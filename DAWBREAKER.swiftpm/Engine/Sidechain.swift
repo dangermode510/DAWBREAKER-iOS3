@@ -5,7 +5,9 @@ import Foundation
 //
 // A rack slot can listen to another channel: `RackSlot.sidechainSource` names a track or an aux,
 // and a processor that takes a key (`SidechainReceiver`, PRISM EQ's KEY EXT bands) gets that
-// channel's signal before every block.
+// channel's signal before every block. Or it keys from the device input (`RackSlot.sidechainInput`,
+// Input 1-2 / Input 1 / Input 2): the engine copies each block's input into one tap of its own
+// (`AudioEngine.inputKeyTap`) before the graph renders, so the key is from the same block.
 //
 // The key is the source's signal AFTER its Audio FX inserts and BEFORE its fader, pan and mute
 // (like a pre-fader send), so riding or muting the source never changes what the key hears.
@@ -43,10 +45,16 @@ struct SidechainFeed {
     let tap: SidechainTap
     /// The source in the snapshot's channel list (tracks then buses), −1 = not a channel there.
     let sourceIndex: Int
+    /// A key from the device input: `SidechainInput.rawValue` (0 Input 1-2, 1 Input 1 alone,
+    /// 2 Input 2 alone); −1 = a channel's key.
+    var inputSide = -1
 
-    /// Audio thread: hand the key to the slot's processor for the coming block.
+    /// Audio thread: hand the key to the slot's processor for the coming block (Input 1 or 2
+    /// alone is heard in both sides).
     @inline(__always) func deliver() {
-        receiver.setSidechain(left: UnsafePointer(tap.left.pointer), right: UnsafePointer(tap.right.pointer), frames: tap.frames)
+        let l = inputSide == 2 ? tap.right.pointer : tap.left.pointer
+        let r = inputSide == 1 ? tap.left.pointer : tap.right.pointer
+        receiver.setSidechain(left: UnsafePointer(l), right: UnsafePointer(r), frames: tap.frames)
     }
 }
 

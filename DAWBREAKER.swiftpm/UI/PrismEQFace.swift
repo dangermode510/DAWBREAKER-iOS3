@@ -511,7 +511,7 @@ private struct PrismModeBar: View {
     }
 }
 
-/// SIDECHAIN: which track or aux the KEY EXT bands listen to.
+/// SIDECHAIN: which input, track or aux the KEY EXT bands listen to.
 private struct PrismSidechainMenu: View {
     @EnvironmentObject var session: Session
     let instanceID: UUID
@@ -520,11 +520,17 @@ private struct PrismSidechainMenu: View {
 
     var body: some View {
         let source = session.sidechainSource(instance: instanceID)
-        let name = source.flatMap { id in session.project.allChannels.first { $0.id == id }?.name }
+        let input = session.sidechainInput(instance: instanceID)
+        let name = input?.title ?? source.flatMap { id in session.project.allChannels.first { $0.id == id }?.name }
         VStack(alignment: .leading, spacing: 3) {
             EngravedLabel(text: "SIDECHAIN", size: 7, color: Hardware.dim)
             Menu {
                 Button("None") { session.setSidechainSource(instance: instanceID, nil) }
+                Divider()
+                // The device input (mic or interface), as Logic lists its inputs.
+                ForEach(SidechainInput.allCases, id: \.self) { i in
+                    Button(i.title) { session.setSidechainInput(instance: instanceID, i) }
+                }
                 let choices = session.sidechainChoices(instance: instanceID)
                 if !choices.isEmpty { Divider() }
                 ForEach(choices, id: \.id) { c in

@@ -18,6 +18,8 @@ final class MS26Instance: StockInstance {
     let presets: PresetStore
     let synth: MS26Synth
     private let readout = StockReadoutCoalescer()
+    /// Learn MIDI and the Quick Track card: the control moved on the panel (Stock/StockHostControl.swift).
+    let touches = StockTouchCoalescer()
     var parameterReadout: ((String, String) -> Void)? {
         get { readout.output }
         set { readout.output = newValue }
@@ -29,9 +31,11 @@ final class MS26Instance: StockInstance {
         presets = PresetStore(engine: engine)
         synth = MS26Synth(engine: engine)
         let readout = self.readout
+        let touches = self.touches
         engine.onParameterChangedForHost = { index, value in
             guard let spec = MS26Stock.spec(index) else { return }
             readout.report(spec.label.uppercased(), MS26Stock.text(spec, value))
+            touches.report(MS26Stock.parameterID(index))
         }
     }
 
@@ -129,6 +133,28 @@ enum MS26Stock {
     static func spec(_ index: Int) -> PanelKnobSpec? {
         AudioEngineHost.hostParameterSpecs.first { $0.parameter == index }
     }
+
+    /// The host's ID for a panel control ("ms26.12") and back.
+    static func parameterID(_ index: Int) -> ParameterID { ParameterID("ms26.\(index)") }
+    static func index(of id: ParameterID) -> Int? {
+        guard id.rawValue.hasPrefix("ms26."), let i = Int(id.rawValue.dropFirst("ms26.".count)), spec(i) != nil else { return nil }
+        return i
+    }
+
+    /// A panel control as the parameter map's spec, in host values: a selector counts its
+    /// positions (shown 1, 2, 3…), a knob keeps its own range and law.
+    static func parameterSpec(_ k: PanelKnobSpec) -> ParameterSpec {
+        let label = k.label.uppercased()
+        if let values = k.values, values.count > 1 {
+            return .steps(parameterID(k.parameter), label: label, names: (1...values.count).map { "\($0)" },
+                          defaultIndex: values.indices.min { abs(values[$0] - k.defaultValue) < abs(values[$1] - k.defaultValue) } ?? 0)
+        }
+        return ParameterSpec(id: parameterID(k.parameter), label: label, minimum: k.minimum, maximum: max(k.maximum, k.minimum + 1e-6),
+                             defaultValue: k.defaultValue, unit: .none, taper: k.law == "log" && k.minimum > 0 ? .logarithmic : .linear)
+    }
+
+    /// Every panel control, in parameter order (OUTPUT included).
+    static let specs: [ParameterSpec] = AudioEngineHost.hostParameterSpecs.map(parameterSpec)
 
     /// The control's value as the control bar's readout shows it: a selector's position
     /// (1, 2, 3…), otherwise the knob's own number.

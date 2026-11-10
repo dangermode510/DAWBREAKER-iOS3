@@ -126,7 +126,7 @@ extension Session {
         engine.deferredPluginTracks = Set(p.tracks.filter { t in
             guard t.kind == .audio || t.kind == .midi, t.id != first else { return false }
             // Pre Fader freeze: nothing of the plug-ins plays. Source Only keeps its Audio FX live.
-            if t.frozenClipID != nil && t.freezeMode == .preFader { return true }
+            if t.frozenClipID != nil && t.freezeUnloadsPlugins { return true }
             return !t.recordArmed && t.monitor != .on && !t.regions.contains { !$0.muted }
         }.map(\.id))
     }
@@ -134,13 +134,13 @@ extension Session {
     /// Pre Fader frozen tracks: their render already holds every plug-in, so none is loaded
     /// (Model/TrackFreeze.swift). Selecting one or opening a plug-in window loads them.
     func frozenUnloadedTracks(_ p: Project) -> Set<UUID> {
-        Set(p.tracks.filter { $0.frozenClipID != nil && $0.freezeMode == .preFader && ($0.kind == .audio || $0.kind == .midi) }.map(\.id))
+        Set(p.tracks.filter { $0.frozenClipID != nil && $0.freezeUnloadsPlugins && ($0.kind == .audio || $0.kind == .midi) }.map(\.id))
     }
 
     /// Loads a deferred track's plug-ins (it was selected, armed or given a region).
     func loadDeferredPlugins(_ trackID: UUID) {
         guard engine.deferredPluginTracks.contains(trackID) else { return }
-        if let t = project.track(trackID), t.frozenClipID != nil, t.freezeMode == .preFader, !t.recordArmed, selectedChannelID != trackID { return }
+        if let t = project.track(trackID), t.frozenClipID != nil, t.freezeUnloadsPlugins, !t.recordArmed, selectedChannelID != trackID { return }
         engine.deferredPluginTracks.remove(trackID)
         engine.apply(project)
         structureVersion += 1

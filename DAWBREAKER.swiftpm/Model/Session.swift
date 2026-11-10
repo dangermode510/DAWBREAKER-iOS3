@@ -307,6 +307,23 @@ final class Session: ObservableObject {
 
     private var channelLives: [UUID: ChannelLive] = [:]
     var parameterLives: [ParameterKey: ParameterLive] = [:]
+    /// Lives of stock and AUv3 controls (Quick Track cards, generic windows): they follow the
+    /// plug-in rather than the slot's parameter values (Model/Session+PluginControls.swift).
+    var controlLiveKeys: Set<ParameterKey> = []
+    /// AUv3 windows showing the host's generic controls instead of the plug-in's own view
+    /// (Logic's View › Controls), and AUv3s that have no view of their own.
+    @Published var pluginControlsView: Set<UUID> = []
+    @Published var auv3WithoutView: Set<UUID> = []
+    /// Save Preset… asked for a name for this plug-in (UI/LibraryPages.swift › SavePresetAlert).
+    @Published var presetNamingFor: UUID? = nil
+    /// Each AUv3's parameter values when the host first listed them: a control's double-tap
+    /// goes back there (AUv3s publish no defaults).
+    var auv3OpeningValues: [UUID: [UInt64: Double]] = [:]
+    /// Each loaded AUv3's controls and overview, read from its parameter tree once per load
+    /// (cards redraw often; walking a big tree each time would not be cheap).
+    /// Stock plug-ins' controls by the state they were read from (Model/Session+PluginControls.swift).
+    var stockControlCache: [UUID: (state: Data?, specs: [ParameterSpec])] = [:]
+    var auv3ControlCache: [UUID: (unit: ObjectIdentifier, params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])] = [:]
     var gestureBefore: Project?
 
     init(engine: AudioEngine, store: ProjectStore) {
@@ -356,6 +373,10 @@ final class Session: ObservableObject {
         }
         engine.pluginControlTouched = { [weak self] instance, id in
             self?.learnTouched(.parameter(instance: instance, id: id), instance: instance)
+            self?.refreshControlLives(instance, only: [id])
+        }
+        engine.pluginParametersMoved = { [weak self] instance, addresses in
+            self?.refreshControlLives(instance, only: addresses.map { Set($0.map(AUv3Parameter.id)) })
         }
         engine.midiInput.controlRouter.deliver = { [weak self] events in self?.midiControlEvents(events) }
         engine.apply(project)
@@ -427,13 +448,14 @@ final class Session: ObservableObject {
             if let found = c.rack.slot(withInstance: instance) {
                 let slot = found.slot
                 if let spec = slot.descriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
-                return slot.parameters[parameter] ?? 0
+                return pluginControlValue(instance, parameter) ?? slot.parameters[parameter] ?? 0
             }
             if let found = c.midiRack.slot(withInstance: instance) {
                 let slot = found.slot
                 if let spec = slot.midiDescriptor?.spec(parameter) { return slot.parameters.value(for: spec) }
-                return slot.parameters[parameter] ?? 0
+                return pluginControlValue(instance, parameter) ?? slot.parameters[parameter] ?? 0
             }
+            if c.instrument?.instanceID == instance { return pluginControlValue(instance, parameter) ?? 0 }
             if c.id == instance, let spec = DeskModule.descriptor.spec(parameter) ?? ConsoleEStock.channelSpec(parameter) {
                 return c.console[parameter] ?? spec.defaultValue
             }
@@ -541,7 +563,7 @@ final class Session: ObservableObject {
         // A deferred track that now has something to play (a region, an arm) loads its plug-ins.
         if !engine.deferredPluginTracks.isEmpty {
             let needed = project.tracks.filter { t in
-                engine.deferredPluginTracks.contains(t.id) && (t.frozenClipID == nil || t.freezeMode == .sourceOnly) && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
+                engine.deferredPluginTracks.contains(t.id) && (t.frozenClipID == nil || !t.freezeUnloadsPlugins) && (t.recordArmed || t.monitor == .on || t.regions.contains { !$0.muted })
             }.map(\.id)
             engine.deferredPluginTracks.subtract(needed)
         }
@@ -583,13 +605,14 @@ final class Session: ObservableObject {
         commitKeepingViewState(p, label: label)
     }
 
-    /// Undo / redo: project settings (like Logic), the ghost notes track pick and the open
-    /// windows are not undo steps, so they stay as they are.
+    /// Undo / redo: project settings (like Logic), the ghost notes track pick, the open windows
+    /// and the Quick Track cards' picked controls are not undo steps, so they stay as they are.
     private func commitKeepingViewState(_ restored: Project, label: String) {
         var p = restored
         p.settings = project.settings
         p.ghostHiddenTrackIDs = project.ghostHiddenTrackIDs
         p.windows = project.windows
+        p.quickControls = project.quickControls
         restorePresetLoadStates(label: label, from: project, to: p)
         commit(p)
     }

@@ -41,6 +41,9 @@ final class AUv3Unit {
     /// Main thread. A parameter of the unit changed (its own view, MIDI, presets): its name and
     /// value text, for the control bar's readout.
     var parameterChanged: ((String, String) -> Void)?
+    /// Main thread. Parameters moved (by anyone: its view, presets, the host's own controls);
+    /// nil = too many to list, look at all of them.
+    var parametersMoved: ((Set<AUParameterAddress>?) -> Void)?
     private var parameterToken: AUParameterObserverToken?
 
     private let lock = RealtimeLock()
@@ -194,7 +197,11 @@ final class AUv3Unit {
         parameterToken = tree.token(byAddingParameterObserver: { [weak self, weak tree] address, _ in
             guard batch.add(address) else { return }
             DispatchQueue.main.async {
-                guard let address = batch.take(), let self, let p = tree?.parameter(withAddress: address),
+                guard let self else { _ = batch.takeAll(); return }
+                let moved = batch.takeAll()
+                // Every control showing it (Quick Track cards, the generic window) follows.
+                self.parametersMoved?(moved)
+                guard let moved, moved.count == 1, let address = moved.first, let p = tree?.parameter(withAddress: address),
                       p.flags.contains(.flag_IsWritable) else { return }     // read-only = a meter, not a control
                 var v = p.value
                 var text = p.string(fromValue: &v)
@@ -208,6 +215,72 @@ final class AUv3Unit {
     private func setState(_ s: State) {
         state = s
         stateChanged?(s)
+    }
+
+    // MARK: Parameters for the host's own controls (Model/PluginControls.swift)
+
+    /// Main thread. Every parameter in the plug-in's tree, in its order, with its groups.
+    func parameters() -> [AUv3Parameter] {
+        guard let tree = audioUnit?.parameterTree else { return [] }
+        var out: [AUv3Parameter] = []
+        func walk(_ nodes: [AUParameterNode], _ path: [String]) {
+            for node in nodes {
+                if let g = node as? AUParameterGroup { walk(g.children, path + [g.displayName]) }
+                else if let p = node as? AUParameter { out.append(AUv3Unit.info(p, path)) }
+            }
+        }
+        walk(tree.children, [])
+        return out
+    }
+
+    private static func info(_ p: AUParameter, _ group: [String]) -> AUv3Parameter {
+        let kind: AUv3Parameter.Kind
+        if p.unit == .boolean { kind = .toggle }
+        else if p.unit == .indexed, let names = p.valueStrings, !names.isEmpty { kind = .choices(names) }
+        else { kind = .continuous }
+        return AUv3Parameter(address: p.address, name: p.displayName, unitName: p.unitName ?? unitName(p.unit),
+                             minimum: Double(p.minValue), maximum: Double(p.maxValue), value: Double(p.value), kind: kind,
+                             logarithmic: p.flags.contains(.flag_DisplayLogarithmic), writable: p.flags.contains(.flag_IsWritable),
+                             group: group)
+    }
+
+    private static func unitName(_ u: AudioUnitParameterUnit) -> String {
+        switch u {
+        case .decibels, .mixerFaderCurve1: return "dB"
+        case .hertz: return "Hz"
+        case .percent: return "%"
+        case .milliseconds: return "ms"
+        case .seconds: return "s"
+        case .cents: return "ct"
+        default: return ""
+        }
+    }
+
+    /// Main thread. The parameters the plug-in names for a host's overview (Logic's plug-in
+    /// cards), most important first; empty when it names none.
+    func overviewAddresses(count: Int) -> [UInt64] {
+        audioUnit?.parametersForOverview(withCount: count).map(\.uint64Value) ?? []
+    }
+
+    /// Main thread. One parameter's value now (nil: no such parameter).
+    func parameterValue(_ address: UInt64) -> Double? {
+        audioUnit?.parameterTree?.parameter(withAddress: address).map { Double($0.value) }
+    }
+
+    /// Main thread. Sets one parameter, as its own view would (its view and the readout follow).
+    func setParameterValue(_ address: UInt64, _ value: Double) {
+        guard value.isFinite, let p = audioUnit?.parameterTree?.parameter(withAddress: address) else { return }
+        p.setValue(AUValue(min(max(value, Double(p.minValue)), Double(p.maxValue))), originator: nil)
+    }
+
+    /// Main thread. The plug-in's own text for a value ("440 Hz", "Saw"), empty when it has none.
+    func parameterText(_ address: UInt64, _ value: Double) -> String {
+        guard let p = audioUnit?.parameterTree?.parameter(withAddress: address) else { return "" }
+        var v = AUValue(value)
+        let text = p.string(fromValue: &v)
+        guard !text.isEmpty else { return "" }
+        if let unit = p.unitName, !unit.isEmpty, !text.hasSuffix(unit) { return text + " " + unit }
+        return text
     }
 
     /// Main thread. The unit's state as a property list, for the project file.
@@ -343,19 +416,27 @@ final class AUv3EffectProcessor: AudioProcessor {
 final class ParameterChangeBatch: @unchecked Sendable {
     private let lock = NSLock()
     private var addresses = Set<AUParameterAddress>()
+    private var overflowed = false
     private var scheduled = false
+    static let capacity = 64
     /// Adds one; true when the caller must schedule the main-thread look (none is pending).
     func add(_ a: AUParameterAddress) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        if addresses.count < 64 { addresses.insert(a) }
+        if addresses.count < ParameterChangeBatch.capacity { addresses.insert(a) } else if !addresses.contains(a) { overflowed = true }
         if scheduled { return false }
         scheduled = true
         return true
     }
+    /// Empties the batch: every address that moved, or nil when more moved than it keeps
+    /// (a preset load: look at them all).
+    func takeAll() -> Set<AUParameterAddress>? {
+        lock.lock(); defer { lock.unlock() }
+        defer { addresses.removeAll(); overflowed = false; scheduled = false }
+        return overflowed ? nil : addresses
+    }
     /// Empties the batch: the address if exactly one control moved, else nil (a preset load).
     func take() -> AUParameterAddress? {
-        lock.lock(); defer { lock.unlock() }
-        defer { addresses.removeAll(); scheduled = false }
-        return addresses.count == 1 ? addresses.first : nil
+        guard let all = takeAll(), all.count == 1 else { return nil }
+        return all.first
     }
 }

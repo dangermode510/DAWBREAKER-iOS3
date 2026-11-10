@@ -293,7 +293,7 @@ extension Session {
 
     /// Sets the value through the screen's own setters.
     private func applyLearned(_ channel: UUID, _ a: AutomationTarget, _ value: Double) {
-        guard let track = project.track(channel) else { return }
+        guard project.track(channel) != nil else { return }
         switch a {
         case .volume: setFader(channel, decibels: value)
         case .pan: setPan(channel, value)
@@ -301,39 +301,9 @@ extension Session {
         case .dryWet(let instance): setDryWet(instance: instance, value)
         case .immersive(let axis): setImmersive(channel, axis, value)
         case .parameter(let instance, let id):
-            if instance == channel || track.midiRack.slot(withInstance: instance) != nil
-                || track.rack.slot(withInstance: instance)?.slot.descriptor != nil {
-                setParameter(instance: instance, id, value: value)
-                return
-            }
-            // A stock plug-in whose state the project keeps (PRISM EQ, DOWNSHIFT, Quick Sampler).
-            if let f = track.rack.slot(withInstance: instance), let type = f.slot.source.internalTypeID,
-               let data = StockStateWriter.write(typeID: type, id, value, into: f.slot.auState) {
-                let index = f.index
-                project.update(channel) { $0.rack.slots[index]?.auState = data }
-                stockStateWritten(channel, instance: instance, id: id, value: value, data: data, spec: f.slot.automationSpec(id))
-                return
-            }
-            if let inst = track.instrument, inst.instanceID == instance, let type = inst.source.internalTypeID,
-               let data = StockStateWriter.write(typeID: type, id, value, into: inst.auState) {
-                project.update(channel) { $0.instrument?.auState = data }
-                stockStateWritten(channel, instance: instance, id: id, value: value, data: data, spec: inst.automationSpec(id))
-                return
-            }
-            // A stock face that keeps its own state (Red Clip, Console E): it shows the readout itself.
-            if let h = engine.stockInstance(for: instance) as? StockHostControl {
-                MainActor.assumeIsolated { h.hostSet(id, value) }
-                latch(channel, .parameter(instance: instance, id: id), value)
-            }
+            // Plug-ins and the console: as the face would move it (Model/Session+PluginControls.swift).
+            if instance == channel { setParameter(instance: instance, id, value: value) } else { setPluginControl(instance, id, value) }
         }
-    }
-
-    private func stockStateWritten(_ channel: UUID, instance: UUID, id: ParameterID, value: Double, data: Data, spec: ParameterSpec?) {
-        (engine.stockInstance(for: instance) as? StockProjectState)?.projectStateChanged(data)
-        if let spec, let track = project.track(channel) {
-            readout.show(title: "\(track.name) · \(AutomationTarget.parameter(instance: instance, id: id).label(in: track))", value: spec.formatted(value))
-        }
-        latch(channel, .parameter(instance: instance, id: id), value)
     }
 
     private func perform(_ c: LearnCommand) {

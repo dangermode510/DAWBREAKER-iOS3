@@ -10,14 +10,16 @@ import SwiftUI
 //    controller writes a new state with `StockStateWriter` (pure: state + one value → state),
 //    which the session stores in the slot and hands back to the instance, so the face, the
 //    sound, undo and save all follow.
-//  • Faces that keep their own state (Red Clip, Console E): `StockHostControl` reports which
-//    control moved (for Learn) and lets the host set one.
+//  • Faces that keep their own state (Red Clip, Console E, MS26): `StockHostControl` reports
+//    which control moved (for Learn and the Quick Track cards) and lets the host set one.
 
 /// A built-in plug-in face the host can read and move by parameter ID.
 protocol StockHostControl: AnyObject {
     /// Main thread: one control on the face moved by hand (preset loads that move every
     /// control are not reported).
     var controlTouched: ((ParameterID) -> Void)? { get set }
+    /// Every control the host can reach, in the face's order (Quick Track cards, generic lists).
+    var hostSpecs: [ParameterSpec] { get }
     func hostSpec(_ id: ParameterID) -> ParameterSpec?
     @MainActor func hostValue(_ id: ParameterID) -> Double?
     @MainActor func hostSet(_ id: ParameterID, _ value: Double)
@@ -70,67 +72,6 @@ enum StockStateWriter {
     }
 }
 
-extension PrismParam {
-    /// Sets one parameter in a patch (the inverse of `value(_:in:)`).
-    static func set(_ index: Int, _ v: Double, in patch: inout PrismPatch) {
-        guard v.isFinite else { return }
-        if index == outputIndex { patch.outputGain = min(max(v, -24), 24); return }
-        if index == scaleIndex { patch.gainScale = min(max(v, 0), 200); return }
-        if index == panIndex { patch.outputPan = min(max(v, -1), 1); return }
-        let b = index / perBand
-        guard patch.bands.indices.contains(b) else { return }
-        switch Field(rawValue: index % perBand) ?? .freq {
-        case .freq: patch.bands[b].frequency = min(max(v, PrismBand.minFrequency), PrismBand.maxFrequency)
-        case .gain: patch.bands[b].gain = min(max(v, -PrismBand.maxGain), PrismBand.maxGain)
-        case .q: patch.bands[b].q = min(max(v, PrismBand.minQ), PrismBand.maxQ)
-        case .on: patch.bands[b].enabled = v >= 0.5
-        }
-    }
-}
-
-extension QSAuto {
-    /// Sets one knob in a patch (the inverse of `value(in:)`).
-    func set(_ v: Double, in p: inout QSPatch) {
-        func mod(_ i: Int) { if p.mods.indices.contains(i) { p.mods[i].amount = v } }
-        switch self {
-        case .start: p.start = v
-        case .end: p.end = v
-        case .rootCents: p.rootCents = v
-        case .loopCrossfade: p.loopCrossfade = v
-        case .coarse: p.coarse = v
-        case .fine: p.fine = v
-        case .glide: p.glide = v
-        case .pitchEnvDepth: p.pitchEnvDepth = v
-        case .pitchEnvTime: p.pitchEnvTime = v
-        case .filterOn: p.filterOn = v >= 0.5
-        case .cutoff: p.cutoff = v
-        case .resonance: p.resonance = v
-        case .drive: p.drive = v
-        case .filterKeyTracking: p.filterKeyTracking = v
-        case .filterEnvDepth: p.filterEnvDepth = v
-        case .filterAttack: p.filterEnv.attack = v
-        case .filterDecay: p.filterEnv.decay = v
-        case .filterSustain: p.filterEnv.sustain = v
-        case .filterRelease: p.filterEnv.release = v
-        case .volume: p.volume = v
-        case .pan: p.pan = v
-        case .velocitySensitivity: p.velocitySensitivity = v
-        case .ampAttack: p.ampEnv.attack = v
-        case .ampDecay: p.ampEnv.decay = v
-        case .ampSustain: p.ampEnv.sustain = v
-        case .ampRelease: p.ampEnv.release = v
-        case .lfo1Rate: p.lfo1.rateHz = v
-        case .lfo1Amount: p.lfo1.amount = v
-        case .lfo2Rate: p.lfo2.rateHz = v
-        case .lfo2Amount: p.lfo2.amount = v
-        case .mod1Amount: mod(0)
-        case .mod2Amount: mod(1)
-        case .mod3Amount: mod(2)
-        case .mod4Amount: mod(3)
-        }
-    }
-}
-
 // MARK: Red Clip and Console E (faces that keep their own state)
 
 extension RedClipInstance: StockHostControl {
@@ -144,6 +85,7 @@ extension RedClipInstance: StockHostControl {
         return Param(rawValue: i)
     }
 
+    var hostSpecs: [ParameterSpec] { RedClipStock.parameters }
     func hostSpec(_ id: ParameterID) -> ParameterSpec? { RedClipStock.parameters.first { $0.id == id } }
 
     @MainActor func hostValue(_ id: ParameterID) -> Double? {
@@ -162,6 +104,7 @@ extension ConsoleEInstance: StockHostControl {
         set { touches.output = newValue }
     }
 
+    var hostSpecs: [ParameterSpec] { ConsoleEStock.parameters }
     func hostSpec(_ id: ParameterID) -> ParameterSpec? { ConsoleEStock.channelSpec(id) }
 
     @MainActor func hostValue(_ id: ParameterID) -> Double? {
@@ -171,5 +114,26 @@ extension ConsoleEInstance: StockHostControl {
     @MainActor func hostSet(_ id: ParameterID, _ value: Double) {
         guard let p = ConsoleEStock.stripParameter(id), value.isFinite else { return }
         model.set(p, Float(value))
+    }
+}
+
+// MARK: MS26 (its panel keeps its own patch)
+
+extension MS26Instance: StockHostControl {
+    var controlTouched: ((ParameterID) -> Void)? {
+        get { touches.output }
+        set { touches.output = newValue }
+    }
+
+    var hostSpecs: [ParameterSpec] { MS26Stock.specs }
+    func hostSpec(_ id: ParameterID) -> ParameterSpec? { MS26Stock.index(of: id).flatMap { MS26Stock.spec($0).map(MS26Stock.parameterSpec) } }
+
+    @MainActor func hostValue(_ id: ParameterID) -> Double? {
+        MS26Stock.index(of: id).map { Double(engine.parameterValueForHost($0)) }
+    }
+
+    @MainActor func hostSet(_ id: ParameterID, _ value: Double) {
+        guard let i = MS26Stock.index(of: id), value.isFinite else { return }
+        engine.setParameterFromHost(i, hostValue: Float(value))      // the panel, its readout and the voice follow
     }
 }

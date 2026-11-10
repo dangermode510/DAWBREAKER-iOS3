@@ -186,6 +186,21 @@ extension SelfTest {
             check(abs(ignored.left) < 0.3, "R PRISM SIDECHAIN (\(mode)): a KEY IN band must ignore the sidechain (got \(ignored.left) dB)")
         }
 
+        // A key from the device input: Input 1 or Input 2 alone is heard in both sides.
+        final class KeyProbe: SidechainReceiver {
+            var left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames = 0
+            func setSidechain(left: UnsafePointer<Float>?, right: UnsafePointer<Float>?, frames: Int) { self.left = left; self.right = right; self.frames = frames }
+        }
+        let probe = KeyProbe(), tap = SidechainTap(maximumFrames: 4)
+        let inL: [Float] = [1, 1, 1, 1], inR: [Float] = [2, 2, 2, 2]
+        tap.capture(inL, inR, frames: 4)
+        var heard: [Float] = []
+        for side in [0, 1, 2] {
+            SidechainFeed(receiver: probe, tap: tap, sourceIndex: -1, inputSide: side).deliver()
+            heard += [probe.left?[0] ?? 0, probe.right?[0] ?? 0]
+        }
+        check(heard == [1, 2, 1, 1, 2, 2] && probe.frames == 4, "R PRISM SIDECHAIN: Input 1-2 keys in stereo, Input 1 or 2 alone in both sides (got \(heard))")
+
         // Late-track order: every key source before its listener, loops broken, stack mains left out.
         check(SidechainOrder.lateTracks(deps: [[], [0], [1]], excluded: [false, false, false]) == [1, 2],
               "R PRISM SIDECHAIN: listeners render after their sources, in chain order")

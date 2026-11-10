@@ -74,14 +74,17 @@ final class MidiPlan {
 
     /// Main thread. Regions → events. A looped region repeats its first `loopLengthBeats` of
     /// content to fill its length; every note is clipped to the region it sits in.
-    static func build(regions: [Region]) -> MidiPlan {
+    /// `shape`: the track's Inspector playback parameters (Model/TrackPlayback.swift): notes a
+    /// limit keeps out are left out, the rest transposed and offset, everything moved by Delay.
+    static func build(regions: [Region], shape: MidiShape = .neutral) -> MidiPlan {
         var events: [Event] = []
         var controls: [Control] = []
+        let delay = shape.delayBeats
         // Beats on a 1e-9 grid: a note cut in two with Scissors ends where the next piece starts,
         // but start + length can land a hair past the cut in floating point. Unrounded, that
         // note-off sorted after the next piece's note-on and silenced it. Rounded, the two share
         // one beat and the note-off goes first, so every piece retriggers.
-        func q(_ b: Double) -> Double { (b * 1e9).rounded() / 1e9 }
+        func q(_ b: Double) -> Double { (max(0, b + delay) * 1e9).rounded() / 1e9 }
         for r in regions where r.kind == .midi && !r.muted {
             let period = r.looped ? max(r.loopLengthBeats > 0 ? r.loopLengthBeats : r.lengthBeats, Region.minimumLengthBeats) : .infinity
             var repeatStart = 0.0
@@ -96,8 +99,9 @@ final class MidiPlan {
                     let on = q(GrooveSwing.warp(r.startBeats + repeatStart + s, amount: r.swing))
                     let off = q(GrooveSwing.warp(r.startBeats + repeatStart + e, amount: r.swing))
                     let chance = n.chance.map { UInt8(max(0, min(100, ($0 * 100).rounded()))) } ?? 100
-                    events.append(Event(beat: on, pitch: UInt8(max(0, min(127, n.pitch))), velocity: UInt8(max(1, min(127, n.velocity))), chance: chance))
-                    events.append(Event(beat: off, pitch: UInt8(max(0, min(127, n.pitch))), velocity: 0))
+                    guard let played = shape.note(pitch: max(0, min(127, n.pitch)), velocity: max(1, min(127, n.velocity))) else { continue }
+                    events.append(Event(beat: on, pitch: UInt8(played.pitch), velocity: UInt8(played.velocity), chance: chance))
+                    events.append(Event(beat: off, pitch: UInt8(played.pitch), velocity: 0))
                 }
                 if !r.controls.isEmpty {
                     MidiControls.window(r.controls, offset: r.offsetBeats, windowEnd: windowEnd, base: r.startBeats + repeatStart) { beat, c in
@@ -204,6 +208,10 @@ final class MidiTrackPlayer {
     /// Track Inspector › MIDI Input / MIDI In Channel: the live input this track takes
     /// (Model/MIDIInputRouting.swift). Written at graph build, read next block.
     var inputFilter = MIDIInputFilter.all
+    /// Track Inspector › Transpose, Velocity, Key / Velocity Limit, No Reset (Model/TrackPlayback.swift):
+    /// the keys played live and the piano roll's auditions sound through it (the plan was shaped
+    /// when it was built). Written at graph build, read next block.
+    var shape = MidiShape.neutral
     let recordRing = BeatEventRing()
     /// Flashback Capture: live notes played while no take records them (Engine/Flashback.swift).
     let flashback = FlashbackMIDIRing()
@@ -236,11 +244,15 @@ final class MidiTrackPlayer {
     /// The channel (0–15) each held live key came in on: its note and its release keep it, so a
     /// multitimbral instrument (or a track taking this one's MIDI) gets them on the right part.
     private var liveChannel = [UInt8](repeating: 0, count: 128)
+    /// The pitch each held live key sounds after the track's shape (-1 = a limit kept it out):
+    /// its release and key pressure go to that pitch, while the take keeps what was played.
+    private var liveOut = [Int16](repeating: -1, count: 128)
     /// The last live key pressed (-1 = none yet): Scale Lock's tie rule follows the melody's direction.
     private var lastPressed = -1
     /// Piano roll auditions for this track (see `AuditionRing`) and the pitches they hold.
     let audition = AuditionRing()
-    private var auditionHeld = [Bool](repeating: false, count: 128)
+    /// The pitch each auditioned note sounds (after the shape), -1 = not held.
+    private var auditionHeld = [Int16](repeating: -1, count: 128)
     /// Label Punch: pitches (after Scale Lock) whose recorded note-on is still waiting for its
     /// note-off. Only these get one, and punch out ends whatever is still held.
     private var punchHeld = [Bool](repeating: false, count: 128)
@@ -306,8 +318,8 @@ final class MidiTrackPlayer {
             switch kind {
             case 0x90 where e.b2 > 0:
                 let pressed = Int(e.b1)
-                if liveMap[pressed] >= 0 {       // retrigger: release the old one first
-                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[pressed], UInt8(liveMap[pressed]), 0)
+                if liveMap[pressed] >= 0 && liveOut[pressed] >= 0 {       // retrigger: release the old one first
+                    emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[pressed], UInt8(liveOut[pressed]), 0)
                 }
                 // Scale Lock fits the note like Fit to Scale: a tie goes to the side not already
                 // sounding, then the melody's direction from the last key, then down.
@@ -321,20 +333,33 @@ final class MidiTrackPlayer {
                 }
                 liveMap[pressed] = Int16(sounded)
                 liveChannel[pressed] = e.b0 & 0x0F
-                emit(out, &n, capacity: capacity, frame: frame, 0x90 | liveChannel[pressed], UInt8(sounded), e.b2)
+                if let played = shape.note(pitch: sounded, velocity: Int(e.b2)) {
+                    liveOut[pressed] = Int16(played.pitch)
+                    emit(out, &n, capacity: capacity, frame: frame, 0x90 | liveChannel[pressed], UInt8(played.pitch), UInt8(played.velocity))
+                } else {
+                    liveOut[pressed] = -1
+                }
                 if record { capture(0x90, UInt8(sounded), e.b2, frame: frame, host: host, framesPerBeat: fpb) }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
                 if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
-                let sounded = liveMap[pressed] >= 0 ? Int(liveMap[pressed]) : pressed
-                let channel = liveMap[pressed] >= 0 ? liveChannel[pressed] : e.b0 & 0x0F
+                let held = liveMap[pressed] >= 0
+                let sounded = held ? Int(liveMap[pressed]) : pressed
+                let channel = held ? liveChannel[pressed] : e.b0 & 0x0F
+                // A held key releases the pitch it sounded; a stray note-off goes through as shaped.
+                let outPitch = held ? Int(liveOut[pressed]) : (shape.pitch(pressed) ?? -1)
                 liveMap[pressed] = -1
-                emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(sounded), 0)
+                liveOut[pressed] = -1
+                if outPitch >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(outPitch), 0) }
                 if record { capture(0x80, UInt8(sounded), 0, frame: frame, host: host, framesPerBeat: fpb) }
             case 0xA0:                           // key pressure follows the key's note; none for a rejected key
                 let held = liveMap[Int(e.b1)]
                 if held == MidiTrackPlayer.rejected { continue }
-                emit(out, &n, capacity: capacity, frame: frame, e.b0, held >= 0 ? UInt8(held) : e.b1, e.b2)
+                if held >= 0 {
+                    if liveOut[Int(e.b1)] >= 0 { emit(out, &n, capacity: capacity, frame: frame, e.b0, UInt8(liveOut[Int(e.b1)]), e.b2) }
+                } else {
+                    emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
+                }
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
                 if record { capture(e.b0, e.b1, e.b2, frame: frame, host: host, framesPerBeat: fpb) }
                 releaseLive(out, &n, capacity: capacity, frame: frame)
@@ -452,21 +477,26 @@ final class MidiTrackPlayer {
 
         // Piano roll auditions: straight to the instrument at the note's own pitch (no Scale
         // Lock, never recorded or captured). A pitch played again stops first, so it retriggers.
+        // They sound through the track's shape, as the note plays.
         audition.drain(limit: max(0, (capacity - n) / 4)) { a in     // each can be 2 events; room left for the plan
             let p = Int(a.pitch)
             if a.velocity > 0 {
-                if auditionHeld[p] { emit(out, &n, capacity: capacity, frame: 0, 0x80, a.pitch, 0) }
-                emit(out, &n, capacity: capacity, frame: 0, 0x90, a.pitch, a.velocity)
-                auditionHeld[p] = true
-            } else if auditionHeld[p] {
-                emit(out, &n, capacity: capacity, frame: 0, 0x80, a.pitch, 0)
-                auditionHeld[p] = false
+                if auditionHeld[p] >= 0 { emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(auditionHeld[p]), 0) }
+                if let played = shape.note(pitch: p, velocity: Int(a.velocity)) {
+                    emit(out, &n, capacity: capacity, frame: 0, 0x90, UInt8(played.pitch), UInt8(played.velocity))
+                    auditionHeld[p] = Int16(played.pitch)
+                } else {
+                    auditionHeld[p] = -1
+                }
+            } else if auditionHeld[p] >= 0 {
+                emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(auditionHeld[p]), 0)
+                auditionHeld[p] = -1
             }
         }
 
         // The plan.
         if !host.playing || framesPerBeat <= 0 {
-            if wasPlaying { releasePlan(out, &n, capacity: capacity, frame: 0) }
+            if wasPlaying { releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset) }
             wasPlaying = false
             lastBlockEndFrame = Int64.min
             return n
@@ -475,7 +505,7 @@ final class MidiTrackPlayer {
             // Seek, loop wrap or start: release what was sounding and find the first event at/after b0.
             // The note-offs go out first, at frame 0, so a note that ends on the cycle end and
             // one that starts on the cycle start (same pitch or not) never cancel each other.
-            releasePlan(out, &n, capacity: capacity, frame: 0)
+            releasePlan(out, &n, capacity: capacity, frame: 0, reset: !shape.noReset)
             cursor = MidiTrackPlayer.firstIndex(in: plan.events, atOrAfter: b0)
             controlCursor = MidiTrackPlayer.firstControl(in: plan.controls, atOrAfter: b0)
             chaseControls(plan, out, &n, capacity: capacity)
@@ -612,13 +642,17 @@ final class MidiTrackPlayer {
         }
     }
 
-    @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
+    /// `reset`: the controllers the plan left set go back to rest too (No Reset leaves them on a
+    /// stop or locate; a panic always resets).
+    @inline(__always) private func releasePlan(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int,
+                                               reset: Bool = true) {
         for p in 0..<128 where chanceSkipped[p] > 0 { chanceSkipped[p] = 0 }
         for p in 0..<128 where planSounding[p] > 0 {
             emit(out, &n, capacity: capacity, frame: frame, 0x80, UInt8(p), 0)
             planSounding[p] = 0
         }
         // What the recorded controllers left set goes back to rest (after the note-offs).
+        guard reset else { return }
         if planPedalDown { emit(out, &n, capacity: capacity, frame: frame, 0xB0, 64, 0); planPedalDown = false }
         if planBendOff { emit(out, &n, capacity: capacity, frame: frame, 0xE0, 0, 64); planBendOff = false }
         if planPressureOn { emit(out, &n, capacity: capacity, frame: frame, 0xD0, 0, 0); planPressureOn = false }
@@ -671,8 +705,9 @@ final class MidiTrackPlayer {
 
     @inline(__always) private func releaseLive(_ out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, _ n: inout Int, capacity: Int, frame: Int) {
         for p in 0..<128 where liveMap[p] != -1 {
-            if liveMap[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[p], UInt8(liveMap[p]), 0) }
+            if liveMap[p] >= 0 && liveOut[p] >= 0 { emit(out, &n, capacity: capacity, frame: frame, 0x80 | liveChannel[p], UInt8(liveOut[p]), 0) }
             liveMap[p] = -1
+            liveOut[p] = -1
         }
     }
 
@@ -681,9 +716,9 @@ final class MidiTrackPlayer {
         var n = 0
         releasePlan(out, &n, capacity: capacity, frame: 0)
         releaseLive(out, &n, capacity: capacity, frame: 0)
-        for p in 0..<128 where auditionHeld[p] {
-            emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(p), 0)
-            auditionHeld[p] = false
+        for p in 0..<128 where auditionHeld[p] >= 0 {
+            emit(out, &n, capacity: capacity, frame: 0, 0x80, UInt8(auditionHeld[p]), 0)
+            auditionHeld[p] = -1
         }
         return n
     }

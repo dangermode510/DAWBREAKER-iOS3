@@ -595,7 +595,30 @@ final class ChannelNode {
     /// not a separate switch here: the engine folds it into every slot's own in-circuit
     /// fade (`effective bypass = slot bypassed OR chain bypassed`), so it is click-free and
     /// latency-aligned for free.
-    @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int, scratch: RenderScratch) {
+    /// `strip`: false when a Commit Through render already holds the trim and console.
+    /// `tapAfter` (offline renders, Commit Through): the sound after the slot at that position
+    /// is copied into `tapL` / `tapR`.
+    @inline(__always) func renderRack(slots: [SlotNode?], keys: [SidechainFeed?] = [], frames: Int, scratch: RenderScratch,
+                                      strip: Bool = true, tapAfter: Int = -1,
+                                      tapL: UnsafeMutablePointer<Float>? = nil, tapR: UnsafeMutablePointer<Float>? = nil) {
+        let l = left.pointer, r = right.pointer
+        if strip { renderStrip(frames: frames) }
+        let block = StereoBlock(left: l, right: r, frames: frames)
+        let keyed = !keys.isEmpty
+        for i in slots.indices {
+            if let s = slots[i] {
+                // A slot listening to another channel gets that channel's key first (Engine/Sidechain.swift).
+                if keyed && i < keys.count, let k = keys[i] { k.deliver() }
+                s.process(block, scratch: scratch)
+            }
+            if i == tapAfter, let tapL, let tapR {
+                tapL.update(from: l, count: frames); tapR.update(from: r, count: frames)
+            }
+        }
+    }
+
+    /// Input trim and the built-in console (DESK, Console E's strip), before the plug-ins.
+    @inline(__always) private func renderStrip(frames: Int) {
         let l = left.pointer, r = right.pointer
         if !(trim.isSettled && trim.current == 1) {      // trim at 0 dB: nothing to do
             for i in 0..<frames {
@@ -622,13 +645,6 @@ final class ChannelNode {
             telemetry.gateGR = max(telemetry.gateGR, gate)
         }
         channelEWasActive = channelEActive
-        let keyed = !keys.isEmpty
-        for i in slots.indices {
-            guard let s = slots[i] else { continue }
-            // A slot listening to another channel gets that channel's key first (Engine/Sidechain.swift).
-            if keyed && i < keys.count, let k = keys[i] { k.deliver() }
-            s.process(block, scratch: scratch)
-        }
     }
 
     /// Fader, pan, mute/solo. Returns nothing; buffers now hold the post-fader signal that
@@ -1034,6 +1050,10 @@ struct ChannelEntry {
     /// Freeze: `regions` holds the track's render (already through its trim, console and
     /// plug-ins), so the rack stage is skipped. Fader, pan, sends and automation still run.
     var frozen = false
+    /// Commit Through This Effect: `regions` is a render that already holds the trim, the
+    /// console and the Audio FX up to the commit point (`slots` keeps only the later ones), so
+    /// the trim and console are skipped.
+    var stripInRender = false
     /// Track On/Off (Model/TrackPower.swift): the track is switched off. Nothing of it runs: its
     /// buffers are cleared, and its fader, sends and output are skipped (the meter falls to rest).
     var off = false
@@ -1084,6 +1104,9 @@ final class GraphSnapshot {
     /// Some track monitors its input (the engine then runs the monitoring gate and the feedback
     /// detector; otherwise neither costs anything).
     let anyInputMonitor: Bool
+    /// The device input's key tap, when some slot keys from the input (the engine fills it
+    /// before every block; nil = nobody listens, nothing is copied).
+    let inputKey: SidechainTap?
     /// Main thread lookups (the engine reuses nodes by ID when it builds the next snapshot; faces
     /// find their module). Dictionaries, so building a 100-track graph isn't 100 × 100 searches.
     private let channelsByID: [UUID: ChannelNode]
@@ -1146,6 +1169,9 @@ final class GraphSnapshot {
         let all = tracks + buses + [master]
         allEntries = all
         anyInputMonitor = tracks.contains { $0.inputMonitor }
+        var inputKey: SidechainTap? = nil
+        for e in all { for case let f? in e.keyFeeds where f.inputSide >= 0 { inputKey = f.tap } }
+        self.inputKey = inputKey
         var channels: [UUID: ChannelNode] = [master.node.id: master.node]
         var slots: [UUID: SlotNode] = [:]
         for e in all {
@@ -1225,10 +1251,15 @@ final class GraphSnapshot {
         if let c = a.capture, c.channelID == n.id, c.preRack {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
-        if !t.frozen { n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch) }
+        if let c = a.capture, c.channelID == n.id, c.throughSlot >= 0 {
+            // Commit Through: the render stops after the commit point's plug-in.
+            n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch, tapAfter: c.throughSlot, tapL: c.left, tapR: c.right)
+        } else if !t.frozen {
+            n.renderRack(slots: t.slots, keys: t.keyFeeds, frames: frames, scratch: scratch, strip: !t.stripInRender)
+        }
         // Sidechain: the post-insert signal, for the slots that key from this track.
         if let tap = t.keyTap { tap.capture(n.left.pointer, n.right.pointer, frames: frames) }
-        if let c = a.capture, c.channelID == n.id, !c.preRack {
+        if let c = a.capture, c.channelID == n.id, !c.preRack, c.throughSlot < 0 {
             c.left.update(from: n.left.pointer, count: frames); c.right.update(from: n.right.pointer, count: frames)
         }
     }
@@ -1236,9 +1267,11 @@ final class GraphSnapshot {
     func slot(_ instanceID: UUID) -> SlotNode? { slotsByID[instanceID] }
 
     /// Main thread: the latency of a channel's plug-ins as this snapshot plays them.
-    func rackLatency(of channelID: UUID) -> Int {
+    /// `through` ≥ 0 (Commit Through): only the plug-ins up to that position.
+    func rackLatency(of channelID: UUID, through: Int = -1) -> Int {
         guard let e = allEntries.first(where: { $0.node.id == channelID }) else { return 0 }
-        return e.slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) }
+        let slots = through >= 0 ? Array(e.slots.prefix(through + 1)) : e.slots
+        return slots.reduce(0) { $0 + ($1.map { max(0, $0.processor.latencySamples) } ?? 0) }
     }
 
     /// Send `k` of track entry `t`, through its compensation delay when it has one.
@@ -1402,6 +1435,9 @@ struct CaptureTap {
     /// true = the track's source alone (regions / instrument), false = after its plug-ins
     /// (before the fader, pan and sends).
     let preRack: Bool
+    /// Commit Through This Effect: ≥ 0 = after the Audio FX at this position (processing
+    /// order), the later ones left out; -1 = as `preRack` says.
+    var throughSlot: Int = -1
     let left: UnsafeMutablePointer<Float>
     let right: UnsafeMutablePointer<Float>
 }

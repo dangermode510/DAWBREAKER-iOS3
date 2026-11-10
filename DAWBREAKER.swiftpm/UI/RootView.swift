@@ -327,6 +327,8 @@ struct RootView: View {
                 .environmentObject(clock)
                 .paletteScene()
         })
+        // Save Preset… from any plug-in's preset menu, slot or card menu.
+        .modifier(SavePresetAlert())
         .alert("Recover unsaved work?", isPresented: Binding(get: { session.recoveryOffer != nil }, set: { if !$0 { session.declineRecovery() } })) {
             Button("Recover") { session.acceptRecovery() }
             Button("Start fresh", role: .cancel) { session.declineRecovery(); showOpen = true }

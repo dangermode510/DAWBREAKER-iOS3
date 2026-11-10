@@ -40,7 +40,23 @@ extension SelfTest {
         s.undo()
         check(s.sidechainSource(instance: slot.instanceID) == nil && (engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.isEmpty ?? false),
               "R PRISM SIDECHAIN SESSION: undo takes the key away")
-        s.redo()
+        // The device input as the key (Logic's Side Chain › Input): one undo step, never with a channel.
+        s.setSidechainInput(instance: slot.instanceID, .left)
+        let inputFeed = engine.uiSnapshot?.tracks[1].keyFeeds.compactMap { $0 }.first
+        check(s.sidechainInput(instance: slot.instanceID) == .left && s.sidechainSource(instance: slot.instanceID) == nil
+              && s.history.undoLabel == "Sidechain from Input 1" && inputFeed?.inputSide == 1 && inputFeed?.sourceIndex == -1
+              && engine.uiSnapshot?.inputKey === inputFeed?.tap && engine.uiSnapshot?.lateTracks.isEmpty == true,
+              "R PRISM SIDECHAIN SESSION: Input 1 keys the EQ from the device input")
+        s.setSidechainSource(instance: slot.instanceID, kick.id)
+        check(s.sidechainInput(instance: slot.instanceID) == nil && engine.uiSnapshot?.inputKey == nil,
+              "R PRISM SIDECHAIN SESSION: picking a track lets go of the input")
+        s.undo(); s.undo()
+        check(s.sidechainSource(instance: slot.instanceID) == kick.id && s.sidechainInput(instance: slot.instanceID) == nil,
+              "R PRISM SIDECHAIN SESSION: undo goes back to the track's key")
+        if let data = try? JSONEncoder().encode(RackSlot(source: .internalModule(typeID: PrismEQStock.descriptor.typeID), parameters: [:], sidechainInput: .right)),
+           let back = try? JSONDecoder().decode(RackSlot.self, from: data) {
+            check(back.sidechainInput == .right, "R PRISM SIDECHAIN SESSION: the input key is saved with the song")
+        } else { check(false, "R PRISM SIDECHAIN SESSION: a slot keyed from the input encodes") }
         s.edit("Self-test delete kick") { $0.tracks.removeAll { $0.id == kick.id }; $0.normalizeOutputs() }
         check(s.sidechainSource(instance: slot.instanceID) == nil
               && s.project.track(bass.id)?.rack.slot(withInstance: slot.instanceID)?.slot.sidechainSource == nil,

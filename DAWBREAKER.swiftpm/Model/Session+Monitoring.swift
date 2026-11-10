@@ -58,9 +58,11 @@ extension Session {
             monitorInputName = name
         }
 
-        // A monitoring track needs the input on (an I key on an unarmed track included).
-        // (Only with the device running: a test engine never asks for the microphone.)
-        if wanted && !engine.inputEnabled && !monitorInputRequested && engine.isDeviceRunning {
+        // A monitoring track needs the input on (an I key on an unarmed track included), and so
+        // does a slot keyed from the input (Side Chain › Input). (Only with the device running:
+        // a test engine never asks for the microphone.)
+        let keyed = !wanted && project.allChannels.contains { $0.rack.slots.contains { $0?.sidechainInput != nil } }
+        if (wanted || keyed) && !engine.inputEnabled && !monitorInputRequested && engine.isDeviceRunning {
             monitorInputRequested = true
             engine.enableInput { [weak self] ok in
                 guard let self else { return }
@@ -68,9 +70,9 @@ extension Session {
                     self.monitorInputRequested = false
                     self.engine.apply(self.project)
                     self.syncInputMonitoring()
-                    self.flash("INPUT MONITORING ON — \(AudioDevices.currentInputName.uppercased())")
+                    self.flash((keyed ? "SIDECHAIN INPUT ON — " : "INPUT MONITORING ON — ") + AudioDevices.currentInputName.uppercased())
                 } else {
-                    self.flash("MICROPHONE ACCESS DENIED — ALLOW IT IN SETTINGS TO MONITOR")
+                    self.flash("MICROPHONE ACCESS DENIED — ALLOW IT IN SETTINGS TO " + (keyed ? "KEY FROM IT" : "MONITOR"))
                 }
             }
         }

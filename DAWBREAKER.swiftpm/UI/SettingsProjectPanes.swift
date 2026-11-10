@@ -293,6 +293,12 @@ struct ProjectTuningPane: View {
                     .padding(.horizontal, 14).frame(minHeight: 50)
                 }
             }
+            SettingsSection(header: "Song Transpose", footer: "Plays every MIDI track up or down, −48 to +48 semitones (double-tap the value for 0). The notes stay as they are. Tracks with No Transpose ticked in the Track Inspector (drums) and Step Sequencer rows are left alone; audio is never transposed. An undo step.") {
+                SettingsRow(title: "Transpose", last: true) {
+                    InspectorValueKey(value: session.project.songTranspose, range: -48...48, defaultValue: 0, text: TrackPlayback.signed,
+                                      set: { v, live in session.setSongTranspose(v, live: live) })
+                }
+            }
             SettingsSection(footer: "Equal Tempered, or a historical temperament built on the project key (\(MusicalKey.noteNames[max(0, min(11, session.project.key.root))])). The built-in preview voice plays the scale exactly; iOS gives a host no per-note tuning for other apps' instruments, so AUv3 and stock instruments follow Tune but keep their own scale.") {
                 SettingsRow(title: "Software Instrument Scale", last: true) {
                     SettingsChoice(options: InstrumentScale.allCases, selected: t.scale, label: \.rawValue) { s in session.updateSettings { $0.tuning.scale = s } }

@@ -1,0 +1,210 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Session: the host's own controls of any plug-in (Model/PluginControls.swift)
+//
+// One way in for every plug-in's parameters, whatever kind it is: the Quick Track cards'
+// knobs, the generic window of an AUv3 with no view of its own, and Learn MIDI all read and set
+// a parameter here. A move through `setPluginControl` is what the plug-in's own face would do:
+// the sound, the face, the readout, latch automation and (for plug-ins whose state the song
+// keeps) undo follow.
+
+extension Session {
+    // MARK: What a plug-in offers
+
+    /// The AUv3 behind `instance`, when it is one and has loaded.
+    func auv3Unit(_ instance: UUID) -> AUv3Unit? {
+        guard let u = engine.unit(for: instance), u.state == .ready else { return nil }
+        return u
+    }
+
+    /// Every control of the plug-in `instance`, in its own order (the generic list; a card
+    /// shows a few). Empty while an AUv3 is still loading.
+    func pluginControlSpecs(_ instance: UUID) -> [ParameterSpec] {
+        guard let found = pluginPlace(instance), let t = project.track(found.channelID) else { return [] }
+        switch found.place {
+        case .midiFX(let i):
+            if let d = t.midiRack.slots[i]?.midiDescriptor { return d.parameters }
+        case .audioFX(let i):
+            if let slot = t.rack.slots[i] {
+                if let d = slot.descriptor { return d.parameters }
+                let specs = stockSpecs(instance, state: slot.auState) { slot.automatableParameters }
+                if !specs.isEmpty { return specs }
+            }
+        case .instrument:
+            if let inst = t.instrument {
+                let specs = stockSpecs(instance, state: inst.auState) { inst.automatableParameters }
+                if !specs.isEmpty { return specs }
+            }
+        }
+        if let h = engine.stockInstance(for: instance) as? StockHostControl { return h.hostSpecs }
+        return auv3Controls(instance)?.specs ?? []
+    }
+
+    /// A stock plug-in's automation map for its state (PRISM EQ lists the bands in use), read
+    /// again only when the state changes: cards redraw often and reading means decoding it.
+    private func stockSpecs(_ instance: UUID, state: Data?, _ read: () -> [ParameterSpec]) -> [ParameterSpec] {
+        if let c = stockControlCache[instance], c.state == state { return c.specs }
+        let specs = read()
+        stockControlCache[instance] = (state, specs)
+        return specs
+    }
+
+    /// A loaded AUv3's writable parameters (with their groups), their specs and the ones it
+    /// names for an overview, read once per load.
+    private func auv3Controls(_ instance: UUID) -> (params: [AUv3Parameter], specs: [ParameterSpec], overview: [ParameterID])? {
+        guard let u = auv3Unit(instance) else { return nil }
+        let key = ObjectIdentifier(u)
+        if let c = auv3ControlCache[instance], c.unit == key { return (c.params, c.specs, c.overview) }
+        let params = PluginControls.controls(u.parameters())
+        let specs = auv3Specs(instance, params)
+        let overview = u.overviewAddresses(count: PluginControls.cardCount).map(AUv3Parameter.id)
+        auv3ControlCache[instance] = (key, params, specs, overview)
+        return (params, specs, overview)
+    }
+
+    /// An AUv3's writable parameters with their groups (the generic window); empty while loading.
+    func auv3Parameters(_ instance: UUID) -> [AUv3Parameter] { auv3Controls(instance)?.params ?? [] }
+
+    /// An AUv3's writable parameters as specs; the first listing remembers the values they
+    /// opened with (a double-tap goes back there).
+    func auv3Specs(_ instance: UUID, _ params: [AUv3Parameter]) -> [ParameterSpec] {
+        let controls = PluginControls.controls(params)
+        var opening = auv3OpeningValues[instance] ?? [:]
+        for p in controls where opening[p.address] == nil { opening[p.address] = p.value }
+        if auv3OpeningValues[instance] != opening { auv3OpeningValues[instance] = opening }
+        return controls.map { $0.spec(defaultValue: opening[$0.address]) }
+    }
+
+    /// The controls a Quick Track card shows: the ones picked for it, else the plug-in's
+    /// overview (AUv3), else its first few.
+    func quickControlSpecs(_ instance: UUID) -> [ParameterSpec] {
+        let specs = pluginControlSpecs(instance)
+        guard !specs.isEmpty else { return [] }
+        let overview = auv3Controls(instance)?.overview ?? []
+        return PluginControls.card(specs, overview: overview, picked: project.quickControls.byInstance[instance])
+    }
+
+    /// A card's control at `position` becomes `id` (the card's menu). Saved with the song, no undo step.
+    func pickQuickControl(_ instance: UUID, _ id: ParameterID, at position: Int) {
+        var picks = project.quickControls
+        let showing = quickControlSpecs(instance).map(\.id)
+        picks.byInstance[instance] = PluginControls.picking(id, at: position, current: showing)
+        changeViewState(\.quickControls, picks)
+    }
+
+    /// The card goes back to the plug-in's own choice.
+    func resetQuickControls(_ instance: UUID) {
+        guard project.quickControls.byInstance[instance] != nil else { return }
+        var picks = project.quickControls
+        picks.byInstance[instance] = nil
+        changeViewState(\.quickControls, picks)
+    }
+
+    // MARK: The generic window
+
+    /// The plug-in window shows the generic controls: the AUv3 has no view, or Controls was picked.
+    func showsGenericControls(_ instance: UUID) -> Bool {
+        auv3WithoutView.contains(instance) || pluginControlsView.contains(instance)
+    }
+
+    /// Controls ⇄ Editor (an AUv3 with a view of its own).
+    func togglePluginControlsView(_ instance: UUID) {
+        if pluginControlsView.contains(instance) { pluginControlsView.remove(instance) } else { pluginControlsView.insert(instance) }
+    }
+
+    /// The AUv3 answered that it has no view: its window shows the generic controls.
+    func auv3HasNoView(_ instance: UUID) {
+        if !auv3WithoutView.contains(instance) { auv3WithoutView.insert(instance) }
+    }
+
+    // MARK: Values
+
+    /// A plug-in control's value now, in its own units (nil: not a plug-in control here).
+    func pluginControlValue(_ instance: UUID, _ id: ParameterID) -> Double? {
+        if let a = AUv3Parameter.address(of: id) { return auv3Unit(instance)?.parameterValue(a) }
+        guard let channel = pluginPlace(instance)?.channelID else { return nil }
+        return learnCurrent(channel, .parameter(instance: instance, id: id))
+    }
+
+    /// The live value a control draws from; it follows the plug-in (its face, presets, undo).
+    func controlLive(_ instance: UUID, _ id: ParameterID) -> ParameterLive {
+        // A new live starts at the plug-in's value (`currentParameterValue` asks it).
+        controlLiveKeys.insert(ParameterKey(instance: instance, parameter: id))
+        return live(instance: instance, parameter: id)
+    }
+
+    /// Lives of `instance` (nil = every plug-in) catch up with the plug-in; `only` narrows it to
+    /// those parameters. Lives of plug-ins no longer in the song are let go.
+    func refreshControlLives(_ instance: UUID?, only: Set<ParameterID>? = nil) {
+        var inSong: [UUID: Bool] = [:]
+        for key in controlLiveKeys where instance == nil || key.instance == instance {
+            if let only, !only.contains(key.parameter) { continue }
+            let here = inSong[key.instance] ?? (pluginPlace(key.instance) != nil)
+            inSong[key.instance] = here
+            guard here else {
+                controlLiveKeys.remove(key)
+                parameterLives[key] = nil
+                continue
+            }
+            if let v = pluginControlValue(key.instance, key.parameter), let l = parameterLives[key], l.value != v { l.value = v }
+        }
+        if instance == nil {
+            for id in auv3OpeningValues.keys where pluginPlace(id) == nil { auv3OpeningValues[id] = nil }
+            for id in auv3ControlCache.keys where pluginPlace(id) == nil { auv3ControlCache[id] = nil }
+            for id in stockControlCache.keys where pluginPlace(id) == nil { stockControlCache[id] = nil }
+        }
+    }
+
+    // MARK: Setting
+
+    /// Moves one control of a plug-in as its own face would. Wrap a drag in `beginGesture` /
+    /// `endGesture` for one undo step (plug-ins whose state the song keeps).
+    func setPluginControl(_ instance: UUID, _ id: ParameterID, _ value: Double) {
+        guard let channel = pluginPlace(instance)?.channelID ?? (project.track(instance) != nil ? instance : nil) else { return }
+        guard !frozenRefuses(instance: instance) else { return }      // a frozen track's render holds it
+        if let a = AUv3Parameter.address(of: id) {
+            guard let u = auv3Unit(instance) else { return }
+            u.setParameterValue(a, value)                  // its view and the control bar's readout follow
+            if let v = u.parameterValue(a) { controlLive(instance, id).value = v }
+            return
+        }
+        guard let track = project.track(channel) else { return }
+        if instance == channel || track.midiRack.slot(withInstance: instance) != nil
+            || track.rack.slot(withInstance: instance)?.slot.descriptor != nil {
+            setParameter(instance: instance, id, value: value)
+            return
+        }
+        learnTouched(.parameter(instance: instance, id: id), instance: instance)
+        // A stock plug-in whose state the song keeps (PRISM EQ, DOWNSHIFT, Quick Sampler, kits).
+        if let f = track.rack.slot(withInstance: instance), let type = f.slot.source.internalTypeID,
+           let data = StockStateWriter.write(typeID: type, id, value, into: f.slot.auState) {
+            let index = f.index
+            project.update(channel) { $0.rack.slots[index]?.auState = data }
+            stockStateWritten(channel, instance: instance, id: id, value: value, data: data, spec: f.slot.automationSpec(id))
+        } else if let inst = track.instrument, inst.instanceID == instance, let type = inst.source.internalTypeID,
+                  let data = StockStateWriter.write(typeID: type, id, value, into: inst.auState) {
+            project.update(channel) { $0.instrument?.auState = data }
+            stockStateWritten(channel, instance: instance, id: id, value: value, data: data, spec: inst.automationSpec(id))
+        } else if let h = engine.stockInstance(for: instance) as? StockHostControl {
+            // A stock face that keeps its own state (Red Clip, Console E, MS26): it shows the readout itself.
+            MainActor.assumeIsolated { h.hostSet(id, value) }
+            latch(channel, .parameter(instance: instance, id: id), value)
+        }
+        if let v = pluginControlValue(instance, id) { controlLive(instance, id).value = v }
+    }
+
+    private func stockStateWritten(_ channel: UUID, instance: UUID, id: ParameterID, value: Double, data: Data, spec: ParameterSpec?) {
+        (engine.stockInstance(for: instance) as? StockProjectState)?.projectStateChanged(data)
+        if let spec, let track = project.track(channel) {
+            readout.show(title: "\(track.name) · \(AutomationTarget.parameter(instance: instance, id: id).label(in: track))", value: spec.formatted(value))
+        }
+        latch(channel, .parameter(instance: instance, id: id), value)
+    }
+
+    /// The readout text for a control's value: the AUv3's own words when it has them.
+    func pluginControlText(_ instance: UUID, _ spec: ParameterSpec, _ value: Double) -> String {
+        if let a = AUv3Parameter.address(of: spec.id), let text = auv3Unit(instance)?.parameterText(a, value), !text.isEmpty { return text }
+        return spec.formatted(value)
+    }
+}

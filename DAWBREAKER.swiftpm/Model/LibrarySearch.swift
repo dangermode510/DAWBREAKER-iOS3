@@ -58,6 +58,8 @@ struct LibraryItem: Identifiable {
         case pluginPreset(PluginPreset)
         /// A preset inside an AUv3 (its factory presets, or ones saved in its own window).
         case auv3Preset(AUv3PresetRef)
+        /// A factory preset of a stock plug-in (PRISM EQ, DOWNSHIFT, Quick Sampler, the kit plug-ins).
+        case stockPreset(StockFactoryPreset)
     }
 
     let id: String
@@ -440,6 +442,12 @@ final class LibraryIndex: ObservableObject {
         }
         for (i, preset) in StripPreset.factory.enumerated() {
             items.append(consoleEItem(preset, factory: true, index: i))
+        }
+        for preset in StockFactoryPresets.all {
+            let plugin = StockCatalog.descriptor(for: preset.typeID)?.displayName ?? preset.typeID
+            items.append(LibraryItem(id: preset.id, group: .presets, title: preset.name,
+                                     subtitle: "\(plugin) preset · \(preset.folder) · factory", icon: "slider.horizontal.3",
+                                     keywords: [plugin, preset.folder, "preset", "factory"], action: .stockPreset(preset)))
         }
         return items
     }
