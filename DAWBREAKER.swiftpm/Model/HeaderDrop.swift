@@ -12,9 +12,13 @@ import Foundation
 //                               (one sound: a new track with it mapped from C3), Sequencer Stack
 //                               (a new stack, one Quick Sampler track per sound, the Step
 //                               Sequencer; Model/Session+BeatSequencer.swift), Add to SEQ n (on a
-//                               sequencer stack's main or row: more rows), Cancel. Nothing
-//                               happens until one is picked.
-//   Track headers ← instrument  a new track with that instrument (AUv3 or stock).
+//                               sequencer stack's main or row: more rows), Replace Sound (one
+//                               sound on a Quick Sampler track that is not a sequencer lane: its
+//                               sample swapped, clips and settings kept), Cancel. Nothing happens
+//                               until one is picked. A sound never replaces any other instrument.
+//   Track headers ← instrument  on a MIDI track (not a sequencer lane): replaces its instrument,
+//                               Quick Sampler or AUv3 or stock, keeping its clips. Elsewhere (an
+//                               audio track, a stack main, below the tracks): a new track with it.
 //   Track headers ← effect      onto the track under the finger, like a lane drop.
 //   Track headers ← folder      a new audio track with the folder's sounds end to end.
 //   Arrangement   ← sound(s)    loaded as audio, never a menu or the sequencer: the clip at the
@@ -43,7 +47,11 @@ extension Session {
         switch payload.kind {
         case .plugin:
             guard let source = payload.source, let kind = payload.pluginKind else { return }
-            if kind == .instrument {
+            if kind == .instrument, let t = trackID.flatMap({ project.track($0) }), takesInstrumentDrop(t) {
+                setInstrument(source, channelID: t.id)
+                focusTrack(t.id)
+                flash("\(source.displayName.uppercased()) → \(t.name.uppercased())")
+            } else if kind == .instrument {
                 addInstrumentTrack(source)
                 flash("\(source.displayName.uppercased()) → NEW TRACK")
             } else if let trackID {
@@ -59,17 +67,54 @@ extension Session {
         }
     }
 
+    /// A track whose instrument a Library instrument dropped on its header replaces: MIDI tracks,
+    /// except sequencer lanes (they stay Quick Sampler).
+    func takesInstrumentDrop(_ t: Track) -> Bool {
+        t.kind == .midi && !project.isSequencerRow(t.id)
+    }
+
+    /// The track under a header drop when its sound can be swapped (Replace Sound): a Quick
+    /// Sampler track that is not a sequencer lane.
+    func quickSamplerTrack(_ id: UUID?) -> Track? {
+        guard let t = id.flatMap({ project.track($0) }), takesInstrumentDrop(t),
+              t.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) else { return nil }
+        return t
+    }
+
+    /// A Library / Files sound copied into the Audio folder (file name, sound name), or nil after
+    /// telling the person it couldn't be read.
+    func importedSound(_ payload: DragPayload, url: URL? = nil) -> (file: String, name: String)? {
+        let picked = payload.withScope { () -> (file: String, name: String)? in
+            guard let u = url ?? payload.soundFiles().first, let file = QuickSamplerHost.importFile(u) else { return nil }
+            return (file, u.deletingPathExtension().lastPathComponent)
+        }
+        if picked == nil { flash("COULDN'T READ \(url?.lastPathComponent.uppercased() ?? "THAT SOUND")") }
+        return picked
+    }
+
+    /// Replace Sound: the Quick Sampler on `trackID` plays this sound instead, mapped from C3. Its
+    /// other settings, automation and the track's clips stay. One undo step.
+    @discardableResult
+    func replaceQuickSamplerSound(_ payload: DragPayload, trackID: UUID) -> Bool {
+        guard let t = quickSamplerTrack(trackID), let picked = importedSound(payload) else { return false }
+        var patch = QuickSamplerStock.patch(from: t.instrument?.auState)
+        patch.takeSample(fileName: picked.file, name: picked.name)
+        edit("Sound \(picked.name.uppercased()) on \(t.name)") { p in
+            p.update(trackID) { $0.instrument?.auState = QuickSamplerStock.encode(patch) }
+        }
+        focusTrack(trackID)
+        flash("\(picked.name.uppercased()) → \(t.name.uppercased()) · \(NoteName.of(NoteName.sampleRoot))")
+        return true
+    }
+
     // MARK: Sample to Keyboard
 
     /// A new track with Quick Sampler as its instrument, the sound mapped from C3.
     @discardableResult
     func sampleToKeyboard(_ payload: DragPayload, name given: String? = nil) -> UUID? {
         guard let url = payload.fileURL else { return nil }
+        guard let file = importedSound(payload, url: url)?.file else { return nil }
         let name = given ?? url.deletingPathExtension().lastPathComponent
-        guard let file = payload.withScope({ QuickSamplerHost.importFile(url) }) else {
-            flash("COULDN'T READ \(url.lastPathComponent.uppercased())")
-            return nil
-        }
         var slot = InstrumentSlot(source: .internalModule(typeID: QuickSamplerStock.typeID))
         slot.auState = QuickSamplerStock.encode(QuickSamplerHost.patch(fileName: file, sampleName: name))
         var track = Track(name: name.uppercased(), kind: .midi)

@@ -201,11 +201,7 @@ extension Session {
     @discardableResult
     func replaceSequencerSound(_ payload: DragPayload, rowID: UUID) -> Bool {
         guard let row = project.track(rowID), project.isSequencerRow(rowID) else { return false }
-        let picked = payload.withScope { () -> (file: String, name: String)? in
-            guard let url = payload.soundFiles().first, let file = QuickSamplerHost.importFile(url) else { return nil }
-            return (file, url.deletingPathExtension().lastPathComponent)
-        }
-        guard let picked else { flash("COULDN'T READ THAT SOUND"); return false }
+        guard let picked = importedSound(payload) else { return false }
         let slot = seqLaneSlot(file: picked.file, sound: picked.name, reusing: row.instrument)
         let name = picked.name.uppercased()
         edit("Sound \(name) on \(row.name)") { p in

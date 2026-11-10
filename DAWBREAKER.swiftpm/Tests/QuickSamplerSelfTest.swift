@@ -244,11 +244,46 @@ extension SelfTest {
             ev.removeAll()
             check(quiet < loud / 1000, "R QUICK SAMPLER: a Volume lane at -60 dB must turn the sampler down, and removing the lane must undo it")
         }
+        // A sound on a Quick Sampler track's header: still the menu (nothing swapped yet), with
+        // Replace Sound, which swaps the sample (on C3) and keeps the track's clips and settings.
+        if let id {
+            let snare = folder.appendingPathComponent("Tight Snare.wav")
+            try? QuickSamplerInstance.writeWAV(left: tone, right: tone, rate: 48_000, to: snare)
+            let other = DragPayload(kind: .sample, fileURL: snare)
+            s.edit("Clip on QS") { p in p.update(id) { $0.regions.append(Region(kind: .midi, name: "QS", startBeats: 0, lengthBeats: 4)) } }
+            let stateBefore = s.project.track(id)?.instrument?.auState
+            s.headerDrop(other, onTrack: id, at: .zero)
+            check(s.sampleDropChoice != nil && s.project.track(id)?.instrument?.auState == stateBefore && s.quickSamplerTrack(id)?.id == id,
+                  "R DROP: a sound on a Quick Sampler track's header must still ask Create new track with… (with Replace Sound)")
+            s.sampleDropChoice = nil
+            check(s.quickSamplerTrack(plain.id) == nil && !s.replaceQuickSamplerSound(other, trackID: plain.id),
+                  "R DROP: a sound must never replace anything on an audio track")
+            check(s.replaceQuickSamplerSound(other, trackID: id), "R DROP: Replace Sound must load the sound into the track's Quick Sampler")
+            let swapped = QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState)
+            check(swapped.sampleName == "Tight Snare" && swapped.rootKey == NoteName.sampleRoot && swapped.cutoff == 500
+                  && s.project.track(id)?.regions.count == 1 && s.project.track(id)?.instrument?.source.internalTypeID == QuickSamplerStock.typeID,
+                  "R DROP: Replace Sound must swap only the sample (on C3), keeping the track's clips and Quick Sampler settings")
+            s.undo()
+            check(QuickSamplerStock.patch(from: s.project.track(id)?.instrument?.auState).sampleName == "Fat Kick", "R DROP: Replace Sound must be one undo step")
+        }
         let synth = PluginSource.auv3(AUv3Component(type: 0x61756D75, subType: 0x54657374, manufacturer: 0x54657374, name: "Drop Synth", manufacturerName: "Tester"))
+        let synthDrop = DragPayload(kind: .plugin, source: synth, pluginKind: .instrument)
         let count = s.project.tracks.count
-        s.headerDrop(DragPayload(kind: .plugin, source: synth, pluginKind: .instrument), onTrack: s.project.tracks.first?.id, at: .zero)
+        s.headerDrop(synthDrop, onTrack: plain.id, at: .zero)
         check(s.project.tracks.count == count + 1 && s.project.tracks.last?.instrument?.source == synth,
-              "R DROP: an AUv3 instrument on the track headers must make a new track with that instrument")
+              "R DROP: an instrument on an audio track's header must make a new track with that instrument")
+        // An instrument on a MIDI track's header replaces its instrument (Quick Sampler included),
+        // keeping its clips; and back again.
+        if let id {
+            let count2 = s.project.tracks.count
+            s.headerDrop(synthDrop, onTrack: id, at: .zero)
+            check(s.project.tracks.count == count2 && s.project.track(id)?.instrument?.source == synth && s.project.track(id)?.regions.count == 1,
+                  "R DROP: an instrument on a MIDI track's header must replace its instrument and keep its clips")
+            check(s.quickSamplerTrack(id) == nil, "R DROP: a track that left Quick Sampler takes no Replace Sound")
+            s.headerDrop(DragPayload(kind: .plugin, source: .internalModule(typeID: QuickSamplerStock.typeID), pluginKind: .instrument), onTrack: id, at: .zero)
+            check(s.project.track(id)?.instrument?.source.internalTypeID == QuickSamplerStock.typeID && s.project.track(id)?.regions.count == 1,
+                  "R DROP: a stock instrument dropped back on the header must replace the AUv3, clips kept")
+        }
         s.drop(payload, onTrack: nil, atBeat: 8)
         let audio = s.project.tracks.last
         check(audio?.kind == .audio && audio?.regions.first?.startBeats == 8, "R DROP: a sound dropped with no track (an editor with none) must make a new audio track with the clip at the drop beat")

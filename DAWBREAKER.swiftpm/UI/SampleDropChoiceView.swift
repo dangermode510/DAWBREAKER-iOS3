@@ -8,6 +8,8 @@ import SwiftUI
 //   Quick Sampler     a new track, Quick Sampler in its instrument slot, mapped from C3 (one sound)
 //   Sequencer Stack   a new sequencer stack, one Quick Sampler track per sound, the Step Sequencer
 //   Add to SEQ n      on a sequencer stack's main or row: the sound(s) become more rows
+//   Replace Sound     one sound on a Quick Sampler track (not a sequencer lane): its sample
+//                     swapped, mapped from C3, clips and settings kept
 //   Cancel            nothing happens
 // It is the one intentional pop-up of a header drop (listed in docs/STATUS.md); tapping
 // outside it is Cancel.
@@ -35,8 +37,9 @@ struct SampleDropChoiceView: View {
         VStack(spacing: 8) {
             let many = choice.payload.sounds.count > 1
             let stack = choice.trackID.flatMap { session.project.sequencerMainID(for: $0) }.flatMap { session.project.track($0) }
+            let sampler = many ? nil : session.quickSamplerTrack(choice.trackID)
             if !many {
-                row("Quick Sampler", detail: "New track · the sound mapped from \(NoteName.of(NoteName.sampleRoot))", icon: "pianokeys", accent: stack == nil) {
+                row("Quick Sampler", detail: "New track · the sound mapped from \(NoteName.of(NoteName.sampleRoot))", icon: "pianokeys", accent: stack == nil && sampler == nil) {
                     let payload = choice.payload
                     session.sampleDropChoice = nil
                     session.sampleToKeyboard(payload)
@@ -54,6 +57,13 @@ struct SampleDropChoiceView: View {
                     let payload = choice.payload
                     session.sampleDropChoice = nil
                     session.addSequencerRows(payload, to: stack.id)
+                }
+            }
+            if let sampler {
+                row("Replace Sound on \(sampler.name)", detail: "Its Quick Sampler plays this sound · clips stay", icon: "arrow.triangle.2.circlepath", accent: true) {
+                    let payload = choice.payload
+                    session.sampleDropChoice = nil
+                    session.replaceQuickSamplerSound(payload, trackID: sampler.id)
                 }
             }
             row("Cancel", detail: nil, icon: "xmark", accent: false) {

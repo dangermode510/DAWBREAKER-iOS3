@@ -20,6 +20,8 @@ struct TracksAreaView: View {
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
     @State private var showImporter = false
+    /// The header a Library drag is over: that one cell lights (HeaderCellDrop).
+    @State private var headerDropTarget: UUID? = nil
     /// The trackpad pinch's last scale, so each change applies only its own step.
     @State private var trackpadScale: CGFloat? = nil
     /// The lanes' width, for the zoom keys (they zoom around the playhead or the middle).
@@ -347,6 +349,7 @@ struct TracksAreaView: View {
                             }
                         }
                             .frame(height: track.laneHeight)
+                            .modifier(DropCellRing(on: headerDropTarget == track.id))
                             // Touch and hold, then drag up / down: the track moves (Logic).
                             .trackReorderHandle(track.id, axis: .vertical) { session.arrangeReorderRows(automationLaneHeight: automationLaneHeight) }
                             // A Shift-dragged plug-in or channel strip let go here lands on this track.
@@ -406,15 +409,16 @@ struct TracksAreaView: View {
                     .onAppear { registerReorderHost(g.frame(in: .global), height: g.size.height + rulerHeight) }
                     .onChange(of: g.frame(in: .global)) { f in registerReorderHost(f, height: g.size.height + rulerHeight) }
             })
-            // Library drops on the headers (Model/HeaderDrop.swift): sounds open "Create new
-            // track with…" (Quick Sampler / Sequencer Stack / Add to SEQ n / Cancel) at the drop
-            // point; an instrument makes a new track.
-            .onDrop(of: DragPayload.types, isTargeted: nil) { providers, location in
-                let id = headerTrack(atY: location.y + CGFloat(session.scrollY))
-                return DragPayload.load(from: providers) { payload in
+            // Library drops on the headers (Model/HeaderDrop.swift), each header its own cell
+            // (it lights while a drag is over it): sounds open "Create new track with…" (Quick
+            // Sampler / Sequencer Stack / Add to SEQ n / Replace Sound / Cancel) at the drop point;
+            // an instrument replaces a MIDI track's instrument, else makes a new track.
+            .onDrop(of: DragPayload.types, delegate: HeaderCellDrop(target: $headerDropTarget,
+                                                                    track: { headerTrack(atY: $0.y + CGFloat(session.scrollY)) }) { providers, location, id in
+                DragPayload.load(from: providers) { payload in
                     session.headerDrop(payload, onTrack: id, at: location)
                 }
-            }
+            })
             .popover(item: Binding(get: { session.sampleDropChoice }, set: { session.sampleDropChoice = $0 }),
                      attachmentAnchor: .rect(.rect(CGRect(origin: session.sampleDropChoice?.point ?? .zero, size: CGSize(width: 1, height: 1)))),
                      arrowEdge: .leading) { choice in
@@ -841,4 +845,43 @@ struct ArrangeLive<Content: View>: View {
         self.content = content
     }
     var body: some View { content(scroll.map) }
+}
+
+/// Library drags over the track headers: the header under the finger is the target cell
+/// (`target`, lit by DropCellRing) and gets the drop.
+private struct HeaderCellDrop: DropDelegate {
+    @Binding var target: UUID?
+    let track: (CGPoint) -> UUID?
+    let perform: ([NSItemProvider], CGPoint, UUID?) -> Bool
+
+    func dropEntered(info: DropInfo) { target = track(info.location) }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        let id = track(info.location)
+        if id != target { target = id }
+        return DropProposal(operation: .copy)
+    }
+
+    func dropExited(info: DropInfo) { target = nil }
+
+    func performDrop(info: DropInfo) -> Bool {
+        let id = track(info.location)
+        target = nil
+        return perform(info.itemProviders(for: DragPayload.types), info.location, id)
+    }
+}
+
+/// The accent ring on a header cell while a Library drag is over it (drawn inside the cell,
+/// never hit-tested).
+private struct DropCellRing: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        content.overlay {
+            if on {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Hardware.accent, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
 }
