@@ -1,6 +1,7 @@
 #!/bin/sh
 # The Step Sequencer's pure rules on Linux (no Xcode): compiles Model/BeatGrid.swift +
-# Tests/BeatGridSelfTest.swift (R SEQ GRID, R SEQ PREVIEW) with stand-ins for Region and MidiNote
+# Tests/BeatGridSelfTest.swift (R SEQ GRID, R SEQ PREVIEW) with stand-ins for Region and MidiNote;
+# R SEQ PREVIEW also checks the piano roll's pencil / paint / stamp use the same rule
 # (the same fields).
 # Usage: tools/beatseq/check.sh [path/to/swiftc]   (or SWIFTC=...)
 set -e
@@ -43,5 +44,13 @@ print("step sequencer grid: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 if !failed.isEmpty { exit(1) }
 SWIFT
+# R SEQ PREVIEW in the piano roll: pencil, paint and stamp preview through Session.auditionAdded
+# (silent while playing, like a lit step), and the sequencer's lit step uses the same rule.
+roll="$app/Editors/RollNoteGrid.swift"
+n=$(grep -c 'session.auditionAdded(' "$roll" || true)
+[ "$n" -eq 3 ] || { echo "FAIL R SEQ PREVIEW: pencil, paint and stamp must preview via auditionAdded (found $n)"; exit 1; }
+grep -q 'guard previewsAddedNotes else' "$app/Model/Session+BeatSequencer.swift" ||
+  { echo "FAIL R SEQ PREVIEW: a lit step must use previewsAddedNotes"; exit 1; }
+echo "piano roll draw preview: silent while playing (pencil, paint, stamp)"
 "$swiftc" -O "$work/stubs.swift" "$app/Model/BeatGrid.swift" "$app/Tests/BeatGridSelfTest.swift" "$work/main.swift" -o "$work/seq"
 "$work/seq"

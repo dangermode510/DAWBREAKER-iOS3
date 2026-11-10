@@ -146,12 +146,23 @@ extension Session {
         engine.audition(trackID: trackID, pitch: pitch, velocity: 0)
     }
 
-    /// A short audition (a tap on a note, a drawn note, a stamped chord): on now, off after `seconds`.
+    /// A short audition (a tap on a note, a lane name; drawn notes go through `auditionAdded`): on now, off after `seconds`.
     func auditionBriefly(_ notes: [(pitch: Int, velocity: Int)], trackID: UUID, seconds: Double) {
         for n in notes { auditionNoteOn(n.pitch, velocity: n.velocity, trackID: trackID) }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
             for n in notes { self?.auditionNoteOff(n.pitch, trackID: trackID) }
         }
+    }
+
+    /// Notes just put down (a lit step; a note drawn, painted or stamped in the piano roll) are
+    /// heard only while the transport is stopped. While playing (or recording) they sound when
+    /// the playhead reaches them, so they never sound twice.
+    var previewsAddedNotes: Bool { BeatGrid.previewsAddedNotes(playing: isTransportPlaying || takeInProgress) }
+
+    /// A short audition of notes just put down: silent while the transport plays (`previewsAddedNotes`).
+    func auditionAdded(_ notes: [(pitch: Int, velocity: Int)], trackID: UUID, seconds: Double) {
+        guard previewsAddedNotes else { return }
+        auditionBriefly(notes, trackID: trackID, seconds: seconds)
     }
 
     func selectAllNotes(regionID: UUID, trackID: UUID) {

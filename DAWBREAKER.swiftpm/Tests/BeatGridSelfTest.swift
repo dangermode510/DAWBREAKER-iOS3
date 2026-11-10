@@ -130,8 +130,8 @@ enum BeatGridSelfTest {
               "R SEQ GRID: two fingers move a narrow window through the steps and stop at either end")
 
         // A step lit while playing is not previewed (the playhead plays it).
-        check(BeatGrid.previewsAddedStep(playing: false) && !BeatGrid.previewsAddedStep(playing: true),
-              "R SEQ PREVIEW: lighting a step must be heard when stopped and silent while playing")
+        check(BeatGrid.previewsAddedNotes(playing: false) && !BeatGrid.previewsAddedNotes(playing: true),
+              "R SEQ PREVIEW: a lit step or a note drawn in the piano roll must be heard when stopped and silent while playing")
 
         // Old projects: the length in bars becomes steps; swing that was written into the notes stays off.
         let old = #"{"bars":4,"swing":0.3,"swingOn":true,"humanize":0.5,"kitID":"k1","patternStartBeat":4}"#

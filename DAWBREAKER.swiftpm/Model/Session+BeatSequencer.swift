@@ -654,7 +654,7 @@ extension Session {
     /// Lighting a step: heard only while the transport is stopped. While playing (or recording)
     /// the new step plays when the playhead reaches it, so it never sounds twice.
     func auditionAddedStep(_ rowID: UUID) {
-        guard BeatGrid.previewsAddedStep(playing: isTransportPlaying || takeInProgress) else { return }
+        guard previewsAddedNotes else { return }
         auditionSequencerRow(rowID)
     }
 

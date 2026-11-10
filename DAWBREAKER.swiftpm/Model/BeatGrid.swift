@@ -557,9 +557,10 @@ enum BeatGrid {
         max(current, BeatSequencer.fitSteps(max(0, i) + 1))
     }
 
-    /// Lighting a step previews its sound only while the transport is stopped; while playing the
-    /// step sounds when the playhead reaches it (a preview too would hit twice).
-    static func previewsAddedStep(playing: Bool) -> Bool { !playing }
+    /// A note just put down (a lit step; a note drawn, painted or stamped in the piano roll) is
+    /// previewed only while the transport is stopped; while playing it sounds when the playhead
+    /// reaches it (a preview too would hit twice).
+    static func previewsAddedNotes(playing: Bool) -> Bool { !playing }
 }
 
 /// A small seeded random source (xorshift) for HUMANIZE and the dice.

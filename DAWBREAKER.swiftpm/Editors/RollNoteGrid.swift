@@ -64,7 +64,7 @@ struct NoteGrid: View {
         return (p, b)
     }
 
-    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard.
+    /// Puts the picked chord down: one undo step, the new notes selected, the chord heard (only while stopped).
     private func placeStamp(_ spot: (root: Int, beat: Double)) {
         // Scale Lock: a fixed chord's out-of-key notes are fitted into the scale (Fit to Scale's
         // rules, so a chord tone never lands on another one) like every other note.
@@ -75,7 +75,7 @@ struct NoteGrid: View {
         guard !notes.isEmpty else { session.endGesture(label: "Stamp Chord"); return }
         session.updateNotes(regionID: region.id, trackID: track.id, commit: true) { $0.append(contentsOf: notes) }
         session.selectedNoteIDs = Set(notes.map(\.id))
-        session.auditionBriefly(notes.map { (pitch: $0.pitch, velocity: velocity) }, trackID: track.id, seconds: 0.35)
+        session.auditionAdded(notes.map { (pitch: $0.pitch, velocity: velocity) }, trackID: track.id, seconds: 0.35)
     }
 
     /// Paint: every snap step from where the finger was to `pt` gets a note at the pitch under
@@ -115,7 +115,7 @@ struct NoteGrid: View {
         }
         session.selectedNoteIDs = Set(paintNotes.values)
         if let heard = adds.last?.pitch ?? repitch.values.first {
-            session.auditionBriefly([(pitch: heard, velocity: velocity)], trackID: track.id, seconds: 0.12)
+            session.auditionAdded([(pitch: heard, velocity: velocity)], trackID: track.id, seconds: 0.12)
         }
     }
 
@@ -417,7 +417,7 @@ struct NoteGrid: View {
                         let n = MidiNote(pitch: p, startBeats: b - region.startBeats + region.offsetBeats, lengthBeats: newNoteLength, velocity: velocity)
                         session.updateNotes(regionID: region.id, trackID: track.id, commit: false) { $0.append(n) }
                         session.selectedNoteIDs = [n.id]
-                        session.auditionBriefly([(pitch: p, velocity: velocity)], trackID: track.id, seconds: 0.15)
+                        session.auditionAdded([(pitch: p, velocity: velocity)], trackID: track.id, seconds: 0.15)
                         drag = .resize(grab: n.id, originals: [n.id: n])
                     } else {
                         drag = .lasso(origin: g.startLocation)
