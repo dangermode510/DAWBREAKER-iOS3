@@ -1077,7 +1077,8 @@ enum SelfTest {
                   "R RED CLIP: CEILING must sweep the full −36 … 0 dB")
         }
         check(RCPanelLayout.knobs.count == 8 && RCPanelLayout.buttons.count == 17, "R RED CLIP: every printed knob (8) and key (17) must be wired")
-        check(abs(RCPanelLayout.ladderY(for: -12) - 295) < 0.01 && abs(RCPanelLayout.ladderDB(at: 353) - -24) < 0.01,
+        check(abs(RCPanelLayout.ladderDB(at: 0) - 0) < 0.01 && abs(RCPanelLayout.ladderDB(at: 0.4) - -12) < 0.01
+              && abs(RCPanelLayout.ladderDB(at: 1) - -60) < 0.01,
               "R RED CLIP: meter LEDs must follow the printed scale")
 
         let face = FaceModel(isPlugin: true)
