@@ -302,6 +302,7 @@ struct AltTopBar: View {
                 }
             }
             .fixedSize()
+            .tourSpot(.display)
             .layoutPriority(2)
             if !compact {
                 if live {
@@ -332,12 +333,15 @@ struct AltTopBar: View {
             HStack(spacing: 6) {
                 AltIconKey(icon: "arrow.uturn.backward", width: 40, name: history.canUndo ? "Undo \(history.undoLabel)" : "Undo") { session.undo() }
                     .disabled(!history.canUndo).opacity(history.canUndo ? 1 : 0.45)
+                    .tourSpot(.undo)
                 AltIconKey(icon: "arrow.uturn.forward", width: 40, name: history.canRedo ? "Redo \(history.redoLabel)" : "Redo") { session.redo() }
                     .disabled(!history.canRedo).opacity(history.canRedo ? 1 : 0.45)
                 AltIconKey(icon: "keyboard", lit: session.editorTypingOn, width: 44, name: "Musical typing") { session.editorTypingOn.toggle() }
                     .accessibilityValue(session.editorTypingOn ? "On" : "Off")
+                    .tourSpot(.typing)
                 HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
                 AltIconKey(icon: "gearshape", width: 44, iconSize: 19, name: "Settings") { showSettings = true }
+                    .tourSpot(.settings)
             }
         }
         .padding(.horizontal, compact ? 8 : 12)
@@ -361,6 +365,7 @@ struct AltTopBar: View {
         } primaryAction: { session.save(); showOpen = true }
         .layoutPriority(-1)
         .accessibilityLabel("\(session.project.name). All Projects")
+        .tourSpot(.projects)
     }
 
     private func transport(compact: Bool) -> some View {
@@ -387,13 +392,17 @@ struct AltTopBar: View {
             .buttonStyle(.plain)
             .accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
             .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+            .tourSpot(.record)
             CaptureKey(live: session.flashbackLive) { ready in
                 AltKeyFace(width: 48, height: 40) { CaptureGlyph(ready: ready) }
             }
+            .tourSpot(.capture)
             AltIconKey(icon: "forward.fill", width: compact ? 40 : 44, name: "Forward one bar") { session.nudge(bars: 1) }
             AltIconKey(icon: "repeat", lit: session.project.transport.loopEnabled, width: 48, name: "Cycle") { session.toggleLoop() }
                 .labelPunchMenu(session)
+                .tourSpot(.cycle)
         }
+        .tourSpot(.transport)
     }
 
     /// Low Latency Mode (Settings › App › Recording): lit while on. While an input is heard,
@@ -456,6 +465,7 @@ struct AltTopBar: View {
         } primaryAction: { session.toggleMetronome() }
         .accessibilityLabel("Metronome")
         .accessibilityValue(session.metronomeOn ? "On" : "Off")
+        .tourSpot(.metronome)
     }
 }
 
@@ -548,17 +558,17 @@ struct AltViewBar: View {
                 // Logic Pro for iPad's order: Library and Inspector first, side by side (they are
                 // the two pages of one slot), then the channel strip (Fader).
                 HStack(spacing: AltViewBar.pairGap) {
-                    key("folder", lit: session.browserVisible, name: "Library", tile: false, width: AltViewBar.pairKeyWidth) { session.toggleBrowser() }
-                    key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false, width: AltViewBar.pairKeyWidth) { session.toggleInspector() }
-                    key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false, width: AltViewBar.pairKeyWidth) { session.faderDockOpen.toggle() }
+                    key("folder", lit: session.browserVisible, name: "Library", tile: false, width: AltViewBar.pairKeyWidth, spot: .libraryKey) { session.toggleBrowser() }
+                    key("info.circle", lit: session.inspectorVisible, name: "Inspector", tile: false, width: AltViewBar.pairKeyWidth, spot: .inspectorKey) { session.toggleInspector() }
+                    key("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", tile: false, width: AltViewBar.pairKeyWidth, spot: .faderKey) { session.faderDockOpen.toggle() }
                 }
                 Spacer()
-                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false) { session.togglePlaySurface() }
+                key("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", tile: false, spot: .playSurfaceKey) { session.togglePlaySurface() }
             }
             HStack(spacing: 10) {
-                key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", tile: true) { session.toggleEditor() }
-                key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true) { session.togglePluginArea() }
-                key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true) { session.toggleMixerPane() }
+                key("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", tile: true, spot: .editorsKey) { session.toggleEditor() }
+                key("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", tile: true, spot: .pluginsKey) { session.togglePluginArea() }
+                key("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", tile: true, spot: .mixerKey) { session.toggleMixerPane() }
             }
         }
         .padding(.horizontal, 16)
@@ -570,7 +580,7 @@ struct AltViewBar: View {
     }
 
     /// Side keys are bare glyphs that get a tile when lit; the middle three always sit on tiles.
-    private func key(_ icon: String, lit: Bool, name: String, tile: Bool, width: CGFloat? = nil, action: @escaping () -> Void) -> some View {
+    private func key(_ icon: String, lit: Bool, name: String, tile: Bool, width: CGFloat? = nil, spot: TourSpot, action: @escaping () -> Void) -> some View {
         Button {
             action()
             onPick?()
@@ -590,6 +600,7 @@ struct AltViewBar: View {
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
         .dawContextMenu { Text(name) }
+        .tourSpot(spot)
     }
 }
 

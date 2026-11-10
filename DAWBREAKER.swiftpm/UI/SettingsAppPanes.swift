@@ -35,6 +35,7 @@ struct AppGeneralPane: View {
                     DropDown(open: showWhatsNew) { WhatsNewList(entries: BuildInfo.whatsNew).padding(14) }
                 }
             }
+            getStarted
             SettingsSection(footer: "Keeps audio running while DAWBREAKER is in the background, so playback and recording carry on when you switch apps. Off: the audio stops when you leave (a take that is recording finishes first).") {
                 SettingsRow(title: "Run in Background", last: true) { SettingsSwitch(isOn: session.appBinding(\.runInBackground)) }
             }
@@ -77,6 +78,25 @@ struct AppGeneralPane: View {
                 .buttonStyle(.plain)
                 .zIndex(1)
                 DropDown(open: showShortcuts) { ShortcutListView().padding(14) }
+            }
+        }
+    }
+}
+
+extension AppGeneralPane {
+    /// Get Started: the guided tour (Model/Session+GetStarted.swift). It opened by itself once;
+    /// here it starts again from the top, or resumes at the step it was closed on.
+    var getStarted: some View {
+        let saved = app.getStartedStep
+        let resumeAt = saved.isEmpty ? nil : session.getStarted.steps.first { $0.id == saved }
+        return SettingsSection(header: "Get Started", footer: "A guided tour of the screen, recording, editing, mixing and every stock instrument and effect. It opens by itself the first time; the project menu has it too.") {
+            SettingsRow(title: "Start from the Beginning", last: resumeAt == nil) {
+                HardwareKey(title: "START", icon: "play.fill", height: 30) { session.startGetStarted() }
+            }
+            if let step = resumeAt {
+                SettingsRow(title: "Resume", subtitle: "\(step.chapter.rawValue) · \(step.title)", last: true) {
+                    HardwareKey(title: "RESUME", icon: "arrow.uturn.forward", height: 30) { session.startGetStarted(resume: true) }
+                }
             }
         }
     }

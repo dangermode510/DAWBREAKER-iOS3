@@ -27,7 +27,11 @@ struct RootView: View {
 
     // The body is split in two (workspace + the dialogs and covers) so the compiler checks it in time.
     var body: some View {
-        dialogs(workspace)
+        // Get Started (UI/GetStartedViews.swift): the ring around the step's part of the screen,
+        // hidden while a modal card is up; starting the tour from Settings closes Settings.
+        dialogs(GetStartedScope(guide: session.getStarted,
+                                covered: showSettings || showOpen || session.exportWindowOpen || session.immersiveWindowOpen,
+                                onStart: { showSettings = false }) { workspace })
     }
 
     private var workspace: some View {
@@ -56,10 +60,10 @@ struct RootView: View {
                         HStack(spacing: 0) {
                             ZStack {
                                 if session.browserOpen {
-                                    BrowserPanel(registry: session.plugins).transition(.opacity)
+                                    BrowserPanel(registry: session.plugins).tourSpot(.libraryPanel).transition(.opacity)
                                 }
                                 if session.inspectorOpen {
-                                    TrackInspectorPanel().transition(.opacity)
+                                    TrackInspectorPanel().tourSpot(.inspectorPanel).transition(.opacity)
                                 }
                             }
                             .frame(width: side.browser)
@@ -79,6 +83,7 @@ struct RootView: View {
                             BrowserPanel(registry: session.plugins)
                                 .frame(width: side.browser)
                                 .clipped().contentShape(Rectangle()).dawMenuClip()
+                                .tourSpot(.libraryPanel)
                             Grabber(axis: .vertical,
                                     onDrag: { dx in session.dragLibraryBorder(dx: Double(dx), total: outer.size.width) },
                                     onDoubleTap: { session.browserOpen = false })
@@ -90,6 +95,7 @@ struct RootView: View {
                             TrackInspectorPanel()
                                 .frame(width: side.inspector)
                                 .clipped().contentShape(Rectangle()).dawMenuClip()
+                                .tourSpot(.inspectorPanel)
                             Grabber(axis: .vertical,
                                     onDrag: { dx in session.inspectorWidth = Session.clampSide(session.inspectorWidth + Double(dx), minimum: 200, others: side.browser + side.fader, total: outer.size.width) },
                                     onDoubleTap: { session.inspectorOpen = false })
@@ -98,7 +104,7 @@ struct RootView: View {
                     }
                 }
                 if session.faderDockOpen && full == nil {
-                    FaderDock().frame(width: side.fader).transition(.panel(from: .leading))
+                    FaderDock().frame(width: side.fader).tourSpot(.faderPanel).transition(.panel(from: .leading))
                 }
                 // Center column: Tracks on top, then every open dock, each with its own drag bar.
                 // Docks share the column; Tracks keeps the rest, never less than the focus strip,
@@ -113,6 +119,7 @@ struct RootView: View {
                             TracksAreaView()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .keyFocusArea(.tracks)
+                                .tourSpot(.tracksArea)
                         }
                         // Each window slides up from the bottom edge with its bar, and back down
                         // behind the ones below it (UI/Motion.swift).
@@ -122,6 +129,7 @@ struct RootView: View {
                                 EditorPaneView().frame(height: full == .editor ? fullHeight : (layout[.editor] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             .keyFocusArea(.editor)
+                            .tourSpot(.editorWindow)
                             .transition(.dockWindow)
                             .zIndex(1)
                         }
@@ -138,6 +146,7 @@ struct RootView: View {
                                         .frame(height: full == .plugins ? fullHeight : (layout[.plugins] ?? 0))
                                         .clipped().dawMenuClip().contentShape(Rectangle())
                                 }
+                                .tourSpot(.pluginsWindow)
                                 .transition(.dockWindow)
                                 .zIndex(2)
                             } else {
@@ -145,6 +154,7 @@ struct RootView: View {
                                 // down to hide it. It slides away behind the windows below it.
                                 QuickTrackArea()
                                     .frame(height: layout[.plugins] ?? 0, alignment: .top).clipped().dawMenuClip().contentShape(Rectangle())
+                                    .tourSpot(.pluginsWindow)
                                     .transition(.dockWindow)
                                     .zIndex(2)
                             }
@@ -158,6 +168,7 @@ struct RootView: View {
                                 Group { if ShellTheme.isAlternate { AltMixerView() } else { MixerView() } }.frame(height: full == .mixer ? fullHeight : (layout[.mixer] ?? 0)).clipped().dawMenuClip().contentShape(Rectangle())
                             }
                             .keyFocusArea(.mixer)
+                            .tourSpot(.mixerWindow)
                             .transition(.dockWindow)
                             .zIndex(3)
                         }
@@ -191,6 +202,9 @@ struct RootView: View {
             // by a three-finger swipe down. Intentional overlays (windows over the workspace), listed
             // in docs/STATUS.md. Above the rack, so a plug-in opened from the rack shows over it.
             .overlay { FloatingPluginLayer() }
+            // Get Started's card (UI/GetStartedViews.swift): docked here in the column, above the
+            // bottom bar, taking its own height while the tour runs (no overlay).
+            GetStartedDock(guide: session.getStarted)
             // The bottom bar: a 57 pt key band, and the home-indicator strip under it when the bar
             // is the bottom-most thing on screen (with Play Surfaces open they take the bottom edge).
             if ShellTheme.isAlternate { AltViewBar(homeInset: session.playSurfaceOpen ? 0 : homeInset) }
@@ -202,6 +216,7 @@ struct RootView: View {
                     dockBar(title: "PLAY SURFACES", height: $session.playHeight, close: { session.playSurfaceOpen = false }, maxHeight: 520)
                     PlaySurfaceView().frame(height: session.playSurfaceHeight(screen: UIScreen.main.bounds.height)).clipped().dawMenuClip().contentShape(Rectangle())
                 }
+                .tourSpot(.playSurfaceWindow)
                 .transition(.dockWindow)
             }
         }
@@ -335,11 +350,22 @@ struct RootView: View {
         } message: {
             Text("An autosave from a previous session was found (\(session.recoveryOffer?.name ?? "")).")
         }
+        // Get Started opens by itself the first time a project shows (after the Projects page
+        // closes, or after Recover), and only once (Model/Session+GetStarted.swift).
+        .onChange(of: showOpen) { open in if !open { startGetStartedSoon() } }
+        .onChange(of: session.recoveryOffer == nil) { cleared in if cleared && !showOpen { startGetStartedSoon() } }
         .onAppear {
             clock.start()
             // DAWBREAKER opens on the Projects page (the tapes). If there is unsaved work to
             // recover, that question comes first; Start fresh then goes to the tapes.
             if session.recoveryOffer == nil { showOpen = true }
+        }
+    }
+
+    /// After the Projects page has slid away, so the card's slide is seen.
+    private func startGetStartedSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration(.modal) + 0.1) {
+            session.startGetStartedIfNew(projectsPageShowing: showOpen)
         }
     }
 

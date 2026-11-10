@@ -31,6 +31,8 @@ final class Session: ObservableObject {
     /// The PROJECTS page's tape deck (Model/TapeDeck.swift).
     lazy var tapeDeck = TapeDeck(session: self)
     let history = UndoHistory()
+    /// Get Started, the one-time guided tour (Model/Session+GetStarted.swift).
+    let getStarted = GetStartedGuide()
 
     /// The project value. Not published on its own: continuous moves (a fader drag) change
     /// it without redrawing anything but the control's own box. Structural edits bump

@@ -40,6 +40,7 @@ struct TopBar: View {
             }
             .padding(.horizontal, 10).frame(height: 54)
             .background(GraphitePanel())
+            .tourSpot(.projects)
 
             // Undo · Redo (user: "top bar needs undo and redo buttons"): the same history as
             // ⌘Z / ⇧⌘Z and the project menu; greyed out when there is nothing to undo or redo.
@@ -48,6 +49,7 @@ struct TopBar: View {
                 historyKey("arrow.uturn.forward", enabled: history.canRedo, label: "Redo", detail: history.redoLabel) { session.redo() }
             }
             .padding(5).background(GraphitePanel())
+            .tourSpot(.undo)
 
             // Transport
             HStack(spacing: 3) {
@@ -66,15 +68,19 @@ struct TopBar: View {
                     }
                 }.buttonStyle(.plain).accessibilityLabel(session.isArmed ? "Record, armed" : "Record")
                 .dawContextMenu { Button("Capture as Recording (Shift-R)") { session.captureRecording() } }
+                .tourSpot(.record)
                 CaptureKey(live: session.flashbackLive) { ready in
                     ZStack { TransportCap(lit: false, tint: Analog.recordRed); CaptureGlyph(ready: ready, size: 20) }
                 }
+                .tourSpot(.capture)
                 key("forward.fill") { session.nudge(bars: 1) }
                 key("repeat", lit: session.project.transport.loopEnabled, tint: Analog.vocalAmber) { session.toggleLoop() }
                     .labelPunchMenu(session)
+                    .tourSpot(.cycle)
             }
             .padding(5)
             .background(GraphitePanel())
+            .tourSpot(.transport)
 
             // LCD. Logic: while a value changes (pan, volume, a send, any knob) the WHOLE display
             // shows just that value, centred, then the position, tempo, metre and key come back.
@@ -133,6 +139,7 @@ struct TopBar: View {
             .background(RoundedRectangle(cornerRadius: 4).fill(Analog.navyGlass))   // recessed well: crisp, flat
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Hardware.edge, lineWidth: 2))
             .padding(4).background(GraphitePanel())
+            .tourSpot(.display)
             .layoutPriority(1)
 
             // Metronome: tap turns it on / off; hold (or right-click) opens the count-in menu, the
@@ -162,6 +169,7 @@ struct TopBar: View {
                 .accessibilityLabel("Metronome")
                 .accessibilityValue((session.metronomeOn ? "On" : "Off") + (session.countInOn ? ", count-in " + session.countIn.label : ""))
                 .accessibilityHint("Hold for count-in")
+                .tourSpot(.metronome)
                 // Musical typing (⌘T): letters play notes on the selected track; off = shortcuts.
                 Button { session.editorTypingOn.toggle() } label: {
                     VStack(spacing: 3) {
@@ -170,6 +178,7 @@ struct TopBar: View {
                             .frame(width: 9, height: 9).shadow(color: session.editorTypingOn ? .green : .clear, radius: 4)
                     }.frame(width: 50, height: 44)
                 }.buttonStyle(.plain).accessibilityLabel("Musical typing").accessibilityValue(session.editorTypingOn ? "On" : "Off")
+                .tourSpot(.typing)
                 HealthReader(clock.engineHealth) { h in DSPLoadLamp(health: h) }
             }
             .padding(5).background(GraphitePanel())
@@ -180,6 +189,7 @@ struct TopBar: View {
             Button { showSettings = true } label: {
                 Image(systemName: "wrench.and.screwdriver.fill").font(.system(size: 21)).foregroundStyle(Hardware.textPrimary).frame(width: 44, height: 48)
             }.buttonStyle(.plain).accessibilityLabel("Settings")
+                .tourSpot(.settings)
                 .padding(.trailing, 8)
         }
         .padding(.horizontal, 6)
@@ -309,17 +319,17 @@ struct ViewBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 4) {
-                well("folder", lit: session.browserVisible, name: "Browser") { session.toggleBrowser() }
+                well("folder", lit: session.browserVisible, name: "Browser", spot: .libraryKey) { session.toggleBrowser() }
                 // Library · Inspector · Fader: Inspector always in the middle, as in the Alternate theme.
-                well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph())) { session.toggleInspector() }
-                well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph())) { session.faderDockOpen.toggle() }
+                well("slider.horizontal.2.square", lit: session.inspectorVisible, name: "Inspector", custom: AnyView(TwoSliderGlyph()), spot: .inspectorKey) { session.toggleInspector() }
+                well("slider.vertical.3", lit: session.faderDockOpen, name: "Fader", custom: AnyView(SingleSliderGlyph()), spot: .faderKey) { session.faderDockOpen.toggle() }
                 Spacer()
-                well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces") { session.togglePlaySurface() }
+                well("pianokeys", lit: session.playSurfaceOpen, name: "Play Surfaces", spot: .playSurfaceKey) { session.togglePlaySurface() }
             }
             HStack(spacing: 4) {
-                well("square.grid.2x2", lit: session.editorKeyLit, name: "Editors") { session.toggleEditor() }
-                well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins") { session.togglePluginArea() }
-                well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer") { session.toggleMixerPane() }
+                well("square.grid.2x2", lit: session.editorKeyLit, name: "Editors", spot: .editorsKey) { session.toggleEditor() }
+                well("powerplug", lit: session.pluginAreaOpen, name: "Plug-ins", spot: .pluginsKey) { session.togglePluginArea() }
+                well("slider.vertical.3", lit: session.mixerPaneOpen, name: "Mixer", spot: .mixerKey) { session.toggleMixerPane() }
             }
         }
         .padding(.horizontal, 10)
@@ -329,7 +339,7 @@ struct ViewBar: View {
         .background(GraphitePanel())
     }
 
-    private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, action: @escaping () -> Void) -> some View {
+    private func well(_ icon: String, lit: Bool, name: String, custom: AnyView? = nil, spot: TourSpot, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             if let custom {
                 GlyphKey(lit: lit, width: ViewBar.keyWidth, height: ViewBar.height) { custom.scaleEffect(ViewBar.glyphScale) }
@@ -342,6 +352,7 @@ struct ViewBar: View {
         .accessibilityValue(lit ? "Shown" : "Hidden")
         .accessibilityAddTraits(lit ? .isSelected : [])
         .dawContextMenu { Text(name) }
+        .tourSpot(spot)
     }
 }
 
@@ -695,6 +706,8 @@ struct ProjectMenuItems: View {
         Button("Save") { session.save(); session.flash("SAVED") }
         Button("New Project") { session.newProject() }
         Button("All Projects…") { session.save(); showOpen = true }
+        // The guided tour (Model/Session+GetStarted.swift): picks up where it was left.
+        Button("Get Started…") { session.startGetStarted(resume: true) }
         Divider()
         Button("Export Mix…") { session.bounceMix() }
         ImmersiveMenuItems()

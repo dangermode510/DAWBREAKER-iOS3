@@ -59,6 +59,7 @@ struct TracksAreaView: View {
             VStack(spacing: 0) {
                 if !fit.strip {
                     Group { if ShellTheme.isAlternate { altToolbar } else { toolbar } }
+                        .tourSpot(.functionButtons)
                         .transition(.folderDrop)
                 }
                 Watching(session.arrangeScroll.page) { Watching(session.gesture) { pagedArea(fit) } }
@@ -127,6 +128,7 @@ struct TracksAreaView: View {
                 HStack(spacing: 0) {
                     headers(fit)
                         .frame(width: headerWidth)
+                        .tourSpot(.trackHeaders)
                         // Two fingers up / down over the track headers (glass or trackpad) move the
                         // focus a track at a time, not the rows (Logic Pro for iPad): the next
                         // track's row comes into view and its windows replace the last one's
@@ -363,6 +365,7 @@ struct TracksAreaView: View {
                 addTrackMenu {
                     Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(Hardware.textPrimary).frame(width: 28, height: 28)
                 }
+                .tourSpot(.addTrack)
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
                 // Find a track by name or number (UI/TrackFocusViews.swift).
                 TrackSearchKey()
@@ -597,6 +600,7 @@ struct TracksAreaView: View {
                     RulerView(map: live, beatsPerBar: bpb, width: size.width,
                               loop: session.project.transport, height: fit.strip ? CGFloat(TracksAreaFit.stripRuler) : RulerView.baseHeight)
                 }
+                .tourSpot(.ruler)
                 // Label Punch's own ruler, its own row under the bar ruler (not in the focus strip).
                 if session.project.transport.punchEnabled && !fit.strip {
                     ArrangeLive(scroll: scroll) { live in

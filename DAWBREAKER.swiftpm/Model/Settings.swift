@@ -393,6 +393,10 @@ final class AppSettings: ObservableObject {
     @Published var runInBackground: Bool { didSet { save("runInBackground", runInBackground) } }
     @Published var selectRegionsOnTrackSelection: Bool { didSet { save("selectRegionsOnTrackSelection", selectRegionsOnTrackSelection) } }
     @Published var selectTrackOnRegionSelection: Bool { didSet { save("selectTrackOnRegionSelection", selectTrackOnRegionSelection) } }
+    /// Get Started (Model/GetStarted.swift): the tour has opened once on this iPad, and the step
+    /// it was on when it last closed (Resume picks up there; empty = from the start).
+    @Published var getStartedSeen: Bool { didSet { save("getStartedSeen", getStartedSeen) } }
+    @Published var getStartedStep: String { didSet { save("getStartedStep", getStartedStep) } }
     // Audio › Devices
     @Published var autoselectAudioDevices: Bool { didSet { save("autoselectAudioDevices", autoselectAudioDevices) } }
     /// The input port's UID picked while Autoselect is off ("" = the system's choice).
@@ -472,6 +476,8 @@ final class AppSettings: ObservableObject {
         runInBackground = bool("runInBackground", true)
         selectRegionsOnTrackSelection = bool("selectRegionsOnTrackSelection", true)
         selectTrackOnRegionSelection = bool("selectTrackOnRegionSelection", false)
+        getStartedSeen = bool("getStartedSeen", false)
+        getStartedStep = string("getStartedStep", "")
         autoselectAudioDevices = bool("autoselectAudioDevices", true)
         preferredInputUID = string("preferredInputUID", "")
         microphoneOrientation = string("microphoneOrientation", "")

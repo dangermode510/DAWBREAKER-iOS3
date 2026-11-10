@@ -27,6 +27,7 @@ enum SelfTest {
     /// What the self-test cannot check, because it needs a screen, ears or hands. These are
     /// listed in Settings next to the result so they are tested by a person on the iPad.
     static let manualChecks: [String] = [
+        "Get Started: delete the app (or Settings › General › Get Started › START), open a project: the Get Started card slides up above the bottom bar, the Tracks area gives way (nothing covered), and the step's part of the screen has an accent ring that takes no touches; Next / Back move, the chapter menu jumps, each step opens the windows it talks about; Try it on an instrument adds a track with it, on a 500-series module puts it in the Efx Rack; End the tour: the windows that were open before come back; it never opens by itself again, and RESUME in Settings picks up at the same step; check both Classic and Alternate",
         "AUv3 controls reach the sound: load an AUv3 effect (e.g. a delay) in Quick Track Audio FX, play audio, turn a knob on its card: the sound changes and the plug-in's own window shows the new value; open its window › Controls: the same knob there changes the sound too",
         "AUv3 automation: on that track pick LATCH, press Play and turn the card's knob: a lane appears named after the plug-in and the knob (not au.12); switch to READ and play again: the sound follows the lane; the lane menu lists the AUv3's controls",
         "AUv3 Learn MIDI: ⌘L, turn the AUv3's card knob, then turn a knob on a MIDI controller: the controller now moves that AUv3 control and the sound",
@@ -507,6 +508,7 @@ enum SelfTest {
         mixerRegressions(check)
         trackFocusRegressions(check)
         keyFocusRegressions(check)
+        getStartedRegressions(check)
         immersiveRegressions(check)
         heldKeysRegressions(check)
         consoleEPanelRegressions(check)

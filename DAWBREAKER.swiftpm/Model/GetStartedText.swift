@@ -1,0 +1,326 @@
+// Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
+import Foundation
+
+// MARK: - Get Started: the words
+//
+// Every written step of the tour (Model/GetStarted.swift), chapter by chapter, plus a line on
+// how to use each stock plug-in and each 500-series folder. A stock plug-in or folder added to
+// the catalogs needs its line here: the self-test (R GET STARTED) names any that are missing.
+// Plain feature notes: what a thing is, where it is, how to use it.
+
+enum GetStartedText {
+    private typealias S = TourStep
+
+    /// The written steps that open a chapter.
+    static func written(_ chapter: TourChapter) -> [TourStep] {
+        switch chapter {
+        case .welcome: return welcome
+        case .screen: return screen
+        case .tracks: return tracks
+        case .recording: return recording
+        case .editors: return editors
+        case .plugins: return plugins
+        case .instruments: return [S(id: "instruments.intro", chapter: .instruments, title: "The stock instruments",
+            text: "Every instrument below is built in and plays on a MIDI track. Each step says what it is and how to play it; Try it adds a new track with that instrument, selected, with its card in Quick Track. Tap the card's name row to open its own panel. Play it from Play Surfaces (P), a MIDI keyboard or musical typing (⌘T).",
+            spot: .pluginsKey, panels: .plugins, keys: "B")]
+        case .midiFX: return [S(id: "midifx.intro", chapter: .midiFX, title: "The stock MIDI FX",
+            text: "MIDI FX change the notes before they reach the instrument: arpeggios, chords, repeats, random feel, transposing. They sit left of the instrument card in Quick Track and run top to bottom. Select a MIDI track first, then Try it adds the MIDI FX to it.",
+            spot: .pluginsWindow, panels: .plugins, keys: "B")]
+        case .audioFX: return [S(id: "audiofx.intro", chapter: .audioFX, title: "The stock Audio FX",
+            text: "Audio FX process the sound of a track, an aux or the master. They sit right of the instrument card in Quick Track; there is no limit on how many a track holds. Drag a card to change the order, Shift-drag to copy it to another track. Select a track first, then Try it adds the effect to it.",
+            spot: .pluginsWindow, panels: .plugins, keys: "B")]
+        case .rack: return rackIntro
+        case .mixer: return mixer
+        case .windows: return windows
+        case .finish: return finish
+        }
+    }
+
+    /// The written steps that close a chapter (after its plug-in steps).
+    static func closing(_ chapter: TourChapter) -> [TourStep] {
+        switch chapter {
+        case .instruments: return [S(id: "instruments.more", chapter: .instruments, title: "AUv3 instruments and patches",
+            text: "Instruments installed on the iPad as AUv3 are listed after the stock ones in the Library and in the + menus, grouped by company. Save a track's whole setup (instrument, MIDI FX, Audio FX, sends) with Save Patch in the track menu; it shows up under Your Instrument Patches.",
+            spot: .libraryPanel, panels: .library, keys: "Y")]
+        case .audioFX: return [S(id: "audiofx.more", chapter: .audioFX, title: "Presets, bypass and automation",
+            text: "Every plug-in window has a PRESET key: load the factory presets, save your own, find them again in Library › Plug-in Presets. The power key on a card turns that plug-in off without losing its settings. Any knob can be automated: pick LATCH in the track's automation menu, play, and move the knob.",
+            spot: .pluginsWindow, panels: .plugins)]
+        default: return []
+        }
+    }
+
+    // MARK: Welcome
+
+    private static let welcome: [TourStep] = [
+        S(id: "welcome.hello", chapter: .welcome, title: "Welcome to DAWBREAKER",
+          text: "This walkthrough shows you around: the screen, how to record, edit and mix, and every stock instrument and effect. It takes a few minutes; you can stop at any time and pick it up again from Settings › General › Get Started or the project menu (tap the project name).",
+          panels: .none),
+        S(id: "welcome.how", chapter: .welcome, title: "How this guide works",
+          text: "Next and Back step through. The part of the screen each step talks about gets a ring, and the windows it needs open by themselves. Try it does the thing for you (it can be undone with ⌘Z). Use the chapter menu at the top left of this card to jump ahead. When you finish or tap End, your windows go back the way they were.",
+          panels: .none)
+    ]
+
+    // MARK: The screen
+
+    private static let screen: [TourStep] = [
+        S(id: "screen.layout", chapter: .screen, title: "The workspace",
+          text: "The control bar runs along the top, the Tracks area fills the middle, and the bottom bar opens everything else. Windows stack under the Tracks area like Logic Pro: Editors, Plug-ins and the Mixer, each with its own drag bar. The Library, Inspector and Fader slide in from the left.",
+          spot: .tracksArea, panels: .none),
+        S(id: "screen.projects", chapter: .screen, title: "Project name and All Projects",
+          text: "Tap ‹ or the name to save and go to the Projects page. Hold the name for the project menu: Save, New Project, All Projects, Export Mix, Immersive, Undo and Redo.",
+          spot: .projects, panels: .none, keys: "⌘N · ⌘O"),
+        S(id: "screen.undo", chapter: .screen, title: "Undo and Redo",
+          text: "Every edit can be undone, including plug-in knob moves and preset loads. The keys grey out when there is nothing to undo or redo.",
+          spot: .undo, panels: .none, keys: "⌘Z · Shift-⌘Z"),
+        S(id: "screen.transport", chapter: .screen, title: "Transport",
+          text: "Back a bar, go to the beginning, stop, play, record, Capture, forward a bar and Cycle. Space plays and stops from anywhere; Return goes to the beginning; , and . move a bar (with Shift, eight bars).",
+          spot: .transport, panels: .none, keys: "Space · Return · , ."),
+        S(id: "screen.display", chapter: .screen, title: "The display",
+          text: "Bars and beats, the song time, the tempo, the time signature and the key. Drag the tempo left or right to change it, or tap it for Tap Tempo. Tap the key to pick the project's key and scale; Scale Lock and Snap to Scale follow it. While you move any control the display shows its value.",
+          spot: .display, panels: .none),
+        S(id: "screen.metronome", chapter: .screen, title: "Metronome and count-in",
+          text: "Tap for the click; hold for the count-in length and the metronome options. A small lamp shows the count-in is on.",
+          spot: .metronome, panels: .none, keys: "K · Shift-K"),
+        S(id: "screen.typing", chapter: .screen, title: "Musical typing",
+          text: "With a hardware keyboard, musical typing turns the letter keys into a piano for the selected track. While it is on, plain letters play notes instead of running shortcuts.",
+          spot: .typing, panels: .none, keys: "⌘T"),
+        S(id: "screen.settings", chapter: .screen, title: "Settings",
+          text: "App Settings (audio devices, latency, MIDI, appearance, the keyboard shortcut list and the self-test) and Project Settings (tempo, metronome, recording) are here. Appearance picks the Classic or Alternate look and its colours.",
+          spot: .settings, panels: .none, keys: "⌘,"),
+        S(id: "screen.bottombar", chapter: .screen, title: "The bottom bar",
+          text: "Left: Library, Inspector and Fader. Middle: Editors, Plug-ins and Mixer. Right: Play Surfaces. Each key opens or closes its window and stays lit while it is open. Every one has a key on the keyboard too.",
+          spot: .editorsKey, panels: .none, keys: "Y · I · V · E · B · X · P")
+    ]
+
+    // MARK: Tracks
+
+    private static let tracks: [TourStep] = [
+        S(id: "tracks.add", chapter: .tracks, title: "Add a track",
+          text: "+ adds an Audio Track (for microphones and audio files), a Software Instrument (a MIDI track that plays an instrument), a Step Sequencer (a drum machine with a lane per sound) or an Aux (a return for sends). New tracks appear at the bottom, selected.",
+          spot: .addTrack, panels: .none, tryIt: .newInstrumentTrack),
+        S(id: "tracks.headers", chapter: .tracks, title: "Track headers",
+          text: "Tap a header to select the track. The green light turns a track off completely (no CPU), then Mute, Solo, Record Enable, Input Monitoring and Freeze. Touch and hold, then drag to move a track; pinch to change the height of every track. Two fingers up or down over the headers move the focus a track at a time.",
+          spot: .trackHeaders, panels: .none, keys: "M · S · ↑ ↓"),
+        S(id: "tracks.menu", chapter: .tracks, title: "The track menu",
+          text: "Hold a header for its menu: rename, colour, duplicate, delete, Turn Track Off, Freeze, Save Patch, and Create Folder Stack or Summing Stack from the selected tracks. A Folder Stack groups tracks; a Summing Stack also mixes them into one channel that can take effects and sends.",
+          spot: .trackHeaders, panels: .none),
+        S(id: "tracks.functions", chapter: .tracks, title: "Function buttons",
+          text: "The row over the tracks: header size, regions or automation view, Select (taps add tracks and regions to the selection), then the tools: Pointer, Pencil, Paint, Trim, Loop, Scissors and Stretch. Then the file menu, Snap, Snap to Scale and Follow Playhead.",
+          spot: .functionButtons, panels: .none),
+        S(id: "tracks.pie", chapter: .tracks, title: "The tool pie",
+          text: "Hold ⌥ (Option) and the tool pie opens at the pointer; let go over a tool and it becomes the ⌘ tool, used while ⌘ is held. Without a keyboard, touch and hold with two fingers to open it and pick the main tool.",
+          spot: .functionButtons, panels: .none, keys: "⌥"),
+        S(id: "tracks.regions", chapter: .tracks, title: "Regions",
+          text: "Drag a region to move it, drag its edges to trim, Shift-drag to copy (Shift let go first moves it instead). Loop repeats it, Scissors splits it, Stretch fits it to a new length. Hold a region for its menu: rename, take folders, quantize, Bounce in Place and more.",
+          spot: .tracksArea, panels: .none, keys: "⌘X · ⌘C · ⌘V · Delete"),
+        S(id: "tracks.ruler", chapter: .tracks, title: "Ruler, Cycle and Label Punch",
+          text: "Drag the ruler to move the playhead. Tap the cycle row to turn Cycle on; drag its ends to set the loop, drag the middle to move it. Label Punch (Shift-C, or hold the Cycle key) adds a red row under the bar numbers: recording only happens between its ends.",
+          spot: .ruler, panels: .none, keys: "C · Shift-C"),
+        S(id: "tracks.zoom", chapter: .tracks, title: "Zoom and scroll",
+          text: "Pinch sideways over the lanes to zoom in time; two fingers (or a trackpad) scroll. The snap follows the zoom when it is set to Line. Shift-V hides every window to show only the arrangement; press it again to bring them back.",
+          spot: .tracksArea, panels: .none, keys: "Shift-V"),
+        S(id: "tracks.automation", chapter: .tracks, title: "Automation",
+          text: "The automation key shows a lane under each track. Pick a parameter (volume, pan, sends or any plug-in knob), then draw points with the Pencil, or set the track to LATCH, play and move the control. READ plays the lane back.",
+          spot: .functionButtons, panels: .none),
+        S(id: "tracks.freeze", chapter: .tracks, title: "Freeze",
+          text: "❄ in a header renders the track to audio so its plug-ins stop using CPU; tap again to unfreeze and edit it. With several tracks selected, ❄ freezes them all.",
+          spot: .trackHeaders, panels: .none)
+    ]
+
+    // MARK: Recording
+
+    private static let recording: [TourStep] = [
+        S(id: "recording.arm", chapter: .recording, title: "Arm and record",
+          text: "Turn on Record Enable (R) in a track's header, then press Record. Audio tracks record the input; MIDI tracks record a keyboard, Play Surfaces or musical typing. The count-in, if on, plays first.",
+          spot: .record, panels: .none, keys: "R"),
+        S(id: "recording.monitor", chapter: .recording, title: "Hearing yourself",
+          text: "Input Monitoring (I in the header) lets you hear the input through the track's effects. Low Latency Mode keeps the delay short while you monitor by bypassing slow plug-ins. If a microphone howls, monitoring mutes and asks before turning back on.",
+          spot: .trackHeaders, panels: .none),
+        S(id: "recording.cycle", chapter: .recording, title: "Recording in a cycle",
+          text: "With Cycle on, every pass is its own take. Audio passes and MIDI passes are packed into a take folder: hold the region to pick a take, step through them, delete one or flatten the folder.",
+          spot: .cycle, panels: .none, keys: "C"),
+        S(id: "recording.capture", chapter: .recording, title: "Capture",
+          text: "Played something great without recording? Capture keeps what you just played, MIDI and audio, and turns it into a region. It lights up when there is something to capture.",
+          spot: .capture, panels: .none, keys: "Shift-R"),
+        S(id: "recording.playsurface", chapter: .recording, title: "Play Surfaces",
+          text: "An on-screen keyboard for the selected MIDI track. Its Scale Lock row keeps every note in the project's key: Map to Whites puts the scale on the white keys, Reject Out mutes notes outside it. A MIDI keyboard plugged in works the same way.",
+          spot: .playSurfaceWindow, panels: .playSurface, keys: "P")
+    ]
+
+    // MARK: Editors
+
+    private static let editors: [TourStep] = [
+        S(id: "editors.open", chapter: .editors, title: "The Editors window",
+          text: "Editors opens the editor for the selected track: the Piano Roll for a MIDI track, the Audio Editor for an audio track; select a region to edit it there. The drag bar resizes it; the grabber makes it full screen.",
+          spot: .editorWindow, panels: .editor, keys: "E"),
+        S(id: "editors.roll", chapter: .editors, title: "Piano Roll",
+          text: "Tap with the Pencil to add a note, drag to move, drag an end to change its length. Paint draws a note on every snap step you pass. Arrows step through notes and transpose (Shift for octaves); ⌥↑ / ⌥↓ pick the top or bottom notes of chords. ⌘Q quantizes to the Snap.",
+          spot: .editorWindow, panels: .editor, keys: "⌘Q · ⌘A"),
+        S(id: "editors.velocity", chapter: .editors, title: "Velocity, Strum and Expression",
+          text: "Open the velocity lane under the notes to draw how hard each note plays. ⌘S opens Strum & Expression: strum chords, add flams and shape velocity, previewed live; Accept keeps it as one undo step.",
+          spot: .editorWindow, panels: .editor, keys: "⌘S"),
+        S(id: "editors.audio", chapter: .editors, title: "Audio Editor",
+          text: "Trim, split and move audio regions, pick takes, and stretch audio in time. Pitch notes detected in a vocal can be corrected note by note in the PITCHLINE or TUNE note editor.",
+          spot: .editorWindow, panels: .editor),
+        S(id: "editors.sequencer", chapter: .editors, title: "Step Sequencer",
+          text: "+ › Step Sequencer makes a drum machine: one lane per sound, each lane its own track inside a stack. Tap pads to light steps, drag along a lane to paint, pull down on a pad for 2 to 8 repeats. The window opens on 2 bars; stretch it wider for all 4. Drop a sound from the Library on a lane's track header (or the lane) to swap it, keeping the pattern. ROLL opens a lane in the Piano Roll.",
+          spot: .tracksArea, panels: .none, tryIt: .newStepSequencer),
+        S(id: "editors.sequencer2", chapter: .editors, title: "Patterns, swing and velocity",
+          text: "STEPS sets 16, 32 or 64 steps. PATTERN fills the lanes with a beat for the kit, SWING plays the off-beat sixteenths late, HUMANIZE adds small changes to timing and velocity, QUANTIZE puts them back on the grid. The velocity lane under the pads shows the picked lane's velocities: drag to draw them, RANDOMIZE gives every lit step a new one. E on the sequencer's main track opens and closes its window.",
+          spot: .tracksArea, panels: .none, keys: "E")
+    ]
+
+    // MARK: Plug-ins and Library
+
+    private static let plugins: [TourStep] = [
+        S(id: "plugins.quick", chapter: .plugins, title: "Quick Track",
+          text: "Plug-ins (B) shows the selected track's chain as cards, left to right: MIDI FX, the instrument, Audio FX, then the Efx Rack and the sends. + on a card picks a plug-in. Tap a card's name row to open the plug-in in its own window. Hold and drag a card to reorder; Shift-drag copies it to another track.",
+          spot: .pluginsWindow, panels: .plugins, keys: "B"),
+        S(id: "plugins.windows", chapter: .plugins, title: "Plug-in windows",
+          text: "Each plug-in opens in its own window. Move it by the title bar, resize it from the edges, make it full screen with ⤢. Only the focused track's windows show, so moving to another track swaps them. Three fingers down tucks every window to the edges of the screen and back.",
+          spot: .pluginsWindow, panels: .plugins, keys: "⌘W"),
+        S(id: "plugins.library", chapter: .plugins, title: "The Library",
+          text: "Everything you can load: Instruments, Audio Effects and MIDI Effects (stock and AUv3), the 500-series modules, Plug-in Presets, your Patches and Track Stack Patches, Loops, Samples, Sample Folders and Favorites. Search finds anything by name or kind. Tap an item to load it on the selected track, or drag it onto a track.",
+          spot: .libraryPanel, panels: .library, keys: "Y"),
+        S(id: "plugins.files", chapter: .plugins, title: "Your own sounds",
+          text: "Import loops and samples from the Files app, or link a whole folder under Sample Folders. iCloud files download first; the app keeps working meanwhile. Every sample loads with its root note on C3.",
+          spot: .libraryPanel, panels: .library),
+        S(id: "plugins.inspector", chapter: .plugins, title: "The Inspector",
+          text: "The selected track's settings in three tabs: Track, Sends and Output, plus its automation mode. It edits the focused track, the first one you selected.",
+          spot: .inspectorPanel, panels: .inspector, keys: "I"),
+        S(id: "plugins.fader", chapter: .plugins, title: "The Fader",
+          text: "A full channel strip for the selected track beside the Tracks area: volume, pan, meters and its plug-in slots, without opening the Mixer.",
+          spot: .faderPanel, panels: .fader, keys: "V")
+    ]
+
+    // MARK: 500-series Efx Rack
+
+    private static let rackIntro: [TourStep] = [
+        S(id: "rack.intro", chapter: .rack, title: "The Efx Rack",
+          text: "Every track, aux and the master has an Efx Rack: eight bays for 500-series modules, each drawn as real hardware. Open it from the Efx Rack card in Quick Track or EFX RACK on a mixer strip. It can float as a window or dock at the bottom.",
+          spot: .pluginsWindow, panels: .plugins, tryIt: .openEfxRack),
+        S(id: "rack.use", chapter: .rack, title: "Using the rack",
+          text: "Tap an empty bay to pick a module. Each unit's bar has IN (on or bypassed), A/B (compare two settings) and a Dry/Wet slider. Hold a unit's bar and drag to reorder; Shift-drag copies it to another track. Save the whole rack as a chain and recall it on any track.",
+          spot: .pluginsWindow, panels: .plugins),
+        S(id: "rack.folders", chapter: .rack, title: "The modules",
+          text: "The next steps go through every 500-series folder and the modules in it. Select a track, then tap a module to put it in that track's rack and see its face.",
+          spot: .pluginsWindow, panels: .plugins)
+    ]
+
+    // MARK: Mixer and routing
+
+    private static let mixer: [TourStep] = [
+        S(id: "mixer.open", chapter: .mixer, title: "The Mixer",
+          text: "One strip per track, then the auxes and the master. Each strip: plug-in slots, sends, the Console section, pan, the fader, meters, Mute, Solo, Input Monitoring and Record. ← and → step through strips when the Mixer has the key focus.",
+          spot: .mixerWindow, panels: .mixer, keys: "X"),
+        S(id: "mixer.sends", chapter: .mixer, title: "Sends and auxes",
+          text: "A send copies a track's sound to an aux, usually for a shared reverb or delay. Tap a send slot and pick a bus, or Create New Bus. The ring shows the send's position: green after pan (the default), blue after the fader, blue with a line before the fader. There is no limit on sends or auxes; auxes can send to other auxes.",
+          spot: .mixerWindow, panels: .mixer, tryIt: .newAux),
+        S(id: "mixer.output", chapter: .mixer, title: "Outputs and stacks",
+          text: "A strip's output goes to the Stereo Out, a bus, or nowhere. Summing Stacks mix their tracks into the stack's own strip, and Folder Stacks show as folders you can open and close in the Mixer just like in the Tracks area.",
+          spot: .mixerWindow, panels: .mixer),
+        S(id: "mixer.console", chapter: .mixer, title: "The Console section",
+          text: "Every channel has a built-in console strip (EQ, gate and compressor). It starts off; turn it on with its ON key and fold it away when you don't need it.",
+          spot: .mixerWindow, panels: .mixer),
+        S(id: "mixer.master", chapter: .mixer, title: "The master",
+          text: "The Stereo Out strip is the whole mix. In Quick Track its row has a Mastering card that adds the MASTER module (glue, width, air and limiter) to its Efx Rack. Add a Stereo Out track from + to automate the master.",
+          spot: .mixerWindow, panels: .mixer),
+        S(id: "mixer.copy", chapter: .mixer, title: "Copying strips",
+          text: "The strip menu has Copy Channel Strip Setting and Paste; Shift-drag a strip onto another track to copy its whole chain. Plug-ins copy with ⌘C and paste with ⌘V onto the selected track.",
+          spot: .mixerWindow, panels: .mixer, keys: "⌘C · ⌘V")
+    ]
+
+    // MARK: Windows and keys
+
+    private static let windows: [TourStep] = [
+        S(id: "windows.docks", chapter: .windows, title: "Stacking windows",
+          text: "Editors, Plug-ins and the Mixer can all be open at once, stacked under the Tracks area, which always keeps the focused track in view. Drag a bar to trade height between two windows; double-tap it or ✕ to close; the grabber makes a window full screen.",
+          spot: .tracksArea, panels: [.editor, .mixer]),
+        S(id: "windows.focus", chapter: .windows, title: "Key focus",
+          text: "With more than one window open, one has the key focus (a thin border). Tab moves it to the next window, Shift-Tab back; a tap in a window gives it the focus. The arrow keys work in that window: tracks and regions, notes, or mixer strips.",
+          spot: .tracksArea, panels: [.editor, .mixer], keys: "Tab · Shift-Tab"),
+        S(id: "windows.nudge", chapter: .windows, title: "Nudge",
+          text: "In the Piano Roll, Shift-← and Shift-→ nudge the selected notes by the Nudge Value; set it from the note menu (Set Nudge Value).",
+          spot: .editorWindow, panels: [.editor, .mixer], keys: "Shift-← →"),
+        S(id: "windows.learn", chapter: .windows, title: "MIDI controllers",
+          text: "⌘L starts Learn MIDI: move a control on screen, then a knob or fader on your controller, and they are linked. ⌘L again ends it. Settings › MIDI lists the connected keyboards and controllers.",
+          spot: .settings, panels: .none, keys: "⌘L"),
+        S(id: "windows.shortcuts", chapter: .windows, title: "Every shortcut",
+          text: "Settings › General › Keyboard Shortcuts lists every key command, grouped by what it does.",
+          spot: .settings, panels: .none, keys: "⌘,")
+    ]
+
+    // MARK: Projects and export
+
+    private static let finish: [TourStep] = [
+        S(id: "finish.projects", chapter: .finish, title: "Projects",
+          text: "The Projects page shows every song as a tape. Open, dub, rename, duplicate or delete a tape, or start a NEW TAPE. Projects save as you work; Shift-⌘S saves now.",
+          spot: .projects, panels: .none, keys: "Shift-⌘S"),
+        S(id: "finish.export", chapter: .finish, title: "Export Mix",
+          text: "Project menu › Export Mix renders the song to WAV, MP3 and other formats, then opens the share sheet. Immersive mixes have their own panner and export from the same menu.",
+          spot: .projects, panels: .none),
+        S(id: "finish.done", chapter: .finish, title: "You're ready",
+          text: "That's the tour. Bring it back any time from Settings › General › Get Started or the project menu, and check Settings › General › This Build for what is new in each version. Now make something.",
+          spot: .settings, panels: .none)
+    ]
+
+    // MARK: Stock plug-ins (typeID → how to use it)
+
+    static let pluginTips: [String: String] = [
+        // Instruments
+        "danger.ms26": "Two oscillators, the two filters with their peak and cutoff, envelopes and the modulation section, laid out like the hardware. Start from a factory patch in its patch list or Library › Plug-in Presets, then turn the filter knobs while you play.",
+        "danger.quicksampler": "Drop a sample on its card or panel, or pick one from the Library. Classic plays it across the keys, One Shot plays it whole on every note, Slice cuts it at its hits, Recorder records a new one. Drag the markers on the waveform; two fingers zoom.",
+        "danger.spectra": "Two sources, each a wavetable, additive, spectral or cloud engine. MORPH blends between them, with its own envelope and LFO, before the filter. Slow morphs make moving pads; fast ones make plucks and textures.",
+        "danger.grain": "Load a sample, then play it back as grains. POSITION picks where in the sample, SIZE and DENSITY set the grains, SCATTER spreads pitch, position and stereo. Classic plays the sample straight; Warp holds its timing as you play other notes.",
+        "danger.volt": "A classic subtractive synth. Pick an ENGINE (analog, sync, table or FM), shape the two oscillators, then the FILTER with its envelope and key tracking. Great for basses, leads and stabs.",
+        "danger.vector": "Three oscillators mixed by the vector pad: VECTOR MOTION moves the mix on its own. Two filters, in series or parallel, and two LFOs. Good for evolving pads and keys.",
+        "danger.vault": "A multi-sampler: samples mapped as zones across the keys and velocities. Drop several samples to spread them out, then use the filter and its envelope to shape them.",
+        "danger.kitroom": "A modelled acoustic drum kit. Pick a KIT style, tune the shells and the beater, and blend the overheads and ROOM mics.",
+        "danger.pulse": "Eleven synthesised drum pads, each tunable. DRIVE and CRUSH on the master grit the whole kit. Good for electronic beats with the Step Sequencer.",
+        "danger.subline": "A modelled bass guitar. Pick a STYLE (finger, pick, slap, muted or upright), then TONE, pickup and hand position. Velocity changes how hard the string is played.",
+        "danger.grand": "A modelled grand piano: hammer hardness, lid, string stretch and the ROOM it sits in. DYNAMICS sets how much velocity changes the tone.",
+        "danger.chamber": "A string ensemble. Pick a SECTION, set how many players and how wide they sit. The EXPRESSION source picks what drives the dynamics; keyswitches change articulation while you play.",
+        "danger.hornline": "Brass and saxophones with falls, doits and scoops. Pick the INSTRUMENT and players, then breath, growl and the mute. Keyswitches pick the articulation.",
+        // MIDI FX
+        "danger.arp": "Hold a chord and it plays the notes one at a time. RATE syncs to the tempo, MODE picks the order, OCTAVES spreads it up the keyboard, LATCH keeps it going after you let go.",
+        "danger.chord": "One key plays a whole chord. Set the chord's notes once; every key you play then plays that shape from its own root.",
+        "danger.control": "An LFO that sends a MIDI controller (for example the mod wheel) in time with the song, to move any instrument control that listens to it.",
+        "danger.repeat": "Repeats each note at a rate synced to the tempo: rolls, ratchets and stutters, great on hi-hats.",
+        "danger.groove": "Adds small random changes to timing, velocity and whether notes play at all, so parts sound less mechanical.",
+        "danger.keymap": "Transposes the notes and snaps them to a scale, so anything you play stays in key.",
+        "danger.velocity": "Scales, curves and limits velocity: make soft playing louder, even out a part, or cap the loudest notes.",
+        "danger.remap": "Turns one MIDI controller into another, with an offset and scale: send a knob that moves the mod wheel to the controller your instrument listens to.",
+        // Audio FX
+        "danger.prismeq": "Add bands on the display and drag them; each band can be dynamic (it moves with the level) or spectral. Natural or linear phase, EQ Match from a reference, Sketch to draw a curve, and an analyzer behind it all.",
+        "danger.downshift": "Half-time and slower: 1.5×, 2× or 4×, locked to the tempo. It can split the sound into bands so the lows stay put while the rest drops.",
+        "danger.truephase": "Eight bands with no phase shift at all, for mastering and for parallel tracks that must stay lined up. Turn a band on, then set its frequency, gain and width.",
+        "danger.mirror": "Learn the tone of a reference track, then the curve shapes your track toward it. AMOUNT sets how far, SMOOTH evens out the curve, the limits keep the extremes alone.",
+        "danger.quadpress": "Four bands, each with its own compressor or expander. Set the crossovers, then control each band separately: tame a boomy low end without touching the vocal.",
+        "danger.halo": "An algorithmic reverb whose decay can be set per frequency: short lows and long, bright highs, or the other way round. Use it on an aux with a send.",
+        "danger.tapgrid": "A delay with up to 26 taps, each with its own tone, pitch and pan, synced to the tempo. Draw rhythms in the taps and add FEEDBACK for echoes.",
+        "danger.offset": "Delays the left and right channels separately by a few samples, flips phase and swaps sides: fix timing between mics or widen a sound.",
+        "danger.mangle": "Drive, filter, squash and thump in one box: start subtle for warmth, push it for destroyed drums.",
+        "danger.finisher": "A mastering assistant. Play the loudest part of the song while it listens; it then sets EQ, glue compression and loudness for you, and every setting can be changed after.",
+        "danger.pitchline": "Live pitch correction with about half a millisecond of delay, so you can sing through it. Set the key, SPEED and AMOUNT, keep vibrato, or open NOTES to correct each note by hand."
+    ]
+
+    // MARK: 500-series folders (EffectCategory raw value → what lives there)
+
+    static let rackFolderTips: [String: String] = [
+        "AMPS": "Guitar and bass amps with their speakers: plug a guitar into an audio track or re-amp a recording.",
+        "AMPS AND PEDALS": "Stomp boxes and amp pairs for guitars, keys and anything that wants grit.",
+        "CHANNEL STRIP": "Whole console channels in one module: preamp, EQ and dynamics, to give every track the same desk sound.",
+        "DELAY": "Tape, analog and digital echoes synced to the tempo.",
+        "DISTORTION": "Clippers and distortion, from a touch of edge to full destruction. RED CLIP is here.",
+        "DYNAMICS": "Compressors, limiters, gates and expanders to control level and punch. CONSOLE E is here too.",
+        "EQ": "Equalisers in many console and studio styles, to shape the tone of each track.",
+        "FILTER": "Sweepable filters for effects and movement.",
+        "IMAGING": "Stereo width and placement: widen, narrow or move a sound in the stereo field.",
+        "METERING": "Meters and analysers that show level, loudness and phase without changing the sound.",
+        "MODULATION": "Chorus, flanger, phaser and tremolo: movement and width.",
+        "PITCH": "Pitch tools, including TUNE for vocal correction.",
+        "REVERB": "Rooms, plates, halls and springs. Put one on an aux and send tracks to it.",
+        "SATURATION": "Tape, tube and transformer warmth, from subtle colour to heavy drive.",
+        "UTILITY": "Gain, phase, routing and other everyday tools."
+    ]
+}
