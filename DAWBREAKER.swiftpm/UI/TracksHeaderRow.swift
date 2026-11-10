@@ -260,16 +260,7 @@ struct TrackHeaderRow: View {
     }
 
     private func altKey(_ t: String, on: Bool, color: Color, name: String, size: CGFloat = 26, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(t).font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(on ? Color.white : Hardware.textPrimary)
-                .frame(width: size, height: size)
-                .neuKey(on: on, fill: Hardware.control, onFill: color, corner: 5, depth: 1.5)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(name)
-        .accessibilityValue(on ? "On" : "Off")
+        AltSwitchKey(title: t, on: on, color: color, name: name, size: size, action: action)
     }
 
     // MARK: Track On/Off (Model/TrackPower.swift)
@@ -457,4 +448,51 @@ private struct FitRowHeight: ViewModifier {
 
 extension View {
     func fitRowHeight(_ design: CGFloat) -> some View { modifier(FitRowHeight(design: design)) }
+}
+
+/// The Alternate theme's square switch key (M, S, R, I on headers; the Tracks area's Solo All).
+struct AltSwitchKey: View {
+    let title: String
+    let on: Bool
+    let color: Color
+    let name: String
+    var size: CGFloat = 26
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(on ? Color.white : Hardware.textPrimary)
+                .frame(width: size, height: size)
+                .neuKey(on: on, fill: Hardware.control, onFill: color, corner: 5, depth: 1.5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+/// Logic's global Solo button, in the Tracks area's header bar beside + (both themes): lit
+/// amber while any track, bus or the master is soloed; a tap turns solo off everywhere (one
+/// undo step). With nothing soloed it is dim and does nothing.
+struct SoloAllKey: View {
+    let anySolo: Bool
+    let height: CGFloat
+    let action: () -> Void
+    var body: some View {
+        Group {
+            if ShellTheme.isAlternate {
+                AltSwitchKey(title: "S", on: anySolo, color: Analog.vocalAmber, name: "Solo Off All", size: height, action: action)
+            } else {
+                Button(action: action) {
+                    IlluminatedKey(title: "S", lit: anySolo, litColor: Analog.vocalAmber, width: height + 4, height: height)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Solo Off All")
+                .accessibilityValue(anySolo ? "On" : "Off")
+            }
+        }
+        .disabled(!anySolo)
+        .opacity(anySolo ? 1 : 0.45)
+    }
 }

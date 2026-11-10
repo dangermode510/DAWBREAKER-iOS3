@@ -1525,6 +1525,14 @@ enum SelfTest {
         s.deleteUnusedTracks()
         check(emptyCopies > 0 && !s.project.tracks.contains { $0.regions.isEmpty }, "R MENUS: Delete Unused Tracks must remove every track with no regions")
 
+        // Solo All key (Tracks area header bar): lit while anything is soloed; a tap clears every solo.
+        if let a = s.project.tracks.first?.id, let b = s.project.buses.first?.id ?? s.project.tracks.last?.id {
+            s.setSolo(a, true); s.setSolo(b, true)
+            let lit = s.anySolo
+            s.clearAllSolos()
+            check(lit && !s.anySolo && !s.project.allChannels.contains { $0.solo }, "R SOLO ALL: the Solo All key must light while any channel is soloed and turn every solo off")
+        }
+
         // Drag-select: the box picks every region it touches; the group moves, copies, trims,
         // copies to the clipboard and deletes together.
         var ga = Track(name: "GA", kind: .midi), gb = Track(name: "GB", kind: .midi)

@@ -285,6 +285,15 @@ extension Session {
         showReadout(channelID, "Solo", on ? "ON" : "OFF")
     }
 
+    /// Any channel soloed: the Tracks area's Solo All key lights (Logic's global Solo button).
+    var anySolo: Bool { project.allChannels.contains { $0.solo } }
+
+    /// Solo off on every track, bus and the master in one undo step (Solo All key, Ctrl-Opt-Cmd-S).
+    func clearAllSolos() {
+        guard anySolo else { return }
+        edit("Solo Off All") { p in for t in p.allChannels where t.solo { p.update(t.id) { $0.solo = false } } }
+    }
+
     func setArmed(_ channelID: UUID, _ on: Bool) {
         learnTouched(.arm(channelID))
         edit(on ? "Arm" : "Disarm") { $0.update(channelID) { $0.recordArmed = on } }

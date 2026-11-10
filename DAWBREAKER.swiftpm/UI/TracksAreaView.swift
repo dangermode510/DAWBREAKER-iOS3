@@ -365,6 +365,8 @@ struct TracksAreaView: View {
                 Button { session.leftPanel = .browser } label: { Image(systemName: "music.note.list").font(.system(size: 14, weight: .semibold)).foregroundStyle(Hardware.textPrimary) }.buttonStyle(.plain)
                 // Find a track by name or number (UI/TrackFocusViews.swift).
                 TrackSearchKey()
+                // Solo off on every track; lit while anything is soloed (Logic's global Solo).
+                SoloAllKey(anySolo: session.anySolo, height: fit.strip ? 22 : 26) { session.clearAllSolos() }
                 Spacer()
             }
             .padding(.horizontal, 12)
