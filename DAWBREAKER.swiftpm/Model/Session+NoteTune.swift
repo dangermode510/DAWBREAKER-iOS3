@@ -1,9 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import Foundation
 
-// MARK: - TUNE's NOTES page: detecting a track's notes and editing them
+// MARK: - The NOTES page: detecting a track's notes and editing them
 //
-// TUNE (the vocal pitch correction plug-in) has a NOTES page beside its face: the audio
+// The pitch correction plug-ins (TUNE in the 500-series rack, PITCHLINE among the stock Audio
+// FX) have a NOTES page beside their face: the audio
 // regions of the track it sits on, drawn as notes on a piano roll (Editors/TuneNoteEditorView
 // .swift). The notes and their edits live on each region's clip (Model/NoteTune.swift); the
 // engine plays the clip rendered with them (Engine/NoteTuneCache.swift). Every edit here is one
@@ -64,13 +65,21 @@ struct NoteTuneRegionMap {
 
 extension Session {
     static let tuneTypeID = "danger.tune"
+    /// The plug-ins with a NOTES page: TUNE and PITCHLINE.
+    static let notesPageTypeIDs: Set<String> = [tuneTypeID, KitEffects.pitchLine.typeID]
 
-    /// The slot instance is TUNE (it has a NOTES page).
-    func isTune(_ instanceID: UUID) -> Bool {
-        project.allChannels.contains { $0.rack.slot(withInstance: instanceID)?.slot.descriptor?.typeID == Session.tuneTypeID }
+    /// The slot instance's type ID (Danger Audio plug-ins only).
+    private func slotTypeID(_ instanceID: UUID) -> String? {
+        project.allChannels.lazy.compactMap { $0.rack.slot(withInstance: instanceID)?.slot.source.internalTypeID }.first
     }
 
-    /// NOTES ⇄ FACE on TUNE's window.
+    /// The slot instance is TUNE (it has a LATENCY choice).
+    func isTune(_ instanceID: UUID) -> Bool { slotTypeID(instanceID) == Session.tuneTypeID }
+
+    /// The slot instance has a NOTES page (TUNE, PITCHLINE).
+    func hasNotesPage(_ instanceID: UUID) -> Bool { slotTypeID(instanceID).map(Session.notesPageTypeIDs.contains) ?? false }
+
+    /// NOTES ⇄ FACE on TUNE's or PITCHLINE's window.
     func toggleTuneNotes(_ instanceID: UUID) {
         if tuneNotesPages.contains(instanceID) { tuneNotesPages.remove(instanceID) } else { tuneNotesPages.insert(instanceID) }
     }
@@ -96,12 +105,12 @@ extension Session {
         }
     }
 
-    /// The channel a TUNE instance sits on.
+    /// The channel a TUNE or PITCHLINE instance sits on.
     func noteTuneChannel(_ instanceID: UUID) -> Track? {
         project.allChannels.first { $0.rack.slot(withInstance: instanceID) != nil }
     }
 
-    /// The audio regions TUNE's NOTES page shows for a channel, in song order.
+    /// The audio regions the NOTES page shows for a channel, in song order.
     func noteTuneRegions(_ trackID: UUID) -> [Region] {
         guard let t = project.track(trackID) else { return [] }
         return t.sortedRegions.filter { $0.kind == .audio && $0.audioClipID != nil }

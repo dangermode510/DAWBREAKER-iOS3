@@ -168,14 +168,14 @@ private struct FloatingPluginWindow: View {
             }
             Spacer(minLength: 4)
             PluginPowerKey(instanceID: instanceID, tint: kind.tint, wide: wide)
-            if session.isTune(instanceID) {
-                // TUNE: its NOTES page (the track's recordings as notes) ⇄ its face.
+            if session.hasNotesPage(instanceID) {
+                // TUNE / PITCHLINE: the NOTES page (the track's recordings as notes) ⇄ the face.
                 let notes = session.tuneNotesPages.contains(instanceID)
                 barKey(icon: notes ? "slider.vertical.3" : "pianokeys", title: notes ? "FACE" : "NOTES",
-                       label: notes ? "Show TUNE's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {
+                       label: notes ? "Show the plug-in's face" : "Show the notes of this track's recordings", alwaysTitled: true, wide: wide) {
                     session.toggleTuneNotes(instanceID)
                 }
-                TuneLatencyMenu(instanceID: instanceID)
+                if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
             }
             if session.auv3Unit(instanceID) != nil && !session.auv3WithoutView.contains(instanceID) {
                 // Logic's View: the plug-in's own Editor or the host's generic Controls.

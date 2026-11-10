@@ -55,7 +55,7 @@ struct PluginWindowView: View {
                 if let kind = session.pluginWindowKind(instanceID) {
                     PluginPowerKey(instanceID: instanceID, tint: kind.tint, height: Self.keyHeight)
                 }
-                if module?.typeID == Session.tuneTypeID {
+                if session.hasNotesPage(instanceID) {
                     let notes = session.tuneNotesPages.contains(instanceID)
                     Button { session.toggleTuneNotes(instanceID) } label: {
                         HStack(spacing: 5) {
@@ -68,8 +68,8 @@ struct PluginWindowView: View {
                         .contentShape(Rectangle().inset(by: -6))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(notes ? "Show TUNE's face" : "Show the notes of this track's recordings")
-                    TuneLatencyMenu(instanceID: instanceID)
+                    .accessibilityLabel(notes ? "Show the plug-in's face" : "Show the notes of this track's recordings")
+                    if session.isTune(instanceID) { TuneLatencyMenu(instanceID: instanceID) }
                 }
                 Button { session.togglePluginWindowFullScreen() } label: {
                     Image(systemName: fullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
@@ -101,7 +101,11 @@ struct PluginWindowView: View {
                 // The floating window's bar has no room for the AUv3's state: it shows here.
                 HStack { Spacer(); PluginStateBadge(unit: unit) }.padding(6)
             }
-            if let stock {
+            if session.hasNotesPage(instanceID) && session.tuneNotesPages.contains(instanceID) {
+                // The NOTES page of TUNE or PITCHLINE (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
+                TuneNoteEditorView(instanceID: instanceID)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let stock {
                 if fullScreen {
                     stock.makeFace()
                         .pluginFace()
@@ -111,10 +115,6 @@ struct PluginWindowView: View {
                     FittedPluginFace { stock.makeFace().pluginFace() }
                         .background(Color.black)
                 }
-            } else if let module, module.typeID == Session.tuneTypeID, session.tuneNotesPages.contains(instanceID) {
-                // TUNE's NOTES page (Editors/TuneNoteEditorView.swift); FACE on the bar goes back.
-                TuneNoteEditorView(instanceID: instanceID)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let module {
                 GeometryReader { g in
                     ModuleFace500(instanceID: instanceID, descriptor: module, approvedHeight: max(200, g.size.height - 24))

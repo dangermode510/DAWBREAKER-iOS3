@@ -13,7 +13,7 @@ extension SelfTest {
     static let kitParamsByType: [String: [KitParam]] = [
         "danger.truephase": TruePhaseEQ.params, "danger.mirror": MirrorEQ.params, "danger.quadpress": QuadPress.params,
         "danger.halo": Halo.params, "danger.tapgrid": TapGrid.params, "danger.offset": Offset.params,
-        "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.spectra": Spectra.params,
+        "danger.mangle": Mangle.params, "danger.finisher": Finisher.params, "danger.pitchline": PitchLine.params, "danger.spectra": Spectra.params,
         "danger.grain": Grain.params, "danger.volt": Volt.params, "danger.vector": Vector.params, "danger.vault": Vault.params,
         "danger.kitroom": KitRoomKit.params, "danger.pulse": Pulse.params, "danger.subline": Subline.params,
         "danger.grand": Grand.params, "danger.chamber": Chamber.params, "danger.hornline": Hornline.params,

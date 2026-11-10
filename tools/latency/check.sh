@@ -9,7 +9,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 SWIFTC=${SWIFTC:-swiftc}
 for f in Engine/DSPKit.swift Engine/FFTConvolver.swift Engine/AudioProcessor.swift Engine/Telemetry.swift \
          Catalog/ParameterMap.swift Catalog/EffectCatalog.swift Catalog/Modules/ModuleBase.swift \
-         Catalog/Modules/ApprovedModules.swift Catalog/Modules/DynamicsModules.swift Catalog/Modules/PitchModules.swift \
+         Catalog/Modules/ApprovedModules.swift Catalog/Modules/DynamicsModules.swift Catalog/Modules/PitchModules.swift Engine/PitchCorrection.swift \
          Catalog/Modules/SpectralModules.swift Catalog/Modules/TimeModules.swift Catalog/Modules/ToneModules.swift \
          Catalog/Modules/VisualModules.swift; do
   sed 's/^import Accelerate$//' "$APP/$f" > "$OUT/$(basename "$f")"

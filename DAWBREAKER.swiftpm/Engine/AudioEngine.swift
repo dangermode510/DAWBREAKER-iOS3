@@ -1306,7 +1306,10 @@ final class AudioEngine {
                 } else if finalBypass != effectiveBypass {
                     sn.setBypassed(finalBypass); sn.inCircuit.snap()     // not visible to the audio thread yet
                 }
-                if let tune = sn.processor as? TuneModule { tune.songMask = project.key.mask }   // whole-word write
+                // SONG KEY: TUNE and PITCHLINE follow the project's key (whole-word write).
+                if let follower = sn.processor as? SongKeyFollower ?? (sn.processor as? KitEffectProcessor)?.dsp as? SongKeyFollower {
+                    follower.songMask = project.key.mask
+                }
                 sn.appliedParameters = slot.parameters
                 sn.appliedDryWet = slot.dryWet
                 sn.appliedBypass = finalBypass

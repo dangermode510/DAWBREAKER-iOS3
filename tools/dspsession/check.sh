@@ -35,7 +35,7 @@ awk '/^extension Session \{/{exit}
   "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/model.swift" "$W/key.swift" \
   "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$A/Model/TrackPlayback.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \
-  "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Catalog/Modules/TimeModules.swift \
+  "$A"/Catalog/Modules/ModuleBase.swift "$A"/Catalog/Modules/PitchModules.swift "$A"/Engine/PitchCorrection.swift "$A"/Catalog/Modules/TimeModules.swift \
   "$A"/Catalog/Modules/ToneModules.swift "$A"/Catalog/Modules/VisualModules.swift \
   "$A/Catalog/EffectCatalog.swift" "$A/Catalog/ParameterMap.swift" "$A/Model/Scales.swift" "$A/Model/Immersive.swift" \
   "$A/Model/PunchRecording.swift" "$A/Model/MIDIInputRouting.swift" \

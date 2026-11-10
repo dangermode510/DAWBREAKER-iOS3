@@ -26,7 +26,7 @@ SWIFT
     awk -v start="$t" '$0 ~ start {p=1} p {print} p && /^}/ {exit}' "$APP/UI/DisplayClock.swift"
   done
   awk '/^struct EvenMeterScale/,/^}/' "$APP/UI/AnalogKit.swift"
-  awk '/^struct PitchTracker/,/^}/' "$APP/Catalog/Modules/PitchModules.swift"
+  awk '/^struct PitchTracker/,/^}/' "$APP/Engine/PitchCorrection.swift"
   awk '/^final class SampleBuffer/,/^}/; /^final class SampleDelay/,/^}/' "$APP/Engine/RealtimeLock.swift"
   awk '/^final class RenderScratch/,/^}/; /^final class SlotNode/,/^}/' "$APP/Engine/AudioGraph.swift"
   echo "final class AUv3Unit { struct MIDIEventBytes { var sampleOffset: Int32 = 0; var length = 0; var b0: UInt8 = 0, b1: UInt8 = 0, b2: UInt8 = 0; var port: UInt8 = 0 } }"

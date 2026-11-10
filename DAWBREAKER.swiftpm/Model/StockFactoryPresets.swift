@@ -310,6 +310,19 @@ enum StockFactoryPresets {
             ("Loud Club", ["finisher.target": 3, "finisher.character": 2, "finisher.glue": 60, "finisher.ceiling": -0.5]),
             ("Gentle Dynamic", ["finisher.target": 0, "finisher.character": 0, "finisher.glue": 15, "finisher.ceiling": -1.5]),
         ])
+        + set("danger.pitchline", "Vocals", [
+            ("Natural Vocal", ["pitchline.speed": 60, "pitchline.amount": 85, "pitchline.humanize": 40, "pitchline.flex": 30, "pitchline.vibrato": 60]),
+            ("Tight Pop", ["pitchline.speed": 15, "pitchline.amount": 100, "pitchline.humanize": 20, "pitchline.vibrato": 20]),
+            ("Hard Tune", ["pitchline.speed": 0, "pitchline.amount": 100, "pitchline.humanize": 0, "pitchline.flex": 0, "pitchline.vibrato": 0]),
+            ("Gentle Fix", ["pitchline.speed": 120, "pitchline.amount": 60, "pitchline.humanize": 60, "pitchline.flex": 60, "pitchline.vibrato": 80]),
+        ]) + set("danger.pitchline", "Voices", [
+            ("Soprano Lead", ["pitchline.voice": 0, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
+            ("Tenor Lead", ["pitchline.voice": 2, "pitchline.speed": 30, "pitchline.humanize": 30, "pitchline.vibrato": 50]),
+            ("Deep Bass Voice", ["pitchline.voice": 4, "pitchline.speed": 45, "pitchline.humanize": 40]),
+        ]) + set("danger.pitchline", "Effects", [
+            ("Octave Down", ["pitchline.transpose": -12, "pitchline.speed": 20]),
+            ("Fifth Up Double", ["pitchline.transpose": 7, "pitchline.mix": 50, "pitchline.speed": 20]),
+        ])
 
     // MARK: Kit instruments
 

@@ -210,6 +210,7 @@ enum KitSelfTest {
     // MARK: Effects
 
     static func effects(_ check: (Bool, String) -> Void) {
+        pitchLine(check)
         // TRUEPHASE: identity until a curve arrives, then the curve.
         do {
             let dsp = TruePhaseDSP()
@@ -558,7 +559,110 @@ enum KitSelfTest {
         [("TRUEPHASE EQ", { TruePhaseDSP() }, TruePhaseEQ.ix), ("MIRROR EQ", { MirrorDSP() }, MirrorEQ.ix),
          ("QUADPRESS", { QuadPressDSP() }, QuadPress.ix), ("HALO", { HaloDSP() }, Halo.ix),
          ("TAPGRID", { TapGridDSP() }, TapGrid.ix), ("OFFSET", { OffsetDSP() }, Offset.ix),
-         ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix)]
+         ("MANGLE", { MangleDSP() }, Mangle.ix), ("FINISHER", { FinisherDSP() }, Finisher.ix),
+         ("PITCHLINE", { PitchLineDSP() }, PitchLine.ix)]
+    }
+
+    /// The pitch of the last half second of a signal (the shared tracker), in Hz (0 = none).
+    static func pitchOf(_ x: [Float]) -> Float {
+        var t = PitchTracker()
+        t.prepare(sampleRate: rate)
+        var sum: Float = 0, n: Float = 0
+        let start = max(0, x.count - Int(rate / 2))
+        for i in start..<x.count {
+            t.push(x[i])
+            if (i - start) % 512 == 511 && t.hz > 0 && t.confidence > 0.5 { sum += t.hz; n += 1 }
+        }
+        return n > 0 ? sum / n : 0
+    }
+
+    static func cents(_ hz: Float, _ ref: Float) -> Float { hz > 0 && ref > 0 ? 1200 * log2f(hz / ref) : 9999 }
+
+    /// PITCHLINE: low latency, pulls a sharp voice to the note, leaves bypassed notes and
+    /// far-off bends (FLEX TUNE) alone, transposes, KEEP VIBRATO lets a wobble ride around the
+    /// corrected note, MIX 0 is a delayed wire, every VOICE range tracks its own singer.
+    static func pitchLine(_ check: (Bool, String) -> Void) {
+        let ix = PitchLine.ix
+        let chromatic = Double(MusicScale.all.firstIndex { $0.id == "chromatic" } ?? 12)
+        let base: [String: Double] = ["pitchline.scale": chromatic, "pitchline.speed": 0, "pitchline.songkey": 0]
+        func run(_ set: [String: Double], _ hz: Double, seconds: Double = 1.5) -> [Float] {
+            var all = base
+            for (k, v) in set { all[k] = v }
+            return runEffect(PitchLineDSP(), ix, all, seconds: seconds, signal: sine(hz, 0.4)).0
+        }
+        let dsp = PitchLineDSP()
+        dsp.prepare(sampleRate: rate, maximumFrames: block)
+        let lat = dsp.latencySamples
+        check(lat > 0 && Double(lat) / rate < 0.001, "R KIT: PITCHLINE runs under 1 ms behind (\(lat) samples)")
+        // MIX 0: the input, delayed by exactly the reported latency.
+        let (wire, _) = runEffect(PitchLineDSP(), ix, ["pitchline.mix": 0], seconds: 0.1) { i in i == 100 ? (1, 1) : (0, 0) }
+        check(abs(wire[100 + lat] - 1) < 1e-4 && abs(wire[99 + lat]) < 1e-4, "R KIT: PITCHLINE MIX 0 is the input delayed by its latency")
+        // 445 Hz is 19.6 cents sharp of A4: corrected to 440.
+        let fixed = pitchOf(run([:], 445))
+        check(abs(cents(fixed, 440)) < 4, "R KIT: PITCHLINE pulls a sharp A to 440 Hz (\(fixed) Hz)")
+        let none = pitchOf(run(["pitchline.amount": 0], 445))
+        check(abs(cents(none, 445)) < 4, "R KIT: PITCHLINE AMOUNT 0 leaves the voice as sung (\(none) Hz)")
+        let bypassed = pitchOf(run(["pitchline.bypass9": 1], 445))
+        check(abs(cents(bypassed, 445)) < 4, "R KIT: PITCHLINE a bypassed note is left as sung (\(bypassed) Hz)")
+        // FLEX TUNE 100: the window is 5 cents, gone at 10: a voice 20 cents off is left alone.
+        let flexed = pitchOf(run(["pitchline.flex": 100], 445))
+        check(abs(cents(flexed, 445)) < 4, "R KIT: PITCHLINE FLEX TUNE leaves a far-off pitch alone (\(flexed) Hz)")
+        let nearFlex = pitchOf(run(["pitchline.flex": 100], 441))
+        check(abs(cents(nearFlex, 440)) < 3, "R KIT: PITCHLINE FLEX TUNE still corrects a voice close to the note (\(nearFlex) Hz)")
+        let up = pitchOf(run(["pitchline.transpose": 12], 440))
+        check(abs(cents(up, 880)) < 6, "R KIT: PITCHLINE TRANSPOSE +12 is an octave up (\(up) Hz)")
+        let detuned = pitchOf(run(["pitchline.detune": 20], 440))
+        check(abs(cents(detuned, 445.1)) < 5, "R KIT: PITCHLINE DETUNE +20 cents moves the note grid (\(detuned) Hz)")
+        // Key: C major pulls a G#4 (415.3 Hz) to G or A.
+        let keyed = pitchOf(run(["pitchline.scale": 0, "pitchline.root": 0], 415.3))
+        check(abs(cents(keyed, 392)) < 6 || abs(cents(keyed, 440)) < 6, "R KIT: PITCHLINE C major moves G# into the key (\(keyed) Hz)")
+        // Each voice range finds its own singer.
+        for (v, hz) in [(0, 660.0), (1, 440.0), (2, 330.0), (3, 220.0), (4, 110.0), (5, 82.4)] {
+            let got = pitchOf(run(["pitchline.voice": Double(v), "pitchline.amount": 0], hz))
+            check(abs(cents(got, Float(hz))) < 5, "R KIT: PITCHLINE \(PitchLine.voices[v]) tracks \(hz) Hz (\(got) Hz)")
+        }
+        // KEEP VIBRATO: a 6 Hz, ±40 cent vibrato around a sharp A keeps its depth, centred on 440.
+        let vib: (Int) -> (Float, Float) = { i in
+            let t = Double(i) / rate
+            // f(t) = 445 · (1 + a·sin 2π6t), a = ln 2 · 40 / 1200; its phase in closed form.
+            let a = log(2.0) * 40 / 1200
+            let phase = 2 * Double.pi * 445 * t - 2 * Double.pi * 445 * a / (2 * Double.pi * 6) * cos(2 * Double.pi * 6 * t)
+            let s = Float(0.4 * sin(phase))
+            return (s, s)
+        }
+        var keep = base
+        keep["pitchline.vibrato"] = 100
+        keep["pitchline.speed"] = 30
+        let (kept, _) = runEffect(PitchLineDSP(), ix, keep, seconds: 2, signal: vib)
+        let sung = depth((0..<Int(2 * rate)).map { vib($0).0 })
+        let centre = pitchOf(kept)
+        check(abs(depth(kept) - sung) < sung * 0.25 && abs(cents(centre, 440)) < 8,
+              "R KIT: PITCHLINE KEEP VIBRATO keeps the wobble (\(depth(kept)) of \(sung) cents) around the note (\(centre) Hz)")
+        // HUMANIZE and every knob at once: sound stays sane.
+        var wild = base
+        wild["pitchline.humanize"] = 100; wild["pitchline.flex"] = 50; wild["pitchline.vibrato"] = 50; wild["pitchline.transpose"] = -7
+        let (w, _) = runEffect(PitchLineDSP(), ix, wild, seconds: 1, signal: vib)
+        check(sane(w, limit: 2), "R KIT: PITCHLINE HUMANIZE with every knob moved stays in bounds")
+        let history = PitchLineDSP()
+        _ = runEffect(history, ix, base, seconds: 0.5, signal: sine(445, 0.4))
+        let records = history.history.read(20)
+        check(history.history.written > 50 && records.last.map { $0.sung > 69 && $0.sung < 70 && $0.target == 69 } == true,
+              "R KIT: PITCHLINE's screen gets the sung pitch and its note (\(records.last.map { "\($0.sung) → \($0.target)" } ?? "none"))")
+    }
+
+    /// The spread of pitch (cents, 10th to 90th percentile) across a signal's last second.
+    static func depth(_ x: [Float]) -> Float {
+        var t = PitchTracker()
+        t.prepare(sampleRate: rate)
+        var cents: [Float] = []
+        let start = max(0, x.count - Int(rate))
+        for i in start..<x.count {
+            t.push(x[i])
+            if (i - start) % 256 == 255 && t.hz > 0 && t.confidence > 0.5 { cents.append(1200 * log2f(t.hz / 440)) }
+        }
+        guard cents.count > 10 else { return 0 }
+        cents.sort()
+        return cents[cents.count * 9 / 10] - cents[cents.count / 10]
     }
 
     /// Every kit instrument: name, factory, parameters, whether it plays a steady pitch.

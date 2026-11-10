@@ -3,13 +3,14 @@ import SwiftUI
 
 // MARK: - The kit effects: definitions, main-thread designs and displays
 //
-// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift. Each is a regular
-// stock Audio FX (Quick Track's Audio FX slots, its own window), never 500-series. TRUEPHASE EQ,
-// MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift); QUADPRESS, HALO, TAPGRID and
-// MANGLE draw theirs in UI/EffectFacesMore.swift. Only OFFSET still uses KitFace (with its display).
+// DSP in Engine/Kit/EQDSP.swift, TimeFXDSP.swift, DynamicsFXDSP.swift and PitchLineDSP.swift.
+// Each is a regular stock Audio FX (Quick Track's Audio FX slots, its own window), never
+// 500-series. TRUEPHASE EQ, MIRROR EQ and FINISHER draw their own face (UI/EffectFaces.swift);
+// QUADPRESS, HALO, TAPGRID and MANGLE draw theirs in UI/EffectFacesMore.swift, PITCHLINE in
+// UI/EffectFacesPitch.swift. Only OFFSET still uses KitFace (with its display).
 
 enum KitEffects {
-    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher]
+    static let all: [KitDefinition] = [truePhase, mirror, quadPress, halo, tapGrid, offset, mangle, finisher, pitchLine]
 
     // MARK: TRUEPHASE EQ
 
@@ -237,6 +238,26 @@ enum KitEffects {
                 inst.model.status = String(format: "Heard %.1f LUFS · gain %+.1f dB", heard.lufs, s.gain)
             }
         }
+        return d
+    }()
+
+    // MARK: PITCHLINE
+
+    static let pitchLine: KitDefinition = {
+        let d = KitDefinition(typeID: "danger.pitchline", name: "PITCHLINE",
+                              subtitle: "Live pitch correction · 0.5 ms · note editing", kind: .audioEffect, category: .pitch,
+                              tags: ["pitch correction", "autotune", "auto tune", "tune", "vocal", "hard tune", "humanize", "flex tune",
+                                     "vibrato", "melody", "notes", "soprano", "alto", "tenor", "baritone", "bass", "key", "scale"],
+                              params: PitchLine.params,
+                              sections: [KitSection("KEY", [.stepKnob("pitchline.root"), .stepKnob("pitchline.scale"), .toggle("pitchline.songkey")]
+                                                    + (0..<12).map { KitControl.toggle("pitchline.bypass\($0)") }),
+                                         KitSection("VOICE", [.keys("pitchline.voice")]),
+                                         KitSection("CORRECTION", [.big("pitchline.speed"), .knob("pitchline.amount"), .knob("pitchline.humanize"),
+                                                                   .knob("pitchline.flex"), .knob("pitchline.vibrato")]),
+                                         KitSection("OUTPUT", [.knob("pitchline.detune"), .knob("pitchline.transpose"), .big("pitchline.mix")])],
+                              effect: { PitchLineDSP() })
+        d.accent = Color(red: 0.95, green: 0.20, blue: 0.27)
+        d.face = { InstrumentFaces.pitchLine($0) }
         return d
     }()
 }

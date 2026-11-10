@@ -1,10 +1,10 @@
 // Copyright © 2026 Tyrone Dangerfield. All rights reserved. DAWBREAKER™ is a trademark of Tyrone Dangerfield.
 import SwiftUI
 
-// MARK: - TUNE's NOTES page: the track's audio as notes on a piano roll
+// MARK: - The NOTES page (TUNE, PITCHLINE): the track's audio as notes on a piano roll
 //
-// Opened with NOTES on TUNE's window bar (FACE goes back to the 500-series face, which is never
-// changed). The audio regions of the track TUNE sits on are drawn along the song's bars; each
+// Opened with NOTES on TUNE's or PITCHLINE's window bar (FACE goes back to the plug-in's own
+// face, which this page never changes). The audio regions of the track it sits on are drawn along the song's bars; each
 // note the voice sang is a soft blob on its pitch row, as thick as it is loud, with the pitch
 // line it actually followed drawn through it (scoops, drift and vibrato). A note moved off its
 // pitch or time leaves a faint outline where it was.
@@ -116,7 +116,7 @@ struct TuneNoteEditorView: View {
                 }
             } else {
                 message("NOTES WORK ON AUDIO TRACKS",
-                        "Put TUNE on an audio track to see and edit the notes of its recordings.")
+                        "Put PITCHLINE or TUNE on an audio track to see and edit the notes of its recordings.")
             }
         }
         .background(paletteWatch.panel)

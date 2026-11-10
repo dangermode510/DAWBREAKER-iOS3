@@ -76,5 +76,7 @@ import Foundation
         check(s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: NOTES opens the page")
         s.toggleTuneNotes(id)
         check(!s.tuneNotesPages.contains(id), "R NOTE TUNE PAGE: FACE goes back to the face")
+        check(Session.notesPageTypeIDs == [Session.tuneTypeID, KitEffects.pitchLine.typeID] && StockCatalog.descriptor(for: KitEffects.pitchLine.typeID)?.category == .pitch,
+              "R NOTE TUNE PAGE: PITCHLINE (a stock Audio FX under Pitch) has the NOTES page too")
     }
 }
