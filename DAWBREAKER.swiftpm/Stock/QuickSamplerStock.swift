@@ -42,14 +42,10 @@ enum QuickSamplerHost {
         return name
     }
 
-    /// A patch for a sample just copied in: mapped from C1, everything else at its default.
+    /// A patch for a sample just copied in: mapped from C3, everything else at its default.
     static func patch(fileName: String, sampleName: String) -> QSPatch {
         var p = QSPatch()
-        p.sampleFile = fileName
-        p.sampleName = sampleName
-        p.rootKey = QSPatch.defaultRootKey
-        p.sliceStartKey = QSPatch.defaultRootKey
-        p.originalTempo = tempo(fromName: sampleName) ?? 0
+        p.takeSample(fileName: fileName, name: sampleName)
         return p
     }
 
@@ -257,11 +253,7 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
     /// Loads a new file (already in the Audio folder) as this sampler's sample.
     func setSample(fileName: String, name: String) {
         var p = patch
-        p.sampleFile = fileName
-        p.sampleName = name
-        p.start = 0; p.end = 1; p.loopStart = 0; p.loopEnd = 1; p.fadeIn = 0; p.fadeOut = 0
-        p.slices = []
-        p.originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
+        p.takeSample(fileName: fileName, name: name)
         if p.mode == .recorder { p.mode = .classic }
         let old = patch
         patch = p
@@ -346,8 +338,8 @@ final class QuickSamplerInstance: StockInstance, StockProjectState, ObservableOb
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.status = nil
-                guard let p else { self.flashStatus("No clear pitch: root stays \(QSPatch.noteName(self.patch.rootKey))"); return }
-                self.update("Root Key", { QSPatch.noteName($0.rootKey) + String(format: " %+.0f c", $0.rootCents) }) {
+                guard let p else { self.flashStatus("No clear pitch: root stays \(NoteName.of(self.patch.rootKey))"); return }
+                self.update("Root Key", { NoteName.of($0.rootKey) + String(format: " %+.0f c", $0.rootCents) }) {
                     $0.rootKey = p.midi; $0.rootCents = p.cents
                 }
             }
@@ -614,5 +606,18 @@ enum QuickSamplerStock {
         let e = JSONEncoder()
         e.outputFormatting = .sortedKeys
         return try? e.encode(patch)
+    }
+}
+
+extension QSPatch {
+    /// A new sound in the sampler: the whole file, no slices or fades, mapped from C3
+    /// (NoteName.sampleRoot) so it pitches 3 octaves up and down. The other settings stay.
+    mutating func takeSample(fileName: String, name: String) {
+        sampleFile = fileName
+        sampleName = name
+        start = 0; end = 1; loopStart = 0; loopEnd = 1; fadeIn = 0; fadeOut = 0
+        slices = []
+        rootKey = NoteName.sampleRoot; rootCents = 0; sliceStartKey = NoteName.sampleRoot
+        originalTempo = QuickSamplerHost.tempo(fromName: name) ?? 0
     }
 }

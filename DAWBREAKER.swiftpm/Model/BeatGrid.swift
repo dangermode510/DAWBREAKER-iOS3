@@ -5,7 +5,7 @@ import Foundation
 //
 // A step sequencer is a Summing Stack (Model/Session+BeatSequencer.swift): its main (SEQ n) carries
 // `BeatSequencer` (length, where the pattern sits, swing, humanize, kit, pattern); every subtrack is
-// one LANE, a Quick Sampler track (one shot, its sound on C1) with one MIDI region at the pattern start.
+// one LANE, a Quick Sampler track (one shot, its sound on C3) with one MIDI region at the pattern start.
 //
 // The NOTES ARE THE STEPS. Nothing else stores them: the grid reads a lane's region notes
 // (`cells`) and every grid edit writes notes (`withStep`, `withRepeats`, fills, humanize …). So the
@@ -180,7 +180,6 @@ struct BeatStep: Equatable {
     var velocity = 100
     /// How many times the step plays (its notes' distinct starts).
     var repeats = 1
-    var pitch = BeatGrid.homePitch
     var chance = 1.0
 }
 
@@ -258,9 +257,6 @@ enum GrooveSwing {
 }
 
 enum BeatGrid {
-    /// The note a lane's steps play: Quick Sampler maps a dropped sound from C1 (QSPatch.defaultRootKey),
-    /// so this note plays it at its own pitch. Checked against QSPatch in the self-test.
-    static let homePitch = 24
     static let step = BeatSequencer.stepBeats
     private static let eps = 1e-9
 
@@ -288,7 +284,7 @@ enum BeatGrid {
                 out[i].noteIDs.append(n.id)
                 continue
             }
-            out[i] = BeatCell(step: BeatStep(on: true, velocity: n.velocity, repeats: 1, pitch: n.pitch, chance: n.chance ?? 1),
+            out[i] = BeatCell(step: BeatStep(on: true, velocity: n.velocity, repeats: 1, chance: n.chance ?? 1),
                               noteIDs: [n.id], start: c)
             starts[i] = [c]
             last = i
@@ -298,12 +294,12 @@ enum BeatGrid {
     }
 
     /// The pitch new steps get: the lane's most used pitch (it follows a lane moved in the piano
-    /// roll), else C1.
-    static func lanePitch(_ notes: [MidiNote]) -> Int {
-        guard !notes.isEmpty else { return homePitch }
+    /// roll), else `home` (the note its sampler plays the sound at its own pitch).
+    static func lanePitch(_ notes: [MidiNote], home: Int) -> Int {
+        guard !notes.isEmpty else { return home }
         var count: [Int: Int] = [:]
         for n in notes { count[n.pitch, default: 0] += 1 }
-        return count.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key ?? homePitch
+        return count.max { a, b in a.value != b.value ? a.value < b.value : a.key > b.key }?.key ?? home
     }
 
     // MARK: Step edits (notes in, notes out)
@@ -437,7 +433,7 @@ enum BeatGrid {
     /// One pattern lane as notes on `pitch`: tiled to `count` steps (a 16-step part plays four
     /// times in 64), with the lane's push / pull, its own swing over the pattern's, ghost notes'
     /// chance and repeats. The pattern's own swing is the sequencer's SWING, not in the notes.
-    static func notes(fromPattern text: String, key: String, pattern p: DrumPattern, count: Int, pitch: Int = homePitch) -> [MidiNote] {
+    static func notes(fromPattern text: String, key: String, pattern p: DrumPattern, count: Int, pitch: Int) -> [MidiNote] {
         let chars = Array(text)
         guard !chars.isEmpty else { return [] }
         let n = min(count, BeatSequencer.maxSteps)

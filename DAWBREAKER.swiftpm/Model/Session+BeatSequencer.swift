@@ -5,7 +5,7 @@ import Foundation
 //
 // A step sequencer is a Summing Stack: its main (SEQ n, a `.bus` that hosts Audio FX, sends and
 // automation) carries `BeatSequencer`; each subtrack is one LANE, a software instrument track with
-// Quick Sampler (one shot, its sound on C1), its own Audio FX, fader and pan, and ONE MIDI region
+// Quick Sampler (one shot, its sound on C3), its own Audio FX, fader and pan, and ONE MIDI region
 // at the pattern start that loops the pattern. That region's notes ARE the lane's steps
 // (Model/BeatGrid.swift): the grid reads them and writes them, so a lane opens straight in the
 // app's own piano roll (the lane's PIANO ROLL key, or E with the lane picked) with nothing to export.
@@ -210,6 +210,11 @@ extension Session {
         let name = picked.name.uppercased()
         edit("Sound \(name) on \(row.name)") { p in
             p.update(rowID) { t in
+                // The new sound sits on C3: a lane from an older project (another root) moves its notes with it.
+                let shift = NoteName.sampleRoot - Session.laneRoot(t)
+                if shift != 0 {
+                    for i in t.regions.indices { t.regions[i].notes = t.regions[i].notes.map { n in var m = n; m.pitch = min(127, max(0, n.pitch + shift)); return m } }
+                }
                 t.instrument = slot
                 t.name = name
                 t.seqLane = BeatLane(pad: nil, sound: name)
@@ -278,7 +283,7 @@ extension Session {
         createSequencerStack(fromRegions: regions)
     }
 
-    /// Sample to Keyboard from an audio region: a new Quick Sampler track with its sound on C1.
+    /// Sample to Keyboard from an audio region: a new Quick Sampler track with its sound on C3.
     func sampleToKeyboard(regionID: UUID) {
         guard let s = audioSounds(ofRegions: [regionID]).first else { return }
         sampleToKeyboard(DragPayload(kind: .sample, fileURL: s.url), name: s.name)
@@ -297,6 +302,12 @@ extension Session {
         return BeatGrid.cells(r.notes, offset: r.offsetBeats, count: s.steps)
     }
 
+    /// The note a lane's sampler plays its sound at its own pitch: C3 for new lanes; lanes from
+    /// older projects keep the root they were saved with.
+    static func laneRoot(_ t: Track) -> Int {
+        QuickSamplerStock.patch(from: t.instrument?.auState).rootKey
+    }
+
     /// Writes a lane's notes (made into its pattern region, fitted to the pattern, when it has
     /// none). The region keeps its offset 0, so content beats are pattern beats.
     static func writeLane(_ t: inout Track, settings s: BeatSequencer, beatsPerBar: Double, _ change: ([MidiNote], Int) -> [MidiNote]) {
@@ -312,13 +323,13 @@ extension Session {
                     return m.startBeats >= -1e-9 ? m : nil
                 }
             }
-            let home = BeatGrid.lanePitch(out.notes)
+            let home = BeatGrid.lanePitch(out.notes, home: laneRoot(t))
             out.notes = BeatGrid.trimmed(change(out.notes, home), count: s.steps)
             t.update(region: r.id) { $0 = out }
         } else {
             let next = t.regions.map(\.startBeats).filter { $0 > start + 1e-9 }.min()
             var r = BeatGrid.newRegion(name: t.name, settings: s, beatsPerBar: beatsPerBar, nextRegionStart: next)
-            r.notes = BeatGrid.trimmed(change([], BeatGrid.homePitch), count: s.steps)
+            r.notes = BeatGrid.trimmed(change([], laneRoot(t)), count: s.steps)
             t.regions.append(r)
         }
     }
@@ -429,7 +440,7 @@ extension Session {
         let seed = UInt64.random(in: 1...UInt64.max)
         changeLaneNotes(mainID: mainID, rowID: rowID, label: "Random lane") { _, home, s in
             if let key, let pick, let text = pick.lanes[key] {
-                return BeatGrid.notes(fromPattern: text, key: key, pattern: pick, count: s.steps, pitch: BeatGrid.homePitch)
+                return BeatGrid.notes(fromPattern: text, key: key, pattern: pick, count: s.steps, pitch: Session.laneRoot(row))
             }
             return BeatGrid.randomPart(count: s.steps, pitch: home, seed: seed)
         }
@@ -594,23 +605,27 @@ extension Session {
         let room = max(0, BeatSequencer.maxLanes - rows.count)
         var added = kit.map { Array(seqKitLanes($0, pads: wanted.subtracting(have), mainID: mainID, settings: s, firstColor: rows.count + 1).prefix(room)) } ?? []
         let final = s
-        // Pattern parts play the kit sound at its own pitch (C1; the 808 part's numbers go up and down from it).
-        func part(_ pad: DrumPad?, _ notes: [MidiNote], home: Int) -> [MidiNote] {
+        // Pattern parts play the kit sound at its own pitch (the lane's root; the 808 part's numbers go up and down from it).
+        func part(_ pad: DrumPad?, _ notes: [MidiNote], root: Int) -> [MidiNote] {
             guard let pad else { return notes }
             guard let key = pad.laneKey, let text = pattern.lanes[key] else { return [] }
-            return BeatGrid.notes(fromPattern: text, key: key, pattern: pattern, count: final.steps, pitch: BeatGrid.homePitch)
+            return BeatGrid.notes(fromPattern: text, key: key, pattern: pattern, count: final.steps, pitch: root)
         }
         let bpb = beatsPerBar
         for i in added.indices {
             let pad = added[i].seqLane?.pad
-            Session.writeLane(&added[i], settings: final, beatsPerBar: bpb) { notes, home in part(pad, notes, home: home) }
+            let root = Session.laneRoot(added[i])
+            Session.writeLane(&added[i], settings: final, beatsPerBar: bpb) { notes, _ in part(pad, notes, root: root) }
         }
         let newRows = added
         let ids = rows.map { ($0.id, $0.seqLane?.pad) }
         edit("Pattern \(pattern.name)") { p in
             p.update(mainID) { $0.sequencer = final; $0.stackCollapsed = false }
             for (id, pad) in ids {
-                p.update(id) { t in Session.writeLane(&t, settings: final, beatsPerBar: bpb) { notes, home in part(pad, notes, home: home) } }
+                p.update(id) { t in
+                    let root = Session.laneRoot(t)
+                    Session.writeLane(&t, settings: final, beatsPerBar: bpb) { notes, _ in part(pad, notes, root: root) }
+                }
             }
             p.tracks.append(contentsOf: newRows)
             p.normalizeStacks()
@@ -633,9 +648,10 @@ extension Session {
     /// Tapping a lane's name: hear its sound (on its own track, through its plug-ins).
     func auditionSequencerRow(_ rowID: UUID) {
         guard let row = project.track(rowID) else { return }
+        let root = Session.laneRoot(row)
         let pitch = project.track(row.stackParentID ?? rowID)?.sequencer.flatMap { s in
-            sequencerRegion(row, settings: s).map { BeatGrid.lanePitch($0.notes) }
-        } ?? BeatGrid.homePitch
+            sequencerRegion(row, settings: s).map { BeatGrid.lanePitch($0.notes, home: root) }
+        } ?? root
         auditionBriefly([(pitch, noteVelocity)], trackID: rowID, seconds: 0.4)
     }
 

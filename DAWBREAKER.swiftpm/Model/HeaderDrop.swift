@@ -9,7 +9,7 @@ import Foundation
 // They are separate areas:
 //
 //   Track headers ← sound(s)    "Create new track with…" opens where they landed: Quick Sampler
-//                               (one sound: a new track with it mapped from C1), Sequencer Stack
+//                               (one sound: a new track with it mapped from C3), Sequencer Stack
 //                               (a new stack, one Quick Sampler track per sound, the Step
 //                               Sequencer; Model/Session+BeatSequencer.swift), Add to SEQ n (on a
 //                               sequencer stack's main or row: more rows), Cancel. Nothing
@@ -61,7 +61,7 @@ extension Session {
 
     // MARK: Sample to Keyboard
 
-    /// A new track with Quick Sampler as its instrument, the sound mapped from C1.
+    /// A new track with Quick Sampler as its instrument, the sound mapped from C3.
     @discardableResult
     func sampleToKeyboard(_ payload: DragPayload, name given: String? = nil) -> UUID? {
         guard let url = payload.fileURL else { return nil }
@@ -77,7 +77,7 @@ extension Session {
         track.instrument = slot
         edit("Sample to Keyboard") { $0.tracks.append(track) }
         focusTrack(track.id)
-        flash("\(name.uppercased()) → QUICK SAMPLER · \(QSPatch.noteName(QSPatch.defaultRootKey))")
+        flash("\(name.uppercased()) → QUICK SAMPLER · \(NoteName.of(NoteName.sampleRoot))")
         return track.id
     }
 }

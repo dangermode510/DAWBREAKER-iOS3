@@ -130,7 +130,7 @@ private struct GrainFace: View {
                 FaceDivider()
                 VStack(alignment: .leading, spacing: 6) {
                     FaceLabel("ROOT KEY", size: 10.5)
-                    FaceMenu("grain.root", width: 96) { VaultZones.noteName($0) }
+                    FaceMenu("grain.root", width: 96) { NoteName.of($0) }
                     HStack(alignment: .top, spacing: 6) {
                         KitFaceKnob("grain.start", size: 42, label: "START", top: true, labelSize: 9.5)
                         KitFaceKnob("grain.end", size: 42, label: "END", top: true, labelSize: 9.5)
@@ -607,7 +607,7 @@ private struct VaultZonePlate: View {
                          _ set: @escaping (inout VaultZone, Int) -> Void) -> some View {
         let span = Double(hi - lo)
         let state = face
-        return FaceValueKnob(normalized: Double(value - lo) / span, value: note ? VaultZones.noteName(value) : "\(value)",
+        return FaceValueKnob(normalized: Double(value - lo) / span, value: note ? NoteName.of(value) : "\(value)",
                              label: label, size: 46, top: true, labelSize: 9.5,
                              onBegin: { state.begin() },
                              onChange: { n in

@@ -4,10 +4,10 @@ import Foundation
 // MARK: - Self-test: Quick Sampler and Library drops on the track headers
 //
 // A 220 Hz sine through the real voice engine in 128-frame blocks at 48 kHz: the root key
-// (C1) plays it at its own pitch, an octave up doubles it, note-off releases a Classic voice,
+// (C3) plays it at its own pitch, an octave up doubles it, note-off releases a Classic voice,
 // One Shot plays through, loops keep sounding, slices map one key each from the start key,
 // and the patch survives a save. Then a real Session: a sound dropped on a header asks the
-// choice, Sample to Keyboard makes a Quick Sampler track mapped from C1, an
+// choice, Sample to Keyboard makes a Quick Sampler track mapped from C3, an
 // instrument dropped on a header makes a new track, and file names give a loop's tempo.
 
 extension SelfTest {
@@ -73,12 +73,12 @@ extension SelfTest {
                 }
             }
             check(e.heads.read().isEmpty, "R QS PLAYHEAD: no playhead before a note")
-            run(10, [24])                                       // root key: 1280 frames in
+            run(10, [UInt8(NoteName.sampleRoot)])                                       // root key: 1280 frames in
             let one = e.heads.read()
             check(one.count == 1 && abs(one[0].fraction - 1280.0 / 48_000) < 0.001,
                   "R QS PLAYHEAD: the root key's playhead must sit where the voice is in the sample")
             check(abs((one.first?.perSecond ?? 0) - 1) < 0.001, "R QS PLAYHEAD: at the root key the playhead must cross a one-second sample in one second")
-            run(1, [36])                                        // an octave up starts a second voice
+            run(1, [UInt8(NoteName.sampleRoot + 12)])                                        // an octave up starts a second voice
             let two = e.heads.read()
             check(two.count == 2 && abs(two[0].perSecond - 2) < 0.01 && two[0].fraction < two[1].fraction,
                   "R QS PLAYHEAD: each voice must have its own playhead, newest first, an octave up running twice as fast")
@@ -108,47 +108,48 @@ extension SelfTest {
                   "R QS ZOOM: an up / down pinch zooms the waveform's height between 1× and 16×")
         }
         var p = QSPatch()
-        check(p.rootKey == 24 && QSPatch.noteName(p.rootKey) == "C1", "R QUICK SAMPLER: a new sample must be mapped from C1")
+        let root = NoteName.sampleRoot
+        check(p.rootKey == 48 && NoteName.of(p.rootKey) == "C3", "R QUICK SAMPLER: a new sample must be mapped from C3")
 
-        var o = qsRender(p, buffer: sine, notes: [(0, 24)], frames: 24_000)
-        check(abs(qsHz(o[4800..<19_200]) - 220) < 8, "R QUICK SAMPLER: C1 must play the sample at its own pitch")
+        var o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 24_000)
+        check(abs(qsHz(o[4800..<19_200]) - 220) < 8, "R QUICK SAMPLER: C3 must play the sample at its own pitch")
         check(qsRMS(o[4800..<19_200]) > 0.2, "R QUICK SAMPLER: the root key must sound at full level")
-        o = qsRender(p, buffer: sine, notes: [(0, 36)], frames: 12_000)
-        check(abs(qsHz(o[2400..<11_000]) - 440) < 12, "R QUICK SAMPLER: C2 must play the sample an octave up")
-        o = qsRender(p, buffer: sine, notes: [(0, 24), (6000, -24)], frames: 24_000)
+        o = qsRender(p, buffer: sine, notes: [(0, root + 12)], frames: 12_000)
+        check(abs(qsHz(o[2400..<11_000]) - 440) < 12, "R QUICK SAMPLER: C4 must play the sample an octave up")
+        o = qsRender(p, buffer: sine, notes: [(0, root), (6000, -root)], frames: 24_000)
         check(qsRMS(o[18_000..<24_000]) < 0.001, "R QUICK SAMPLER: Classic must stop after note-off and the release")
 
         p.mode = .oneShot
-        o = qsRender(p, buffer: sine, notes: [(0, 24), (500, -24)], frames: 24_000)
+        o = qsRender(p, buffer: sine, notes: [(0, root), (500, -root)], frames: 24_000)
         check(qsRMS(o[10_000..<20_000]) > 0.2, "R QUICK SAMPLER: One Shot must play through a short note")
 
         p = QSPatch(); p.loop = .forward; p.loopStart = 0.2; p.loopEnd = 0.4
-        o = qsRender(p, buffer: sine, notes: [(0, 24)], frames: 120_000)
+        o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 120_000)
         check(qsRMS(o[100_000..<110_000]) > 0.2, "R QUICK SAMPLER: a forward loop must keep sounding past the sample's end")
         p.loop = .alternate; p.reverse = true
-        o = qsRender(p, buffer: sine, notes: [(0, 24)], frames: 120_000)
+        o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 120_000)
         check(qsRMS(o[100_000..<110_000]) > 0.2, "R QUICK SAMPLER: a reversed alternate loop must keep sounding")
 
         p = QSPatch(); p.filterOn = true; p.filterType = .lp24; p.cutoff = 100
-        o = qsRender(p, buffer: sine, notes: [(0, 24)], frames: 24_000)
+        o = qsRender(p, buffer: sine, notes: [(0, root)], frames: 24_000)
         check(qsRMS(o[4800..<19_200]) < 0.03, "R QUICK SAMPLER: a 100 Hz LP 24 must take a 220 Hz tone well down")
 
-        // Slices: four hits a quarter-second apart → four slices, one key each from C1.
+        // Slices: four hits a quarter-second apart → four slices, one key each from C3.
         let hits = qsBuffer(48_000) { i in i % 12_000 < 2000 ? Float(sin(Double(i) * 0.3)) : 0 }
         var sp = QSPatch(); sp.mode = .slice; sp.sliceMode = .transient
         let slices = QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000)
         check(slices.count == 4, "R QUICK SAMPLER: transient slicing must find the four hits (found \(slices.count))")
         let frames = slices.map { Int($0 * 48_000) }
-        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, 25)], frames: 4000)
-        check(qsRMS(o[0..<2000]) > 0.3, "R QUICK SAMPLER: C#1 must play slice 2")
-        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, 24 + 10)], frames: 4000)
+        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 1)], frames: 4000)
+        check(qsRMS(o[0..<2000]) > 0.3, "R QUICK SAMPLER: C#3 must play slice 2")
+        o = qsRender(sp, buffer: hits, slices: frames, notes: [(0, root + 10)], frames: 4000)
         check(qsRMS(o[0..<2000]) == 0, "R QUICK SAMPLER: a key past the last slice must stay silent")
         sp.sliceMode = .equal; sp.sliceCount = 8
         check(QSSlicer.slices(sp, buffer: hits, sampleRate: 48_000).count == 8, "R QUICK SAMPLER: Equal must cut the set number of slices")
 
         // Voices: a limit of 2 never sounds a third note at full level on top.
         p = QSPatch(); p.voices = 2
-        o = qsRender(p, buffer: sine, notes: [(0, 24), (128, 28), (256, 31)], frames: 4800)
+        o = qsRender(p, buffer: sine, notes: [(0, root), (128, root + 4), (256, root + 7)], frames: 4800)
         check(!o.contains { !$0.isFinite } && qsRMS(o[2000..<4800]) < 1.2, "R QUICK SAMPLER: the voice limit must steal cleanly")
 
         // Save / restore, and older saves with missing fields.
@@ -190,9 +191,9 @@ extension SelfTest {
         check(s.project.tracks.count == before + 1 && t?.kind == .midi && t?.instrument?.source.internalTypeID == QuickSamplerStock.typeID,
               "R DROP: Sample to Keyboard must make a new track with Quick Sampler as its instrument")
         let saved = t?.instrument?.auState.flatMap { try? JSONDecoder().decode(QSPatch.self, from: $0) }
-        check(saved?.rootKey == 24 && saved?.sampleName == "Fat Kick" && saved.flatMap { $0.sampleFile }.map {
+        check(saved?.rootKey == NoteName.sampleRoot && saved?.sampleName == "Fat Kick" && saved.flatMap { $0.sampleFile }.map {
             FileManager.default.fileExists(atPath: QuickSamplerHost.audioFolder.appendingPathComponent($0).path) } == true,
-              "R DROP: the new Quick Sampler must hold a copy of the sound, mapped from C1")
+              "R DROP: the new Quick Sampler must hold a copy of the sound, mapped from C3")
         // Undo and automation on the new Quick Sampler.
         if let id, let inst = s.project.track(id)?.instrument {
             s.select(id)
@@ -229,7 +230,7 @@ extension SelfTest {
             e.setAutomatedValue("qs.volume", -60)
             let l = UnsafeMutablePointer<Float>.allocate(capacity: 128), r = UnsafeMutablePointer<Float>.allocate(capacity: 128)
             defer { l.deallocate(); r.deallocate() }
-            var ev = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: 24, b2: 100)]
+            var ev = [AUv3Unit.MIDIEventBytes(sampleOffset: 0, length: 3, b0: 0x90, b1: UInt8(NoteName.sampleRoot), b2: 100)]
             var quiet = 0.0, loud = 0.0
             for k in 0..<40 {
                 ev.withUnsafeBufferPointer { e.render(StereoBlock(left: l, right: r, frames: 128), midi: $0.baseAddress!, midiCount: k == 0 ? 1 : 0) }

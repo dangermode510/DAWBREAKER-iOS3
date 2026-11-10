@@ -64,10 +64,10 @@ func makeSession() -> GraphSnapshot {
     // SEQ main + lanes
     let seqMain = tracks.count
     tracks.append(entry(node(.bus))); targets.append(-1); mains.append(true)
-    for k in 0..<lanes { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: 24, every: 0.25 * Double(1 + k % 3), length: 0.1))); targets.append(seqMain); mains.append(false) }
+    for k in 0..<lanes { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: UInt8(NoteName.sampleRoot), every: 0.25 * Double(1 + k % 3), length: 0.1))); targets.append(seqMain); mains.append(false) }
     let bussMain = tracks.count
     tracks.append(entry(node(.bus))); targets.append(-1); mains.append(true)
-    for k in 0..<buss { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: 24, every: 0.5 * Double(1 + k % 2), length: 0.1))); targets.append(bussMain); mains.append(false) }
+    for k in 0..<buss { tracks.append(entry(node(.midi), inst: qs(hit, oneShot: true), plan: plan(pitch: UInt8(NoteName.sampleRoot), every: 0.5 * Double(1 + k % 2), length: 0.1))); targets.append(bussMain); mains.append(false) }
     let nt = tracks.count
     let buses = [entry(node(.bus), slots: [slot("SPACE")]), entry(node(.bus), slots: [slot("ECHO")])]
     for _ in buses { targets.append(-1); mains.append(false) }

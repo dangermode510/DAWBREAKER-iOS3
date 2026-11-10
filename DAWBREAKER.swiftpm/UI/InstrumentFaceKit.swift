@@ -476,7 +476,7 @@ enum FaceFormat {
         case .units(let d, let unit):
             return (String(format: "%.\(d)f", v), unit)
         case .note:
-            return (VaultZones.noteName(Int(v.rounded())), nil)
+            return (NoteName.of(Int(v.rounded())), nil)
         case .stepUnit(let unit):
             let i = Int(v.rounded())
             let name = spec.stepNames.indices.contains(i) ? spec.stepNames[i] : "\(i)"
@@ -1113,7 +1113,7 @@ struct FacePiano: View {
                                                   startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
             ctx.stroke(path, with: .color(Color.black.opacity(0.18)), lineWidth: 0.8)
             if keyswitch || note % 12 == 0 {
-                let name = VaultZones.noteName(note)
+                let name = NoteName.of(note)
                 let label = keyswitch ? ink.text : Color.black.opacity(0.45)
                 ctx.draw(Text(name).font(.system(size: min(9.5, w * 0.36), weight: .bold)).foregroundColor(label),
                          at: CGPoint(x: r.midX, y: r.maxY - 8))

@@ -309,7 +309,7 @@ final class GrandSynth: KitPolySynth<GrandVoice> {
 
 // MARK: Articulations shared by CHAMBER and HORNLINE
 
-/// The articulation keyswitches: C0 (24) up, one per articulation, when KEYSWITCH is on.
+/// The articulation keyswitches: C1 (24) up, one per articulation, when KEYSWITCH is on.
 enum KitKeyswitch {
     static let first = 24
 }
@@ -324,7 +324,7 @@ enum Chamber {
     static let params: [KitParam] = KitCommon.params("chamber", voices: 16, maxVoices: 24, bend: 2) + [
         .steps("chamber.section", "SECTION", sections, 0),
         .steps("chamber.artic", "ARTICULATION", articulations, 0),
-        .toggle("chamber.keyswitch", "KEYSWITCH C0", on: true, auto: false),
+        .toggle("chamber.keyswitch", "KEYSWITCH C1", on: true, auto: false),
         .count("chamber.players", "PLAYERS", 1, maxPlayers, 6),
         .knob("chamber.spread", "TUNING SPREAD", 0, 30, 9),
         .knob("chamber.vibrato", "VIBRATO", 0, 100, 45, .percent),
@@ -516,7 +516,7 @@ final class ChamberSynth: KitPolySynth<ChamberVoice> {
     private var faceArtic = -1
     init() { super.init(maxVoices: 24, common: Chamber.common) }
     override func prepareShared(sampleRate: Double, maximumFrames: Int) { roomFX.prepare(sampleRate: sampleRate) }
-    /// Keyswitches: C0 sustain, C#0 staccato, D0 pizzicato, D#0 tremolo, E0 marcato, F0 spiccato.
+    /// Keyswitches: C1 sustain, C#1 staccato, D1 pizzicato, D#1 tremolo, E1 marcato, F1 spiccato.
     override func keyswitch(_ note: Int, _ v: KitValues) -> Bool {
         guard v.on(Chamber.keyswitch), note >= KitKeyswitch.first, note < KitKeyswitch.first + Chamber.articulations.count else { return false }
         context.articulation = note - KitKeyswitch.first
@@ -565,7 +565,7 @@ enum Hornline {
     static let params: [KitParam] = KitCommon.params("hornline", voices: 12, maxVoices: 16, bend: 2) + [
         .steps("hornline.instrument", "INSTRUMENT", instruments, 0),
         .steps("hornline.artic", "ARTICULATION", articulations, 0),
-        .toggle("hornline.keyswitch", "KEYSWITCH C0", on: true, auto: false),
+        .toggle("hornline.keyswitch", "KEYSWITCH C1", on: true, auto: false),
         .count("hornline.players", "PLAYERS", 1, maxPlayers, 1),
         .knob("hornline.spread", "TUNING SPREAD", 0, 30, 8),
         .knob("hornline.brightness", "BRIGHTNESS", 0, 100, 60, .percent),

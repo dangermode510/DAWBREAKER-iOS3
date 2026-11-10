@@ -80,7 +80,7 @@ enum Grain {
     static let maxGrains = 16
     static let params: [KitParam] = KitCommon.params("grain", voices: 8, maxVoices: 16) + [
         .steps("grain.mode", "MODE", modes, 1),
-        .count("grain.root", "ROOT KEY", 24, 96, 60, auto: false),
+        .count("grain.root", "ROOT KEY", 24, 96, NoteName.sampleRoot, auto: false),
         .knob("grain.start", "START", 0, 100, 0, .percent),
         .knob("grain.end", "END", 0, 100, 100, .percent),
         .toggle("grain.loop", "LOOP", on: true),
@@ -320,7 +320,7 @@ final class VaultMap {
     /// Main thread: zones for files dropped in. A note name in the file name (C3, F#2, Bb1)
     /// sets the root; the rest go one key each from C3 up (drum hits). Rooted zones split the
     /// keyboard halfway between neighbours.
-    static func autoMap(_ files: [(file: String, name: String)], startingAt: Int = 60) -> [VaultZone] {
+    static func autoMap(_ files: [(file: String, name: String)], startingAt: Int = NoteName.sampleRoot) -> [VaultZone] {
         var rooted: [VaultZone] = [], loose: [VaultZone] = []
         for f in files {
             if let n = noteNumber(in: f.name) {
@@ -343,7 +343,7 @@ final class VaultMap {
         return rooted + loose
     }
 
-    /// "Piano C3", "bass_F#2", "Pad Bb1 soft" → MIDI note (C3 = 60).
+    /// "Piano C3", "bass_F#2", "Pad Bb1 soft" → MIDI note, named as the piano roll names keys (C3 = 48).
     static func noteNumber(in name: String) -> Int? {
         let chars = Array(name.uppercased())
         let letters: [Character: Int] = ["C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11]
@@ -358,7 +358,7 @@ final class VaultMap {
                 if j < chars.count && chars[j] == "-" { neg = true; j += 1 }
                 if j < chars.count, let d = chars[j].wholeNumberValue, j + 1 >= chars.count || !chars[j + 1].isNumber {
                     let octave = neg ? -d : d
-                    let n = (octave + 2) * 12 + semis
+                    let n = (octave + 1) * 12 + semis
                     if (0...127).contains(n) { return n }
                 }
             }

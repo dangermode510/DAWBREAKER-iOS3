@@ -204,7 +204,7 @@ private struct HornlineFace: View {
                     articulations
                     FaceDivider()
                     VStack(spacing: 4) {
-                        FaceLabel("KEYSWITCH C0", size: 10.5)
+                        FaceLabel("KEYSWITCH C1", size: 10.5)
                         FaceOnOff("hornline.keyswitch", look: .solid, height: 26, lamp: false).frame(width: 150)
                     }
                 }
@@ -340,7 +340,7 @@ private struct ChamberFace: View {
                     articulations
                     FaceDivider()
                     VStack(spacing: 4) {
-                        FaceLabel("KEYSWITCH C0", size: 10.5)
+                        FaceLabel("KEYSWITCH C1", size: 10.5)
                         FaceOnOff("chamber.keyswitch", look: .solid, height: 26, lamp: false).frame(width: 150)
                     }
                 }
@@ -457,7 +457,7 @@ private struct ChamberScreen: View {
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity),
                                                 removal: .opacity))
                     if switching {
-                        Text("KEYSWITCHES C0 – F0")
+                        Text("KEYSWITCHES C1 – F1")
                             .font(.system(size: 10.5, weight: .bold))
                             .tracking(1.5)
                             .foregroundStyle(color)

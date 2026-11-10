@@ -304,7 +304,7 @@ private struct QSHeader: View {
                 Button("Load Sample…") { showImporter = true }
                 Button("Detect Root Key") { sampler.detectRootKey() }
                 Button("Detect Tempo") { sampler.detectTempoNow() }
-                Button("Map to C1") { sampler.update("Root Key", { QSPatch.noteName($0.rootKey) }) { $0.rootKey = QSPatch.defaultRootKey; $0.rootCents = 0; $0.sliceStartKey = QSPatch.defaultRootKey } }
+                Button("Map to \(NoteName.of(NoteName.sampleRoot))") { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey = NoteName.sampleRoot; $0.rootCents = 0; $0.sliceStartKey = NoteName.sampleRoot } }
                 Divider()
                 Button("Remove Sample", role: .destructive) { sampler.removeSample() }
             } label: {
@@ -824,9 +824,9 @@ private struct QSRegionRow: View {
                 case .classic, .oneShot: EmptyView()
                 }
                 if p.mode != .slice {
-                    QSStepper(caption: "Root Key", value: QSPatch.noteName(p.rootKey),
-                              minus: { sampler.update("Root Key", { QSPatch.noteName($0.rootKey) }) { $0.rootKey -= 1 } },
-                              plus: { sampler.update("Root Key", { QSPatch.noteName($0.rootKey) }) { $0.rootKey += 1 } })
+                    QSStepper(caption: "Root Key", value: NoteName.of(p.rootKey),
+                              minus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey -= 1 } },
+                              plus: { sampler.update("Root Key", { NoteName.of($0.rootKey) }) { $0.rootKey += 1 } })
                     QSKnob(label: "Tune", value: p.rootCents, range: -50...50, defaultValue: 0, bipolar: true, diameter: 28,
                            format: QSFormat.cents) { v in sampler.update("Root Tune", { QSFormat.cents($0.rootCents) }) { $0.rootCents = v } }
                 }
@@ -896,9 +896,9 @@ private struct QSRegionRow: View {
                       minus: { sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount -= 1 } },
                       plus: { sampler.update("Slices", { "\($0.sliceCount)" }) { $0.sliceCount += 1 } })
         }
-        QSStepper(caption: "Start Key", value: QSPatch.noteName(p.sliceStartKey),
-                  minus: { sampler.update("Start Key", { QSPatch.noteName($0.sliceStartKey) }) { $0.sliceStartKey -= 1 } },
-                  plus: { sampler.update("Start Key", { QSPatch.noteName($0.sliceStartKey) }) { $0.sliceStartKey += 1 } })
+        QSStepper(caption: "Start Key", value: NoteName.of(p.sliceStartKey),
+                  minus: { sampler.update("Start Key", { NoteName.of($0.sliceStartKey) }) { $0.sliceStartKey -= 1 } },
+                  plus: { sampler.update("Start Key", { NoteName.of($0.sliceStartKey) }) { $0.sliceStartKey += 1 } })
         QSKey(title: "Gate", on: p.sliceGate) { sampler.update("Gate", { $0.sliceGate ? "ON" : "OFF" }) { $0.sliceGate.toggle() } }
         QSKey(title: "Re-slice", on: false) { sampler.resliceNow() }
     }
@@ -1224,7 +1224,7 @@ private struct QSEnvelopeKnobs: View {
 
 // MARK: - Key map
 
-/// Which keys play what, in words: "C1 plays the sample at its own pitch" / "Slices 1–12 on C1–B1".
+/// Which keys play what, in words: "C3 plays the sample at its own pitch" / "Slices 1–12 on C3–B3".
 private struct QSKeyMap: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
     @ObservedObject var sampler: QuickSamplerInstance
@@ -1244,12 +1244,12 @@ private struct QSKeyMap: View {
         switch p.mode {
         case .slice:
             let n = p.sliceStarts.count
-            return "\(n) slice\(n == 1 ? "" : "s") on \(QSPatch.noteName(p.sliceStartKey))–\(QSPatch.noteName(min(127, p.sliceStartKey + n - 1))), one key each"
+            return "\(n) slice\(n == 1 ? "" : "s") on \(NoteName.of(p.sliceStartKey))–\(NoteName.of(min(127, p.sliceStartKey + n - 1))), one key each"
         case .oneShot:
-            return "\(QSPatch.noteName(p.rootKey)) plays the whole sample at its own pitch; every key plays it through"
+            return "\(NoteName.of(p.rootKey)) plays the whole sample at its own pitch; every key plays it through"
         case .classic, .recorder:
             return p.keyTracking
-                ? "\(QSPatch.noteName(p.rootKey)) plays the sample at its own pitch; other keys transpose it"
+                ? "\(NoteName.of(p.rootKey)) plays the sample at its own pitch; other keys transpose it"
                 : "Every key plays the sample at its own pitch (Key Tracking off)"
         }
     }

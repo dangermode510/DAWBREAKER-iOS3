@@ -10,5 +10,5 @@ cat > "$OUT/stub.swift" <<'S'
 import Foundation
 enum AutomationTarget: Codable, Hashable { case volume, pan }
 S
-"$SWIFTC" "$APP/Model/MIDILearn.swift" "$OUT/stub.swift" "$here/main.swift" -o "$OUT/midilearn"
+"$SWIFTC" "$APP/Model/MIDILearn.swift" "$APP/Engine/NoteName.swift" "$OUT/stub.swift" "$here/main.swift" -o "$OUT/midilearn"
 "$OUT/midilearn"

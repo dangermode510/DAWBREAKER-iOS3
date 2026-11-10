@@ -45,6 +45,6 @@ check((try? JSONDecoder().decode([MIDIAssignment].self, from: data)) == list, "c
 let d = UserDefaults(suiteName: "midilearn-check-\(UUID())")!
 MIDILearnStore.save(list + [MIDIAssignment(key: k2, target: .command(.playStop))], d)
 check(MIDILearnStore.load(d).map(\.target) == [.command(.playStop)], "store keeps only commands")
-check(MIDIControl.noteName(36) == "C2" && MIDIControl.noteName(61) == "C#4", "note names")
+check(NoteName.of(36) == "C2" && NoteName.of(61) == "C#4", "note names")
 print("\(passed) passed, \(failed) failed")
 exit(failed == 0 ? 0 : 1)

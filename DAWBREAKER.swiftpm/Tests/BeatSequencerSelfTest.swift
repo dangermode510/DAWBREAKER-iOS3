@@ -13,7 +13,6 @@ import Foundation
 @MainActor extension SelfTest {
     static func stepSequencerRegressions(_ check: (Bool, String) -> Void) {
         BeatGridSelfTest.run(check)
-        check(BeatGrid.homePitch == QSPatch.defaultRootKey, "R SEQ STACK: lanes must write the note Quick Sampler maps the sound to")
 
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DAWBREAKER-SEQ-\(UUID().uuidString)", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -58,8 +57,8 @@ import Foundation
               "R SEQ STACK: the main must be a Summing Stack aux (hosts Audio FX)")
         check(rows.map(\.name) == ["KICK 01", "SNARE 02"], "R SEQ STACK: one lane per sound, named after it, in the order picked")
         let patch = QuickSamplerStock.patch(from: rows.first?.instrument?.auState)
-        check(rows.allSatisfy { $0.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) } && patch.mode == .oneShot && patch.rootKey == 24,
-              "R SEQ STACK: every lane must play its sound on Quick Sampler, one shot from C1")
+        check(rows.allSatisfy { $0.instrument?.source == .internalModule(typeID: QuickSamplerStock.typeID) } && patch.mode == .oneShot && patch.rootKey == NoteName.sampleRoot && Session.laneRoot(rows[0]) == NoteName.sampleRoot,
+              "R SEQ STACK: every lane must play its sound on Quick Sampler, one shot from C3")
         check(rows.allSatisfy { $0.regions.count == 1 && $0.regions[0].looped && $0.regions[0].loopLengthBeats == 8 && $0.regions[0].notes.isEmpty },
               "R SEQ STACK: every lane must get one empty region looping the 2-bar pattern")
         guard rows.count == 2 else { check(false, "R SEQ STACK: two sounds must make two lanes"); return }
@@ -180,6 +179,18 @@ import Foundation
               "R SEQ DROP: a sound dropped on a lane must replace its sound and keep its steps")
         s.undo()
         check(s.project.track(snareID)?.name == "SNARE 02", "R SEQ DROP: replacing a lane's sound must be one undo step")
+        // A lane from an older project (its sound on C1): a new sound goes on C3 and the steps move with it.
+        s.edit("Old lane") { p in
+            p.update(snareID) { t in
+                var old = QuickSamplerStock.patch(from: t.instrument?.auState); old.rootKey = 24
+                t.instrument?.auState = QuickSamplerStock.encode(old)
+                for i in t.regions.indices { t.regions[i].notes = t.regions[i].notes.map { n in var m = n; m.pitch = 24; return m } }
+            }
+        }
+        _ = s.replaceSequencerSound(DragPayload(kind: .sample, fileURL: hat), rowID: snareID)
+        check(s.project.track(snareID).map(Session.laneRoot) == NoteName.sampleRoot && !notes(snareID).isEmpty && notes(snareID).allSatisfy { $0.pitch == NoteName.sampleRoot },
+              "R SEQ DROP: a new sound on an older lane goes on C3 and its steps move with it")
+        s.undo(); s.undo()
         s.addSequencerRows(DragPayload(kind: .sample, fileURL: hat), to: main.id)
         rows = s.project.sequencerRows(main.id)
         check(rows.count == 3 && rows.last?.name == "HAT 03" && rows.last?.regions.first?.loopLengthBeats == 8,

@@ -34,8 +34,8 @@ enum BeatGridSelfTest {
         var roll = [note(2), note(8)]
         roll[1].startBeats = 6 * step
         check(lit(roll) == [2, 6], "R SEQ GRID: a note moved in the piano roll shows at its new step")
-        check(BeatGrid.lanePitch([note(0, pitch: 36), note(4, pitch: 36), note(8, pitch: 24)]) == 36 && BeatGrid.lanePitch([]) == BeatGrid.homePitch,
-              "R SEQ GRID: new steps follow the lane's pitch (moved in the piano roll), C1 on an empty lane")
+        check(BeatGrid.lanePitch([note(0, pitch: 36), note(4, pitch: 36), note(8, pitch: 24)], home: 48) == 36 && BeatGrid.lanePitch([], home: 48) == 48,
+              "R SEQ GRID: new steps follow the lane's pitch (moved in the piano roll), its sampler's root on an empty lane")
 
         // Note repeats (pull down).
         var r = BeatGrid.withRepeats([note(4, vel: 77)], 4, repeats: 3, count: 32)
@@ -94,16 +94,16 @@ enum BeatGridSelfTest {
         // Patterns.
         let p = DrumPattern(style: "Test", name: "T", bpm: 90, swing: 50, lanes: ["k": "x...X...o...g...", "h": "r.t.q.x.", "b": "0--5"],
                             ghostChance: ["k": 0.5])
-        let kick = BeatGrid.notes(fromPattern: p.lanes["k"]!, key: "k", pattern: p, count: 32)
+        let kick = BeatGrid.notes(fromPattern: p.lanes["k"]!, key: "k", pattern: p, count: 32, pitch: 48)
         check(lit(kick) == [0, 4, 8, 12, 16, 20, 24, 28] && kick.map(\.velocity).prefix(4) == [104, 127, 79, 48],
               "R SEQ GRID: a pattern part becomes notes, tiled to the length, accents and soft hits kept")
         check(kick[3].chance == 0.5 && kick[0].chance == nil, "R SEQ GRID: a pattern's ghost notes keep their chance")
-        let hats = BeatGrid.notes(fromPattern: p.lanes["h"]!, key: "h", pattern: p, count: 8)
+        let hats = BeatGrid.notes(fromPattern: p.lanes["h"]!, key: "h", pattern: p, count: 8, pitch: 48)
         let hc = BeatGrid.cells(hats, count: 8)
         check(hc[0].step.repeats == 2 && hc[2].step.repeats == 3 && hc[4].step.repeats == 4 && hc[6].step.repeats == 1,
               "R SEQ GRID: a pattern's r / t / q are 2 / 3 / 4 note repeats")
-        let bass = BeatGrid.notes(fromPattern: p.lanes["b"]!, key: "b", pattern: p, count: 4)
-        check(bass.count == 2 && bass[0].pitch == 24 && abs(bass[0].lengthBeats - 3 * step) < 1e-9 && bass[1].pitch == 29,
+        let bass = BeatGrid.notes(fromPattern: p.lanes["b"]!, key: "b", pattern: p, count: 4, pitch: 48)
+        check(bass.count == 2 && bass[0].pitch == 48 && abs(bass[0].lengthBeats - 3 * step) < 1e-9 && bass[1].pitch == 53,
               "R SEQ GRID: the 808 part's numbers are pitches and \"-\" holds the note")
         check(BeatGrid.swingFraction(mpcPercent: 50) == 0 && abs(BeatGrid.swingFraction(mpcPercent: 66) - 0.32) < 1e-9,
               "R SEQ GRID: a pattern's MPC swing becomes SWING")

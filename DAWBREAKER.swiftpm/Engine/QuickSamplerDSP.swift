@@ -9,12 +9,12 @@ import Foundation
 //              amp envelope.
 //   One Shot   the whole sample (start → end marker) plays on every note; note-off is ignored.
 //   Slice      the sample is cut at its transients / beats / equal parts; slice 1 is on the
-//              Slice key (C1), slice 2 on the next key up, and so on, each at its own pitch.
+//              Slice key (C3), slice 2 on the next key up, and so on, each at its own pitch.
 //   Recorder   records the audio input into the sampler (Stock/QuickSamplerStock.swift),
 //              then plays like Classic.
 //
-// The sample is mapped to the keyboard from its Root Key, C1 by default (the key labelled C1
-// on the Play Surface, MIDI 24): that key plays it at its own pitch, every other key
+// The sample is mapped to the keyboard from its Root Key, C3 by default (NoteName.sampleRoot,
+// MIDI 48, so a sound pitches 3 octaves up and down): that key plays it at its own pitch, every other key
 // transposes it. Pitch (coarse, fine, glide, pitch envelope, bend range, key tracking),
 // Filter (6 types, cutoff, resonance, drive, key tracking, envelope), Amp (volume, pan,
 // velocity, voices, envelope), two LFOs and a four-slot Mod Matrix act on every voice.
@@ -112,7 +112,6 @@ struct QSModSlot: Codable, Equatable {
 
 /// Everything the face edits and the project saves.
 struct QSPatch: Codable, Equatable {
-    static let defaultRootKey = 24          // C1 on the Play Surface
     static let modSlots = 4
     static let maxSlices = 128
 
@@ -122,7 +121,7 @@ struct QSPatch: Codable, Equatable {
     var sampleName: String = ""
 
     // Sample region (fractions of the file)
-    var rootKey: Int = QSPatch.defaultRootKey
+    var rootKey: Int = NoteName.sampleRoot
     var rootCents: Double = 0               // the sample's own tuning, corrected on playback
     var start: Double = 0
     var end: Double = 1
@@ -146,7 +145,7 @@ struct QSPatch: Codable, Equatable {
     var sliceDivision = 12                  // QSDivision index (1/16)
     var sliceCount = 16
     var slices: [Double] = []               // slice starts (fractions), first = 0
-    var sliceStartKey: Int = QSPatch.defaultRootKey
+    var sliceStartKey: Int = NoteName.sampleRoot
     var sliceGate = false                   // off: each slice plays through (one shot)
 
     // Pitch
@@ -239,10 +238,6 @@ struct QSPatch: Codable, Equatable {
         return Array(s.prefix(QSPatch.maxSlices))
     }
 
-    static func noteName(_ midi: Int) -> String {
-        let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-        return "\(names[((midi % 12) + 12) % 12])\(Int(floor(Double(midi) / 12)) - 1)"
-    }
 }
 
 // The patch decodes with defaults for anything a newer version added, so older projects open.
@@ -342,7 +337,7 @@ enum QSAuto: Int, CaseIterable {
 /// The patch as plain numbers, region positions already in frames of the playing buffer.
 struct QSParams {
     var mode: QSMode = .classic
-    var rootKey = 24
+    var rootKey = NoteName.sampleRoot
     var rootCents = 0.0
     var startFrame = 0, endFrame = 0
     var fadeInFrames = 0, fadeOutFrames = 0

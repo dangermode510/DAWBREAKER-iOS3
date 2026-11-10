@@ -185,7 +185,7 @@ enum KitInstruments {
                 inst.cache["vaultImports"] = nil
                 guard !files.isEmpty else { return }
                 var zones = VaultZones.decode(inst.model.extras)
-                let next = zones.isEmpty ? 60 : min(127, (zones.map { $0.high }.max() ?? 59) + 1)
+                let next = zones.isEmpty ? NoteName.sampleRoot : min(127, (zones.map { $0.high }.max() ?? NoteName.sampleRoot - 1) + 1)
                 zones += VaultMap.autoMap(files, startingAt: next)
                 inst.model.setMany(files.count == 1 ? "add zone" : "add \(files.count) zones") { v, x in
                     x.strings["zones"] = VaultZones.encode(zones)
@@ -348,9 +348,4 @@ enum VaultZones {
         return (try? e.encode(zones)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 
-    /// "C3" for 60.
-    static func noteName(_ n: Int) -> String {
-        let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-        return "\(names[((n % 12) + 12) % 12])\(n / 12 - 2)"
-    }
 }

@@ -5,7 +5,7 @@ import SwiftUI
 //
 // A popover at the drop point (Model/HeaderDrop.swift), like Logic's (the recording,
 // 2026-11-06):
-//   Quick Sampler     a new track, Quick Sampler in its instrument slot, mapped from C1 (one sound)
+//   Quick Sampler     a new track, Quick Sampler in its instrument slot, mapped from C3 (one sound)
 //   Sequencer Stack   a new sequencer stack, one Quick Sampler track per sound, the Step Sequencer
 //   Add to SEQ n      on a sequencer stack's main or row: the sound(s) become more rows
 //   Cancel            nothing happens
@@ -36,7 +36,7 @@ struct SampleDropChoiceView: View {
             let many = choice.payload.sounds.count > 1
             let stack = choice.trackID.flatMap { session.project.sequencerMainID(for: $0) }.flatMap { session.project.track($0) }
             if !many {
-                row("Quick Sampler", detail: "New track · the sound mapped from \(QSPatch.noteName(QSPatch.defaultRootKey))", icon: "pianokeys", accent: stack == nil) {
+                row("Quick Sampler", detail: "New track · the sound mapped from \(NoteName.of(NoteName.sampleRoot))", icon: "pianokeys", accent: stack == nil) {
                     let payload = choice.payload
                     session.sampleDropChoice = nil
                     session.sampleToKeyboard(payload)

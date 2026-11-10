@@ -22,22 +22,22 @@ func run(_ blocks: Int, _ notes: [UInt8] = []) {
     }
 }
 check(e.heads.read().isEmpty, "no playhead before a note")
-run(10, [24])
+run(10, [48])
 let one = e.heads.read()
 check(one.count == 1 && abs(one[0].fraction - 1280.0 / 48_000) < 0.001, "root key: playhead where the voice is (\(one.first?.fraction ?? -1))")
 check(abs((one.first?.perSecond ?? 0) - 1) < 0.001, "root key: crosses a 1 s sample in 1 s (\(one.first?.perSecond ?? 0))")
-run(1, [36])
+run(1, [60])
 let two = e.heads.read()
 check(two.count == 2 && abs(two[0].perSecond - 2) < 0.01 && two[0].fraction < two[1].fraction, "two voices, newest first, octave up 2× speed")
 check(abs(two[1].at(1, limit: 0.01) - (two[1].fraction + 0.01)) < 1e-6 && two[1].at(100, limit: 100) <= two[1].hi, "runs on for at most the limit, never past the end")
-var many: [UInt8] = []; for k in 0..<12 { many.append(UInt8(30 + k)) }
+var many: [UInt8] = []; for k in 0..<12 { many.append(UInt8(54 + k)) }
 run(1, many)
 check(e.heads.read().count == QSPlayheads.slots, "at most \(QSPlayheads.slots) playheads")
 run(400)
 check(e.heads.read().isEmpty, "playheads stop at the sample's end")
 var rp = hp; rp.reverse = true
 e.publish(QSParams(rp, frames: sine.frames), runtime: QSRuntime(buffer: sine, sliceFrames: []))
-run(10, [24])
+run(10, [48])
 let rev = e.heads.read()
 check(rev.count == 1 && rev[0].perSecond < 0 && rev[0].fraction > 0.9, "reverse: the playhead runs backwards from the end")
 e.allNotesOff()

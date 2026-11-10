@@ -27,13 +27,8 @@ enum MIDIControl: Codable, Hashable {
         switch self {
         case .cc(let n): return "CC \(n)"
         case .pitchBend: return "PITCH BEND"
-        case .note(let n): return "NOTE \(MIDIControl.noteName(n))"
+        case .note(let n): return "NOTE \(NoteName.of(n))"
         }
-    }
-
-    static func noteName(_ n: Int) -> String {
-        let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-        return "\(names[((n % 12) + 12) % 12])\(n / 12 - 1)"
     }
 }
 
