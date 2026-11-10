@@ -21,9 +21,16 @@ enum ScrollAxisLock {
     /// Travel (pt) before the axis is decided; until then the content stays where it was.
     static let decideAfter: CGFloat = 3
 
-    static func axis(for travel: CGPoint) -> Axis? {
-        guard hypot(travel.x, travel.y) >= decideAfter else { return nil }
-        return abs(travel.y) >= abs(travel.x) ? .vertical : .horizontal
+    /// Speed (pt/s) that decides the axis before the travel does.
+    static let decideSpeed: CGFloat = 20
+
+    /// The axis of a scroll that has travelled `travel`, moving at `velocity`. A trackpad scroll
+    /// starts with steps far smaller than `decideAfter`: its first step's speed decides at once,
+    /// so the content never waits (held still) for the axis.
+    static func axis(for travel: CGPoint, velocity: CGPoint = .zero) -> Axis? {
+        if hypot(travel.x, travel.y) >= decideAfter { return abs(travel.y) >= abs(travel.x) ? .vertical : .horizontal }
+        guard hypot(velocity.x, velocity.y) >= decideSpeed else { return nil }
+        return abs(velocity.y) >= abs(velocity.x) ? .vertical : .horizontal
     }
 
     /// ⌘ held (Command-swipe): the offset for a scroll whose fingers travelled `travel` along
@@ -65,6 +72,14 @@ extension View {
         background(ScrollMotionProbe(area: area).frame(width: 0, height: 0).allowsHitTesting(false))
     }
 
+    /// Put on a ScrollView: it rubber-bands only along an axis its content overflows. A trackpad
+    /// swipe is never perfectly straight, so a two-way scroll whose strips fit top to bottom
+    /// would bounce up and down on every step of a sideways swipe (and the axis lock pull it
+    /// back), which a finger on the glass never does.
+    @ViewBuilder func bouncesOnlyWhereItScrolls() -> some View {
+        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical]) } else { self }
+    }
+
     /// Put on the content of a `ScrollView([.horizontal, .vertical])`: each scroll moves on one axis only.
     /// `viewport`: told which part of the content is on screen as it scrolls (the mixer's meters).
     func scrollLockedToOneAxis(viewport: MixerViewportBox? = nil) -> some View {
@@ -104,9 +119,10 @@ private struct AxisLockProbe: UIViewRepresentable {
             s.isDirectionalLockEnabled = true
             s.panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
             observation = s.observe(\.contentOffset, options: [.new]) { [weak self] s, _ in
-                ScrollMotion.moved(.mixer)     // meters slow down while the mixer scrolls (MeterPace)
-                self?.viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
-                self?.offsetChanged(s)
+                // The lock putting the other axis back: the move itself was already reported.
+                guard let self, !self.clamping else { return }
+                self.offsetChanged(s)
+                self.report(s)
             }
             viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
         }
@@ -134,12 +150,13 @@ private struct AxisLockProbe: UIViewRepresentable {
                 case .began, .changed:
                     if g.state == .began { tracking = true; axis = nil; start = s.contentOffset }
                     let t = g.translation(in: s)
-                    if axis == nil { axis = ScrollAxisLock.axis(for: t) }
+                    if axis == nil { axis = ScrollAxisLock.axis(for: t, velocity: g.velocity(in: s)) }
                     invertedWant = ScrollAxisLock.inverted(start: start, travel: t, axis: axis, in: s)
                     hold(s)
+                    report(s)
                 default:
                     // No coast for a swapped scroll: it stops where the fingers lifted.
-                    if let want = invertedWant { clamping = true; s.setContentOffset(want, animated: false); clamping = false }
+                    if let want = invertedWant { clamping = true; s.setContentOffset(want, animated: false); clamping = false; report(s) }
                     inverted = false; invertedWant = nil
                     tracking = false; axis = nil
                 }
@@ -152,17 +169,17 @@ private struct AxisLockProbe: UIViewRepresentable {
                 tracking = true
                 axis = nil
                 start = s.contentOffset
-                decide(g.translation(in: s), s)
+                decide(g, s)
             case .changed:
-                if axis == nil { decide(g.translation(in: s), s) }
+                if axis == nil { decide(g, s) }
             default:
                 // Lifted: the coast keeps the axis; it ends in offsetChanged.
                 if !s.isDecelerating { tracking = false; axis = nil }
             }
         }
 
-        private func decide(_ travel: CGPoint, _ s: UIScrollView) {
-            guard axis == nil, let a = ScrollAxisLock.axis(for: travel) else { return }
+        private func decide(_ g: UIPanGestureRecognizer, _ s: UIScrollView) {
+            guard axis == nil, let a = ScrollAxisLock.axis(for: g.translation(in: s), velocity: g.velocity(in: s)) else { return }
             axis = a
             hold(s)
         }
@@ -176,13 +193,20 @@ private struct AxisLockProbe: UIViewRepresentable {
             hold(s)
         }
 
-        /// Puts the other axis back where the drag found it.
+        /// Puts the other axis back where the drag found it (the KVO it causes is skipped).
         private func hold(_ s: UIScrollView) {
             let want = invertedWant ?? ScrollAxisLock.locked(s.contentOffset, start: start, axis: axis)
             guard want != s.contentOffset else { return }
             clamping = true
             s.contentOffset = want
             clamping = false
+        }
+
+        /// Where the content is now: its frames count in Settings › Smoothness, and the mixer's
+        /// strips at the screen's edges go live or rest (MixerViewportBox).
+        private func report(_ s: UIScrollView) {
+            ScrollMotion.moved(.mixer)
+            viewport?.scrolled(minX: Double(s.contentOffset.x), width: Double(s.bounds.width))
         }
     }
 }

@@ -162,6 +162,7 @@ struct MixerStripScroller<Strip: View, Empty: View>: View {
                         .mixerReorderScrollHost(session.trackReorder, scale: scale)
                 }
                 .scrollHeldDuringTrackReorder(session.trackReorder)
+                .bouncesOnlyWhereItScrolls()
                 // A new, searched or picked track: its strip scrolls into view (Model/TrackFocus.swift).
                 // Read with onReceive, so asking never redraws the row; scrolled on the next turn
                 // of the main loop, after a new track's strip is in the row.
@@ -233,6 +234,7 @@ struct MixerMasterScroll<Master: View>: View {
             .stillWhileKnobsTurn()
             .reportsScrollMotion()
         }
+        .bouncesOnlyWhereItScrolls()
     }
 }
 

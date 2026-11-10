@@ -2166,6 +2166,11 @@ enum SelfTest {
               && ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: .vertical) == CGPoint(x: 20, y: 33)
               && ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: nil) == CGPoint(x: 20, y: 10),
               "R MIXER SCROLL: the mixer must scroll up / down or left / right, never diagonally")
+        check(ScrollAxisLock.axis(for: CGPoint(x: 0.5, y: 0.2), velocity: CGPoint(x: 300, y: 40)) == .horizontal
+              && ScrollAxisLock.axis(for: CGPoint(x: 0.1, y: 0.6), velocity: CGPoint(x: -30, y: 250)) == .vertical
+              && ScrollAxisLock.axis(for: .zero, velocity: CGPoint(x: 5, y: 5)) == nil
+              && ScrollAxisLock.axis(for: CGPoint(x: 30, y: 2), velocity: CGPoint(x: 0, y: 900)) == .horizontal,
+              "R MIXER SCROLL: a trackpad scroll's first small step decides its axis from its speed (the content never waits); travel past 3 pt decides by travel")
         // Piano roll: notes dragged to a new pitch play again there (Logic), a chord as a chord.
         do {
             var log: [String] = []

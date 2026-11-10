@@ -76,6 +76,15 @@ Last updated: Milestone 1.7 (stock plug-ins built in: Red Clip, Console E, MS26;
 - **SWITCH key.** The SWITCH key has no jack on the faceplate, so pressing it now only unmutes the synth, as it did before.
 - **Regression and CPU.** All 61 tools/*/check.sh scripts pass, including R MS26 STEAL FADES (6 of 6 tails fade). The MS26 CPU figures are above. PRISM EQ is 0.02 %, DOWNSHIFT 0.36 %, and 1,000 plug-ins on 1,000 tracks come to 11.2 % of one core. The perf bench reads 100 tracks' regions at 0.14 % of a core, and the multicore bench gives 3.5x. The iPad build could not run here.
 
+## Smoother two-finger trackpad scrolling in the mixer (2026-11-10)
+
+- **Trackpad scrolls start at once.** A two-finger trackpad scroll in the mixer now moves from its very first step, in both themes. The mixer still scrolls up and down or left and right, never diagonally. Before, it waited until the fingers had travelled 3 points before choosing the direction, and the strips held still until then. A trackpad scroll starts with much smaller steps than a finger on the screen, so every scroll and every new swipe during a coast started with a hitch. The direction now comes from the speed of the first step.
+- **No bounce on the other axis.** A trackpad swipe is never perfectly straight. When the strips fit top to bottom, a sideways swipe made the mixer bounce up and down on every step, and the axis lock pulled it back. The strip row and the master column now bounce only along a direction where they actually scroll (iPadOS 16.4 and later).
+- **Less work per step.** When the axis lock puts the other axis back, that correction is no longer handled as a second scroll step.
+- **Checks.** R MIXER SCROLL has a new line for the speed-based direction. tools/mixer/check.sh runs the axis lock rules on Linux and checks that both mixer scroll views bounce only where they scroll.
+- **Regression and CPU.** 61 of the 62 tools/*/check.sh scripts pass, and so does tools/drumkits/check.py. The new axis lock check passes, and the 228-strip mixer layout bench takes 1.90 % of a core. tools/cpu/check.sh fails on its own run because of two amp presets, BRITISH TUBE LEAD and MODERN TUBE LEAD (MODERN reads 2.87 % against the 2 % limit). This change touches no audio code, so that failure comes from the plug-ins already on main. The perf bench reads 100 tracks' regions at 0.14 % of a core, and the multicore bench gives 2.5x.
+- **Not checked yet.** Trackpad scrolling cannot be run on Linux. Settings › General › Smoothness (Mixer Scroll) shows the frame drops on the iPad.
+
 ## Smoother mixer scrolling, with meters that keep moving (2026-11-10)
 
 - **Scrolling no longer redraws strips.** When a strip scrolls into view or out of it, only that strip's meters switch on or off. The other strips are left alone. Before, every strip was checked again each time one crossed the edge of the screen, and the strips at the edge were rebuilt completely.

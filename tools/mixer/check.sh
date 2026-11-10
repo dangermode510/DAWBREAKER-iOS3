@@ -158,5 +158,28 @@ SWIFT
 "$swiftc" -O "$work/types.swift" "$app/Model/PluginSlotRules.swift" "$app/Model/MixerModel.swift" \
   "$app/Tests/MixerSelfTest.swift" "$work/main.swift" -o "$work/mixer"
 "$work/mixer"
+# Trackpad two-finger scroll (R MIXER SCROLL): the first small step decides the axis from its
+# speed, so the content never waits; both mixer ScrollViews bounce only where they scroll.
+{
+  echo "import Foundation"
+  awk '/^enum ScrollAxisLock/,/^}/' "$app/UI/AxisLockedScroll.swift" | awk '/static func inverted/{skip=1} skip&&/^    }/{skip=0;next} !skip'
+  cat <<'SWIFT'
+var bad = 0
+func expect(_ ok: Bool, _ m: String) { if !ok { bad += 1; print("  FAIL " + m) } }
+expect(ScrollAxisLock.axis(for: CGPoint(x: 0.5, y: 0.2), velocity: CGPoint(x: 300, y: 40)) == .horizontal
+       && ScrollAxisLock.axis(for: CGPoint(x: 0.1, y: 0.6), velocity: CGPoint(x: -30, y: 250)) == .vertical,
+       "a trackpad scroll's first step decides its axis from its speed")
+expect(ScrollAxisLock.axis(for: .zero, velocity: CGPoint(x: 5, y: 5)) == nil, "a scroll barely moving waits for the axis")
+expect(ScrollAxisLock.axis(for: CGPoint(x: 30, y: 2), velocity: CGPoint(x: 0, y: 900)) == .horizontal, "travel past the dead zone decides by travel")
+expect(ScrollAxisLock.locked(CGPoint(x: 80, y: 33), start: CGPoint(x: 20, y: 10), axis: .horizontal) == CGPoint(x: 80, y: 10), "the other axis is held")
+print("mixer axis lock: \(bad == 0 ? "pass" : "FAIL")")
+exit(bad == 0 ? 0 : 1)
+SWIFT
+} > "$work/axis.swift"
+"$swiftc" "$work/axis.swift" -o "$work/axis" && "$work/axis" || fail=1
+n=$(grep -c "\.bouncesOnlyWhereItScrolls()" "$app/UI/MixerStripParts.swift" || true)
+[ "$n" -ge 2 ] || { echo "  FAIL the mixer's strip row and master scroll must bounce only where they scroll ($n of 2)"; fail=1; }
+grep -q "guard let self, !self.clamping else { return }" "$app/UI/AxisLockedScroll.swift" || { echo "  FAIL the axis lock must skip the KVO its own clamp causes"; fail=1; }
+
 [ "$fail" = 0 ] || { echo "mixer: source rules failed"; exit 1; }
 echo "mixer: source rules passed"
