@@ -117,6 +117,37 @@ struct TrackReorderPlan: Equatable {
     func isNoMove(_ delta: Double) -> Bool { targetIndex(delta) == movingIndex }
 }
 
+// MARK: - Plug-ins side by side: the FX rack's units and Quick Track's cards
+//
+// Units of different widths dragged sideways along their chain (UI/RackDrawerView.swift's
+// ChainUnitGrip). Pure, like the plan itself.
+
+enum RackUnitReorder {
+    /// A fixed id for an empty bay (so it can slide like a loaded one).
+    static func emptyID(_ index: Int) -> UUID {
+        UUID(uuidString: String(format: "DA0B0000-0000-4000-8000-%012d", index)) ?? UUID()
+    }
+
+    /// The plan for dragging bay `moving`, from each bay's id and on-screen width. nil: no such bay.
+    static func plan(ids: [UUID], widths: [Double], moving: Int) -> TrackReorderPlan? {
+        guard ids.indices.contains(moving), ids.count == widths.count else { return nil }
+        let rows = zip(ids, widths).map { TrackReorderPlan.Row(id: $0.0, parent: nil, length: $0.1) }
+        var plan = TrackReorderPlan(rows: rows, moving: ids[moving])
+        plan?.byEdge = true
+        return plan
+    }
+
+    /// The slot a drag of `delta` points lands in (the rack's own move inserts it there).
+    static func landing(_ plan: TrackReorderPlan, delta: Double) -> Int { plan.targetIndex(delta) }
+
+    /// The same place from a finished drag's `before` (the unit it goes in front of; nil = last):
+    /// its index among the other units.
+    static func landing(_ plan: TrackReorderPlan, before: UUID?) -> Int {
+        let others = plan.units.map(\.head).filter { $0 != plan.moving }
+        return before.flatMap { others.firstIndex(of: $0) } ?? others.count
+    }
+}
+
 extension Project {
     /// Moves a track (a stack with its subtracks) in front of `before`, one of its siblings, or
     /// after its last sibling when `before` is nil. False when nothing moved.

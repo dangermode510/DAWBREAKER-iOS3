@@ -49,6 +49,33 @@ import Foundation
             check(PluginSlotDrop.movedPosition(from: 2, insertAt: PluginSlotReorder.insertion(plan, before: plan.before(-22 * 2))) == 0, "R MIXER SLOTS: dragged up to the top lands first")
         } else { check(false, "R MIXER SLOTS: a slot drag needs a plan (last slot)") }
         check(PluginSlotReorder.plan(ids: ids, pitch: 22, moving: 3) == nil, "R MIXER SLOTS: no plan for a slot that isn't there")
+        quickCardReorderRegressions(check)
+    }
+
+    /// R QUICK TRACK REORDER: a Quick Track card dragged by its header lands where it was let go
+    /// (cards of different widths, the record mark riding with its MIDI FX), and that place is the
+    /// chain position the move puts the plug-in at.
+    static func quickCardReorderRegressions(_ check: (Bool, String) -> Void) {
+        check(QuickCardMetrics.width(controls: 0) == 170 && QuickCardMetrics.width(controls: 3) == 186,
+              "R QUICK TRACK REORDER: a card is 170 pt, or as wide as its knobs need")
+        check(QuickCardMetrics.pitch(controls: 3) == 198 && QuickCardMetrics.pitch(controls: 3, recordMark: true) == 220,
+              "R QUICK TRACK REORDER: a card's room in the row includes its gap and its record mark")
+        for from in 0..<4 { for landing in 0..<4 {
+            let at = PluginSlotDrop.insertAt(from: from, landing: landing)
+            check(PluginSlotDrop.movedPosition(from: from, insertAt: at) == (landing == from ? nil : landing),
+                  "R QUICK TRACK REORDER: landing \(landing) from \(from) must move the plug-in to \(landing)")
+        } }
+        let cards = [UUID(), UUID(), UUID()]
+        let widths = [QuickCardMetrics.pitch(controls: 3), QuickCardMetrics.pitch(controls: 0), QuickCardMetrics.pitch(controls: 3)]
+        if let plan = RackUnitReorder.plan(ids: cards, widths: widths, moving: 0) {
+            check(plan.isNoMove(20), "R QUICK TRACK REORDER: a short drag leaves the card in place")
+            check(RackUnitReorder.landing(plan, before: plan.before(130)) == 1, "R QUICK TRACK REORDER: dragged past the next card's middle lands second")
+            check(RackUnitReorder.landing(plan, before: plan.before(10_000)) == 2, "R QUICK TRACK REORDER: dragged past the end lands last")
+            check(plan.offsets(130)[cards[1]] == -widths[0], "R QUICK TRACK REORDER: the card passed slides over by the dragged card's room")
+        } else { check(false, "R QUICK TRACK REORDER: a card drag needs a plan") }
+        if let plan = RackUnitReorder.plan(ids: cards, widths: widths, moving: 2) {
+            check(RackUnitReorder.landing(plan, before: plan.before(-10_000)) == 0, "R QUICK TRACK REORDER: dragged to the front lands first")
+        } else { check(false, "R QUICK TRACK REORDER: a card drag needs a plan (last card)") }
     }
 
     static func pluginSlotSessionRegressions(_ check: (Bool, String) -> Void) {
@@ -78,6 +105,12 @@ import Foundation
         check(played.isEmpty || played == wanted, "R MIXER SLOTS: the engine must play the new order")
         s.undo()
         check(audioIDs() == before, "R MIXER SLOTS: a slot move must be one undo step")
+        // Quick Track: the first card's header dragged to land last moves the plug-in last in the chain.
+        s.dropPluginSlot(.audioFX, from: t.id, position: 0,
+                         at: PluginSlotDrop.Spot(track: t.id, section: .audioFX, position: PluginSlotDrop.insertAt(from: 0, landing: 2)), copy: false)
+        check(audioIDs() == after, "R QUICK TRACK REORDER: a card dragged to the end moves its plug-in to the end of the chain")
+        s.undo()
+        check(audioIDs() == before, "R QUICK TRACK REORDER: a card move is one undo step")
         s.redo()
         // A gap (a removed plug-in) never counts as a place.
         s.removeEffect(channelID: t.id, at: Rack.slotCount)

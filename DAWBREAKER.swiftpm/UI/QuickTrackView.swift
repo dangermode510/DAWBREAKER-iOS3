@@ -13,6 +13,8 @@ import UIKit
 // Quick Track Audio FX are the regular audio plug-ins (AUv3 effects, any stock plug-in without a 500-series face);
 // only plug-ins with a 500-series face (Console E and Red Clip included) live in the Efx Rack, opened from the Mixer or the EFX RACK key here.
 // The sound runs Quick Track Audio FX first, then the Efx Rack.
+// Drag a card's header (power key and name) sideways to move it: the other cards slide over and
+// the plug-in moves to that place in the chain (ChainUnitGrip, shared with the FX rack's unit bar).
 
 struct QuickTrackArea: View {
     @PaletteWatch() private var paletteWatch: ColorPalette
@@ -208,6 +210,9 @@ private struct QuickChainRow: View {
     let editing: Bool
     let showMastering: Bool
     @EnvironmentObject var session: Session
+    /// Each section's own header drag (MIDI FX cards move among MIDI FX, Audio FX among Audio FX).
+    @StateObject private var midiReorder = TrackReorderBox()
+    @StateObject private var audioReorder = TrackReorderBox()
 
     var body: some View {
         let id = channel.id
@@ -215,22 +220,10 @@ private struct QuickChainRow: View {
             HStack(alignment: .center, spacing: 12) {
                 if channel.supportsInstrument {
                     let recordPoint = channel.midiRack.recordPoint
-                    ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.id) { k, m in
-                        QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
-                                  instance: m.instanceID, specs: session.quickControlSpecs(m.instanceID), caption: m.source.companyName,
-                                  onOpen: { session.openPluginWindow(m.instanceID) },
-                                  onBypass: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.setMidiBypass(channelID: id, at: i, !m.bypassed) } },
-                                  onRemove: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } } },
-                                  onCopy: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(channelID: id, at: i) } },
-                                  onPaste: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } } },
-                                  pasteKind: .midiEffect,
-                                  channelID: id,
-                                  onCopyToTrack: { to in if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(from: id, at: i, toTrack: to) } },
-                                  addBefore: channel.midiRack.isFull ? nil : k,
-                                  recordsHere: m.instanceID == recordPoint)
-                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
-                        // Record MIDI to Track Here: Logic's ▼ ▲ in the gap after the card.
-                        if m.instanceID == recordPoint { MidiRecordPointMarker(height: 104) }
+                    // By instance, so a card that moves in the chain slides as itself.
+                    let midiSlots = channel.midiRack.loadedIndices()
+                    ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.instanceID) { k, m in
+                        if midiSlots.indices.contains(k) { midiCard(m, position: k, slot: midiSlots[k], recordPoint: recordPoint) }
                     }
                     if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
                     QuickDivider()
@@ -247,21 +240,9 @@ private struct QuickChainRow: View {
                     }
                     QuickDivider()
                 }
-                ForEach(Array(Rack.quickRange), id: \.self) { i in
-                    if let s = channel.rack.slots.indices.contains(i) ? channel.rack.slots[i] : nil {
-                        QuickCard(name: s.displayName, tint: Hardware.capBlue, bypassed: s.bypassed, editing: editing,
-                                  instance: s.instanceID, specs: session.quickControlSpecs(s.instanceID), caption: s.source.companyName,
-                                  onOpen: { session.openPluginWindow(s.instanceID) },
-                                  onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
-                                  onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
-                                  onCopy: { session.copyAudioEffect(channelID: id, at: i) },
-                                  onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
-                                  pasteKind: .audioEffect,
-                                  channelID: id,
-                                  onCopyToTrack: { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
-                                  addBefore: channel.rack.quickIsFull ? nil : channel.rack.loadedIndices(in: .quick).firstIndex(of: i))
-                        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
-                    }
+                let audioSlots = channel.rack.loadedIndices(in: .quick)
+                ForEach(Array(channel.rack.quickLoaded.enumerated()), id: \.element.instanceID) { k, s in
+                    if audioSlots.indices.contains(k) { audioCard(s, position: k, slot: audioSlots[k]) }
                 }
                 if !channel.rack.quickIsFull { QuickAddTile(title: "Audio FX", kind: .audioEffect, channelID: id) }
                 if showMastering {
@@ -291,11 +272,88 @@ private struct QuickChainRow: View {
             }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .animation(.spring(response: 0.35, dampingFraction: 0.85), value: chainSignature)
-            // A card held to be Shift-dragged onto another track: the row keeps still.
+            // A card dragged by its header: the row keeps still, and scrolls by itself near its ends.
             .stillWhileKnobsTurn()
+            .mixerReorderScrollHost(midiReorder)
+            .mixerReorderScrollHost(audioReorder)
         }
+        .scrollHeldDuringTrackReorder(midiReorder)
+        .scrollHeldDuringTrackReorder(audioReorder)
         // A plug-in Shift-dragged from elsewhere (the Efx Rack) and let go here lands on this track.
         .trackDropTarget(channel.id, in: session.trackTargets)
+    }
+
+    /// A MIDI FX card at chain position `position` (slot `i`), with the record mark after it.
+    private func midiCard(_ m: MidiSlot, position k: Int, slot i: Int, recordPoint: UUID?) -> some View {
+        let id = channel.id
+        return HStack(spacing: CGFloat(QuickCardMetrics.spacing)) {
+            QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
+                      instance: m.instanceID, specs: session.quickControlSpecs(m.instanceID), caption: m.source.companyName,
+                      onOpen: { session.openPluginWindow(m.instanceID) },
+                      onBypass: { session.setMidiBypass(channelID: id, at: i, !m.bypassed) },
+                      onRemove: { withAnimation(.spring()) { session.removeMidiEffect(channelID: id, at: i) } },
+                      onCopy: { session.copyMidiEffect(channelID: id, at: i) },
+                      onPaste: { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } },
+                      pasteKind: .midiEffect,
+                      channelID: id,
+                      grip: grip(.midiFX, at: k, box: midiReorder) { to in session.copyMidiEffect(from: id, at: i, toTrack: to) },
+                      addBefore: channel.midiRack.isFull ? nil : k,
+                      recordsHere: m.instanceID == recordPoint)
+            // Record MIDI to Track Here: Logic's ▼ ▲ in the gap after the card (it moves with it).
+            if m.instanceID == recordPoint { MidiRecordPointMarker(height: 104) }
+        }
+        .trackReorderRow(m.instanceID, axis: .horizontal, box: midiReorder)
+        .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+    }
+
+    /// An Audio FX card at chain position `position` (slot `i` of the rack's Quick zone).
+    private func audioCard(_ s: RackSlot, position k: Int, slot i: Int) -> some View {
+        let id = channel.id
+        return QuickCard(name: s.displayName, tint: Hardware.capBlue, bypassed: s.bypassed, editing: editing,
+                         instance: s.instanceID, specs: session.quickControlSpecs(s.instanceID), caption: s.source.companyName,
+                         onOpen: { session.openPluginWindow(s.instanceID) },
+                         onBypass: { session.setBypass(channelID: id, at: i, !s.bypassed) },
+                         onRemove: { withAnimation(.spring()) { session.removeEffect(channelID: id, at: i) } },
+                         onCopy: { session.copyAudioEffect(channelID: id, at: i) },
+                         onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
+                         pasteKind: .audioEffect,
+                         channelID: id,
+                         grip: grip(.audioFX, at: k, box: audioReorder) { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
+                         addBefore: channel.rack.quickIsFull ? nil : k)
+            .trackReorderRow(s.instanceID, axis: .horizontal, box: audioReorder)
+            .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+    }
+
+    /// Drag a card's header sideways to move the plug-in in its chain (the sound follows, one undo
+    /// step, saved with the song). Shift down when it is let go: over another track a copy goes
+    /// there; in the row a copy goes in where it was let go and the original stays.
+    private func grip(_ section: PluginSlotDrop.Section, at position: Int, box: TrackReorderBox,
+                      copyToTrack: @escaping (UUID) -> Void) -> ChainUnitGrip {
+        let id = channel.id
+        return ChainUnitGrip(box: box, hold: 0,
+                             plan: { reorderPlan(section, moving: position) },
+                             onDrop: { landing in
+                                 let spot = PluginSlotDrop.Spot(track: id, section: section,
+                                                                position: PluginSlotDrop.insertAt(from: position, landing: landing))
+                                 withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                                     _ = session.dropPluginSlot(section, from: id, position: position, at: spot, copy: session.copyHeld)
+                                 }
+                             },
+                             onTrackDrop: { point in
+                                 guard session.copyHeld, let to = session.trackTargets.track(at: point, excluding: id) else { return false }
+                                 copyToTrack(to)
+                                 return true
+                             },
+                             copyKey: session.copyKey)
+    }
+
+    /// The section's cards as they are on screen (each card's width with its gap, the record mark
+    /// riding with its MIDI FX).
+    private func reorderPlan(_ section: PluginSlotDrop.Section, moving: Int) -> TrackReorderPlan? {
+        let mark = channel.midiRack.recordPoint
+        let ids: [UUID] = section == .midiFX ? channel.midiRack.loaded.map(\.instanceID) : channel.rack.quickLoaded.map(\.instanceID)
+        let widths = ids.map { QuickCardMetrics.pitch(controls: session.quickControlSpecs($0).count, recordMark: section == .midiFX && $0 == mark) }
+        return RackUnitReorder.plan(ids: ids, widths: widths, moving: moving)
     }
 
     /// Changes whenever a card is added, removed or bypassed, so the row animates.
@@ -601,8 +659,8 @@ private struct QuickCard: View {
     var pasteKind: PluginKind? = nil
     var replaceKind: PluginKind? = nil
     var channelID: UUID? = nil
-    /// Shift-drag the card onto another track (Model/CopyDrag.swift): a copy goes there.
-    var onCopyToTrack: ((UUID) -> Void)? = nil
+    /// Drag the header to move the card in its chain (Shift: copy, here or onto another track).
+    var grip: ChainUnitGrip? = nil
     /// Add Plug-in Before… (Audio FX and MIDI FX cards): this card's chain position; nil = not offered (full).
     var addBefore: Int? = nil
     /// MIDI FX cards: Record MIDI to Track Here is on this card (nil = not a MIDI FX card).
@@ -610,11 +668,6 @@ private struct QuickCard: View {
     @EnvironmentObject var session: Session
     /// The plug-in menu the card's menu opened: Replace… or Add Plug-in Before… (one popover).
     @State private var pick: PluginPick? = nil
-    /// Hold-then-drag: how far the card is lifted from its place, and where the finger is.
-    @State private var lift: CGSize = .zero
-    @State private var held = false
-    @State private var finger: CGPoint? = nil
-    @GestureState private var pressing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -635,6 +688,9 @@ private struct QuickCard: View {
                 Text(name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Hardware.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
             }
+            // The header (power, name, the space after it) is the card's handle: drag it sideways.
+            .contentShape(Rectangle())
+            .chainUnitGrip(grip)
             if specs.isEmpty {
                 // Nothing to turn yet (an AUv3 still loading, or a plug-in with no parameters).
                 Text(caption).font(.system(size: 11)).foregroundStyle(Hardware.textSecondary).lineLimit(1)
@@ -649,7 +705,7 @@ private struct QuickCard: View {
             }
         }
         .padding(10)
-        .frame(width: specs.isEmpty ? 170 : CGFloat(max(170, specs.count * 54 + 24)), height: 96, alignment: .topLeading)
+        .frame(width: CGFloat(QuickCardMetrics.width(controls: specs.count)), height: 96, alignment: .topLeading)
         .modifier(QuickCardLook(tint: tint, bypassed: bypassed))
         .opacity(bypassed ? 0.65 : 1)
         .overlay(alignment: .topTrailing) {
@@ -665,11 +721,7 @@ private struct QuickCard: View {
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
-        .offset(lift)
-        .zIndex(held ? 10 : 0)
         .onTapGesture { onOpen() }
-        .simultaneousGesture(copyDrag)
-        .onChange(of: pressing) { on in if !on, held { endCopyDrag(commit: false) } }
         .dawContextMenu {
             // Logic's row across the top: Copy · Paste · Remove.
             ControlGroup {
@@ -724,46 +776,6 @@ private struct QuickCardLook: ViewModifier {
                 .background(RoundedRectangle(cornerRadius: 10).fill(tint.opacity(bypassed ? 0.08 : 0.20)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(tint.opacity(0.45), lineWidth: 1))
         }
-    }
-}
-
-extension QuickCard {
-    /// Hold the card (0.3 s), then drag it with Shift down onto another track's header, lane or
-    /// mixer strip and let go: a copy of the plug-in with its settings goes onto that track.
-    /// Without Shift at the release nothing changes (Quick Track's order is the slots' order).
-    var copyDrag: some Gesture {
-        LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
-            .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
-            .updating($pressing) { _, state, _ in state = true }
-            .onChanged { value in
-                guard onCopyToTrack != nil, case .second(true, let drag) = value else { return }
-                if !held {
-                    held = true
-                    TrackReorderHold.begin()          // the row's scroll lets go of the finger
-                    DAWMenuHold.suppressed = true     // no card menu while it is dragged
-                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                }
-                guard let drag else { return }
-                finger = drag.location
-                lift = drag.translation
-            }
-            .onEnded { _ in endCopyDrag(commit: true) }
-    }
-
-    func endCopyDrag(commit: Bool) {
-        guard held else { return }
-        held = false
-        TrackReorderHold.end()
-        DAWMenuHold.suppressed = false
-        withAnimation(.easeOut(duration: 0.15)) { lift = .zero }
-        let at = finger
-        finger = nil
-        guard commit, let at, let onCopyToTrack else { return }
-        guard session.copyHeld else { session.flash("HOLD SHIFT TO COPY \(name.uppercased()) ONTO ANOTHER TRACK"); return }
-        guard let to = session.trackTargets.track(at: at, excluding: channelID) else {
-            session.flash("LET GO ON ANOTHER TRACK TO COPY \(name.uppercased())"); return
-        }
-        onCopyToTrack(to)
     }
 }
 

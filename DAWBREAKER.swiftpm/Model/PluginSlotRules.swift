@@ -104,6 +104,30 @@ enum PluginSlotDrop {
         let to = insertAt > from ? insertAt - 1 : insertAt
         return to == from ? nil : to
     }
+
+    /// The other way round: a slot from chain position `from` that lands at `landing` among the
+    /// other slots (a Quick Track card's drag) goes in at this place, counted with it still in.
+    static func insertAt(from: Int, landing: Int) -> Int { landing < from ? landing : landing + 1 }
+}
+
+// MARK: - Quick Track cards: their widths along the row (UI/QuickTrackView.swift)
+//
+// A card is as wide as its controls need; the drag that reorders cards by their header plans
+// with these same widths, so the cards it passes slide over by exactly the dragged card's room.
+
+enum QuickCardMetrics {
+    /// Space between cards in the row.
+    static let spacing: Double = 12
+    /// The ▼ ▲ Record MIDI to Track Here mark after a MIDI FX card.
+    static let recordMark: Double = 10
+
+    /// A card's width with `controls` knobs on it.
+    static func width(controls: Int) -> Double { Double(max(170, controls * 54 + 24)) }
+
+    /// How much of the row the card takes (its gap after it, and the record mark with its gap).
+    static func pitch(controls: Int, recordMark mark: Bool = false) -> Double {
+        width(controls: controls) + spacing + (mark ? recordMark + spacing : 0)
+    }
 }
 
 /// How many rows each section of the strips in one mixer has. A row is a slot or the + row.

@@ -18,8 +18,8 @@ import CoreGraphics
 //                  copied onto that parameter (scaled from one range to the other) and shown.
 //                  The menu's Copy Curve To › does the same without a key. Shift-drag points
 //                  copies them.
-//   Plug-ins       Shift-drag a plug-in (hold its unit bar in the Efx Rack, or hold a Quick Track
-//                  card) onto another track's header, mixer strip or Quick Track row: a copy with
+//   Plug-ins       Shift-drag a plug-in (hold its unit bar in the Efx Rack, or drag a Quick Track
+//                  card's header) onto another track's header, mixer strip or Quick Track row: a copy with
 //                  all its settings goes onto that track. Inside the rack it lands on the slot.
 //   Channel strip  Shift-drag a track header or a mixer strip's name plate onto another track:
 //                  the channel strip setting (plug-ins, instrument, console, input trim, as Copy

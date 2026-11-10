@@ -286,7 +286,7 @@ struct RackDrawerView: View {
     private func face(at index: Int) -> some View {
         if let t = track, t.rack.slots.indices.contains(index), let slot = t.rack.slots[index] {
             ModuleFaceView(channelID: channelID, slotIndex: index, slot: slot, isSelected: selectedSlot == index,
-                           grip: RackUnitGrip(box: unitReorder,
+                           grip: ChainUnitGrip(box: unitReorder,
                                               plan: { reorderPlan(from: index) },
                                               onDrop: { target in finishReorder(from: index, to: target) },
                                               onTrackDrop: { point in dropOnTrack(from: index, at: point) },
@@ -305,68 +305,56 @@ struct RackDrawerView: View {
 // Model/TrackReorder.swift), sideways. Every bay (empty ones too) is a unit as wide as it is on
 // screen; the dragged face lands at the place it is let go, and the rest keep their order.
 
-enum RackUnitReorder {
-    /// A fixed id for an empty bay (so it can slide like a loaded one).
-    static func emptyID(_ index: Int) -> UUID {
-        UUID(uuidString: String(format: "DA0B0000-0000-4000-8000-%012d", index)) ?? UUID()
-    }
-
-    /// The plan for dragging bay `moving`, from each bay's id and on-screen width. nil: no such bay.
-    static func plan(ids: [UUID], widths: [Double], moving: Int) -> TrackReorderPlan? {
-        guard ids.indices.contains(moving), ids.count == widths.count else { return nil }
-        let rows = zip(ids, widths).map { TrackReorderPlan.Row(id: $0.0, parent: nil, length: $0.1) }
-        var plan = TrackReorderPlan(rows: rows, moving: ids[moving])
-        plan?.byEdge = true
-        return plan
-    }
-
-    /// The slot a drag of `delta` points lands in (the rack's own move inserts it there).
-    static func landing(_ plan: TrackReorderPlan, delta: Double) -> Int { plan.targetIndex(delta) }
-}
+// The plan: RackUnitReorder (Model/TrackReorder.swift), shared with Quick Track's cards.
 
 extension View {
-    /// The unit bar's hold-and-drag, when there is one.
-    @ViewBuilder func rackUnitGrip(_ grip: RackUnitGrip?) -> some View {
+    /// The unit bar's (or a Quick Track card header's) drag, when there is one.
+    @ViewBuilder func chainUnitGrip(_ grip: ChainUnitGrip?) -> some View {
         if let grip { modifier(grip) } else { self }
     }
 }
 
-/// The hold-and-drag on a unit's bar. Holding still for a moment lifts the unit (the rack's
-/// scroll stops taking the finger, as the mixer's does for a strip); dragging moves it.
-struct RackUnitGrip: ViewModifier {
+/// Drag a plug-in to a new place in its chain: the FX rack's unit bar (hold still a moment
+/// first, `hold` 0.3 s) and a Quick Track card's header (`hold` 0: touch, click or trackpad
+/// click and drag straight away). From the touch on (rack: once the hold lands) the row's scroll
+/// stops taking the finger (TrackReorderHold), so a sideways drag moves the plug-in, never the row.
+struct ChainUnitGrip: ViewModifier {
     let box: TrackReorderBox
+    /// Seconds the finger must rest before the drag may start (0 = at once).
+    var hold: Double = 0.3
     let plan: () -> TrackReorderPlan?
+    /// Where it was let go: its place among the others (the chain move puts it there).
     let onDrop: (Int) -> Void
-    /// Shift-drag let go outside the rack, over another track: true when it was copied there.
+    /// Shift-drag let go outside the row, over another track: true when it was copied there.
     var onTrackDrop: ((CGPoint) -> Bool)? = nil
     /// The copy key (Shift): while it is down the other units stay put (a copy, not a move).
     let copyKey: CopyKeyLive
     @State private var active: TrackReorderPlan? = nil
     @State private var held = false
+    @State private var lifted = false
     @State private var finger: CGPoint? = nil
     @GestureState private var pressing = false
 
     func body(content: Content) -> some View {
         content.simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.3, maximumDistance: 10)
+            LongPressGesture(minimumDuration: hold, maximumDistance: 10)
                 .sequenced(before: DragGesture(minimumDistance: 4, coordinateSpace: .global))
                 .updating($pressing) { _, state, _ in state = true }
                 .onChanged { value in
                     guard case .second(true, let dragValue) = value else { return }
                     if !held {
                         held = true
-                        TrackReorderHold.begin()          // the rack's scroll lets go of the finger
-                        // A lifted unit owns the finger: no touch-and-hold menu (here or behind
-                        // the window) may open and cancel the drag.
-                        DAWMenuHold.suppressed = true
-                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                        TrackReorderHold.begin()          // the row's scroll lets go of the finger
+                        // The rack's hold lifts the unit now; a header lifts once it moves (so a
+                        // tap or a held-still touch still opens the card or its menu).
+                        if hold > 0 { lift() }
                     }
                     guard let drag = dragValue else { return }
                     finger = drag.location
                     if active == nil {
                         guard let p = plan() else { return }
                         active = p
-                        DAWMenuHold.suppressed = true
+                        lift()
                         box.begin(p, axis: .horizontal)
                     }
                     box.copying = copyKey.held
@@ -375,24 +363,31 @@ struct RackUnitGrip: ViewModifier {
                 .onEnded { _ in finish(commit: true) })
             .onReceive(copyKey.$held) { on in if active != nil { box.copying = on } }
             .onChange(of: pressing) { on in if !on, active != nil || held { finish(commit: false) } }
-            .onDisappear { if held { held = false; TrackReorderHold.end(); DAWMenuHold.suppressed = false } }
+            .onDisappear { if held { finish(commit: false) } }
+    }
+
+    /// A lifted unit owns the finger: no touch-and-hold menu (here or behind the window) may
+    /// open and cancel the drag.
+    private func lift() {
+        guard !lifted else { return }
+        lifted = true
+        DAWMenuHold.suppressed = true
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func finish(commit: Bool) {
-        if held { held = false; TrackReorderHold.end(); DAWMenuHold.suppressed = false }
+        if held { held = false; TrackReorderHold.end() }
+        if lifted { lifted = false; DAWMenuHold.suppressed = false }
         guard let p = active else { return }
         active = nil
-        DAWMenuHold.suppressed = false
         let at = finger
         finger = nil
-        // Shift still down and let go over another track: copied there, the rack left as it was.
+        // Shift still down and let go over another track: copied there, the row left as it was.
         if commit, let at, let onTrackDrop, onTrackDrop(at) { box.cancel(); return }
-        // The box knows how far the rack auto-scrolled; its `before` names the unit it lands in front of.
+        // The box knows how far the row auto-scrolled; its `before` names the unit it lands in front of.
         guard let r = box.end() else { return }
         guard commit, r.moved else { return }
-        let others = p.units.map(\.head).filter { $0 != p.moving }
-        let target = r.before.flatMap { others.firstIndex(of: $0) } ?? others.count
-        onDrop(target)
+        onDrop(RackUnitReorder.landing(p, before: r.before))
     }
 }
 
@@ -428,7 +423,7 @@ struct ModuleFaceView: View {
     let slot: RackSlot
     let isSelected: Bool
     /// Hold-and-drag on the unit's bar (nil: the face isn't in the rack's row).
-    var grip: RackUnitGrip? = nil
+    var grip: ChainUnitGrip? = nil
     @EnvironmentObject var session: Session
     @EnvironmentObject var clock: DisplayClock
 
@@ -491,7 +486,7 @@ private struct ModuleFrame<Content: View>: View {
     let slotIndex: Int
     let isSelected: Bool
     @ObservedObject var dryWet: ParameterLive
-    let grip: RackUnitGrip?
+    let grip: ChainUnitGrip?
     let onBypass: () -> Void
     let onRemove: () -> Void
     let onReset: () -> Void
@@ -499,7 +494,7 @@ private struct ModuleFrame<Content: View>: View {
     let content: Content
     @EnvironmentObject var session: Session
 
-    init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive, grip: RackUnitGrip?,
+    init(slot: RackSlot, slotIndex: Int, isSelected: Bool, dryWet: ParameterLive, grip: ChainUnitGrip?,
          onBypass: @escaping () -> Void, onRemove: @escaping () -> Void, onReset: @escaping () -> Void,
          onAB: @escaping () -> Void, @ViewBuilder content: () -> Content) {
         self.slot = slot
@@ -551,7 +546,7 @@ private struct ModuleFrame<Content: View>: View {
             .frame(height: 28)
             .background(NeuBar(fill: paletteWatch.panel))
             .contentShape(Rectangle())
-            .rackUnitGrip(grip)
+            .chainUnitGrip(grip)
             // The face itself, as big as the bay, edge to edge (no padding, no outline). Only
             // the face is a plug-in face: the bar, its switches and Dry/Wet are shell controls.
             content
