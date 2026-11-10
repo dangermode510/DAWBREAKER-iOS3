@@ -54,14 +54,15 @@ enum KeyFocusArea: String, CaseIterable, Equatable {
     }
 }
 
-/// What the arrow keys move between: the previous or next item of a list (tracks, mixer strips),
-/// from the current one, or the first / last when nothing is current.
+/// What the arrow keys (and two fingers over the track headers) move between: the item `steps`
+/// along a list (tracks, mixer strips) from the current one, stopping at the ends; the first
+/// (forward) or last when nothing is current; nil when it would stay where it is.
 enum ArrowStep {
-    static func neighbour<T: Equatable>(of current: T?, in items: [T], forward: Bool) -> T? {
-        guard !items.isEmpty else { return nil }
-        guard let current, let i = items.firstIndex(of: current) else { return forward ? items.first : items.last }
-        let j = i + (forward ? 1 : -1)
-        return items.indices.contains(j) ? items[j] : nil
+    static func neighbour<T: Equatable>(of current: T?, in items: [T], by steps: Int) -> T? {
+        guard !items.isEmpty, steps != 0 else { return nil }
+        guard let current, let i = items.firstIndex(of: current) else { return steps > 0 ? items.first : items.last }
+        let j = min(max(i + steps, 0), items.count - 1)
+        return j == i ? nil : items[j]
     }
 
     /// A region (or note) on the timeline: `(id, start)` in any order. From the picked ones, the

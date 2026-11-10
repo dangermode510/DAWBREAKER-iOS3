@@ -78,6 +78,20 @@ enum TrackFocusSelfTest {
             last = f
         }
         check(steps == 1, "R TRACK FOCUS: closing in from a tall area, the focused row always fits and the strip starts once")
+
+        // Two fingers over the headers: a track per HeaderFocusScroll.step, fingers up = next.
+        var hs = HeaderFocusScroll()
+        check(hs.moved(-10) == 0 && hs.moved(-10) == 0 && hs.moved(-10) == 1, "R TRACK FOCUS: a short scroll up over the headers moves the focus to the next track")
+        check(hs.moved(-HeaderFocusScroll.step * 3) == 3, "R TRACK FOCUS: a longer scroll moves several tracks")
+        check(hs.moved(HeaderFocusScroll.step) == -1, "R TRACK FOCUS: scrolling down over the headers moves the focus to the track above")
+        hs.reset()
+        check(hs.moved(-HeaderFocusScroll.step + 1) == 0, "R TRACK FOCUS: less than a step moves nothing")
+        hs.reset()
+        check(hs.moved(-HeaderFocusScroll.step + 1) == 0 && hs.moved(HeaderFocusScroll.step - 1) == 0 && hs.moved(1) == 0,
+              "R TRACK FOCUS: a lift starts over and going back and forth inside a step moves nothing")
+        hs.reset()
+        _ = hs.moved(-HeaderFocusScroll.step * 20)
+        check(hs.moved(HeaderFocusScroll.step) == -1, "R TRACK FOCUS: scrolling past the last track never winds up: going back moves at once")
     }
 }
 
@@ -170,6 +184,21 @@ enum TrackFocusSelfTest {
         check(abs(s.scrollY - s.trackRows.top(i4)) < 0.5 && s.trackRows.shown(at: s.scrollY) == [i4],
               "R TRACK FOCUS: the strip shows the focused track")
         check(s.focusedTrackScroll() == nil, "R TRACK FOCUS: a focused track in view does not scroll again")
+        // Two fingers over the headers in the strip: the focus steps a track and the strip shows it.
+        let arranged = s.project.arrangeTracks.map(\.id)
+        s.stepTrack(by: -1)
+        let above = i4 > 0 ? arranged[i4 - 1] : fourth
+        check(s.selectedChannelID == above && s.selectedTrackIDs.isEmpty && s.trackRows.shown(at: s.scrollY) == [max(0, i4 - 1)],
+              "R TRACK FOCUS: a scroll down over the headers focuses the track above, alone, and the strip shows it")
+        s.stepTrack(by: -50)
+        check(s.selectedChannelID == arranged.first && s.trackRows.shown(at: s.scrollY) == [0],
+              "R TRACK FOCUS: a long scroll stops at the first track")
+        s.stepTrack(by: -1)
+        check(s.selectedChannelID == arranged.first, "R TRACK FOCUS: scrolling on past the first track leaves the focus there")
+        s.stepTrack(by: arranged.count)
+        check(s.selectedChannelID == arranged.last, "R TRACK FOCUS: a scroll up over the headers runs down to the last track")
+        s.focusTrack(fourth)
+        if let y = s.focusedTrackScroll() { s.scrollY = y }
         s.arrangeScroll.areaHeight = bars + own + 200
         check(s.tracksFit == .full && s.drawnArrangeTracks().first { $0.id == fourth }?.laneHeight == own, "R TRACK FOCUS: with the windows closed the row is its own height again")
         s.arrangeScroll.areaHeight = 0

@@ -29,9 +29,12 @@ enum KeyFocusSelfTest {
               "R KEY FOCUS: a touch gives the focus to the open window it lands in")
 
         let a = UUID(), b = UUID(), c = UUID()
-        check(ArrowStep.neighbour(of: b, in: [a, b, c], forward: true) == c && ArrowStep.neighbour(of: b, in: [a, b, c], forward: false) == a
-              && ArrowStep.neighbour(of: c, in: [a, b, c], forward: true) == nil && ArrowStep.neighbour(of: nil, in: [a, b, c], forward: false) == c,
+        check(ArrowStep.neighbour(of: b, in: [a, b, c], by: 1) == c && ArrowStep.neighbour(of: b, in: [a, b, c], by: -1) == a
+              && ArrowStep.neighbour(of: c, in: [a, b, c], by: 1) == nil && ArrowStep.neighbour(of: nil, in: [a, b, c], by: -1) == c,
               "R KEY FOCUS: ↑ / ↓ (and the mixer's ← / →) step to the neighbour, stopping at the ends")
+        check(ArrowStep.neighbour(of: a, in: [a, b, c], by: 5) == c && ArrowStep.neighbour(of: c, in: [a, b, c], by: -2) == a
+              && ArrowStep.neighbour(of: a, in: [a, b, c], by: -1) == nil && ArrowStep.neighbour(of: b, in: [a, b, c], by: 0) == nil,
+              "R KEY FOCUS: several steps at once stop at the first or last track")
         let regions = [(id: c, start: 16.0), (id: a, start: 0.0), (id: b, start: 8.0)]
         check(ArrowStep.onTimeline(regions, picked: [a], at: 0, forward: true) == b
               && ArrowStep.onTimeline(regions, picked: [b], at: 0, forward: false) == a

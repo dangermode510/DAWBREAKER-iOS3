@@ -17,6 +17,11 @@ import Foundation
 //                    a result (or Return for the first): that track alone is selected (with its
 //                    regions), a collapsed stack holding it opens, and the Tracks area and the
 //                    mixer scroll so it is in view.
+//   Header scroll    two fingers up or down over the track headers (on the glass or a trackpad)
+//                    move the focus a track at a time instead of scrolling: a short scroll is one
+//                    track, a longer one several, stopping at the first and last. The lanes keep
+//                    their ordinary scroll. The new track's windows come up in place of the last
+//                    one's (Model/TrackWindows.swift).
 //   Select Track     when the Tracks area shows only one track (a dock such as the mixer fills
 //                    most of the screen), tapping that track's icon lists every track instead of
 //                    the track menu; the pick is selected and shown in that one row.
@@ -149,6 +154,27 @@ enum TrackSelectToggle {
         }
         set.insert(id)
         return (set, focus.flatMap { set.contains($0) ? $0 : nil } ?? id)
+    }
+}
+
+/// Two fingers up / down over the track headers: every `step` points of travel moves the focus
+/// one track (Logic Pro for iPad). Fingers going up bring the track below, down the one above,
+/// the way the rows would scroll. Whatever is left under a step carries on to the next move, so
+/// a touch never winds up past the first or last track: going back always starts at once.
+struct HeaderFocusScroll: Equatable {
+    /// Points of travel per track: a short flick is one track.
+    static let step = 30.0
+    private var travel = 0.0
+
+    /// Fingers down or lifted: a new touch starts from nothing.
+    mutating func reset() { travel = 0 }
+
+    /// The fingers moved `dy` points (down +). The tracks to move: + down the list, − up it.
+    mutating func moved(_ dy: Double) -> Int {
+        travel -= dy
+        let n = Int((travel / Self.step).rounded(.towardZero))
+        travel -= Double(n) * Self.step
+        return n
     }
 }
 

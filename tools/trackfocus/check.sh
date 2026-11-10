@@ -2,7 +2,8 @@
 # Track focus on Linux (no Xcode), Model/TrackFocus.swift:
 #   rules  Tests/TrackFocusSelfTest.swift's pure checks (R TRACK FOCUS): search by number and
 #          name, rows in view, the one-track view (Select Track), the scroll that reveals a track,
-#          Select mode taps (the focus stays on the first track picked), how the Tracks area fits
+#          Select mode taps (the focus stays on the first track picked), two fingers over the
+#          headers stepping the focus (HeaderFocusScroll), how the Tracks area fits
 #          the room the windows leave it (TracksAreaFit: full, focused row shrunk, focus strip);
 #   source the Select key is in both Tracks area toolbars, every header icon opens TrackIconMenu,
 #          new tracks are focused, the mixer scrolls to revealed tracks without watching the session;
@@ -33,6 +34,9 @@ for f in Model/RegionSelection.swift Model/TrackReorder.swift Model/Session+Trac
   grep -q "drawnArrangeTracks" "$app/$f" || { echo "  FAIL $f must lay rows out from drawnArrangeTracks"; fail=1; }
 done
 grep -q "tracksMinimum = CGFloat(TracksAreaFit.minimumArea)" "$app/Model/Session+Layout.swift" || { echo "  FAIL the docks must leave the Tracks area room for the focus strip"; fail=1; }
+grep -q "focusStep: { n in session.stepTrack(by: n) }" "$app/UI/TracksAreaView.swift" || { echo "  FAIL two fingers over the track headers must step the focus (TracksGestures.focusStep)"; fail=1; }
+grep -q "case .up, .down: stepTrack(by:" "$app/Model/Session+KeyFocus.swift" || { echo "  FAIL ↑ / ↓ and the header scroll must share Session.stepTrack(by:)"; fail=1; }
+grep -q "if let step = parent.focusStep" "$app/UI/TracksGestures.swift" || { echo "  FAIL TracksGestures must turn header scrolls into focus steps"; fail=1; }
 grep -q "var velocityLaneOpen = false" "$app/Model/Session.swift" || { echo "  FAIL the piano roll's velocity lane must start closed"; fail=1; }
 grep -q "velocityLaneOpen = false } } }" "$app/Model/Session.swift" || { echo "  FAIL opening the editor must close the velocity lane"; fail=1; }
 
@@ -64,8 +68,10 @@ let reveal = pct(2000) { TrackRows(heights: heights, view: 600).reveal(999, from
 let single = pct(2000) { TrackRows(heights: heights, view: 70).showsSingle(at: 5000) ? 1 : 0 }
 var area = 64.0
 let fit = pct(20000) { area = area > 700 ? 64 : area + 1; return TracksAreaFit.fit(area: area, bars: 73, lane: 106, extra: 2).strip ? 1 : 0 }
-print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %%, area fit %.5f %% of a core", search, reveal, single, fit))
-if !(search < 2 && reveal < 2 && single < 2 && fit < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
+var hs = HeaderFocusScroll()
+let header = pct(20000) { hs.moved(-7) }
+print(String(format: "trackfocus CPU (1,000 tracks, every frame at 60 Hz): search %.3f %%, reveal %.4f %%, one-track test %.4f %%, area fit %.5f %%, header scroll step %.5f %% of a core", search, reveal, single, fit, header))
+if !(search < 2 && reveal < 2 && single < 2 && fit < 2 && header < 2) { failed.append("track focus work must stay under 2 % of a core even every frame on 1,000 tracks") } else { passed += 1 }
 print("trackfocus: \(passed) passed, \(failed.count) failed")
 for f in failed { print("  FAIL " + f) }
 exit(failed.isEmpty ? 0 : 1)

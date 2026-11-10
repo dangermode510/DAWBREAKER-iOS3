@@ -40,7 +40,7 @@ extension Session {
         case .tracks:
             guard !shift && !option else { return }
             switch key {
-            case .up, .down: stepTrack(forward: key == .down)
+            case .up, .down: stepTrack(by: key == .down ? 1 : -1)
             case .left, .right: stepRegion(forward: key == .right, atBeat: atBeat)
             }
         case .editor:
@@ -53,7 +53,7 @@ extension Session {
         case .mixer:
             // Up / down never move a fader (no sudden level jumps).
             guard !shift && !option, key == .left || key == .right else { return }
-            stepStrip(forward: key == .right)
+            stepStrip(by: key == .right ? 1 : -1)
         }
     }
 
@@ -64,10 +64,12 @@ extension Session {
         return (r.id, id)
     }
 
-    /// Tracks area ↑ / ↓: the track above / below (as drawn, closed stacks skipped) is selected
-    /// alone, focused and brought into view.
-    func stepTrack(forward: Bool) {
-        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: project.arrangeTracks.map(\.id), forward: forward) else { return }
+    /// Tracks area ↑ / ↓, and two fingers up / down over the track headers (Model/TrackFocus.swift
+    /// › HeaderFocusScroll): the track `steps` below (+) or above (−), as drawn with closed stacks
+    /// skipped and stopping at the first and last, is selected alone, focused and brought into
+    /// view; its windows come up in place of the last track's (Model/TrackWindows.swift).
+    func stepTrack(by steps: Int) {
+        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: project.arrangeTracks.map(\.id), by: steps) else { return }
         focusTrack(next)
     }
 
@@ -83,9 +85,9 @@ extension Session {
 
     /// Mixer ← / →: the channel strip to the left / right (tracks, then returns, then the
     /// master) is selected and scrolled into view.
-    func stepStrip(forward: Bool) {
+    func stepStrip(by steps: Int) {
         let strips = project.mixerTracks.map(\.id) + project.buses.map(\.id) + [project.master.id]
-        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: strips, forward: forward) else { return }
+        guard let next = ArrowStep.neighbour(of: selectedChannelID, in: strips, by: steps) else { return }
         focusTrack(next)
     }
 

@@ -127,21 +127,22 @@ struct TracksAreaView: View {
                 HStack(spacing: 0) {
                     headers(fit)
                         .frame(width: headerWidth)
-                        // Two fingers over the track headers scroll the tracks up / down too (Logic),
-                        // and a pinch one above the other sets the track height; one-finger taps
-                        // and drags on the headers are untouched.
+                        // Two fingers up / down over the track headers (glass or trackpad) move the
+                        // focus a track at a time, not the rows (Logic Pro for iPad): the next
+                        // track's row comes into view and its windows replace the last one's
+                        // (Model/TrackFocus.swift › HeaderFocusScroll). The lanes keep the ordinary
+                        // scroll. A pinch sets the track height; one-finger taps and drags on the
+                        // headers are untouched.
                         .overlay(TracksGestures(
-                            pan: { _, dy in
-                                if dy != 0 { session.arrangeScroll.handMoved() }   // no clip drag starts mid-scroll
-                                scrollTracks(dy: dy, areaHeight: geo.size.height, fit: fit)
-                            },
                             // A pinch over the track headers (any direction, fingers or trackpad)
                             // resizes every track evenly; over the lanes it zooms time (Logic).
                             pinch: { scale, _, _ in
                                 if scale != 1 { session.scaleLaneHeights(by: Double(scale)) }
                             },
                             touchPinch: { on in session.touchPinchActive = on },
-                            touchScroll: { on in session.touchScrollActive = on }))
+                            touchScroll: { on in session.touchScrollActive = on },
+                            optionScroll: { session.optionScrolled() },
+                            focusStep: { n in session.stepTrack(by: n) }))
                     HeaderWidthToggle()
                     lanes(size: CGSize(width: geo.size.width - headerWidth - 8, height: geo.size.height), fit: fit)
                 }
@@ -542,7 +543,7 @@ struct TracksAreaView: View {
         let s = session
         box.verticalHost = ReorderScrollHost(frame: { frame }, scrollBy: { [weak s] d in
             guard let s else { return 0 }
-            // The same limits as a two-finger scroll (scrollTracks).
+            // The same limits as a two-finger scroll over the lanes (scrollTracks).
             var rows = s.trackRows
             rows.view = Double(height - ruler)
             let old = s.scrollY
@@ -551,7 +552,8 @@ struct TracksAreaView: View {
         })
     }
 
-    /// Up / down through the tracks (lanes and headers scroll together), never past the last one.
+    /// Two fingers over the lanes: up / down through the tracks (the headers move with them), never
+    /// past the last one. Over the headers the same fingers move the focus instead (focusStep).
     private func scrollTracks(dy: CGFloat, areaHeight: CGFloat, fit: TracksAreaFit) {
         var rows = session.trackRows
         rows.view = Double(areaHeight - rulerHeight(fit))
