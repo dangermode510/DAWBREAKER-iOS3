@@ -29,6 +29,7 @@ enum EffectCategory: String, CaseIterable, Codable {
 enum MidiEffectCategory: String, CaseIterable, Codable {
     case arpeggiator = "ARPEGGIATOR"
     case chordTrigger = "CHORD TRIGGER"
+    case modifier = "MODIFIER"
     case modulator = "MODULATOR"
     case noteRepeater = "NOTE REPEATER"
     case randomizer = "RANDOMIZER"

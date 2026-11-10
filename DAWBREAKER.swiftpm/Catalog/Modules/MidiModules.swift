@@ -4,7 +4,8 @@ import Foundation
 // MARK: - Internal MIDI FX (green slots)
 //
 // ARP (arpeggiator), CHORD (chord trigger), CONTROL (LFO → CC modulator), REPEAT (note
-// repeater), GROOVE (randomizer), KEYMAP (transposer / scale), VELOCITY (velocity processor).
+// repeater), GROOVE (randomizer), KEYMAP (transposer / scale), VELOCITY (velocity processor),
+// REMAP (modifier: one controller turned into another, offset and scaled).
 // SCRIPT (scripter) is honestly NOT BUILT: there is no JavaScript engine in the realtime path.
 // Each processor turns this block's events into new ones, sample-accurately, on the audio
 // thread, with fixed-size state only.
@@ -34,7 +35,7 @@ struct MidiProcessorDescriptor {
 enum MidiEffectCatalog {
     static let all: [MidiProcessorDescriptor] = [
         ArpModule.descriptor, ChordModule.descriptor, ControlModule.descriptor, RepeatModule.descriptor,
-        GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor
+        GrooveModule.descriptor, KeymapModule.descriptor, VelocityModule.descriptor, RemapModule.descriptor
     ]
     static let byType: [String: MidiProcessorDescriptor] = { var m = [String: MidiProcessorDescriptor](); for d in all { m[d.typeID] = d }; return m }()
     static func descriptor(for typeID: String) -> MidiProcessorDescriptor? { byType[typeID] }
@@ -395,6 +396,52 @@ final class VelocityModule: MidiModuleBase {
                 out = max(step(I.min), min(step(I.max), out))
                 emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, UInt8(max(1, min(127, out))))
             } else { emit(output, &n, capacity: capacity, frame: Int(e.sampleOffset), e.b0, e.b1, e.b2) }
+        }
+        return n
+    }
+}
+
+// MARK: REMAP (modifier)
+
+/// Logic's Modifier: one controller (a CC, channel aftertouch or pitch bend) comes out as
+/// another CC, with Add then Scale applied (Add −127 with Scale −100 % turns it upside down).
+/// THRU keeps the original as well. Everything else passes straight through.
+final class RemapModule: MidiModuleBase {
+    enum I { static let source = 0, inCC = 1, outCC = 2, add = 3, scale = 4, thru = 5 }
+    static let descriptor: MidiProcessorDescriptor = MidiProcessorDescriptor(
+        typeID: "danger.remap", displayName: "REMAP", subtitle: "Modifier: map a controller to another CC", category: .modifier,
+        searchTags: ["modifier", "remap", "cc", "map", "controller", "aftertouch", "invert"],
+        parameters: [.steps("remap.source", label: "SOURCE", names: ["CC", "AFTERTOUCH", "PITCH BEND"], defaultIndex: 0),
+                     .num("remap.in", "IN CC", 0, 127, 1), .num("remap.out", "OUT CC", 0, 127, 11),
+                     .num("remap.add", "ADD", -127, 127, 0), .pct("remap.scale", "SCALE", 100, -200, 200),
+                     .toggle("remap.thru", label: "THRU")],
+        make: { RemapModule(descriptor: RemapModule.descriptor) })
+
+    /// The 0–127 value `e` carries when it is the chosen source, else nil.
+    @inline(__always) private func sourceValue(_ e: AUv3Unit.MIDIEventBytes) -> Int? {
+        switch (step(I.source), e.b0 & 0xF0) {
+        case (0, 0xB0) where Int(e.b1) == step(I.inCC): return Int(e.b2)
+        case (1, 0xD0): return Int(e.b1)
+        case (2, 0xE0): return Int(e.b2)            // the bend's top seven bits
+        default: return nil
+        }
+    }
+
+    /// Add, then Scale, clamped to a MIDI value.
+    static func mapped(_ v: Int, add: Float, scale: Float) -> UInt8 {
+        UInt8(max(0, min(127, Int(((Float(v) + add) * scale / 100).rounded()))))
+    }
+
+    override func process(frames: Int, host: HostTiming, input: UnsafePointer<AUv3Unit.MIDIEventBytes>, inputCount: Int,
+                          output: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int) -> Int {
+        var n = 0
+        let out = UInt8(max(0, min(127, step(I.outCC))))
+        for i in 0..<inputCount {
+            let e = input[i]
+            let f = Int(e.sampleOffset)
+            guard let v = sourceValue(e) else { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2); continue }
+            if on(I.thru) { emit(output, &n, capacity: capacity, frame: f, e.b0, e.b1, e.b2) }
+            emit(output, &n, capacity: capacity, frame: f, 0xB0 | (e.b0 & 0x0F), out, RemapModule.mapped(v, add: p(I.add), scale: p(I.scale)))
         }
         return n
     }

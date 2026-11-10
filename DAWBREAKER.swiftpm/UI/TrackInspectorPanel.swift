@@ -104,6 +104,7 @@ struct TrackInspectorPanel: View {
         row("Internal MIDI In") { internalMidiIn(track) }
         row("MIDI In Channel") { midiInputChannel(track) }
         row("MIDI Out Channel") { midiOutChannel(track) }
+        row("Record MIDI") { midiRecordPoint(track) }
         row("Delay") { notBuilt("Milestone 4") }
     }
 
@@ -181,6 +182,26 @@ struct TrackInspectorPanel: View {
                 }
             } label: {
                 pickerKey(InternalMIDI.channelLabel(track.midiOutChannel), lit: track.midiOutChannel != nil)
+            }
+        } else {
+            value("—")
+        }
+    }
+
+    /// Record MIDI (Logic's Record MIDI to Track Here, Model/Session+MidiRecordPoint.swift): the
+    /// track records at its input, or what one of its MIDI FX puts out.
+    @ViewBuilder
+    private func midiRecordPoint(_ track: Track) -> some View {
+        if track.kind == .midi && track.supportsInstrument {
+            let point = track.midiRack.recordPoint
+            Menu {
+                ForEach(Array(track.midiRack.recordChoices.enumerated()), id: \.offset) { _, c in
+                    Button { session.setMidiRecordPoint(channelID: track.id, after: c.id) } label: {
+                        if point == c.id { Label(c.title, systemImage: "checkmark") } else { Text(c.title) }
+                    }
+                }
+            } label: {
+                pickerKey(track.midiRack.recordPointTitle, lit: point != nil)
             }
         } else {
             value("—")

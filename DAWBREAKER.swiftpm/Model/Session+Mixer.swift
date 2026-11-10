@@ -36,7 +36,9 @@ extension Session {
             testSignalOn: t.testSignal != nil,
             monitorKey: monitorKeyState(t), monitorHold: monitorHold,
             rackCount: t.rack.loadedCount, midiCount: t.midiRack.loadedCount,
-            midiFX: t.supportsInstrument ? t.midiRack.loaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) } : [],
+            midiFX: t.supportsInstrument ? t.midiRack.loaded.map {
+                PluginSlotItem(id: $0.instanceID, name: $0.displayName, bypassed: $0.bypassed, recordsHere: $0.instanceID == t.midiRack.recordPoint)
+            } : [],
             instrument: t.instrument.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             audioFX: t.rack.quickLoaded.map { slot($0.instanceID, $0.displayName, $0.bypassed) },
             midiFull: t.midiRack.isFull, audioFull: t.rack.quickIsFull,

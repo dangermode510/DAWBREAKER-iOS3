@@ -186,7 +186,7 @@ struct TrackStackPatch: Codable, Equatable {
         var t = source
         if t.instrument != nil { t.instrument?.instanceID = UUID() }
         for k in t.rack.slots.indices where t.rack.slots[k] != nil { t.rack.slots[k]?.instanceID = UUID() }
-        for k in t.midiRack.slots.indices where t.midiRack.slots[k] != nil { t.midiRack.slots[k]?.instanceID = UUID() }
+        t.midiRack.renewInstances()
         return t
     }
 }

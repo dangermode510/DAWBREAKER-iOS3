@@ -11,8 +11,10 @@ import UIKit
 // to move it in its chain (the slots it passes slide over to make room, one undo step), or onto
 // the same kind of box on another strip to move it there (Shift or ⌥ at release: copy it,
 // UI/MixerSlotDrag.swift); touch and hold without moving for its menu (Open, Bypass, Replace…,
-// Move Up / Move Down, Copy, Paste, Remove). Every row is a fixed-height box inside its section,
-// so nothing is drawn over anything else; every strip in a mixer gets the same rows
+// Add Plug-in Before…, on MIDI FX Record MIDI to Track Here, Move Up / Move Down, Copy, Paste,
+// Remove). The MIDI FX slot the track records from wears the amber record mark (in the row, beside
+// the grabber). Every row is a fixed-height box inside its section, so nothing is drawn over
+// anything else; every strip in a mixer gets the same rows
 // (`PluginSlotRows`), so the controls under them line up.
 
 enum PluginSlotTheme {
@@ -115,7 +117,7 @@ private struct PluginSlotSection: View {
         let rowsHeight = m.sectionHeight(rows: rowCount)
         VStack(spacing: CGFloat(m.gap)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { k, item in
-                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, theme: theme)
+                PluginSlotRow(channelID: channelID, kind: kind, item: item, position: k, count: items.count, full: full, theme: theme)
                     .pluginSlotGrip(PluginSlotGrip(box: reorder, scale: scale,
                                                    source: MixerSlotDrag.Source(track: channelID, section: section, position: k),
                                                    plan: { PluginSlotReorder.plan(ids: items.map(\.id), pitch: m.pitch, moving: k) }))
@@ -166,9 +168,12 @@ private struct PluginSlotRow: View {
     let item: PluginSlotItem
     let position: Int
     let count: Int
+    /// The section is full: nothing can be added before this slot.
+    let full: Bool
     let theme: PluginSlotTheme
     @SessionRef private var session: Session
-    @State private var replacing = false
+    /// The plug-in menu the slot's menu opened: Replace… or Add Plug-in Before… (one popover).
+    @State private var pick: PluginPick? = nil
 
     private var m: PluginSlotMetrics { theme.metrics }
 
@@ -195,6 +200,10 @@ private struct PluginSlotRow: View {
                 .foregroundStyle(item.bypassed ? Hardware.textSecondary : Color.white)
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity)
+            if item.recordsHere {
+                // Record MIDI to Track Here: the take is what this slot puts out (amber, as in Logic).
+                MidiRecordPointGlyph(size: theme.power * 0.7)
+            }
             // The grabber: hold the slot, then drag up or down.
             Image(systemName: "chevron.up.chevron.down").font(.system(size: theme.power * 0.6, weight: .bold))
                 .foregroundStyle(item.bypassed ? Hardware.textSecondary : Color.white.opacity(0.85))
@@ -219,26 +228,36 @@ private struct PluginSlotRow: View {
             }
             Button { session.openPluginWindow(item.id) } label: { Label("Open", systemImage: "macwindow") }
             Button { toggleBypass() } label: { Label(item.bypassed ? "Turn On" : "Bypass", systemImage: "power") }
-            Button { session.select(channelID); replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
+            Button { session.select(channelID); pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") }
+            Button { session.select(channelID); pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") }
+                .disabled(full)
+            if kind == .midiFX {
+                MidiRecordPointButton(on: item.recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: item.id) }
+            }
             Divider()
             Button { move(by: -1) } label: { Label("Move Up", systemImage: "chevron.up") }
                 .disabled(position == 0)
             Button { move(by: 1) } label: { Label("Move Down", systemImage: "chevron.down") }
                 .disabled(position >= count - 1)
         }
-        .popover(isPresented: $replacing) {
+        .popover(item: $pick) { mode in
             QuickPluginMenu(kind: kind.pluginKind) { source in
-                if let i = slotIndex {
-                    if kind == .midiFX { session.replaceMidiFX(channelID: channelID, at: i, with: source) }
-                    else { session.replaceAudioFX(channelID: channelID, at: i, with: source) }
+                switch mode {
+                case .replace:
+                    if let i = slotIndex {
+                        if kind == .midiFX { session.replaceMidiFX(channelID: channelID, at: i, with: source) }
+                        else { session.replaceAudioFX(channelID: channelID, at: i, with: source) }
+                    }
+                case .addBefore:
+                    session.addPlugin(source, kind: kind.pluginKind, channelID: channelID, before: position)
                 }
-                replacing = false
+                pick = nil
             }
             .sessionScene(session)
             .paletteScene()
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(kind.addTitle) \(position + 1), \(item.name)\(item.bypassed ? ", bypassed" : "")")
+        .accessibilityLabel("\(kind.addTitle) \(position + 1), \(item.name)\(item.bypassed ? ", bypassed" : "")\(item.recordsHere ? ", MIDI recorded here" : "")")
         .accessibilityHint("Opens the plug-in. Touch and hold, then drag up or down to move it in the chain, or onto another strip to move it there. Hold Shift to copy instead.")
         .accessibilityAction(named: "Move up") { move(by: -1) }
         .accessibilityAction(named: "Move down") { move(by: 1) }
@@ -473,5 +492,50 @@ struct PluginSlotGrip: ViewModifier {
         if session.dropPluginSlot(source.section, from: source.track, position: source.position, at: spot, copy: copy) {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
         }
+    }
+}
+
+/// Which plug-in menu a slot's or card's menu opened (one popover for both).
+enum PluginPick: Identifiable {
+    case replace, addBefore
+    var id: Self { self }
+}
+
+// MARK: - Record MIDI to Track Here (Model/Session+MidiRecordPoint.swift)
+
+/// The amber mark on the MIDI FX the track records from (mixer slots).
+struct MidiRecordPointGlyph: View {
+    var size: CGFloat
+    var body: some View {
+        Image(systemName: "arrowtriangle.down.fill").font(.system(size: size, weight: .bold))
+            .foregroundStyle(Hardware.capAmber)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Logic's record point between two plug-in cards (Quick Track): a ▼ above and a ▲ below the gap
+/// after the MIDI FX the track records from. Its own narrow column in the row, never over a card.
+struct MidiRecordPointMarker: View {
+    var height: CGFloat
+    var body: some View {
+        VStack(spacing: 0) {
+            Image(systemName: "arrowtriangle.down.fill")
+            Spacer(minLength: 0)
+            Image(systemName: "arrowtriangle.up.fill")
+        }
+        .font(.system(size: 9, weight: .bold))
+        .foregroundStyle(Hardware.capAmber)
+        .frame(width: 10, height: height)
+        .accessibilityElement()
+        .accessibilityLabel("MIDI is recorded here")
+    }
+}
+
+/// The slot menu item: Record MIDI to Track Here (✓ when it is on; picked again, back to the input).
+struct MidiRecordPointButton: View {
+    let on: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Label("Record MIDI to Track Here", systemImage: on ? "checkmark" : "record.circle") }
     }
 }

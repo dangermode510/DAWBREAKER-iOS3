@@ -1312,8 +1312,10 @@ final class AudioEngine {
                 }
             }
 
-            // Green slots: MIDI processors (AUv3 only for now; internal ones are Milestone 3).
+            // Green slots: MIDI processors (AUv3 MIDI effects and the built-in ones), in slot order.
             var midiStages: [MidiStage] = []
+            // Record MIDI to Track Here: the stages up to and including the marked slot.
+            var midiRecordStages = 0
             for m in track.midiRack.slots.prefix(MidiRack.slotCount) where !deferred {
                 guard let m else { continue }
                 if let component = m.source.auv3Component {
@@ -1326,6 +1328,7 @@ final class AudioEngine {
                     if let chord = proc as? ChordModule { chord.scaleMask = project.key.mask }
                     if !m.bypassed { midiStages.append(.internal(proc)) }
                 }
+                if m.instanceID == track.midiRack.recordAfter { midiRecordStages = midiStages.count }
             }
 
             var instrument: AUv3Unit? = nil
@@ -1483,6 +1486,7 @@ final class AudioEngine {
                                      instrument: instrumentOn ? instrument : nil, stockInstrument: instrumentOn ? stockInstrument : nil,
                                      inputMonitor: InputMonitoring.wantsInput(isAudio: track.kind == .audio, mode: track.monitor, armed: track.recordArmed,
                                                                               frozen: false, softwareMonitoring: softwareMonitoring), automation: automation, player: player, plan: plan, preview: preview, regions: plays)
+            entry.midiRecordStages = midiRecordStages
             entry.keyTap = taps[track.id]
             entry.keyFeeds = keyFeeds
             return entry

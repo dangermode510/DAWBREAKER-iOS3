@@ -263,24 +263,39 @@ final class MidiTrackPlayer {
         n += 1
     }
 
-    /// Audio thread. One block: live input in, plan events + live events out, in frame order
-    /// (live events carry their own offsets; plan events are placed by beat).
+    /// Audio thread. One block: live input in, live events + plan events out (live events carry
+    /// their own offsets; plan events are placed by beat). The live input is recorded as played
+    /// (after Scale Lock): the track records at its input.
     @inline(__always)
     func process(frames: Int, host: HostTiming, plan: MidiPlan,
                  incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool = false) -> Int {
+        let n = playLive(frames: frames, host: host, incoming: incoming, incomingCount: incomingCount,
+                         out: out, capacity: capacity, fromTrack: fromTrack, record: true)
+        return playPlan(frames: frames, host: host, plan: plan, out: out, from: n, capacity: capacity)
+    }
+
+    /// The frames in one beat at the block's tempo (0 = no tempo yet).
+    @inline(__always) private static func framesPerBeat(_ host: HostTiming) -> Double {
+        host.tempo > 0 ? (host.sampleRate * 60 / host.tempo) : 0
+    }
+
+    /// Audio thread. The live input for this block through Scale Lock into `out`. `record`: the
+    /// events are recorded here (and kept for Flashback Capture). With Record MIDI to Track Here
+    /// on a MIDI FX slot the graph passes false and records what that slot puts out instead
+    /// (`captureTapped`).
+    @inline(__always)
+    func playLive(frames: Int, host: HostTiming, incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, incomingCount: Int,
+                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, capacity: Int, fromTrack: Bool, record: Bool) -> Int {
         var n = 0
         // Internal MIDI In (Model/InternalMIDI.swift): `incoming` is another track's MIDI. Scale
         // Lock still fits and rejects it, but Map to Whites is a keyboard layout: the source's
         // notes are real pitches (and its live keys were already mapped there), so not again.
         let whites = mapToWhites && !fromTrack
-        let framesPerBeat = host.tempo > 0 ? (host.sampleRate * 60 / host.tempo) : 0
-        let b0 = host.beat
-        let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
+        let fpb = MidiTrackPlayer.framesPerBeat(host)
 
-        // Live input (through Scale Lock; recorded while the transport records). A note Scale
-        // Lock rejects (Reject Out, or a black key under Map to Whites) is neither played nor
-        // recorded, and nor is its note-off.
+        // A note Scale Lock rejects (Reject Out, or a black key under Map to Whites) is neither
+        // played nor recorded, and nor is its note-off.
         for i in 0..<incomingCount {
             let e = incoming[i]
             // MIDI Input / MIDI In Channel: another device's or channel's keys don't play this track
@@ -307,23 +322,7 @@ final class MidiTrackPlayer {
                 liveMap[pressed] = Int16(sounded)
                 liveChannel[pressed] = e.b0 & 0x0F
                 emit(out, &n, capacity: capacity, frame: frame, 0x90 | liveChannel[pressed], UInt8(sounded), e.b2)
-                // Notes played up to one beat early (a hair before the downbeat at the end of the
-                // count-in) are kept and placed on the first beat, like Logic; earlier count-in
-                // playing is not recorded.
-                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
-                let punching = host.punchInBeat.isFinite
-                if host.recording && host.playing && punching {
-                    // Label Punch: only notes that start between the punch locators are kept.
-                    if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
-                        recordRing.push(beat: at, status: 0x90, data1: UInt8(sounded), data2: e.b2)
-                        if !punchHeld[sounded] { punchHeld[sounded] = true; punchHeldCount += 1 }
-                    }
-                } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
-                    recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: UInt8(sounded), data2: e.b2)
-                } else if !host.recording {      // a take's count-in is neither recorded nor kept
-                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                                   status: 0x90, pitch: UInt8(sounded), velocity: e.b2)
-                }
+                if record { capture(0x90, UInt8(sounded), e.b2, frame: frame, host: host, framesPerBeat: fpb) }
             case 0x80, 0x90:
                 let pressed = Int(e.b1)
                 if liveMap[pressed] == MidiTrackPlayer.rejected { liveMap[pressed] = -1; continue }
@@ -331,64 +330,125 @@ final class MidiTrackPlayer {
                 let channel = liveMap[pressed] >= 0 ? liveChannel[pressed] : e.b0 & 0x0F
                 liveMap[pressed] = -1
                 emit(out, &n, capacity: capacity, frame: frame, 0x80 | channel, UInt8(sounded), 0)
-                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
-                if host.punchInBeat.isFinite {
-                    // Label Punch: a kept note ends here, or at punch out if that came first.
-                    if punchHeld[sounded] {
-                        punchHeld[sounded] = false; punchHeldCount -= 1
-                        recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
-                    }
-                } else if host.recording && host.playing {
-                    recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: UInt8(sounded), data2: 0)
-                }
-                // Flashback gets every note-off (one it never saw the note-on of is ignored there).
-                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                               status: 0x80, pitch: UInt8(sounded), velocity: 0)
+                if record { capture(0x80, UInt8(sounded), 0, frame: frame, host: host, framesPerBeat: fpb) }
             case 0xA0:                           // key pressure follows the key's note; none for a rejected key
                 let held = liveMap[Int(e.b1)]
                 if held == MidiTrackPlayer.rejected { continue }
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, held >= 0 ? UInt8(held) : e.b1, e.b2)
             case 0xB0 where e.b1 == 123 || e.b1 == 120:
-                flashback.push(beat: b0, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                               status: e.b0, pitch: e.b1, velocity: e.b2)
+                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: host, framesPerBeat: fpb) }
                 releaseLive(out, &n, capacity: capacity, frame: frame)
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)
             default:
                 emit(out, &n, capacity: capacity, frame: frame, e.b0, e.b1, e.b2)   // CC, bend, pressure pass through
-                // Recorded too (Model/MidiControls.swift): the pedal, wheels and bend go into the take.
-                // Moves during the count-in are kept at the take's first beat (the last one wins),
-                // so a pedal held down before the downbeat is down in the recording.
-                guard MidiControl.from(status: e.b0, data1: e.b1, data2: e.b2, beat: 0) != nil else { continue }
-                let at = b0 + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
-                // Flashback Capture keeps controller moves too (pedal, wheels, any CC), playing or stopped.
-                if !host.recording {
-                    flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
-                                   status: e.b0, pitch: e.b1, velocity: e.b2)
-                    continue
-                }
-                guard host.playing else { continue }
-                if host.punchInBeat.isFinite {
-                    if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
-                        recordRing.push(beat: at, status: e.b0, data1: e.b1, data2: e.b2)
-                    }
-                } else {
-                    recordRing.push(beat: max(at, host.recordFromBeat), status: e.b0, data1: e.b1, data2: e.b2)
-                }
+                if record { capture(e.b0, e.b1, e.b2, frame: frame, host: host, framesPerBeat: fpb) }
             }
         }
+        if record { closePunch(frames: frames, host: host, framesPerBeat: fpb) }
+        return n
+    }
 
-        // Label Punch: notes still held when the playhead reaches punch out (or leaves the range
-        // by a cycle wrap or a locate) end at punch out; the key can stay down, the take is over.
-        if punchHeldCount > 0 {
-            let push = host.recording && host.punchInBeat.isFinite
-            if !push || b1 > host.punchOutBeat || b0 < host.punchInBeat {
-                for p in 0..<128 where punchHeld[p] {
-                    punchHeld[p] = false
-                    if push { recordRing.push(beat: host.punchOutBeat, status: 0x80, data1: UInt8(p), data2: 0) }
+    /// Audio thread. Record MIDI to Track Here: what the MIDI FX up to the record point put out
+    /// this block is the take (and Flashback Capture's), by the same rules as played keys.
+    @inline(__always)
+    func captureTapped(_ events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int, frames: Int, host: HostTiming) {
+        let fpb = MidiTrackPlayer.framesPerBeat(host)
+        for i in 0..<count {
+            let e = events[i]
+            guard e.length > 0 else { continue }
+            let kind = e.b0 & 0xF0
+            if kind == 0x90 && e.b2 > 0 { capture(0x90, e.b1, e.b2, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
+            else if kind == 0x80 || kind == 0x90 { capture(0x80, e.b1, 0, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
+            else if kind != 0xA0 { capture(e.b0, e.b1, e.b2, frame: Int(e.sampleOffset), host: host, framesPerBeat: fpb) }
+        }
+        closePunch(frames: frames, host: host, framesPerBeat: fpb)
+    }
+
+    /// Audio thread. One live event at `frame` of this block into the take (while recording) or
+    /// Flashback Capture (while not): a note-on, a note-off (0x80) or a controller.
+    @inline(__always)
+    private func capture(_ status: UInt8, _ d1: UInt8, _ d2: UInt8, frame: Int, host: HostTiming, framesPerBeat: Double) {
+        let at = host.beat + (framesPerBeat > 0 ? Double(frame) / framesPerBeat : 0) - host.liveShiftBeats
+        let kind = status & 0xF0
+        if kind == 0x90 {
+            // Notes played up to one beat early (a hair before the downbeat at the end of the
+            // count-in) are kept and placed on the first beat, like Logic; earlier count-in
+            // playing is not recorded.
+            if host.recording && host.playing && host.punchInBeat.isFinite {
+                // Label Punch: only notes that start between the punch locators are kept.
+                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
+                    recordRing.push(beat: at, status: 0x90, data1: d1, data2: d2)
+                    if !punchHeld[Int(d1)] { punchHeld[Int(d1)] = true; punchHeldCount += 1 }
                 }
-                punchHeldCount = 0
+            } else if host.recording && host.playing && at >= host.recordFromBeat - 1 {
+                recordRing.push(beat: max(at, host.recordFromBeat), status: 0x90, data1: d1, data2: d2)
+            } else if !host.recording {      // a take's count-in is neither recorded nor kept
+                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                               status: 0x90, pitch: d1, velocity: d2)
+            }
+        } else if kind == 0x80 {
+            if host.punchInBeat.isFinite {
+                // Label Punch: a kept note ends here, or at punch out if that came first.
+                if punchHeld[Int(d1)] {
+                    punchHeld[Int(d1)] = false; punchHeldCount -= 1
+                    recordRing.push(beat: min(at, host.punchOutBeat), status: 0x80, data1: d1, data2: 0)
+                }
+            } else if host.recording && host.playing {
+                recordRing.push(beat: max(at, host.recordFromBeat), status: 0x80, data1: d1, data2: 0)
+            }
+            // Flashback gets every note-off (one it never saw the note-on of is ignored there).
+            flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                           status: 0x80, pitch: d1, velocity: 0)
+        } else if kind == 0xB0 && (d1 == 123 || d1 == 120) {
+            flashback.push(beat: host.beat, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                           status: status, pitch: d1, velocity: d2)
+        } else {
+            // Recorded too (Model/MidiControls.swift): the pedal, wheels and bend go into the take.
+            // Moves during the count-in are kept at the take's first beat (the last one wins),
+            // so a pedal held down before the downbeat is down in the recording.
+            guard MidiControl.from(status: status, data1: d1, data2: d2, beat: 0) != nil else { return }
+            // Flashback Capture keeps controller moves too (pedal, wheels, any CC), playing or stopped.
+            if !host.recording {
+                flashback.push(beat: at, clock: host.clock + Int64(frame), run: host.run, lap: host.lap, playing: host.playing,
+                               status: status, pitch: d1, velocity: d2)
+                return
+            }
+            guard host.playing else { return }
+            if host.punchInBeat.isFinite {
+                if PunchRange.contains(at, punchIn: host.punchInBeat, punchOut: host.punchOutBeat) && at >= host.recordFromBeat {
+                    recordRing.push(beat: at, status: status, data1: d1, data2: d2)
+                }
+            } else {
+                recordRing.push(beat: max(at, host.recordFromBeat), status: status, data1: d1, data2: d2)
             }
         }
+    }
+
+    /// Label Punch: notes still held when the playhead reaches punch out (or leaves the range
+    /// by a cycle wrap or a locate) end at punch out; the key can stay down, the take is over.
+    @inline(__always) private func closePunch(frames: Int, host: HostTiming, framesPerBeat: Double) {
+        guard punchHeldCount > 0 else { return }
+        let b0 = host.beat
+        let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
+        let push = host.recording && host.punchInBeat.isFinite
+        if !push || b1 > host.punchOutBeat || b0 < host.punchInBeat {
+            for p in 0..<128 where punchHeld[p] {
+                punchHeld[p] = false
+                if push { recordRing.push(beat: host.punchOutBeat, status: 0x80, data1: UInt8(p), data2: 0) }
+            }
+            punchHeldCount = 0
+        }
+    }
+
+    /// Audio thread. Piano roll auditions and the plan (the track's regions) for this block,
+    /// written into `out` after the `from` events already there. Returns the new count.
+    @inline(__always)
+    func playPlan(frames: Int, host: HostTiming, plan: MidiPlan,
+                  out: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, from: Int, capacity: Int) -> Int {
+        var n = from
+        let framesPerBeat = MidiTrackPlayer.framesPerBeat(host)
+        let b0 = host.beat
+        let b1 = framesPerBeat > 0 ? b0 + Double(frames) / framesPerBeat : b0
 
         // Piano roll auditions: straight to the instrument at the note's own pitch (no Scale
         // Lock, never recorded or captured). A pitch played again stops first, so it retriggers.

@@ -21,6 +21,8 @@ struct PluginSlotItem: Equatable, Identifiable {
     let id: UUID
     let name: String
     let bypassed: Bool
+    /// MIDI FX: Record MIDI to Track Here is on this slot (the take is its output).
+    var recordsHere = false
 }
 
 /// A note on a MIDI clip tile (beats from the region's start).

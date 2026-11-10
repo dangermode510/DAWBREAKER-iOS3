@@ -132,6 +132,11 @@ extension InstrumentSlot {
 struct MidiRack: Codable, Equatable {
     static let slotCount = 8
     var slots: [MidiSlot?] = Array(repeating: nil, count: MidiRack.slotCount)
+    /// Record MIDI to Track Here (Logic): the MIDI FX whose output the track records; the slots
+    /// above it run on the live input only and the regions play into the chain after it. nil =
+    /// the track records at its input, before every MIDI FX. Follows its plug-in when the chain
+    /// is reordered; a plug-in taken off the track takes the point with it.
+    var recordAfter: UUID? = nil
 
     var loadedCount: Int { slots.compactMap { $0 }.count }
     var loaded: [MidiSlot] { slots.compactMap { $0 } }
@@ -143,6 +148,8 @@ struct MidiRack: Codable, Equatable {
         guard slots.indices.contains(index) else { throw Rack.RackError.badIndex }
         var slot = MidiSlot(source: source)
         if let d = slot.midiDescriptor { slot.parameters = d.defaults }
+        // Replace…: the new plug-in takes the old one's place, record point included.
+        if let old = slots[index], old.instanceID == recordAfter { recordAfter = slot.instanceID }
         slots[index] = slot
         return slot
     }
@@ -168,6 +175,30 @@ struct MidiRack: Codable, Equatable {
     func slot(withInstance id: UUID) -> (index: Int, slot: MidiSlot)? {
         for (i, s) in slots.enumerated() { if let s, s.instanceID == id { return (i, s) } }
         return nil
+    }
+
+    /// Every plug-in gets a new instance ID (a copied strip, a loaded stack); the record point
+    /// moves with its plug-in.
+    mutating func renewInstances() {
+        for i in slots.indices where slots[i] != nil {
+            let fresh = UUID()
+            if slots[i]?.instanceID == recordAfter { recordAfter = fresh }
+            slots[i]?.instanceID = fresh
+        }
+    }
+
+    /// The record point, while its plug-in is still in the chain (nil = the input).
+    var recordPoint: UUID? { recordAfter.flatMap { id in slot(withInstance: id) == nil ? nil : id } }
+
+    /// Every place the track can record from: the input, then after each loaded MIDI FX in chain order.
+    var recordChoices: [(id: UUID?, title: String)] {
+        [(nil, "Input (before MIDI FX)")] + loaded.map { ($0.instanceID, "After \($0.displayName)") }
+    }
+
+    /// What the record point reads as in a pop-up: "Input", or "After ARP".
+    var recordPointTitle: String {
+        guard let id = recordPoint, let s = slot(withInstance: id)?.slot else { return "Input" }
+        return "After \(s.displayName)"
     }
 }
 

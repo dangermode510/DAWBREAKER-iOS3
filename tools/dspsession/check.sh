@@ -6,7 +6,8 @@
 # and checks: its DSP load on one core, DSP by Track timing every channel, multi-core output
 # bit-identical to one core, the work the meter counts while spread, and the switch's rules.
 # Usage: SWIFTC=path/to/swiftc tools/dspsession/check.sh   (BREAKDOWN=1 prints per-channel ticks,
-# FRAMES=64 for small buffers, SESSION_LIMIT=percent)
+# FRAMES=64 for small buffers, SESSION_LIMIT=percent; MAIN=other/main.swift builds the same engine
+# around another check, e.g. tools/midifx)
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 A="$here/../../DAWBREAKER.swiftpm"
@@ -30,7 +31,7 @@ awk '/^extension Session \{/{exit}
      /static func sources\(_ tracks: \[Track\]\)|static func choices\(for trackID/{skip=1}
      skip&&/^    }$/{skip=0; next} !skip{print}' "$A/Model/InternalMIDI.swift" > "$W/InternalMIDI.swift"
 "$SWIFTC" -O -wmo -swift-version 5 -module-name DSPSession -o "$W/dspsession" \
-  "$here/stubs.swift" "$here/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "$here/main.swift" \
+  "$here/stubs.swift" "$here/atomics_shim.swift" "$here/../cpu/vdsp_shim.swift" "${MAIN:-$here/main.swift}" \
   "$W/buf.swift" "$W/Spectral.swift" "$W/FFTConvolver.swift" "$W/RenderWorkers.swift" "$W/model.swift" "$W/key.swift" \
   "$W/stockp.swift" "$W/tuneset.swift" "$W/SendModes.swift" "$W/MidiControls.swift" "$W/MidiTrackPlayer.swift" "$W/InternalMIDI.swift" \
   "$A"/Catalog/Modules/ApprovedModules.swift "$A"/Catalog/Modules/DynamicsModules.swift "$A"/Catalog/Modules/MidiModules.swift \

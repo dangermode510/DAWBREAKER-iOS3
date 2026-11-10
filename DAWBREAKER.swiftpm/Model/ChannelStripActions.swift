@@ -43,7 +43,7 @@ struct ChannelStripSetting: Codable, Equatable {
         t.inputTrimDecibels = inputTrimDecibels
         if t.supportsInstrument {
             var m = midiRack
-            for i in m.slots.indices { m.slots[i]?.instanceID = UUID() }
+            m.renewInstances()
             t.midiRack = m
             if var inst = instrument, t.kind == .midi || t.instrument != nil {
                 inst.instanceID = UUID()

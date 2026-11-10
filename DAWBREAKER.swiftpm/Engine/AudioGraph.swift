@@ -34,6 +34,8 @@ final class RenderScratch {
     let rollEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let midiA: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let midiB: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
+    /// Record MIDI to Track Here: the live input on its way through the MIDI FX up to the record point.
+    let midiLive: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     let instrumentEvents: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>
     static let rollEventCapacity = 4096
     static let midiScratchCapacity = 2048
@@ -51,12 +53,13 @@ final class RenderScratch {
         rollEvents = events(RenderScratch.rollEventCapacity)
         midiA = events(RenderScratch.midiScratchCapacity)
         midiB = events(RenderScratch.midiScratchCapacity)
+        midiLive = events(RenderScratch.midiScratchCapacity)
         instrumentEvents = events(RenderScratch.instrumentEventCapacity)
     }
 
     deinit {
         dryL.deallocate(); dryR.deallocate()
-        rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); instrumentEvents.deallocate()
+        rollEvents.deallocate(); midiA.deallocate(); midiB.deallocate(); midiLive.deallocate(); instrumentEvents.deallocate()
     }
 }
 
@@ -420,7 +423,7 @@ final class ChannelNode {
                                         midi incoming: UnsafePointer<AUv3Unit.MIDIEventBytes>, midiCount incomingCount: Int, midiIsForThisTrack: Bool,
                                         inputL: UnsafePointer<Float>, inputR: UnsafePointer<Float>, monitorInput: Bool = true,
                                         midiSource: ChannelNode? = nil, scratch: RenderScratch) {
-        let rollEvents = scratch.rollEvents, midiScratchA = scratch.midiA, midiScratchB = scratch.midiB
+        let rollEvents = scratch.rollEvents
         let l = left.pointer, r = right.pointer
         let block = StereoBlock(left: l, right: r, frames: frames)
         midiOutCount = 0
@@ -431,70 +434,37 @@ final class ChannelNode {
         // has already rendered this block: GraphSnapshot.midiChain).
         var midi: UnsafePointer<AUv3Unit.MIDIEventBytes> = UnsafePointer(rollEvents)
         var inCount = 0
-        if let player = entry.player {
-            if let src = midiSource {
-                inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
-                                         incoming: UnsafePointer(src.midiOut), incomingCount: src.midiOutCount,
-                                         out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: true)
-            } else {
-                inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
-                                         incoming: incoming, incomingCount: midiIsForThisTrack ? incomingCount : 0,
-                                         out: rollEvents, capacity: ChannelNode.rollEventCapacity)
-            }
+        let liveIn = midiSource.map { UnsafePointer($0.midiOut) } ?? incoming
+        let liveCount = midiSource?.midiOutCount ?? (midiIsForThisTrack ? incomingCount : 0)
+        // Record MIDI to Track Here (a MIDI FX slot's menu): the live input runs through the MIDI
+        // FX up to the record point and what comes out there is recorded; the regions join the
+        // chain at that point (they hold that output already), then the rest of the chain runs.
+        let split = entry.player != nil ? min(entry.midiRecordStages, entry.midiStages.count) : 0
+        var rest = entry.midiStages[...]
+        if let player = entry.player, split > 0 {
+            let live = player.playLive(frames: frames, host: host, incoming: liveIn, incomingCount: liveCount,
+                                       out: scratch.midiLive, capacity: ChannelNode.midiScratchCapacity, fromTrack: midiSource != nil, record: false)
+            let (tapped, tappedCount) = runMidiStages(entry.midiStages[..<split], events: UnsafePointer(scratch.midiLive), count: live,
+                                                      block: block, frames: frames, host: host, drainInto: scratch.midiLive,
+                                                      drainCapacity: ChannelNode.midiScratchCapacity, scratch: scratch)
+            player.captureTapped(tapped, count: tappedCount, frames: frames, host: host)
+            let copied = min(tappedCount, ChannelNode.rollEventCapacity)
+            for i in 0..<copied { rollEvents[i] = tapped[i] }
+            inCount = player.playPlan(frames: frames, host: host, plan: entry.plan ?? .empty, out: rollEvents, from: copied,
+                                      capacity: ChannelNode.rollEventCapacity)
+            rest = entry.midiStages[split...]
+        } else if let player = entry.player {
+            inCount = player.process(frames: frames, host: host, plan: entry.plan ?? .empty,
+                                     incoming: liveIn, incomingCount: liveCount,
+                                     out: rollEvents, capacity: ChannelNode.rollEventCapacity, fromTrack: midiSource != nil)
         } else if midiIsForThisTrack {
             midi = incoming
             inCount = incomingCount
         }
 
-        // MIDI FX chain: events in, events out, in slot order. AUv3 stages keep their output
-        // in the unit until the next stage drains it; internal stages work on the scratch
-        // buffers. A unit that is not ready is skipped (events pass straight through it).
-        var lastStage: AUv3Unit? = nil
-        var usingA = false
-        for stage in entry.midiStages {
-            switch stage {
-            case .au(let unit):
-                guard unit.isReadyForAudio else { continue }
-                if let previous = lastStage {
-                    previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
-                } else {
-                    for i in 0..<inCount {
-                        let e = midi[i]
-                        unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
-                    }
-                }
-                unit.render(block, withInput: false)
-                lastStage = unit
-                inCount = 0
-            case .internal(let proc):
-                let cap = ChannelNode.midiScratchCapacity
-                var inPtr = midi, inN = inCount
-                if let previous = lastStage {
-                    // Materialise the unit's output so the processor can read it.
-                    let dest = usingA ? midiScratchB : midiScratchA
-                    var n = 0
-                    previous.drainMIDIOutput { e in if n < cap { dest[n] = e; n += 1 } }
-                    inPtr = UnsafePointer(dest); inN = n
-                    usingA.toggle()
-                    lastStage = nil
-                }
-                let out = usingA ? midiScratchB : midiScratchA
-                let n = proc.process(frames: frames, host: host, input: inPtr, inputCount: inN, output: out, capacity: cap)
-                midi = UnsafePointer(out); inCount = n
-                usingA.toggle()
-            }
-        }
-
-        // The chain's output, materialised: what an AUv3 stage left in the unit is drained into
-        // the roll buffer (the chain has consumed what was there).
-        if let previous = lastStage {
-            var n = 0
-            let out = rollEvents
-            previous.drainMIDIOutput { e in
-                if n < ChannelNode.rollEventCapacity { out[n] = e; n += 1 }
-            }
-            midi = UnsafePointer(out); inCount = n
-        }
+        // MIDI FX chain (what is left of it after the record point): events in, events out, in slot order.
+        (midi, inCount) = runMidiStages(rest, events: midi, count: inCount, block: block, frames: frames, host: host,
+                                        drainInto: rollEvents, drainCapacity: ChannelNode.rollEventCapacity, scratch: scratch)
         // MIDI tracks: the track's MIDI out, on its MIDI Out Channel, kept for this block so a
         // track taking it as Internal MIDI In can read it; the instrument plays the same events.
         if entry.player != nil && midiOutCapacity > 1 {
@@ -972,6 +942,61 @@ final class AutomationPlan {
     }
 }
 
+extension ChannelNode {
+    /// Audio thread. `events` through `stages` in slot order; returns the chain's output. AUv3
+    /// stages keep their output in the unit until the next stage drains it; internal stages work
+    /// on the scratch buffers (A / B in turn). What the last AUv3 stage left is drained into
+    /// `drainInto` (the chain has consumed `events` by then, so it may be the same buffer). A unit
+    /// that is not ready is skipped (events pass straight through it).
+    @inline(__always) func runMidiStages(_ stages: ArraySlice<MidiStage>, events: UnsafePointer<AUv3Unit.MIDIEventBytes>, count: Int,
+                                         block: StereoBlock, frames: Int, host: HostTiming,
+                                         drainInto: UnsafeMutablePointer<AUv3Unit.MIDIEventBytes>, drainCapacity: Int,
+                                         scratch: RenderScratch) -> (UnsafePointer<AUv3Unit.MIDIEventBytes>, Int) {
+        var midi = events, inCount = count
+        var lastStage: AUv3Unit? = nil
+        var usingA = false
+        for stage in stages {
+            switch stage {
+            case .au(let unit):
+                guard unit.isReadyForAudio else { continue }
+                if let previous = lastStage {
+                    previous.drainMIDIOutput { e in unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length) }
+                } else {
+                    for i in 0..<inCount {
+                        let e = midi[i]
+                        unit.scheduleMIDI(sampleOffset: Int(e.sampleOffset), e.b0, e.b1, e.b2, length: e.length)
+                    }
+                }
+                unit.render(block, withInput: false)
+                lastStage = unit
+                inCount = 0
+            case .internal(let proc):
+                let cap = ChannelNode.midiScratchCapacity
+                var inPtr = midi, inN = inCount
+                if let previous = lastStage {
+                    // Materialise the unit's output so the processor can read it.
+                    let dest = usingA ? scratch.midiB : scratch.midiA
+                    var n = 0
+                    previous.drainMIDIOutput { e in if n < cap { dest[n] = e; n += 1 } }
+                    inPtr = UnsafePointer(dest); inN = n
+                    usingA.toggle()
+                    lastStage = nil
+                }
+                let out = usingA ? scratch.midiB : scratch.midiA
+                let n = proc.process(frames: frames, host: host, input: inPtr, inputCount: inN, output: out, capacity: cap)
+                midi = UnsafePointer(out); inCount = n
+                usingA.toggle()
+            }
+        }
+        if let previous = lastStage {
+            var n = 0
+            previous.drainMIDIOutput { e in if n < drainCapacity { drainInto[n] = e; n += 1 } }
+            midi = UnsafePointer(drainInto); inCount = n
+        }
+        return (midi, inCount)
+    }
+}
+
 /// One green slot as the audio thread sees it.
 enum MidiStage {
     case au(AUv3Unit)
@@ -984,6 +1009,9 @@ struct ChannelEntry {
     let slots: [SlotNode?]
     /// Green slots (MIDI processors) in order, bypassed ones left out.
     let midiStages: [MidiStage]
+    /// Record MIDI to Track Here: how many of `midiStages` come before the record point (0 = the
+    /// track records at its input, before every MIDI FX).
+    var midiRecordStages = 0
     /// The instrument, when the track has an AUv3 one.
     let instrument: AUv3Unit?
     /// The instrument, when the track has a built-in one (MS26, Quick Sampler).

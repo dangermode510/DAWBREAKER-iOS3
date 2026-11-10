@@ -214,7 +214,8 @@ private struct QuickChainRow: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: 12) {
                 if channel.supportsInstrument {
-                    ForEach(channel.midiRack.loaded) { m in
+                    let recordPoint = channel.midiRack.recordPoint
+                    ForEach(Array(channel.midiRack.loaded.enumerated()), id: \.element.id) { k, m in
                         QuickCard(name: m.displayName, tint: Hardware.capGreen, bypassed: m.bypassed, editing: editing,
                                   instance: m.instanceID, specs: Array((m.midiDescriptor?.parameters ?? []).prefix(4)), caption: m.source.companyName,
                                   onOpen: { session.openPluginWindow(m.instanceID) },
@@ -224,8 +225,12 @@ private struct QuickChainRow: View {
                                   onPaste: { if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { withAnimation(.spring()) { _ = session.pasteMidiEffect(channelID: id, at: i) } } },
                                   pasteKind: .midiEffect,
                                   channelID: id,
-                                  onCopyToTrack: { to in if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(from: id, at: i, toTrack: to) } })
+                                  onCopyToTrack: { to in if let i = channel.midiRack.slot(withInstance: m.instanceID)?.index { session.copyMidiEffect(from: id, at: i, toTrack: to) } },
+                                  addBefore: channel.midiRack.isFull ? nil : k,
+                                  recordsHere: m.instanceID == recordPoint)
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
+                        // Record MIDI to Track Here: Logic's ▼ ▲ in the gap after the card.
+                        if m.instanceID == recordPoint { MidiRecordPointMarker(height: 104) }
                     }
                     if !channel.midiRack.isFull { QuickAddTile(title: "MIDI FX", kind: .midiEffect, channelID: id) }
                     QuickDivider()
@@ -253,7 +258,8 @@ private struct QuickChainRow: View {
                                   onPaste: { withAnimation(.spring()) { _ = session.pasteAudioEffect(channelID: id, at: i) } },
                                   pasteKind: .audioEffect,
                                   channelID: id,
-                                  onCopyToTrack: { to in session.copyAudioEffect(from: id, at: i, toTrack: to) })
+                                  onCopyToTrack: { to in session.copyAudioEffect(from: id, at: i, toTrack: to) },
+                                  addBefore: channel.rack.quickIsFull ? nil : channel.rack.loadedIndices(in: .quick).firstIndex(of: i))
                         .transition(.asymmetric(insertion: .scale(scale: 0.85).combined(with: .opacity), removal: .opacity))
                     }
                 }
@@ -597,8 +603,13 @@ private struct QuickCard: View {
     var channelID: UUID? = nil
     /// Shift-drag the card onto another track (Model/CopyDrag.swift): a copy goes there.
     var onCopyToTrack: ((UUID) -> Void)? = nil
+    /// Add Plug-in Before… (Audio FX and MIDI FX cards): this card's chain position; nil = not offered (full).
+    var addBefore: Int? = nil
+    /// MIDI FX cards: Record MIDI to Track Here is on this card (nil = not a MIDI FX card).
+    var recordsHere: Bool? = nil
     @EnvironmentObject var session: Session
-    @State private var replacing = false
+    /// The plug-in menu the card's menu opened: Replace… or Add Plug-in Before… (one popover).
+    @State private var pick: PluginPick? = nil
     /// Hold-then-drag: how far the card is lifted from its place, and where the finger is.
     @State private var lift: CGSize = .zero
     @State private var held = false
@@ -671,13 +682,18 @@ private struct QuickCard: View {
             }
             Button { onOpen() } label: { Label("Open", systemImage: "macwindow") }
             if let onBypass { Button { onBypass() } label: { Label(bypassed ? "Turn On" : "Bypass", systemImage: "power") } }
-            if replaceKind != nil { Button { replacing = true } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
+            if replaceKind != nil { Button { pick = .replace } label: { Label("Replace…", systemImage: "arrow.triangle.2.circlepath") } }
+            if addBefore != nil { Button { pick = .addBefore } label: { Label("Add Plug-in Before…", systemImage: "plus.square.on.square") } }
+            if let recordsHere, let channelID {
+                MidiRecordPointButton(on: recordsHere) { session.toggleMidiRecordPoint(channelID: channelID, at: instance) }
+            }
         }
-        .popover(isPresented: $replacing) {
-            if let kind = replaceKind, let channelID {
+        .popover(item: $pick) { mode in
+            if let channelID, let kind = mode == .replace ? replaceKind : pasteKind {
                 QuickPluginMenu(kind: kind) { source in
-                    session.quickAdd(source, kind: kind, channelID: channelID)
-                    replacing = false
+                    if mode == .addBefore, let addBefore { session.addPlugin(source, kind: kind, channelID: channelID, before: addBefore) }
+                    else { session.quickAdd(source, kind: kind, channelID: channelID) }
+                    pick = nil
                 }
                 .sessionScene(session)
                 .paletteScene()

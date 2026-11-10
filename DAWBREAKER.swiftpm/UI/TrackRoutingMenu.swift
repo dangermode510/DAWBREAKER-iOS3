@@ -10,6 +10,7 @@ import SwiftUI
 //     Bus                         ›     (‹ Output: Bus 1 Aux 1, Bus 2 Aux 2, Bus 3 Sum 3 …,
 //                                        Create New Bus)
 //   Pan Options          Balance ⌃⌄     (Stereo Pan / ✓ Balance)
+//   Record MIDI          Input     ›     (MIDI tracks: ✓ Input, After ARP … — Record MIDI to Track Here)
 //     No Sub Master Fader
 //   ✓ Sub 1  (SUB 1)
 //   Remove Output Assignment            (red)
@@ -104,6 +105,18 @@ struct TrackRoutingMenu: View {
             }
         }
         Section { panOptionsRow(track) }
+        if track.kind == .midi && track.supportsInstrument {
+            // Record MIDI to Track Here (Model/Session+MidiRecordPoint.swift), as on the slots' menus.
+            Section {
+                NavigationLink { recordMidiPage(track) } label: {
+                    HStack {
+                        Text("Record MIDI")
+                        Spacer()
+                        Text(track.midiRack.recordPointTitle).foregroundStyle(Hardware.textSecondary).lineLimit(1)
+                    }
+                }
+            }
+        }
         if isTrack { Section { subMasterRows } }
         if !isMaster { Section { removeRow } }
     }
@@ -116,6 +129,28 @@ struct TrackRoutingMenu: View {
         .scrollContentBackground(.hidden)
         .background(Hardware.popover)
         .navigationTitle("Output")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Where the track records MIDI: its input, or after one of its MIDI FX (chain order).
+    private func recordMidiPage(_ track: Track) -> some View {
+        let point = track.midiRack.recordPoint
+        return List {
+            Section {
+                ForEach(Array(track.midiRack.recordChoices.enumerated()), id: \.offset) { _, c in
+                    Button { session.setMidiRecordPoint(channelID: track.id, after: c.id) } label: {
+                        checkRow(checked: point == c.id) { Text(c.title).foregroundStyle(Hardware.textPrimary) }
+                    }
+                    .buttonStyle(.plain)
+                }
+            } footer: {
+                Text("After a MIDI FX, the take is what that plug-in plays (an arpeggio, a chord). The regions play into the chain after it.")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background(Hardware.popover)
+        .navigationTitle("Record MIDI")
         .navigationBarTitleDisplayMode(.inline)
     }
 
